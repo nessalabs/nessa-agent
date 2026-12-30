@@ -18,6 +18,8 @@ async fn spec_namedsecret_007_only_who_manages_the_account_touches_named_keys() 
         "secrets.list",
         "secrets.set",
         "secrets.lend",
+        "secrets.replace",
+        "secrets.revoke",
         "secrets.delete",
     ] {
         assert_eq!(

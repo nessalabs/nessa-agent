@@ -91,8 +91,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
             BaseRefused::NotARepository => SessionErrorCode::NotARepository,
             BaseRefused::BranchNotFound => SessionErrorCode::BranchNotFound,
             BaseRefused::FolderOnOtherBranch => SessionErrorCode::FolderOnOtherBranch,
-            BaseRefused::NotMade => SessionErrorCode::EnvironmentUnavailable,
-            BaseRefused::LeftBehind => SessionErrorCode::Unavailable,
+            BaseRefused::NotMade | BaseRefused::LeftBehind => SessionErrorCode::OwnCopyNotMade,
         },
         ConversationError::LeaseUnreadable | ConversationError::PlacementUnreadable => {
             SessionErrorCode::SessionUnreadable
@@ -107,6 +106,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::TurnRunning => SessionErrorCode::TurnRunning,
         ConversationError::SandboxResetDenied => SessionErrorCode::SandboxResetDenied,
         ConversationError::AskChanged => SessionErrorCode::StalePermission,
+        ConversationError::ViewChanged => SessionErrorCode::ViewChanged,
         ConversationError::AskNotSettled => SessionErrorCode::AskNotSettled,
         ConversationError::ExplainWindowExpired => SessionErrorCode::ExplainWindowExpired,
         ConversationError::RuleNotFound => SessionErrorCode::RuleNotFound,
@@ -239,6 +239,7 @@ fn not_started(why: &StartFault) -> SessionErrorCode {
 fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
     let DeletionFailures {
         background_tasks,
+        services,
         stop,
         history,
         history_leased_elsewhere,
@@ -255,6 +256,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
         another_attempt,
     } = failures;
     let evidence_only = background_tasks.is_none()
+        && services.is_none()
         && stop.is_none()
         && history.is_none()
         && !history_leased_elsewhere

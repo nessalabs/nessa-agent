@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import type { WorktreeSettings } from "@nessa/client/internal"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { environmentChatSettings } from "../adapters/environment-settings-gateway"
+import {
+  inMemoryEnvironmentSettings,
+  type InMemoryEnvironmentSettings,
+} from "../adapters/in-memory-environment-settings"
+import type { EnvironmentList } from "../application/environment-settings"
+import { EnvironmentTarget } from "./environment-context"
+import {
+  EnvironmentsProvider,
+  type WorkspaceSettingsGateways,
+} from "./environments-provider"
+import { WorktreeSettingsRows } from "./worktree-settings-rows"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let container: HTMLDivElement
+let root: Root
+let kept: InMemoryEnvironmentSettings<WorktreeSettings>
+
+beforeEach(() => {
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+  kept = inMemoryEnvironmentSettings<WorktreeSettings>({
+    local: { shareDiskSpace: true },
+    box: { shareDiskSpace: true },
+  })
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const environments: EnvironmentList = {
+  list: () => [
+    { id: "local", name: "This Mac", online: true },
+    { id: "box", name: "Cloud box", online: true },
+    { id: "org:acme", name: "Acme", online: true, isOrganization: true },
+  ],
+  subscribe: () => () => {},
+}
+
+const settle = () => act(async () => {})
+
+async function draw() {
+  const gatewaysOf = (id: string) =>
+    ({
+      worktreeSettings: {
+        read: () => kept.read(id),
+        set: (settings: WorktreeSettings) => kept.change(id, settings),
+      },
+    }) as unknown as WorkspaceSettingsGateways
+  const chat = environmentChatSettings(environments, gatewaysOf)
+  const source = { environments, descriptionsOf: undefined, gatewaysOf, chat }
+  const on = async (target: string | undefined) => {
+    act(() =>
+      root.render(
+        <EnvironmentsProvider
+          source={source}
+          decisions={undefined}
+          host={{ kind: "local", name: "This Mac" }}
+          newId={() => "id"}
+        >
+          <EnvironmentTarget.Provider value={target}>
+            <WorktreeSettingsRows />
+          </EnvironmentTarget.Provider>
+        </EnvironmentsProvider>,
+      ),
+    )
+    await settle()
+  }
+  await on(undefined)
+  return on
+}
+
+const control = () => container.querySelector<HTMLElement>('[role="switch"]')
+const press = async () => {
+  act(() => control()?.click())
+  await settle()
+}
+const both = () => [kept.kept("local"), kept.kept("box")].map((of) => of?.shareDiskSpace)
+
+it("[SHAREDISK-006|unit|the-switch] turns sharing on and off for all environments or one", async () => {
+  const on = await draw()
+  expect(control()?.getAttribute("aria-checked")).toBe("true")
+  const described = control()?.getAttribute("aria-describedby") ?? ""
+  expect(document.getElementById(described)?.textContent).toContain("New worktrees")
+  await press()
+  expect(both()).toEqual([false, false])
+  expect(control()?.getAttribute("aria-checked")).toBe("false")
+
+  await on("box")
+  await press()
+  expect(both()).toEqual([false, true])
+  await on(undefined)
+  expect(container.textContent).toContain("Different on Cloud box.")
+})
+
+it("[SHAREDISK-006|unit|the-switch] is not shown for an organization, which makes no worktrees", async () => {
+  const on = await draw()
+  expect(container.textContent).not.toContain("Acme")
+  await on("org:acme")
+  expect(container.textContent).toBe("")
+})
+
+it("[SHAREDISK-006|unit|the-switch] says when the choice can't be read or saved", async () => {
+  kept.fault("local", "refused")
+  kept.fault("box", "refused")
+  await draw()
+  expect(container.textContent).toContain("Couldn’t read this on This Mac, Cloud box.")
+  expect(control()).toBeNull()
+  kept.fault("local", undefined)
+  await act(async () => {
+    const again = [...container.querySelectorAll("button")]
+    again.find((each) => each.textContent === "Reload")?.click()
+  })
+  kept.fault("local", "refused")
+  await press()
+  expect(container.textContent).toContain("missed this change.")
+  expect(kept.kept("local")).toEqual({ shareDiskSpace: true })
+})

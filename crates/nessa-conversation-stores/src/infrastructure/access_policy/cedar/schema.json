@@ -284,6 +284,10 @@
             "type": "String",
             "required": false
           },
+          "screenOffered": {
+            "type": "Boolean",
+            "required": false
+          },
           "threadAccess": {
             "type": "Record",
             "attributes": {
@@ -1325,6 +1329,24 @@
         }
       },
       "plan.write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "view.show": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "screen.use": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

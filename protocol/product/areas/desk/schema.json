@@ -751,6 +751,550 @@
       },
       "required": ["settled"]
     },
+    "ScreenActionKind": {
+      "type": "string",
+      "enum": ["read", "type", "show"],
+      "description": "Read the field, type in it, or show a card."
+    },
+    "ScreenAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an agent asks of the screen an ask was made from.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ScreenActionKind",
+          "description": "Which."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For type: the words. For show: the line on the card."
+        },
+        "reading": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "For type: the number of the reading the request was made from."
+        },
+        "replace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected."
+        },
+        "at": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "For show: the spot the line is about. Absent points at nothing."
+        },
+        "copy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For show: words the person can copy from the card."
+        },
+        "marks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ScreenMark"
+          },
+          "description": "For show: what is drawn over the app. Not with drawing."
+        },
+        "drawing": {
+          "$ref": "#/$defs/ScreenDrawing",
+          "description": "For show: a drawing on the card. Not with copy or marks."
+        },
+        "reply": {
+          "$ref": "#/$defs/ScreenReply",
+          "description": "For show: the person answers in their own words. Not with copy, marks or drawing."
+        }
+      },
+      "required": ["kind"]
+    },
+    "ScreenReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A place on the card to write an answer. It opens once the turn has finished, and the words are the person's next message.",
+      "properties": {
+        "tried": {
+          "type": "boolean",
+          "description": "Whether the person has had a try, and may ask to be shown."
+        }
+      },
+      "required": []
+    },
+    "ScreenSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A spot in the picture of the screen, from its top left corner.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Thousandths of its width."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Thousandths of its height."
+        }
+      },
+      "required": ["x", "y"]
+    },
+    "ScreenMarkKind": {
+      "type": "string",
+      "enum": ["circle", "box", "underline", "arrow", "bracket"],
+      "description": "What is drawn over the screen."
+    },
+    "ScreenMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One mark over the app the ask was about.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ScreenMarkKind",
+          "description": "Which."
+        },
+        "from": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "One corner, or where an arrow starts."
+        },
+        "to": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "The other corner, or where an arrow points."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "A word or two beside it."
+        }
+      },
+      "required": ["kind", "from", "to"]
+    },
+    "DrawnKind": {
+      "type": "string",
+      "enum": ["line", "arrow", "box", "circle", "shape", "word"],
+      "description": "What a part of a drawing is."
+    },
+    "DrawnColor": {
+      "type": "string",
+      "enum": ["ink", "gray", "white", "blue", "green", "yellow", "red", "brown"],
+      "description": "The colors a drawing has."
+    },
+    "DrawnSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A place in a drawing, from its top left corner.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Along its width."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900,
+          "description": "Down its height."
+        }
+      },
+      "required": ["x", "y"]
+    },
+    "DrawnMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far parts stand from where they were given.",
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "A part."
+          },
+          "description": "The parts that move together."
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -1600,
+          "maximum": 1600,
+          "description": "To the right."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -900,
+          "maximum": 900,
+          "description": "Down."
+        }
+      },
+      "required": ["names", "x", "y"]
+    },
+    "DrawnHeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A box with another height, measured from its bottom.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "The box."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900,
+          "description": "How high it stands."
+        }
+      },
+      "required": ["name", "height"]
+    },
+    "DrawnPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One part of a drawing. A line has 2 to 24 points, an arrow 2, a box and a circle their 2 corners, a shape 3 to 24, and a word the 1 where it starts.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "What steps call it."
+        },
+        "kind": {
+          "$ref": "#/$defs/DrawnKind",
+          "description": "Which."
+        },
+        "color": {
+          "$ref": "#/$defs/DrawnColor",
+          "description": "Its color."
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/DrawnSpot"
+          },
+          "description": "Where it is."
+        },
+        "word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "For a word: what it says."
+        },
+        "filled": {
+          "type": "boolean",
+          "description": "Whether a box, a circle or a shape is filled. Absent is not."
+        }
+      },
+      "required": ["name", "kind", "color", "points"]
+    },
+    "DrawingStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where everything is in one step. A part it does not name is visible and where it was given.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "The line of this step. Absent in the first, whose line is the card's text, and with a guess in the second, whose line is right, low or high."
+        },
+        "hidden": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "A part."
+          },
+          "description": "The parts that do not show."
+        },
+        "moved": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnMove"
+          },
+          "description": "The parts that stand elsewhere."
+        },
+        "heights": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnHeight"
+          },
+          "description": "The boxes with another height."
+        }
+      },
+      "required": []
+    },
+    "GuessWay": {
+      "type": "string",
+      "enum": ["height", "across"],
+      "description": "Which way the line of a guess is dragged."
+    },
+    "DrawnGuess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A line the person drags before they see the second step.",
+      "properties": {
+        "way": {
+          "$ref": "#/$defs/GuessWay"
+        },
+        "answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Where the line belongs: a y for height, an x for across."
+        },
+        "within": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How far off still counts as right."
+        },
+        "right": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said to a right guess."
+        },
+        "low": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said when the line is below the answer, or left of it."
+        },
+        "high": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said when the line is above the answer, or right of it."
+        }
+      },
+      "required": ["way", "answer", "within", "right", "low", "high"]
+    },
+    "ScreenDrawing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A drawing on a card, 1600 by 900, one step at a time.",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnPart"
+          },
+          "description": "What it is made of, later ones on top."
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/DrawingStep"
+          },
+          "description": "Its steps."
+        },
+        "guess": {
+          "$ref": "#/$defs/DrawnGuess"
+        }
+      },
+      "required": ["parts", "steps"]
+    },
+    "ScreenAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId.",
+      "properties": {
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's id for this request, for the answer to name."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The turn."
+        },
+        "action": {
+          "$ref": "#/$defs/ScreenAction",
+          "description": "What is asked."
+        }
+      },
+      "required": ["commandId", "turnId", "action"]
+    },
+    "ScreenEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A turn that could use the screen is over, or can no longer use it (window.screenEnded): nothing more is read or typed for it.",
+      "properties": {
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The turn."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none."
+        },
+        "isTaken": {
+          "type": "boolean",
+          "description": "The turn may go on, but can no longer use the screen, as when somebody else wrote into it."
+        }
+      },
+      "required": ["turnId"]
+    },
+    "ScreenLines": {
+      "type": "string",
+      "enum": ["one", "several", "terminal"],
+      "description": "Whether a field takes one line, several, or is a terminal, which takes no line break."
+    },
+    "ScreenField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A field as the connection read it.",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "The app's name."
+        },
+        "reading": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The reading's number. Only the latest can be typed from."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The text before the caret or the selection."
+        },
+        "selected": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The selected text. Empty for a caret."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The text after it."
+        },
+        "isCut": {
+          "type": "boolean",
+          "description": "Whether the field holds more text than this."
+        },
+        "lines": {
+          "$ref": "#/$defs/ScreenLines",
+          "description": "What the field takes."
+        }
+      },
+      "required": ["app", "reading", "before", "selected", "after", "isCut", "lines"]
+    },
+    "ScreenOutcome": {
+      "type": "string",
+      "enum": ["read", "typed", "shown", "refused", "unsure"],
+      "description": "Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done."
+    },
+    "ScreenRefusal": {
+      "type": "string",
+      "enum": [
+        "not_allowed",
+        "no_field",
+        "other_field",
+        "changed",
+        "read_first",
+        "keys_held",
+        "private",
+        "line_break",
+        "control_characters",
+        "empty",
+        "already_there",
+        "not_found",
+        "found_twice",
+        "not_selected",
+        "app_stuck",
+        "app_silent",
+        "too_long",
+        "clipboard_not_allowed",
+        "clipboard_not_kept",
+        "busy",
+        "over"
+      ],
+      "description": "Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over."
+    },
+    "WindowAnswerScreenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier; a request is settled by its first answer only."
+        },
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The request answered."
+        },
+        "outcome": {
+          "$ref": "#/$defs/ScreenOutcome",
+          "description": "What happened."
+        },
+        "field": {
+          "$ref": "#/$defs/ScreenField",
+          "description": "The field, for read and typed."
+        },
+        "code": {
+          "$ref": "#/$defs/ScreenRefusal",
+          "description": "Why, for refused."
+        }
+      },
+      "required": ["requestId", "commandId", "outcome"]
+    },
+    "WindowAnswerScreenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.answerScreen: whether an agent was still waiting for it.",
+      "properties": {
+        "settled": {
+          "type": "boolean",
+          "description": "False when the request was not this connection's to answer, was answered already, or nobody waits for it now."
+        }
+      },
+      "required": ["settled"]
+    },
     "WorkspaceOpenWindow": {
       "type": "object",
       "additionalProperties": false,

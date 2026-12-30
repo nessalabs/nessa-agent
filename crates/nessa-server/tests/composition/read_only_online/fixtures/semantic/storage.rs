@@ -131,6 +131,7 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),

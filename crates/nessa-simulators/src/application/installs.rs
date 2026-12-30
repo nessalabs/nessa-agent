@@ -245,7 +245,7 @@ mod tests {
     use super::*;
     use crate::{
         application::{Apple, Audit, Helper, Helpers, Installer},
-        domain::{Mac, SimulatorId},
+        domain::{Look, Mac, SimulatorId},
     };
 
     struct World {
@@ -281,6 +281,22 @@ mod tests {
         }
 
         async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            Ok(())
+        }
+
+        async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+            Ok(true)
+        }
+
+        async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            Ok(())
+        }
+
+        async fn read_look(&self, _: &SimulatorId) -> Result<Look, SimulatorError> {
+            Ok(Look::default())
+        }
+
+        async fn set_look(&self, _: &SimulatorId, _: Look) -> Result<(), SimulatorError> {
             Ok(())
         }
 

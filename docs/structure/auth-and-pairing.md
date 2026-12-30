@@ -261,7 +261,7 @@ values and the order of a list; `application/simulators.rs` lets one thing
 happen at a time on one simulator, and a stop cut in. The programs it needs are
 behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
 runs them: `xcrun.rs` asks Apple's Simulator which there are, turns them on
-and off and takes a small picture of one, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
+and off, makes one take touches again and takes a small picture of one, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
 reads the live picture from it. What a Mac lacks and how Nessa installs it
 ([rules](../../design/features/gateway/simulator-setup.md)) is in
 `application/installs.rs`, over `xcode.rs` (which Xcode is used), `xcrun.rs` (iOS
@@ -269,9 +269,10 @@ and a phone) and `serve_sim.rs` (serve-sim from npm, by its hash); `mac.rs` puts
 the programs together.
 That program is `packages/simulator-helper`, built into `helper.mjs` there by
 `pnpm --dir packages/simulator-helper build`; it
-reads the screen and does input through serve-sim, which it loads from a folder.
+reads the screen and does input through serve-sim, which it loads from a folder. Its
+`finger.ts` follows one finger step by step and lifts it when nobody tells about it any more.
 `crates/nessa-gateway-simulators` answers the `simulators.*` calls
-and keeps the record of each turn on and off and each install, and
+and keeps the record of each turn on and off, each repair and each install, and
 `crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
 has an `xcrun` and a serve-sim for a machine with no Xcode.
 
@@ -449,6 +450,8 @@ in this repository, and physical-device execution remains unverified.
   the composer (`model/secret-step.ts`, `application/secret-step-run.ts`, `ui`) and the
   gateway adapter. All of the step loads after the window opens (`ui/secret-step-parts.ts`);
   `application/secret-step-door.ts` holds a message sent before that. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
+  `ui/key-ask-view.tsx` is the key an agent asks for in the chat, `ui/chat-keys-view.tsx` the
+  keys of one chat ([plan](../../design/features/gateway/chat-secrets.md)).
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this

@@ -1,3 +1,4 @@
+import { chatFactsSource, ChatFactsReads } from "./chat-card"
 import type { CloudSources } from "./cloud"
 import { lazyCode } from "./lazy/lazy-code"
 import { cachedLoad, lazyAsyncGateway, lazySubscription } from "./lazy/lazy-gateway"
@@ -80,6 +81,7 @@ import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import { openInBrowser, type BoatGateway } from "./settings/adapters/boat-gateway"
 import type { ReplyStyleGateway } from "./settings/adapters/reply-style-gateway"
+import type { WorktreeSettingsGateway } from "./settings/adapters/worktree-settings-gateway"
 import type { TeamsGateway } from "./settings/adapters/teams-gateway"
 import type { EnterpriseGateway } from "./settings/enterprise/adapters/enterprise-gateway"
 import type { EnterpriseAdmin } from "./settings/enterprise/adapters/enterprise-admin"
@@ -154,6 +156,7 @@ import {
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
+import type { ServicesSource } from "./services/application/ports"
 import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
 import type { SimulatorsHere } from "./simulators/ui/simulators-context"
 import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
@@ -225,6 +228,7 @@ import {
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
+  type WorkSource,
   terminalGateway,
   type TerminalClient,
   createGatewayRegistry,
@@ -284,6 +288,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly libraryFolders: FolderSource | undefined
   readonly sampleHearing: Hearing | undefined
   readonly replyStyle: ReplyStyleGateway | undefined
+  readonly worktreeSettings: WorktreeSettingsGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
   readonly teams: TeamsGateway | undefined
@@ -302,6 +307,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly secrets: SecretsGateway
   readonly machineFolders?: MachineFoldersSource
   readonly simulators?: SimulatorsHere
+  readonly services?: ServicesSource
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
@@ -311,6 +317,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly decisionInsights: DecisionInsightsSource | undefined
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
+  readonly work: WorkSource | undefined
+  readonly chatFacts: ChatFactsReads | undefined
   readonly issues: IssuesSource | undefined
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
@@ -880,6 +888,11 @@ export function createDesktopDependencies(
           .request()
           .then((gateways) => gateways.nessaCloudWebhooksGateway(connected)),
       ),
+      worktreeSettings: lazyAsyncGateway<WorktreeSettingsGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.worktreeSettingsGateway(calls)),
+      ),
       replyStyle: lazyAsyncGateway<ReplyStyleGateway>(() =>
         settingsGatewaysCode
           .request()
@@ -934,9 +947,15 @@ export function createDesktopDependencies(
       ),
       github: lazyAsyncGateway<GithubGateway>(
         () =>
-          settingsGatewaysCode
-            .request()
-            .then((gateways) => gateways.githubGateway({ connected: calls })),
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.githubGateway({
+              connected: calls,
+              accounts: {
+                gatewayId,
+                told: (from, accountId) => chatFacts?.account(from, accountId),
+              },
+            }),
+          ),
         { pollMs: GITHUB_POLL_MS },
       ),
     }
@@ -964,6 +983,26 @@ export function createDesktopDependencies(
   const activeGateways = source
     ? settingsGateways(activeWorkspaceClient, activeGatewayId)
     : noSettingsGateways
+  const gatewayChanges = source
+    ? lazyAsyncGateway<ChangesSource>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.changesGateway(callsAt, chats)),
+      )
+    : undefined
+  const gatewayWork = source
+    ? lazyAsyncGateway<WorkSource>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.workGateway(callsAt, chats, newId)),
+      )
+    : undefined
+  const chatFacts = gatewayChanges
+    ? new ChatFactsReads(
+        chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats }),
+        now,
+      )
+    : samples?.chatFacts
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
@@ -1092,15 +1131,25 @@ export function createDesktopDependencies(
       : samples?.machineFolders,
     simulators: source
       ? {
-          source: simulatorsWhenUsed(async () =>
-            (await import("./simulators/adapters/gateway/simulators")).gatewaySimulators(
-              () => callsAt(LOCAL_GATEWAY_ID),
-              newId,
-            ),
+          source: simulatorsWhenUsed(
+            async () =>
+              (
+                await import("./simulators/adapters/gateway/simulators")
+              ).gatewaySimulators(() => callsAt(LOCAL_GATEWAY_ID), newId),
+            newId,
           ),
           draw: drawOnCanvas,
         }
       : samples && { source: samples.simulators, draw: drawOnCanvas },
+    services: source
+      ? lazyAsyncGateway<ServicesSource>(async () =>
+          (await import("./services/adapters/gateway/services")).gatewayServices(
+            callsAt,
+            chats,
+            newId,
+          ),
+        )
+      : samples?.services,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
@@ -1206,13 +1255,9 @@ export function createDesktopDependencies(
             ),
           )
         : undefined),
-    changes: source
-      ? lazyAsyncGateway<ChangesSource>(() =>
-          settingsGatewaysCode
-            .request()
-            .then((gateways) => gateways.changesGateway(callsAt, chats)),
-        )
-      : samples?.changes,
+    changes: gatewayChanges ?? samples?.changes,
+    work: gatewayWork ?? samples?.work,
+    chatFacts,
     heldFiles,
   }
 }
@@ -1363,6 +1408,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   cloud: undefined,
   nessaCloudWebhooks: undefined,
   replyStyle: undefined,
+  worktreeSettings: undefined,
   teams: undefined,
   usage: undefined,
   enterprise: undefined,

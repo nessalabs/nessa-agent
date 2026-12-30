@@ -68,7 +68,8 @@ impl SendingArea {
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
         let turn = SentTurn {
             offers_remember: self.may_remember(caller).await,
-            message: message::sent(params, caller.client()).map_err(malformed)?,
+            message: message::sent(params, caller.client(), caller.connection().number())
+                .map_err(malformed)?,
             id,
             mode,
             queued,

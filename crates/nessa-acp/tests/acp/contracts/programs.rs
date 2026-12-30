@@ -195,8 +195,7 @@ impl PermissionRules for FullSkipsReviews {
         _: PermissionCaller,
         _: &str,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        _: RuleSubject<'_>,
     ) -> Option<SettledRule> {
         None
     }

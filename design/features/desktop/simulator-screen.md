@@ -9,7 +9,10 @@ present in the user's system, ... help users install them if not, with like butt
 presses". 2026-12-27: "lets support this as a native thing but still we can do the
 work so any plugin can get the same level of access".
 
-Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
+2026-12-30: "we see a touch sensation nicely with that hand and see where we clicked",
+"also its superfast", "trace and find the bugs".
+
+Issues: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978), [#3313](https://github.com/nessalabs/nessa-agent/issues/3313).
 
 The calls are in [simulators](../gateway/simulators.md) and
 [getting a Mac ready](../gateway/simulator-setup.md), the picture in
@@ -29,6 +32,10 @@ The calls are in [simulators](../gateway/simulators.md) and
 - **Start gets what is small by itself.** A phone and the helper are installed on
   the way. iOS is several gigabytes, so that is a button of its own.
 - **What Nessa can't install has a link and is noticed when it is there.**
+- **A phone that is on is not ready without the helper.** It gets the helper by itself, as
+  Start does. Until then it says "Getting it ready", never that a picture broke.
+- **The finger is told as it moves.** While one step is on its way only the newest place
+  waits, so a slow phone is never behind.
 - **The picture is drawn by the window, not by a player.** Each packet is waited
   for before the next is asked, so a slow window is never behind.
 - **The agent's arrow follows what it did and never holds it up.** The tap is sent at
@@ -46,6 +53,12 @@ what the person is doing.
 |---|---|
 | Start is pressed, and the phone or helper is missing | It is installed first, then the phone starts |
 | Start is pressed, and something Nessa can't get by itself is missing | The screen shows that, and Start is forgotten |
+| A phone is on, and its helper is missing | The helper is installed by itself. If that fails, it says why and offers Start |
+| The finger moves while the last step is on its way | Only its newest place is sent next |
+| A step of a finger is refused | The rest of that finger is left out |
+| The view closes with a finger down | The phone lifts it after 3 seconds |
+| Touch is switched off by Apple | It says so with a Repair button until a touch works again. Home still works and doesn't take it away |
+| The picture is broken and something was refused | What is said is about the picture |
 | The view closes while the phone starts | The phone starts anyway. It stands beside the chat once the view is open again |
 | The view closes while the helper is still installed | The install goes on, and Start is pressed again after it |
 | Another phone comes on while one is started | The one that was pressed is started and shown |
@@ -68,24 +81,36 @@ what the person is doing.
   Required scenarios: each-missing-part, goes-on-by-itself
 - **SIMVIEW-003** [test]: iOS downloads after a press, shows how far it is, can be cancelled, and says why it failed with a way to try again.
   Required scenarios: download, cancel, download-failed
-- **SIMVIEW-004** [test]: Start installs a missing phone and helper, turns the phone on, and puts it beside the chat under its name. A failure is said in plain words and Start is there again.
-  Required scenarios: installs-first, beside-the-chat, start-failed, another-came-on, focus
+- **SIMVIEW-004** [test]: Start installs a missing phone and helper, turns the phone on, and puts it beside the chat under its name. A failure is said in plain words and Start is there again. A phone that is on without its helper gets it by itself.
+  Required scenarios: already-on, installs-first, beside-the-chat, start-failed, another-came-on, focus
 - **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on. A pick holds until someone else puts another phone there, not when one this screen put there arrives late.
   Required scenarios: which-one, picked, placed-late, chat-first, not-put, closed-first
 - **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
   Required scenarios: drawn, opened-again, gives-up, words, closed
-- **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
-  Required scenarios: tap, drag, long-press, letters-together, in-order, held-key, pasted, by-keys, within-limits
-- **SIMVIEW-008** [test]: Home and Lock are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
+- **SIMVIEW-007** [test]: A press on the picture puts a finger down at that place, moves it as the pointer moves, and lifts it with the press. A finger that rests is told each second. The pointer is a hand, and a round mark shows where the finger is and where it was lifted. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
+  Required scenarios: spot, follows, latest-place, finger-stays, letters-together, in-order, held-key, pasted, by-keys, within-limits
+- **SIMVIEW-008** [test]: Home, Lock, Rotate and Screenshot are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-010** [test]: An icon at the top says what the chat's agent may do with the phone: use it, only look, or nothing. A press on it opens the three to choose from. It is there only while a phone stands beside the chat, and starts at use. A choice and a change of phone made before the other is saved are both kept.
   Required scenarios: named, chosen, not-saved, only-beside, phone-changed-meanwhile, chosen-while-placed, changed-elsewhere, removed-while-saving
-- **SIMVIEW-012** [test]: When the chat's agent taps or drags, a gray glass arrow goes to that place on the phone, and the place shows a touch. When it tapped something by its name, the arrow goes there once the phone has said where that was. It comes in where it is first used, follows a drag, and leaves 6 seconds after the last one, whatever else the agent does. What was done before the view opened is not shown. It is the same for everyone and has no choices.
+- **SIMVIEW-012** [test]: When the chat's agent taps or drags, a gray glass arrow goes to that place on the phone, and the place shows a touch. When it tapped something by its name, the arrow goes there once the phone has said where that was. It comes in where it is first used, follows a drag, and leaves 6 seconds after the last one, whatever else the agent does. What was done before the view opened is not shown. Its size follows the phone's: smaller on a small one, and never large enough to hide what it points at. It is the same for everyone and has no choices.
   Required scenarios: tap, tap-item, drag, leaves, not-the-past, other-tools, no-motion
 - **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, its arrow shows where, and it only looks once the person says so.
   Required scenarios: agent-uses-the-phone
+- **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done, also when something else goes wrong meanwhile.
+  Required scenarios: repair, stays
+- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone is there, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. A phone that doesn't fold has none of this.
+  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, asks, refused, only-folding
+- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
+  Required scenarios: turns, as-held, touch-turned
+- **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
+  Required scenarios: added, refused
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
+- **SIMVIEW-018** [test]: A button under the phone sets it to light or dark, and its text to one of five of Apple's sizes. The menu reads the phone each time it opens and marks nothing until it has answered. A phone with a size between two of the five is marked at the smaller one. A change the phone didn't take is said in the top row.
+
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, and puts a picture of it in the message.
+  Required scenarios: person-folds-the-phone
 
 ## Who owns what
 
@@ -96,7 +121,10 @@ what the person is doing.
 | What the chat's agent may do with it | the same companion, by its `lends` |
 | Which phone this screen shows, and what was asked of it here | `src/desktop/simulators/model/phone-session.ts` |
 | Where the agent's arrow is | `src/desktop/simulators/model/agent-touch.ts`, from the companion's last use |
-| What a press means | `src/desktop/simulators/model/touch.ts` |
+| How far a phone is open and how it is held | the phone, told with its picture |
+| What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
+| Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
+| Where the finger is, step by step | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
 
 ## Verification
@@ -110,18 +138,23 @@ what the person is doing.
 - SIMVIEW-007: `model/touch.test.ts`, `model/phone-inputs.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-008: `ui/simulator-view.test.tsx` and `chat-views.test.tsx`.
 - SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
+- SIMVIEW-018: `model/look.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts`, with the same stand-in.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
+- SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-014: `model/fold.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-011: `verification/eval/desktop/stories/agent-uses-the-simulator.ts`, with the same stand-in.
 - Every situation is drawn by `ui/simulator-view.states.tsx`.
 
 ## Not here
 
-- Turning the phone, recordings, screenshots, pointing at something, light and dark.
+- Recordings and pointing at something.
 - Typing with an input method, such as Chinese. An accented letter that has one key
   on the person's keyboard is pasted, and iOS can put a space before it. Such text is
   best pasted whole.
-- Moving the finger live: a drag is sent when the finger lifts.
 - A phone for a chat that runs in the cloud.
 
 ## Tried on a Mac
@@ -135,4 +168,5 @@ window, an iPad, and an older iOS.
 
 One list each second while something is under way, else one every 4 seconds, only
 while the view is open and the window can be seen. A list is O(n) for n phones. The
-picture keeps one decoder and one canvas.
+picture keeps one decoder and one canvas. A folding phone has three more canvases,
+one for each face, and each picture is copied to the face that is lit.

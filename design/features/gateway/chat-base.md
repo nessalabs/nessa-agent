@@ -31,6 +31,9 @@ phone.
   Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, a-kept-copy-that-can-not-be-looked-at, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
 - **CHATBASE-009**: A copy holds work when a change in it has no commit, also one Git was told not to look at; when it is on a commit no branch or tag has; when another repository is inside it, also in a folder Git ignores; when Git has not finished something in it, such as a rebase; or when not all of it can be read or removed. Commits that were replaced or left behind do not count.
   Required scenarios: a-folder-with-another-repository-stays, work-that-status-does-not-show, work-written-while-nessa-looks
+- **CHATBASE-010**: A client can leave the place to Nessa. In a project, the chat then gets its own copy from the branch the project's folder is on, when nothing was left out of it as Nessa looked: everything is committed, also what Git was told not to look at, Git is halfway through nothing, and there are no submodules and at most 50,000 files and 1 GiB. Otherwise the chat works in the project's folder. It does so too when the branch moves while Nessa looks, and when looking or copying fails or takes more than 30 seconds. A project's coordinator always works in the folder, because it lives as long as the project, and so do its threads, a chat outside a project, and a chat on a gateway that makes no copies. A message is refused for it only when a copy a try left behind can't be cleared, or a record can't be read. A copy an earlier try made is used as it is.
+  Model rules: gateway-place-by-itself#NothingLeftOut, gateway-place-by-itself#WorksInItsOnlyPlace, gateway-place-by-itself#StaysWhereItStarted, gateway-place-by-itself#RefusedOnlyForWhatIsLeft, gateway-place-by-itself#AlwaysGoesOn
+  Required scenarios: a-clean-project-gives-its-own-copy, anything-left-out-keeps-the-folder, nothing-to-copy-keeps-the-folder, a-later-try-keeps-the-place, a-first-try-in-the-folder, an-earlier-copy-in-the-way, never-refused-for-it, the-receipt-names-it, what-can-not-be-cleaned-up, what-takes-too-long-to-clean-up, a-branch-that-moves-after-the-look, a-projects-coordinator, a-chat-in-no-project, a-gateway-without-copies
 
 ## Plan
 
@@ -75,6 +78,9 @@ Each look reads one record and one chat for each copy, O(copies).
 
 - CHATBASE-001 to 005, 008 and 009: `crates/nessa-away/tests/away/own_copies.rs`.
 - CHATBASE-001, 006 and 007: `crates/nessa-conversation/tests/conversation/chat_bases.rs`.
+- CHATBASE-010: `crates/nessa-away/tests/away/by_itself.rs` with real Git, and
+  `crates/nessa-conversation/tests/conversation/chat_bases.rs` for the receipt, a chat in
+  no project and a gateway without copies.
 - CHATBASE-006 for threads: `crates/nessa-conversation/tests/conversation/parent_stop/placement.rs`.
 - CHATBASE-006 through the whole server, with the refusals:
   `verification/eval/turns/stories/chatbase-a-chat-in-its-own-copy.ts`.

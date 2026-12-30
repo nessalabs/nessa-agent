@@ -1,3 +1,4 @@
+import { baseChoiceOf, baseIsOpen } from "../../application/usecases/chat-base"
 import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
@@ -84,6 +85,7 @@ import {
   type WorkspaceState,
   chatNamed,
   chatGateway,
+  startsIn,
 } from "../../application/workspace-state"
 import { canClosePane } from "../../application/usecases/panes"
 import { paneItemKey, paneItemOf, terminalItem, widgetItem } from "../../model/pane-item"
@@ -355,6 +357,19 @@ export const selectCanChooseModel = (state: Root, sessionId: string): boolean =>
 
 export const selectAccess = (state: Root, sessionId: string): AccessMode =>
   accessOf(state.workspace, sessionId).mode
+
+export const selectBaseFrom = (state: Root, sessionId: string): string | undefined =>
+  baseChoiceOf(state.workspace, sessionId)?.from
+
+export const selectBaseIsOpen = (state: Root, sessionId: string): boolean =>
+  baseIsOpen(state.workspace, sessionId)
+
+export const selectBaseProject = (state: Root, sessionId: string): string | undefined => {
+  const choice = baseChoiceOf(state.workspace, sessionId)
+  return choice === undefined || (choice.byItself && choice.state !== "open")
+    ? undefined
+    : startsIn(state.workspace, choice.channelId, sessionId)
+}
 
 export const selectRefusedAccess = createSelector(
   [

@@ -23,14 +23,48 @@ import {
   terminalSources,
   openTerminal,
   companionScreens,
+  servicesScreens,
+  keysScreens,
   simulatorScreens,
   reloadedInTheme,
+  advancedMode,
 } from "../shared.mjs"
 
 const sideChatSources = [
   "src/desktop/workspace/ui/panes/side-chat.tsx",
   "src/desktop/workspace/ui/panes/side-chat.css",
 ]
+
+const messageCardSources = [
+  "src/conversation/ui/agent-view.",
+  "src/desktop/workspace/ui/transcript/agent-views.",
+]
+
+async function openMessageCards(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Back up the NAS")
+  await page.getByRole("option", { name: /Back up the NAS to B2/ }).click()
+  await page.locator('[data-view-state="open"]').waitFor()
+  await page.waitForTimeout(400)
+}
+
+const workCardSources = [
+  "src/desktop/workspace/ui/transcript/work-card.",
+  "src/desktop/workspace/ui/transcript/work-words.",
+  "src/desktop/workspace/adapters/in-memory/sample-work.",
+]
+
+async function openWorkCard(page, title) {
+  await page.getByText(title).first().click()
+  await page.locator("[data-chat-work]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openRefusedWork(page) {
+  await openWorkCard(page, "Composer page mode threshold")
+  await page.getByRole("button", { name: "Add to project" }).click()
+  await page.locator("[data-chat-work-refused]").waitFor()
+}
 
 async function openSideChat(page) {
   await page.getByRole("button", { name: "Pane actions" }).first().click()
@@ -158,7 +192,33 @@ async function newestWordsShown(page) {
   })
 }
 
+async function cardsAboveTheComposer(page) {
+  return page.evaluate(() => {
+    const cards = document.querySelector("[data-toasts]")?.getBoundingClientRect()
+    const dock = document.querySelector(".workspace-dock")?.getBoundingClientRect()
+    if (!cards || !dock) return ["no card or no composer is drawn"]
+    const gap = Math.round(dock.top - cards.bottom)
+    return gap === 8 ? [] : [`the card ends ${gap}px above the composer, not 8px`]
+  })
+}
+
+const failedToHear = (width, height) => ({
+  name: `toast-above-the-composer-${width}`,
+  page: "/desktop.html?deaf&says=",
+  ready: css.workspace,
+  size: { width, height },
+  open: async (page) => {
+    await page.locator(".workspace-dock .desktop-composer-microphone").first().click()
+    await page.locator("[data-toast]").waitFor()
+    await page.waitForTimeout(400)
+  },
+  check: cardsAboveTheComposer,
+  sources: ["src/desktop/toasts/", "src/desktop/ui/clear-places.ts"],
+})
+
 export const screens = [
+  failedToHear(1280, 800),
+  failedToHear(800, 560),
   dictationScreen("idle", "phase=idle"),
   dictationScreen("asking", "phase=asking"),
   dictationScreen("getting-speech-ready", "phase=getting"),
@@ -201,6 +261,48 @@ export const screens = [
   ]),
   boxScreen("agents-reply", openAgentsReply, [
     "src/desktop/workspace/ui/overview/reply-pill.",
+  ]),
+  {
+    name: "message-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openMessageCards,
+    sources: messageCardSources,
+  },
+  {
+    name: "message-cards-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 420, height: 900 },
+    open: async (page) => {
+      await openMessageCards(page)
+      await page.keyboard.press("Tab")
+      await page.locator('[data-view-state="open"] button').last().focus()
+    },
+    sources: messageCardSources,
+  },
+  ...[1280, 850].flatMap((width) => [
+    {
+      name: `work-card-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: (page) => openWorkCard(page, "Tint the window from a picture"),
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-in-the-way-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: openRefusedWork,
+      sources: workCardSources,
+    },
   ]),
   {
     name: "side-chat",
@@ -275,6 +377,8 @@ export const screens = [
   },
   ...handoverScreens,
   ...companionScreens,
+  ...servicesScreens,
+  ...keysScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",
@@ -794,21 +898,52 @@ export const screens = [
     ready: css.workspace,
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.route("**/model/composer-layout.ts*", async (route) => {
-        const served = await route.fetch()
-        const body = (await served.text()).replace(
-          /defaultComposerLayout = "\w+"/,
-          'defaultComposerLayout = "below"',
-        )
-        await route.fulfill({ response: served, body })
-      })
-      await reloadedInTheme(page)
       await page.locator(".desktop-composer-access").first().click()
       await page.locator('[role="menu"][data-state="open"]').waitFor()
     },
     sources: [
       "src/desktop/ui/composer-access-picker.tsx",
       "src/desktop/model/composer-layout.ts",
+    ],
+  },
+  {
+    name: "composer-place",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await advancedMode(page)
+      await page.keyboard.press("ControlOrMeta+KeyN")
+      const place = page.locator(".desktop-composer-base")
+      await place.click()
+      await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
+      await place.click()
+      await page.getByRole("menuitem", { name: /^From / }).click()
+      await page.getByRole("menuitemradio", { name: "release" }).waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-base-picker.tsx",
+      "src/desktop/workspace/ui/panes/composer-base.ts",
+    ],
+  },
+  {
+    name: "composer-place-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 850, height: 900 },
+    open: async (page) => {
+      await advancedMode(page)
+      await page.keyboard.press("ControlOrMeta+KeyN")
+      const place = page.locator(".desktop-composer-base")
+      await place.click()
+      await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
+      await place.click()
+      await page.getByRole("menuitem", { name: /^From / }).click()
+      await page.getByRole("menuitemradio", { name: "release" }).waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-base-picker.tsx",
+      "src/desktop/workspace/ui/panes/composer-base.ts",
     ],
   },
   {
@@ -1013,6 +1148,17 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
+    ],
+  })),
+  ...["running", "done", "failed", "long"].map((state) => ({
+    name: `panel-plan-${state}`,
+    page: `/tray-preview.html?plan=${state}`,
+    ready: "[data-plan]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/plan-preview.tsx",
+      "src/conversation/ui/plan-card.",
+      "src/conversation/model/agent-plan.ts",
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

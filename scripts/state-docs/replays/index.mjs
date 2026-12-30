@@ -15,6 +15,7 @@ import { orgOfferKeeperReplay } from "./org-offer-keeper.mjs"
 import { outsideAppKeysReplay } from "./outside-app-keys.mjs"
 import { providerSlotViewReplay } from "./provider-slot-view.mjs"
 import { retryRowReplay } from "./retry-row.mjs"
+import { terminalRecordReplay } from "./terminal-record.mjs"
 
 export const replays = [
   artifactDraftReplay,
@@ -33,6 +34,7 @@ export const replays = [
   issuesMovesReplay,
   artifactThreadWorkingReplay,
   followReplay,
+  terminalRecordReplay,
 ]
 
 export { REPLAY_SOURCES }

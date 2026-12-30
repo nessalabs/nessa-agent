@@ -65,6 +65,25 @@ it("[SIMVIEW-006|test|gives-up] a watch that is refused ends the picture", async
   await vi.waitFor(() => expect(ended).toHaveBeenCalledWith("denied"))
 })
 
+it("[SIMVIEW-007|test|follows] tells each step of a finger, and says apart that touch is switched off", async () => {
+  const touch = vi.fn(async () => ({}))
+  const { source } = gateway({ touch })
+  const finger = {
+    kind: "touch",
+    touchId: "one",
+    step: 3,
+    at: { x: 1, y: 2 },
+    isLifted: true,
+  } as const
+  await source.input("17", finger)
+  expect(touch).toHaveBeenCalledExactlyOnceWith(
+    { simulatorId: "17", touchId: "one", step: 3, spot: { x: 1, y: 2 }, lifted: true },
+    { requestId: "id-1" },
+  )
+  touch.mockRejectedValueOnce(refusal("simulator_touch_off"))
+  expect(await source.input("17", finger)).toEqual({ ok: false, why: "touchOff" })
+})
+
 it("[SIMVIEW-007|test|by-keys] typed letters are pressed as keys, and pasted text is pasted", async () => {
   const type = vi.fn(async () => ({}))
   const { source } = gateway({ type })
@@ -73,5 +92,36 @@ it("[SIMVIEW-007|test|by-keys] typed letters are pressed as keys, and pasted tex
   expect(type.mock.calls).toEqual([
     [{ simulatorId: "17", text: "hi", byKeys: true }, { requestId: "id-1" }],
     [{ simulatorId: "17", text: "héllo" }, { requestId: "id-2" }],
+  ])
+})
+
+it("[SIMVIEW-014|test|asks] asks the phone to fold and to turn", async () => {
+  const fold = vi.fn(async () => ({}))
+  const turn = vi.fn(async () => ({}))
+  const { source } = gateway({ fold, turn })
+  await source.input("duo", { kind: "fold", degrees: 130 })
+  await source.input("duo", { kind: "turn", to: "landscape_left" })
+  expect(fold.mock.lastCall).toEqual([
+    { simulatorId: "duo", degrees: 130 },
+    { requestId: "id-1" },
+  ])
+  expect(turn.mock.lastCall).toEqual([
+    { simulatorId: "duo", orientation: "landscape_left" },
+    { requestId: "id-2" },
+  ])
+})
+
+it("[SIMVIEW-018|test|set] asks for the look and sets the part that changed", async () => {
+  const getLook = vi.fn(async () => ({ appearance: "dark", textSize: "small" }))
+  const setLook = vi.fn(async () => ({}))
+  const { source } = gateway({ getLook, setLook })
+  expect(await source.look("17")).toEqual({
+    ok: true,
+    value: { appearance: "dark", textSize: "small" },
+  })
+  await source.setLook("17", { appearance: "light" })
+  expect(setLook.mock.lastCall).toEqual([
+    { simulatorId: "17", appearance: "light" },
+    { requestId: "id-1" },
   ])
 })

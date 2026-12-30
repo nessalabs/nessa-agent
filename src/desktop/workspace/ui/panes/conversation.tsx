@@ -1,3 +1,4 @@
+import { useKeptClear } from "../../../ui/clear-places"
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { QuietNote } from "../../../ui/quiet-note"
 import type { ComposerModel } from "../../../model/composer-options"
@@ -39,6 +40,7 @@ import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerDictation } from "../../../dictation"
 import { useComposerAccess } from "./composer-access"
+import { useComposerBase } from "./composer-base"
 import { ComposerCompanions } from "./composer-companions"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
@@ -116,6 +118,7 @@ export const PaneHome = memo(function PaneHome({
   const { changeModel } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const access = useComposerAccess(sessionId)
+  const base = useComposerBase(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
   const dictation = useComposerDictation(sessionId)
@@ -147,6 +150,7 @@ export const PaneHome = memo(function PaneHome({
       unsendable={secrets.note ?? unsendable}
       onModelChange={changeModel}
       access={access}
+      base={base}
       images={images}
       quotes={quotes}
       text={draft?.text ?? ""}
@@ -181,6 +185,7 @@ export const Conversation = memo(function Conversation({
     selectTakesMessages(state, sessionId),
   )
   const isTaking = useRememberedValue(sessionId, isTakingLive)
+  const keptClear = useKeptClear()
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
@@ -204,7 +209,7 @@ export const Conversation = memo(function Conversation({
           jumpSlot={jumpSlot}
           own={given.own}
         />
-        <div className="workspace-dock" data-split-keeps="foot">
+        <div ref={keptClear} className="workspace-dock" data-split-keeps="foot">
           {given.own ? (
             <>
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
@@ -249,6 +254,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const voice = useComposerVoice(sessionId)
   const dictation = useComposerDictation(sessionId)
   const access = useComposerAccess(sessionId)
+  const base = useComposerBase(sessionId)
   const images = useComposerImages(sessionId)
   const quotes = useComposerQuotes(sessionId)
   const nothingSaid = useWorkspaceSelector((state) => {
@@ -312,6 +318,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         voice={voice}
         dictation={dictation}
         access={access}
+        base={base}
         images={images}
         quotes={quotes}
         companions={<ComposerCompanions sessionId={sessionId} />}

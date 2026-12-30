@@ -361,6 +361,252 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
+/** Read the field, type in it, or show a card. */
+export const ScreenActionKind = { Read: "read", Type: "type", Show: "show" } as const
+export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
+/** What an agent asks of the screen an ask was made from. */
+export interface ScreenAction {
+  /** Which. */
+  kind: ScreenActionKind
+  /** For type: the words. For show: the line on the card. */
+  text?: string
+  /** For type: the number of the reading the request was made from. */
+  reading?: number
+  /** For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected. */
+  replace?: string
+  /** For show: the spot the line is about. Absent points at nothing. */
+  at?: ScreenSpot
+  /** For show: words the person can copy from the card. */
+  copy?: string
+  /** For show: what is drawn over the app. Not with drawing. */
+  marks?: ScreenMark[]
+  /** For show: a drawing on the card. Not with copy or marks. */
+  drawing?: ScreenDrawing
+  /** For show: the person answers in their own words. Not with copy, marks or drawing. */
+  reply?: ScreenReply
+}
+/** A place on the card to write an answer. It opens once the turn has finished, and the words are the person's next message. */
+export interface ScreenReply {
+  /** Whether the person has had a try, and may ask to be shown. */
+  tried?: boolean
+}
+/** A spot in the picture of the screen, from its top left corner. */
+export interface ScreenSpot {
+  /** Thousandths of its width. */
+  x: number
+  /** Thousandths of its height. */
+  y: number
+}
+/** What is drawn over the screen. */
+export const ScreenMarkKind = {
+  Circle: "circle",
+  Box: "box",
+  Underline: "underline",
+  Arrow: "arrow",
+  Bracket: "bracket",
+} as const
+export type ScreenMarkKind = (typeof ScreenMarkKind)[keyof typeof ScreenMarkKind]
+/** One mark over the app the ask was about. */
+export interface ScreenMark {
+  /** Which. */
+  kind: ScreenMarkKind
+  /** One corner, or where an arrow starts. */
+  from: ScreenSpot
+  /** The other corner, or where an arrow points. */
+  to: ScreenSpot
+  /** A word or two beside it. */
+  label?: string
+}
+/** What a part of a drawing is. */
+export const DrawnKind = {
+  Line: "line",
+  Arrow: "arrow",
+  Box: "box",
+  Circle: "circle",
+  Shape: "shape",
+  Word: "word",
+} as const
+export type DrawnKind = (typeof DrawnKind)[keyof typeof DrawnKind]
+/** The colors a drawing has. */
+export const DrawnColor = {
+  Ink: "ink",
+  Gray: "gray",
+  White: "white",
+  Blue: "blue",
+  Green: "green",
+  Yellow: "yellow",
+  Red: "red",
+  Brown: "brown",
+} as const
+export type DrawnColor = (typeof DrawnColor)[keyof typeof DrawnColor]
+/** A place in a drawing, from its top left corner. */
+export interface DrawnSpot {
+  /** Along its width. */
+  x: number
+  /** Down its height. */
+  y: number
+}
+/** How far parts stand from where they were given. */
+export interface DrawnMove {
+  /** The parts that move together. */
+  names: string[]
+  /** To the right. */
+  x: number
+  /** Down. */
+  y: number
+}
+/** A box with another height, measured from its bottom. */
+export interface DrawnHeight {
+  /** The box. */
+  name: string
+  /** How high it stands. */
+  height: number
+}
+/** One part of a drawing. A line has 2 to 24 points, an arrow 2, a box and a circle their 2 corners, a shape 3 to 24, and a word the 1 where it starts. */
+export interface DrawnPart {
+  /** What steps call it. */
+  name: string
+  /** Which. */
+  kind: DrawnKind
+  /** Its color. */
+  color: DrawnColor
+  /** Where it is. */
+  points: DrawnSpot[]
+  /** For a word: what it says. */
+  word?: string
+  /** Whether a box, a circle or a shape is filled. Absent is not. */
+  filled?: boolean
+}
+/** Where everything is in one step. A part it does not name is visible and where it was given. */
+export interface DrawingStep {
+  /** The line of this step. Absent in the first, whose line is the card's text, and with a guess in the second, whose line is right, low or high. */
+  text?: string
+  /** The parts that do not show. */
+  hidden?: string[]
+  /** The parts that stand elsewhere. */
+  moved?: DrawnMove[]
+  /** The boxes with another height. */
+  heights?: DrawnHeight[]
+}
+/** Which way the line of a guess is dragged. */
+export const GuessWay = { Height: "height", Across: "across" } as const
+export type GuessWay = (typeof GuessWay)[keyof typeof GuessWay]
+/** A line the person drags before they see the second step. */
+export interface DrawnGuess {
+  way: GuessWay
+  /** Where the line belongs: a y for height, an x for across. */
+  answer: number
+  /** How far off still counts as right. */
+  within: number
+  /** Said to a right guess. */
+  right: string
+  /** Said when the line is below the answer, or left of it. */
+  low: string
+  /** Said when the line is above the answer, or right of it. */
+  high: string
+}
+/** A drawing on a card, 1600 by 900, one step at a time. */
+export interface ScreenDrawing {
+  /** What it is made of, later ones on top. */
+  parts: DrawnPart[]
+  /** Its steps. */
+  steps: DrawingStep[]
+  guess?: DrawnGuess
+}
+/** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
+export interface ScreenAsk {
+  /** The gateway's id for this request, for the answer to name. */
+  commandId: number
+  /** The turn. */
+  turnId: string
+  /** What is asked. */
+  action: ScreenAction
+}
+/** A turn that could use the screen is over, or can no longer use it (window.screenEnded): nothing more is read or typed for it. */
+export interface ScreenEnded {
+  /** The turn. */
+  turnId: string
+  /** The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none. */
+  askId?: string
+  /** The turn may go on, but can no longer use the screen, as when somebody else wrote into it. */
+  isTaken?: boolean
+}
+/** Whether a field takes one line, several, or is a terminal, which takes no line break. */
+export const ScreenLines = {
+  One: "one",
+  Several: "several",
+  Terminal: "terminal",
+} as const
+export type ScreenLines = (typeof ScreenLines)[keyof typeof ScreenLines]
+/** A field as the connection read it. */
+export interface ScreenField {
+  /** The app's name. */
+  app: string
+  /** The reading's number. Only the latest can be typed from. */
+  reading: number
+  /** The text before the caret or the selection. */
+  before: string
+  /** The selected text. Empty for a caret. */
+  selected: string
+  /** The text after it. */
+  after: string
+  /** Whether the field holds more text than this. */
+  isCut: boolean
+  /** What the field takes. */
+  lines: ScreenLines
+}
+/** Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done. */
+export const ScreenOutcome = {
+  Read: "read",
+  Typed: "typed",
+  Shown: "shown",
+  Refused: "refused",
+  Unsure: "unsure",
+} as const
+export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
+/** Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over. */
+export const ScreenRefusal = {
+  NotAllowed: "not_allowed",
+  NoField: "no_field",
+  OtherField: "other_field",
+  Changed: "changed",
+  ReadFirst: "read_first",
+  KeysHeld: "keys_held",
+  Private: "private",
+  LineBreak: "line_break",
+  ControlCharacters: "control_characters",
+  Empty: "empty",
+  AlreadyThere: "already_there",
+  NotFound: "not_found",
+  FoundTwice: "found_twice",
+  NotSelected: "not_selected",
+  AppStuck: "app_stuck",
+  AppSilent: "app_silent",
+  TooLong: "too_long",
+  ClipboardNotAllowed: "clipboard_not_allowed",
+  ClipboardNotKept: "clipboard_not_kept",
+  Busy: "busy",
+  Over: "over",
+} as const
+export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
+/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. */
+export interface WindowAnswerScreenParams {
+  /** Stable action identifier; a request is settled by its first answer only. */
+  requestId: string
+  /** The request answered. */
+  commandId: number
+  /** What happened. */
+  outcome: ScreenOutcome
+  /** The field, for read and typed. */
+  field?: ScreenField
+  /** Why, for refused. */
+  code?: ScreenRefusal
+}
+/** The answer to window.answerScreen: whether an agent was still waiting for it. */
+export interface WindowAnswerScreenResult {
+  /** False when the request was not this connection's to answer, was answered already, or nobody waits for it now. */
+  settled: boolean
+}
 /** One desktop window the person has open, as it last published itself. */
 export interface WorkspaceOpenWindow {
   /** The window's own id, which window.arrange and window.closePane take. */

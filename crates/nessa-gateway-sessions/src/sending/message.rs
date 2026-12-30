@@ -1,10 +1,12 @@
+use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SessionArtifactReference, SessionBase, SessionExpectedSelection,
-    SessionSendParams, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
+    SessionSendParams, SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams,
+    UploadedFileAttachment,
 };
 use nessa_conversation::application::{
     Base, RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload,
+    SubmittedImage, SubmittedMessage, SubmittedScreen, SubmittedUpload,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_session_view::domain::ConversationModelId;
@@ -54,6 +56,12 @@ fn artifact(artifact: SessionArtifactReference) -> SubmittedArtifact {
     }
 }
 
+fn press(press: SessionViewPress) -> Result<ViewPress, Malformed> {
+    let view = ViewId::read(&press.view_id).ok_or(Malformed)?;
+    let version = ViewVersion::read(&press.version).ok_or(Malformed)?;
+    ViewPress::new(view, version, &press.action).map_err(|_| Malformed)
+}
+
 fn selection(
     expected: SessionExpectedSelection,
 ) -> Result<(AgentId, ConversationModelId), Malformed> {
@@ -65,6 +73,7 @@ fn selection(
 pub(super) fn sent(
     params: SessionSendParams,
     client: Option<&str>,
+    connection: u64,
 ) -> Result<SubmittedMessage, Malformed> {
     Ok(SubmittedMessage {
         person_words: Vec::new(),
@@ -82,6 +91,11 @@ pub(super) fn sent(
         images: images(params.attachments),
         files: files(params.files),
         artifact: params.artifact.map(artifact),
+        press: params.press.map(press).transpose()?,
+        screen: params.screen.map(|screen| SubmittedScreen {
+            app: screen.app,
+            connection,
+        }),
     })
 }
 
@@ -102,6 +116,8 @@ pub(super) fn looked_up(params: SessionsGetReceiptParams) -> Result<SubmittedMes
         images: images(params.attachments.unwrap_or_default()),
         files: files(params.files.unwrap_or_default()),
         artifact: params.artifact.map(artifact),
+        press: params.press.map(press).transpose()?,
+        screen: None,
     })
 }
 
@@ -121,12 +137,14 @@ pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
         || params.attachments.is_some()
         || params.files.is_some()
         || params.uploads.is_some()
+        || params.press.is_some()
 }
 
-fn base(base: SessionBase) -> Base {
-    Base {
-        branch: base.branch,
-        own_copy: base.own_copy,
+fn base(base: SessionBase) -> Result<Base, Malformed> {
+    match (base.branch, base.own_copy) {
+        (Some(branch), own_copy) => Ok(Base::Branch { branch, own_copy }),
+        (None, true) => Ok(Base::ByItself),
+        (None, false) => Err(Malformed),
     }
 }
 
@@ -152,7 +170,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         fork: false,
         side_of: None,
         effort: None,
-        base: params.base.map(base),
+        base: params.base.map(base).transpose()?,
     })
 }
 
@@ -172,6 +190,6 @@ pub(super) fn wanted_before(
         fork: false,
         side_of: None,
         effort: None,
-        base: params.base.map(base),
+        base: params.base.map(base).transpose()?,
     })
 }

@@ -1,7 +1,16 @@
-import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { SearchField } from "@nessa-ui/react/search-field"
+import { VirtualStack } from "@nessa-ui/react/virtual-stack"
+import { chatCard } from "../../../chat-card/model/chat-card-mark"
 import { useRunningFirstPreference } from "../../../adapters/window-preferences"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -59,6 +68,9 @@ import { knownToSource } from "../../model/revision"
 import { useRowFocusKept } from "../row-focus"
 import { useSessionRowActions, type SessionRowActions } from "../session-row-actions"
 
+const identity = (id: string) => id
+const alwaysHoldEnd = () => true
+
 export const SessionList = memo(function SessionList() {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -77,13 +89,43 @@ export const SessionList = memo(function SessionList() {
     (state) => !query && selectChannelShells(state, view.channelId).length > 0,
   )
   const listRef = useRef<HTMLDivElement>(null)
+  const pendingFocus = useRef<{ readonly attr: string; readonly id: string } | null>(null)
   useRowFocusKept(listRef, "[data-session-row], [data-coordinator-start]")
   const title = channel?.name ?? ""
-  const ordered = groups.flatMap((group) => group.ids)
-  const start = groups.find((group) => group.start !== undefined)?.start
-  const walked = start === undefined ? ordered : [start, ...ordered]
+  const { start, walked } = useMemo(() => {
+    const ordered = groups.flatMap((group) => group.ids)
+    const coordinator = groups.find((group) => group.start !== undefined)?.start
+    return {
+      start: coordinator,
+      walked: coordinator === undefined ? ordered : [coordinator, ...ordered],
+    }
+  }, [groups])
   const focusedId = usePaintedWithPanes(selectFocusedSessionId, listPaintFrame)
   const tabStop = focusedId && walked.includes(focusedId) ? focusedId : walked[0]
+  const keptByGroup = useMemo(() => {
+    const map = new Map<string, readonly string[]>()
+    if (!tabStop) return map
+    for (const group of groups) {
+      if (group.ids.includes(tabStop)) map.set(group.id, [tabStop])
+    }
+    return map
+  }, [groups, tabStop])
+
+  useEffect(() => {
+    const wanted = pendingFocus.current
+    if (!wanted) return
+    if (!walked.includes(wanted.id)) {
+      pendingFocus.current = null
+      return
+    }
+    const target = listRef.current?.querySelector<HTMLElement>(
+      `[${wanted.attr}="${CSS.escape(wanted.id)}"]`,
+    )
+    if (!target) return
+    pendingFocus.current = null
+    target.scrollIntoView?.({ block: "nearest" })
+    target.focus()
+  }, [tabStop, groups, walked])
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.target as Node)) return
@@ -110,7 +152,15 @@ export const SessionList = memo(function SessionList() {
     if (next !== start) dispatch(openSession({ sessionId: next }))
     else if (view.channelId !== undefined)
       dispatch(openChannel({ channelId: view.channelId }))
-    listRef.current?.querySelector<HTMLElement>(`[${row}="${CSS.escape(next)}"]`)?.focus()
+    const target = listRef.current?.querySelector<HTMLElement>(
+      `[${row}="${CSS.escape(next)}"]`,
+    )
+    if (target) {
+      pendingFocus.current = null
+      target.focus()
+    } else {
+      pendingFocus.current = { attr: row, id: next }
+    }
   }
 
   const shortcut = frame.shortcut("search")
@@ -167,44 +217,60 @@ export const SessionList = memo(function SessionList() {
               title={query ? "No chats match" : "No chats yet"}
             />
           ) : null}
-          {groups.map((group, index) => (
-            <div
-              key={group.id}
-              role="listbox"
-              data-list-group={group.id}
-              aria-label={
-                group.start === undefined
-                  ? `${group.label} ${group.ids.length}`
-                  : group.label
-              }
-            >
-              <GroupHeader
-                aria-hidden="true"
-                className="workspace-group-label"
-                data-first={index === 0 || undefined}
-                level={3}
-                size="dense"
-                tone="quiet"
-                label={group.label}
-                count={group.start === undefined ? group.ids.length : undefined}
-              />
-              {group.start !== undefined && view.channelId !== undefined ? (
-                <CoordinatorStart
-                  channelId={view.channelId}
-                  conversationId={group.start}
-                  tabStop={tabStop === group.start}
+          {groups.map((group, index) => {
+            const summarized = group.id === "needs-you" || group.id === "coordinator"
+            const kept = keptByGroup.get(group.id)
+            return (
+              <div
+                key={group.id}
+                role="listbox"
+                data-list-group={group.id}
+                aria-label={
+                  group.start === undefined
+                    ? `${group.label} ${group.ids.length}`
+                    : group.label
+                }
+              >
+                <GroupHeader
+                  aria-hidden="true"
+                  className="workspace-group-label"
+                  data-first={index === 0 || undefined}
+                  level={3}
+                  size="dense"
+                  tone="quiet"
+                  label={group.label}
+                  count={group.start === undefined ? group.ids.length : undefined}
                 />
-              ) : null}
-              {group.ids.map((sessionId) => (
-                <SessionRow
-                  key={sessionId}
-                  sessionId={sessionId}
-                  tabStop={sessionId === tabStop}
-                  summarized={group.id === "needs-you" || group.id === "coordinator"}
-                />
-              ))}
-            </div>
-          ))}
+                {group.start !== undefined && view.channelId !== undefined ? (
+                  <CoordinatorStart
+                    channelId={view.channelId}
+                    conversationId={group.start}
+                    tabStop={tabStop === group.start}
+                  />
+                ) : null}
+                {group.ids.length > 0 ? (
+                  <VirtualStack
+                    items={group.ids}
+                    getKey={identity}
+                    scrollRef={listRef}
+                    estimate={summarized ? 56 : 44}
+                    overscan={400}
+                    holdEnd={alwaysHoldEnd}
+                    keep={kept}
+                    rowClassName="workspace-session-slot"
+                  >
+                    {(sessionId) => (
+                      <SessionRow
+                        sessionId={sessionId}
+                        tabStop={sessionId === tabStop}
+                        summarized={summarized}
+                      />
+                    )}
+                  </VirtualStack>
+                ) : null}
+              </div>
+            )
+          })}
           {query ? null : <TerminalRows channelId={view.channelId} />}
         </div>
       </div>
@@ -243,6 +309,7 @@ const SessionRow = memo(function SessionRow({
           tabIndex={tabStop ? 0 : -1}
           aria-selected={selected}
           data-session-row={session.id}
+          {...(row.renaming ? {} : chatCard(session.id, "side"))}
           className="workspace-session"
           selected={selected}
           unread={session.unread}

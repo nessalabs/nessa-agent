@@ -205,6 +205,7 @@ const DOMAIN_SERDE_EXEMPTIONS = new Set([
   "nessa-contract-desk",
   "nessa-contract-machines",
   "nessa-contract-people",
+  "nessa-contract-services",
   "nessa-contract-sessions",
   "nessa-contract-work",
   "nessa-host-release",

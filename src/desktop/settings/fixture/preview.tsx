@@ -647,6 +647,28 @@ const permissionRulesFixture: PermissionRulesGateway = {
         source: "claude",
         tool: "Bash",
         effect: "allow",
+        reach: "command",
+        target: "pnpm test",
+      },
+      {
+        ruleId: "pr_preview_2",
+        revision: "1",
+        workspace: "/workspace/app",
+        source: "claude",
+        tool: "Edit",
+        effect: "allow",
+        reach: "changes",
+        target: "/Users/sam/Notes",
+      },
+      {
+        ruleId: "pr_preview_3",
+        revision: "1",
+        workspace: "/workspace/app",
+        source: "claude",
+        tool: "WebFetch",
+        effect: "deny",
+        reach: "site",
+        target: "docs.example.com",
       },
     ],
   }),
@@ -799,7 +821,11 @@ const teamsPreview = alonePreview
   : showPeoplePreview
     ? previewTeamsGateway(view === "people")
     : undefined
-if (showPeoplePreview || view === "terminal-overflow") {
+if (
+  showPeoplePreview ||
+  view === "terminal-overflow" ||
+  view === "environments-worktrees"
+) {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 

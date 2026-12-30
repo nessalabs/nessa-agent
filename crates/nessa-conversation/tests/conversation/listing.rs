@@ -996,6 +996,8 @@ async fn a_message_of_files_alone_is_titled_by_its_first_file() {
                     },
                 ],
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

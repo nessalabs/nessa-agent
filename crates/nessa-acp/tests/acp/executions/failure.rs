@@ -357,6 +357,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
+            views: Vec::new(),
             turn_outcomes: Vec::new(),
             posts: None,
             notes: Vec::new(),

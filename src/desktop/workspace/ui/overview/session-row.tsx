@@ -19,6 +19,8 @@ export const SessionRow = memo(function SessionRow({
   current,
   selected,
   expanded,
+  first,
+  last,
   onFocus,
   onChoose,
   onOpen,
@@ -30,6 +32,8 @@ export const SessionRow = memo(function SessionRow({
   current: boolean
   selected: boolean
   expanded: boolean
+  first?: boolean
+  last?: boolean
   onFocus: (sessionId: string) => void
   onChoose: (sessionId: string) => void
   onOpen: (sessionId: string) => void
@@ -50,7 +54,12 @@ export const SessionRow = memo(function SessionRow({
   }
 
   return (
-    <li className="agents-row-item">
+    <div
+      role="listitem"
+      className="agents-row-item"
+      data-first={first || undefined}
+      data-last={last || undefined}
+    >
       <ListRow
         as="button"
         className="agents-row"
@@ -88,6 +97,6 @@ export const SessionRow = memo(function SessionRow({
           />
         </div>
       ) : null}
-    </li>
+    </div>
   )
 })

@@ -954,6 +954,7 @@ permit (
     principal is NessaConversation::AgentTurn,
     action in [
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"view.show",
         NessaConversation::Action::"conversation.post"
     ],
     resource is NessaConversation::Conversation
@@ -962,6 +963,22 @@ when {
     principal in resource.owner &&
     principal.organization == resource.organization &&
     !resource.deleted
+};
+
+@id("agent.use_screen")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"screen.use",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has screenOffered &&
+    context.screenOffered
 };
 
 @id("app.agent_tools")
@@ -1018,6 +1035,7 @@ permit (
     action in [
         NessaConversation::Action::"conversation.read_turns",
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"view.show",
         NessaConversation::Action::"conversation.post"
     ],
     resource is NessaConversation::Conversation

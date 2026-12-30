@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Reverse,
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -16,14 +16,15 @@ use serde::Deserialize;
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     process::{Child, Command},
+    task::spawn_blocking,
 };
 
 use nessa_simulators::{
     application::{Apple, Cancel, NotInstalled, SimulatorError},
-    domain::{Mac, Missing, Power, Simulator, SimulatorId, System},
+    domain::{Appearance, Look, Mac, Missing, Power, Simulator, SimulatorId, System, TextSize},
 };
 
-use crate::{installer::why, start_screen::is_start_screen, Xcode};
+use crate::{installer::why, models, start_screen::is_start_screen, Xcode};
 
 const READ_TIME: Duration = Duration::from_secs(30);
 pub const POWER_TIME: Duration = Duration::from_secs(180);
@@ -39,6 +40,15 @@ const NO_SUCH_TOOL: i32 = 72;
 const MOST_WORDS: usize = 600;
 const TOO_LATE: &str = "Apple's Simulator did not answer in time";
 const LONGEST_LINE: usize = 4096;
+const TOUCH_OFF: &str = "com.apple.coredevice.dtuhidd.active";
+const INPUT_SERVICE: &str = "system/com.apple.backboardd";
+const HOME_SCREEN: &str = "com.apple.SpringBoard";
+const SCREEN_READER: &str = "com.apple.AccessibilityUIServer";
+const BACK_TIME: Duration = Duration::from_secs(15);
+const APPEARANCE: &str = "appearance";
+const TEXT_SIZE: &str = "content_size";
+const TWO_SCREENS: &str = "Cannot choose between";
+const FIRST_SCREEN: &str = "--display=1";
 
 pub struct Xcrun {
     pub program: Option<PathBuf>,
@@ -46,6 +56,7 @@ pub struct Xcrun {
     pub power_time: Duration,
     pub start_screen_time: Duration,
     pub settle_time: Duration,
+    pub models: models::Models,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +88,8 @@ struct Model {
     product_family: String,
     #[serde(default)]
     min_runtime_version: u64,
+    #[serde(default)]
+    bundle_path: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -86,12 +99,14 @@ struct Models {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Device {
     udid: String,
     name: String,
     state: String,
-    #[serde(rename = "isAvailable", default)]
+    #[serde(default)]
     is_available: bool,
+    device_type_identifier: Option<String>,
 }
 
 struct Ended {
@@ -113,7 +128,7 @@ impl Ended {
 }
 
 impl Device {
-    fn simulator(self, system: &System) -> Option<Simulator> {
+    fn simulator(self, system: &System, models: &models::Models) -> Option<Simulator> {
         let power = match self.state.as_str() {
             "Booted" => Power::On,
             "Booting" => Power::Starting,
@@ -126,6 +141,9 @@ impl Device {
             name: self.name,
             system: system.clone(),
             power,
+            model: self
+                .device_type_identifier
+                .and_then(|model| models.told(&model).flatten()),
         })
     }
 }
@@ -230,6 +248,7 @@ impl Xcrun {
             _ => return Err(SimulatorError::failed(ended.words)),
         }
         let read: Devices = read(ended)?;
+        self.learn_models(&read).await;
         let simulators: Vec<Simulator> = read
             .devices
             .into_iter()
@@ -238,7 +257,7 @@ impl Xcrun {
                 Some(
                     devices
                         .into_iter()
-                        .filter_map(move |device| device.simulator(&system)),
+                        .filter_map(move |device| device.simulator(&system, &self.models)),
                 )
             })
             .flatten()
@@ -252,6 +271,38 @@ impl Xcrun {
         })
     }
 
+    async fn learn_models(&self, read: &Devices) {
+        let phones = read.devices.values().flatten();
+        let unknown: HashSet<&String> = phones
+            .filter_map(|device| device.device_type_identifier.as_ref())
+            .filter(|model| self.models.told(model).is_none())
+            .collect();
+        if unknown.is_empty() {
+            return;
+        }
+        let listed = self.simctl(&["list", "devicetypes", "-j"], READ_TIME).await;
+        let Ok(Models { models }) = listed.and_then(self::read) else {
+            return;
+        };
+        let missing: Vec<_> = unknown
+            .iter()
+            .map(|model| ((*model).clone(), None))
+            .collect();
+        let wanted: Vec<Model> = models
+            .into_iter()
+            .filter(|each| unknown.contains(&each.identifier))
+            .collect();
+        let read = spawn_blocking(move || {
+            let found = wanted.into_iter().map(|each| {
+                let model = models::model_in(&each.bundle_path, each.name);
+                (each.identifier, model)
+            });
+            found.collect::<Vec<_>>()
+        });
+        self.models.learn(missing);
+        self.models.learn(read.await.unwrap_or_default());
+    }
+
     async fn shot(
         &self,
         id: &SimulatorId,
@@ -261,8 +312,52 @@ impl Xcrun {
         let encoding = format!("--type={encoding}");
         let into = into.to_string_lossy();
         let asked = ["io", id.as_str(), "screenshot", &encoding, &into];
-        self.simctl(&asked, READ_TIME).await?.well()?;
-        Ok(())
+        let mut ended = self.simctl(&asked, READ_TIME).await?;
+        if ended.words.contains(TWO_SCREENS) {
+            let asked = [
+                "io",
+                id.as_str(),
+                "screenshot",
+                &encoding,
+                FIRST_SCREEN,
+                &into,
+            ];
+            ended = self.simctl(&asked, READ_TIME).await?;
+        }
+        ended.well().map(drop)
+    }
+
+    async fn inside(&self, id: &SimulatorId, asked: &[&str]) -> Result<Ended, SimulatorError> {
+        let asked = [&["spawn", id.as_str()], asked].concat();
+        self.simctl(&asked, READ_TIME).await?.well()
+    }
+
+    async fn runs_inside(
+        &self,
+        id: &SimulatorId,
+        service: &str,
+    ) -> Result<Option<String>, SimulatorError> {
+        let listed = self.inside(id, &["launchctl", "list"]).await?;
+        Ok(String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                Some((words.next()?.to_owned(), words.nth(1)? == service))
+            })
+            .find_map(|(process, is_it)| (is_it && process != "-").then_some(process)))
+    }
+
+    async fn is_back(&self, id: &SimulatorId, service: &str, before: Option<&str>) -> bool {
+        let back = async {
+            loop {
+                let process = self.runs_inside(id, service).await.ok().flatten();
+                if process.is_some() && process.as_deref() != before {
+                    return;
+                }
+                clock::sleep(LOOK_AGAIN).await;
+            }
+        };
+        clock::timeout(BACK_TIME, back).await.is_ok()
     }
 
     async fn shown_now(&self, id: &SimulatorId) -> Option<Vec<u8>> {
@@ -475,6 +570,63 @@ impl Apple for Xcrun {
             Err(error) => error,
         };
         self.settled(id, Power::Off, why).await
+    }
+
+    async fn touch_is_off(&self, id: &SimulatorId) -> Result<bool, SimulatorError> {
+        let told = self.inside(id, &["notifyutil", "-g", TOUCH_OFF]).await?;
+        let told = String::from_utf8_lossy(&told.stdout).into_owned();
+        Ok(told
+            .split_whitespace()
+            .last()
+            .is_some_and(|state| state != "0"))
+    }
+
+    async fn repair_touch(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+        let home = self.runs_inside(id, HOME_SCREEN).await?;
+        self.inside(id, &["notifyutil", "-s", TOUCH_OFF, "0"])
+            .await?;
+        self.inside(id, &["launchctl", "kickstart", "-k", INPUT_SERVICE])
+            .await?;
+        if !self.is_back(id, HOME_SCREEN, home.as_deref()).await {
+            return Err(SimulatorError::perhaps(TOO_LATE));
+        }
+        if let Ok(Some(before)) = self.runs_inside(id, SCREEN_READER).await {
+            let reader = format!("system/{SCREEN_READER}");
+            let _ = self
+                .inside(id, &["launchctl", "kill", "SIGTERM", &reader])
+                .await;
+            self.is_back(id, SCREEN_READER, Some(&before)).await;
+        }
+        clock::sleep(self.settle_time).await;
+        self.still_on(id).await
+    }
+
+    async fn read_look(&self, id: &SimulatorId) -> Result<Look, SimulatorError> {
+        let told = |part: &'static str| async move {
+            let asked = ["ui", id.as_str(), part];
+            let ended = self.simctl(&asked, READ_TIME).await?.well()?;
+            Ok::<_, SimulatorError>(String::from_utf8_lossy(&ended.stdout).trim().to_owned())
+        };
+        Ok(Look {
+            appearance: Appearance::parse(&told(APPEARANCE).await?),
+            text_size: TextSize::parse(&told(TEXT_SIZE).await?),
+        })
+    }
+
+    async fn set_look(&self, id: &SimulatorId, look: Look) -> Result<(), SimulatorError> {
+        let appearance = look.appearance.map(|to| (APPEARANCE, to.as_str()));
+        let text_size = look.text_size.map(|to| (TEXT_SIZE, to.as_str()));
+        let mut is_begun = false;
+        for (part, to) in [appearance, text_size].into_iter().flatten() {
+            let asked = ["ui", id.as_str(), part, to];
+            let done = self.simctl(&asked, READ_TIME).await.and_then(Ended::well);
+            done.map_err(|why| match why {
+                SimulatorError::Failed { words, .. } if is_begun => SimulatorError::perhaps(words),
+                why => why,
+            })?;
+            is_begun = true;
+        }
+        Ok(())
     }
 
     async fn picture(

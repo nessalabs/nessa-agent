@@ -212,6 +212,6 @@ fn setting(error: impl fmt::Display) -> StartFault {
     StartFault::Settings(error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../tests/parts/builder.rs"]
 mod tests;

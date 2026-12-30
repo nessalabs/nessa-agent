@@ -227,6 +227,8 @@ impl ConversationService {
                     })
                     .collect(),
                 artifact: None,
+                press: None,
+                screen: None,
             };
             let mode = if record.submission == InvocationSubmission::Queued {
                 SubmissionMode::Queue

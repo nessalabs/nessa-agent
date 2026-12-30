@@ -10,17 +10,10 @@ import {
 import { SendFailure } from "../../../conversation"
 import { useVaultUnlock } from "../../../vault"
 import { setComposerText } from "../../workspace/adapters/store/commands"
-import { teamChat } from "../../workspace/adapters/store/profile-commands"
-import {
-  useWorkspaceSelector,
-  useWorkspaceStore,
-} from "../../workspace/adapters/store/hooks"
+import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
 import { selectComposerDraft } from "../../workspace/adapters/store/selectors"
-import {
-  chatGateway,
-  type ComposerDraft,
-} from "../../workspace/application/workspace-state"
-import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import type { ComposerDraft } from "../../workspace/application/workspace-state"
+import { useOwnChatHere } from "../../workspace/ui/use-keys-here"
 import { failureDetails } from "../../lazy/lazy-surface"
 import { SecretStepDoor, type DoorView } from "../application/secret-step-door"
 import type { ComposerNote } from "../../ui/composer"
@@ -57,12 +50,8 @@ export function useSecretStep({
   const gateway = useContext(SecretsContext)
   const store = useWorkspaceStore()
   const ensure = useVaultUnlock()
-  const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const unlock = useRef(ensure)
-  const isLocal = useWorkspaceSelector(
-    (state) => chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
-  )
-  const here = isLocal && !team
+  const here = useOwnChatHere(sessionId)
   const made = useMemo(() => {
     if (!gateway || !here) return undefined
     const live = () => selectComposerDraft(store.getState(), sessionId)

@@ -41,7 +41,21 @@ it.each([
     [],
     true,
   ],
+  [
+    "leaves a question the person may not have seen",
+    waiting(true, true),
+    { leavesAsks: true },
+    [],
+    false,
+  ],
   ["sends as asked when nothing waits", waiting(true, true, []), {}, [], false],
+  [
+    "leaves a waiting question alone and waits its turn when a card's button is pressed",
+    waiting(true, true),
+    { press: { viewId: askId, version: "1.0", action: "send" }, steering: true },
+    [],
+    false,
+  ],
   ["sends as asked before the chat exists", undefined, { steering: true }, [], true],
 ])(
   "[PANELASK-005|test|every-way-of-sending] %s",

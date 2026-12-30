@@ -92,6 +92,7 @@ function listing(version: string, files: readonly ChangedFile[]): ChangeListing 
     root: "/repo",
     repository: {
       name: "repo",
+      github: null,
       branch: "claude/split-panes",
       baseRef: "main",
       baseCommit: "c0",
@@ -118,6 +119,7 @@ function changesSource() {
     refused: null,
   }
   const source: ChangesSource = {
+    glance: async () => state.listing,
     async read(sessionId) {
       reads.push(sessionId)
       if (state.refused) throw new Error(state.refused)

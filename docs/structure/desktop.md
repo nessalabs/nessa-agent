@@ -72,6 +72,24 @@ writing the full defaults on first launch is buying.
   (`sessions.list`), joined to the open tabs by
   `src/conversation/application/queries/roster.ts`; choosing a row shows that
   conversation's own tab or reopens it as one, so a thread is drawn in one place.
+- Holding two keys to ask lives in Nessa Panel. `src-tauri/src/ask/` owns the held
+  keys (`domain.rs`, pure), one ask at a time and what waits to be sent
+  (`application/`), and the Mac's keys, picture and bar window
+  (`infrastructure/`). `src/ask/` is the bar's page (`ask.html`), which listens
+  with `src/dictation/`, shared with the desktop composer. The panel's page sends
+  what was asked: `src/panel/application/send-asks.ts` one at a time,
+  `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
+  `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
+  ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What an agent does on the screen goes through the panel's page too.
+  `src-tauri/src/typing/` owns the field the person was in, and the words typed
+  there. `src-tauri/src/card/` owns where the card is and whether the mouse is on
+  it, with the placement pure in `domain.rs`, and `src/card/` is the card's page
+  (`card.html`), which only draws. `src/panel/model/card.ts` decides which card
+  shows and for how long, and `src/panel/application/screen-card.ts` carries that
+  out. `src/panel/adapters/asked-place.ts` answers the gateway, and
+  `src/panel/adapters/card-asks.ts` finds the question a card asks
+  ([rules](../../design/features/desktop/on-screen.md)).
 - The composer's vertical budget belongs to the composer, not to any notice.
   Five producers say things above the pill — a link that went nowhere, an
   update, the draft's files, the session, the conversation — and none excludes
@@ -233,8 +251,18 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
-  Nessa's own view there is the simulator (SIMVIEW), `src/desktop/simulators/`:
+  Nessa's own views there are the services, the keys and the simulator. The keys (CHATSECRET)
+  are in `src/desktop/secrets/`: `model/chat-keys.ts` puts a chat's asks beside the saved keys,
+  `application/give-key.ts` keeps a key before the ask is answered, and
+  `workspace/ui/chat-views/chat-keys.tsx` puts the page beside the chat. The services (SERVICES)
+  are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
+  was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
+  runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
+  `model/touch.ts` numbers the steps of a finger on it,
+  `model/fold.ts` places the halves of a phone that folds and finds what is under
+  the pointer on them,
   `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
   draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
   beside the chat.

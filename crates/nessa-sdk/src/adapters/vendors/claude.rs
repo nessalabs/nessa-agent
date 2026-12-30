@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn spec_embed_016_a_program_is_looked_up_by_name() {
-        let found = program(Path::new("sh")).unwrap();
+        let found = program(Path::new(if cfg!(windows) { "cmd.exe" } else { "sh" })).unwrap();
         assert!(found.is_absolute() && found.is_file());
     }
 }

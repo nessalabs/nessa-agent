@@ -183,11 +183,15 @@ export type AreaShapeName =
   | "SessionPlacesMoveResult"
   | "SessionWork"
   | "Simulator"
+  | "SimulatorAppearance"
   | "SimulatorElement"
+  | "SimulatorLook"
+  | "SimulatorModel"
   | "SimulatorPicture"
   | "SimulatorPower"
   | "SimulatorScreen"
   | "SimulatorSpot"
+  | "SimulatorTextSize"
   | "Simulators"
   | "SimulatorsInstall"
   | "SimulatorsMissing"
@@ -200,6 +204,7 @@ export type AreaShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "WorktreeSettings"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
@@ -517,7 +522,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   RemoteGatewaysListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"RemoteGateway"},"maxItems":64}},"required":["items"]}',
   Secret:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","lastFour","keptIn"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"inSession":{"type":["boolean"]}},"required":["name","lastFour","keptIn"]}',
   Secrets:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":128,"items":{"$ref":"Secret"}},"vaultLocked":{"type":["boolean"]}},"required":["items","vaultLocked"]}',
   SessionCard:
@@ -537,9 +542,14 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"place":{"anyOf":[{"$ref":"SessionPlace"},{"type":["null"]}]},"stays":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["place","stays"]}',
   SessionWork: '{"type":["string"],"enum":["here","going","there","returning"]}',
   Simulator:
-    '{"type":["object"],"additionalProperties":false,"properties":{"simulatorId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"},"name":{"type":["string"],"maxLength":1024},"system":{"type":["string"],"maxLength":64},"power":{"$ref":"SimulatorPower"}},"required":["simulatorId","name","system","power"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"simulatorId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"},"name":{"type":["string"],"maxLength":1024},"system":{"type":["string"],"maxLength":64},"power":{"$ref":"SimulatorPower"},"model":{"$ref":"SimulatorModel"}},"required":["simulatorId","name","system","power"]}',
+  SimulatorAppearance: '{"type":["string"],"enum":["light","dark"]}',
   SimulatorElement:
     '{"type":["object"],"additionalProperties":false,"properties":{"elementId":{"type":["string"],"minLength":1,"maxLength":64},"role":{"type":["string"],"maxLength":256},"label":{"type":["string"],"maxLength":2048},"value":{"type":["string"],"maxLength":2048},"enabled":{"type":["boolean"]},"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000},"width":{"type":["integer"],"minimum":0,"maximum":10000},"height":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["elementId","role","enabled","x","y","width","height"]}',
+  SimulatorLook:
+    '{"type":["object"],"additionalProperties":false,"properties":{"appearance":{"$ref":"SimulatorAppearance"},"textSize":{"$ref":"SimulatorTextSize"}},"required":[]}',
+  SimulatorModel:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":1024},"width":{"type":["integer"],"minimum":1,"maximum":20000},"height":{"type":["integer"],"minimum":1,"maximum":20000},"folds":{"type":["boolean"]}},"required":["name","width","height","folds"]}',
   SimulatorPicture:
     '{"type":["object"],"additionalProperties":false,"properties":{"mediaType":{"type":["string"],"enum":["image/jpeg"]},"data":{"type":["string"],"minLength":1,"maxLength":65536}},"required":["mediaType","data"]}',
   SimulatorPower: '{"type":["string"],"enum":["off","starting","on","stopping"]}',
@@ -547,6 +557,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   SimulatorSpot:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["x","y"]}',
+  SimulatorTextSize:
+    '{"type":["string"],"enum":["extra_small","small","medium","large","extra_large","extra_extra_large","extra_extra_extra_large","accessibility_medium","accessibility_large","accessibility_extra_large","accessibility_extra_extra_large","accessibility_extra_extra_extra_large"]}',
   Simulators:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"},"install":{"$ref":"SimulatorsInstall"},"freeMegabytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","complete"]}',
   SimulatorsInstall:
@@ -568,6 +580,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  WorktreeSettings:
+    '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
@@ -647,6 +661,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "secrets.list": ["Secrets"],
   "secrets.set": ["Secrets"],
   "secrets.lend": ["Secrets"],
+  "secrets.replace": ["Secrets"],
+  "secrets.revoke": ["Secrets"],
   "secrets.delete": ["Secrets"],
   "vault.getStatus": ["VaultStatus"],
   "vault.create": ["VaultStatus"],
@@ -666,6 +682,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agent37.disconnect": ["Agent37Status"],
   "boxes.getProvider": ["CloudChoice"],
   "boxes.setProvider": ["CloudChoice"],
+  "worktrees.getSettings": ["WorktreeSettings"],
+  "worktrees.setSettings": ["WorktreeSettings"],
   "machineFolders.listPlaces": ["MachineFoldersListPlacesResult"],
   "machineFolders.list": ["MachineFoldersListResult"],
   "machineFolders.search": ["MachineFoldersSearchResult"],
@@ -724,8 +742,14 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.stop": ["EmptyResult"],
   "simulators.tap": ["SimulatorSpot"],
   "simulators.drag": ["EmptyResult"],
+  "simulators.touch": ["EmptyResult"],
+  "simulators.fold": ["EmptyResult"],
+  "simulators.turn": ["EmptyResult"],
+  "simulators.getLook": ["SimulatorLook"],
+  "simulators.setLook": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],
+  "simulators.repair": ["EmptyResult"],
   "simulators.install": ["EmptyResult"],
   "simulators.cancelInstall": ["EmptyResult"],
 }

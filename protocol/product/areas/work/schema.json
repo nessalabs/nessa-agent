@@ -936,9 +936,9 @@
         "text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
-          "description": "The message, as text: at most 8192 UTF-8 bytes, what sessions.send takes (invalid_request past it, refused before anything is recorded), and not empty (invalid_request, refused before anything is recorded). Blank text, whitespace only, is invalid_request too, refused on record by the session. Past the session's own input bound, which is never larger, it is refused mcp_request_too_large. It is shown whole in its review, which must fit the 16 000 bytes an app's review may take of the view, encoded; text heavy in quotes or control characters can be past that while within 8192 bytes (mcp_request_too_large, and no review is opened)."
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "The message, as text: at most 49152 UTF-8 bytes, what sessions.send takes (invalid_request past it, refused before anything is recorded), and not empty (invalid_request, refused before anything is recorded). Blank text, whitespace only, is invalid_request too, refused on record by the session. Past the session's own input bound, which is never larger, it is refused mcp_request_too_large. It is shown whole in its review, which must fit the 16 000 bytes an app's review may take of the view, encoded; so where an app's message is reviewed, text past about 16 000 bytes, or less when heavy in quotes or control characters, is mcp_request_too_large and no review is opened."
         }
       },
       "required": ["sessionId", "requestId", "mountId", "server", "text"]
@@ -4375,6 +4375,61 @@
         }
       },
       "description": "What an issue or pull request says (github.getDescription)."
+    },
+    "GithubFindPullParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "branch"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The branch, in that same repository, the pull request would merge."
+        }
+      },
+      "description": "Find the pull request a branch is in (github.findPull)."
+    },
+    "GithubFoundPull": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A branch's pull request, as github.getPull would tell it without its text and reviews.",
+      "required": ["pull", "checksComplete", "mergeable"],
+      "properties": {
+        "pull": {
+          "$ref": "#/$defs/GithubFeedPull",
+          "description": "The pull request as the feed shows it."
+        },
+        "checksComplete": {
+          "type": "boolean",
+          "description": "False when pull.checks and pull.checkRuns do not tell every check, or the pull request is no longer open."
+        },
+        "mergeable": {
+          "type": "string",
+          "enum": ["ready", "blocked", "conflicts", "checking"],
+          "description": "ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again."
+        }
+      }
+    },
+    "GithubFindPullResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The open pull request of the branch, else the one touched last. found is absent when the branch is in none.",
+      "required": [],
+      "properties": {
+        "found": {
+          "$ref": "#/$defs/GithubFoundPull",
+          "description": "The pull request."
+        }
+      }
     },
     "GithubGetPullParams": {
       "type": "object",

@@ -1,8 +1,8 @@
-import { DictationController } from "../application/dictation-controller"
-import type { DictationDrafts, Hearing } from "../application/ports"
+import { DictationController } from "../../../dictation/application/dictation-controller"
+import type { DictationDrafts, Hearing } from "../../../dictation/application/ports"
 import { draftsAndBoxes, SpokenBoxes } from "../application/spoken-boxes"
-import type { SpeechModelState } from "../model/dictation"
-import { SHORTEST_PART } from "../model/sound"
+import type { SpeechModelState } from "../../../dictation/model/dictation"
+import { SHORTEST_PART } from "../../../dictation/model/sound"
 import type { WindowDictation } from "../ui/dictation-context"
 
 const noDrafts: DictationDrafts = {
@@ -18,12 +18,14 @@ interface Said {
   readonly says?: string
   readonly model?: SpeechModelState
   readonly landed?: Promise<void>
+  readonly isDeaf?: boolean
 }
 
 export function sampleHearing({
   says = "It is Monday, not Friday.",
   model = { kind: "ready" },
   landed = Promise.resolve(),
+  isDeaf = false,
 }: Said = {}): Hearing {
   const heard = { settled: says, open: "" }
   return {
@@ -33,7 +35,7 @@ export function sampleHearing({
       cancelModel: async () => {},
       onModel: () => () => {},
       open: async () => {},
-      hear: async () => heard,
+      hear: () => (isDeaf ? Promise.reject(new Error("deaf")) : Promise.resolve(heard)),
       finish: () => landed.then(() => heard),
       stop: async () => {},
     },

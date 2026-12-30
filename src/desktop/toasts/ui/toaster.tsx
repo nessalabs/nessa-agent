@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import type { Toasts } from "../application/toasts"
 import type { Failure } from "../model/toasts"
+import { ClearPlaces, ClearPlacesContext } from "../../ui/clear-places"
 import { ToastStack } from "./toast-stack"
 
 const ToastsContext = createContext<Toasts | undefined>(undefined)
@@ -12,7 +13,12 @@ export function ToastsProvider({
   toasts: Toasts | undefined
   children: ReactNode
 }) {
-  return <ToastsContext.Provider value={toasts}>{children}</ToastsContext.Provider>
+  const [places] = useState(() => new ClearPlaces())
+  return (
+    <ToastsContext.Provider value={toasts}>
+      <ClearPlacesContext.Provider value={places}>{children}</ClearPlacesContext.Provider>
+    </ToastsContext.Provider>
+  )
 }
 
 const ignore = () => {}

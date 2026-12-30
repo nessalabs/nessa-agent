@@ -21,10 +21,10 @@ use crate::application::sign_in_reports::AgentSignInReports;
 use crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator;
 use crate::application::{
     AgentPages, AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator,
-    BrowserReadBridge, ChangesAudit, CompanionViews, ConnectorUseAudit, DirectoryAccess,
-    DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
-    NamedFileNudgeAudit, OrgLinkStore, ResourceShares, SettingsAudit, SetupSteps, ShareGrants,
-    UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
+    BrowserReadBridge, ChangesAudit, ChatServices, CompanionViews, ConnectorUseAudit,
+    DirectoryAccess, DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
+    NamedFileNudgeAudit, OrgLinkStore, ResourceShares, ScreenUseAudit, SettingsAudit, SetupSteps,
+    ShareGrants, UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
 };
 use nessa_agent_engine::agent_execution::subagents::OwnershipCoordinator;
 use nessa_agent_ports::agent_execution::{
@@ -147,6 +147,7 @@ pub struct ConversationWiring {
     pub permission_rules: Option<Arc<dyn PermissionRules>>,
     pub companion_views: Option<Arc<dyn CompanionViews>>,
     pub lent_tools: Option<Arc<dyn LentToolNames>>,
+    pub chat_services: Option<Arc<dyn ChatServices>>,
     pub before_open: Option<Arc<dyn OpenPreparation>>,
     pub reply_styles: Option<Arc<dyn ReplyStyleStore>>,
     pub step_agents: Option<Arc<dyn StepAgentStore>>,
@@ -165,6 +166,7 @@ pub struct ConversationWiring {
     pub named_file_nudges: Option<Arc<dyn NamedFileNudgeAudit>>,
     pub agent_tool_audit: Option<Arc<dyn AgentToolAudit>>,
     pub window_control_audit: Option<Arc<dyn WindowControlAudit>>,
+    pub screen_use_audit: Option<Arc<dyn ScreenUseAudit>>,
     pub browser_reads: Option<BrowserReadsWiring>,
     pub browser_acts: Option<BrowserActsWiring>,
     pub app_holdings: Option<Arc<dyn AppHoldings>>,

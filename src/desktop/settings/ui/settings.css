@@ -794,6 +794,7 @@ html
 }
 
 :is(.settings, .settings-surface) [data-slot="settings-row-label"] {
+  overflow-wrap: anywhere;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
   line-height: 1.35;
@@ -1565,6 +1566,9 @@ html
 .settings-boat-note {
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
+}
+.settings-environment-unread {
+  padding: 0 16px 10px;
 }
 .settings-boat-note a,
 .settings-machines-note a {

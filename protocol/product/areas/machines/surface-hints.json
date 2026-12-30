@@ -303,6 +303,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "worktrees.getSettings": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "worktrees.setSettings": {
+    "readOnly": false,
+    "destructive": false
+  },
   "machineFolders.listPlaces": {
     "readOnly": true,
     "destructive": false
@@ -535,11 +543,35 @@
     "readOnly": false,
     "destructive": true
   },
+  "simulators.touch": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.fold": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.turn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.getLook": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.setLook": {
+    "readOnly": false,
+    "destructive": false
+  },
   "simulators.type": {
     "readOnly": false,
     "destructive": true
   },
   "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.repair": {
     "readOnly": false,
     "destructive": true
   },

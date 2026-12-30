@@ -97,6 +97,11 @@ pub struct NotAllowedDetails {
     )]
     pub closed: Option<bool>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevisionConflictDetails {
+    pub revision: u64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConnectionCloseReason {
     #[serde(rename = "authentication_failed")]
@@ -721,6 +726,10 @@ pub enum SessionErrorCode {
     BranchNotFound,
     #[serde(rename = "folder_on_other_branch")]
     FolderOnOtherBranch,
+    #[serde(rename = "view_changed")]
+    ViewChanged,
+    #[serde(rename = "own_copy_not_made")]
+    OwnCopyNotMade,
 }
 impl SessionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -822,6 +831,8 @@ impl SessionErrorCode {
             Self::NotARepository => "not_a_repository",
             Self::BranchNotFound => "branch_not_found",
             Self::FolderOnOtherBranch => "folder_on_other_branch",
+            Self::ViewChanged => "view_changed",
+            Self::OwnCopyNotMade => "own_copy_not_made",
         }
     }
 }

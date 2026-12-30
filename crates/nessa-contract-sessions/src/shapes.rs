@@ -611,6 +611,8 @@ pub struct ChangesRepository {
     pub base_ref: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub base_commit: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub github: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -889,6 +891,8 @@ pub struct SessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_words: Option<Vec<SessionPersonWords>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_app: Option<SessionMessageMcpApp>,
@@ -918,6 +922,8 @@ pub struct SessionMessage {
     pub starts_at: Option<SessionPartPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<SessionAgentPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<SessionAgentView>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1198,6 +1204,8 @@ pub struct SessionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companions: Option<Vec<SessionCompanion>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_views: Option<Vec<SessionAgentView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SessionLease>,
     pub artifacts: Vec<SessionArtifact>,
     pub artifacts_total: u64,
@@ -1254,7 +1262,8 @@ pub struct SessionsCreateParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionBase {
-    pub branch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     pub own_copy: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -1945,9 +1954,18 @@ pub struct SessionsListAllResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionScreen {
+    pub app: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<SessionScreen>,
     pub session_id: String,
     pub request_id: String,
     pub turn_id: String,
@@ -2113,6 +2131,8 @@ pub struct SessionsGetReceiptParams {
     pub files: Option<Vec<LinkedFile>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3047,6 +3067,52 @@ pub struct SessionPlanStep {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionViewPress {
+    pub view_id: String,
+    pub version: String,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionViewAction {
+    pub id: String,
+    pub label: String,
+    pub answer: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionMessageDraft {
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionKeyAsk {
+    pub name: String,
+    pub service: String,
+    pub why: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAgentView {
+    pub view_id: String,
+    pub version: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<String>,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<SessionMessageDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<SessionKeyAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<SessionViewAction>>,
+    pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionUnreadable {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3193,6 +3259,30 @@ impl PermissionRuleEffect {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PermissionRuleReach {
+    #[serde(rename = "tool")]
+    Tool,
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "reading")]
+    Reading,
+    #[serde(rename = "changes")]
+    Changes,
+    #[serde(rename = "site")]
+    Site,
+}
+impl PermissionRuleReach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tool => "tool",
+            Self::Command => "command",
+            Self::Reading => "reading",
+            Self::Changes => "changes",
+            Self::Site => "site",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PermissionRule {
@@ -3201,8 +3291,9 @@ pub struct PermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
+    pub reach: PermissionRuleReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<String>,
+    pub target: Option<String>,
     pub effect: PermissionRuleEffect,
 }
 #[derive(Deserialize, Serialize)]
@@ -3309,6 +3400,95 @@ pub struct SessionsSetModelParams {
 pub struct SessionsStartFreshParams {
     pub session_id: String,
     pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetWorkParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsAddWorkParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsUndoWorkParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWorkStanding {
+    pub into: String,
+    pub can_add: bool,
+    pub can_undo: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetWorkResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<SessionWorkStanding>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWorkOutcome {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "nothing_new")]
+    NothingNew,
+    #[serde(rename = "nothing_to_undo")]
+    NothingToUndo,
+    #[serde(rename = "no_worktree")]
+    NoWorktree,
+    #[serde(rename = "other_repository")]
+    OtherRepository,
+    #[serde(rename = "worktree_unfinished")]
+    WorktreeUnfinished,
+    #[serde(rename = "worktree_unreadable")]
+    WorktreeUnreadable,
+    #[serde(rename = "worktree_on_other_branch")]
+    WorktreeOnOtherBranch,
+    #[serde(rename = "conflict")]
+    Conflict,
+    #[serde(rename = "open_edits")]
+    OpenEdits,
+    #[serde(rename = "branch_gone")]
+    BranchGone,
+    #[serde(rename = "branch_in_use")]
+    BranchInUse,
+    #[serde(rename = "branch_moving")]
+    BranchMoving,
+    #[serde(rename = "project_unfinished")]
+    ProjectUnfinished,
+}
+impl SessionWorkOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NothingNew => "nothing_new",
+            Self::NothingToUndo => "nothing_to_undo",
+            Self::NoWorktree => "no_worktree",
+            Self::OtherRepository => "other_repository",
+            Self::WorktreeUnfinished => "worktree_unfinished",
+            Self::WorktreeUnreadable => "worktree_unreadable",
+            Self::WorktreeOnOtherBranch => "worktree_on_other_branch",
+            Self::Conflict => "conflict",
+            Self::OpenEdits => "open_edits",
+            Self::BranchGone => "branch_gone",
+            Self::BranchInUse => "branch_in_use",
+            Self::BranchMoving => "branch_moving",
+            Self::ProjectUnfinished => "project_unfinished",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsWorkResult {
+    pub request_id: String,
+    pub outcome: SessionWorkOutcome,
+    pub files: Vec<String>,
+    pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

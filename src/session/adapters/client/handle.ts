@@ -2,7 +2,15 @@ import type { WindowClient } from "@nessa/client/internal"
 
 export type PanelSession = Pick<
   WindowClient,
-  "agents" | "sessions" | "connection" | "chat" | "files" | "connectionState" | "close"
+  | "agents"
+  | "sessions"
+  | "connection"
+  | "chat"
+  | "files"
+  | "window"
+  | "on"
+  | "connectionState"
+  | "close"
 >
 
 export function createSessionHandle() {

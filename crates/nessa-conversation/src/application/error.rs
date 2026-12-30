@@ -97,6 +97,7 @@ pub enum ConversationError {
     SandboxResetDenied,
     RevisionChanged,
     AskChanged,
+    ViewChanged,
     AskNotSettled,
     ExplainWindowExpired,
     RuleNotFound,
@@ -190,6 +191,7 @@ impl From<SendError> for ConversationError {
             SendError::IdTaken => Self::IdTaken,
             SendError::Unresolved => Self::Unresolved,
             SendError::Refused(InputRefusal::AccessChanged) => Self::ApprovalModeNotApplied,
+            SendError::Refused(InputRefusal::ViewChanged) => Self::ViewChanged,
             SendError::Refused(why) => Self::Refused(why),
             SendError::NotReady(why) => Self::Start(why),
             SendError::Unrecorded { missing, .. } => Self::AdmissionEvidence(missing),
@@ -250,6 +252,7 @@ pub enum StopFailure {
 #[derive(Clone, Debug, Default)]
 pub struct DeletionFailures {
     pub background_tasks: Option<super::background_tasks::BackgroundTaskError>,
+    pub services: Option<ConversationError>,
     pub stop: Option<StopFailure>,
     pub history: Option<ConversationError>,
     pub history_leased_elsewhere: bool,
@@ -269,6 +272,7 @@ impl DeletionFailures {
     pub fn is_empty(&self) -> bool {
         self.stop.is_none()
             && self.background_tasks.is_none()
+            && self.services.is_none()
             && self.history.is_none()
             && !self.history_leased_elsewhere
             && self.provider.is_none()

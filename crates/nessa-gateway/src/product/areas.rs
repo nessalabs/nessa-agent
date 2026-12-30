@@ -1,25 +1,21 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    AdmittedAs, Allowed, AskAgain, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes,
-    WayIn, Wire,
+    AdmittedAs, Allowed, AskAgain, Connected, Gate, NotAdmitted, Refusal, Routes, WayIn, Wire,
 };
-use nessa_product_values::{ErrorCode, SharedRefusal};
 
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use serde_json::Value;
-use tracing::Instrument;
 
 use super::admission::Admitted;
-use super::app_session::AppCall;
 use super::refusals::{nothing_done, on_the_wire};
 use super::request_runs;
+use super::run_ends::{Journaled, RunEnds};
 use super::session_journal::SocketJournal;
 use super::socket::{
     admission_code, calling_identity, failure, failure_with_details, fits, success,
@@ -27,549 +23,45 @@ use super::socket::{
 };
 use super::state::{note_limit, ProductRouteState};
 
-mod methods {
-    pub use nessa_contract_cloud::methods::*;
-    pub use nessa_contract_desk::methods::*;
-    pub use nessa_contract_machines::methods::*;
-    pub use nessa_contract_people::methods::*;
-    pub use nessa_contract_sessions::methods::*;
-    pub use nessa_contract_work::methods::*;
+use super::method_list::ProductMethod;
+
+pub(super) const fn answered_by_an_area(method: ProductMethod) -> bool {
+    !matches!(
+        method,
+        ProductMethod::SessionsGetRecordsHead
+            | ProductMethod::SessionsListRecords
+            | ProductMethod::SessionsGetCatalogHead
+            | ProductMethod::SessionsListCatalog
+            | ProductMethod::SessionsGetCatalogEntry
+            | ProductMethod::WindowOpenTab
+            | ProductMethod::ConnectionAuthenticate
+            | ProductMethod::ConnectionGet
+            | ProductMethod::ConnectionRefresh
+            | ProductMethod::AgentsFollow
+            | ProductMethod::SessionsFollow
+            | ProductMethod::SessionsFollowView
+            | ProductMethod::SessionsFollowList
+            | ProductMethod::TurnsFollowView
+            | ProductMethod::FollowsStop
+            | ProductMethod::GrantsFollow
+            | ProductMethod::IssuesFollow
+            | ProductMethod::ArtifactsFollow
+            | ProductMethod::RecordsFollow
+            | ProductMethod::BookmarksFollow
+            | ProductMethod::WorkflowsFollowList
+            | ProductMethod::WorkflowRunsFollowList
+            | ProductMethod::WorkflowRunsFollowView
+    )
 }
 
-macro_rules! answered_by_areas {
-    ($($method:ident)*) => {
-        macro_rules! answered_by_an_area {
-            () => {
-                $(crate::product::method_list::ProductMethod::$method)|*
-            };
-        }
-
-        pub(super) fn none_set_up() -> Areas {
-            WayIn::new(Routes::new()$(.not_set_up::<methods::$method>())*, SocketWire)
-        }
-    };
+pub(super) fn none_set_up() -> Areas {
+    let routes = ProductMethod::ALL
+        .iter()
+        .copied()
+        .filter(|&method| answered_by_an_area(method))
+        .fold(Routes::new(), |routes, method| method.not_set_up(routes));
+    WayIn::new(routes, SocketWire)
 }
-
-answered_by_areas! {
-    GroupsList
-    GroupsListMembers
-    GroupsCreate
-    GroupsRename
-    GroupsMove
-    GroupsDelete
-    GroupsAddMember
-    GroupsRemoveMember
-    SessionsGet
-    SessionsGetEarlier
-    SessionsGetActiveTurn
-    SessionsList
-    SessionsListAll
-    SessionsGetIdentity
-    SessionsGetTranscript
-    SessionsSearchTranscript
-    AttachmentsRead
-    SessionsCreate
-    SessionsFork
-    SessionsSetProfile
-    SessionsSend
-    SessionsSteer
-    TurnsStop
-    SessionsGetReceipt
-    SessionsAddNote
-    SessionsGetNote
-    ReviewsAnswer
-    QuestionsAnswer
-    ReviewsCancel
-    ReviewsRead
-    QuestionsRead
-    SessionsGetWebhookCursor
-    SessionsResetWebhookCursor
-    SessionsRemoveCompanion
-    SessionsRename
-    SessionsSetCompanion
-    SessionsArchive
-    SessionsUnarchive
-    SessionsDelete
-    GrantsSet
-    GrantsRevoke
-    GrantsList
-    AgentProfilesList
-    AgentProfilesSave
-    AgentProfilesDelete
-    AgentProfilesAddConnector
-    AgentProfilesRemoveConnector
-    ConnectorsList
-    ConnectorsCreate
-    ConnectorsDelete
-    ConnectorsAuthorize
-    ConnectorsRevoke
-    GithubAppGet
-    GithubAppRegister
-    PermissionRulesList
-    PermissionRulesRevoke
-    SessionsSetApprovalMode
-    SessionsSetModel
-    SessionsSetAgent
-    SessionsStartFresh
-    SessionsResetSandbox
-    SessionsReorderTurns
-    TurnsRemove
-    SessionsClose
-    SessionsListDecisions
-    DecisionsSetAutoPick
-    DecisionsExplain
-    DecisionsListSettled
-    DecisionsGetOverview
-    DecisionsGetHelper
-    DecisionsSetHelper
-    DecisionsGetHelperQueue
-    DecisionsShowAnyway
-    DecisionsDeleteHelperNote
-    ProjectsListRules
-    ProjectsChangeRule
-    ProjectsCreate
-    ProjectsList
-    ProjectsGetIcon
-    ProjectsSetCoordinator
-    ProjectsSetDefaults
-    ProjectsSetHome
-    ProjectsPackFolder
-    ProjectsReadFolderPack
-    ProjectsWriteFolderPack
-    ChangesList
-    ChangesReadFile
-    ProjectFilesList
-    ProjectFilesSearch
-    ProjectFilesRead
-    ProjectFilesGetBranch
-    ProjectsListBranches
-    ChangesGetGuide
-    PullGuidesGet
-    ChangesSetGuide
-    AttachmentsBeginUpload
-    AttachmentsWriteUpload
-    ReplyStylesGet
-    ReplyStylesSet
-    StepAgentsGet
-    StepAgentsSet
-    VoiceGetStatus
-    VoiceSetKey
-    VoiceDeleteKey
-    VoiceStartCall
-    VoiceCallTool
-    VoiceRenewCall
-    VoiceEndCall
-    FoldersList
-    FoldersCreate
-    FoldersRename
-    FoldersMove
-    FoldersDelete
-    GithubGetStatus
-    GithubSetLiveEvents
-    GithubConnect
-    GithubCancelConnect
-    GithubDisconnect
-    GithubListRepositories
-    GithubGetFeed
-    GithubListIssues
-    GithubGetDescription
-    GithubGetPull
-    GithubListPullFiles
-    GithubMergePull
-    GithubCreateIssue
-    GithubListComments
-    GithubAddComment
-    GithubAddReaction
-    GithubRemoveReaction
-    McpServersList
-    McpServersSave
-    McpServersDelete
-    McpServersCheck
-    McpServersAuthorize
-    McpServersRevoke
-    OwnersList
-    OwnersListPeople
-    OwnersSet
-    PeopleRename
-    OrganizationGetMembershipSource
-    InvitesCreate
-    InvitesList
-    InvitesRevoke
-    PeopleRemove
-    PeopleRestore
-    PeopleSetRole
-    GatewaySetAutoContinue
-    PreviewsOpen
-    LocalPagesRequest
-    LocalPagesRead
-    WindowPublishBrowserPages
-    BrowserPagesList
-    GatewayGetHealth
-    WindowShow
-    BookmarksList
-    BookmarksChange
-    WindowPublish
-    WindowAnswer
-    WindowArrange
-    WindowClosePane
-    WindowGet
-    GatewayGetReach
-    GatewayGetActivity
-    GatewayDrain
-    GatewayReopen
-    TerminalsOpen
-    TerminalsList
-    TerminalsAttach
-    TerminalsFocus
-    TerminalsFit
-    TerminalsDetach
-    TerminalsWrite
-    TerminalsGetHistory
-    TerminalsGetText
-    TerminalsClose
-    TerminalsRename
-    TerminalsGetResumeSettings
-    TerminalsSetResumeSettings
-    TerminalsDeleteSaved
-    EnterpriseGet
-    EnterpriseLeave
-    EnterpriseGetInvite
-    EnterpriseGetWaitingInvite
-    EnterpriseJoin
-    EnterpriseRenewLink
-    EnterpriseListInvites
-    EnterpriseListAdmins
-    EnterprisePrepareChange
-    EnterpriseCreateInvite
-    EnterpriseRevokeInvite
-    EnterpriseRemoveOrganization
-    EnterpriseSetPolicy
-    EnterpriseSetIdentity
-    EnterpriseSetAdmins
-    EnterpriseRenamePerson
-    EnterpriseSuspendPerson
-    EnterpriseRemovePerson
-    EnterpriseRestorePerson
-    EnterpriseListPeople
-    EnterpriseSearchPeople
-    EnterpriseListTeams
-    OrganizationGetPolicy
-    OrganizationSetPolicy
-    OrganizationListKeys
-    OrganizationAttestGateway
-    OrganizationAttestGuest
-    ShareOffersCreate
-    ShareOffersRevoke
-    ShareOffersList
-    OrganizationLink
-    OrganizationUnlink
-    OrganizationGetLink
-    OrganizationProveGateway
-    GuestsGetKey
-    GuestsDial
-    GuestsHangUp
-    GuestsRefresh
-    VisitorsAttest
-    VisitorsListOffers
-    CredentialsIssue
-    CredentialsIssueForWindow
-    CredentialsList
-    CredentialsRevoke
-    CredentialsCreateLoginCode
-    SharesSet
-    SharesRevoke
-    SharesList
-    SharesListReceived
-    SharesListSessions
-    SharesGetCandidates
-    LinkedFoldersAdd
-    LinkedFoldersRemove
-    LinkedFoldersList
-    FolderAsksAnswer
-    FolderGrantsSet
-    FolderGrantsRevoke
-    FolderGrantsList
-    BoatGetStatus
-    BoatConnect
-    BoatSignIn
-    BoatCancelSignIn
-    BoatDisconnect
-    Agent37GetStatus
-    Agent37Connect
-    Agent37Disconnect
-    BoxesGetProvider
-    BoxesSetProvider
-    AwsSetupListProfiles
-    AwsSetupBegin
-    AwsSetupGet
-    AwsSetupPlan
-    AwsSetupGoBack
-    AwsSetupApprove
-    AwsSetupDelete
-    AwsSetupRetry
-    AwsSetupClose
-    AwsSetupGetGateway
-    AwsSetupGetTemplate
-    AwsSignInBegin
-    AwsSignInRenew
-    AwsSignInGet
-    AwsSignInAnswer
-    AwsSignInCancel
-    ComputeAccountsList
-    ComputeAccountsConnect
-    ComputeAccountsDisconnect
-    ComputeOffersList
-    ComputePricesList
-    ComputeGroupsList
-    ComputeGroupsGet
-    ComputeGroupsListAddresses
-    ComputeGroupsStart
-    ComputeGroupsStop
-    ComputeGroupsRunScript
-    ComputeJobsStart
-    ComputeJobsGet
-    ComputeJobsStop
-    SimulatorsList
-    SimulatorsGetScreen
-    SimulatorsGetPicture
-    SimulatorsWatch
-    SimulatorsStart
-    SimulatorsStop
-    SimulatorsTap
-    SimulatorsDrag
-    SimulatorsType
-    SimulatorsPress
-    SimulatorsInstall
-    SimulatorsCancelInstall
-    RecordsList
-    RecordsGet
-    RecordsSet
-    RecordsDelete
-    WorkflowsList
-    WorkflowsGet
-    WorkflowsSave
-    WorkflowsDelete
-    WorkflowsRunScript
-    WorkflowRunsList
-    WorkflowRunsGet
-    WorkflowRunsGetStep
-    WorkflowRunsStart
-    WorkflowRunsAnswer
-    WorkflowRunsStop
-    WorkflowRunsRetry
-    ArtifactsCreate
-    McpAppsCallTool
-    McpAppsGetResource
-    McpAppsSendMessage
-    McpAppsSetModelContext
-    McpAppsRelease
-    ArtifactsRead
-    ArtifactsGet
-    ArtifactsListVersions
-    ArtifactsListComments
-    ArtifactsListReplies
-    ArtifactsAddComment
-    ArtifactsAddReply
-    ArtifactsResolveComment
-    ArtifactsAddVersion
-    ArtifactsList
-    ArtifactsMarkOpened
-    ArtifactsListSessions
-    ArtifactsCreateBlank
-    ArtifactsRename
-    ArtifactsMove
-    ArtifactsDelete
-    ArtifactsLinkSession
-    ArtifactsUnlinkSession
-    IssuesCreate
-    IssuesList
-    IssuesGet
-    IssuesGetText
-    IssuesListChildren
-    IssuesGetGithub
-    IssuesUpdate
-    IssuesSetStatus
-    IssuesSetLead
-    IssuesSetHelper
-    IssuesAddComment
-    IssuesSetExternalLink
-    IssuesGetSource
-    IssuesSetSource
-    IssuesSyncSource
-    IssuesOpenSlot
-    IssuesCallSlot
-    IssuesCloseSlot
-    IssueProvidersCheck
-    IssueProvidersCloseIssue
-    PluginsListTrusted
-    PluginsRevokeTrust
-    PluginsCreateStarter
-    PluginsReview
-    PluginsInstall
-    PluginsUpdate
-    PluginsList
-    PluginsGetPackage
-    PluginsListCatalog
-    PluginsGetCatalogPackage
-    PluginsUninstall
-    PluginsSetVersionApproved
-    PluginsSetSourceBlocked
-    PluginsSetPinned
-    PluginsGetPermissions
-    PluginsSetPermission
-    PluginsIssueCredential
-    PluginsRevokeCredentials
-    PluginsStopSessions
-    PluginsBeginTransfer
-    PluginsWriteTransfer
-    PluginsReadTransfer
-    MachinesGetOverview
-    MachineFoldersListPlaces MachineFoldersList MachineFoldersSearch MachineFoldersCreate
-    RemoteGatewaysList
-    RemoteGatewaysAdd
-    RemoteGatewaysRemove
-    RemoteGatewaysGetCredential
-    BoxesList
-    BoxesCreate
-    BoxesEnsure
-    BoxesWake
-    BoxesSleep
-    BoxesRename
-    BoxesDelete
-    BoxesRemove
-    PhoneAlertsSet
-    PhoneAlertsRemove
-    PairingsCreate
-    PairingsList
-    PairingsGet
-    PairingsApprove
-    PairingsDeny
-    PairingsCancel
-    PairingsSetLinking
-    PairingsSetTunnel
-    PairingsGetTunnel
-    PairingsGetAccountDevices
-    PairingsSetAccountDevices
-    PhonesGetEndpoint
-    PhonesAuthorize
-    PhonesGetAuthorization
-    PeerGatewaysAdd
-    PeerGatewaysList
-    PeerGatewaysRemove
-    PeerGatewaysSetRelay
-    PeerGatewaysSetCopied
-    VaultGetStatus
-    VaultCreate
-    VaultUnlock
-    VaultSetPassphrase
-    VaultCreateRecoveryCode
-    VaultConfirmRecoveryCode
-    VaultUnlockWithRecoveryCode
-    VaultLock
-    SecretsList
-    SecretsSet
-    SecretsLend
-    SecretsDelete
-    BudgetsList
-    BudgetsSet
-    BudgetsDelete
-    UsageListModelRequests
-    UsageGetSummary
-    ModelKeysList
-    ModelKeysSet
-    ModelKeysDelete
-    AgentsList
-    AgentsListDetails
-    AgentsListRuntimes
-    AgentsCheckRuntimes
-    AgentsUpdateRuntimes
-    AgentsSetExecutablePath
-    AgentsSetEnabled
-    AgentsSetNativeHooks
-    AgentsSetLaunchSource
-    AgentsApplyLaunchSources
-    AgentAccountsList
-    AgentAccountsAdd
-    AgentAccountsRename
-    AgentAccountsSetDefault
-    AgentAccountsSetKey
-    AgentAccountsDelete
-    AgentAccountsGetSignInCommand
-    AwayKeysList
-    AwayKeysSet
-    AwayKeysDelete
-    AwayKeysLend
-    CloudGetStatus
-    CloudSignIn
-    CloudCancelSignIn
-    CloudDisconnect
-    WebhooksList
-    WebhooksCreate
-    WebhooksSetSigningSecret
-    WebhooksRevoke
-    WebhooksListDeadLetters
-    WebhooksRemoveDeadLetter
-    DocsJoin
-    DocsKeep
-    DocsGetPersonKey
-    DocsGetPart
-    DocsChange
-    DocsSetPresence
-    DocsSaveVersion
-    DocsLeave
-    PagesList
-    PagesFindByArtifact
-    PagesGet
-    PagesListReleases
-    PagesListSaves
-    PagesListVisits
-    PagesPublish
-    PagesRestoreRelease
-    PagesRestoreSave
-    PagesSetAccess
-    PagesReplaceLink
-    PagesSetOptions
-    PagesSetLive
-    PagesUnpublish
-    PagesDelete
-    PagesInvite
-    PagesSetRole
-    PagesRemovePerson
-    PagesPublishDraft
-    PagesCloseDraft
-    PagesListPeople
-    PagesCopy
-    PagesCreateArtifact
-    PagesGetStanding
-    CopiesGetStatus
-    CopiesSet
-    CopiesSetArtifact
-    CopiesListComputers
-    CopiesList
-    CopiesFind
-    CopiesRead
-    CloudDevicesList
-    CloudDevicesSignOut
-    CloudGetUsage
-    SessionCopiesGet
-    SessionCopiesAdd
-    SessionCopiesOpen
-    SessionCopiesClose
-    SessionCopiesPack
-    SessionCopiesDelete
-    FolderCallsTake
-    FolderCallsAnswer
-    SessionPlacesList
-    SessionPlacesMove
-    HandoversList
-    HandoversListAsks
-    HandoversStart
-    HandoversAccept
-    HandoversDecline
-    HandoversEnd
-}
-
-pub(super) use answered_by_an_area;
 
 pub(super) type Areas = WayIn<SocketWire>;
 
@@ -642,25 +134,6 @@ pub(super) fn frame_of(method: &str, id: &str, params: &Value) -> RequestFrame {
         id: id.to_owned(),
         method: method.to_owned(),
         params: params.clone(),
-    }
-}
-
-pub(super) enum Journaled {
-    Nowhere,
-    Socket(Arc<SocketJournal>),
-    App(Arc<AppCall>),
-}
-
-impl Journaled {
-    fn refused(&self, end: &End, code: &str) {
-        match self {
-            Self::Nowhere => {}
-            Self::Socket(journal) if code == "not_allowed" => {
-                journal.denied(&end.session, end.method, None);
-            }
-            Self::Socket(_) => {}
-            Self::App(call) => call.refused(end.method, code),
-        }
     }
 }
 
@@ -778,65 +251,6 @@ pub(super) fn admitted_as(initiation: &Initiation) -> Option<AdmittedAs> {
             person: shared.person().to_owned(),
         }),
         Initiator::Agent(_) => None,
-    }
-}
-
-struct RunEnds {
-    run: Run,
-    journaled: Journaled,
-}
-
-impl Ends for RunEnds {
-    fn ended(&self, end: &End) {
-        self.record(end, "a request ended");
-        match &end.how {
-            How::Answered | How::CallerLeft => {}
-            How::Refused(code) => self.refused(end, code),
-            How::LaneFull { limit_id } => {
-                note_limit(limit_id);
-                self.refused(end, SharedRefusal::Busy.code());
-            }
-            How::Broke => request_runs::broke(&self.run, end.method, "broke"),
-            How::DeadlinePassed => {
-                request_runs::broke(&self.run, end.method, "deadline_passed");
-            }
-        }
-    }
-
-    fn ended_late(&self, end: &End) {
-        self.record(end, "a request's work ended after its answer");
-    }
-
-    fn carry(&self, work: BoxFuture<'static, ()>) -> BoxFuture<'static, ()> {
-        Box::pin(self.run.carry(work.in_current_span()))
-    }
-}
-
-impl RunEnds {
-    fn record(&self, end: &End, message: &'static str) {
-        macro_rules! record_at {
-            ($level:ident) => {
-                tracing::$level!(
-                    run = %self.run.id(),
-                    method = end.method,
-                    principal = end.session.context().principal_id().as_str(),
-                    how = ?end.how,
-                    happened = ?end.happened,
-                    took_ms = end.took.as_millis() as u64,
-                    "{message}"
-                )
-            };
-        }
-        match end.how {
-            How::Answered => record_at!(debug),
-            _ => record_at!(info),
-        }
-    }
-
-    fn refused(&self, end: &End, code: &str) {
-        super::conversation::trace_refused(end.method, code);
-        request_runs::told(&self.run, end.method, code);
-        self.journaled.refused(end, code);
     }
 }
 

@@ -14,6 +14,7 @@
 #   just worktree create <name>  feature checkout with isolated build output
 #   just worktree isolate        migrate this checkout from the old shared target
 #   just worktree list           list checkouts
+#   just fix                     run diff-scoped mechanical fixes and static guards (--check, --plan, --skip-arch, --all)
 #   just test                    run diff-scoped tests (changed, plan, unit, spec, ci, kani, models, all)
 
 # cmd so Windows does not need Git's sh. Unix still uses sh.
@@ -216,6 +217,18 @@ worktree +args:
 # Run the AWS team gateway end to end against a local AWS emulator (Floci by default).
 aws-mock:
     node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts
+
+# Run diff-scoped mechanical fixes (rustfmt, prettier, source-comments, architecture): --check, --plan, --skip-arch, --all.
+[unix]
+[positional-arguments]
+fix *args:
+    node scripts/just-fix.mjs "$@"
+
+# Run diff-scoped mechanical fixes (rustfmt, prettier, source-comments, architecture): --check, --plan, --skip-arch, --all.
+[windows]
+[positional-arguments]
+fix *args:
+    node scripts/just-fix.mjs %*
 
 # Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [unix]

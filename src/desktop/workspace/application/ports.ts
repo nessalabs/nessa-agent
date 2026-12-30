@@ -1,6 +1,9 @@
+import type { ViewPress } from "../../../conversation"
 import type { OpenTab } from "../../browser/model/told-pages"
 import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
+import type { ChatWork, WorkAnswer, WorkChange } from "../model/chat-work"
+import type { QualifiedEntityId } from "../model/gateway-id"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
@@ -73,6 +76,7 @@ import type {
 } from "../model/decisions-call"
 import type {
   ChangedFile,
+  ChangesGlance,
   ReadAnswer,
   Side,
   SideAnswer,
@@ -87,6 +91,7 @@ import type {
 } from "../model/sharing"
 import type { QuestionFlights } from "./question-flights"
 import type { AccessMode } from "../model/access"
+import type { ChatBase, ProjectBranches } from "../model/chat-base"
 import type { KeptDraft, KeptDraftChanges, KeptDrafts } from "../model/kept-draft"
 
 export interface OutgoingMessage {
@@ -97,6 +102,7 @@ export interface OutgoingMessage {
   readonly images?: readonly DraftImage[]
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly press?: ViewPress
   readonly model: ModelRef
   readonly expectedAskId?: string
   readonly returnsAsk?: true
@@ -112,6 +118,7 @@ export interface OutgoingMessage {
     readonly channelId: string
     readonly title: string
     readonly access?: AccessMode
+    readonly base?: ChatBase
   }
 }
 
@@ -297,6 +304,7 @@ export interface DecisionsCallSource {
 }
 
 export interface ChangesSource {
+  glance(at: QualifiedEntityId): Promise<ChangesGlance>
   read(sessionId: string): Promise<ReadAnswer>
   file(
     sessionId: string,
@@ -305,6 +313,11 @@ export interface ChangesSource {
     side: Side,
   ): Promise<SideAnswer>
   guide(sessionId: string): Promise<GuideAnswer | null>
+}
+
+export interface WorkSource {
+  read(sessionId: string): Promise<ChatWork | null>
+  change(sessionId: string, change: WorkChange): Promise<WorkAnswer>
 }
 
 export interface SharingSource {
@@ -354,6 +367,7 @@ export interface ChannelSource {
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
   readIcon?(channelId: string): Promise<string | null>
+  branches?(channelId: string): Promise<ProjectBranches | null>
   ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
   ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
   transferOwner?(channelId: string, to: ChannelOwner, requestId: string): Promise<void>

@@ -172,6 +172,8 @@ impl Fixture {
                         name: file.name().into(),
                     }],
                     artifact: None,
+                    press: None,
+                    screen: None,
                 },
                 SubmissionMode::Queue,
             )

@@ -1,11 +1,12 @@
 use nessa_contract_machines::shapes::{
-    Simulator as WireSimulator, SimulatorElement, SimulatorPower, SimulatorScreen, SimulatorSpot,
-    Simulators, SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
+    Simulator as WireSimulator, SimulatorAppearance, SimulatorElement, SimulatorLook,
+    SimulatorModel, SimulatorPower, SimulatorScreen, SimulatorSpot, Simulators, SimulatorsInstall,
+    SimulatorsMissing, SimulatorsPart,
 };
 use nessa_gateway_frame::fit;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_simulators::domain::{
-    Element, Install, Listed, Missing, Part, Power, Simulator, Spot, MOST_LISTED,
+    Appearance, Element, Install, Listed, Look, Missing, Part, Power, Simulator, Spot, MOST_LISTED,
 };
 
 use super::WHOLE;
@@ -79,6 +80,12 @@ fn simulator(simulator: Simulator) -> WireSimulator {
             Power::On => SimulatorPower::On,
             Power::Stopping => SimulatorPower::Stopping,
         },
+        model: simulator.model.map(|model| SimulatorModel {
+            name: cut(model.name, LONGEST_NAME),
+            width: model.width.into(),
+            height: model.height.into(),
+            folds: model.folds,
+        }),
     }
 }
 
@@ -102,6 +109,18 @@ pub(super) fn spot(at: Spot) -> SimulatorSpot {
     SimulatorSpot {
         x: part(at.x()),
         y: part(at.y()),
+    }
+}
+
+pub(super) fn look(look: Look) -> SimulatorLook {
+    SimulatorLook {
+        appearance: look.appearance.map(|appearance| match appearance {
+            Appearance::Light => SimulatorAppearance::Light,
+            Appearance::Dark => SimulatorAppearance::Dark,
+        }),
+        text_size: look
+            .text_size
+            .and_then(|size| serde_json::from_value(size.as_str().replace('-', "_").into()).ok()),
     }
 }
 

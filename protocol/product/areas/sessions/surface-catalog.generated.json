@@ -492,6 +492,27 @@
       "destructive": false
     },
     {
+      "name": "sessions.getWork",
+      "params": "SessionsGetWorkParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.addWork",
+      "params": "SessionsAddWorkParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.undoWork",
+      "params": "SessionsUndoWorkParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "sessions.fork",
       "params": "SessionsForkParams",
       "grant": "sessions.change",

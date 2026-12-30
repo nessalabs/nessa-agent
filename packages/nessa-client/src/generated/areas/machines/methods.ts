@@ -149,6 +149,9 @@ import type {
   RemoteIdParams,
   SecretDeleteParams,
   SecretLendParams,
+  SecretListParams,
+  SecretReplaceParams,
+  SecretRevokeParams,
   SecretSetParams,
   Secrets,
   SessionCopiesAddParams,
@@ -163,13 +166,18 @@ import type {
   SessionPlacesMoveParams,
   SessionPlacesMoveResult,
   SimulatorDragParams,
+  SimulatorFoldParams,
+  SimulatorLook,
   SimulatorParams,
   SimulatorPicture,
   SimulatorPowerParams,
   SimulatorPressParams,
   SimulatorScreen,
+  SimulatorSetLookParams,
   SimulatorSpot,
   SimulatorTapParams,
+  SimulatorTouchParams,
+  SimulatorTurnParams,
   SimulatorTypeParams,
   Simulators,
   SimulatorsCancelInstallParams,
@@ -183,6 +191,7 @@ import type {
   VaultRecoveryCode,
   VaultRecoveryCodeParams,
   VaultStatus,
+  WorktreeSettings,
 } from "./types.js"
 import type { EmptyResult } from "../shared/types.js"
 
@@ -572,7 +581,7 @@ export interface AreaMethods {
     result: RemoteGatewaysGetCredentialResult
     errors: "vault_locked" | "remote_not_found"
   }
-  "secrets.list": { params: Record<string, never>; result: Secrets; errors: never }
+  "secrets.list": { params: SecretListParams; result: Secrets; errors: never }
   "secrets.set": {
     params: Omit<SecretSetParams, "requestId">
     result: Secrets
@@ -582,6 +591,19 @@ export interface AreaMethods {
   }
   "secrets.lend": {
     params: Omit<SecretLendParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
+  }
+  "secrets.replace": {
+    params: Omit<SecretReplaceParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors:
+      "audit_unavailable" | "secret_limit_reached" | "secret_not_found" | "vault_locked"
+  }
+  "secrets.revoke": {
+    params: Omit<SecretRevokeParams, "requestId">
     result: Secrets
     requestId: true
     errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
@@ -737,6 +759,16 @@ export interface AreaMethods {
     params: BoxesSetProviderParams
     result: CloudChoice
     errors: "vault_locked" | "box_provider_not_connected"
+  }
+  "worktrees.getSettings": {
+    params: Record<string, never>
+    result: WorktreeSettings
+    errors: never
+  }
+  "worktrees.setSettings": {
+    params: WorktreeSettings
+    result: WorktreeSettings
+    errors: never
   }
   "machineFolders.listPlaces": {
     params: Record<string, never>
@@ -1341,10 +1373,67 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.drag": {
     params: Omit<SimulatorDragParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulator_touch_off"
+      | "simulators_not_ready"
+  }
+  "simulators.touch": {
+    params: Omit<SimulatorTouchParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulator_touch_off"
+      | "simulators_not_ready"
+  }
+  "simulators.fold": {
+    params: Omit<SimulatorFoldParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.turn": {
+    params: Omit<SimulatorTurnParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.getLook": {
+    params: SimulatorParams
+    result: SimulatorLook
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.setLook": {
+    params: Omit<SimulatorSetLookParams, "requestId">
     result: EmptyResult
     requestId: true
     errors:
@@ -1363,10 +1452,23 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.press": {
     params: Omit<SimulatorPressParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulator_touch_off"
+      | "simulators_not_ready"
+  }
+  "simulators.repair": {
+    params: Omit<SimulatorPowerParams, "requestId">
     result: EmptyResult
     requestId: true
     errors:
@@ -1458,6 +1560,8 @@ export const areaMethodNames = {
   SecretsList: "secrets.list",
   SecretsSet: "secrets.set",
   SecretsLend: "secrets.lend",
+  SecretsReplace: "secrets.replace",
+  SecretsRevoke: "secrets.revoke",
   SecretsDelete: "secrets.delete",
   VaultGetStatus: "vault.getStatus",
   VaultCreate: "vault.create",
@@ -1477,6 +1581,8 @@ export const areaMethodNames = {
   Agent37Disconnect: "agent37.disconnect",
   BoxesGetProvider: "boxes.getProvider",
   BoxesSetProvider: "boxes.setProvider",
+  WorktreesGetSettings: "worktrees.getSettings",
+  WorktreesSetSettings: "worktrees.setSettings",
   MachineFoldersListPlaces: "machineFolders.listPlaces",
   MachineFoldersList: "machineFolders.list",
   MachineFoldersSearch: "machineFolders.search",
@@ -1535,8 +1641,14 @@ export const areaMethodNames = {
   SimulatorsStop: "simulators.stop",
   SimulatorsTap: "simulators.tap",
   SimulatorsDrag: "simulators.drag",
+  SimulatorsTouch: "simulators.touch",
+  SimulatorsFold: "simulators.fold",
+  SimulatorsTurn: "simulators.turn",
+  SimulatorsGetLook: "simulators.getLook",
+  SimulatorsSetLook: "simulators.setLook",
   SimulatorsType: "simulators.type",
   SimulatorsPress: "simulators.press",
+  SimulatorsRepair: "simulators.repair",
   SimulatorsInstall: "simulators.install",
   SimulatorsCancelInstall: "simulators.cancelInstall",
 } as const
@@ -1608,6 +1720,8 @@ export const areaReadyMethods = [
   "secrets.list",
   "secrets.set",
   "secrets.lend",
+  "secrets.replace",
+  "secrets.revoke",
   "secrets.delete",
   "vault.getStatus",
   "vault.create",
@@ -1627,6 +1741,8 @@ export const areaReadyMethods = [
   "agent37.disconnect",
   "boxes.getProvider",
   "boxes.setProvider",
+  "worktrees.getSettings",
+  "worktrees.setSettings",
   "machineFolders.listPlaces",
   "machineFolders.list",
   "machineFolders.search",
@@ -1685,8 +1801,14 @@ export const areaReadyMethods = [
   "simulators.stop",
   "simulators.tap",
   "simulators.drag",
+  "simulators.touch",
+  "simulators.fold",
+  "simulators.turn",
+  "simulators.getLook",
+  "simulators.setLook",
   "simulators.type",
   "simulators.press",
+  "simulators.repair",
   "simulators.install",
   "simulators.cancelInstall",
 ] as const
@@ -1758,6 +1880,8 @@ export const areaMethodGrants = {
   "secrets.list": "account.manage",
   "secrets.set": "account.manage",
   "secrets.lend": "account.manage",
+  "secrets.replace": "account.manage",
+  "secrets.revoke": "account.manage",
   "secrets.delete": "account.manage",
   "vault.getStatus": "account.manage",
   "vault.create": "account.manage",
@@ -1777,6 +1901,8 @@ export const areaMethodGrants = {
   "agent37.disconnect": "machines.manage",
   "boxes.getProvider": "machines.manage",
   "boxes.setProvider": "machines.manage",
+  "worktrees.getSettings": "machines.manage",
+  "worktrees.setSettings": "machines.manage",
   "machineFolders.listPlaces": "machines.manage",
   "machineFolders.list": "machines.manage",
   "machineFolders.search": "machines.manage",
@@ -1835,8 +1961,14 @@ export const areaMethodGrants = {
   "simulators.stop": "simulators.manage",
   "simulators.tap": "simulators.manage",
   "simulators.drag": "simulators.manage",
+  "simulators.touch": "simulators.manage",
+  "simulators.fold": "simulators.manage",
+  "simulators.turn": "simulators.manage",
+  "simulators.getLook": "simulators.manage",
+  "simulators.setLook": "simulators.manage",
   "simulators.type": "simulators.manage",
   "simulators.press": "simulators.manage",
+  "simulators.repair": "simulators.manage",
   "simulators.install": "simulators.manage",
   "simulators.cancelInstall": "simulators.manage",
 } as const

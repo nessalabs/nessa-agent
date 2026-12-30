@@ -1,6 +1,8 @@
 {
   "secrets.set": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
   "secrets.lend": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one.",
+  "secrets.replace": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
+  "secrets.revoke": "The person decides in Nessa's own window which chat has a key.",
   "vault.createRecoveryCode": "A recovery code is shown once, to the person, in Nessa's own window. No agent, CLI or MCP call is answered one.",
   "vault.confirmRecoveryCode": "Types back the code made on the same connection, which only Nessa's own window can hold. One call has no code to confirm.",
   "vault.unlockWithRecoveryCode": "A recovery code is typed by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
@@ -31,6 +33,7 @@
   "agents.follow": "Follows the agent catalog by a stream of events after the answer. One call would drop the stream.",
   "follows.stop": "Stops a follow of the same connection. One call has none to stop.",
   "window.answer": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it.",
+  "window.answerScreen": "The answer to a window.screenAsked the gateway sent on that same connection. Only the panel that was asked can give it.",
   "previews.open": "The desktop opens a browser preview for the person.",
   "terminals.open": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does.",
   "terminals.list": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does.",
@@ -99,5 +102,10 @@
   "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given.",
   "phoneAlerts.set": "A phone's own push token, which only that phone has.",
   "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
-  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
+  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream.",
+  "services.list": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.start": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.remove": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.getLog": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
 }

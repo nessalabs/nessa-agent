@@ -1,6 +1,7 @@
 import { fixtureWidget } from "../../../widgets/app/fixture/fixture-widgets"
 import { sampleWidgets } from "../../../widgets/fixture/sample-widgets"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
+import type { TurnMessage } from "../../model/transcript"
 import {
   edited,
   exchange,
@@ -13,6 +14,34 @@ import {
   type SampleSession,
 } from "./sample-content"
 import type { Part } from "../../model/transcript"
+
+const sampleMessageCards = [
+  {
+    viewId: "1".repeat(32),
+    version: "1.0",
+    state: "ended",
+    kind: "message",
+    message: { to: "Priya", text: "The NAS now backs itself up to B2 every night." },
+    fallback: "The message to Priya is settled.",
+  },
+  {
+    viewId: "2".repeat(32),
+    version: "1.0",
+    state: "open",
+    kind: "message",
+    message: {
+      to: "support@northwind.example",
+      subject: "Noisy fan in a DS923+",
+      text: "Hello,\n\nThe rear fan of our unit rattles whenever it speeds up. It is eight months old. Can you send a replacement?\n\nThanks,\nSam",
+    },
+    actions: [
+      { id: "send", label: "Send", answer: "Send it." },
+      { id: "shorter", label: "Shorter", answer: "Make it shorter." },
+      { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+    ],
+    fallback: "A message to the vendor is ready.",
+  },
+] satisfies NonNullable<TurnMessage["views"]>
 
 export const sampleWidgetSession = "widget-hosts"
 
@@ -153,8 +182,8 @@ export const labsSamples: readonly SampleSession[] = [
       origin: { kind: "agent" },
       options: [
         { id: "no", label: "No", choice: "deny" },
-        { id: "never", label: "Always deny in this project", choice: "deny" },
-        { id: "project", label: "Always allow in this project", choice: "always" },
+        { id: "never", label: "Never allow this command", choice: "deny" },
+        { id: "project", label: "Always allow this command", choice: "always" },
         { id: "yes", label: "Yes", choice: "once" },
         {
           id: "shell",
@@ -477,11 +506,24 @@ export const labsSamples: readonly SampleSession[] = [
     model: models.sonnet,
     updated: 24 * 60 + 60,
     preview: "Nightly, encrypted, with a monthly restore test.",
-    messages: exchange(
-      "Back up the NAS to B2 every night.",
-      "A nightly encrypted backup is in place, and a monthly job restores one folder to prove the backup can be read.",
-      24 * 60 + 60,
-    ),
+    messages: [
+      ...exchange(
+        "Back up the NAS to B2 every night.",
+        "A nightly encrypted backup is in place, and a monthly job restores one folder to prove the backup can be read.",
+        24 * 60 + 80,
+      ),
+      [
+        "user",
+        24 * 60 + 66,
+        [text("Tell Priya it is done, and ask the vendor about the noisy fan.")],
+      ],
+      [
+        "agent",
+        24 * 60 + 60,
+        [text("Priya's message is settled. This one is for the vendor:")],
+        { views: sampleMessageCards },
+      ],
+    ],
   },
   {
     id: "calm-essay",

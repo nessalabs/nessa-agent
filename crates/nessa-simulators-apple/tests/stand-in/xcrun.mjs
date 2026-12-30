@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import process from "node:process"
 
@@ -26,17 +32,19 @@ const models = [
   ["iPhone-Air", "iPhone Air", "iPhone", 26],
   ["iPad-Pro", "iPad Pro", "iPad", 26],
   ["iPhone-19", "iPhone 19", "iPhone", 27],
+  ["iPhone-Duo", "iPhone Duo", "iPhone", 27],
 ].map(([identifier, name, productFamily, minRuntimeVersion]) => ({
   identifier,
   name,
   productFamily,
   minRuntimeVersion: minRuntimeVersion * 65536,
+  bundlePath: join(import.meta.dirname, "DeviceTypes", `${name}.simdevicetype`),
 }))
 const runtime = (version) => ({
   identifier: `com.apple.CoreSimulator.SimRuntime.iOS-${version}`,
   isAvailable: true,
   supportedDeviceTypes: models
-    .filter((model) => model.name !== "iPhone 19")
+    .filter(({ name }) => name !== "iPhone 19" && name !== "iPhone Duo")
     .map(({ minRuntimeVersion: _, ...model }) => model),
 })
 if (world.noXcode) refuse('xcrun: error: unable to find utility "simctl"', 72)
@@ -127,10 +135,55 @@ if (action === "list" && rest[0] === "runtimes") {
   if (phones().find(({ udid }) => udid === id).state === "Shutdown")
     refuse("The device was turned off", 1)
   set(id, "Booted")
+} else if (action === "spawn") {
+  const inside = rest.slice(1).join(" ")
+  if (world.kickFails && inside.includes("kickstart"))
+    refuse("The operation couldn’t be completed.", 1)
+  const screenFile = join(folder, "screen.json")
+  const screen = existsSync(screenFile)
+    ? JSON.parse(readFileSync(screenFile, "utf8"))
+    : {}
+  const log = readFileSync(join(folder, "xcrun.log"), "utf8")
+  const [, ...restarts] = log.split("kickstart")
+  const lists = restarts.at(-1)?.split("launchctl list").length ?? 0
+  const home = 41 + restarts.length - (restarts.length > 0 && lists <= 3 ? 1 : 0)
+  const reader = log.includes("SIGTERM") ? 52 : 51
+  if (inside.startsWith("notifyutil -g"))
+    process.stdout.write(
+      `${inside.split(" ").at(-1)} ${screen.shadowed && !screen.said ? 1 : 0}\n`,
+    )
+  if (inside.startsWith("notifyutil -s"))
+    writeFileSync(screenFile, JSON.stringify({ ...screen, said: true }))
+  if (inside === "launchctl list")
+    process.stdout.write(
+      [
+        "PID\tStatus\tLabel",
+        `${home}\t0\tcom.apple.SpringBoard`,
+        `${reader}\t0\tcom.apple.AccessibilityUIServer`,
+      ].join("\n"),
+    )
+  if (inside.startsWith("launchctl kickstart")) {
+    const { shadowed: _, said: __, ...now } = screen
+    writeFileSync(screenFile, JSON.stringify(now))
+  }
+} else if (action === "ui") {
+  if (phone.state === "Shutdown") refuse("Unable to change the look", 1)
+  const [, part, to] = rest
+  if (to !== undefined && to === world.noLook) refuse("Could not change the look", 1)
+  const now = read()
+  const looks = (now.looks ??= {})
+  const look = (looks[id] ??= { appearance: "light", content_size: "large" })
+  if (to === undefined) process.stdout.write(`${look[part]}\n`)
+  else {
+    look[part] = to
+    write(now)
+  }
 } else if (action === "io") {
   const asked =
     readFileSync(join(folder, "xcrun.log"), "utf8").split("simctl io ").length - 1
   if (phone.state === "Shutdown") refuse("Unable to take a picture", 1)
+  if (world.twoScreens && !rest.includes("--display=1"))
+    refuse("Cannot choose between 2 displays. Pick one with --display.", 1)
   if (asked <= (world.picturesFail ?? 0)) refuse("Unable to take a picture", 1)
   writeFileSync(rest.at(-1), picture(asked <= (world.startPictures ?? 0)))
 } else if (action === "shutdown") {

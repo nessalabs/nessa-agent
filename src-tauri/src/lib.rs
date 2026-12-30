@@ -8,8 +8,10 @@ pub mod app_link;
 #[cfg(any(target_os = "macos", test))]
 mod app_menu;
 mod app_sandbox;
+mod ask;
 mod attachments;
 mod call_pill;
+mod card;
 mod channel_paths;
 mod composition;
 mod desktop_window;
@@ -51,6 +53,7 @@ mod surface_credential;
 #[cfg(all(test, unix))]
 mod test_executable;
 mod tray;
+mod typing;
 mod updater;
 mod vault;
 mod window_policy;
@@ -165,6 +168,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             review_notices::infrastructure::review_notice_access,
             review_notices::infrastructure::review_notice_ask,
             review_notices::infrastructure::review_notice_sync,
+            ask::infrastructure::commands::ask_keys,
+            ask::infrastructure::commands::set_ask_keys,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,
             speech::infrastructure::commands::speech_model_cancel,
@@ -201,6 +206,36 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             surface_credential::load_surface_credential,
             gateway_endpoint::entrypoint::command::load_gateway_endpoint,
             shortcuts::load_shortcuts,
+            ask::infrastructure::commands::ask_said,
+            ask::infrastructure::commands::ask_bar_done,
+            ask::infrastructure::commands::ask_next,
+            ask::infrastructure::commands::ask_picture,
+            ask::infrastructure::commands::ask_taken,
+            ask::infrastructure::commands::ask_panel_open,
+            ask::infrastructure::commands::ask_not_sent,
+            typing::infrastructure::commands::screen_begin,
+            typing::infrastructure::commands::screen_carry,
+            typing::infrastructure::commands::screen_over,
+            typing::infrastructure::commands::screen_read,
+            typing::infrastructure::commands::screen_type,
+            card::infrastructure::commands::card_draw,
+            card::infrastructure::commands::card_takes_clicks,
+            card::infrastructure::commands::card_now,
+            card::infrastructure::commands::card_sized,
+            card::infrastructure::commands::card_close,
+            card::infrastructure::commands::card_pick,
+            card::infrastructure::commands::card_copy,
+            card::infrastructure::commands::card_guess,
+            card::infrastructure::commands::card_keys,
+            card::infrastructure::commands::card_reply,
+            card::infrastructure::commands::card_step,
+            speech::infrastructure::commands::speech_model_read,
+            speech::infrastructure::commands::speech_model_get,
+            speech::infrastructure::commands::speech_model_cancel,
+            speech::infrastructure::commands::speech_open,
+            speech::infrastructure::commands::speech_hear,
+            speech::infrastructure::commands::speech_finish,
+            speech::infrastructure::commands::speech_stop,
             roles::available_update,
             roles::install_update,
             gateway::infrastructure::gateway_startup,
@@ -265,6 +300,30 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                     if let Some(shell) = app.try_state::<ShellDeps>() {
                         shell.call_pill.desktop_page_reloading();
+                    }
+                    if let Some(speech) = app.try_state::<SpeechDeps>() {
+                        speech.hearing.page_reloading();
+                    }
+                }
+                if webview.label() == panel::MAIN_WINDOW {
+                    if let Some(ask) = webview
+                        .app_handle()
+                        .try_state::<ask::infrastructure::AskDeps>()
+                    {
+                        ask.fields.all_over();
+                        ask.cards.hide();
+                    }
+                }
+                if webview.label() == card::infrastructure::CARD_WINDOW {
+                    let app = webview.app_handle();
+                    if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                        ask.cards.page_reloading();
+                    }
+                }
+                if webview.label() == ask::infrastructure::ASK_WINDOW {
+                    let app = webview.app_handle();
+                    if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                        ask.asks.bar_reloading();
                     }
                     if let Some(speech) = app.try_state::<SpeechDeps>() {
                         speech.hearing.page_reloading();
@@ -600,6 +659,9 @@ pub(crate) fn teardown_before_exit(
     let run = || {
         if let Some(link) = app.try_state::<roles::PanelLink>() {
             link.forget_link_file();
+        }
+        if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+            ask.fields.give_back();
         }
         if let Some(browser_loop) = browser_loop {
             browser_loop.clear();

@@ -1,7 +1,9 @@
+import type { BaseChoice } from "../model/chat-base"
 import type { TurnPlace } from "../../model/chat-address"
 import type { LinkPreview } from "../../browser/model/link-preview"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
+import { channelOnGateway } from "../model/project-join"
 import type { PlaceSwitch } from "../model/project-place"
 import { agentForProvider, type ComposerModel } from "../../model/composer-options"
 import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
@@ -247,7 +249,9 @@ export interface WorkspaceState {
   readonly stagedModels: Readonly<Record<string, ModelRef>>
   readonly confirmedAsk: Readonly<Record<string, true>>
   readonly accessChoices: Readonly<Record<string, AccessChoice>>
+  readonly baseChoices: Readonly<Record<string, BaseChoice>>
   readonly startingAccess: AccessMode
+  readonly startsByItself: boolean
   readonly composerText: Readonly<Record<string, ComposerDraft>>
   readonly composerRevision: number
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
@@ -417,7 +421,9 @@ export const initialWorkspace: WorkspaceState = {
   chatProfileReads: {},
   profilePicks: {},
   accessChoices: {},
+  baseChoices: {},
   startingAccess: defaultAccess,
+  startsByItself: false,
   composerText: {},
   composerRevision: 0,
   composerImages: {},
@@ -950,6 +956,7 @@ export function letGoOfDrafts(
     composerMessages: gone.reduce(without, state.composerMessages),
     composerSpeech: gone.reduce(without, state.composerSpeech),
     accessChoices: gone.reduce(without, state.accessChoices),
+    baseChoices: gone.reduce(without, state.baseChoices),
     ...withoutPanels(state, gone),
   }
 }
@@ -1055,6 +1062,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     stagedModels: without(state.stagedModels, sessionId),
     confirmedAsk: without(state.confirmedAsk, sessionId),
     accessChoices: without(state.accessChoices, sessionId),
+    baseChoices: without(state.baseChoices, sessionId),
     modelChoices: without(state.modelChoices, sessionId),
     chatProfiles: without(state.chatProfiles, sessionId),
     chatProfileReads: without(state.chatProfileReads, sessionId),
@@ -1099,6 +1107,16 @@ export function rehomeDraft(
     ...renamed(state, from, to),
     drafts: { ...without(state.drafts, from), [to]: { ...draft, id: to } },
   }
+}
+
+export function startsIn(
+  state: WorkspaceState,
+  project: string,
+  sessionId: string,
+): string {
+  const channel = channelOf(state, project)
+  if (!channel) return project
+  return channelOnGateway(channel, chatGateway(state, sessionId)) ?? project
 }
 
 export function chatGateway(
@@ -1201,6 +1219,7 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
     stagedModels: moved(state.stagedModels),
     confirmedAsk: moved(state.confirmedAsk),
     accessChoices: moved(state.accessChoices),
+    baseChoices: moved(state.baseChoices),
     modelChoices: moved(state.modelChoices),
     chatProfiles: moved(state.chatProfiles),
     chatProfileReads: moved(state.chatProfileReads),

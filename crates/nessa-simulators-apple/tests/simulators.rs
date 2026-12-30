@@ -15,13 +15,17 @@ use async_trait::async_trait;
 use nessa_https_archives::application::{ArchiveSource, SourceFailure, StagedArchive};
 use nessa_simulators::{
     application::{
-        Audit, Change, InstallEnd, PowerChange, PowerEnd, Request, SimulatorError, Simulators,
+        Audit, Change, InstallEnd, PowerChange, PowerEnd, Repair, Request, SimulatorError,
+        Simulators,
     },
-    domain::{Ask, Button, Install, Listed, Missing, Part, Power, SimulatorId, Spot},
+    domain::{
+        Appearance, Ask, Button, Install, Listed, Look, Missing, Model, Orientation, Part, Power,
+        SimulatorId, Spot, TextSize,
+    },
 };
 use nessa_simulators_apple::{
-    AppleInstaller, MakeArchives, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun, POWER_TIME,
-    START_SCREEN_TIME,
+    AppleInstaller, MakeArchives, Models, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun,
+    POWER_TIME, START_SCREEN_TIME,
 };
 use nessa_timer::clock;
 use serde_json::{json, Value};
@@ -34,6 +38,7 @@ const WATCH: &str = "4F2E1B6A-0000-4000-8000-000000000003";
 struct Kept {
     changes: Mutex<Vec<PowerChange>>,
     installs: Mutex<Vec<Option<InstallEnd>>>,
+    repairs: Mutex<Vec<Repair>>,
     room: AtomicUsize,
     is_captured: watch::Sender<bool>,
     captures_again: AtomicBool,
@@ -44,6 +49,10 @@ impl Audit for Kept {
     async fn record(&self, change: Change) -> Result<(), String> {
         let change = match change {
             Change::Power(change) => change,
+            Change::Repair(change) => {
+                self.repairs.lock().unwrap().push(change);
+                return Ok(());
+            }
             Change::Install(change) => {
                 if self.captures_again.load(Ordering::Relaxed) {
                     self.is_captured.send_replace(false);
@@ -75,6 +84,12 @@ fn stand_in(name: &str) -> PathBuf {
 
 fn device(id: &str, state: &str) -> Value {
     json!({ "udid": id, "name": format!("Phone {}", &id[35..]), "state": state, "isAvailable": true })
+}
+
+fn of_model(id: &str, model: &str) -> Value {
+    let mut device = device(id, "Shutdown");
+    device["deviceTypeIdentifier"] = json!(model);
+    device
 }
 
 fn usual() -> Value {
@@ -132,6 +147,7 @@ fn world_on(
     let audit = Arc::new(Kept {
         changes: Mutex::default(),
         installs: Mutex::default(),
+        repairs: Mutex::default(),
         room: usize::MAX.into(),
         is_captured: watch::channel(true).0,
         captures_again: false.into(),
@@ -170,6 +186,7 @@ fn world_on(
         power_time,
         start_screen_time: mac.start_screen_time,
         settle_time: mac.settle_time,
+        models: Models::default(),
     });
     let all = Simulators::new(
         xcrun.clone(),
@@ -867,8 +884,11 @@ async fn spec_sim_015_the_picture_comes_in_whole_packets_beside_other_calls() {
     let world = world();
     let mut watched = world.all.watch(&id(ON)).await.unwrap();
     let mut first = Vec::new();
-    for _ in 0..5 {
-        first.push(soon(watched.next()).await.unwrap());
+    while first.len() < 5 {
+        let packet = soon(watched.next()).await.unwrap();
+        if packet[0] != 5 {
+            first.push(packet);
+        }
     }
     assert_eq!(first[0], b"\x04seed");
     assert_eq!(first[1], b"\x01how");
@@ -922,15 +942,16 @@ async fn spec_sim_015_a_refused_tap_or_a_refused_picture_leaves_the_picture_of_o
     let world = world();
     let mut watched = world.all.watch(&id(ON)).await.unwrap();
     soon(watched.next()).await.unwrap();
-    world.shows(json!({ "screen": { "width": 800, "height": 400 } }));
-    let refused = world.all.act(new(), id(ON), spot()).await.unwrap_err();
-    assert!(matches!(
+    world.shows(json!({ "refuses": "begin" }));
+    world.all.act(new(), id(ON), spot()).await.unwrap_err();
+    world.shows(json!({ "shadowed": true }));
+    let refused = world.all.act(new(), id(ON), spot()).await;
+    assert_eq!(
         refused,
-        SimulatorError::Failed {
-            perhaps_done: false,
-            ..
-        }
-    ));
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
     world.shows(json!({ "noPicture": true }));
     assert!(world.all.watch(&id(ON)).await.is_err());
     for _ in 0..8 {
@@ -946,6 +967,267 @@ async fn spec_sim_015_a_stop_is_told_before_the_packets_that_wait() {
     let stopped = watched.stopped();
     world.all.stop(new(), id(ON)).await.unwrap();
     soon(stopped).await;
+}
+
+fn touches(world: &World) -> Vec<Value> {
+    let touch = |line: &Value| {
+        ["begin", "move", "end"]
+            .contains(&line["type"].as_str()?)
+            .then(|| line["type"].clone())
+    };
+    world.done(ON).iter().filter_map(touch).collect()
+}
+
+#[tokio::test]
+async fn spec_sim_018_a_finger_is_followed_while_it_moves() {
+    let world = world();
+    let (phone, at) = (id(ON), |x| Spot::new(x, 0.5).unwrap());
+    let step = |step, x, lifted| {
+        world
+            .all
+            .touch(&phone, "one".to_owned(), step, at(x), lifted)
+    };
+    step(0, 0.5, false).await.unwrap();
+    step(1, 0.6, false).await.unwrap();
+    assert_eq!(touches(&world), ["begin", "move"]);
+    step(2, 0.7, true).await.unwrap();
+    assert_eq!(touches(&world).last().unwrap(), "end");
+}
+
+#[tokio::test]
+async fn spec_sim_020_a_phone_is_folded_and_turned() {
+    let world = world();
+    world.shows(json!({ "folds": true }));
+    let fold = Ask::Fold { degrees: 51 };
+    world.all.act(new(), id(ON), fold).await.unwrap();
+    let turn = Ask::Turn(Orientation::LandscapeRight);
+    world.all.act(new(), id(ON), turn).await.unwrap();
+    let done = [
+        json!({ "folded": 51 }),
+        json!({ "turned": "landscape_right" }),
+    ];
+    assert_eq!(world.done(ON)[1..], done);
+}
+
+#[tokio::test]
+async fn spec_sim_020_a_fold_or_a_turn_asked_again_is_done_once() {
+    let world = world();
+    world.shows(json!({ "folds": true }));
+    for (name, ask) in [
+        ("one", Ask::Fold { degrees: 130 }),
+        ("two", Ask::Turn(Orientation::LandscapeLeft)),
+    ] {
+        for _ in 0..2 {
+            let again = world.all.act(asked(name, "person"), id(ON), ask.clone());
+            again.await.unwrap();
+        }
+    }
+    assert_eq!(world.done(ON).len(), 3);
+}
+
+#[tokio::test]
+async fn spec_sim_020_one_that_can_not_fold_says_so_and_keeps_its_helper() {
+    let world = world();
+    let fold = Ask::Fold { degrees: 90 };
+    let refused = world.all.act(new(), id(ON), fold).await;
+    let words = "This phone didn’t fold";
+    assert_eq!(refused, Err(SimulatorError::failed(words)));
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 1);
+}
+
+const fn dark() -> Look {
+    Look {
+        appearance: Some(Appearance::Dark),
+        text_size: None,
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_phone_is_dark_or_light_and_its_text_large_or_small() {
+    let world = world();
+    let seen = world.all.look(&id(ON)).await.unwrap();
+    let new_phone = Look {
+        appearance: Some(Appearance::Light),
+        text_size: TextSize::parse("large"),
+    };
+    assert_eq!(seen, new_phone);
+    world.all.set_look(new(), id(ON), dark()).await.unwrap();
+    for size in TextSize::all() {
+        let look = Look {
+            appearance: None,
+            text_size: Some(size),
+        };
+        world.all.set_look(new(), id(ON), look).await.unwrap();
+        let both = Look {
+            text_size: Some(size),
+            ..dark()
+        };
+        assert_eq!(world.all.look(&id(ON)).await, Ok(both));
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_look_asked_again_is_set_once() {
+    let world = world();
+    for _ in 0..2 {
+        let again = world.all.set_look(asked("one", "person"), id(ON), dark());
+        again.await.unwrap();
+    }
+    assert_eq!(world.asked(&format!("simctl ui {ON} appearance dark")), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_022_one_that_is_off_or_fails_says_so_and_a_part_it_does_not_know_is_left_out() {
+    let world = world_with(
+        json!({
+            "devices": { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+                { "udid": ON, "name": "iPhone 17", "state": "Booted", "isAvailable": true },
+                { "udid": OFF, "name": "iPhone 17", "state": "Shutdown", "isAvailable": true },
+            ]},
+            "looks": { ON: { "appearance": "unsupported", "content_size": "small" } },
+            "noLook": "large",
+        }),
+        Some(stand_in("xcrun.mjs")),
+        stand_in("serve-sim"),
+    );
+    let seen = world.all.look(&id(ON)).await.unwrap();
+    assert_eq!(seen.appearance, None);
+    assert_eq!(seen.text_size, TextSize::parse("small"));
+    let off = world.all.set_look(new(), id(OFF), dark()).await;
+    assert_eq!(off, Err(SimulatorError::Off));
+    assert_eq!(world.all.look(&id(OFF)).await, Err(SimulatorError::Off));
+    let large = Look {
+        text_size: TextSize::parse("large"),
+        appearance: None,
+    };
+    let failed = "Could not change the look";
+    let refused = world.all.set_look(new(), id(ON), large).await;
+    assert_eq!(refused, Err(SimulatorError::failed(failed)));
+    let both = Look {
+        text_size: large.text_size,
+        ..dark()
+    };
+    let half = world.all.set_look(new(), id(ON), both).await;
+    assert_eq!(half, Err(SimulatorError::perhaps(failed)));
+}
+
+#[tokio::test]
+async fn spec_sim_021_each_simulator_says_which_model_it_is_and_the_shape_of_its_screen() {
+    let world = world_with(
+        json!({ "devices": { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": [
+            of_model(ON, "iPhone-Duo"),
+            of_model(OFF, "iPhone-17"),
+            of_model(WATCH, "iPhone-Unknown"),
+        ]}}),
+        Some(stand_in("xcrun.mjs")),
+        stand_in("serve-sim"),
+    );
+    let model = |name: &str, width, height, folds| {
+        Some(Model {
+            name: name.to_owned(),
+            width,
+            height,
+            folds,
+        })
+    };
+    for _ in 0..2 {
+        let listed = world.all.list().await.unwrap().simulators;
+        let found = |of: &str| listed.iter().find(|each| each.id == id(of)).unwrap();
+        assert_eq!(found(ON).model, model("iPhone Duo", 1_398, 2_034, true));
+        assert_eq!(found(OFF).model, model("iPhone 17", 1_206, 2_622, false));
+        assert_eq!(found(WATCH).model, None);
+    }
+    assert_eq!(world.asked("simctl list devicetypes"), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_makes_touches_work_again() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    let refused = world.all.act(new(), id(ON), spot()).await;
+    assert_eq!(
+        refused,
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
+    world
+        .all
+        .repair(asked("one", "person"), id(ON))
+        .await
+        .unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
+    let repair = |end| Repair {
+        simulator: id(ON),
+        end,
+        request: asked("one", "person"),
+    };
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl list")), 6);
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept, [repair(None), repair(Some(PowerEnd::Done))]);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_asked_again_is_done_once() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    let repair = || world.all.repair(asked("one", "person"), id(ON));
+    let (first, again) = tokio::join!(repair(), repair());
+    assert_eq!((first, again), (Ok(()), Ok(())));
+    repair().await.unwrap();
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    assert_eq!(world.asked(&restarted), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_that_fails_or_has_nothing_to_repair_says_so() {
+    let world = world();
+    let off = world.all.repair(new(), id(OFF)).await;
+    assert_eq!(off, Err(SimulatorError::Off));
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl")), 0);
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["kickFails"] = json!(true));
+    let failed = world.all.repair(new(), id(ON)).await.unwrap_err();
+    assert!(matches!(failed, SimulatorError::Failed { .. }));
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Failed(failed)));
+    world.change(|devices| devices["kickFails"] = json!(false));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sim_009_a_helper_that_fails_three_times_in_a_row_is_replaced() {
+    let world = world();
+    let tap = || world.all.act(new(), id(ON), spot());
+    for fails in [2, 2, 3] {
+        world.shows(json!({}));
+        tap().await.unwrap();
+        assert_eq!(world.helpers(ON).len(), 1);
+        world.shows(json!({ "refuses": "begin" }));
+        for _ in 0..fails {
+            tap().await.unwrap_err();
+        }
+    }
+    world.shows(json!({}));
+    tap().await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_phone_with_two_screens_is_ready_too() {
+    let world = world();
+    world.change(|devices| devices["twoScreens"] = json!(true));
+    let began = clock::now();
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert!(clock::now() - began < START_SCREEN_TIME);
+    assert_eq!(world.asked("simctl io "), 2);
 }
 
 fn no_phones(with: Value) -> Value {

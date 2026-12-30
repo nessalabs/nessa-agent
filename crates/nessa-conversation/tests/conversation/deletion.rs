@@ -3,12 +3,12 @@ use crate::application::provider_sessions::ProviderSessionHandler;
 use crate::application::AttachmentRelease;
 use crate::application::ConversationDeletionAuditRecord;
 use crate::application::ConversationOwnershipState;
-use crate::application::StopCause;
 use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord, SettledChoice,
 };
+use crate::application::{DeletionFailures, StopCause, StopFailure};
 use crate::conversation_test_support::{
     claude_erasers, only, AcceptingCreationAudit, MemoryAttachments, MemoryListing,
     MemoryRepository, MemorySummaries, ObservedPolicy, Provider, ProviderFactory,
@@ -2616,6 +2616,8 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                     path: "/tmp/notes.txt".into(),
                 }],
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

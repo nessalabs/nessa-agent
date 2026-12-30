@@ -1,0 +1,766 @@
+use std::sync::{Arc, Mutex};
+
+use super::application::{
+    Card, Cards, Choice, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface, Told,
+    KEYS_TICKS, LEAVING_TICKS,
+};
+use super::domain::{place, Marked, Place, Point, Rect, Screen, Size, PARTS, REACH};
+
+fn at(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+fn screen(x: f64, y: f64, width: f64, height: f64) -> Screen {
+    Screen {
+        all: Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        free: Rect {
+            x,
+            y: y + 37.0,
+            width,
+            height: height - 37.0 - 70.0,
+        },
+    }
+}
+
+fn screens() -> Vec<Screen> {
+    vec![
+        screen(0.0, 0.0, 1_440.0, 900.0),
+        screen(-1_920.0, -200.0, 1_920.0, 1_080.0),
+        screen(1_440.0, 100.0, 1_024.0, 640.0),
+    ]
+}
+
+const SIZES: [(f64, f64); 4] = [(90.0, 40.0), (262.0, 110.0), (340.0, 260.0), (340.0, 500.0)];
+
+#[test]
+fn spec_onscreen_013_the_card_stays_on_the_screen_and_off_the_spot() {
+    let all = screens();
+    let mut sides = std::collections::HashSet::new();
+    for screen in &all {
+        let Screen { all: whole, free } = *screen;
+        let near = at(whole.x + 5.0, whole.y + 5.0);
+        for (width, height) in SIZES {
+            for x in 0..=40 {
+                for y in 0..=40 {
+                    let spot = at(f64::from(x) * 25.0, f64::from(y) * 25.0);
+                    let put = place(&all, near, Some(spot), &[], Size { width, height }).unwrap();
+                    let Place { card, window, .. } = put.clone();
+                    let tip = put.tip.unwrap();
+                    let real = at(window.x + tip.x, window.y + tip.y);
+                    assert_eq!(real.x, whole.x + whole.width * spot.x / 1_000.0);
+                    assert_eq!(real.y, whole.y + whole.height * spot.y / 1_000.0);
+                    assert!(!card.holds(real), "{put:?}");
+                    assert!(card.x >= free.x && card.right() <= free.right(), "{put:?}");
+                    assert!(
+                        card.y >= free.y && card.bottom() <= free.bottom(),
+                        "{put:?}"
+                    );
+                    for corner in [at(card.x, card.y), at(card.right(), card.bottom()), real] {
+                        assert!(window.holds(corner), "{put:?}");
+                    }
+                    let beside = card.right() + REACH <= real.x || card.x >= real.x + REACH;
+                    assert!(beside, "{put:?}");
+                    assert_eq!(put.is_left, card.x < real.x);
+                    sides.insert((put.is_left, put.is_above));
+                }
+            }
+        }
+    }
+    assert_eq!(sides.len(), 4);
+}
+
+#[test]
+fn spec_onscreen_013_a_card_without_a_spot_opens_by_the_mouse_and_without_a_pointer() {
+    let all = screens();
+    let size = Size {
+        width: 200.0,
+        height: 60.0,
+    };
+    let put = place(&all, at(-400.0, 300.0), None, &[], size).unwrap();
+    assert_eq!((put.card.x, put.card.y), (-400.0 + REACH, 300.0 + REACH));
+    assert_eq!(put.tip, None);
+    let gone = place(&all, at(9_000.0, 0.0), Some(at(1.0, 1.0)), &[], size).unwrap();
+    assert_eq!(gone.tip, None);
+    assert!(all[0].free.holds(at(gone.card.x, gone.card.y)));
+    assert_eq!(place(&[], at(0.0, 0.0), None, &[], size), None);
+}
+
+#[derive(Default)]
+struct Fake {
+    did: Mutex<Vec<String>>,
+    told: Mutex<Vec<Told>>,
+    mouse: Mutex<Option<Point>>,
+    front: Mutex<i32>,
+    pressed: Mutex<bool>,
+    keys: Mutex<Option<bool>>,
+}
+
+impl Fake {
+    fn wrote(&self, what: impl Into<String>) {
+        self.did.lock().unwrap().push(what.into());
+    }
+    fn did(&self) -> Vec<String> {
+        std::mem::take(&mut self.did.lock().unwrap())
+    }
+    fn told(&self) -> Vec<Told> {
+        std::mem::take(&mut self.told.lock().unwrap())
+    }
+}
+
+impl Surface for Fake {
+    fn screens(&self) -> Vec<Screen> {
+        screens()
+    }
+    fn mouse(&self) -> Option<Point> {
+        *self.mouse.lock().unwrap()
+    }
+    fn is_pressed(&self) -> bool {
+        *self.pressed.lock().unwrap()
+    }
+    fn app_of(&self, turn: &str) -> Option<i32> {
+        (turn == "turn").then_some(0)
+    }
+    fn is_in_front(&self, app: i32) -> bool {
+        *self.front.lock().unwrap() == app
+    }
+    fn draw(&self, card: Option<&Card>) {
+        self.wrote(match card {
+            None => "clear".into(),
+            Some(card) if card.marks.is_empty() => format!("draw {}", card.number),
+            Some(card) => format!("draw {} marked", card.number),
+        });
+    }
+    fn put(&self, _: Rect) {
+        self.wrote("put");
+    }
+    fn show(&self) {
+        self.wrote("show");
+    }
+    fn hide(&self) {
+        self.wrote("hide");
+    }
+    fn take_clicks(&self, takes: bool) {
+        self.wrote(format!("clicks {takes}"));
+    }
+    fn take_keys(&self) {
+        *self.keys.lock().unwrap() = Some(true);
+    }
+    fn has_keys(&self) -> bool {
+        *self.keys.lock().unwrap() == Some(true)
+    }
+    fn give_back_keys(&self) {
+        assert!(self.keys.lock().unwrap().take().is_some(), "given twice");
+    }
+    fn mouse_at(&self, at: Option<Point>) {
+        self.wrote(if at.is_some() { "mouse" } else { "no mouse" });
+    }
+    fn tell_panel(&self, told: Told) {
+        self.told.lock().unwrap().push(told);
+    }
+    fn copy(&self, words: &str) -> bool {
+        self.wrote(format!("copy {words}"));
+        words != "refused"
+    }
+}
+
+fn line(number: u64, copy: Option<&str>) -> Card {
+    Card {
+        number,
+        near: at(300.0, 300.0),
+        at: None,
+        turn: "turn".into(),
+        marks: Vec::new(),
+        face: Face::Line {
+            text: "Here".into(),
+            copy: copy.map(Into::into),
+            drawing: None,
+            step: 0,
+            guess: None,
+            reply: None,
+        },
+    }
+}
+
+const SIZE: &Sizes = &Sizes {
+    card: Size {
+        width: 100.0,
+        height: 50.0,
+    },
+    labels: Vec::new(),
+};
+
+fn bench() -> (Arc<Fake>, Cards) {
+    let fake = Arc::new(Fake::default());
+    let cards = Cards::new(fake.clone());
+    cards.may_take_clicks();
+    (fake, cards)
+}
+
+#[test]
+fn spec_onscreen_013_a_size_that_comes_late_places_nothing() {
+    let (fake, cards) = bench();
+    cards.show(line(1, None));
+    cards.show(line(2, None));
+    assert_eq!(cards.sized(1, SIZE), None);
+    assert_eq!(fake.did(), ["draw 1", "draw 2"]);
+    assert!(cards.sized(2, SIZE).is_some());
+    assert!(cards.sized(2, SIZE).is_some());
+    assert_eq!(fake.did(), ["put", "show", "put"]);
+    cards.hide();
+    assert_eq!(cards.sized(2, SIZE), None);
+}
+
+#[test]
+fn spec_onscreen_011_the_window_goes_once_the_card_has_left_unless_another_came() {
+    let (fake, cards) = bench();
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    cards.hide();
+    cards.hide();
+    assert_eq!(fake.did(), ["draw 1", "put", "show", "clear"]);
+    for _ in 1..LEAVING_TICKS {
+        cards.tick();
+    }
+    assert_eq!(fake.did(), [""; 0]);
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.did(), ["hide"]);
+    cards.show(line(2, None));
+    cards.sized(2, SIZE);
+    cards.hide();
+    cards.show(line(3, None));
+    fake.did();
+    for _ in 0..=LEAVING_TICKS {
+        cards.tick();
+    }
+    assert_eq!(fake.did(), [""; 0]);
+    cards.hide();
+    for _ in 0..LEAVING_TICKS {
+        cards.tick();
+    }
+    assert_eq!(fake.did(), ["clear", "hide"]);
+}
+
+#[test]
+fn spec_onscreen_013_only_the_card_under_the_mouse_takes_clicks() {
+    let (fake, cards) = bench();
+    let over = |number, is_attended| Told::Attended {
+        number,
+        is_attended,
+    };
+    let mouse = |x, y| *fake.mouse.lock().unwrap() = Some(at(x, y));
+    cards.tick();
+    mouse(330.0, 330.0);
+    cards.show(line(1, None));
+    cards.tick();
+    assert_eq!(fake.told(), []);
+    cards.sized(1, SIZE);
+    fake.did();
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.did(), ["mouse", "clicks true", "mouse"]);
+    assert_eq!(fake.told(), [over(1, true)]);
+    mouse(305.0, 305.0);
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.did(), ["no mouse", "clicks false"]);
+    assert_eq!(fake.told(), [over(1, false)]);
+    mouse(330.0, 330.0);
+    cards.tick();
+    fake.did();
+    cards.show(line(2, None));
+    assert_eq!(fake.did(), ["clicks false", "no mouse", "draw 2"]);
+    cards.sized(2, SIZE);
+    cards.tick();
+    assert_eq!(fake.told(), [over(1, true), over(2, true)]);
+    cards.hide();
+    assert!(fake.did().contains(&"clicks false".to_owned()));
+}
+
+#[test]
+fn spec_onscreen_021_a_press_that_began_on_the_card_keeps_the_mouse_on_it() {
+    let (fake, cards) = bench();
+    let over = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    let tick = |is_inside: bool, is_pressed: bool| {
+        let x = if is_inside { 330.0 } else { 900.0 };
+        *fake.mouse.lock().unwrap() = Some(at(x, 330.0));
+        *fake.pressed.lock().unwrap() = is_pressed;
+        cards.tick();
+        fake.told()
+    };
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    assert_eq!(tick(true, false), [over(true)]);
+    assert_eq!(tick(true, true), []);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(false, false), [over(false)]);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(true, true), [over(true)]);
+    assert_eq!(tick(false, true), [over(false)]);
+    tick(true, false);
+    tick(true, true);
+    cards.page_reloading();
+    cards.sized(1, SIZE);
+    fake.told();
+    assert_eq!(tick(false, true), []);
+    cards.guess(4, 300);
+    assert_eq!(fake.told(), [Told::Guessed { number: 4, at: 300 }]);
+}
+
+#[test]
+fn spec_onscreen_013_a_window_that_would_take_the_keyboard_gets_no_clicks() {
+    let fake = Arc::new(Fake::default());
+    let cards = Cards::new(fake.clone());
+    assert!(!cards.takes_clicks());
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    *fake.mouse.lock().unwrap() = Some(at(330.0, 330.0));
+    cards.tick();
+    assert!(!fake.did().contains(&"clicks true".to_owned()));
+    assert_eq!(fake.told().len(), 1);
+}
+
+#[test]
+fn spec_onscreen_010_a_press_names_its_card_and_copies_only_what_that_card_holds() {
+    let (fake, cards) = bench();
+    cards.show(line(4, Some("Hi Dana")));
+    assert!(cards.copy(3).is_err());
+    assert!(cards.copy(4).is_ok());
+    cards.show(line(4, Some("refused")));
+    assert!(cards.copy(4).is_err());
+    let question = Face::Question {
+        question: "Which?".into(),
+        choices: vec![Choice {
+            label: "S".into(),
+            means: "Small".into(),
+        }],
+        picked: None,
+        is_failed: false,
+    };
+    cards.show(Card {
+        face: question,
+        ..line(5, None)
+    });
+    assert!(cards.copy(5).is_err());
+    assert_eq!(
+        fake.did(),
+        ["draw 4", "copy Hi Dana", "draw 4", "copy refused", "draw 5"]
+    );
+    cards.close(5);
+    cards.pick(5, "S".into());
+    let label = "S".into();
+    assert_eq!(
+        fake.told(),
+        [
+            Told::Closed { number: 5 },
+            Told::Picked { number: 5, label }
+        ]
+    );
+}
+
+#[test]
+fn spec_onscreen_013_a_card_page_that_reloads_draws_the_same_card_again() {
+    let (fake, cards) = bench();
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    cards.page_reloading();
+    cards.page_reloading();
+    assert_eq!(fake.did(), ["draw 1", "put", "show", "hide"]);
+    assert_eq!(cards.shown(), Some(line(1, None)));
+    cards.sized(1, SIZE);
+    assert_eq!(fake.did(), ["put", "show"]);
+    *fake.mouse.lock().unwrap() = Some(at(330.0, 330.0));
+    cards.tick();
+    cards.page_reloading();
+    let over = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    assert_eq!(fake.told(), [over(true), over(false)]);
+}
+
+#[test]
+fn spec_onscreen_013_a_spot_means_the_same_on_the_wire_and_on_the_screen() {
+    let shapes = include_str!("../../../protocol/product/areas/desk/schema.json");
+    let shapes: serde_json::Value = serde_json::from_str(shapes).unwrap();
+    for part in ["x", "y"] {
+        let most = &shapes["$defs"]["ScreenSpot"]["properties"][part]["maximum"];
+        assert_eq!(most.as_f64(), Some(PARTS));
+    }
+}
+
+fn marked(number: u64) -> Card {
+    let mark = Mark {
+        kind: MarkKind::Box,
+        from: at(200.0, 200.0),
+        to: at(400.0, 300.0),
+        label: Some("Here".into()),
+    };
+    Card {
+        marks: vec![mark],
+        ..line(number, None)
+    }
+}
+
+#[test]
+fn spec_onscreen_016_marks_leave_for_good_when_another_app_is_in_front() {
+    let (fake, cards) = bench();
+    let gone = |number| Told::MovedOn { number };
+    cards.show(marked(1));
+    let labels = vec![Some(SIZE.card)];
+    let put = cards
+        .sized(
+            1,
+            &Sizes {
+                card: SIZE.card,
+                labels,
+            },
+        )
+        .unwrap();
+    assert_eq!(put.marks.len(), 1);
+    cards.tick();
+    assert_eq!(fake.told(), []);
+    *fake.front.lock().unwrap() = 7;
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.told(), [gone(1)]);
+    assert_eq!(fake.did(), ["draw 1 marked", "put", "show", "draw 1"]);
+    assert_eq!(cards.shown(), Some(line(1, None)));
+    cards.show(marked(2));
+    assert_eq!(fake.did(), ["draw 2"]);
+    assert_eq!(fake.told(), [gone(2)]);
+    *fake.front.lock().unwrap() = 0;
+    cards.tick();
+    assert_eq!(cards.shown(), Some(line(2, None)));
+    cards.show(Card {
+        turn: "over".into(),
+        ..marked(3)
+    });
+    assert_eq!(fake.told(), [gone(3)]);
+}
+
+#[test]
+fn spec_onscreen_016_marks_stay_when_the_turn_of_their_card_is_over() {
+    let (fake, cards) = bench();
+    cards.show(marked(1));
+    cards.show(Card {
+        turn: "over".into(),
+        ..marked(1)
+    });
+    assert_eq!(fake.did(), ["draw 1 marked", "draw 1 marked"]);
+    assert_eq!(fake.told(), []);
+}
+
+#[test]
+fn spec_onscreen_019_a_press_on_a_step_goes_to_the_panel_with_its_card() {
+    let (fake, cards) = bench();
+    cards.step(4, StepTo::Next);
+    cards.step(4, StepTo::Back);
+    let told = |to| Told::Stepped { number: 4, to };
+    assert_eq!(fake.told(), [told(StepTo::Next), told(StepTo::Back)]);
+}
+
+fn touch(a: Rect, b: Rect) -> bool {
+    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+}
+
+#[test]
+fn spec_onscreen_017_the_card_and_the_labels_keep_off_the_marks_and_the_spot() {
+    let all = screens();
+    let label = Size {
+        width: 110.0,
+        height: 24.0,
+    };
+    let mut covered = 0;
+    for screen in &all {
+        let near = at(screen.all.x + 5.0, screen.all.y + 5.0);
+        for (width, height) in SIZES {
+            for step in 0..13_u32 * 13 * 4 {
+                let from = at(
+                    f64::from(step % 13) * 80.0,
+                    f64::from(step / 13 % 13) * 80.0,
+                );
+                let wide = f64::from(step / 169) * 90.0 + 30.0;
+                let to = at((from.x + wide).min(1_000.0), (from.y + wide).min(1_000.0));
+                if from.x == to.x || from.y == to.y {
+                    continue;
+                }
+                for is_underline in [true, false] {
+                    let mark = Marked {
+                        from,
+                        to,
+                        is_underline,
+                        label: Some(label),
+                    };
+                    let size = Size { width, height };
+                    let put = place(&all, near, Some(to), &[mark], size).unwrap();
+                    let real = |spot: Point| at(spot.x + put.window.x, spot.y + put.window.y);
+                    let (start, end) = (real(put.marks[0].from), real(put.marks[0].to));
+                    let corner = real(put.marks[0].label.unwrap());
+                    let ink = Rect {
+                        x: start.x,
+                        y: start.y,
+                        width: end.x - start.x,
+                        height: end.y - start.y,
+                    };
+                    let text = Rect {
+                        x: corner.x,
+                        y: corner.y,
+                        width: label.width,
+                        height: label.height,
+                    };
+                    let free = screen.free;
+                    assert!(!touch(ink, text) || is_underline, "{put:?}");
+                    assert!(text.x >= free.x && text.right() <= free.right(), "{put:?}");
+                    assert!(
+                        text.y >= free.y && text.bottom() <= free.bottom(),
+                        "{put:?}"
+                    );
+                    let card = put.card;
+                    assert!(card.x >= free.x && card.right() <= free.right(), "{put:?}");
+                    assert!(
+                        card.y >= free.y && card.bottom() <= free.bottom(),
+                        "{put:?}"
+                    );
+                    let around = Rect {
+                        x: card.x - 10.0,
+                        y: card.y - 10.0,
+                        width: card.width + 20.0,
+                        height: card.height + 20.0,
+                    };
+                    assert!(!around.holds(end), "{put:?}");
+                    for each in [ink, text] {
+                        assert!(put.window.holds(at(each.x, each.y)), "{put:?}");
+                        assert!(put.window.holds(at(each.right(), each.bottom())), "{put:?}");
+                    }
+                    if touch(around, ink) || touch(around, text) {
+                        let room = 26.0;
+                        let left = ink.x.min(text.x) - free.x;
+                        let right = free.right() - ink.right().max(text.right());
+                        let above = ink.y.min(text.y) - free.y;
+                        let below = free.bottom() - ink.bottom().max(text.bottom());
+                        assert!(left.max(right) < width + room, "{put:?}");
+                        assert!(above.max(below) < height + room, "{put:?}");
+                        covered += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(covered > 0 && covered < 100, "{covered}");
+}
+
+#[test]
+fn spec_onscreen_017_a_card_that_must_cover_a_mark_covers_the_least() {
+    let all = screens();
+    let mark = |from, to| Marked {
+        from,
+        to,
+        is_underline: false,
+        label: None,
+    };
+    let whole = mark(at(0.0, 0.0), at(1_000.0, 1_000.0));
+    let small = mark(at(520.0, 520.0), at(600.0, 600.0));
+    let spot = at(500.0, 500.0);
+    let put = |marks: &[Marked]| place(&all, at(5.0, 5.0), Some(spot), marks, SIZE.card).unwrap();
+    assert_eq!(put(&[whole]).card, put(&[]).card);
+    let card = put(&[whole, small]).card;
+    assert_ne!(card, put(&[]).card);
+    assert!(put(&[]).card.holds(at(760.0, 480.0)));
+    assert!(!card.holds(at(760.0, 480.0)));
+}
+
+#[test]
+fn spec_onscreen_016_marks_are_left_out_when_their_screen_is_gone() {
+    let marks = [Marked {
+        from: at(1.0, 1.0),
+        to: at(9.0, 9.0),
+        is_underline: false,
+        label: None,
+    }];
+    let put = place(&screens(), at(9_000.0, 0.0), None, &marks, SIZE.card).unwrap();
+    assert_eq!(put.marks, []);
+}
+
+#[test]
+fn spec_onscreen_017_the_card_beside_a_mark_never_covers_a_spot_somewhere_else() {
+    let all = screens();
+    let size = Size {
+        width: 262.0,
+        height: 110.0,
+    };
+    let spots = (0..=20).flat_map(|x| (0..=20).map(move |y| (x, y)));
+    for (x, y) in spots {
+        let spot = at(f64::from(x) * 50.0, f64::from(y) * 50.0);
+        for (left, top) in [(0.0, 0.0), (400.0, 0.0), (200.0, 500.0)] {
+            let mark = Marked {
+                from: at(left, top),
+                to: at(left + 300.0, top + 300.0),
+                is_underline: false,
+                label: None,
+            };
+            let put = place(&all, at(5.0, 5.0), Some(spot), &[mark], size).unwrap();
+            let tip = put.tip.unwrap();
+            let real = at(tip.x + put.window.x, tip.y + put.window.y);
+            assert!(!put.card.holds(real), "{put:?}");
+        }
+    }
+}
+
+#[test]
+fn spec_onscreen_017_a_label_goes_beside_its_mark_and_under_an_underline() {
+    let (_, cards) = bench();
+    let label = Size {
+        width: 80.0,
+        height: 24.0,
+    };
+    let put = |kind, from: Point, to: Point| {
+        let mut card = marked(1);
+        card.marks[0] = Mark {
+            kind,
+            from,
+            to,
+            label: Some("Here".into()),
+        };
+        cards.show(card);
+        let labels = vec![Some(label)];
+        let sizes = Sizes {
+            card: SIZE.card,
+            labels,
+        };
+        let put = cards.sized(1, &sizes).unwrap();
+        let mark = put.marks[0];
+        let words = mark.label.unwrap();
+        let (from, to) = (mark.from, mark.to);
+        let down = (words.y - to.y, from.y - (words.y + label.height));
+        (words.x - to.x, words.x - from.x, down)
+    };
+    let (beside, _, _) = put(MarkKind::Box, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!(beside, 10.0);
+    let (_, start, (below, _)) = put(MarkKind::Underline, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!((start, below), (0.0, 6.0));
+    let (_, _, (_, above)) = put(MarkKind::Underline, at(200.0, 860.0), at(400.0, 900.0));
+    assert_eq!(above, 6.0);
+}
+
+fn asks(number: u64, phase: ReplyPhase) -> Card {
+    let mut card = line(number, None);
+    if let Face::Line { reply, .. } = &mut card.face {
+        *reply = Some(Reply {
+            is_tried: false,
+            longest: 9,
+            phase,
+            is_failed: false,
+        });
+    }
+    card
+}
+
+#[test]
+fn spec_onscreen_023_only_a_press_in_an_open_reply_gives_the_card_the_keyboard() {
+    type Act = fn(&Fake, &Cards);
+    let acts: [(&str, Act); 11] = [
+        ("opens", |_, cards| cards.show(asks(1, ReplyPhase::Open))),
+        ("waits", |_, cards| cards.show(asks(1, ReplyPhase::Waiting))),
+        ("sends", |_, cards| cards.show(asks(1, ReplyPhase::Sending))),
+        ("another", |_, cards| cards.show(asks(2, ReplyPhase::Open))),
+        ("press", |_, cards| _ = cards.take_keys(1)),
+        ("press another", |_, cards| _ = cards.take_keys(2)),
+        ("lost", |fake, _| {
+            let mut keys = fake.keys.lock().unwrap();
+            *keys = keys.map(|_| false);
+        }),
+        ("tick", |_, cards| cards.tick()),
+        ("sized", |_, cards| drop(cards.sized(1, SIZE))),
+        ("reload", |_, cards| cards.page_reloading()),
+        ("hide", |_, cards| cards.hide()),
+    ];
+    let mut had = 0;
+    for walk in 0..acts.len().pow(5) {
+        let (fake, cards) = bench();
+        let (mut left, mut names) = (walk, Vec::new());
+        for _ in 0..5 {
+            let (name, act) = &acts[left % acts.len()];
+            left /= acts.len();
+            names.push(*name);
+            let before = *fake.keys.lock().unwrap();
+            act(&fake, &cards);
+            let keys = *fake.keys.lock().unwrap();
+            if keys.is_none() {
+                continue;
+            }
+            had += 1;
+            let shown = cards.shown().map(|card| (card.number, card.face));
+            let is_open = matches!(
+                shown,
+                Some((
+                    _,
+                    Face::Line {
+                        reply: Some(Reply {
+                            phase: ReplyPhase::Open,
+                            ..
+                        }),
+                        ..
+                    }
+                ))
+            );
+            assert!(is_open, "{names:?}");
+            assert!(before.is_some() || name.starts_with("press"), "{names:?}");
+            assert!(*name != "tick" || keys == Some(true), "{names:?}");
+        }
+    }
+    assert!(had > 1_000);
+}
+
+#[test]
+fn spec_onscreen_023_a_card_left_with_the_keyboard_closes_after_ten_minutes() {
+    let (fake, cards) = bench();
+    let attended = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    cards.show(asks(1, ReplyPhase::Open));
+    cards.sized(1, SIZE);
+    assert!(!cards.take_keys(2) && cards.take_keys(1));
+    for _ in 1..KEYS_TICKS {
+        cards.tick();
+    }
+    assert!(cards.take_keys(1) && fake.has_keys());
+    assert_eq!(fake.told(), [attended(true)]);
+    cards.tick();
+    assert_eq!(fake.told(), [Told::Closed { number: 1 }, attended(false)]);
+    assert!(!fake.has_keys());
+    cards.reply(1, "Because".into());
+    let text = "Because".to_owned();
+    assert_eq!(fake.told(), [Told::Replied { number: 1, text }]);
+    let quiet = Cards::new(fake.clone());
+    quiet.show(asks(1, ReplyPhase::Open));
+    assert!(!quiet.take_keys(1), "this Mac's card takes no clicks");
+}
+
+#[test]
+fn spec_onscreen_011_a_card_is_attended_while_the_keys_are_held() {
+    let (fake, cards) = bench();
+    let attended = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    cards.asking(true);
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.told(), [attended(true)]);
+    cards.asking(false);
+    cards.tick();
+    assert_eq!(fake.told(), [attended(false)]);
+}

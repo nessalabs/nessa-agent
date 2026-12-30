@@ -174,24 +174,8 @@ ${"}".repeat(cohortModule.split("::").length)}`
     const localFailure = run("server-other", "server-lib", packages, false)
     check(localFailure, ["server-lib"], 1)
     assert.doesNotMatch(localFailure.stderr, /::error /)
-    const failedSeed = run("remaining", "seed_1")
-    assert.equal(failedSeed.status, 1)
-    assert.ok(failedSeed.executed.includes("seed_1"))
-    assert.ok(
-      failedSeed.executed.every(
-        (id) =>
-          !id.endsWith("-doc") && id !== "server-lib" && id !== "server-conversation",
-      ),
-    )
-    const failedRemaining = run("remaining", "server-bin")
-    assert.equal(failedRemaining.status, 1)
-    assert.ok(failedRemaining.executed.includes("server-bin"))
-    assert.ok(
-      failedRemaining.executed.every(
-        (id) =>
-          !id.endsWith("-doc") && id !== "server-lib" && id !== "server-conversation",
-      ),
-    )
+    check(run("remaining", "seed_1"), remaining.executed, 1)
+    check(run("remaining", "server-bin"), remaining.executed, 1)
     const failedDoc = run("remaining", "server-doc")
     assert.equal(failedDoc.status, 1)
     assert.ok(failedDoc.executed.includes("server-doc"))

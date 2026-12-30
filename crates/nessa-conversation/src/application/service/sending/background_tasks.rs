@@ -596,7 +596,7 @@ impl ConversationService {
         record: &BackgroundRecord,
         mut withdrawal: watch::Receiver<bool>,
     ) -> Result<(), BackgroundTaskError> {
-        let text = completion_text(record, self.inner.limits.max_input_bytes);
+        let text = completion_text(record, self.inner.limits.told_bytes());
         let delivery = loop {
             if self.inner.retirement.get().is_some() {
                 return Ok(());

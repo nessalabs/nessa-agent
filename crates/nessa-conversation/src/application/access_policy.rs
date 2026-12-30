@@ -96,6 +96,8 @@ pub enum AccessAction {
     ChangesRead,
     ChangesGuideWrite,
     PlanWrite,
+    ViewShow,
+    ScreenUse,
     Post,
     AppRecordsRead,
     AppRecordsChange,
@@ -139,7 +141,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 84] = [
+    pub const ALL: [Self; 86] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -184,6 +186,8 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::ViewShow,
+        Self::ScreenUse,
         Self::Post,
         Self::AppRecordsRead,
         Self::AppRecordsChange,
@@ -272,6 +276,8 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::ViewShow => "view.show",
+            Self::ScreenUse => "screen.use",
             Self::Post => "conversation.post",
             Self::AppRecordsRead => "app.records.read",
             Self::AppRecordsChange => "app.records.change",
@@ -519,6 +525,7 @@ pub struct RequestShape<'a> {
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
     pub person_words: bool,
+    pub screen_offered: Option<bool>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,
@@ -535,65 +542,9 @@ pub enum CompanionOf<'a> {
     App(&'a ExtensionAppId),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RuleChangeActor {
-    Person,
-    Helper,
-    Agent,
-}
-
-impl RuleChangeActor {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Person => "person",
-            Self::Helper => "helper",
-            Self::Agent => "agent",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RuleChangeOp {
-    Propose,
-    Confirm,
-    Reject,
-    Edit,
-    Retire,
-    Decline,
-    AskQuestion,
-}
-
-impl RuleChangeOp {
-    pub const ALL: [Self; 7] = [
-        Self::Propose,
-        Self::Confirm,
-        Self::Reject,
-        Self::Edit,
-        Self::Retire,
-        Self::Decline,
-        Self::AskQuestion,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Propose => "propose",
-            Self::Confirm => "confirm",
-            Self::Reject => "reject",
-            Self::Edit => "edit",
-            Self::Retire => "retire",
-            Self::Decline => "decline",
-            Self::AskQuestion => "ask_question",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RuleChangeFact {
-    pub actor: RuleChangeActor,
-    pub operation: RuleChangeOp,
-}
-
+mod rule_changes;
 pub use nessa_conversation_core::decision_explain::EXPLAIN_WINDOW_MS;
+pub use rule_changes::{RuleChangeActor, RuleChangeFact, RuleChangeOp};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExplainFact<'a> {

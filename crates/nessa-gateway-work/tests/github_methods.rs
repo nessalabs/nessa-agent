@@ -18,8 +18,9 @@ use nessa_github::application::{
     GithubReadFailure, GithubResponse, GithubWriteRefusal, PollAnswer,
 };
 use nessa_github::domain::{
-    AccessToken, CommitSha, GithubAccount, GithubListedState, GithubReadKind, GithubRepository,
-    GithubSignIn, GithubStatus, GithubUserRead, GithubWriteKind, MergeMethod, PullMerge,
+    AccessToken, BranchName, CommitSha, GithubAccount, GithubListedState, GithubReadKind,
+    GithubRepository, GithubSignIn, GithubStatus, GithubUserRead, GithubWriteKind, MergeMethod,
+    PullMerge,
 };
 use nessa_github_access::{
     AuditUnavailable, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
@@ -37,7 +38,7 @@ const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 const COMMIT: &str = "89abcdef0123456789abcdef0123456789abcdef";
 const ROOM: usize = nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
-const METHODS: [&str; 17] = [
+const METHODS: [&str; 18] = [
     "github.getStatus",
     "github.setLiveEvents",
     "github.connect",
@@ -47,6 +48,7 @@ const METHODS: [&str; 17] = [
     "github.getFeed",
     "github.listIssues",
     "github.getDescription",
+    "github.findPull",
     "github.getPull",
     "github.listPullFiles",
     "github.mergePull",
@@ -65,6 +67,7 @@ fn params(method: &str) -> Value {
         "github.listComments" | "github.getDescription" => {
             json!({"repository": REPOSITORY, "number": 5})
         }
+        "github.findPull" => json!({"repository": REPOSITORY, "branch": "topic"}),
         "github.getPull" | "github.listPullFiles" => {
             json!({"repository": REPOSITORY, "number": 8})
         }
@@ -582,6 +585,7 @@ fn everything_answers(github: &Scripted) {
     github.says(DESCRIBED, Ok(issue(5)));
     feed_is(github, json!([]), json!([]));
     pull_is(github, &open_pull());
+    github.says(of_branch("topic"), Ok(json!([open_pull()])));
     github.says(FILES, Ok(json!([file("a.rs", "@@ -1 +1 @@\n-a\n+b")])));
     github.says(MERGE, Ok(json!({"sha": COMMIT, "merged": true})));
     github.says(GithubWriteKind::Issue, Ok(issue(12)));
@@ -856,6 +860,7 @@ async fn spec_workarea_016_an_answer_read_across_a_lock_is_not_told() {
         ("github.listIssues", Happened::No),
         ("github.getDescription", Happened::No),
         ("github.listComments", Happened::No),
+        ("github.findPull", Happened::No),
         ("github.getPull", Happened::No),
         ("github.listPullFiles", Happened::No),
         ("github.mergePull", Happened::Unknown),
@@ -940,6 +945,9 @@ async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
         ("github.listIssues", "after", json!(100_000)),
         ("github.getDescription", "repository", json!("nessalabs")),
         ("github.getDescription", "number", json!(0)),
+        ("github.findPull", "repository", json!("nessalabs")),
+        ("github.findPull", "branch", json!("")),
+        ("github.findPull", "branch", json!("b".repeat(201))),
         ("github.getPull", "repository", json!("nessalabs")),
         ("github.getPull", "number", json!(0)),
         ("github.listPullFiles", "repository", json!("nessalabs")),
@@ -1439,6 +1447,12 @@ const MERGE: GithubWriteKind = GithubWriteKind::PullMerge { number: 8 };
 
 const fn pull_files(page: u32) -> GithubReadKind {
     GithubReadKind::PullFiles { number: 8, page }
+}
+
+fn of_branch(name: &str) -> GithubReadKind {
+    GithubReadKind::PullsOfBranch {
+        branch: BranchName::parse(name).unwrap(),
+    }
 }
 
 fn sha(text: &str) -> CommitSha {
@@ -2278,4 +2292,122 @@ async fn spec_ghpage_007_a_part_is_told_only_while_the_head_and_the_base_stay() 
     desk.github
         .says(FILES, Ok(json!([file("a.rs", "@@ -1 +1 @@\n-a\n+b")])));
     assert!(pull.part_of(&now, part).await.unwrap().is_none());
+}
+
+fn numbered(number: u64, mut pull: Value) -> Value {
+    pull["number"] = json!(number);
+    pull
+}
+
+async fn found_among(listed: Value) -> (Value, Arc<Desk>) {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    desk.github.says(of_branch("topic"), Ok(listed));
+    let told = desk
+        .answer("github.findPull", params("github.findPull"))
+        .await;
+    (told["found"].clone(), desk)
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_the_open_pull_request_of_a_branch_is_found_with_its_checks() {
+    let newer = numbered(12, merged_pull());
+    let (found, _) = found_among(json!([newer, open_pull()])).await;
+    assert_eq!(found["pull"]["number"], 8);
+    assert_eq!(found["pull"]["state"], "open");
+    assert_eq!(found["pull"]["checks"], "fail");
+    assert_eq!(found["pull"]["checkRuns"][0]["name"], "Unit");
+    assert_eq!(found["checksComplete"], true);
+    assert_eq!(found["mergeable"], "ready");
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_without_an_open_one_the_one_touched_last_is_found_in_one_read() {
+    let listed = json!([numbered(12, merged_pull()), numbered(11, merged_pull())]);
+    let (found, desk) = found_among(listed).await;
+    assert_eq!(found["pull"]["number"], 12);
+    assert_eq!(found["pull"]["state"], "merged");
+    assert_eq!(found["checksComplete"], false);
+    assert_eq!(found["mergeable"], "blocked");
+    assert_eq!(desk.github.asked().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_an_open_one_behind_a_full_page_of_closed_ones_is_still_found() {
+    let open_ones = GithubReadKind::OpenPullsOfBranch {
+        branch: BranchName::parse("topic").unwrap(),
+    };
+    let full = u64::try_from(GithubReadKind::PULLS_OF_A_BRANCH).unwrap();
+    let closed: Vec<Value> = (100..100 + full)
+        .map(|number| numbered(number, merged_pull()))
+        .collect();
+    for (open, shown, state) in [
+        (json!([open_pull()]), 8, "open"),
+        (json!([]), 100, "merged"),
+    ] {
+        let desk = Desk::signed_in().await;
+        pull_is(&desk.github, &open_pull());
+        desk.github.says(of_branch("topic"), Ok(json!(closed)));
+        desk.github.says(open_ones, Ok(open));
+        let told = desk
+            .answer("github.findPull", params("github.findPull"))
+            .await;
+        assert_eq!(told["found"]["pull"]["number"], shown);
+        assert_eq!(told["found"]["pull"]["state"], state);
+    }
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_a_branch_in_no_pull_request_or_of_another_name_finds_none() {
+    let mut other = open_pull();
+    other["head"]["ref"] = json!("topic-2");
+    for listed in [json!([]), json!([other])] {
+        let (found, desk) = found_among(listed).await;
+        assert_eq!(found, Value::Null);
+        assert_eq!(desk.github.asked().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_checks_that_cannot_be_read_are_told_as_not_whole() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    desk.github
+        .says(of_branch("topic"), Ok(json!([open_pull()])));
+    desk.github.says(
+        GithubReadKind::CheckRuns {
+            sha: sha(HEAD),
+            page: 1,
+        },
+        Err(GithubReadFailure::Forbidden),
+    );
+    let told = desk
+        .answer("github.findPull", params("github.findPull"))
+        .await;
+    assert_eq!(told["found"]["checksComplete"], false);
+}
+
+#[tokio::test]
+async fn spec_chatcard_005_a_refused_read_says_whether_the_sign_in_or_github_was_the_reason() {
+    let ask = params("github.findPull");
+    let out = Desk::signed_out().await;
+    assert_eq!(
+        out.refusal("github.findPull", ask.clone()).await,
+        ("github_not_connected", Happened::No)
+    );
+    for (failure, code) in [
+        (GithubReadFailure::Unauthorized, "github_not_connected"),
+        (GithubReadFailure::NotFound, "github_not_found"),
+        (GithubReadFailure::Forbidden, "github_rejected"),
+        (GithubReadFailure::RateLimited, "github_unreachable"),
+        (GithubReadFailure::Unreachable, "github_unreachable"),
+    ] {
+        let desk = Desk::signed_in().await;
+        desk.github.says(of_branch("topic"), Err(failure));
+        assert_eq!(
+            desk.refusal("github.findPull", ask.clone()).await,
+            (code, Happened::No),
+            "{failure:?}"
+        );
+    }
 }

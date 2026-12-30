@@ -11,18 +11,34 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "b6d496ee882b2b37551ca4faf4ab8f2f9860ade6"
+sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OwnCopies.tla
   config: tla/services/gateway/OwnCopies.cfg
+modelCheck:
+  sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
+  checker: tlc-1.7.4
+  date: 2026-12-30T16:49:22.519Z
+  config: tla/services/gateway/OwnCopies.cfg
+  modelDigest: 8a4dc03a9bde3b1b30f53f5c3530c7318b3ea1c39d50bba272e698d0a710f859
+  states: 79
+  held:
+    - TypeOK
+    - NothingLost
+    - NeverForgotten
+    - KeptStays
+    - UnusedCopyGoes
+  broke: []
+  unchecked: []
 ---
 # A chat's own copy of its project
 
 A chat can work in a Git worktree of its own. `OwnCopies` owns that folder from the
 moment before it is made until it is gone. A chat's copy has a record under the chat.
 A folder that stays after its chat has one in the list of kept copies instead, so the
-chat no longer has a folder of its own.
+chat no longer has a folder of its own. When nobody chose,
+[the gateway decides](place-by-itself.md) whether a chat gets one.
 
 ```mermaid
 stateDiagram-v2

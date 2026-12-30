@@ -3,6 +3,8 @@ import {
   refusalAmong,
   type ClientGroups,
   type GithubFeedComment,
+  type GithubFeedPull,
+  type GithubFoundPull,
   type GithubPullFile,
   type GithubAddReactionParams,
   type GithubRefusalCode as GithubRefusal,
@@ -31,6 +33,7 @@ export type GithubFeedCalls = {
     | "listGithubIssues"
     | "getGithubDescription"
     | "getGithubPull"
+    | "findGithubPull"
     | "listGithubPullFiles"
     | "listGithubComments"
     | "addGithubComment"
@@ -41,6 +44,59 @@ export type GithubFeedCalls = {
 }
 
 const refusalOf = refusalAmong(GithubRefusalCode)
+
+export type BranchPull =
+  | { readonly kind: "none" | "signedOut" }
+  | {
+      readonly kind: "found"
+      readonly pull: Pick<
+        GithubFeedPull,
+        "number" | "url" | "state" | "review" | "checks"
+      > & {
+        readonly runs: GithubFeedPull["checkRuns"]
+        readonly checksComplete: boolean
+        readonly mergeable: GithubFoundPull["mergeable"]
+      }
+    }
+
+const keepsPullsFrom: ReadonlySet<GithubRefusal> = new Set([
+  GithubRefusalCode.InvalidRequest,
+  GithubRefusalCode.GithubNotFound,
+  GithubRefusalCode.GithubRejected,
+  GithubRefusalCode.NotSupported,
+  GithubRefusalCode.Forbidden,
+])
+
+export async function findPull(
+  { issues }: Pick<GithubFeedCalls, "issues">,
+  repository: string,
+  branch: string,
+): Promise<BranchPull> {
+  try {
+    const { found } = await issues.findGithubPull({ repository, branch })
+    if (!found) return { kind: "none" }
+    const { number, url, state, review, checks, checkRuns } = found.pull
+    const { checksComplete, mergeable } = found
+    return {
+      kind: "found",
+      pull: {
+        number,
+        url,
+        state,
+        review,
+        checks,
+        runs: checkRuns,
+        checksComplete,
+        mergeable,
+      },
+    }
+  } catch (cause) {
+    const refusal = refusalOf(cause)
+    if (endsTheSignIn(refusal)) return { kind: "signedOut" }
+    if (refusal && keepsPullsFrom.has(refusal)) return { kind: "none" }
+    throw cause
+  }
+}
 
 export type GithubCommentsOutcome =
   | {

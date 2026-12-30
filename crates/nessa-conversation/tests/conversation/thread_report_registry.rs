@@ -139,6 +139,8 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         files: vec![],
         uploads: vec![],
         artifact: None,
+        press: None,
+        screen: None,
     };
     service
         .submit(

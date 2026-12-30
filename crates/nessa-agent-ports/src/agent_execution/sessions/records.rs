@@ -22,7 +22,7 @@ use nessa_agent_domain::agent_execution::{
         ExecutionId, ExecutionOutcome, InvocationHistory, InvocationObservation, InvocationStage,
         QueueMutation,
     },
-    sessions::ProviderContext,
+    sessions::{check_view, hold_view, unhold_view, ProviderContext, ViewFold},
 };
 use std::{collections::HashMap, fmt::Display};
 
@@ -311,6 +311,8 @@ pub(super) enum ChangeUndo {
     Post,
     /// What a newer plan replaced.
     Plan(super::plans::PlanFold),
+    /// What a newer revision of a view replaced.
+    View(ViewFold),
 }
 
 /// What a switch replaced in the snapshot's header.
@@ -577,6 +579,7 @@ impl continuation::Continuation {
                     handoffs: Vec::new(),
                     plan: None,
                     earlier_plans: Vec::new(),
+                    views: Vec::new(),
                     turn_outcomes: Vec::new(),
                     posts: None,
                 });
@@ -611,6 +614,10 @@ impl continuation::Continuation {
                     },
                 )
                 .map_err(corrupt)?;
+                let press = record.request.user_message.press();
+                if let Some(press) = press.filter(|_| record.resumed_from.is_none()) {
+                    snapshot.admit_press(press).map_err(corrupt)?;
+                }
                 super::notes::admit_taken(snapshot, &record.notes)?;
                 super::handoffs::admit_taken(snapshot, record.handoff.as_ref())?;
                 if !record.events.is_empty()
@@ -1117,6 +1124,17 @@ impl continuation::Continuation {
                     record.clone(),
                 )));
             }
+            SessionChange::View(record) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("view record precedes session open"))?;
+                check_view(&snapshot.views, |turn| positions.contains_key(turn), record)
+                    .map_err(super::views::corrupt)?;
+                undo.push(ChangeUndo::View(hold_view(
+                    &mut snapshot.views,
+                    record.clone(),
+                )));
+            }
             SessionChange::TurnOutcome(record) => {
                 let snapshot = candidate
                     .as_mut()
@@ -1381,6 +1399,9 @@ impl continuation::Continuation {
             ChangeUndo::Plan(fold) => {
                 super::plans::unfold(self.snapshot.as_mut().expect("open"), fold);
             }
+            ChangeUndo::View(fold) => {
+                unhold_view(&mut self.snapshot.as_mut().expect("open").views, fold);
+            }
             ChangeUndo::TurnOutcome => {
                 self.snapshot
                     .as_mut()
@@ -1423,38 +1444,8 @@ impl continuation::Continuation {
 }
 
 #[cfg(test)]
-mod window_tests {
-    use super::{continuation::Continuation, AppliedUnits, ProviderIdentity, SessionChange};
-    use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
-    use std::panic::{catch_unwind, AssertUnwindSafe};
-
-    #[test]
-    fn a_read_that_panics_before_the_applied_units_leaves_them_applied() {
-        let mut state = Continuation::restore(None).unwrap();
-        let mut applied = AppliedUnits::default();
-        state
-            .apply_kept(
-                vec![SessionChange::Opened {
-                    id: SessionId::new("conversation").unwrap(),
-                    provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
-                    context: ProviderContext::Absent,
-                }],
-                &mut applied,
-            )
-            .unwrap();
-        let read = catch_unwind(AssertUnwindSafe(|| {
-            state.before_applied(&mut applied, |_| -> () { panic!("the reader failed") })
-        }));
-        assert!(read.is_err());
-        assert_eq!(Continuation::applied_len(&applied), 1);
-        assert!(state.snapshot.is_some());
-        assert_eq!(
-            state.before_applied(&mut applied, |before| before.snapshot.is_none()),
-            Ok(true)
-        );
-        assert!(state.snapshot.is_some());
-    }
-}
+#[path = "../../../tests/application/agent_execution/sessions/record_window.rs"]
+mod window_tests;
 
 #[cfg(test)]
 #[path = "../../../tests/application/agent_execution/sessions/stop_asked.rs"]

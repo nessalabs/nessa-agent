@@ -193,16 +193,17 @@ pub mod models {
 /// For a host: what an agent may do, and asking a person.
 pub mod permissions {
     pub use nessa_agent_domain::agent_execution::permissions::{
-        wait_ms, CustomPermissionCancellationReason, DeadlineDenyPreference, DeadlineReason,
-        PendingQuestion, PendingReview, PermissionApplicationId, PermissionAuthority,
-        PermissionAuthorityError, PermissionCancellationReason, PermissionCancellationReasonView,
-        PermissionDeadlinePolicy, PermissionDeadlineSettlement, PermissionDecision,
-        PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
-        PermissionOptionId, PermissionOptions, PermissionRequest, PermissionReviewDeadline,
-        PermissionScope, PermissionScopeView, PermissionSessionId, PermissionStateView,
-        PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId,
-        ReviewDeclineReason, ReviewDeclineStage, TurnStanding, MAX_OPEN_REVIEWS,
-        MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+        wait_ms, CallPlaces, CustomPermissionCancellationReason, DeadlineDenyPreference,
+        DeadlineReason, LastingChoices, PendingQuestion, PendingReview, PermissionApplicationId,
+        PermissionAuthority, PermissionAuthorityError, PermissionCancellationReason,
+        PermissionCancellationReasonView, PermissionDeadlinePolicy, PermissionDeadlineSettlement,
+        PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
+        PermissionOption, PermissionOptionId, PermissionOptions, PermissionRequest,
+        PermissionReviewDeadline, PermissionScope, PermissionScopeView, PermissionSessionId,
+        PermissionStateView, PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline,
+        ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, ReviewedCall, RuleSubject,
+        TurnStanding, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON,
+        STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     pub use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,
@@ -212,7 +213,7 @@ pub mod permissions {
         PermissionCancellationRequest, PermissionResolution, PermissionRules,
         PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
         RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice,
-        ReviewNotices, ReviewedMcpCall, SettledRule, StopKind, REMEMBER_ALLOW,
+        ReviewNotices, SettledRule, StopKind, REMEMBER_ALLOW,
     };
 }
 
@@ -223,7 +224,7 @@ pub mod prompts {
         ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
         PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
         PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, UploadedFileReference,
-        UserMessage,
+        UserMessage, ViewId, ViewPress, ViewVersion,
     };
 }
 
@@ -273,7 +274,8 @@ pub mod sessions {
     pub use nessa_agent_domain::agent_execution::sessions::{
         AttachmentCause, ExecutionFinish, ExecutionSession, ExecutionSessionId, ProviderContext,
         ProviderContextAdmissionError, ProviderContextEvidenceError, ProviderContextRecord,
-        SessionClosure, SessionClosureResult, SessionId,
+        SessionClosure, SessionClosureResult, SessionId, ViewBody, ViewIntent, ViewRecord,
+        ViewRefused, ViewStanding,
     };
     pub use nessa_agent_engine::agent_execution::sessions::{
         is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource,
@@ -296,7 +298,7 @@ pub mod sessions {
         SessionSnapshot, SessionStorage, SessionStorageLease, ShownArtifacts, SteeringFailure,
         StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
         SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError, TurnOutcomeRecord,
-        UnknownApp, UnreadablePart,
+        UnknownApp, UnreadablePart, ViewRecordError,
     };
 }
 
@@ -396,15 +398,9 @@ pub mod workspace_paths {
 #[cfg(feature = "mcp")]
 pub mod mcp {
     pub use nessa_mcp_client::{
-        answered_protocol_version, configuration_problem, reaches_server, Bearer, CallGate,
-        ExperimentalEvent, ExperimentalEventsBatch, ExperimentalEventsError,
-        ExperimentalEventsPoll, HeaderWait, HttpBody, HttpChunks, HttpExchange, HttpFailure,
-        HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured, McpDeclaredUis,
-        McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams, McpOwner,
-        McpServerLaunch, McpServerSet, McpServers, McpSession, McpSessionCalls, NoAuthorization,
-        OpenMcpSession, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
-        SessionClaims, VerifiedSkillFile, INITIALIZE_TIMEOUT, MCP_SESSION_VARIABLE,
-        NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS, REQUEST_TIMEOUT,
+        answered_protocol_version, ExperimentalEvent, ExperimentalEventsBatch,
+        ExperimentalEventsError, ExperimentalEventsPoll, McpServers, McpSession, SessionClaims,
+        VerifiedSkillFile, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
     };
 }
 

@@ -6,7 +6,8 @@ use nessa_sdk::sessions::SessionId;
 use nessa_sdk::{
     acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
     clock::RuntimeClock,
-    mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},
+    mcp::McpServers,
+    mcp_servers::{McpServerLaunch, MCP_SESSION_VARIABLE},
 };
 use nessa_server::mcp_servers::domain::{configuration_digest, ConfigurationKey};
 use serde_json::{json, Value};

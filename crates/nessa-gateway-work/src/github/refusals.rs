@@ -1,9 +1,9 @@
 use nessa_contract_work::methods::{
     GithubAddCommentError, GithubAddReactionError, GithubCancelConnectError, GithubConnectError,
-    GithubCreateIssueError, GithubDisconnectError, GithubGetDescriptionError, GithubGetFeedError,
-    GithubGetPullError, GithubGetStatusError, GithubListCommentsError, GithubListIssuesError,
-    GithubListPullFilesError, GithubListRepositoriesError, GithubMergePullError,
-    GithubRemoveReactionError, GithubSetLiveEventsError,
+    GithubCreateIssueError, GithubDisconnectError, GithubFindPullError, GithubGetDescriptionError,
+    GithubGetFeedError, GithubGetPullError, GithubGetStatusError, GithubListCommentsError,
+    GithubListIssuesError, GithubListPullFilesError, GithubListRepositoriesError,
+    GithubMergePullError, GithubRemoveReactionError, GithubSetLiveEventsError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::application::GithubReadFailure;
@@ -73,7 +73,7 @@ macro_rules! about_one {
 }
 
 about_one! {
-    GithubGetPullError GithubListPullFilesError GithubMergePullError GithubCreateIssueError
+    GithubFindPullError GithubGetPullError GithubListPullFilesError GithubMergePullError GithubCreateIssueError
 }
 
 impl AboutAChange for GithubMergePullError {

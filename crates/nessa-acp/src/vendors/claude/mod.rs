@@ -53,6 +53,9 @@ impl ErrorReading for Claude {
                     .and_then(Value::as_str)
             })
     }
+    fn own_metadata(&self) -> Option<&'static str> {
+        Some("claudeCode")
+    }
     fn failure_capability(&self) -> Option<Value> {
         None
     }

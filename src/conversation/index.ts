@@ -17,12 +17,29 @@ export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
 export {
   AgentMarkdown,
-  AgentMessageMarkdown,
   agentDocumentImage,
-  agentFileRenderers,
   agentMarkdownElements,
 } from "./ui/agent-markdown"
+export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
+export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
+export { AgentViewCard, stackWhenCrowded } from "./ui/agent-view"
+export { OpenNessa } from "./ui/open-nessa"
+export {
+  isViewCall,
+  KEY_NOT_NOW,
+  KEY_READY,
+  waitsForKey,
+  type KeyAsk,
+  isPlanCall,
+  NESSA_AGENT_TOOLS,
+  pressOn,
+  pressOnItsWay,
+  type AgentPlan,
+  type AgentView,
+  type AgentViewAction,
+  type ViewPress,
+} from "./model"
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,
@@ -36,7 +53,7 @@ export {
   createChatApprovals,
   type ChatApprovals,
 } from "./ui/access-approvals"
-export { waitsOnPerson } from "./adapters/store/asks"
+export { followOwnerAsks, waitsOnPerson } from "./adapters/store/asks"
 export { useOwnerAsks } from "./ui/use-owner-asks"
 export type { OwnerAskAccessView, OwnerAskView } from "./model/owner-ask"
 export { isScreeningAsk, screeningLabel, undoLabels } from "./model/owner-ask"
@@ -135,6 +152,8 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations } from "./adapters/store/slice"
+export { isFollowedInChat } from "./model/followed"
+export { answerAsk, sendAsk, sendReply, type AskPicture } from "./adapters/store/ask"
 export {
   conversationTabSnapshot,
   parseConversationTabSnapshot,
@@ -190,6 +209,7 @@ export {
   nessaShellNames,
   reasonIn,
 } from "./model/tool-input"
+export { offeredChoices } from "./model/permission-choices"
 export { PermissionQuestion } from "./ui/permission-question"
 export type { PermissionAsk, PermissionChoice } from "./model/permission-ask"
 export { usePermissionAsks } from "./ui/use-permission-asks"

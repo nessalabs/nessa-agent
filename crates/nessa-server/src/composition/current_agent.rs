@@ -1312,9 +1312,9 @@ impl nessa_sdk::permissions::PermissionRules for HelperPermissionRules {
         _caller: nessa_sdk::permissions::PermissionCaller,
         _workspace: &str,
         source: &str,
-        tool: &str,
-        _site: Option<&str>,
+        about: nessa_sdk::permissions::RuleSubject<'_>,
     ) -> Option<nessa_sdk::permissions::SettledRule> {
+        let tool = about.tool();
         use nessa_conversation::application::ToolPolicyEvaluator;
         let evaluator = self.evaluator.as_ref()?;
         let tool_source = if source == "gateway" {

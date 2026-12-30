@@ -50,6 +50,7 @@ fn a_named_secret_reaches_its_own_entry_only_while_the_vault_is_open() {
     assert_eq!(voice.read(), Err(SecretUnavailable::Locked));
     assert_eq!(voice.write(b"early"), Err(SecretUnavailable::Locked));
     assert_eq!(voice.delete(), Err(SecretUnavailable::Locked));
+    assert!(voice.was_ever_set_up());
 
     let mut owner = vault.session(
         "window".into(),
@@ -102,4 +103,14 @@ fn a_damaged_vault_is_told_apart_from_a_locked_one() {
     assert_eq!(voice.read(), Err(SecretUnavailable::Unavailable));
     assert_eq!(voice.write(b"new"), Err(SecretUnavailable::Unavailable));
     assert_eq!(voice.delete(), Err(SecretUnavailable::Unavailable));
+}
+
+#[test]
+fn a_vault_nobody_set_up_says_so() {
+    let root = tempfile::tempdir().unwrap();
+    let file = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
+    let vault = Vault::new(Arc::new(file), Arc::new(NoAudit), Arc::new(Stopped));
+    let voice = secret(&vault, "voice-key");
+    assert_eq!(voice.read(), Err(SecretUnavailable::Locked));
+    assert!(!voice.was_ever_set_up());
 }

@@ -2998,6 +2998,13 @@ fn a_continuation_prompt_stays_within_the_input_limit() {
     assert!(fitted.starts_with(notice));
     assert!(fitted.ends_with("hello"));
     assert!(fitted.len() <= notice.len() + 5);
+    let most = nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+    for heavy in ["\"", "\u{1}", "é\n"] {
+        let prompt = super::continuation_prompt(&format!("x{}x", heavy.repeat(most)), most);
+        let written = serde_json::to_string(&prompt).unwrap().len();
+        let bound = nessa_product_values::limits::MAX_MESSAGE_JSON_BYTES;
+        assert!(written <= bound && written + 12 > bound, "{written}");
+    }
 }
 
 #[test]

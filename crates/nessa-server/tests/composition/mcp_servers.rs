@@ -12,7 +12,8 @@ use nessa_deployment::SlotId;
 use nessa_sdk::{
     acp::sessions::StdioMcpServer,
     clock::RuntimeClock,
-    mcp::{McpServerLaunch, McpServers},
+    mcp::McpServers,
+    mcp_servers::McpServerLaunch,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -364,7 +365,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
     let token = opened
         .environment()
         .iter()
-        .find(|(name, _)| name == nessa_sdk::mcp::MCP_SESSION_VARIABLE)
+        .find(|(name, _)| name == nessa_sdk::mcp_servers::MCP_SESSION_VARIABLE)
         .map(|(_, token)| token.clone())
         .expect("the agents' opens carry a token");
     let digest = handed_digest(&config, "mcptest");
@@ -496,9 +497,9 @@ impl nessa_conversation_local::mcp_servers::infrastructure::TeamRelay for EveryC
         &self,
         _: &nessa_sdk::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
-        _: nessa_sdk::mcp::McpOwner,
-    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp::McpError> {
-        Err(nessa_sdk::mcp::McpError::Unreachable)
+        _: nessa_sdk::mcp_servers::McpOwner,
+    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp_servers::McpError> {
+        Err(nessa_sdk::mcp_servers::McpError::Unreachable)
     }
 }
 

@@ -13,18 +13,14 @@
       "LiveFeedEnd",
       "NotAllowedDetails",
       "RecordScope",
+      "RevisionConflictDetails",
       "SessionViewCursor"
     ],
     "people": [
-      "ConnectorRevisionConflictDetails",
-      "GroupRevisionConflictDetails",
-      "IdentityProviderDiscovery",
-      "ProfileRevisionConflictDetails"
+      "IdentityProviderDiscovery"
     ],
     "machines": [
       "BoatRuntimeSelection",
-      "BudgetRevisionConflictDetails",
-      "ModelAccountRevisionConflictDetails",
       "VmLifetimeMode",
       "VmLifetimeSeconds"
     ],
@@ -55,6 +51,7 @@
       "MAX_LIVE_FEEDS_OF_ONE",
       "MAX_MCP_MESSAGE_BYTES",
       "MAX_PAYLOAD_BYTES",
+      "MAX_MESSAGE_JSON_BYTES",
       "MAX_PHYSICAL_RECORD_PAYLOAD_BYTES",
       "MAX_PRINCIPAL_ID_BYTES",
       "MAX_PRODUCT_CLIENT_ID_CHARACTERS",

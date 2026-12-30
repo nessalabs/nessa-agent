@@ -9,6 +9,14 @@ export type AreaShapeName =
   | "BrowserAgentChanged"
   | "BrowserPage"
   | "BrowserPagesListResult"
+  | "DrawingStep"
+  | "DrawnColor"
+  | "DrawnGuess"
+  | "DrawnHeight"
+  | "DrawnKind"
+  | "DrawnMove"
+  | "DrawnPart"
+  | "DrawnSpot"
   | "FollowRefusal"
   | "FollowsChanged"
   | "FollowsEnded"
@@ -17,10 +25,20 @@ export type AreaShapeName =
   | "GatewayGetReachResult"
   | "GatewayRuntimeStatus"
   | "GatewaySetAutoContinueResult"
+  | "GuessWay"
   | "LocalPageHeader"
   | "LocalPagesReadResult"
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
+  | "ScreenAction"
+  | "ScreenActionKind"
+  | "ScreenAsk"
+  | "ScreenDrawing"
+  | "ScreenEnded"
+  | "ScreenMark"
+  | "ScreenMarkKind"
+  | "ScreenReply"
+  | "ScreenSpot"
   | "ServerHealthResult"
   | "TabKind"
   | "TerminalId"
@@ -41,6 +59,7 @@ export type AreaShapeName =
   | "WebhookRefusal"
   | "WebhookStatus"
   | "WindowAnswerResult"
+  | "WindowAnswerScreenResult"
   | "WindowAsk"
   | "WindowOpenTabResult"
   | "WindowPublishResult"
@@ -79,6 +98,21 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"type":["string"],"minLength":1,"maxLength":256},"title":{"type":["string"],"minLength":0,"maxLength":256},"address":{"type":["string"],"minLength":1,"maxLength":2048},"open":{"type":["boolean"]},"visitedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["pageId","title","address","open","visitedAtMs"]}',
   BrowserPagesListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"BrowserPage"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  DrawingStep:
+    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"minLength":1,"maxLength":140},"hidden":{"type":["array"],"minItems":1,"maxItems":40,"items":{"type":["string"],"minLength":1,"maxLength":24}},"moved":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnMove"}},"heights":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnHeight"}}},"required":[]}',
+  DrawnColor:
+    '{"type":["string"],"enum":["ink","gray","white","blue","green","yellow","red","brown"]}',
+  DrawnGuess:
+    '{"type":["object"],"additionalProperties":false,"properties":{"way":{"$ref":"GuessWay"},"answer":{"type":["integer"],"minimum":0,"maximum":1600},"within":{"type":["integer"],"minimum":1,"maximum":200},"right":{"type":["string"],"minLength":1,"maxLength":140},"low":{"type":["string"],"minLength":1,"maxLength":140},"high":{"type":["string"],"minLength":1,"maxLength":140}},"required":["way","answer","within","right","low","high"]}',
+  DrawnHeight:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":24},"height":{"type":["integer"],"minimum":0,"maximum":900}},"required":["name","height"]}',
+  DrawnKind: '{"type":["string"],"enum":["line","arrow","box","circle","shape","word"]}',
+  DrawnMove:
+    '{"type":["object"],"additionalProperties":false,"properties":{"names":{"type":["array"],"minItems":1,"maxItems":40,"items":{"type":["string"],"minLength":1,"maxLength":24}},"x":{"type":["integer"],"minimum":-1600,"maximum":1600},"y":{"type":["integer"],"minimum":-900,"maximum":900}},"required":["names","x","y"]}',
+  DrawnPart:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":24},"kind":{"$ref":"DrawnKind"},"color":{"$ref":"DrawnColor"},"points":{"type":["array"],"minItems":1,"maxItems":24,"items":{"$ref":"DrawnSpot"}},"word":{"type":["string"],"minLength":1,"maxLength":24},"filled":{"type":["boolean"]}},"required":["name","kind","color","points"]}',
+  DrawnSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1600},"y":{"type":["integer"],"minimum":0,"maximum":900}},"required":["x","y"]}',
   FollowRefusal:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":64},"details":{}},"required":["code"]}',
   FollowsChanged:
@@ -95,6 +129,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["ready","starting","unavailable","error"]}',
   GatewaySetAutoContinueResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"enabled":{"type":["boolean"]}},"required":["requestId","enabled"]}',
+  GuessWay: '{"type":["string"],"enum":["height","across"]}',
   LocalPageHeader:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
   LocalPagesReadResult:
@@ -103,6 +138,23 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["status","headers","size","truncated","body"]}',
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
+  ScreenAction:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"reply":{"$ref":"ScreenReply"}},"required":["kind"]}',
+  ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
+  ScreenAsk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
+  ScreenDrawing:
+    '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}},"guess":{"$ref":"DrawnGuess"}},"required":["parts","steps"]}',
+  ScreenEnded:
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"isTaken":{"type":["boolean"]}},"required":["turnId"]}',
+  ScreenMark:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenMarkKind"},"from":{"$ref":"ScreenSpot"},"to":{"$ref":"ScreenSpot"},"label":{"type":["string"],"minLength":1,"maxLength":24}},"required":["kind","from","to"]}',
+  ScreenMarkKind:
+    '{"type":["string"],"enum":["circle","box","underline","arrow","bracket"]}',
+  ScreenReply:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tried":{"type":["boolean"]}},"required":[]}',
+  ScreenSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   TabKind:
@@ -141,6 +193,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   WebhookStatus:
     '{"type":["object"],"additionalProperties":false,"required":["pendingOutcome","nativeMutations"],"properties":{"pendingOutcome":{"$ref":"WebhookPendingOutcome"},"nativeMutations":{"$ref":"WebhookNativeMutations"},"lastRefusal":{"$ref":"WebhookRefusal"}}}',
   WindowAnswerResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"settled":{"type":["boolean"]}},"required":["settled"]}',
+  WindowAnswerScreenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"settled":{"type":["boolean"]}},"required":["settled"]}',
   WindowAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"windowId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"action":{"$ref":"WorkspaceAction"}},"required":["windowId","commandId","action"]}',
@@ -185,6 +239,8 @@ export const areaEventPayloads: Readonly<Record<string, readonly string[] | null
   "follows.changed": ["FollowsChanged"],
   "follows.ended": ["FollowsEnded"],
   "window.asked": ["WindowAsk"],
+  "window.screenAsked": ["ScreenAsk"],
+  "window.screenEnded": ["ScreenEnded"],
   "terminals.outputAdded": ["TerminalOutput"],
   "window.agentTabsChanged": ["BrowserAgentChanged"],
   "terminals.listChanged": ["TerminalListed"],
@@ -193,6 +249,8 @@ export const areaEventNames = {
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   WindowAsked: "window.asked",
+  WindowScreenAsked: "window.screenAsked",
+  WindowScreenEnded: "window.screenEnded",
   TerminalsOutputAdded: "terminals.outputAdded",
   WindowAgentTabsChanged: "window.agentTabsChanged",
   TerminalsListChanged: "terminals.listChanged",
@@ -212,6 +270,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "gateway.setAutoContinue": ["GatewaySetAutoContinueResult"],
   "window.publish": ["WindowPublishResult"],
   "window.answer": ["WindowAnswerResult"],
+  "window.answerScreen": ["WindowAnswerScreenResult"],
   "window.get": ["WorkspaceReadResult"],
   "window.arrange": ["WorkspaceControlResult"],
   "window.closePane": ["WorkspaceControlResult"],

@@ -71,6 +71,12 @@ pub enum GithubReadKind {
         state: GithubListedState,
         per_page: u32,
     },
+    PullsOfBranch {
+        branch: BranchName,
+    },
+    OpenPullsOfBranch {
+        branch: BranchName,
+    },
     IssueComments {
         number: u64,
         page: u32,
@@ -101,6 +107,50 @@ pub enum GithubWriteKind {
     Issue,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct BranchName {
+    bytes: [u8; Self::MAX_BYTES],
+    len: u8,
+}
+
+impl BranchName {
+    pub const MAX_BYTES: usize = 200;
+
+    pub fn parse(value: &str) -> Option<Self> {
+        if value.is_empty() || value.chars().any(char::is_control) {
+            return None;
+        }
+        let mut bytes = [0; Self::MAX_BYTES];
+        bytes
+            .get_mut(..value.len())?
+            .copy_from_slice(value.as_bytes());
+        let len = u8::try_from(value.len()).ok()?;
+        Some(Self { bytes, len })
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or_default()
+    }
+
+    fn query(&self) -> String {
+        self.as_str()
+            .bytes()
+            .map(|byte| match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    char::from(byte).to_string()
+                }
+                _ => format!("%{byte:02X}"),
+            })
+            .collect()
+    }
+}
+
+impl std::fmt::Debug for BranchName {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "BranchName({:?})", self.as_str())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommitSha([u8; 40]);
 
@@ -126,6 +176,7 @@ impl GithubReadKind {
     pub const MAX_LIST_PAGES: u32 = 10;
     pub const PULL_FILES_PER_PAGE: u32 = 30;
     pub const MAX_PULL_FILES: u32 = 3000;
+    pub const PULLS_OF_A_BRANCH: usize = 20;
 
     pub fn answer_limit(self) -> usize {
         match self {
@@ -136,6 +187,8 @@ impl GithubReadKind {
             | Self::CheckRuns { .. }
             | Self::Issues { .. }
             | Self::Pulls { .. }
+            | Self::PullsOfBranch { .. }
+            | Self::OpenPullsOfBranch { .. }
             | Self::IssueComments { .. } => 4 * 1024 * 1024,
             Self::Issue(_) | Self::PullRequest(_) | Self::CombinedStatus { .. } => 1024 * 1024,
             _ => 64 * 1024,
@@ -294,6 +347,12 @@ impl GithubRepository {
             {
                 format!("{root}/pulls?{}&per_page={per_page}", state.query())
             }
+            GithubReadKind::PullsOfBranch { branch } => {
+                format!("{root}/pulls?state=all&{}", self.of_branch(&branch)?)
+            }
+            GithubReadKind::OpenPullsOfBranch { branch } => {
+                format!("{root}/pulls?state=open&{}", self.of_branch(&branch)?)
+            }
             GithubReadKind::IssueComments { number, page }
                 if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
             {
@@ -301,6 +360,15 @@ impl GithubRepository {
             }
             _ => return Err(GithubReadInputError::Number),
         })
+    }
+
+    fn of_branch(&self, branch: &BranchName) -> Result<String, GithubReadInputError> {
+        let owner = self.owner().ok_or(GithubReadInputError::Repository)?;
+        Ok(format!(
+            "sort=updated&direction=desc&per_page={}&head={owner}:{}",
+            GithubReadKind::PULLS_OF_A_BRANCH,
+            branch.query()
+        ))
     }
 
     pub fn write_path(&self, kind: GithubWriteKind) -> Result<String, GithubReadInputError> {
@@ -479,6 +547,31 @@ mod tests {
             repo.path(pulls(30)).unwrap(),
             "repos/nessalabs/nessa-agent/pulls?state=closed&sort=updated&direction=desc&per_page=30"
         );
+        let of_branch = |name: &str| GithubReadKind::PullsOfBranch {
+            branch: BranchName::parse(name).unwrap(),
+        };
+        assert_eq!(
+            repo.path(of_branch("fix/a&b #1é")).unwrap(),
+            "repos/nessalabs/nessa-agent/pulls?state=all&sort=updated&direction=desc&per_page=20&head=nessalabs:fix%2Fa%26b%20%231%C3%A9"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::OpenPullsOfBranch {
+                branch: BranchName::parse("fix").unwrap(),
+            })
+            .unwrap(),
+            "repos/nessalabs/nessa-agent/pulls?state=open&sort=updated&direction=desc&per_page=20&head=nessalabs:fix"
+        );
+        assert_eq!(
+            GithubRepository::by_id(7).unwrap().path(of_branch("main")),
+            Err(GithubReadInputError::Repository)
+        );
+        assert_eq!(
+            BranchName::parse(&"b".repeat(200)).unwrap().as_str().len(),
+            200
+        );
+        for wrong in ["", "a\nb", &"b".repeat(201)] {
+            assert!(BranchName::parse(wrong).is_none(), "{wrong:?}");
+        }
         for kind in [open(0, 50), open(1, 51), open(2001, 50), pulls(4)] {
             assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
         }

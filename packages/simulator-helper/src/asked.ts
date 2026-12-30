@@ -1,3 +1,5 @@
+import type { Orientation } from "./turned"
+
 export interface Spot {
   readonly x: number
   readonly y: number
@@ -15,8 +17,17 @@ export type Asked = { readonly id: number } & (
       readonly to: Spot
       readonly milliseconds: number
     }
+  | {
+      readonly ask: "touch"
+      readonly touch: string
+      readonly step: number
+      readonly at: Spot
+      readonly lifted: boolean
+    }
   | { readonly ask: "type"; readonly text: string; readonly byKeys?: boolean }
   | { readonly ask: "press"; readonly button: PhoneButton }
+  | { readonly ask: "fold"; readonly degrees: number }
+  | { readonly ask: "turn"; readonly to: Orientation }
 )
 
 export interface Element {
@@ -31,13 +42,22 @@ export interface Element {
   readonly height: number
 }
 
-export type Why = "gone" | "refused" | "notDone" | "perhapsDone"
+export type Why = "gone" | "touchOff" | "refused" | "notDone" | "perhapsDone"
+
+export const wordsOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
 
 export class NotDone extends Error {
   constructor(
     readonly why: Why,
     message: string,
+    readonly isBegun = false,
   ) {
     super(message)
   }
 }
+
+export const halfDone = (error: unknown) =>
+  error instanceof NotDone && error.why === "touchOff"
+    ? new NotDone("touchOff", error.message, true)
+    : new NotDone("perhapsDone", wordsOf(error))

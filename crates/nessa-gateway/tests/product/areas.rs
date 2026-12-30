@@ -152,7 +152,7 @@ fn spec_gwcall_013_every_method() {
     let areas = none_set_up();
     for method in ProductMethod::ALL {
         let name = method.as_str();
-        let by_an_area = matches!(method, answered_by_an_area!());
+        let by_an_area = answered_by_an_area(*method);
         assert_eq!(areas.routes().answers(name), by_an_area, "{name}");
         assert!(!by_an_area || method.lane() != ProductLane::RecordReads);
     }

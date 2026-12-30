@@ -27,12 +27,19 @@ pub enum Opened {
     Repository(RepositoryRoot),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ComparedWith {
+    pub branch: String,
+    pub base: ObjectId,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseFacts {
     pub name: String,
     pub branch: Option<String>,
     pub base_ref: Option<String>,
     pub base_commit: Option<ObjectId>,
+    pub github: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +102,11 @@ pub enum BlobRead {
 pub trait RepositoryReader: Send + Sync {
     fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>>;
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened>;
-    fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts>;
+    fn base<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        with: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts>;
     fn push<'a>(
         &'a self,
         repository: &'a RepositoryRoot,

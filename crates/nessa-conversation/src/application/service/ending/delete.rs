@@ -1,8 +1,7 @@
 use super::super::{
-    carried, deleter, deletion_actor, due_again_after, supervise, supervised, waiting_for,
-    AskFailure, BackgroundTry, ConfirmedClose, ConversationCaller, ConversationService,
-    DeletionsLeft, Fence, FenceFailure, RepositoryFailure, StopBy, DELETION_ATTEMPTS,
-    DELETION_RETRY_DELAY,
+    carried, deleter, deletion_actor, due_again_after, supervise, supervised, AskFailure,
+    BackgroundTry, ConfirmedClose, ConversationCaller, ConversationService, DeletionsLeft, Fence,
+    FenceFailure, RepositoryFailure, StopBy, DELETION_ATTEMPTS, DELETION_RETRY_DELAY,
 };
 use crate::application::environment::{confirmed_despite, AgentEnd};
 use crate::application::mcp_apps::McpAppInitiator;
@@ -369,7 +368,7 @@ impl ConversationService {
         let ConversationError::DeletionIncomplete(failures) = error else {
             return false;
         };
-        let Some(waiting) = waiting_for(failures) else {
+        let Some(waiting) = Waiting::after(failures) else {
             return false;
         };
         if self.inner.retirement.get().is_some() {
@@ -462,20 +461,7 @@ impl ConversationService {
                 .await;
         }
         let actor = deletion_actor(&deletion)?;
-        if let Err(error) = self
-            .stop_background_tasks(
-                super::super::sending::background_tasks::CommandStop::Deleted(&id),
-                &actor,
-            )
-            .await
-        {
-            return Err(ConversationError::DeletionIncomplete(Box::new(
-                DeletionFailures {
-                    background_tasks: Some(error),
-                    ..DeletionFailures::default()
-                },
-            )));
-        }
+        self.end_running_work(&id, &actor).await?;
         let slot = self.inner.conversations.lock().await.get(&id).cloned();
         if let Some(slot) = slot {
             let stopped = tokio::select! {

@@ -44,6 +44,13 @@ function Dot({ x, y, r = 1 }: { x: number; y: number; r?: number }) {
   return <circle cx={x} cy={y} r={r} fill="currentColor" stroke="none" />
 }
 
+const pullEnds = (
+  <>
+    <circle cx="5.5" cy="4.9" r="1.9" />
+    <circle cx="5.5" cy="15.1" r="1.9" />
+    <path d="M5.5 6.8v6.4" />
+  </>
+)
 const pane = <rect x="3" y="4" width="14" height="12" rx="3" />
 const sheet = (
   <path d="M11.25 3.75H7a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V7.5zM11.25 3.75V6.5a1 1 0 0 0 1 1H15" />
@@ -143,6 +150,28 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M9 14.5h2" />
     </>,
   ),
+  rotatePhone: drawn(
+    <>
+      <rect x="4" y="6.75" width="8" height="10.5" rx="1.75" />
+      <path d="M10.5 3.25a5.5 5.5 0 0 1 5.75 5.75M14.25 7.5l2 2 2-2" />
+    </>,
+  ),
+  screenshot: drawn(
+    <>
+      <path d="M3.25 7.5c0-.83.67-1.5 1.5-1.5h1.9l1.1-1.75h4.5L13.35 6h1.9c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5H4.75c-.83 0-1.5-.67-1.5-1.5z" />
+      <circle cx="10" cy="10.75" r="2.5" />
+    </>,
+  ),
+  foldClosed: drawn(<rect x="5.75" y="3.75" width="8.5" height="12.5" rx="1.75" />),
+  foldBook: drawn(
+    <path d="M10 5.5v11M10 5.5 4.6 3.6c-.42-.15-.85.16-.85.6v9.9c0 .27.17.5.42.6L10 16.5l5.83-1.8c.25-.1.42-.33.42-.6V4.2c0-.44-.43-.75-.85-.6z" />,
+  ),
+  foldOpen: drawn(
+    <>
+      <rect x="2.75" y="4.25" width="14.5" height="11.5" rx="1.75" />
+      <path d="M10 4.25v11.5" />
+    </>,
+  ),
   cloudDevice: drawn(
     <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,
   ),
@@ -152,6 +181,12 @@ export const nessaIcons: DesktopIconFamily = {
       <rect x="3.5" y="10.75" width="13" height="5.5" rx="1.75" />
       <path d="M6.5 6.5h.01M6.5 13.5h.01" />
     </>,
+  ),
+  key: drawn(
+    <g transform="translate(1 1) scale(.75)" strokeWidth="1.87">
+      <path d="M2.59 17.41A2 2 0 0 0 2 18.83V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.17a2 2 0 0 0 1.42-.59l.81-.81a6.5 6.5 0 1 0-4-4Z" />
+      <path d="M16.5 7.5h.01" />
+    </g>,
   ),
   update: drawn(<path d="M10 13V4.5M6.75 7.75 10 4.5l3.25 3.25M4.5 15.5h11" />),
   downloads: drawn(<path d="M10 3.75v8.5M6.5 8.75L10 12.25l3.5-3.5M4.25 15.75h11.5" />),
@@ -623,6 +658,33 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="5.6" cy="15.6" r="1.9" />
       <circle cx="14.4" cy="6.9" r="1.9" />
       <path d="M5.6 6.3v7.4M14.4 8.8c0 3.1-2.5 3.7-8.8 4.4" />
+    </>,
+  ),
+  pullRequest: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="15.1" r="1.9" />
+      <path d="M14.5 13.2V7.5A2.5 2.5 0 0 0 12 5h-2M11.75 3l-2 2 2 2" />
+    </>,
+  ),
+  pullRequestDraft: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="15.1" r="1.9" />
+      <path d="M14.5 11v.05M14.5 8v.05M14.5 5v.05" />
+    </>,
+  ),
+  pullRequestMerged: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="10.6" r="1.9" />
+      <path d="M5.5 6.8c.4 2.55 3 3.8 7.1 3.8" />
+    </>,
+  ),
+  passed: drawn(
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M7.25 10.2l1.95 1.95 3.7-4.1" />
     </>,
   ),
   sort: drawn(<path d="M6.5 4v12M3.5 13l3 3 3-3M13.5 16V4M10.5 7l3-3 3 3" />),

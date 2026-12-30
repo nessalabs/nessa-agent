@@ -14,6 +14,7 @@ export interface ChangedFile {
 
 export interface ChangeRepository {
   readonly name: string
+  readonly github: string | null
   readonly branch: string | null
   readonly baseRef: string | null
   readonly baseCommit: string | null
@@ -34,6 +35,10 @@ export interface ReadyListing {
   readonly totals: ChangeTotals
   readonly truncated: boolean
 }
+
+export type ChangesGlance =
+  | Pick<ReadyListing, "state" | "repository" | "totals" | "truncated">
+  | { readonly state: "notRepository" | "elsewhere" | "folderMissing" | "moved" }
 
 export type ChangeListing =
   ReadyListing | { readonly state: "notRepository" | "elsewhere" | "folderMissing" }

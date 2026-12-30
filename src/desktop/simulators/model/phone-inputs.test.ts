@@ -15,7 +15,13 @@ const add = (waiting: readonly PhoneInput[], input: PhoneInput) =>
 const plain = { altKey: false, ctrlKey: false, metaKey: false, isComposing: false }
 
 it("[SIMVIEW-007|test|letters-together] letters that wait go together, never across a tap or past the limit", () => {
-  const tap: PhoneInput = { kind: "tap", at: { x: 1, y: 2 } }
+  const tap: PhoneInput = {
+    kind: "touch",
+    touchId: "one",
+    step: 0,
+    at: { x: 1, y: 2 },
+    isLifted: false,
+  }
   const waiting = [typed("a"), typed("b"), tap, typed("c"), typed("d")].reduce(
     add,
     [] as readonly PhoneInput[],
@@ -25,6 +31,24 @@ it("[SIMVIEW-007|test|letters-together] letters that wait go together, never acr
   expect(add(full, typed("y"))).toHaveLength(2)
   const many = Array.from({ length: mostWaiting }, () => tap)
   expect(add(many, tap)).toBe(many)
+})
+
+it("[SIMVIEW-007|test|latest-place] a waiting finger goes to its latest place, and its start and its lifting are never dropped", () => {
+  const finger = (touchId: string, step: number, isLifted = false): PhoneInput => ({
+    kind: "touch",
+    touchId,
+    step,
+    at: { x: step, y: step },
+    isLifted,
+  })
+  const moves = [finger("a", 0), finger("a", 1), finger("a", 2), finger("a", 3, true)]
+  const next = [finger("b", 0), finger("b", 1)]
+  expect([...moves, ...next].reduce(add, [] as readonly PhoneInput[])).toEqual([
+    finger("a", 0),
+    finger("a", 3, true),
+    finger("b", 0),
+    finger("b", 1),
+  ])
 })
 
 it("[SIMVIEW-007|test|letters-together] knows letters, delete and return, and leaves shortcuts and Tab alone", () => {
@@ -57,4 +81,14 @@ it("[SIMVIEW-007|test|within-limits] never sends more than the server takes, and
   const waiting = Array.from({ length: mostWaiting - 1 }, () => typed("a"))
   expect(isRoomFor(waiting, 1)).toBe(true)
   expect(isRoomFor(waiting, 2)).toBe(false)
+})
+
+it("[SIMVIEW-014|test|latest-angle] keeps only the newest of the angles that wait", () => {
+  const fold = (degrees: number): PhoneInput => ({ kind: "fold", degrees })
+  const home: PhoneInput = { kind: "press", button: "home" }
+  const waiting = [fold(10), fold(20), home, fold(30), fold(40)].reduce(
+    add,
+    [] as readonly PhoneInput[],
+  )
+  expect(waiting).toEqual([fold(20), home, fold(40)])
 })

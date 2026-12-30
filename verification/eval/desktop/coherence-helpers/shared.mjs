@@ -619,6 +619,21 @@ async function companionInAdvanced(page) {
   await page.waitForTimeout(400)
 }
 
+async function servicesBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/services"]').click()
+  await page.locator("[data-companion-view] [data-service]").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function servicesLog(page) {
+  await servicesBig(page)
+  await page.locator('[data-service="Shop"] .service-open').click()
+  await page.locator(".service-log pre").waitFor()
+  await page.waitForTimeout(400)
+}
+
 const companionSources = [
   "src/desktop/workspace/ui/chat-views/chat-companion.",
   "src/desktop/workspace/ui/panes/composer-companions.tsx",
@@ -636,6 +651,70 @@ const companionScreens = [
   },
 ].map((screen) => ({ ...screen, sources: companionSources }))
 
+async function keysBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/keys"]').click()
+  const big = page.locator('[data-companion-view="keys"]')
+  await big.locator(".give-key input").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function keysHad(page) {
+  await keysBig(page)
+  const big = page.locator('[data-companion-view="keys"]')
+  await big.getByRole("button", { name: "Add a key" }).click()
+  const form = big.getByRole("form", { name: "New key" })
+  await form.getByLabel("Name for the key").fill("DATABASE_URL")
+  await form.getByLabel("Key", { exact: true }).fill("postgres-made-up-0123456789")
+  await form.getByRole("button", { name: "Use in this chat" }).click()
+  await big.locator("[data-chat-key]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function keyAsked(page) {
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator(".give-key input").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const keysScreens = [
+  appChats("key-asked", "few&beside=keys", keyAsked),
+  appChats("keys", "few&beside=keys", keysHad),
+  {
+    ...appChats("keys-narrow", "few&beside=keys", keysHad),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/conversation/ui/key-ask.",
+    "src/desktop/secrets/",
+    "src/desktop/workspace/ui/chat-views/chat-keys.",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
+const servicesScreens = [
+  appChats("services", "few&beside=services", servicesBig),
+  appChats("services-log", "few&beside=services", servicesLog),
+  {
+    ...appChats("services-narrow", "few&beside=services", servicesLog),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/services/",
+    "src/desktop/workspace/ui/chat-views/chat-services.",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
 async function simulatorOff(page) {
   await page.locator("[data-session-row]").first().click()
   await page.getByRole("button", { name: "Pane actions" }).first().click()
@@ -652,6 +731,44 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
+async function touchOff(page) {
+  await simulatorOn(page)
+  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await page.getByRole("button", { name: "Repair", exact: true }).waitFor()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(400)
+}
+
+async function touchRepairing(page) {
+  await touchOff(page)
+  await page.getByRole("button", { name: "Repair", exact: true }).click()
+  await page.getByText("Repairing touch").waitFor()
+}
+
+async function duoAt(page, name) {
+  await simulatorOff(page)
+  await page.locator("[data-picture=shown]").first().waitFor()
+  await page.getByRole("button", { name, exact: true }).click()
+  await page.mouse.move(900, 20)
+  await page.waitForFunction(
+    (part) => {
+      const canvas = document.querySelector(`.fold-face[data-part="${part}"] canvas`)
+      const pen = canvas?.width ? canvas.getContext("2d") : undefined
+      const middle = pen?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return middle !== undefined && Math.max(...middle.slice(0, 3)) > 0
+    },
+    name === "Closed" ? "outside" : "right",
+  )
+  await page.waitForTimeout(700)
+}
+
+async function lookMenu(page) {
+  await simulatorOn(page)
+  await page.getByRole("button", { name: "Light, dark and text size" }).click()
+  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).waitFor()
+  await page.waitForTimeout(300)
+}
+
 async function agentAccess(page) {
   await simulatorOn(page)
   await page.locator("[data-agent-may]").click()
@@ -664,6 +781,28 @@ const simulatorScreens = [
   ["on", "", simulatorOn, { width: 1280, height: 860 }],
   ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
   ["agent-access", "", agentAccess, { width: 1280, height: 860 }],
+  ["look", "", lookMenu, { width: 1280, height: 860 }],
+  ...["Closed", "Book", "Open"].map((name) => [
+    `duo-${name.toLowerCase()}`,
+    "?simulatorsOn=duo",
+    (page) => duoAt(page, name),
+    { width: 1280, height: 860 },
+  ]),
+  [
+    "duo-narrow",
+    "?simulatorsOn=duo",
+    (page) => duoAt(page, "Book"),
+    { width: 800, height: 760 },
+  ],
+  ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
+  ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
+  ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
+  [
+    "getting-ready",
+    "?simulatorsOn=no-helper",
+    simulatorOff,
+    { width: 1280, height: 860 },
+  ],
   ["no-system", "?simulatorsOn=no-system", simulatorOff, { width: 1280, height: 860 }],
 ].map(([name, search, open, size]) => ({
   name: `simulator-${name}`,
@@ -1077,6 +1216,8 @@ export {
   companionInAdvanced,
   companionSources,
   companionScreens,
+  servicesScreens,
+  keysScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

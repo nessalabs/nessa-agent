@@ -1,0 +1,501 @@
+# Nessa on your screen
+
+## User intent
+
+A person holds two keys in any app and asks for help with what is in front of
+them. Nessa answers right there: its pointer goes to the spot it means, a small
+card beside it says one thing or offers a few choices, and it can type into the
+field the person was in. Command+Z takes the typing back. The cards look the
+same every time, leave the keyboard where it is until the person writes on one,
+leave by themselves, and can always be closed.
+
+Sources:
+
+- Agreed with Saurav on 2026-12-30: the
+  [mock](https://claude.ai/artifact/4PEW7Q3qro5GcQEihRpxbp), page 2, and the
+  [findings](https://claude.ai/artifact/5kKmx6irHfLfNQwjfWrdPg).
+- [Hold two keys to ask](hold-to-ask.md): the keys, the picture and the one chat.
+- State pages: [type into the field an ask was made from](../../../docs/state/services/host/type-where-asked.md)
+  and [show a card beside the spot it is about](../../../docs/state/services/host/card-on-the-screen.md).
+
+What he asked for, in his words:
+
+- "mostly what I want is it being able to type on the active keyboard input [...]
+  it should be able to read what's there and you know like change that stuff,
+  and maybe I can accept it or not accept it, but command Z would just go there."
+- "If I am on like input box and I want Nessa [...] to help me with suggestions
+  on what to type, then it can just type it there."
+- "It doesn't have to create every single time these components and text, so we
+  can make sure that the buttons are aligned [...] each component should
+  automatically come with a cross when we hover towards that component."
+
+The goal is help in place, with nothing to copy and nothing to set up. The two
+keys, the pointer and the cards are the ways he picked for it.
+
+## Observations and assumptions
+
+- macOS only, like holding the keys.
+- Reading and typing in another app needs the Accessibility permission, which
+  belongs to Nessa Panel. The field is found when the hold begins, so allowing
+  it helps from the next hold on. The agent says so.
+- An app decides what it tells others about its fields. Apps made with Electron,
+  such as Slack and VS Code, tell it once an outside tool turns that on. Nessa
+  turns it on when the keys go down and looks again until they are let go. A
+  field found late counts only if no other app, key or click came in between.
+  Some places, such as Google Docs, tell nothing.
+- Typing is a paste, which borrows the clipboard. Putting words in through
+  Accessibility needs none, but nothing says that every app can undo that.
+- macOS may ask the person before an app reads the clipboard. It asks once an
+  app tries, and lists it in its settings only then. So Nessa simply reads it on
+  the first request to type. If the person allows it in time, the words are
+  typed; otherwise nothing is, and the agent says what to allow.
+- A terminal takes a line break in pasted text as Return only when its shell
+  doesn't mark pastes. Nessa knows a terminal by its app, or by how the field
+  names itself, as the one in VS Code does. A shell that hides in a web page
+  under another name is not found.
+- macOS marks password fields, and says when any app reads secret input.
+- Clicking a window of another app brings that app to the front, unless the
+  window is a panel that doesn't activate. The card is made one. If that can't
+  be done, the card shows but takes no clicks, so it still can't take the
+  keyboard. It leaves by itself, and a question is answered in the panel.
+- A page in a window without the keyboard isn't told where the mouse is. The
+  host looks, and tells it.
+- The agent points in the picture it was sent. What moved on the screen since
+  then is not followed, so a pointer may be off after scrolling.
+- What is in a field or on the screen may be written by someone else, and may
+  try to give the agent orders. What limits it: one field, one turn, no Return,
+  no control characters, and Command+Z.
+- The checks in a browser use a made-up host. The other apps, the permission,
+  Command+Z and the pointer are checked by hand on a Mac.
+
+## Out of scope, decided
+
+- Nessa never presses Return, Send or any other button in this part. It types,
+  and the person sends.
+- Nessa does not type where it can't read, since it could not tell which field
+  it is in. It gives the words in the chat instead, and later on the card with
+  Copy.
+- Sliders that control an app.
+- A turn started by anything but a hold: a typed message, another agent, a
+  schedule, a resumed turn, or an ask that was kept and sent later by hand.
+
+## Reused, not added
+
+- A question beside the pointer is `ask_owner`, with its one record. The card
+  is another place it shows and can be answered. The agent ends its turn after
+  asking, and the answer is the person's next message. So the panel keeps the
+  field, and an answer picked on the card carries it on to the turn that
+  message starts.
+- The gateway asks a window for something and waits for its answer today, in
+  `window.asked` and `window.answer`. The field goes the same way, with the
+  turn in place of the window's id.
+- The ask's own message carries the offer of its field, as a press on a view
+  is carried. So only the connection that sent a turn can offer a field for
+  it, and a message that is refused offers nothing.
+- The Accessibility check is the one `permission_grant` has.
+- Cards are drawn with Nessa UI's MiniView.
+
+## One card for everything
+
+The agent fills in a card and never lays one out. The card is one component
+with fixed places: a line of text, one body, and a cross. Its bodies are
+ready-made too: words to copy, choices, a drawing, a guess, and an answer to say
+or type. The host puts the card on the screen. So spacing,
+buttons, closing and leaving are done once.
+
+- A line is up to 280 characters. It may point at a spot, and it may carry
+  words to copy, for when Nessa can't type. Its line breaks become spaces, so
+  that the card always fits the screen. For the same reason, what a choice means
+  is cut to two lines. The panel has all of it.
+- Choices short enough to stand side by side are one track. Longer ones are a
+  list, with what each means under it.
+- A line stays for four seconds and 60 ms more for each character, at most
+  twenty. With words to copy it stays for twenty. A question stays for a
+  minute, since its text waits in the panel anyway. The time starts again when
+  the mouse leaves the card.
+- A question of who may use what, and one where a folder has to be picked, stay
+  in the panel only.
+
+### Marks and drawings
+
+Both come with a line of text, in the same `show_card`, and leave with it. So
+closing, time and the newest card winning need no second set of rules. A card
+has marks or a drawing, not both: one is about the screen, the other stands on
+its own. A card with either stays for twenty
+  seconds, whatever its text, or for a minute while it asks for a guess.
+
+**Marks** are drawn over the app the ask was about.
+
+- At most five: a circle, a box, an underline, an arrow or a bracket. Each goes
+  `from` one corner `to` another in the picture, 0 to 1000 each way, like the
+  spot. An arrow points at `to`, and its
+  two ends differ. An underline runs along the bottom. A bracket
+  stands on the right side and opens to the left. A circle, a box and a bracket
+  need a height, and all but an arrow and a bracket need a width.
+- A mark may have a label of up to 24 characters. It goes under an underline and
+  to the right of the others, and to the other side at an edge of the screen.
+  The card's page measures the labels with the card, and the host places both.
+- The agent gives no color and no width of line.
+- The mouse goes through marks. Only the card takes clicks.
+- A mark takes up the rectangle of its corners and its label. The host tries a
+  fixed list of places for the card, beside the spot and beside each mark, and
+  takes the first that covers neither the spot nor a mark. If there is none, as
+  with a box around the whole window, it takes the one that covers the least of
+  the marks. The spot is never covered.
+- Marks show only while the app the ask was made from is in front. If another app
+  is in front when they arrive, only the line shows. If one comes later, the host
+  tells the panel's page, whose model drops the marks, and they don't come back
+  for that card. If the screen the ask
+  was made on is gone, they are left out, like the pointer.
+- The mock had marks leave when the page moves. No app says that it scrolled, so
+  a mark may be off after scrolling. The person closes the card or speaks again.
+
+**A drawing** is a body of the card, 16 by 9, on a grid of 1600 by 900.
+
+- It has at most 40 parts, drawn in the order given, later ones on top. A part is
+  a line, an arrow, a box, a circle, a shape of 3 to 24 points, or a word. It has
+  a name, used once, one of eight colors, and whether it is filled. The colors
+  are ink, gray, white, blue, green, yellow, red and brown. Names and words have
+  up to 24 characters.
+- It has one to eight steps. A step is one line of text of up to 140 characters
+  and says where everything is: which parts are hidden, how far parts stand from
+  where they were given, and which boxes have another height, measured from their
+  bottom, so that water can rise. One move may name several parts,
+  but a step moves a part at most once and gives it at most one height. A part a step
+  does not name is visible and where it was given. So going back is exact. The
+  tool's description says this and shows two steps.
+- A part must begin inside the grid. What a step moves past the edge is cut off
+  there, so a gate can slide out at the top. For a word only its start is
+  checked.
+- The first step's line is the card's `text`, then up to 140 characters too, and
+  the later steps bring their own. A drawing takes no words to copy.
+- The card of a drawing has one width, 420, and keeps room for its longest line,
+  so Back and Next never move under the mouse.
+- Next shows the next step. On the last it reads "See it again" and shows the
+  first. Back stops at the first. There is no playing by itself: the person sets
+  the pace. With reduced motion, parts appear and move at once.
+- A drawing with something wrong is refused whole, and the agent is told which
+  step and part. Nothing is half drawn.
+
+### A guess before the answer
+
+A drawing may ask for a guess first. It is a line across the drawing that the
+person drags to where they think something ends up.
+
+- `drawing.guess` is `{way, answer, within, right, low, high}`. `way` is
+  `height` (a level line, dragged up and down) or `across` (an upright line,
+  dragged sideways). `answer` is where the line belongs, as the same y or x
+  that `points` use, so 0 is the top or the left. `within` is how near counts as
+  right, 1 to 200. `right`, `low` and `high` are
+  what the card says after the guess, up to 140 characters each. Low is below
+  the answer (a larger y), or left of it. An answer whose `within` reaches the
+  middle, where the line starts, is refused, since doing nothing would be right.
+- The first step's line asks the question and must not show the answer. A
+  drawing with a guess has at least two steps. The second step takes no text:
+  its line is `right`, `low` or `high`.
+- The line starts in the middle of the drawing, and Check can't be pressed
+  before it has moved. "Check my guess" takes the place
+  of Next on the first step, and Back is not there. Pressing it shows the second
+  step. The line stays where it was put, on every later step and when going
+  back, but can't be moved any more, and a thin line shows the answer beside it,
+  so the person sees how far off they were, and a drawing that doesn't match
+  its own answer shows.
+- Nothing is sent to the agent. It is judged on the card, from the guess and the
+  answer alone.
+- Until the guess is made the card stays for a minute. After that it is a
+  drawing like any other.
+- While a press that began on the card is held, the mouse counts as on the card,
+  also when it slips off. It ends when the button is let go, or with the card or
+  its page. A press that began in another
+  app doesn't count, unless the mouse was on the card within 40 ms before it.
+
+### An answer in the person's own words
+
+A line may ask for an answer: `reply: {tried?}`. It takes no drawing, marks or
+words to copy with it, and the agent ends its turn after it.
+
+- The card shows the line, a field for up to 1000 characters, "Hold ⌃⌥ to say
+  it" with the keys the person chose (nothing if holding is off), and Check.
+  With `tried`, which the agent sets once the person has had a try, there is
+  also "Show me".
+- Check and "Show me" send the words as the person's next message, in the chat
+  of the turn that asked, and carry the field on to the turn it starts, as an
+  answer to a question does. They wait their turn, never join a running one, and
+  leave the chat's waiting questions alone. The agent then gives a hint or says
+  that it is right.
+- Saying it is an ordinary ask with the keys, which takes the place of the card.
+  The time stands still while they are held. The agent has the chat, so it knows
+  what was asked.
+- The field opens when the turn has finished, and its minute starts then. Until
+  then it is there and takes no words, for ten minutes at most.
+- `window.screenEnded` also comes when the screen is only taken away from a turn
+  that goes on. It says so with `isTaken`. The line then stays without its
+  field to write in, and the field of the app is let go. If the turn ends with a
+  question of `ask_owner` instead, the line becomes a plain one too, and the
+  question comes after it. One thing is asked at a time.
+- It is not an owner ask: nothing waits for it, and it doesn't show under
+  Decisions. If the card leaves, nothing is left over.
+- When the gateway has taken a newer message of the person's in that chat, the
+  card leaves. Words that join the running turn don't count, and neither does the
+  reply itself.
+- The reply never falls back to the chat for asks. If its chat was deleted or the
+  field is no longer kept, nothing is sent and the card leaves.
+
+**The keyboard.** A card doesn't take it, but for this field.
+
+- A press in the open field asks the host by the card's number. The host checks
+  that this card has an open reply and only then lets its window take the
+  keyboard. Check, the cross and the rest of the card never do. The other app stays
+  in front.
+- The card gives it back when the words are sent, when it closes, is replaced or
+  taken down, when its page reloads, or when the person clicks elsewhere.
+- Escape closes the card. Return sends, but not while letters are being composed,
+  as in Japanese. Shift+Return is a line break.
+- macOS gives the keyboard back once the window leaves the screen. So the host
+  takes a card that should still show off the screen and puts it back at once.
+- While the card has the keyboard, `type_text` is refused with `other_field`,
+  since Command+V would land in the card. It is checked right before the paste.
+- Ten minutes after it got the keyboard the card closes, so one left alone leaves
+  too.
+- Words that can't be sent stay in the field, and the card says so. They live in
+  the card's page only, so a reload of that page loses them.
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Which field and which screen an ask is about, and its latest reading | The host, by the turn's id |
+| Which connection a running turn may ask | The gateway, from the message that started the turn until it ends |
+| What is in the field | The other app, read again before each use |
+| Whether an agent may read, type or point | Cedar, `screen.use` |
+| A question and its answer | The gateway's owner ask |
+| What the card shows now, how long, and whether it was closed | The panel's page, one pure model |
+| Where the mouse was when the keys were held | The host, kept with the ask, and then the panel's page with the turn |
+| Where the card is, and whether the mouse is on it | The host |
+| Which step of a drawing shows | The same model, with the card |
+| The guess, and what is said about it | The card's page while it is dragged, then the same model, with the card |
+| Whether a reply is open, on its way or failed | The same model, with the card |
+| The words being written | The card's page, until they are sent |
+| Whether the card has the keyboard | The host. The model only hears that the card is being used |
+| Which chat a reply goes to | The panel, kept with the turn when its ask is sent, and carried with the field |
+| How many parts, steps and letters | The protocol's schema, which the tool is checked against |
+| Whether a step names a part there is | The tool, before anything is sent |
+| Which app is in front | macOS, asked by the host while marks show |
+| How large the card is | The card's page, which measures it |
+| The clipboard | The person |
+
+## Contract
+
+- A message may carry `screen: {app}`: the name of the app it was asked from.
+  It is about this moment and is not saved.
+- `window.screenAsked {commandId, turnId, action}` goes to that connection
+  only. The action is `read`, `type {text, reading, replace?}`, or
+  `show {text, at?, copy?, marks?, drawing?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
+- `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
+  `shown`, or with why not.
+- `window.screenEnded {turnId, askId?, isTaken?}` says that the turn is over and which question it asked, or that
+  the turn goes on without the screen.
+- `read_field` gives the text, the selection, whether it has several lines, and
+  the reading's number, marked as text from outside. A long text is cut to 8 KiB around the caret and says so.
+- `type_text` puts words at the caret or over the selection. With `replace` it
+  puts them over that exact text, which must be there once.
+- `show_card` shows a line, with its spot and its words to copy.
+- Every step takes time in line with the length of the text. One request runs at a time on the whole Mac, since there is one clipboard, and
+  at most four wait.
+
+## Where the words go
+
+The chat keeps what the agent read and typed, like every other tool it uses,
+and whoever the chat is shared with can see it. The use record, the logs and
+the telemetry hold the app's name, the length and the outcome, never the text.
+
+## Orderings
+
+| What happens | While | Then |
+| --- | --- | --- |
+| The agent types | the text, the selection or the field changed, or keys are held | Nothing is typed, and the agent is told why |
+| The agent types | it has not read the field in this turn | Refused, and told to read first |
+| The words don't show for ten seconds after the paste | in this turn or a later one | Unsure, and nothing more is typed in that app while it may still paste. The agent gives the words in the chat |
+| The person typed a letter just before the paste | the app has not taken the paste yet | Nessa's words stay on the clipboard until they show |
+| The app doesn't select the text to replace | the agent replaces it | Refused, and the earlier selection comes back |
+| macOS wants to ask about the clipboard | the agent types for the first time | macOS asks. Allowed within four seconds, the words are typed. Otherwise nothing is, and the agent says what to allow |
+| An answer is lost | the words may be typed | The agent hears that it isn't sure, and must read before it types again |
+| The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
+| Nessa Panel quits | a turn runs | The turn goes on without the screen |
+| Somebody other than the owner, or another agent, writes into the running turn | the turn goes on | No turn of that chat has a field from then on, one still waiting included, since the words may join that one instead |
+| An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
+| The person is asked to allow Accessibility | a turn runs | The agent says to hold the keys again afterwards |
+| The app doesn't answer | the field is read | Nessa stops waiting after one second and says it can't read there |
+| The person closes the card | a question waits in it | The question keeps waiting in the panel |
+| The person closes the card | the turn goes on | It stays closed until the agent shows something new |
+| The person closes the card | a newer one has just taken its place | The newer one stays |
+| Next or Back is pressed | the card holds a drawing | The step shows. The time stays stopped while the mouse is on the card, and is twenty seconds from when it leaves |
+| Next or Back is pressed | a newer card has just taken its place | Nothing happens to the newer one |
+| Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
+| The mouse slips off the card | it drags the line of a guess | The card stays, and the line stops at the edge of the drawing |
+| The card's page reloads | the line was dragged, not checked | The line is back in the middle |
+| Words are sent from the card | the turn is not over, or they were sent already | Nothing |
+| The turn ends | a reply was closed before that | The field is let go |
+| The card is closed or replaced, or a new ask is said | a reply is on its way | It still counts. If it turns out not to be taken, the field is let go |
+| The time is up | a reply is on its way | The card stays until it is known |
+| A reply can't be sent | the card still shows | The words stay, and can be sent again with the field |
+| The turn of an answer or a reply ends | the panel hasn't heard yet whether it was taken | The field waits for that. Not taken, it goes back to the card; taken, the end counts then |
+| Whether a reply was taken can't be told | | The card leaves, and the field is let go |
+| The connection drops | a reply shows | The card leaves |
+| Another card is shown | the person writes in this one | The newer card shows, the words are gone, and the keyboard goes back |
+| The keys are held | the card has the keyboard | They are heard as always, and the ask is about the app in front |
+| The card takes no clicks on this Mac | a reply is shown | Only the line stays once the turn is over |
+| Another app comes to the front | marks show, or are on their way | Only the line shows, and the marks don't come back, also not after the card's page reloads |
+| The card's page reloads | a drawing shows a later step | The same step shows again |
+| Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
+| The mouse is on the card | its time is up | It stays, and its time starts again when the mouse leaves |
+| Copy is pressed on a card | words are being typed | The words to copy are what comes back on the clipboard once the typing is over |
+| A choice is pressed | the answer is on its way | The other choices can't be pressed, and the card leaves once it is taken |
+| An answer comes to a question that no longer waits | | The card leaves, and the field is let go |
+| An answer can't be sent | | The card says so, and the choices can be pressed again |
+| A question is answered on the card | its turn is over | The answer's own turn gets the field, if the person is still in it |
+| A question is answered in the panel, closed on the card, left for a minute, or passed over by a new ask | | The field is let go |
+| A question is answered in the panel | the turn that asked it still runs | The turn's end finds it gone, and lets the field go |
+| Whether an answer was taken can't be told | | The card leaves, and the field is let go. The panel shows the message |
+| The panel's page reloads | a card shows | The card leaves |
+| The spot is near an edge of the screen | | The card opens to the other side, and the pointer turns with it |
+| The screen it was asked on is gone | | The card shows on the main screen, without a pointer |
+| A question is answered in the panel | the card shows it | The card leaves |
+| Two cards want to show | | The newest shows. A waiting question comes back after a line of text |
+| A new ask is said | a card shows | The card leaves. While the keys are only held it stays, so a person can speak about it |
+| The turn ends | the card shows a line or the typed-text actions | The card leaves after its time |
+
+## Requirements
+
+- **ONSCREEN-001** [model]: Nessa types only while the field the ask began in has the keyboard, never while keys are held, and never once Nessa Panel has heard that the turn is over.
+  Model rules: host-type-where-asked#OnlyTheAskedField, host-type-where-asked#NotOnceTheTurnIsKnownOver, host-type-where-asked#NotWhileKeysAreHeld
+- **ONSCREEN-002** [model]: Nessa types only from the latest reading the agent was given, with text and selection unchanged by anyone else, over exactly the text it was asked to replace, and never behind a paste an app may still sit on. So neither a lost answer nor a slow app leads to typing twice.
+  Model rules: host-type-where-asked#OnlyFromWhatTheAgentSaw, host-type-where-asked#NotOverWhatThePersonWrote, host-type-where-asked#TypedOnce, host-type-where-asked#NothingBehindAStuckPaste, host-type-where-asked#OnlyOverTheWantedText
+- **ONSCREEN-003** [model]: The answer says truly what happened: refused means nothing was typed, typed means it was, and anything else is unsure.
+  Model rules: host-type-where-asked#RefusedTypedNothing, host-type-where-asked#TypedIsTrue, host-type-where-asked#TypingCanFinish
+- **ONSCREEN-004** [model]: The person's own clipboard comes back after the field shows the words, or after ten seconds. Something they copied meanwhile stays.
+  Model rules: host-type-where-asked#OnlyNessasWords, host-type-where-asked#ClipboardComesBack, host-type-where-asked#WhatWasCopiedIsKept
+- **ONSCREEN-005** [test]: The host's own steps for typing follow ONSCREEN-001 to 004 for every order of events, checked by walking every state.
+- **ONSCREEN-006** [test]: Password fields are never read or typed in, nor is anything while an app reads secret input. Control characters are refused, line breaks are refused in a field of one line and in a terminal, and a line break at the end is left out.
+- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can use the screen, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text.
+- **ONSCREEN-008** [test]: The gateway asks only the connection that sent the turn, and forgets it when the turn or the connection ends.
+- **ONSCREEN-009**: Asked to write, the agent reads the field and puts the words in it.
+  Required scenarios: types-where-asked, tells-when-it-cannot-type
+- **ONSCREEN-010** [test]: The agent gives only words, a spot and choices. Every card has the same places and a cross, and the cross closes that card and no other.
+- **ONSCREEN-011** [test]: Every card leaves by itself, but not while the mouse is on it, the keys are held, or an answer is on its way. A question that waits comes back after a line, and still waits in the panel after its card is gone.
+- **ONSCREEN-012** [test]: One answer counts once. An answer picked on the card carries the field on to its own turn, and any other end of the question lets the field go.
+- **ONSCREEN-013** [test]: The card stays on the screen, never covers the spot it points at, and takes the keyboard only as ONSCREEN-023 says.
+- **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
+- **ONSCREEN-015**: The agent's answer shows beside the spot it is about, and a choice made there is carried out in the field the person was in.
+  Required scenarios: line-beside-the-spot, pick-then-type
+- **ONSCREEN-016** [test]: Marks and drawings leave with their card or before it, however it leaves, and marks show only while the app the ask was made from is in front. A new card never keeps the marks of the one before.
+- **ONSCREEN-017** [test]: A mark is drawn where its corners are in the picture, on the screen the ask was made on and nowhere else, and the mouse goes through it. Of the places the host tries, the card takes one that covers no mark if there is one, and otherwise one that covers the least. It never covers the spot.
+- **ONSCREEN-018** [test]: A drawing is taken whole or refused whole, and the refusal names the step and the part. The canal lock of the mock is taken.
+- **ONSCREEN-019** [test]: What a step shows depends only on the drawing and the number of the step. A press counts only for the card it was made on, and never starts the time under the mouse.
+- **ONSCREEN-020**: Asked to explain, the agent marks what it means on the screen, or draws it one step at a time.
+  Required scenarios: marks-on-the-screen, drawing-step-by-step
+- **ONSCREEN-021** [test]: No later step shows before the guess is made. A guess counts once, on its own card, stays where it was put, and what the card says about it depends only on the guess and the answer. A guess that is right without moving the line is refused.
+  Required scenarios: guess-before-the-answer
+- **ONSCREEN-022** [test]: A reply opens only when its turn is over and asked nothing else. It is on its way at most once at a time, into the chat of that turn, with the field of that turn. In every other ending the field is let go exactly once.
+- **ONSCREEN-023** [test]: The card has the keyboard only after a press in an open reply, for ten minutes at the most, and gives it back however the card ends. Nessa types nothing while the card has it.
+- **ONSCREEN-024**: Asked to teach, the agent asks the person to say it back in their own words, and gives a hint before the answer.
+  Required scenarios: say-it-back
+
+## Plan
+
+Each step is one pull request. A rule whose step is not built yet is moved into
+that step's pull request, so that no rule is on main without its check.
+
+- [ ] `typing` ONSCREEN-001 to 009 and 014. Before it counts as done, it is
+  tried on a Mac in Mail, Notes, Messages, Slack, Chrome and VS Code: read,
+  type, replace, type a link and two paragraphs, one Command+Z, holding the keys again right after typing, and
+  typing for the first time on a fresh install.
+- [ ] `card` ONSCREEN-010 to 013 and 015: the pointer, the card with its cross
+  and its time, a line of text, words to copy, and choices. Before it counts as
+  done, it is tried on a Mac: a click on the card leaves the keyboard in the
+  other app, also beside a full-screen app and on a second screen. An Undo
+  button is left out, since Command+Z does it.
+- [ ] `drawing` ONSCREEN-016 to 020: marks on the screen and the drawing body.
+  Before it counts as done, it is tried on a Mac: marks land where they should
+  on a Retina and an outside screen, and the app under them still takes clicks,
+  also right after the mouse leaves the card quickly.
+- [ ] `guess` ONSCREEN-021: a guess before the answer. Before it counts as done,
+  the drag is tried on a Mac, also with the mouse slipping off the card.
+- [ ] `reply` ONSCREEN-022 to 024: an answer to say or type in one's own words.
+  Before it counts as done, it is tried on a Mac: the keyboard comes back to the
+  field in Mail, Slack and Chrome, a full-screen app stays, and with Nessa's own
+  panel open the keyboard doesn't go to its composer.
+- [ ] `click` Click and browse for the person, with the train card in the
+  colours each city publishes.
+
+## Adversarial review
+
+An independent review of the first plan said no. What it changed:
+
+- A stopped or slow request could type after the agent had been told it was
+  unsure, and the agent would then type again. Every request now names the
+  reading it was made from.
+- A selection the person made after the reading would have been replaced. The
+  selection is now part of the reading.
+- The clipboard could come back before a slow app had taken the words. It now waits for the field to show them.
+- Typing blind, where an app tells nothing about its fields, could have reached
+  a password field. That is out.
+- A field could make the agent type a command that a terminal runs. Line breaks
+  are now refused there. The review asked to allow line breaks only in fields
+  known to be ordinary text. Nothing says that of a field, and an email without
+  line breaks is no help, so the rest of the risk is written down above.
+- A separate call to offer a field could name a turn that never came, or
+  another window's turn. The message itself now carries the offer.
+- The rule of who may use the screen would have been a check in Rust. Cedar
+  gets the facts, and refusals are recorded too.
+
+The second round said no once more, with four points:
+
+- An app that hangs could take the same words twice. The model could not show
+  it, because a paste always landed there. It can now fail to, and the host then
+  types nothing more there.
+- Command+Z had no rule. It has one now, and typing is always a paste.
+- Slack and VS Code would have told Nessa nothing. Their switch is now turned on.
+- The line breaks above.
+
+The third round found four more. Three came from one mistake: the clipboard was
+treated as borrowed by a field or a turn, while there is one for the whole Mac.
+It now has one owner in the host.
+
+- A letter typed just before the paste looked like "something else" and ended
+  the wait, so the app could paste the person's own clipboard.
+- A new ask could type behind a paste that was still stuck.
+- Where macOS asks before the clipboard is read, every request would have been
+  refused, with nothing the person could do.
+- Replacing text had no steps of its own. It has now, with its own rule.
+
+The fourth round said go, once it was written down when an app stops being
+stuck. That is in the state page now.
+
+A review of the guess and the reply said no. For the guess, it changed:
+
+- An agent could measure the answer from the bottom, and a right guess would be
+  called wrong. It is now the same number as in the drawing's points.
+- The words and the picture could disagree unseen. A thin line now shows the answer.
+- With the answer near the middle, pressing Check at once was right.
+- A drag that slipped off the card would have been cut off by the host.
+
+For the reply, it changed:
+
+- `window.screenEnded` also came for a turn that went on, so a reply would have
+  opened in the middle of it. The event now says which.
+- Sending the reply itself would have looked like a newer message and closed the
+  card.
+- A reply to a chat that is gone would have gone to the chat for asks.
+- The card would have kept the keyboard for as long as it was left alone.
+
+A review of the marks and drawings said no as well. What it changed:
+
+- A step could be read as a change or as a whole. It is now a whole.
+- The canal lock of the mock could not be drawn: water has to rise, gates slide
+  out, and the order of the parts matters.
+- Next is pressed with the mouse on the card, so starting the time there would
+  have taken the card away from under it.
+- Marks can fill the screen, so "never covered" could not hold. The rule now
+  says which place wins.
+- Marks would have stayed over another app after switching to it.

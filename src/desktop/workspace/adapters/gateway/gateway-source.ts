@@ -1547,6 +1547,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       } = message
       const start = message.start !== undefined
       const access = message.start?.access
+      const base = message.start?.base
       const channelId = message.start && gatewayChannelId(message.start.channelId)
       const waitsOnWorkspace = start ? Boolean(channelId) : mayWaitOnWorkspace(sessionId)
       const budgetMs = waitsOnWorkspace ? timing.workspaceCallMs : timing.callMs
@@ -1559,6 +1560,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const modelId = message.selection?.modelId ?? model.modelId
       const mode =
         !message.queued &&
+        !message.press &&
         !start &&
         known !== undefined &&
         known.messages.some((turn) => turn.status === "running") &&
@@ -1585,6 +1587,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
             ...(message.artifact ? { artifact: message.artifact } : {}),
+            ...(message.press ? { press: message.press } : {}),
             mode,
           })
         } catch (error) {
@@ -1637,6 +1640,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               model: model.modelId,
               ...(access ? { approvalMode: access } : {}),
               ...(channelId ? { projectId: channelId } : {}),
+              ...(base ? { base } : {}),
             })
           })
           notCreated.delete(sessionId)
@@ -2514,6 +2518,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.SessionDeleted:
       return "unknown-session"
     case SessionErrorCode.StalePermission:
+    case SessionErrorCode.ViewChanged:
     case SessionErrorCode.AskNotSettled:
       return "not-waiting"
     case SessionErrorCode.AgentNotConfigured:
@@ -2570,6 +2575,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.AgentExited:
     case SessionErrorCode.SandboxUnavailable:
     case SessionErrorCode.EnvironmentUnavailable:
+    case SessionErrorCode.OwnCopyNotMade:
     case SessionErrorCode.AgentOperationFailed:
     case SessionErrorCode.AttachmentNotFound:
     case SessionErrorCode.AttachmentUnavailable:

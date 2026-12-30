@@ -40,6 +40,11 @@ Sources:
 - A card that is news and not a failure, a new device in the account, carries
   the device mark in the quiet text color. The red mark stays for failures.
 - The position is bottom-right for now. Making it configurable is later work.
+- The bottom-right corner is also where a person writes: a chat's composer and
+  its microphone reach into it. So the cards stand above the composer there,
+  and in the corner where nothing is in the way. A chat's dock and a decision's
+  dock say so themselves, and a box that can be spoken into says so through its
+  field, so no box with a microphone can be forgotten.
 - A failure inside a dialog that stays open for its answer (a confirm whose
   question is still being asked) is not a failure of the window: only the
   failures that used to be printed under rows, in a notice dialog, or under a
@@ -57,6 +62,8 @@ Sources:
   Required scenarios: terminal-does-not-open, terminal-opens-later, output-open-window-fails, output-install-fails, output-delete-fails, output-delete-succeeds
 - **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
   Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
+- **TOAST-006**: The cards never cover the composer of a chat, a box that can be spoken into, or the answer pill of a decision: they stand right above it, and rise as it grows. An open menu leaves them there. Under Settings or another view that covers those, or when there is no room above, the cards rest in the corner. While the pointer or focus is on them they stay where they are, and come down only when fanned out they would leave the window.
+  Required scenarios: stands-above-the-composer, microphone-stays-in-reach
 
 ## Plan
 
@@ -70,4 +77,6 @@ Sources:
 - Model: `docs/state/tla/services/desktop/DesktopFailureToasts.tla`, negative controls in `scripts/state-docs/probes/desktop-failure-toasts.mjs`.
 - `src/desktop/toasts/model/toasts.test.ts`, `src/desktop/toasts/application/toasts.test.ts`, `src/desktop/toasts/ui/toaster.test.tsx`.
 - `src/desktop/workspace/application/ssh-hosts.test.ts`, `src/desktop/workspace/ui/terminals/command-terminal.test.tsx`, `src/desktop/workspace/ui/chat-views/outputs-menu.test.tsx`.
+- `src/desktop/toasts/model/lift.test.ts` for where the cards stand.
 - `verification/eval/desktop/stories/ssh-host-add-failure-toast.ts`.
+- `verification/eval/desktop/stories/failure-toast-above-the-composer.ts`.

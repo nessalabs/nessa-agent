@@ -9,6 +9,7 @@ mod closure;
 mod journal;
 mod providers;
 mod restore;
+mod startup_warm_up;
 mod terminal_runtime;
 
 use self::admin::{AdmissionAccess, LocalAdmin};
@@ -190,6 +191,8 @@ use std::{collections::HashMap, path::Path, sync::Arc, time::UNIX_EPOCH};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
+pub(super) use startup_warm_up::StartupWarmUp;
+
 pub(super) struct SystemClock;
 impl Clock for SystemClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -235,34 +238,6 @@ pub(super) struct LocalProduct {
 pub(super) type McpParts = Option<super::mcp_servers::McpComposition>;
 #[cfg(not(unix))]
 pub(super) type McpParts = Option<std::convert::Infallible>;
-
-pub(super) enum StartupWarmUp {
-    #[cfg(unix)]
-    Fixed(AgentWarmUp),
-    #[cfg(unix)]
-    Current(Arc<CurrentAgentResolver>),
-}
-
-impl StartupWarmUp {
-    #[cfg(unix)]
-    pub(super) fn start(&self) {
-        match self {
-            Self::Fixed(warm_up) => warm_up.start(),
-            Self::Current(resolver) => resolver.start_warm_up(),
-        }
-    }
-
-    #[cfg(not(unix))]
-    pub(super) fn start(&self) {}
-
-    #[cfg(unix)]
-    pub(super) fn may_hold_resources(&self) -> bool {
-        match self {
-            Self::Fixed(warm_up) => warm_up.may_hold_resources(),
-            Self::Current(resolver) => resolver.warm_up_may_hold_resources(),
-        }
-    }
-}
 
 #[cfg(unix)]
 fn linking_config(namespace: &Path) -> ConfigJson {
@@ -775,6 +750,8 @@ pub(super) async fn product_state(
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     let bookmarks = super::bookmark_tools::compose(namespace);
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut services: Option<nessa_services::application::Services> = None;
     let bookmark_tools = super::bookmark_tools::BookmarkTools::new(bookmarks.clone());
     nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
@@ -914,6 +891,10 @@ pub(super) async fn product_state(
                 #[cfg(unix)]
                 shared_account: Some(cloud.account.clone()),
             });
+            #[cfg(unix)]
+            if !config.thread_machine() {
+                services = super::services::compose(namespace, host_environment.clone()).await;
+            }
             let mut built = conversations(
                 agents,
                 directory,
@@ -966,6 +947,8 @@ pub(super) async fn product_state(
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
                     bookmark_tools: bookmark_tools.clone(),
+                    #[cfg(unix)]
+                    services: services.clone(),
                     sandboxes: sandboxes.clone(),
                     #[cfg(unix)]
                     local_team: local_team.clone(),
@@ -1824,6 +1807,7 @@ pub(super) async fn product_state(
         terminal_host,
         webhooks.clone(),
         bookmarks.clone(),
+        services,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     let connected = Arc::new(nessa_gateway_machines::phone_alerts::Connected::default());
@@ -1988,6 +1972,8 @@ struct ConversationSettings {
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     bookmark_tools: Arc<super::bookmark_tools::BookmarkTools>,
+    #[cfg(unix)]
+    services: Option<nessa_services::application::Services>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     #[cfg(unix)]
     local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
@@ -2097,6 +2083,7 @@ async fn conversations(
         thread_machine,
         workflow_tools,
         bookmark_tools,
+        services,
         record_origin,
         sandboxes,
         local_team,
@@ -2147,6 +2134,8 @@ async fn conversations(
     built_in.push(secret_tools.clone());
     built_in.push(workflow_tools);
     built_in.push(bookmark_tools);
+    let service_tools = services.clone().map(super::services::ServiceTools::new);
+    built_in.extend(service_tools.clone().map(|tools| tools as _));
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });
@@ -2594,13 +2583,9 @@ async fn conversations(
         DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    let window_control_audit = Arc::new(
-        nessa_conversation_stores::infrastructure::DurableWindowControlAudit::new(
-            root.join("audit").join("window-control"),
-            clock.clone(),
-        )
-        .map_err(|error| RunError::Agent(error.to_string()))?,
-    );
+    let (window_control_audit, screen_use_audit) =
+        crate::composition::windows::audits(&root, &clock)
+            .map_err(|error| RunError::Agent(error.to_string()))?;
     let browser_audit = Arc::new(
         nessa_conversation_stores::infrastructure::DurableBrowserAudit::new(
             root.join("audit").join("browser"),
@@ -2845,6 +2830,9 @@ async fn conversations(
             permission_rules: Some(permission_memory.clone()),
             companion_views,
             lent_tools: lent_tools_names,
+            chat_services: services
+                .clone()
+                .map(|services| Arc::new(super::services::BesideChats(services)) as _),
             before_open,
             reply_styles: Some(channel_file.clone()),
             step_agents: Some(channel_file.clone()),
@@ -2871,6 +2859,7 @@ async fn conversations(
             named_file_nudges: Some(named_file_nudges),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
+            screen_use_audit: Some(screen_use_audit),
             browser_reads: Some(browser_reads),
             browser_acts: Some(crate::conversation::application::BrowserActsWiring {
                 policy: Arc::new(browser_policy),
@@ -3038,6 +3027,13 @@ async fn conversations(
     conversation_tools.attach(service.clone());
     conversation_tools.attach_artifacts(chat_artifacts.clone());
     background_tools.attach(service.clone());
+    if let Some((tools, services)) = service_tools.zip(services) {
+        tools.attach(service.clone());
+        leader.scheduler().spawn(
+            "services",
+            Box::pin(super::services::keep_told(services, service.clone())),
+        );
+    }
     secret_tools.attach(
         service.clone(),
         Box::new(move |secrets| {

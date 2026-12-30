@@ -405,6 +405,7 @@ async fn manager_showing(
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: posts_only.then(Vec::new),
         notes: Vec::new(),
@@ -1373,6 +1374,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
+            views: Vec::new(),
             turn_outcomes: Vec::new(),
             posts: None,
             notes: Vec::new(),
@@ -2805,6 +2807,130 @@ mod plan_records {
         assert_eq!(next.sequence, 2);
         let saved = lease.load().await.unwrap();
         assert_eq!(saved.snapshot().unwrap().plan, Some(next));
+    }
+}
+
+mod view_records {
+    use super::*;
+    use crate::agent_execution::sessions::ViewRecordError;
+    use nessa_agent_domain::agent_execution::prompts::ViewId;
+    use nessa_agent_domain::agent_execution::sessions::{ViewBody, ViewIntent, ViewRefused};
+
+    fn body(text: &str) -> ViewBody {
+        ViewBody::new(format!(r#"{{"text":"{text}"}}"#)).unwrap()
+    }
+
+    fn view(byte: u8) -> ViewId {
+        ViewId::from_bytes([byte; 16])
+    }
+
+    fn show(byte: u8, text: &str) -> ViewIntent {
+        ViewIntent::Show {
+            view: view(byte),
+            body: body(text),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_view_is_saved_changed_in_place_and_ended_for_good() {
+        let (manager, lease, active) = manager(1).await;
+        let prior = ExecutionId::new("prior-0").unwrap();
+        let shown = manager
+            .record_view(prior.clone(), show(1, "a"))
+            .await
+            .unwrap();
+        assert_eq!((shown.revision, shown.ended), (1, false));
+        let changed = manager
+            .record_view(
+                active.clone(),
+                ViewIntent::Change {
+                    view: view(1),
+                    if_revision: 1,
+                    body: body("b"),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!((&changed.turn, &changed.changed_by), (&prior, &active));
+        assert_eq!((changed.revision, changed.body.clone()), (2, body("b")));
+        let end = |if_revision| ViewIntent::End {
+            view: view(1),
+            if_revision,
+        };
+        assert!(matches!(
+            manager.record_view(active.clone(), end(1)).await,
+            Err(ViewRecordError::Refused(ViewRefused::Changed(2)))
+        ));
+        let ended = manager.record_view(active.clone(), end(2)).await.unwrap();
+        assert_eq!((ended.ended, ended.body.clone()), (true, body("b")));
+        assert!(matches!(
+            manager.record_view(active, end(3)).await,
+            Err(ViewRecordError::Refused(ViewRefused::Ended))
+        ));
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().views, vec![ended]);
+    }
+
+    #[tokio::test]
+    async fn the_same_show_again_is_the_view_already_there() {
+        let (manager, lease, active) = manager(0).await;
+        let first = manager
+            .record_view(active.clone(), show(1, "a"))
+            .await
+            .unwrap();
+        let saves = lease.changes.lock().unwrap().len();
+        assert_eq!(
+            manager.record_view(active, show(1, "a")).await.unwrap(),
+            first
+        );
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+    }
+
+    #[tokio::test]
+    async fn a_view_that_names_nothing_held_records_nothing() {
+        let (manager, _lease, active) = manager(0).await;
+        let elsewhere = ExecutionId::new("elsewhere").unwrap();
+        assert!(matches!(
+            manager.record_view(elsewhere, show(1, "a")).await,
+            Err(ViewRecordError::Refused(ViewRefused::UnknownTurn))
+        ));
+        assert!(matches!(
+            manager
+                .record_view(
+                    active.clone(),
+                    ViewIntent::End {
+                        view: view(9),
+                        if_revision: 1,
+                    },
+                )
+                .await,
+            Err(ViewRecordError::Refused(ViewRefused::UnknownView))
+        ));
+        for byte in 1..=4 {
+            manager
+                .record_view(active.clone(), show(byte, "a"))
+                .await
+                .unwrap();
+        }
+        assert!(matches!(
+            manager.record_view(active, show(5, "a")).await,
+            Err(ViewRecordError::Refused(ViewRefused::Full))
+        ));
+        assert_eq!(manager.snapshot().await.unwrap().views.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_view_whose_write_failed_is_carried_by_the_next_save() {
+        let (manager, lease, active) = manager(0).await;
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager.record_view(active.clone(), show(1, "a")).await,
+            Err(ViewRecordError::Storage(_))
+        ));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        manager.record_view(active, show(2, "b")).await.unwrap();
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().views.len(), 2);
     }
 }
 

@@ -3,7 +3,7 @@ import { Clipboard } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import type { MessageContent } from "../model"
 import { pastedTextLabel } from "./composer-content"
-import { AgentMessageMarkdown } from "./agent-markdown"
+import { AgentMessageMarkdown } from "./agent-message-markdown"
 import { MessageImages } from "./message-images"
 
 type MarkdownNode = {

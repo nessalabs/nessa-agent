@@ -1,4 +1,10 @@
-import type { ShortcutsDocument } from "@nessa/client/internal"
+import type {
+  ScreenField,
+  ScreenRefusal,
+  ShortcutsDocument,
+  ScreenDrawing,
+  ScreenMarkKind,
+} from "@nessa/client/internal"
 import type { ApiKeyAgent } from "../onboarding/application/ports"
 import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
@@ -250,13 +256,53 @@ export interface HostCommands {
   call_pill_read: { args: undefined; result: unknown; role: "nessa" }
   call_pill_press: { args: { press: CallPress }; result: void; role: "nessa" }
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
-  speech_model_read: { args: undefined; result: unknown; role: "nessa" }
-  speech_model_get: { args: undefined; result: unknown; role: "nessa" }
-  speech_model_cancel: { args: undefined; result: void; role: "nessa" }
-  speech_open: { args: { token: string }; result: void; role: "nessa" }
-  speech_hear: { args: Uint8Array; result: unknown; role: "nessa" }
-  speech_finish: { args: Uint8Array; result: unknown; role: "nessa" }
-  speech_stop: { args: { token: string }; result: void; role: "nessa" }
+  ask_keys: { args: undefined; result: string | null; role: "nessa" }
+  set_ask_keys: { args: { keys: string }; result: void; role: "nessa" }
+  ask_said: { args: { id: number; words: string }; result: boolean; role: "panel" }
+  ask_bar_done: { args: undefined; result: void; role: "panel" }
+  ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
+  ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
+  ask_taken: { args: { id: number }; result: void; role: "panel" }
+  screen_begin: { args: { ask: number; turn: string }; result: void; role: "panel" }
+  screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
+  screen_over: { args: { turn: string }; result: void; role: "panel" }
+  screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }
+  screen_type: {
+    args: { turn: string; text: string; reading: number; replace?: string }
+    result: HostScreenAnswer
+    role: "panel"
+  }
+  card_draw: { args: { card: HostCard | null }; result: void; role: "panel" }
+  card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
+  card_now: { args: undefined; result: HostCard | null; role: "panel" }
+  card_sized: {
+    args: {
+      number: number
+      sizes: { card: HostSize; labels: readonly (HostSize | null)[] }
+    }
+    result: HostCardPlace | null
+    role: "panel"
+  }
+  card_close: { args: { number: number }; result: void; role: "panel" }
+  card_pick: { args: { number: number; label: string }; result: void; role: "panel" }
+  card_copy: { args: { number: number }; result: void; role: "panel" }
+  card_keys: { args: { number: number }; result: boolean; role: "panel" }
+  card_reply: { args: { number: number; text: string }; result: void; role: "panel" }
+  card_guess: { args: { number: number; at: number }; result: void; role: "panel" }
+  card_step: {
+    args: { number: number; to: "next" | "back" }
+    result: void
+    role: "panel"
+  }
+  ask_panel_open: { args: undefined; result: boolean; role: "panel" }
+  ask_not_sent: { args: undefined; result: void; role: "panel" }
+  speech_model_read: { args: undefined; result: unknown; role: "both" }
+  speech_model_get: { args: undefined; result: unknown; role: "both" }
+  speech_model_cancel: { args: undefined; result: void; role: "both" }
+  speech_open: { args: { token: string }; result: void; role: "both" }
+  speech_hear: { args: Uint8Array; result: unknown; role: "both" }
+  speech_finish: { args: Uint8Array; result: unknown; role: "both" }
+  speech_stop: { args: { token: string }; result: void; role: "both" }
   installed_app_from_folder: {
     args: undefined
     result: HostAppPackage | null
@@ -314,6 +360,92 @@ export interface HostCommands {
   }
 }
 
+export type HostScreenAnswer =
+  | { readonly outcome: "read" | "typed"; readonly field: ScreenField }
+  | { readonly outcome: "refused"; readonly code: ScreenRefusal }
+  | { readonly outcome: "unsure" }
+
+export interface HostPoint {
+  readonly x: number
+  readonly y: number
+}
+
+export interface HostSize {
+  readonly width: number
+  readonly height: number
+}
+
+export interface HostMark {
+  readonly kind: ScreenMarkKind
+  readonly from: HostPoint
+  readonly to: HostPoint
+  readonly label: string | null
+}
+
+type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
+
+export type HostDrawing = Fixed<ScreenDrawing>
+
+export interface HostCard {
+  readonly number: number
+  readonly turn: string
+  readonly near: HostPoint
+  readonly at: HostPoint | null
+  readonly marks: readonly HostMark[]
+  readonly face:
+    | {
+        readonly kind: "line"
+        readonly text: string
+        readonly copy: string | null
+        readonly drawing: HostDrawing | null
+        readonly step: number
+        readonly guess: number | null
+        readonly reply: {
+          readonly isTried: boolean
+          readonly phase: "waiting" | "open" | "sending"
+          readonly isFailed: boolean
+          readonly longest: number
+        } | null
+      }
+    | {
+        readonly kind: "question"
+        readonly question: string
+        readonly choices: readonly { readonly label: string; readonly means: string }[]
+        readonly picked: string | null
+        readonly isFailed: boolean
+      }
+}
+
+export interface HostCardPlace {
+  readonly corner: HostPoint
+  readonly tip: HostPoint | null
+  readonly marks: readonly {
+    readonly from: HostPoint
+    readonly to: HostPoint
+    readonly label: HostPoint | null
+    readonly isLabelTurned: boolean
+  }[]
+  readonly isLeft: boolean
+  readonly isAbove: boolean
+}
+
+export type HostCardTold =
+  | { readonly kind: "closed"; readonly number: number }
+  | { readonly kind: "picked"; readonly number: number; readonly label: string }
+  | { readonly kind: "replied"; readonly number: number; readonly text: string }
+  | { readonly kind: "attended"; readonly number: number; readonly isAttended: boolean }
+  | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
+  | { readonly kind: "guessed"; readonly number: number; readonly at: number }
+  | { readonly kind: "movedOn"; readonly number: number }
+
+export interface HostAsk {
+  readonly id: number
+  readonly words: string
+  readonly seen: boolean
+  readonly near: HostPoint
+  readonly screen: { readonly app: string } | null
+}
+
 export type HostCommandName = keyof HostCommands
 export type HostCommandArgs<K extends HostCommandName> = HostCommands[K]["args"]
 export type HostCommandResult<K extends HostCommandName> = HostCommands[K]["result"]
@@ -344,6 +476,11 @@ export interface HostEvents {
   "nessa://call-pill-picture": unknown
   "nessa://call-pill-press": unknown
   "nessa://speech-model": unknown
+  "nessa://ask-hold": unknown
+  "nessa://asked": void
+  "nessa://card": HostCard | null
+  "nessa://card-mouse": HostPoint | null
+  "nessa://card-told": HostCardTold
   "nessa://permission-grant-view": unknown
   "nessa://installed-apps-changed": void
   "nessa://browser-popup": unknown

@@ -84,6 +84,7 @@ import * as speech from "../../application/usecases/composer-speech"
 import type { SpokenMark } from "../../model/spoken-words"
 import * as keptDrafts from "../../application/usecases/kept-drafts"
 import * as access from "../../application/usecases/access"
+import * as base from "../../application/usecases/chat-base"
 import type { AccessMode } from "../../model/access"
 import * as updates from "../../application/usecases/updates"
 import * as sharing from "../../application/usecases/sharing"
@@ -645,12 +646,24 @@ const workspaceSlice = createSlice({
     ) => access.accessChosen(state, payload),
     startingAccessSet: (state, { payload }: Payload<{ mode: AccessMode }>) =>
       access.startingAccessSet(state, payload),
+    startsByItselfSet: (state, { payload }: Payload<{ byItself: boolean }>) =>
+      base.startsByItselfSet(state, payload),
     accessChoiceDropped: (state, { payload }: Payload<{ sessionId: string }>) =>
       access.accessChoiceDropped(state, payload),
     accessCaptured: (
       state,
       { payload }: Payload<{ sessionId: string; mode: AccessMode }>,
     ) => access.accessCaptured(state, payload),
+    baseChosen: (state, { payload }: Payload<{ sessionId: string; from?: string }>) =>
+      base.baseChosen(state, payload),
+    baseAsked: (state, { payload }: Payload<{ sessionId: string }>) =>
+      base.baseAsked(state, payload),
+    baseRefused: (
+      state,
+      { payload }: Payload<{ sessionId: string; messageId: string }>,
+    ) => base.baseRefused(state, payload),
+    baseUnsure: (state, { payload }: Payload<{ sessionId: string }>) =>
+      base.baseUnsure(state, payload),
     accessChanging: (
       state,
       { payload }: Payload<{ sessionId: string; mode: AccessMode }>,

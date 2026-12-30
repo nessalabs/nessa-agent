@@ -1,3 +1,4 @@
+import { useKeptClear } from "./clear-places"
 import { SelectedAgentSetup } from "../../onboarding/ui/selected-agent-setup"
 import { agentForProvider, type ComposerModel } from "../model/composer-options"
 import { useState, type ReactNode } from "react"
@@ -9,6 +10,7 @@ import {
   type ComposerNote,
   type ComposerVoice,
 } from "./composer"
+import type { ComposerBase } from "./composer-base-picker"
 import type { ComposerDictation } from "./composer-dictation"
 import type { ComposerQuotes } from "./composer-quotes"
 import { HeaderArt } from "./header-art"
@@ -26,6 +28,7 @@ export function Home({
   onTextChange,
   composerClassName,
   access,
+  base,
   images,
   quotes,
   voice,
@@ -43,6 +46,7 @@ export function Home({
   onTextChange: (text: string) => void
   composerClassName?: string
   access?: ComposerAccess
+  base?: ComposerBase
   images?: ComposerImages
   quotes?: ComposerQuotes
   voice?: ComposerVoice
@@ -51,6 +55,7 @@ export function Home({
   profile?: ComposerProfile
   greets?: boolean
 }) {
+  const keptClear = useKeptClear()
   const [page, setPage] = useState(false)
   const [greeting] = useGreetingPreference()
   const now = useNow(60_000)
@@ -65,6 +70,7 @@ export function Home({
             <h1 className="desktop-greeting">{greetingAt(new Date(now).getHours())}</h1>
           ) : null}
           <div
+            ref={keptClear}
             className={
               composerClassName
                 ? `desktop-home-composer ${composerClassName}`
@@ -85,6 +91,7 @@ export function Home({
               text={text}
               onTextChange={onTextChange}
               access={access}
+              base={base}
               images={images}
               quotes={quotes}
               voice={voice}

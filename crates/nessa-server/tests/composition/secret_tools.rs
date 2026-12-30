@@ -213,7 +213,7 @@ async fn spec_namedsecret_009_nothing_runs_when_one_is_missing() {
     let Err(Refused(why)) = refused else {
         panic!("nothing should run")
     };
-    assert!(why.starts_with("secret_not_here") && why.contains("$OTHER_KEY"));
+    assert!(why.starts_with("secret_not_here") && why.contains("OTHER_KEY"));
     let last = record.0.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last, ("ONE_KEY".to_owned(), Progress::Failed("not_run")));
 }
@@ -289,6 +289,23 @@ fn spec_namedsecret_009_a_call_that_makes_no_sense_is_refused() {
             RUN,
             json!({"secrets": ["ONE_KEY"], "command": "true", "seconds": 601}),
         ),
+        (ASK, json!({"name": "ONE_KEY", "service": "Stripe"})),
+        (
+            ASK,
+            json!({"name": "one key", "service": "Stripe", "why": "to test"}),
+        ),
+        (
+            ASK,
+            json!({"name": "ONE_KEY", "service": " ", "why": "to test"}),
+        ),
+        (
+            ASK,
+            json!({"name": "ONE_KEY", "service": "Stripe", "why": "a\nb"}),
+        ),
+        (
+            ASK,
+            json!({"name": "ONE_KEY", "service": "Stripe", "why": "to test", "value": KEY}),
+        ),
         ("read_secret", json!({"name": "ONE_KEY"})),
     ] {
         assert!(
@@ -296,6 +313,33 @@ fn spec_namedsecret_009_a_call_that_makes_no_sense_is_refused() {
             "{tool} {arguments}"
         );
     }
+}
+
+#[test]
+fn spec_chatsecret_001_an_ask_names_the_key_and_never_its_value() {
+    let asked = json!({"name": "ONE_KEY", "service": "Stripe", "why": "to take payments"});
+    let Ok(Request::Ask(asked)) = parsed(ASK, asked) else {
+        panic!("a good request")
+    };
+    let key = asked.key.unwrap();
+    assert_eq!(
+        (&*key.name, &*key.service, &*key.why),
+        ("ONE_KEY", "Stripe", "to take payments")
+    );
+    assert_eq!(asked.actions.len(), 2);
+}
+
+#[tokio::test]
+async fn spec_chatsecret_001_a_missing_key_tells_the_agent_to_ask() {
+    let (secrets, _) = holding(&[]).await;
+    let missing = take_all(&secrets, vec![name("ONE_KEY")], turn()).await;
+    let Err(Refused(why)) = missing else {
+        panic!("nothing is kept")
+    };
+    assert!(why.contains(ASK), "{why}");
+    let tools = SecretTools::new(Arc::new(secrets)).tools();
+    let offered: Vec<_> = tools.iter().map(|tool| tool["name"].as_str()).collect();
+    assert_eq!(offered, [Some(LIST), Some(ASK), Some(RUN)]);
 }
 
 #[test]

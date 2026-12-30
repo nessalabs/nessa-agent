@@ -434,10 +434,12 @@ export interface ChangesRepository {
   name: string
   /** The checked-out branch, or null when HEAD is detached. */
   branch: string | null
-  /** The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
+  /** The ref the base was found from (for a chat with its own worktree the branch its work goes to, else refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
   baseRef: string | null
-  /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
+  /** What the change is compared with: the merge base of HEAD and baseRef, or for a chat with its own worktree where its work starts, a commit or a tree. Null when the change is compared with the empty tree. */
   baseCommit: string | null
+  /** Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there. */
+  github: string | null
 }
 /** One file of the change. A path appears at most once in a listing: when git deletes a path from the index and the same path is untracked on disk, the two are one modified row, its old side from the base and its new side from disk. */
 export interface ChangedFile {
@@ -752,6 +754,8 @@ export interface SessionMessage {
   files: LinkedFile[]
   /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message pressed. */
+  press?: SessionViewPress
   /** What the person wrote in the sending agent's chat, attached to this message by the agent that wrote it. Absent when it attached nothing. */
   personWords?: SessionPersonWords[]
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
@@ -784,6 +788,8 @@ export interface SessionMessage {
   startsAt?: SessionPartPosition
   /** This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it. */
   plan?: SessionAgentPlan
+  /** The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is. */
+  views?: SessionAgentView[]
 }
 /** A waiting input that may be removed before dispatch. */
 export interface SessionPending {
@@ -1130,8 +1136,10 @@ export interface SessionView {
   runtime?: SessionRuntime
   /** Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine. */
   setup?: SessionSetup[]
-  /** What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none. */
+  /** What stands beside this session now, the one put there first first, and its services last. Views that were put there are held in memory only, so they are gone after a restart. Absent while there is none. */
   companions?: SessionCompanion[]
+  /** Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed. */
+  changedViews?: SessionAgentView[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -1195,13 +1203,13 @@ export interface SessionsCreateParams {
   environment?: string
   /** The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, puts the session in no project: it works in the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in. */
   projectId?: string
-  /** The branch the session starts from. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
+  /** Where the session works, from a branch or as the gateway decides. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
   base?: SessionBase
 }
-/** The branch a new session starts from. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
+/** Where a new session works. With ownCopy and no branch the gateway decides: the agent works in a copy of its own from the branch the project's folder is on when that folder is a Git repository with nothing uncommitted, no submodules and at most 50,000 files and 1 GiB, and otherwise, or when the copy can't be made within 30 seconds, in the project's folder. A project's coordinator, and a session in no project, always work in the folder. own_copy_not_made then means only that a copy a try left behind can't be cleared yet. With a branch the session starts from it. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
 export interface SessionBase {
-  /** A local branch of the project's repository, such as main. */
-  branch: string
+  /** A local branch of the project's repository, such as main. Omitted lets the gateway decide, and is refused invalid_request without ownCopy. */
+  branch?: string
   /** Whether the session gets its own copy of the repository. */
   ownCopy: boolean
 }
@@ -1973,17 +1981,26 @@ export interface SessionsListAllResult {
   /** Present when complete is false and another page can be asked. Absent when the pass is finished, or when this page cannot resume. */
   next?: SessionObserveCursor
 }
+/** The place on the person's screen a message was asked from. */
+export interface SessionScreen {
+  /** The app that was in front, by its name. */
+  app: string
+}
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {
   /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message presses. The text is that button's answer and the message carries nothing else. */
+  press?: SessionViewPress
+  /** What the person had in front of them when they held the keys to ask. The gateway asks only the connection that sent this message about that place, only for this turn, and saves none of it. */
+  screen?: SessionScreen
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
   turnId: string
-  /** User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present. */
+  /** User message, at most 48 KiB UTF-8, and at most 55296 bytes once written as JSON strings together with what it carries (file paths, upload names and media types, a quoted passage), so a view can show it whole; gateway enforces both. May be blank only when attachments are present. */
   text: string
   /** Images already uploaded into this session, in attachment order; at most 10 MiB in total. Empty for a message of text alone. */
   attachments: ImageAttachment[]
@@ -2089,6 +2106,8 @@ export interface SessionsGetReceiptParams {
   files?: LinkedFile[]
   /** The original submit or steer artifact reference. Omitted means the send named none. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message presses. The text is that button's answer and the message carries nothing else. */
+  press?: SessionViewPress
   /** Creation hint. Omitted when the original creation named no agent. */
   agent?: string
   /** Creation hint. Omitted when the original creation named no model. */
@@ -2920,6 +2939,63 @@ export interface SessionPlanStep {
   /** Why the step failed or was skipped, one line. */
   note?: string
 }
+/** A button of an agent's view that a message presses: stored with the turn and named to the agent beside the message, whose text is the button's answer. Taken only while the view is open at this version, else view_changed. */
+export interface SessionViewPress {
+  /** The view, kept through every change. */
+  viewId: string
+  /** The version the person had on screen. */
+  version: string
+  /** The button's id. */
+  action: string
+}
+/** One button of an agent's view. */
+export interface SessionViewAction {
+  /** The button's id. */
+  id: string
+  /** What the button says. */
+  label: string
+  /** The text of the message that pressing it sends. */
+  answer: string
+}
+/** A message the agent wrote for somebody, for the person to approve. */
+export interface SessionMessageDraft {
+  /** Who it is for. */
+  to: string
+  /** Its subject, for an email. */
+  subject?: string
+  /** The message as it will be sent. */
+  text: string
+}
+/** A key the agent asked for, for the person to give or not. */
+export interface SessionKeyAsk {
+  /** The name the agent will use it by. */
+  name: string
+  /** Whose key it is. */
+  service: string
+  /** What the agent needs it for, in its words. */
+  why: string
+}
+/** A small card an agent shows in the chat, on the turn that first showed it. */
+export interface SessionAgentView {
+  /** The view, kept through every change. */
+  viewId: string
+  /** Which showing of the view this is. The first number counts what the agent made of it. The second counts the presses on that whose turn has ended, so it is 0 until a button was pressed. */
+  version: string
+  /** open: a button can be pressed. answered: one was, and the turn it started is not over. ended: the agent settled it, and it never opens again. */
+  state: "open" | "answered" | "ended"
+  /** The button pressed, while answered. */
+  pressed?: string
+  /** What the card is. message carries message, and key carries key. */
+  kind: "message" | "key"
+  /** For kind message. */
+  message?: SessionMessageDraft
+  /** For kind key. */
+  key?: SessionKeyAsk
+  /** Its buttons, the main one first. Absent when it has none. */
+  actions?: SessionViewAction[]
+  /** What the card shows in one sentence, for a place that cannot draw it. */
+  fallback: string
+}
 /** One saved record this read could not apply. The transcript draws one line for it, after the turn named by afterTurnId, and that line is where a future report action attaches. */
 export interface SessionUnreadable {
   /** The record's physical position, as a decimal with no leading zero. */
@@ -3061,7 +3137,17 @@ export interface SessionsGetNoteResult {
 export const PermissionRuleEffect = { Allow: "allow", Deny: "deny" } as const
 export type PermissionRuleEffect =
   (typeof PermissionRuleEffect)[keyof typeof PermissionRuleEffect]
-/** One remembered rule: a tool in one workspace, granted by the owner. */
+/** What a remembered rule covers. command is one command, letter for letter. reading and changes are files in one folder and below. site is one web host. tool is every use of the named tool. */
+export const PermissionRuleReach = {
+  Tool: "tool",
+  Command: "command",
+  Reading: "reading",
+  Changes: "changes",
+  Site: "site",
+} as const
+export type PermissionRuleReach =
+  (typeof PermissionRuleReach)[keyof typeof PermissionRuleReach]
+/** One remembered rule in one workspace, granted by the owner: one command, one folder, one site, or one tool. */
 export interface PermissionRule {
   /** Stable rule id. A replacement keeps it. */
   ruleId: string
@@ -3073,8 +3159,10 @@ export interface PermissionRule {
   source: "claude" | "codex"
   /** Tool name the rule answers. */
   tool: string
-  /** Host this rule is scoped to. Present for a browser rule (reading, opening pages, or acting on one site), and absent for every other rule. */
-  site?: string
+  /** What kind of thing the rule covers. */
+  reach: PermissionRuleReach
+  /** The command, folder or site the rule covers, by reach. Absent when reach is tool. */
+  target?: string
   /** Allow or deny. */
   effect: PermissionRuleEffect
 }
@@ -3178,6 +3266,68 @@ export interface SessionsStartFreshParams {
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
+}
+/** Where the work of a session that has a worktree of its own stands. Read from Git each time. */
+export interface SessionsGetWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+}
+/** Bring the work in the session's own worktree onto the branch it started from. Open changes are committed on the session's own branch first. When the project's folder is on that branch, its files move along. Nothing a person has open is overwritten. Refused turn_running while the session, or a thread that shares its worktree, works. */
+export interface SessionsAddWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Take back what sessions.addWork brought last, and nothing else. Commits made since stay, and the session's own branch keeps the work, so it can be added again. Refused turn_running while the session, or a thread that shares its worktree, works. */
+export interface SessionsUndoWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Where the work in a session's own worktree stands. */
+export interface SessionWorkStanding {
+  /** The branch the session started from, which its work goes onto. */
+  into: string
+  /** There is work that is not on that branch. */
+  canAdd: boolean
+  /** The last thing that happened to that branch from here was that work was added. */
+  canUndo: boolean
+}
+/** Where the session's work stands. */
+export interface SessionsGetWorkResult {
+  /** Absent when the session has no worktree of its own on this machine. */
+  work?: SessionWorkStanding
+}
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. */
+export const SessionWorkOutcome = {
+  Done: "done",
+  NothingNew: "nothing_new",
+  NothingToUndo: "nothing_to_undo",
+  NoWorktree: "no_worktree",
+  OtherRepository: "other_repository",
+  WorktreeUnfinished: "worktree_unfinished",
+  WorktreeUnreadable: "worktree_unreadable",
+  WorktreeOnOtherBranch: "worktree_on_other_branch",
+  Conflict: "conflict",
+  OpenEdits: "open_edits",
+  BranchGone: "branch_gone",
+  BranchInUse: "branch_in_use",
+  BranchMoving: "branch_moving",
+  ProjectUnfinished: "project_unfinished",
+} as const
+export type SessionWorkOutcome =
+  (typeof SessionWorkOutcome)[keyof typeof SessionWorkOutcome]
+/** What became of the work. */
+export interface SessionsWorkResult {
+  /** The requestId of the command. */
+  requestId: string
+  outcome: SessionWorkOutcome
+  /** The first files that are in the way, for conflict and open_edits. Paths from the top of the repository. */
+  files: string[]
+  /** True when more files are in the way. */
+  truncated: boolean
 }
 /** Carry the session on under another agent, in a new agent session of it that is given the session's earlier turns as text with its next message; the transcript shows a handoff line where it happened. Refused busy while a turn runs or waits; refused invalid_request for the agent the session already runs on (use sessions.setModel). applied is false when the switch was not made, and the session stays on its agent. */
 export interface SessionsSetAgentParams {

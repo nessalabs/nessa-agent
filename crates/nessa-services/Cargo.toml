@@ -1,0 +1,22 @@
+[package]
+name = "nessa-services"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "A chat's services: the servers its agent starts, each kept running, watched and ended by one task"
+
+[dependencies]
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-services-core = { path = "../nessa-services-core" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

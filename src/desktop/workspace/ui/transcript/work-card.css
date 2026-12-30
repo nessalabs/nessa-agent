@@ -1,0 +1,83 @@
+.work-card {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--desktop-radius-lg);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+  line-height: 1.5;
+}
+
+.work-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-card-standing {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-card-standing > svg {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+button.work-card-standing {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--desktop-radius-sm);
+}
+
+button.work-card-standing:hover {
+  background: var(--desktop-hover);
+}
+
+button.work-card-standing:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.work-card-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-card-counts {
+  flex: none;
+}
+
+.work-card-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.work-card-refused {
+  padding-block: 4px;
+  color: var(--desktop-muted);
+}
+
+.work-card-refused > p {
+  margin: 0;
+}
+
+.work-card-refused > ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-card-refused li {
+  overflow-wrap: anywhere;
+}

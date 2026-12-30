@@ -79,6 +79,8 @@ mod mode_audit;
 pub use mode_audit::DurableConversationModeAudit;
 mod settings_audit;
 pub use settings_audit::DurableSettingsAudit;
+mod screen_use_audit;
+pub use screen_use_audit::DurableScreenUseAudit;
 mod window_control_audit;
 pub use window_control_audit::DurableWindowControlAudit;
 mod browser_audit;

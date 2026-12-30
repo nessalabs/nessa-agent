@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, RuleSubject};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
@@ -498,8 +498,7 @@ pub(crate) fn remember_browser_site(
         .remember(RememberRequest {
             workspace: scope.workspace,
             source: scope.source,
-            tool: tool.rule_tool(),
-            site: Some(host),
+            about: RuleSubject::on_site(tool.rule_tool(), host),
             effect: PermissionEffect::Allow,
             granted_by: &answerer.by,
             caller: match answerer.principal() {

@@ -283,8 +283,13 @@ A chat on this computer that was asked to work in its own copy uses the same wor
 A copy that holds work then stays, in the same store's list of kept copies: see
 [a chat's own copy](../state/services/gateway/own-copies.md).
 `infrastructure/working_copies.rs` is how `nessa-conversation` asks, through the port in
-`application/working_copies.rs` there. Its rules are
+`application/working_copies.rs` there. `application/own_copies/work.rs` adds a
+chat's work to its project and takes it back ([its rules](../../design/features/gateway/chat-work.md)),
+with Git in `infrastructure/worktrees/work.rs`. Its rules are
 [a chat that starts from a branch](../../design/features/gateway/chat-base.md).
+`infrastructure/worktrees/shared_files.rs` shares a new worktree's files with the
+project's folder on a disk that can, and `application/disk_sharing.rs` keeps whether it
+does. Its rules are in [share-disk-space.md](../../design/features/gateway/share-disk-space.md).
 
 A chat that is handed to another person uses the same record and the same file.
 `domain/chats.rs` names the two kinds, handed off and received, which no order between

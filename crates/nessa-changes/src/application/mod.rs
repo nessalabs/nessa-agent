@@ -5,9 +5,9 @@ mod service;
 
 pub use listings::Listings;
 pub use ports::{
-    BaseFacts, BlobRead, ChangesFuture, GuideShape, GuideStore, Opened, RepositoryReader,
-    RepositoryRoot, SourceError, StoreError, StoreFuture, StoredGuide, Tracked, TrackedRow,
-    Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
+    BaseFacts, BlobRead, ChangesFuture, ComparedWith, GuideShape, GuideStore, Opened,
+    RepositoryReader, RepositoryRoot, SourceError, StoreError, StoreFuture, StoredGuide, Tracked,
+    TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 pub use project_files::{
     BranchFacts, Branches, EntryChange, FilePart, FolderFuture, FolderRefusal, Found, FoundEntry,

@@ -122,6 +122,7 @@ export {
   type VaultRecoveryCode,
   VaultState,
   type VaultStatus,
+  type WorktreeSettings,
   VmLifetimeMode,
   vmLifetimeSeconds,
   type VmLifetimeSeconds,

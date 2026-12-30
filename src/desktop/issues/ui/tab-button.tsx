@@ -1,4 +1,5 @@
 import { type ReactNode, useRef, useState } from "react"
+import { chatCard } from "../../chat-card/model/chat-card-mark"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -96,7 +97,8 @@ export function TabButton({
       data-audible={audible || undefined}
       data-agent={agent ? "active" : undefined}
       data-private={privateTab || undefined}
-      title={onHover ? undefined : shownLabel}
+      title={onHover || chatId ? undefined : shownLabel}
+      {...(chatId ? chatCard(chatId, "under") : {})}
       aria-describedby={described ? cardId(project, id) : undefined}
       onPointerEnter={onHover ? () => onHover(id) : undefined}
       onPointerLeave={onUnhover}

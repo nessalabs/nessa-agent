@@ -251,6 +251,7 @@ permit (
         NessaConversation::Action::"changes.read",
         NessaConversation::Action::"changes.guide_write",
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"view.show",
         NessaConversation::Action::"conversation.post",
         NessaConversation::Action::"project.rules"
     ],

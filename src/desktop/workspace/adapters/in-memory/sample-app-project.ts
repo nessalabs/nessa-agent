@@ -1,4 +1,5 @@
-import type { Companion } from "../../model/companion"
+import type { AgentView } from "../../../../conversation"
+import { servicesView, type Companion } from "../../model/companion"
 import type { MoreSample } from "./sample-workspace"
 import { exchange, models, type SampleSession } from "./sample-content"
 
@@ -8,7 +9,34 @@ const scenes = { none: 0, few: 3, many: 40 } as const
 
 export const sampleAppScenes: readonly string[] = Object.keys(scenes)
 
+const keyAsk: AgentView = {
+  viewId: "0123456789abcdef0123456789abcdef",
+  version: "1.0",
+  state: "open",
+  kind: "key",
+  key: {
+    name: "STRIPE_SECRET_KEY",
+    service: "Stripe",
+    why: "to take test payments",
+  },
+  actions: [
+    { id: "ready", label: "It is ready", answer: "$STRIPE_SECRET_KEY is ready." },
+    { id: "not_now", label: "Not now", answer: "Not now." },
+  ],
+  fallback: "This chat needs STRIPE_SECRET_KEY, a key from Stripe.",
+}
+
 const beside: Readonly<Record<string, readonly Companion[]>> = {
+  keys: [],
+  services: [
+    {
+      appId: null,
+      view: servicesView,
+      at: "1",
+      title: "Services",
+      status: "3 running",
+    },
+  ],
   one: [
     {
       appId: "lab-notes",
@@ -100,7 +128,16 @@ export function sampleAppProjectScene(
         channelId: sampleAppProject,
         model: models.sonnet,
         updated: chat.updated + again * 60 * 24 * 7,
-        messages: exchange(chat.title, chat.preview, chat.updated + again * 60 * 24 * 7),
+        messages: exchange(
+          chat.title,
+          chat.preview,
+          chat.updated + again * 60 * 24 * 7,
+        ).map((entry) => {
+          const [from, minutes, parts, more] = entry
+          return at === 0 && standing === "keys" && from === "agent"
+            ? ([from, minutes, parts, { ...more, views: [keyAsk] }] as const)
+            : entry
+        }),
       }
     }),
   }

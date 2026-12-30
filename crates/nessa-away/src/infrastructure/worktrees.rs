@@ -1,19 +1,26 @@
-#![allow(clippy::disallowed_types)]
+mod shared_files;
+mod work;
+
 use crate::{
-    application::{Cleared, DroppedBranch, HeldWork, Project, Worktrees},
+    application::{in_time, Cleared, DroppedBranch, Filling, HeldWork, Holds, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
+use nessa_timer::clock;
+use shared_files::{converted, one_a_line, same_files, share_file, GivenUp, Sharing, CONVERSIONS};
 use std::{
     ffi::{OsStr, OsString},
-    io::{ErrorKind, Seek, Write},
+    io::{ErrorKind, Read, Seek, Write},
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{Output, Stdio},
 };
 use workspace_sdk::moving::ignored_secrets;
 
+pub use shared_files::ShareFile;
+
 pub struct GitWorktrees {
     program: OsString,
+    share: ShareFile,
     dropping: tokio::sync::Mutex<()>,
 }
 
@@ -84,6 +91,7 @@ impl Default for GitWorktrees {
     fn default() -> Self {
         Self {
             program: "git".into(),
+            share: share_file,
             dropping: tokio::sync::Mutex::default(),
         }
     }
@@ -97,6 +105,14 @@ fn refused(said: &[u8]) -> AwayError {
     let said = String::from_utf8_lossy(said);
     let last = said.lines().rfind(|line| !line.trim().is_empty());
     AwayError::Git(last.unwrap_or("it failed").to_owned())
+}
+
+fn said(ran: std::io::Result<Output>) -> Result<String, AwayError> {
+    let ran = ran.map_err(git_failed)?;
+    if !ran.status.success() {
+        return Err(refused(&ran.stderr));
+    }
+    Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
 }
 
 fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
@@ -113,6 +129,12 @@ impl GitWorktrees {
         }
     }
 
+    pub fn sharing_by(mut self, share: ShareFile) -> Self {
+        self.share = share;
+        self
+    }
+
+    #[allow(clippy::disallowed_types)]
     fn git(&self, at: &Path) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {
@@ -122,6 +144,7 @@ impl GitWorktrees {
         }
         command
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .env("LC_ALL", "C")
             .args([
                 "-c",
@@ -148,11 +171,7 @@ impl GitWorktrees {
         if let Some(index) = index {
             command.env("GIT_INDEX_FILE", index);
         }
-        let ran = command.args(args).output().await.map_err(git_failed)?;
-        if !ran.status.success() {
-            return Err(refused(&ran.stderr));
-        }
-        Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
+        said(command.args(args).output().await)
     }
 
     async fn git_at_work(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError> {
@@ -265,6 +284,8 @@ impl GitWorktrees {
         folder: &Path,
         branch: &str,
         from: &str,
+        until: Option<clock::Instant>,
+        shares: bool,
     ) -> Result<(), AwayError> {
         if let Some(parent) = folder.parent() {
             nessa_local_storage::create_directory(parent).map_err(git_failed)?;
@@ -272,14 +293,136 @@ impl GitWorktrees {
         let new = [
             OsStr::new("--quiet"),
             OsStr::new("--no-track"),
+            OsStr::new("--no-checkout"),
             OsStr::new("-b"),
             OsStr::new(branch),
             folder.as_os_str(),
             OsStr::new(from),
         ];
-        self.run(project, None, worktree("add", &new))
+        let adds = worktree("add", &new);
+        self.run_until(until, project, &adds).await?;
+        if shares {
+            if let Err(error) = self.share_files(project, folder, until).await {
+                tracing::debug!(%error, "Git writes the files of a new worktree itself");
+            }
+        }
+        let fills = words(["reset", "--quiet", "--hard", "--no-recurse-submodules"]);
+        self.run_until(until, folder, &fills).await.map(|_| ())
+    }
+
+    async fn share_files(
+        &self,
+        project: &Path,
+        folder: &Path,
+        until: Option<clock::Instant>,
+    ) -> Result<(), AwayError> {
+        if self.converts_every_file(folder, until).await? {
+            return Ok(());
+        }
+        let reads = words(["read-tree", "HEAD"]);
+        self.run_until(until, folder, &reads).await?;
+        let listed = words(["ls-files", "--stage", "-z"]);
+        let there = self.run_until(until, project, &listed).await?;
+        let wanted = self.run_until(until, folder, &listed).await?;
+        let mut files = same_files(&there, &wanted);
+        let mut asks = words(["check-attr", "--cached", "-z", "--stdin"]);
+        asks.extend(words(CONVERSIONS));
+        let paths = one_a_line(&files, 0);
+        let converted = converted(&self.told(until, folder, &asks, &paths).await?);
+        files.retain(|file| !converted.contains(&file.path));
+        let given_up = GivenUp::default();
+        let sharing = Sharing {
+            project: project.to_owned(),
+            folder: folder.to_owned(),
+            files,
+            share: self.share,
+            until,
+            given_up: given_up.0.clone(),
+        };
+        let shared = tokio::task::spawn_blocking(move || sharing.run())
             .await
-            .map(drop)
+            .map_err(git_failed)?
+            .map_err(git_failed)?;
+        if shared.is_empty() {
+            return Ok(());
+        }
+        let hashes = words(["hash-object", "--no-filters", "--stdin-paths"]);
+        let paths = one_a_line(&shared, b'\n');
+        let blobs = self.told(until, folder, &hashes, &paths).await?;
+        let mut blobs = blobs.split(|byte| *byte == b'\n');
+        for file in shared {
+            if blobs.next() != Some(&file.blob) {
+                std::fs::remove_file(folder.join(&file.path)).map_err(git_failed)?;
+            }
+        }
+        let checks = words(["update-index", "-q", "--refresh"]);
+        self.run_until(until, folder, &checks).await.map(|_| ())
+    }
+
+    async fn converts_every_file(
+        &self,
+        folder: &Path,
+        until: Option<clock::Instant>,
+    ) -> Result<bool, AwayError> {
+        for (name, plain) in [
+            ("core.autocrlf", ["false", "input"]),
+            ("core.eol", ["lf", "native"]),
+        ] {
+            let asks = words(["config", "--default", plain[0], "--get", name]);
+            let said = self.run_until(until, folder, &asks).await?;
+            let said = String::from_utf8_lossy(&said).trim().to_lowercase();
+            if !plain.contains(&&*said) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    async fn run_until(
+        &self,
+        until: Option<clock::Instant>,
+        at: &Path,
+        args: &[OsString],
+    ) -> Result<Vec<u8>, AwayError> {
+        self.told(until, at, args, b"").await
+    }
+
+    async fn told(
+        &self,
+        until: Option<clock::Instant>,
+        at: &Path,
+        args: &[OsString],
+        input: &[u8],
+    ) -> Result<Vec<u8>, AwayError> {
+        let mut asked = tempfile::tempfile().map_err(git_failed)?;
+        asked.write_all(input).map_err(git_failed)?;
+        asked.rewind().map_err(git_failed)?;
+        let mut told = tempfile::tempfile().map_err(git_failed)?;
+        let mut why = tempfile::tempfile().map_err(git_failed)?;
+        let mut runs = self
+            .git(at)
+            .args(args)
+            .stdin(asked)
+            .stdout(told.try_clone().map_err(git_failed)?)
+            .stderr(why.try_clone().map_err(git_failed)?)
+            .spawn()
+            .map_err(git_failed)?;
+        let ended = match in_time(until, async { runs.wait().await.map_err(git_failed) }).await {
+            Ok(ended) => ended,
+            Err(error) => {
+                runs.kill().await.map_err(git_failed)?;
+                return Err(error);
+            }
+        };
+        let from = if ended.success() { &mut told } else { &mut why };
+        let mut said = Vec::new();
+        from.rewind().map_err(git_failed)?;
+        from.read_to_end(&mut said).map_err(git_failed)?;
+        if ended.success() {
+            Ok(said)
+        } else {
+            Err(refused(&said))
+        }
     }
 
     async fn secrets_missing(
@@ -334,6 +477,23 @@ fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
 
 #[async_trait]
 impl Worktrees for GitWorktrees {
+    async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError> {
+        let named = format!("refs/heads/{branch}");
+        let listed = words(["ls-tree", "-r", "-l", "-z", "--full-tree", &named]);
+        let mut looks = self.git(project);
+        looks.env("GIT_NO_LAZY_FETCH", "1").args(listed);
+        let listed = said(looks.output().await)?;
+        let mut holds = Holds::default();
+        for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
+            holds.files += 1;
+            holds.has_submodules |= entry.starts_with("160000 ");
+            let facts = entry.split('\t').next().unwrap_or_default();
+            let size = facts.split_whitespace().nth(3);
+            holds.bytes += size.and_then(|size| size.parse::<u64>().ok()).unwrap_or(0);
+        }
+        Ok(holds)
+    }
+
     async fn project(&self, folder: &Path) -> Result<Project, AwayError> {
         if !folder.is_dir() {
             return Err(AwayError::NoProject);
@@ -365,7 +525,8 @@ impl Worktrees for GitWorktrees {
 
     async fn make(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let tree = self.as_it_is(project).await?;
-        self.add(project, folder, branch, "HEAD").await?;
+        self.add(project, folder, branch, "HEAD", None, false)
+            .await?;
         self.fill(folder, &tree).await?;
         for path in self.secrets_missing(project, folder).await? {
             put_beside(project, folder, &path)?;
@@ -406,10 +567,12 @@ impl Worktrees for GitWorktrees {
         folder: &Path,
         branch: &str,
         from: &str,
+        how: Filling,
     ) -> Result<(), AwayError> {
-        self.add(project, folder, branch, &format!("refs/heads/{from}"))
+        let until = how.longest.map(|longest| clock::now() + longest);
+        self.add(project, folder, branch, from, until, how.shares)
             .await?;
-        for path in self.secrets_missing(project, folder).await? {
+        for path in in_time(until, self.secrets_missing(project, folder)).await? {
             if let Err(error) = put_beside(project, folder, &path) {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");
             }

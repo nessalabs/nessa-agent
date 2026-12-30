@@ -57,6 +57,8 @@ struct Answered {
     ok: Option<Done>,
     why: Option<Why>,
     words: Option<String>,
+    #[serde(default)]
+    begun: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -89,6 +91,7 @@ struct ToldElement {
 #[serde(rename_all = "camelCase")]
 enum Why {
     Gone,
+    TouchOff,
     Refused,
     NotDone,
     PerhapsDone,
@@ -217,9 +220,23 @@ fn asked(ask: &Ask) -> Value {
             "to": spot(*to),
             "milliseconds": time.as_millis() as u64,
         }),
+        Ask::Touch {
+            touch,
+            step,
+            at,
+            lifted,
+        } => json!({
+            "ask": "touch",
+            "touch": touch,
+            "step": step,
+            "at": spot(*at),
+            "lifted": lifted,
+        }),
         Ask::Type { text, by_keys } => {
             json!({ "ask": "type", "text": text, "byKeys": by_keys })
         }
+        Ask::Fold { degrees } => json!({ "ask": "fold", "degrees": degrees }),
+        Ask::Turn(orientation) => json!({ "ask": "turn", "to": orientation.as_str() }),
         Ask::Press(button) => json!({
             "ask": "press",
             "button": match button {
@@ -235,9 +252,9 @@ fn asked(ask: &Ask) -> Value {
 #[async_trait]
 impl Helper for NodeHelper {
     async fn ask(&mut self, ask: &Ask) -> Result<Told, HelperFailure> {
-        let lost = |words: String| match ask {
-            Ask::Describe => HelperFailure::NotDone(words),
-            _ => HelperFailure::PerhapsDone(words),
+        let lost = |words: String| HelperFailure::Lost {
+            words,
+            perhaps_done: *ask != Ask::Describe,
         };
         let answered = match clock::timeout(ANSWER_TIME, self.answered(asked(ask))).await {
             Ok(Ok(answered)) => answered,
@@ -251,9 +268,13 @@ impl Helper for NodeHelper {
                 at: done.at.and_then(|at| Spot::new(at.x, at.y)),
             }),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
+            (None, Some(Why::TouchOff)) => Err(HelperFailure::TouchOff {
+                perhaps_done: answered.begun,
+            }),
             (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
-            (None, Some(Why::PerhapsDone) | None) => Err(lost(words)),
+            (None, Some(Why::PerhapsDone)) => Err(HelperFailure::PerhapsDone(words)),
+            (None, None) => Err(lost(words)),
         }
     }
 

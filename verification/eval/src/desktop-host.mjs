@@ -100,6 +100,275 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  const ASK_HOLD = "nessa://ask-hold"
+  const ASKED = "nessa://asked"
+  const askWire = new BroadcastChannel("nessa-fake-host-ask")
+  const isMainPage = !/(ask|card)\.html$/.test(location.pathname)
+  const asksWaiting = []
+  let screenField = null
+  const screenAsks = new Map()
+  const screenTurns = new Map()
+  window.__fakeHostScreen = (next) => {
+    screenField = next && { app: "Mail", text: "", keysHeld: false, ...next }
+  }
+  window.__fakeHostScreenNow = () => ({
+    text: screenField?.text ?? null,
+    turns: screenTurns.size,
+  })
+  let askHeld = 0
+  let askOpen = null
+  let askKeys = "control-option"
+  window.__fakeHostAsk = { barDone: 0, notSent: 0, keys: askKeys }
+  window.__fakeHostHold = (phase, seen = true) => {
+    if (phase === "held") askOpen = { id: ++askHeld, seen }
+    if (phase === "cancelled") askOpen = null
+    return window.__fakeHostEmit(ASK_HOLD, {
+      phase,
+      id: askHeld,
+      ...(phase === "held" ? { seen } : {}),
+    })
+  }
+  askWire.addEventListener("message", ({ data }) => {
+    if (!panel || !isMainPage) return
+    screenAsks.set(data.id, screenField)
+    asksWaiting.push({
+      ...data,
+      near: { x: 200, y: 100 },
+      screen: screenField && { app: screenField.app },
+    })
+    window.__fakeHostEmit(ASKED, null)
+  })
+  const screenRead = (turn, outcome) => {
+    turn.given = { number: turn.given.number + 1, text: turn.field.text }
+    return {
+      outcome,
+      field: {
+        app: turn.field.app,
+        reading: turn.given.number,
+        before: turn.field.text,
+        selected: "",
+        after: "",
+        isCut: false,
+        lines: "several",
+      },
+    }
+  }
+  const screenTyped = (turn, { text, reading, replace }) => {
+    const { field, given } = turn
+    if (field.keysHeld) return "keys_held"
+    if (reading !== given.number) return "read_first"
+    if (field.text !== given.text) return "changed"
+    if (replace !== undefined && !field.text.includes(replace)) return "not_found"
+    field.text =
+      replace === undefined ? field.text + text : field.text.replace(replace, () => text)
+    return null
+  }
+  const screen = (command, args) => {
+    const turn = screenTurns.get(args.turn ?? args.from)
+    if (command === "screen_begin") {
+      const field = screenAsks.get(args.ask)
+      screenAsks.delete(args.ask)
+      if (field) screenTurns.set(args.turn, { field, given: { number: 0, text: null } })
+      return null
+    }
+    if (command === "screen_carry") {
+      if (screenTurns.delete(args.from) && turn) screenTurns.set(args.to, turn)
+      return null
+    }
+    if (command === "screen_over") {
+      screenTurns.delete(args.turn)
+      return null
+    }
+    const refused = (code) => ({ outcome: "refused", code })
+    if (!turn) return refused("over")
+    if (turn.field !== screenField) return refused("other_field")
+    if (command === "screen_read") return screenRead(turn, "read")
+    const cannot = screenTyped(turn, args)
+    return cannot ? refused(cannot) : screenRead(turn, "typed")
+  }
+  const ask = (command, args) => {
+    const waiting = asksWaiting.find((each) => each.id === args?.id)
+    switch (command) {
+      case "ask_keys":
+        return Promise.resolve(askKeys)
+      case "set_ask_keys":
+        askKeys = args.keys
+        window.__fakeHostAsk.keys = askKeys
+        return Promise.resolve(null)
+      case "ask_said":
+        if (askOpen?.id !== args.id) return Promise.resolve(false)
+        if (args.words.trim() !== "")
+          askWire.postMessage({
+            ...askOpen,
+            words: args.words.trim(),
+          })
+        askOpen = null
+        return Promise.resolve(true)
+      case "ask_bar_done":
+        window.__fakeHostAsk.barDone++
+        return Promise.resolve(null)
+      case "ask_next":
+        return Promise.resolve(asksWaiting[0] ?? null)
+      case "ask_picture": {
+        if (!waiting?.seen) return Promise.reject("failed")
+        const canvas = new OffscreenCanvas(64, 40)
+        canvas.getContext("2d").fillRect(0, 0, 32, 40)
+        return canvas
+          .convertToBlob({ type: "image/jpeg" })
+          .then((picture) => picture.arrayBuffer())
+      }
+      case "ask_taken":
+        screenAsks.delete(args.id)
+        if (waiting) asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
+        return Promise.resolve(null)
+      case "ask_panel_open":
+        return Promise.resolve(false)
+      case "ask_not_sent":
+        window.__fakeHostAsk.notSent++
+        return Promise.resolve(null)
+      default:
+        return Promise.reject(new Error(`the fake host does not know ${command}`))
+    }
+  }
+  const cardWire = new BroadcastChannel("nessa-fake-host-card")
+  let cardNow = null
+  let isOverCard = false
+  window.__fakeHostCard = { copied: null, drawn: [], hasKeys: false }
+  const cardDrawn = (card) => {
+    if (card?.number !== cardNow?.number) isOverCard = false
+    if (card?.face.reply?.phase !== "open") window.__fakeHostCard.hasKeys = false
+    cardNow = card
+    window.__fakeHostCard.drawn.push(card)
+    window.__fakeHostEmit("nessa://card", card)
+  }
+  window.__fakeHostShowCard = (face, at, marks = []) =>
+    cardDrawn(
+      face && {
+        number: (cardNow?.number ?? 0) + 1,
+        face: { drawing: null, step: 0, guess: null, reply: null, ...face },
+        at,
+        marks,
+      },
+    )
+  window.__fakeHostRedrawCard = (face) =>
+    cardDrawn({ ...cardNow, face: { ...cardNow.face, ...face } })
+  window.__fakeHostOtherApp = () => {
+    const { number } = cardNow
+    cardWire.postMessage({ told: { kind: "movedOn", number } })
+  }
+  const placedMarks = ({ at, marks }, { labels }) => {
+    const spot = ({ x, y }) => ({
+      x: (x * innerWidth) / 1000,
+      y: (y * innerHeight) / 1000,
+    })
+    const tip = at && spot(at)
+    const put = marks.map((mark, index) => {
+      const [from, to] = [spot(mark.from), spot(mark.to)]
+      const label = labels[index]
+      const isUnder = mark.kind === "underline"
+      return {
+        from,
+        to,
+        label: label && {
+          x: isUnder ? Math.min(from.x, to.x) : Math.max(from.x, to.x) + 10,
+          y: isUnder ? to.y + 6 : (from.y + to.y - label.height) / 2,
+        },
+        isLabelTurned: false,
+      }
+    })
+    const corner = tip ? { x: tip.x + 20, y: tip.y + 20 } : { x: 44, y: 44 }
+    return { corner, tip, marks: put, isLeft: false, isAbove: false }
+  }
+  cardWire.addEventListener("message", ({ data }) => {
+    if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
+    if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
+    if ("card" in data && !isMainPage) cardDrawn(data.card)
+  })
+  if (location.pathname.endsWith("card.html")) {
+    cardWire.postMessage({ read: true })
+    window.addEventListener("pointermove", ({ clientX: x, clientY: y, buttons }) => {
+      const box = document.querySelector(".screen-card")?.getBoundingClientRect()
+      const isInside =
+        cardNow !== null &&
+        box !== undefined &&
+        x > box.left - 10 &&
+        x < box.right + 10 &&
+        y > box.top - 10 &&
+        y < box.bottom + 10
+      const isOver = isInside || (isOverCard && buttons === 1)
+      if (isOver || isOverCard)
+        window.__fakeHostEmit("nessa://card-mouse", isOver ? { x, y } : null)
+      if (isOver === isOverCard) return
+      isOverCard = isOver
+      cardWire.postMessage({
+        told: { kind: "attended", number: cardNow?.number ?? 0, isAttended: isOver },
+      })
+    })
+  }
+  const card = (command, args) => {
+    switch (command) {
+      case "card_draw":
+        cardNow = args.card
+        cardWire.postMessage({ card: args.card })
+        return Promise.resolve(null)
+      case "card_takes_clicks":
+        return Promise.resolve(true)
+      case "card_now":
+        return Promise.resolve(cardNow)
+      case "card_sized": {
+        if (args.number !== cardNow?.number) return Promise.resolve(null)
+        const { at, marks } = cardNow
+        const { card } = args.sizes
+        if (marks.length > 0) return Promise.resolve(placedMarks(cardNow, args.sizes))
+        const isLeft = at !== null && at.x > 700
+        const isAbove = at !== null && at.y > 700
+        const side = (isFar, length) => (isFar ? length + 64 : 44)
+        const tip = at && {
+          x: side(isLeft, card.width),
+          y: side(isAbove, card.height),
+        }
+        const corner = {
+          x: at === null || isLeft ? 44 : 64,
+          y: at === null || isAbove ? 44 : 64,
+        }
+        return Promise.resolve({ corner, tip, marks: [], isLeft, isAbove })
+      }
+      case "card_close":
+        cardWire.postMessage({ told: { kind: "closed", number: args.number } })
+        return Promise.resolve(null)
+      case "card_pick":
+        cardWire.postMessage({
+          told: { kind: "picked", number: args.number, label: args.label },
+        })
+        return Promise.resolve(null)
+      case "card_keys": {
+        const { number, face } = cardNow ?? {}
+        const isOpen = args.number === number && face?.reply?.phase === "open"
+        if (isOpen) window.__fakeHostCard.hasKeys = true
+        return Promise.resolve(isOpen)
+      }
+      case "card_reply":
+        cardWire.postMessage({
+          told: { kind: "replied", number: args.number, text: args.text },
+        })
+        return Promise.resolve(null)
+      case "card_guess":
+        cardWire.postMessage({
+          told: { kind: "guessed", number: args.number, at: args.at },
+        })
+        return Promise.resolve(null)
+      case "card_step":
+        cardWire.postMessage({
+          told: { kind: "stepped", number: args.number, to: args.to },
+        })
+        return Promise.resolve(null)
+      case "card_copy":
+        window.__fakeHostCard.copied = cardNow?.face.copy ?? null
+        return Promise.resolve(null)
+      default:
+        return Promise.reject(new Error(`the fake host does not know ${command}`))
+    }
+  }
   const SPEECH_MODEL = "nessa://speech-model"
   const noWords = { settled: "", open: "" }
   let speechModel = { order: 0, kind: "ready" }
@@ -193,6 +462,10 @@ export function gatewayHost({
       return id
     },
     invoke(command, args, options) {
+      if (command.startsWith("ask_") || command === "set_ask_keys")
+        return ask(command, args)
+      if (command.startsWith("card_")) return card(command, args)
+      if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
       if (command.startsWith("speech_")) return speech(command, args, options)
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"

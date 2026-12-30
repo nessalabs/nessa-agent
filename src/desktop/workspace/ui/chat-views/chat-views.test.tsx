@@ -390,7 +390,11 @@ it("[COMPANION-006|test|not-known-here] says so when this version can't show wha
   expect(view()?.textContent).not.toContain("was closed")
 })
 
-const drawNothing = () => ({ draw: async () => {}, close: () => {} })
+const drawNothing = () => ({
+  draw: async () => {},
+  photo: async () => undefined,
+  close: () => {},
+})
 
 it("[SIMVIEW-001,SIMVIEW-004,SIMVIEW-008|test|opens-from-the-menu,beside-the-chat,turned-off] opens before there is a phone, puts the phone that starts beside the chat, and takes it away when it is turned off", async () => {
   const source = sampleSimulators({ after: (_, run) => run() })

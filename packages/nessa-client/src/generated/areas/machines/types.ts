@@ -1476,13 +1476,20 @@ export interface Secret {
   keptIn: "memory" | "vault"
   /** When a key kept in memory is forgotten, in Unix milliseconds. Left out for one in the vault. */
   endsAtMs?: number
+  /** Whether the session that was asked about may use it now. Left out when none was. */
+  inSession?: boolean
 }
-/** The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.delete). */
+/** The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.replace, secrets.revoke, secrets.delete). */
 export interface Secrets {
   /** Each key, those in memory first. */
   items: Secret[]
-  /** The vault is locked or not set up, so the keys in it are missing here. */
+  /** The vault is locked, so the keys in it are missing here. False when it was never set up: then it has none. */
   vaultLocked: boolean
+}
+/** Which session to say of each key whether it may use it (secrets.list). */
+export interface SecretListParams {
+  /** The session to say inSession for. */
+  sessionId?: string
 }
 /** Keep a key under a name and give it to one session (secrets.set). The same name with the same key again only gives it to the session, or moves it to the vault. The same name with another key is refused. */
 export interface SecretSetParams {
@@ -1506,6 +1513,26 @@ export interface SecretLendParams {
   /** The key. */
   name: string
   /** The session that may use it from now on. */
+  sessionId: string
+}
+/** Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one that sessionId may use is replaced. Without sessionId, or when that session may use neither, it is the one in memory. */
+export interface SecretReplaceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+  /** The new key. Never returned, recorded or logged. */
+  value: string
+  /** The session whose key this is. It picks which one is replaced when two are kept under the name, and inSession in the answer is for it. */
+  sessionId?: string
+}
+/** Take a key back from one session (secrets.revoke). It stays kept. A command that is running with it goes on. */
+export interface SecretRevokeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+  /** The session that may not use it any more. */
   sessionId: string
 }
 /** Forget a key (secrets.delete). A command that is running with it goes on. */
@@ -2327,7 +2354,7 @@ export interface RemoteGatewaysGetCredentialResult {
 export interface BudgetChangeResult {
   revision: number
 }
-/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: RevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
 export const BudgetErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -2371,9 +2398,6 @@ export interface BudgetsDeleteParams {
   scope: BudgetScopeRef
   period: BudgetPeriod
 }
-export interface BudgetRevisionConflictDetails {
-  revision: number
-}
 /** Whose spend a limit caps. organization: every model request of the organization, whoever pays. team: requests of turns in chats the team owned directly when the turn started, whichever key pays. person: requests of turns the person started, whichever team pays. */
 export interface BudgetScopeRef {
   kind: "organization" | "team" | "person"
@@ -2414,7 +2438,7 @@ export interface ModelKeysDeleteParams {
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: RevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -2429,11 +2453,6 @@ export type ModelAccountErrorCode =
 export interface ModelKeysListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   groupId: string
-}
-/** Attached to a refusal coded revision_moved. */
-export interface ModelAccountRevisionConflictDetails {
-  /** The revision now. Call modelKeys.list again before making the change again. */
-  revision: number
 }
 /** Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request. */
 export interface ModelKeysSetParams {
@@ -2673,13 +2692,14 @@ export interface SimulatorFailedDetails {
   /** Why, in the words of Apple's Simulator or of the helper. At most 600 characters. */
   reason: string
 }
-/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why. */
+/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so the phone took nothing, though a paste may already be on its clipboard; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why. */
 export const SimulatorErrorCode = {
   SimulatorsNotReady: "simulators_not_ready",
   SimulatorNotFound: "simulator_not_found",
   SimulatorOff: "simulator_off",
   SimulatorStopped: "simulator_stopped",
   SimulatorElementGone: "simulator_element_gone",
+  SimulatorTouchOff: "simulator_touch_off",
   SimulatorFailed: "simulator_failed",
 } as const
 export type SimulatorErrorCode =
@@ -2694,6 +2714,19 @@ export interface Simulator {
   system: string
   /** Whether it is on. */
   power: SimulatorPower
+  /** Which phone or tablet it is. Left out when Apple’s files don’t say. */
+  model?: SimulatorModel
+}
+/** Which of Apple’s phones or tablets a simulator is. */
+export interface SimulatorModel {
+  /** Apple’s name for it, such as iPhone 17, whatever the simulator itself is called. */
+  name: string
+  /** How many pixels its screen is wide, held upright. For one that folds, the screen on its outside. */
+  width: number
+  /** How many pixels that screen is high. */
+  height: number
+  /** Whether it has a hinge, and a second screen inside. */
+  folds: boolean
 }
 /** The iOS simulators on this computer (simulators.list): those that are on first, then the newest system. */
 export interface Simulators {
@@ -2708,12 +2741,12 @@ export interface Simulators {
   /** Free space on this computer. There while iOS is missing. */
   freeMegabytes?: number
 }
-/** One simulator (simulators.getScreen, simulators.watch). */
+/** One simulator (simulators.getScreen, simulators.getLook, simulators.watch). */
 export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
 }
-/** Turn one simulator on or off (simulators.start, simulators.stop). */
+/** Turn one simulator on or off, or make it take touches again (simulators.start, simulators.stop, simulators.repair). */
 export interface SimulatorPowerParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -2790,6 +2823,86 @@ export interface SimulatorDragParams {
   to: SimulatorSpot
   /** How long it takes. Left out, 300. */
   milliseconds?: number
+}
+/** One step of a finger on a simulator's screen, told while it moves (simulators.touch). */
+export interface SimulatorTouchParams {
+  /** Names this one step for the caller. What keeps a step from being done twice is its touchId and step. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** Names this finger from when it goes down until it is lifted. Its caller makes it up. */
+  touchId: string
+  /** 0 puts the finger down, and each step after it has a larger number. A step that is not after the last one, or whose finger is no longer down, does nothing. */
+  step: number
+  /** Where the finger is now. */
+  spot: SimulatorSpot
+  /** Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when any other input comes. */
+  lifted: boolean
+}
+/** How far a phone with a hinge is to be open (simulators.fold). */
+export interface SimulatorFoldParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** The angle between its two halves: 0 is closed, 180 is open and flat. */
+  degrees: number
+}
+/** How a phone is held: upright, upside down, or with its top to the left or to the right, as Apple names them. */
+export const SimulatorOrientation = {
+  Portrait: "portrait",
+  PortraitUpsideDown: "portrait_upside_down",
+  LandscapeLeft: "landscape_left",
+  LandscapeRight: "landscape_right",
+} as const
+export type SimulatorOrientation =
+  (typeof SimulatorOrientation)[keyof typeof SimulatorOrientation]
+/** How a phone is to be held (simulators.turn). */
+export interface SimulatorTurnParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** How it is held after the call. */
+  orientation: SimulatorOrientation
+}
+/** Light or dark, as in the phone’s settings. */
+export const SimulatorAppearance = { Light: "light", Dark: "dark" } as const
+export type SimulatorAppearance =
+  (typeof SimulatorAppearance)[keyof typeof SimulatorAppearance]
+/** The size of the text, from the smallest to the largest, as Apple names them. large is what a new phone has. */
+export const SimulatorTextSize = {
+  ExtraSmall: "extra_small",
+  Small: "small",
+  Medium: "medium",
+  Large: "large",
+  ExtraLarge: "extra_large",
+  ExtraExtraLarge: "extra_extra_large",
+  ExtraExtraExtraLarge: "extra_extra_extra_large",
+  AccessibilityMedium: "accessibility_medium",
+  AccessibilityLarge: "accessibility_large",
+  AccessibilityExtraLarge: "accessibility_extra_large",
+  AccessibilityExtraExtraLarge: "accessibility_extra_extra_large",
+  AccessibilityExtraExtraExtraLarge: "accessibility_extra_extra_extra_large",
+} as const
+export type SimulatorTextSize = (typeof SimulatorTextSize)[keyof typeof SimulatorTextSize]
+/** How a simulator looks (simulators.getLook). A part the phone doesn’t say is left out. */
+export interface SimulatorLook {
+  /** Whether it shows its light or its dark side. */
+  appearance?: SimulatorAppearance
+  /** How large its text is. */
+  textSize?: SimulatorTextSize
+}
+/** How a simulator is to look (simulators.setLook). At least one of the two. */
+export interface SimulatorSetLookParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** Whether it shows its light or its dark side. */
+  appearance?: SimulatorAppearance
+  /** How large its text is. */
+  textSize?: SimulatorTextSize
 }
 /** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {
@@ -3152,6 +3265,11 @@ export interface PhoneAlertsSetParams {
 export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
+}
+/** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
+export interface WorktreeSettings {
+  /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
+  shareDiskSpace: boolean
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

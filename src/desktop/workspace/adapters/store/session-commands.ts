@@ -30,6 +30,7 @@ import { sameSelection } from "../../model/model-choice"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { ArtifactAsk } from "../../model/artifacts"
+import type { ViewPress } from "../../../../conversation"
 import {
   draftImagesRefusal,
   draftKind,
@@ -50,7 +51,7 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGES,
-  MAX_MESSAGE_TEXT_BYTES,
+  messageTextFits,
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
@@ -70,11 +71,14 @@ import {
   onScreen,
   sessionOf,
   sideChatOf,
+  startsIn,
   type ComposerDraft,
   type ComposerSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
+import { baseChoiceOf } from "../../application/usecases/chat-base"
+import { baseDiagnostic, baseOf, refusesBase } from "../../model/chat-base"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import {
@@ -84,7 +88,6 @@ import {
   profileTurnNow,
   chatProfilesSettled,
   teamChat,
-  startsIn,
 } from "./profile-commands"
 import { workspaceActions } from "./slice"
 
@@ -98,6 +101,9 @@ const {
   messageDelivered,
   messageResent,
   messageSent,
+  baseAsked,
+  baseRefused,
+  baseUnsure,
   sendFailed,
 } = workspaceActions
 
@@ -178,6 +184,9 @@ function deliver(
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
     if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
+    const isStart = !knownToSource(session)
+    if (isStart) dispatch(baseAsked({ sessionId }))
+    const base = baseOf(baseChoiceOf(getState().workspace, sessionId))
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
         sessionId,
@@ -195,6 +204,7 @@ function deliver(
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         ...(message.artifact ? { artifact: message.artifact } : {}),
+        ...(message.press ? { press: message.press } : {}),
         model: runsOn,
         ...(selection ? { selection } : {}),
         ...(message.queued ? { queued: true } : {}),
@@ -218,6 +228,7 @@ function deliver(
               channelId: startsIn(state, session.channelId, sessionId),
               title: session.title,
               ...(access ? { access } : {}),
+              ...(base ? { base } : {}),
             },
       })
     try {
@@ -242,6 +253,12 @@ function deliver(
           ? error.uncertain
           : undefined
       const outcome = messageOutcome(reason, uncertain)
+      if (isStart)
+        dispatch(
+          error instanceof WorkspaceSourceError && refusesBase(error.diagnostic?.code)
+            ? baseRefused({ sessionId, messageId: message.id })
+            : baseUnsure({ sessionId }),
+        )
       if (stillHeld())
         dispatch(
           sendFailed({
@@ -254,7 +271,7 @@ function deliver(
               : {}),
             diagnostic:
               error instanceof WorkspaceSourceError
-                ? error.diagnostic
+                ? baseDiagnostic(base, error.diagnostic)
                 : {
                     message:
                       error instanceof Error
@@ -271,9 +288,15 @@ function deliver(
 export type SendOutcome =
   "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale" | "too-long"
 
-export const messageTooLong = (text: string): boolean =>
-  text.length > MAX_MESSAGE_TEXT_BYTES ||
-  new TextEncoder().encode(text).length > MAX_MESSAGE_TEXT_BYTES
+export function messageTooLong(
+  text: string,
+  images: readonly DraftImage[] = [],
+  quote?: string,
+): boolean {
+  const files = images.filter(({ kind }) => kind === "file")
+  const carried = files.flatMap(({ name, mimeType }) => [name, mimeType])
+  return !messageTextFits(text, quote === undefined ? carried : [...carried, quote])
+}
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
   if (uncertain) return "unknown"
@@ -318,9 +341,11 @@ export function sendMessage({
   spoken = false,
   selection,
   artifact: named,
+  press,
 }: {
   sessionId: string
   artifact?: ArtifactAsk
+  press?: ViewPress
   messageId?: string
   expectedAskId?: string
   returnsAsk?: true
@@ -338,7 +363,11 @@ export function sendMessage({
       ? quotedMessageText(quoted, selection.draft?.text ?? "")
       : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
-    if (messageTooLong(content)) return "too-long"
+    const about = named ?? entry(getState().workspace.drafts, sessionId)?.about
+    const attached = selection?.imageIds?.length
+      ? entry(getState().workspace.composerImages, sessionId)
+      : undefined
+    if (messageTooLong(content, attached, about?.quote)) return "too-long"
     if (
       selection?.imageIds?.length &&
       isFileLost(entry(getState().workspace.composerImages, sessionId))
@@ -381,7 +410,8 @@ export function sendMessage({
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
-      ...(artifact ? { artifact } : {}),
+      ...(artifact && !press ? { artifact } : {}),
+      ...(press ? { press } : {}),
       ...(team ? { defaultProfileRequestId: newId() } : {}),
       delivery: { state: "sending", model },
     }

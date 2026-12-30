@@ -93,6 +93,11 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
+import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as sharedFiles } from "./probes/shared-files.mjs"
+import { probes as chatWork } from "./probes/chat-work.mjs"
+import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
+import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -126,6 +131,8 @@ import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
+import { probes as projectServices } from "./probes/project-services.mjs"
+import { probes as chatSecrets } from "./probes/chat-secrets.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as libraryFeed } from "./probes/library-feed.mjs"
 import { probes as sharedProject } from "./probes/shared-project.mjs"
@@ -173,6 +180,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
@@ -211,6 +219,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as narrowRules } from "./probes/narrow-rules.mjs"
 import { probes as ownCalls } from "./probes/own-calls.mjs"
 import { probes as panelPermissionQuestion } from "./probes/panel-permission-question.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
@@ -306,6 +315,11 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...ownCopies,
+  ...placeByItself,
+  ...sharedFiles,
+  ...chatWork,
+  ...chatBaseChoice,
+  ...chatWorkCard,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,
@@ -340,6 +354,8 @@ const probes = [
   ...swarmDelivery,
   ...teamOwners,
   ...shareDialog,
+  ...projectServices,
+  ...chatSecrets,
   ...sharedWithYou,
   ...libraryFeed,
   ...sharedProject,
@@ -387,6 +403,7 @@ const probes = [
   ...costLimits,
   ...decisionSettlement,
   ...agentView,
+  ...typeWhereAsked,
   ...viewTimer,
   ...decisionExplain,
   ...decisionTenets,
@@ -428,6 +445,7 @@ const probes = [
   ...desktopAgentEnable,
   ...desktopFailureToasts,
   ...menuBarPanelApp,
+  ...narrowRules,
   ...ownCalls,
   ...panelPermissionQuestion,
 ]

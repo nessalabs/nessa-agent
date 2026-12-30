@@ -90,6 +90,14 @@ fn a_blank_send_and_an_overlong_text_are_refused() {
         Vec::new(),
     );
     assert_eq!(too_long.unwrap_err(), IntentError::TooLong);
+    let quotes = PhoneIntent::new(
+        CONVERSATION,
+        command("command-1"),
+        turn("turn-1"),
+        "\"".repeat(MAX_MCP_MESSAGE_BYTES),
+        Vec::new(),
+    );
+    assert_eq!(quotes.unwrap_err(), IntentError::TooLong);
 }
 
 #[test]

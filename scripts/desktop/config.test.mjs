@@ -606,7 +606,7 @@ test("the justfile's macOS bundle choices pass the macOS build's own check", () 
   assert.deepEqual(stray, [], "--bundles named outside the checked choices")
 })
 
-test("Nessa Panel shares Nessa's page policy and dev server, loads no updater, and owns only the panel window", () => {
+test("Nessa Panel shares Nessa's page policy and dev server, loads no updater, and owns only the panel and the ask bar", () => {
   const nessa = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
   const panel = JSON.parse(readFileSync("src-tauri/panel/tauri.conf.json", "utf8"))
   const { windows: panelWindows, ...panelApp } = panel.app
@@ -618,11 +618,11 @@ test("Nessa Panel shares Nessa's page policy and dev server, loads no updater, a
   assert.equal(panel.identifier, `${nessa.identifier}.panel`)
   assert.deepEqual(
     panelWindows.map((window) => window.label),
-    ["main"],
+    ["main", "ask", "card"],
   )
-  assert.equal(
-    nessaWindows.some((window) => window.label === "main"),
-    false,
+  assert.deepEqual(
+    nessaWindows.filter((window) => ["main", "ask", "card"].includes(window.label)),
+    [],
   )
   assert.deepEqual(nessa.bundle.macOS.files, {
     "Library/LoginItems/Nessa Panel.app": "../target/panel-bundle/Nessa Panel.app",

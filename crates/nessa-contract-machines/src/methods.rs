@@ -74,6 +74,8 @@ pub mod names {
     pub const SECRETS_LIST: &str = "secrets.list";
     pub const SECRETS_SET: &str = "secrets.set";
     pub const SECRETS_LEND: &str = "secrets.lend";
+    pub const SECRETS_REPLACE: &str = "secrets.replace";
+    pub const SECRETS_REVOKE: &str = "secrets.revoke";
     pub const SECRETS_DELETE: &str = "secrets.delete";
     pub const VAULT_GET_STATUS: &str = "vault.getStatus";
     pub const VAULT_CREATE: &str = "vault.create";
@@ -93,6 +95,8 @@ pub mod names {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const BOXES_GET_PROVIDER: &str = "boxes.getProvider";
     pub const BOXES_SET_PROVIDER: &str = "boxes.setProvider";
+    pub const WORKTREES_GET_SETTINGS: &str = "worktrees.getSettings";
+    pub const WORKTREES_SET_SETTINGS: &str = "worktrees.setSettings";
     pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
     pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
     pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
@@ -151,8 +155,14 @@ pub mod names {
     pub const SIMULATORS_STOP: &str = "simulators.stop";
     pub const SIMULATORS_TAP: &str = "simulators.tap";
     pub const SIMULATORS_DRAG: &str = "simulators.drag";
+    pub const SIMULATORS_TOUCH: &str = "simulators.touch";
+    pub const SIMULATORS_FOLD: &str = "simulators.fold";
+    pub const SIMULATORS_TURN: &str = "simulators.turn";
+    pub const SIMULATORS_GET_LOOK: &str = "simulators.getLook";
+    pub const SIMULATORS_SET_LOOK: &str = "simulators.setLook";
     pub const SIMULATORS_TYPE: &str = "simulators.type";
     pub const SIMULATORS_PRESS: &str = "simulators.press";
+    pub const SIMULATORS_REPAIR: &str = "simulators.repair";
     pub const SIMULATORS_INSTALL: &str = "simulators.install";
     pub const SIMULATORS_CANCEL_INSTALL: &str = "simulators.cancelInstall";
     pub const ALL: &[&str] = &[
@@ -223,6 +233,8 @@ pub mod names {
         SECRETS_LIST,
         SECRETS_SET,
         SECRETS_LEND,
+        SECRETS_REPLACE,
+        SECRETS_REVOKE,
         SECRETS_DELETE,
         VAULT_GET_STATUS,
         VAULT_CREATE,
@@ -242,6 +254,8 @@ pub mod names {
         AGENT37_DISCONNECT,
         BOXES_GET_PROVIDER,
         BOXES_SET_PROVIDER,
+        WORKTREES_GET_SETTINGS,
+        WORKTREES_SET_SETTINGS,
         MACHINE_FOLDERS_LIST_PLACES,
         MACHINE_FOLDERS_LIST,
         MACHINE_FOLDERS_SEARCH,
@@ -300,8 +314,14 @@ pub mod names {
         SIMULATORS_STOP,
         SIMULATORS_TAP,
         SIMULATORS_DRAG,
+        SIMULATORS_TOUCH,
+        SIMULATORS_FOLD,
+        SIMULATORS_TURN,
+        SIMULATORS_GET_LOOK,
+        SIMULATORS_SET_LOOK,
         SIMULATORS_TYPE,
         SIMULATORS_PRESS,
+        SIMULATORS_REPAIR,
         SIMULATORS_INSTALL,
         SIMULATORS_CANCEL_INSTALL,
     ];
@@ -1231,6 +1251,40 @@ impl ErrorCode for SecretsLendError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsReplaceError {
+    AuditUnavailable,
+    SecretLimitReached,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsReplaceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretLimitReached => "secret_limit_reached",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsRevokeError {
+    AuditUnavailable,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretsDeleteError {
     AuditUnavailable,
     SecretNotFound,
@@ -1569,6 +1623,22 @@ impl ErrorCode for BoxesSetProviderError {
             Self::VaultLocked => "vault_locked",
             Self::BoxProviderNotConnected => "box_provider_not_connected",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesGetSettingsError {}
+impl ErrorCode for WorktreesGetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesSetSettingsError {}
+impl ErrorCode for WorktreesSetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -2980,6 +3050,7 @@ pub enum SimulatorsTapError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsTapError {
@@ -2990,6 +3061,7 @@ impl ErrorCode for SimulatorsTapError {
             Self::SimulatorNotFound => "simulator_not_found",
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorsNotReady(_) => "simulators_not_ready",
         }
     }
@@ -3008,9 +3080,148 @@ pub enum SimulatorsDragError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsDragError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsTouchError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorTouchOff,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsTouchError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsFoldError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsFoldError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsTurnError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsTurnError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsGetLookError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsGetLookError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsSetLookError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsSetLookError {
     fn code(&self) -> &'static str {
         match self {
             Self::SimulatorFailed(_) => "simulator_failed",
@@ -3035,6 +3246,7 @@ pub enum SimulatorsTypeError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsTypeError {
@@ -3044,6 +3256,7 @@ impl ErrorCode for SimulatorsTypeError {
             Self::SimulatorNotFound => "simulator_not_found",
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorsNotReady(_) => "simulators_not_ready",
         }
     }
@@ -3062,9 +3275,38 @@ pub enum SimulatorsPressError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsPressError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsRepairError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsRepairError {
     fn code(&self) -> &'static str {
         match self {
             Self::SimulatorFailed(_) => "simulator_failed",
@@ -3830,7 +4072,7 @@ impl Method for SecretsList {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
+    type Params = shapes::SecretListParams;
     type Answer = shapes::Secrets;
     type Error = SecretsListError;
 }
@@ -3855,6 +4097,28 @@ impl Method for SecretsLend {
     type Params = shapes::SecretLendParams;
     type Answer = shapes::Secrets;
     type Error = SecretsLendError;
+}
+pub struct SecretsReplace;
+impl Method for SecretsReplace {
+    const NAME: &'static str = names::SECRETS_REPLACE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretReplaceParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsReplaceError;
+}
+pub struct SecretsRevoke;
+impl Method for SecretsRevoke {
+    const NAME: &'static str = names::SECRETS_REVOKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretRevokeParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsRevokeError;
 }
 pub struct SecretsDelete;
 impl Method for SecretsDelete {
@@ -4064,6 +4328,28 @@ impl Method for BoxesSetProvider {
     type Params = shapes::BoxesSetProviderParams;
     type Answer = shapes::CloudChoice;
     type Error = BoxesSetProviderError;
+}
+pub struct WorktreesGetSettings;
+impl Method for WorktreesGetSettings {
+    const NAME: &'static str = names::WORKTREES_GET_SETTINGS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesGetSettingsError;
+}
+pub struct WorktreesSetSettings;
+impl Method for WorktreesSetSettings {
+    const NAME: &'static str = names::WORKTREES_SET_SETTINGS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreeSettings;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesSetSettingsError;
 }
 pub struct MachineFoldersListPlaces;
 impl Method for MachineFoldersListPlaces {
@@ -4703,6 +4989,61 @@ impl Method for SimulatorsDrag {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SimulatorsDragError;
 }
+pub struct SimulatorsTouch;
+impl Method for SimulatorsTouch {
+    const NAME: &'static str = names::SIMULATORS_TOUCH;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorTouchParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsTouchError;
+}
+pub struct SimulatorsFold;
+impl Method for SimulatorsFold {
+    const NAME: &'static str = names::SIMULATORS_FOLD;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorFoldParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsFoldError;
+}
+pub struct SimulatorsTurn;
+impl Method for SimulatorsTurn {
+    const NAME: &'static str = names::SIMULATORS_TURN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorTurnParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsTurnError;
+}
+pub struct SimulatorsGetLook;
+impl Method for SimulatorsGetLook {
+    const NAME: &'static str = names::SIMULATORS_GET_LOOK;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorParams;
+    type Answer = shapes::SimulatorLook;
+    type Error = SimulatorsGetLookError;
+}
+pub struct SimulatorsSetLook;
+impl Method for SimulatorsSetLook {
+    const NAME: &'static str = names::SIMULATORS_SET_LOOK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorSetLookParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsSetLookError;
+}
 pub struct SimulatorsType;
 impl Method for SimulatorsType {
     const NAME: &'static str = names::SIMULATORS_TYPE;
@@ -4724,6 +5065,17 @@ impl Method for SimulatorsPress {
     type Params = shapes::SimulatorPressParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SimulatorsPressError;
+}
+pub struct SimulatorsRepair;
+impl Method for SimulatorsRepair {
+    const NAME: &'static str = names::SIMULATORS_REPAIR;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorPowerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsRepairError;
 }
 pub struct SimulatorsInstall;
 impl Method for SimulatorsInstall {

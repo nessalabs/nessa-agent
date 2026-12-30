@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod by_itself;
+mod chat_work;
 mod chats;
 mod folders;
 mod handed;
@@ -8,4 +10,5 @@ mod keys;
 mod own_copies;
 mod provider;
 mod rules;
+mod share_disk;
 mod support;

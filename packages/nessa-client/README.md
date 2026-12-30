@@ -611,7 +611,7 @@ const view = await client.sessions.get({ sessionId })
 ```
 
 A conversation ID is a canonical lowercase hyphenated UUID. Message text is limited
-to 8 KiB of UTF-8, and execution and request IDs to 256 UTF-8 bytes. Text may be
+to 48 KiB of UTF-8, and execution and request IDs to 256 UTF-8 bytes. Text may be
 blank only when the message carries a file or an image. An intentional new send has a
 new `turnId`, even when its text is identical.
 

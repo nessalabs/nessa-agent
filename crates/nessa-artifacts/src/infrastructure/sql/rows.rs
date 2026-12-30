@@ -1,10 +1,9 @@
-use super::folders;
 use crate::application::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink,
     LinkedArtifact,
 };
-use crate::application::{Changed, RecordsError, StoredFile};
-use crate::domain::{BlobName, FirstLine, FoldedName, Place};
+use crate::application::{Changed, Folder, ListedFolder, RecordsError, StoredFile};
+use crate::domain::{BlobName, FirstLine, FoldedName, FolderId, Place, ProjectId};
 use nessa_agent_domain::{
     agent_execution::{executions::ExecutionId, leases::LeaseId},
     common::value_objects::{MediaType, Sha256Digest},
@@ -112,7 +111,7 @@ pub(super) fn head(row: &Row) -> Result<Head, RecordsError> {
         change: row.get(8)?,
         newest: row.get(9)?,
         held: row.get(10)?,
-        place: folders::place(row.get(11)?, row.get(12)?)?,
+        place: place(row.get(11)?, row.get(12)?)?,
         renamed: row.get::<u64>(13)? != 0,
     })
 }
@@ -484,4 +483,35 @@ pub(super) fn audit(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Vec<AuditEntry>,
         })
     })
     .collect()
+}
+
+pub(super) fn folder_id(text: &str) -> Result<FolderId, RecordsError> {
+    FolderId::parse(text).ok_or_else(|| corrupt("a folder id"))
+}
+
+pub(super) fn project(text: Option<String>) -> Result<Option<ProjectId>, RecordsError> {
+    text.map(|text| ProjectId::new(text).ok_or_else(|| corrupt("a project")))
+        .transpose()
+}
+
+pub(super) fn place(folder: Option<String>, top_of: Option<String>) -> Result<Place, RecordsError> {
+    match folder {
+        Some(folder) => Ok(Place::Folder(folder_id(&folder)?)),
+        None => Ok(Place::top_of(project(top_of)?)),
+    }
+}
+
+pub(super) fn listed_folder(row: &Row) -> Result<ListedFolder, RecordsError> {
+    let kept_in: Option<String> = row.get(6)?;
+    Ok(ListedFolder {
+        seq: row.get(8)?,
+        folder: Folder {
+            id: folder_id(&row.get::<String>(0)?)?,
+            owner: owned_by(row, 1)?,
+            name: name(row.get(4)?)?,
+            place: place(row.get(5)?, kept_in.clone())?,
+            project: project(kept_in)?,
+            change: row.get(7)?,
+        },
+    })
 }

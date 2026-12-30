@@ -4,6 +4,7 @@ use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use super::project_messages::{messages_its_project, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 use crate::application::source_permits::SourcePermit;
+use crate::application::ScreenTurn;
 use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
@@ -25,27 +26,20 @@ use nessa_types::app_rights::PluginRight;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
 
-pub const READ_TURN_TOOL: &str = "read_turn";
-
-pub const ASK_OWNER_TOOL: &str = "ask_owner";
-
-pub const REQUEST_ACCESS_TOOL: &str = "request_access";
-pub const READ_BOOKMARKS_TOOL: &str = "bookmarks.read";
-pub const CHANGE_BOOKMARKS_TOOL: &str = "bookmarks.change";
-
-pub const READ_CHANGES_TOOL: &str = "read_changes";
-
-pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
+pub use super::tool_names::{
+    ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL, CLOSE_THREAD_TOOL, CREATE_THREAD_TOOL,
+    EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
+    POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
+    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL,
+    SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRequestOutcome {
     Asked,
     Held,
 }
-
-pub const CLOSE_THREAD_TOOL: &str = "close_thread";
-
-pub const CREATE_THREAD_TOOL: &str = "create_thread";
 
 const START_THREAD_ABOVE: &str = "owner.start_thread_above";
 const START_THREAD_ELSEWHERE: &str = "thread.start_elsewhere";
@@ -110,26 +104,6 @@ impl ToolRefused {
 
 pub const ACCESS_ABOVE_CALLER: &str = "access_above_caller";
 pub const PLACE_REFUSED: &str = "place_refused";
-
-pub const PUBLISH_FILE_TOOL: &str = "publish_file";
-
-pub const EDIT_ARTIFACT_TOOL: &str = "edit_artifact";
-
-pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
-
-pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
-
-pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
-
-pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
-
-pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
-
-pub const POST_MESSAGE_TOOL: &str = "post_message";
-
-pub const LIST_THREADS_TOOL: &str = "list_threads";
-
-pub const SEND_MESSAGE_TOOL: &str = "send_message";
 
 pub(in crate::application::service) enum AnswerState {
     Waiting,
@@ -312,7 +286,7 @@ impl ConversationService {
         initiator: &PrincipalId,
         ask: OwnerAsk,
     ) -> Result<(), ConversationError> {
-        self.keep_ask(conversation, initiator, ask, None)
+        self.keep_ask(conversation, initiator, ask, None, None)
             .await
             .map(|_| ())
     }
@@ -330,16 +304,18 @@ impl ConversationService {
             initiator,
             access.ask(ask_id, reason),
             Some(access),
+            None,
         )
         .await
     }
 
-    async fn keep_ask(
+    pub(super) async fn keep_ask(
         &self,
         conversation: &ConversationId,
         asked_of: &PrincipalId,
         mut ask: OwnerAsk,
         raising: Option<RaisedAccess>,
+        turn: Option<&ScreenTurn>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
         ask.asked_at_ms = self.inner.clock.unix_milliseconds();
         ask.shown_at_ms = Some(ask.asked_at_ms);
@@ -376,6 +352,9 @@ impl ConversationService {
             .summaries
             .record(conversation, next, &project_id, None)
             .await?;
+        if let Some(turn) = turn {
+            self.inner.tools.screen_asks.asked_person(turn, &ask.ask_id);
+        }
         self.inner.live_changes.publish(conversation);
         let settings = self
             .auto_pick_settings(record.organization(), asked_of, &project_id)
@@ -767,6 +746,7 @@ impl ConversationService {
                 self.decide_project_read(subject, facts)
             }
         });
+        let screen_offered = self.screen_offered(tool.as_str(), &source, execution.as_str());
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -796,6 +776,8 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
+                SHOW_VIEW_TOOL => AccessAction::ViewShow,
+                tool if SCREEN_TOOLS.contains(&tool) => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
@@ -812,6 +794,7 @@ impl ConversationService {
             request: RequestShape {
                 app_holds: app_holds.as_deref(),
                 app_needs,
+                screen_offered,
                 ..RequestShape::default()
             },
             target: None,

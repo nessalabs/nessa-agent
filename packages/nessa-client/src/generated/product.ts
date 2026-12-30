@@ -7,6 +7,7 @@ export * from "./areas/sessions/types.js"
 export * from "./areas/work/types.js"
 export * from "./areas/cloud/types.js"
 export * from "./areas/desk/types.js"
+export * from "./areas/services/types.js"
 import {
   areaMethodGrants as peopleMethodGrants,
   areaMethodNames as peopleMethodNames,
@@ -37,6 +38,11 @@ import {
   areaMethodNames as deskMethodNames,
   areaReadyMethods as deskReadyMethods,
 } from "./areas/desk/methods.js"
+import {
+  areaMethodGrants as servicesMethodGrants,
+  areaMethodNames as servicesMethodNames,
+  areaReadyMethods as servicesReadyMethods,
+} from "./areas/services/methods.js"
 import { areaEventNames as sharedEventNames } from "./areas/shared/shapes.js"
 import { areaEventNames as peopleEventNames } from "./areas/people/shapes.js"
 import { areaEventNames as machinesEventNames } from "./areas/machines/shapes.js"
@@ -44,6 +50,7 @@ import { areaEventNames as sessionsEventNames } from "./areas/sessions/shapes.js
 import { areaEventNames as workEventNames } from "./areas/work/shapes.js"
 import { areaEventNames as cloudEventNames } from "./areas/cloud/shapes.js"
 import { areaEventNames as deskEventNames } from "./areas/desk/shapes.js"
+import { areaEventNames as servicesEventNames } from "./areas/services/shapes.js"
 
 export const ProductMethod = {
   ...peopleMethodNames,
@@ -52,6 +59,7 @@ export const ProductMethod = {
   ...workMethodNames,
   ...cloudMethodNames,
   ...deskMethodNames,
+  ...servicesMethodNames,
 } as const
 
 export const ProductEvent = {
@@ -62,6 +70,7 @@ export const ProductEvent = {
   ...workEventNames,
   ...cloudEventNames,
   ...deskEventNames,
+  ...servicesEventNames,
 } as const
 
 export const productReadyMethods = [
@@ -71,6 +80,7 @@ export const productReadyMethods = [
   ...workReadyMethods,
   ...cloudReadyMethods,
   ...deskReadyMethods,
+  ...servicesReadyMethods,
 ] as const
 
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or connection.get. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage. */
@@ -81,4 +91,5 @@ export const productMethodGrants = {
   ...workMethodGrants,
   ...cloudMethodGrants,
   ...deskMethodGrants,
+  ...servicesMethodGrants,
 } as const

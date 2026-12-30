@@ -11,11 +11,12 @@ pub struct HeldConnections {
 
 impl HeldConnections {
     pub async fn holds(&self) -> Result<Option<Arc<Holding>>, CloudError> {
-        let looked = self.signed_in.pass().await;
-        let pass = looked.map_err(|problem| match problem {
-            StoreProblem::Locked => CloudError::VaultLocked,
-            _ => CloudError::StorageUnavailable,
-        })?;
-        Ok(pass.and_then(|pass| pass.holds().ok()))
+        self.signed_in
+            .hold_current()
+            .await
+            .map_err(|problem| match problem {
+                StoreProblem::Locked => CloudError::VaultLocked,
+                StoreProblem::Unavailable => CloudError::StorageUnavailable,
+            })
     }
 }

@@ -607,6 +607,8 @@ impl Harness {
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
+                    screen: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -1072,6 +1074,8 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )
@@ -1121,6 +1125,8 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )
@@ -1218,6 +1224,8 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )
@@ -1571,6 +1579,8 @@ async fn l5_l11_reopening_flushes_the_failed_issuance_before_the_next_lease() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )
@@ -2058,6 +2068,8 @@ impl Harness {
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
+                    screen: None,
                 },
                 SubmissionMode::Queue,
                 super::service::Writer::Person(
@@ -2274,6 +2286,8 @@ fn drive_message() -> SubmittedMessage {
         images: Vec::new(),
         files: Vec::new(),
         artifact: None,
+        press: None,
+        screen: None,
     }
 }
 
@@ -3183,6 +3197,8 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
                         images: Vec::new(),
                         files: Vec::new(),
                         artifact: None,
+                        press: None,
+                        screen: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -3294,6 +3310,8 @@ async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_
                         images: Vec::new(),
                         files: Vec::new(),
                         artifact: None,
+                        press: None,
+                        screen: None,
                     },
                     SubmissionMode::Queue,
                 )

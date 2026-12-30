@@ -3,7 +3,7 @@ use std::future::pending;
 use async_trait::async_trait;
 use tokio::sync::watch;
 
-use crate::domain::{Ask, Mac, Missing, Part, Power, SimulatorId, Told};
+use crate::domain::{Ask, Look, Mac, Missing, Part, Power, SimulatorId, Told};
 
 use super::requests::Request;
 
@@ -16,13 +16,16 @@ pub enum SimulatorError {
     RequestReused,
     Stopped { perhaps_done: bool },
     ElementGone,
+    TouchOff { perhaps_done: bool },
     Failed { words: String, perhaps_done: bool },
 }
 
 impl SimulatorError {
     pub(super) const fn is_final(&self) -> bool {
         match self {
-            Self::Stopped { perhaps_done } | Self::Failed { perhaps_done, .. } => *perhaps_done,
+            Self::Stopped { perhaps_done }
+            | Self::TouchOff { perhaps_done }
+            | Self::Failed { perhaps_done, .. } => *perhaps_done,
             _ => false,
         }
     }
@@ -47,6 +50,10 @@ pub trait Apple: Send + Sync + 'static {
     async fn read(&self) -> Result<Mac, SimulatorError>;
     async fn turn_on(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
+    async fn touch_is_off(&self, id: &SimulatorId) -> Result<bool, SimulatorError>;
+    async fn repair_touch(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
+    async fn read_look(&self, id: &SimulatorId) -> Result<Look, SimulatorError>;
+    async fn set_look(&self, id: &SimulatorId, look: Look) -> Result<(), SimulatorError>;
     async fn picture(&self, id: &SimulatorId, most_bytes: usize)
         -> Result<Vec<u8>, SimulatorError>;
 }
@@ -54,9 +61,11 @@ pub trait Apple: Send + Sync + 'static {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HelperFailure {
     Gone,
+    TouchOff { perhaps_done: bool },
     Refused(String),
     NotDone(String),
     PerhapsDone(String),
+    Lost { words: String, perhaps_done: bool },
 }
 
 #[async_trait]
@@ -150,8 +159,16 @@ pub struct InstallChange {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Repair {
+    pub simulator: SimulatorId,
+    pub end: Option<PowerEnd>,
+    pub request: Request,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Change {
     Power(PowerChange),
+    Repair(Repair),
     Install(InstallChange),
 }
 

@@ -150,6 +150,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ApprovalModeNotApplied => "approval-mode-not-applied",
         E::ApprovalModeUncertain => "approval-mode-uncertain",
         E::AskChanged => "ask-changed",
+        E::ViewChanged => "view-changed",
         E::AskNotSettled => "ask-not-settled",
         E::ExplainWindowExpired => "explain-window-expired",
         E::RuleNotFound => "rule-not-found",
@@ -268,6 +269,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
 fn deletion(out: &mut String, failures: &DeletionFailures) {
     let DeletionFailures {
         background_tasks,
+        services,
         stop,
         history,
         history_leased_elsewhere,
@@ -299,6 +301,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         ("attachments", attachments),
         ("summary", summary),
         ("schedule", schedule),
+        ("services", services),
         ("side-chats", side_chats),
         ("artifacts", artifacts),
         ("tombstone", tombstone),
@@ -366,6 +369,7 @@ fn refused_input(why: &InputRefusal) -> &'static str {
         InputRefusal::ImageBytes(_) => "input-image-bytes",
         InputRefusal::File(_) => "input-file",
         InputRefusal::UnknownApp(_) => "input-unknown-app",
+        InputRefusal::ViewChanged => "input-view-changed",
         InputRefusal::AccessChanged => "input-access-changed",
         _ => "input",
     }

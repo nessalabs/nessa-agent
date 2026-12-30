@@ -260,6 +260,8 @@ impl Fixture {
                         images: Vec::new(),
                         files: Vec::new(),
                         artifact: None,
+                        press: None,
+                        screen: None,
                     },
                     SubmissionMode::Queue,
                 )

@@ -342,6 +342,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
+            | AccessAction::ViewShow
+            | AccessAction::ScreenUse
             | AccessAction::Post
             | AccessAction::AppRecordsRead
             | AccessAction::AppRecordsChange
@@ -961,6 +963,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         (AccessAction::CloseCreated, "app.close_created", true),
         (AccessAction::ReadTurns, "app.agent_reads_and_plans", false),
         (AccessAction::PlanWrite, "app.agent_reads_and_plans", false),
+        (AccessAction::ViewShow, "app.agent_reads_and_plans", false),
         (AccessAction::Post, "app.agent_reads_and_plans", false),
     ] {
         assert_eq!(
@@ -3022,6 +3025,11 @@ fn only_the_owners_agent_writes_the_plan() {
 }
 
 #[test]
+fn spec_chatview_011_only_the_owners_agent_shows_a_view() {
+    only_the_owners_agent_may(AccessAction::ViewShow);
+}
+
+#[test]
 fn only_the_owners_agent_posts() {
     only_the_owners_agent_may(AccessAction::Post);
 }
@@ -3979,6 +3987,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::ChangesRead,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::ViewShow,
         AccessAction::Post,
         AccessAction::ProjectRulesRead,
     ] {
@@ -4764,6 +4773,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         AccessAction::StartThread,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::ViewShow,
         AccessAction::Post,
         AccessAction::AgentTools,
         AccessAction::CloseCreated,
@@ -5262,6 +5272,57 @@ fn profile_sources_includes_schema_and_every_policy_and_each_changes_receiver_pr
         assert_ne!(
             mutated, baseline,
             "mutating profile_sources()[{changed}] did not change receiver_profile_digest"
+        );
+    }
+}
+
+#[test]
+fn spec_onscreen_007_only_the_owners_own_turn_from_a_hold_uses_the_screen() {
+    let policy = policy();
+    let (org, elsewhere, owner, other) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+        principal("other"),
+    );
+    let live = conversation("org", "owner", false);
+    let deleted = conversation("org", "owner", true);
+    let uses = |subject, chat: &_, screen_offered| {
+        policy.evaluate(&AccessAsk {
+            subject,
+            action: AccessAction::ScreenUse,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                screen_offered,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    let turn = |organization, principal, owner_initiated| AccessSubject::AgentTurn {
+        organization,
+        principal,
+        owner_initiated,
+        conversation: "creator",
+        is_helper: false,
+    };
+    let own = turn(&org, &owner, true);
+    assert_eq!(
+        allowed_by(&uses(own, &live, Some(true))),
+        Some(&["agent.use_screen".to_owned()][..])
+    );
+    for (subject, chat, offered) in [
+        (own, &live, Some(false)),
+        (own, &live, None),
+        (own, &deleted, Some(true)),
+        (turn(&org, &owner, false), &live, Some(true)),
+        (turn(&org, &other, true), &live, Some(true)),
+        (turn(&elsewhere, &owner, true), &live, Some(true)),
+    ] {
+        assert!(
+            !allowed(&uses(subject, chat, offered)),
+            "{subject:?} {offered:?}"
         );
     }
 }

@@ -272,6 +272,32 @@ async fn spec_sessarea_082_a_turn_keeps_the_artifact_it_names() {
 }
 
 #[tokio::test]
+async fn spec_sessarea_082_a_turn_keeps_the_button_it_pressed() {
+    let setup = an_owner();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
+    let view = "0123456789abcdef0123456789abcdef";
+    for (wrong, value) in [
+        ("viewId", "0123"),
+        ("version", "0.0"),
+        ("version", "01.0"),
+        ("action", ""),
+    ] {
+        let mut press = json!({ "viewId": view, "version": "2.1", "action": "send" });
+        press[wrong] = json!(value);
+        let mut params = says("Send it.");
+        params["press"] = press;
+        let sent = ask::<SessionsSend>(&setup.area, &me(), with(CHAT, params)).await;
+        assert!(sent.is_err(), "{wrong} {value}");
+    }
+    let pressed = json!({ "viewId": view, "version": "2.1", "action": "send" });
+    said_in(&setup.area, &me(), json!({ "press": pressed })).await;
+    let press = message(&setup).press.unwrap();
+    assert_eq!(press.view().to_string(), view);
+    assert_eq!(press.version().to_string(), "2.1");
+    assert_eq!(press.action(), "send");
+}
+
+#[tokio::test]
 async fn spec_sessarea_082_a_turn_keeps_its_client_and_whether_it_was_spoken() {
     let by = |client: &str, spoken| {
         Some(SentFrom {
@@ -463,6 +489,9 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
     }
     let nowhere = with(CHAT, json!({ "projectId": "no project" }));
     assert_eq!(ask::<SessionsCreate>(area, &me(), nowhere).await, invalid());
+    let from_nothing = with(CHAT, json!({ "base": { "ownCopy": false } }));
+    let from_nothing = ask::<SessionsCreate>(area, &me(), from_nothing).await;
+    assert_eq!(from_nothing, invalid());
     let source = with(COPY, json!({ "sourceSessionId": "no id" }));
     assert_eq!(ask::<SessionsFork>(area, &me(), source).await, invalid());
     let untitled = json!({ "sourceSessionId": CHAT, "title": " " });

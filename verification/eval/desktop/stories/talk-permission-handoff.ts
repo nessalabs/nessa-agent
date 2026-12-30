@@ -80,7 +80,7 @@ const CASES: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]>
 ]
 
 const TALK_SOURCES = [
-  "src/desktop/capture/application/capture-lease.ts",
+  "src/capture/application/capture-lease.ts",
   "src/desktop/voice/adapters/webrtc-transport.ts",
   "src/desktop/voice/application/ports.ts",
 ] as const

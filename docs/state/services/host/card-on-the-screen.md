@@ -1,0 +1,181 @@
+---
+id: host-card-on-the-screen
+title: Show a card beside the spot it is about
+kind: statechart
+status: implemented
+summary: One card at a time shows a line from the agent or a question that waits
+  for the person. Each leaves by itself after a while, and the field of the
+  ask is let go exactly once.
+parent: host
+sources:
+  - design/features/desktop/on-screen.md
+  - src/panel/model/card.ts
+  - src/panel/application/screen-card.ts
+  - src/panel/adapters/asked-place.ts
+  - src/panel/adapters/card-asks.ts
+  - src/panel/adapters/card-replies.ts
+  - src/card/application/card-page.ts
+  - src/card/ui/drawing.tsx
+  - src/card/ui/guess-line.tsx
+  - src/card/ui/ink.ts
+  - src/card/ui/reply.tsx
+  - src-tauri/src/card/application.rs
+  - src-tauri/src/card/domain.rs
+sourceRevision: "09c76de0decacce797ad39e3bb5f6f034915f279"
+diagramLinks: {}
+---
+# Show a card beside the spot it is about
+
+One chart follows the one card on the screen. It belongs to Nessa Panel's page.
+The host only puts it somewhere, and the card's own page only draws it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Nothing
+    Nothing --> Line: the agent shows a line
+    Line --> Line: the agent shows another / a new card, a new time
+    Line --> UnderMouse: the mouse comes onto it / the time stops
+    UnderMouse --> Line: the mouse leaves / the time starts again
+    Line --> Nothing: its time is up and no question waits
+    Line --> Question: its time is up or it is closed, and a question waits
+    Nothing --> Question: a turn ended with a question for the person
+    Question --> Line: the agent shows a line
+    Question --> Sending: a choice is picked / carry the field on to the answer's turn
+    Sending --> Question: the answer was not sent / carry the field back
+    Sending --> Nothing: the answer was taken
+    Question --> Nothing: a minute is up, closed, or answered somewhere else / let the field go
+    Line --> Nothing: a new ask is said / let the field of a waiting question go
+    Question --> Nothing: a new ask is said / let the field go
+```
+
+## Every card has a number
+
+The page, the host and the card are three places that hear of each other late. A
+press on a card names the number of the card it was on. A press on a card that
+has been replaced meanwhile does nothing. The host drops a size that comes back
+for an older card. The panel tells it about cards one after another, so it never
+hides a newer one. Where the mouse
+is belongs to a number too: a new card starts as not under the mouse, and the
+host looks again.
+
+## A question outlives its turn
+
+The agent ends its turn after it asks the person, and the answer starts another
+one. The gateway says which question was asked in the turn, in the same event
+that says it is over. The panel then keeps the field until that question ends:
+picked on the card, it goes on to the answer's turn; closed, answered in the
+panel, left for a minute, or passed over by a new ask, it is let go. The
+question itself is read from the list of chats, which may come before or after
+that event. So the panel remembers the last few questions that left the list,
+and keeps no field for one of them.
+
+An answer to a question that no longer waits is given up: the card leaves, and
+the field is let go. Any other answer that was surely not taken brings the field back, and can be picked
+again. When that can't be told, the answer's turn may run, so the card leaves and
+the field is let go.
+
+If the panel loses its connection, all fields are let go, and the card of a
+question with them. The question still waits in the panel.
+
+## Marks and drawings leave with their line
+
+A line may bring marks over the app the ask was about, or a drawing with steps.
+Both are part of the line, so whatever ends the line ends them.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Plain: a line alone
+    [*] --> Marked: a line with marks, and the app of the ask is in front
+    [*] --> Plain: a line with marks, and another app is in front
+    [*] --> Step: a line with a drawing / the first step
+    [*] --> Asking: a line with a drawing that asks for a guess / the first step, for a minute
+    Asking --> Step: the guess is checked / the second step, with what is said about it
+    Marked --> Plain: another app comes to the front / the marks don't come back
+    Step --> Step: Next, or Back after the first step / the time starts again unless the mouse is on the card
+    Step --> Step: Next on the last step / the first step
+```
+
+The host notes which app the ask was made from when a new card comes, since the
+turn may be over while its card still shows. It compares that app with the one in
+front as it draws the card and on every tick. When they differ it draws the card without
+the marks and tells the panel, whose card forgets them. So a later step, a
+reload of the card's page or a new size can't bring them back.
+
+While a drawing asks for a guess it has no Next, so nothing after the question
+can show. The line is dragged in the card's own page, and only Check my guess
+tells the panel. The model then writes what is said about it into the second
+step, so from there on it is a drawing like any other, and the guess stays with
+the card. A press that began on the card keeps the mouse on it until it is let
+go, so a drag that slips off neither starts the time nor loses the clicks.
+
+Next and Back name their card, like every other press. What a step shows is read
+from the drawing and the number of the step alone, so Back shows exactly what was
+there before.
+
+## An answer in the person's own words
+
+A line may ask for an answer the person writes on the card. It is not a question
+that waits: once the card has left, nothing remains of it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: a line that asks for an answer / ten minutes at most
+    Waiting --> Open: its turn has finished / a minute
+    Waiting --> Plain: its turn asked a question, or lost the screen
+    Open --> Sending: Check or Show me / carry the field on to a new turn
+    Sending --> Open: it was not taken / carry the field back, and say so
+    Sending --> [*]: it was taken, or nobody can tell
+    Open --> [*]: closed, replaced, its time is up, or a newer message was taken in its chat / let the field go
+    Waiting --> [*]: closed, replaced, or a newer message was taken in its chat / the turn's end lets the field go
+```
+
+The card takes the keyboard only here. The host keeps that as one fact beside
+the card: a press in the open field sets it, and it ends with anything that ends
+the card, the sending of the words, a click elsewhere, or ten minutes. While it
+holds, or while the keys to ask are held, the host tells the panel that the card
+is being used, as it does for the mouse, and its time stands still.
+
+## Who owns what
+
+- **The question and its answer**: the gateway's owner ask.
+- **What the card shows, and how long**: the panel's page.
+- **Where the card is, and whether the mouse is on it**: the host. Only it can
+  see the mouse while another app has the keyboard.
+- **How large the card and the labels of its marks are**: the card's page.
+- **Where a mark is on the screen, and whether its app is in front**: the host.
+- **Which step of a drawing shows, and the guess**: the panel's page, with the card.
+- **Whether a reply is open or on its way**: the panel's page, with the card.
+- **The words being written**: the card's page.
+- **Whether the card has the keyboard**: the host.
+- **The field**: the host, by the turn's id.
+
+## Events
+
+| Event | While | Then |
+| --- | --- | --- |
+| The agent shows a line | a question shows | The line shows, and the question comes back after it |
+| The mouse comes onto the card | it shows | Its time stops, and starts anew when the mouse leaves |
+| The cross is pressed | an answer is on its way | The card leaves, and the answer still counts |
+| A new ask is said | an answer is on its way | The card leaves. If the answer isn't taken, the field is let go |
+| The list no longer has the question | an answer is on its way | The card leaves, and the field stays with the answer's turn |
+| A second question comes | the first still waits | The newer one shows, and the first one's field is let go |
+| Another app comes to the front | marks show | They leave, and the line stays |
+| Next or Back is pressed | a newer card took its place | Nothing |
+| Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
+| A reply is sent | it is sent already, or its turn still runs | Nothing |
+| The connection drops | a reply shows | The card leaves |
+| An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
+
+## Evidence
+
+`src/panel/model/card.test.ts` walks every state that two turns, two questions
+and all these events reach, and checks ONSCREEN-010 to 012, 016, 019, 021 and 022 on every step. It
+fails when a press on an older card counts, when a card leaves from under the
+mouse, when an answer can be picked twice, and when a field is kept or let go
+twice. The place of the card and its marks, and that marks leave with their app, are
+checked in the host's own tests (`src-tauri/tests/card/card.rs`).
+The host's tests also walk who has the keyboard, for ONSCREEN-023.
+`src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
+keeps for it. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
+screen, and that the card
+takes the keyboard for a reply alone and gives it back to the field it was in.

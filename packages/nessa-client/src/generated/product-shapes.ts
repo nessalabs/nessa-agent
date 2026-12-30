@@ -47,6 +47,13 @@ import {
   areaShapeSources as deskShapeSources,
   type AreaShapeName as DeskShapeName,
 } from "./areas/desk/shapes.js"
+import {
+  areaEventPayloads as servicesEventPayloads,
+  areaMethodChanges as servicesMethodChanges,
+  areaMethodResults as servicesMethodResults,
+  areaShapeSources as servicesShapeSources,
+  type AreaShapeName as ServicesShapeName,
+} from "./areas/services/shapes.js"
 
 /** The name of a schema definition in productShapeSources. */
 export type ProductShapeName =
@@ -57,6 +64,7 @@ export type ProductShapeName =
   | WorkShapeName
   | CloudShapeName
   | DeskShapeName
+  | ServicesShapeName
 
 /** A keyword the client's answer checker reads (protocol/product-shape.ts). */
 export type ProductShapeKeyword =
@@ -93,6 +101,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   ...workMethodResults,
   ...cloudMethodResults,
   ...deskMethodResults,
+  ...servicesMethodResults,
 }
 
 /** The schema definition of each change a follow tells. */
@@ -103,6 +112,7 @@ export const productMethodChanges = {
   ...workMethodChanges,
   ...cloudMethodChanges,
   ...deskMethodChanges,
+  ...servicesMethodChanges,
 } as const
 
 /** The schema definition each product event carries. */
@@ -114,6 +124,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   ...workEventPayloads,
   ...cloudEventPayloads,
   ...deskEventPayloads,
+  ...servicesEventPayloads,
 }
 
 /** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
@@ -125,6 +136,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ...workShapeSources,
   ...cloudShapeSources,
   ...deskShapeSources,
+  ...servicesShapeSources,
 }
 
 /** One schema node of a definition in productShapeSources. */

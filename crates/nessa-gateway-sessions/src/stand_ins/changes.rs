@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, FileAnswer,
-    FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot, SourceError, StoreError,
-    StoreFuture, StoredGuide, Tracked, Untracked, UntrackedPath, WorktreeRead,
+    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, ComparedWith,
+    FileAnswer, FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot, SourceError,
+    StoreError, StoreFuture, StoredGuide, Tracked, Untracked, UntrackedPath, WorktreeRead,
 };
 use nessa_changes::domain::{
     blob_id, ChangeVersion, ObjectFormat, ObjectId, PullName, Push, PushCommand, RepoPath,
@@ -93,12 +93,17 @@ impl RepositoryReader for SmallRepository {
         })
     }
 
-    fn base<'a>(&'a self, _: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+    fn base<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts> {
         self.told(|_| BaseFacts {
             name: "small".to_owned(),
             branch: Some("work".to_owned()),
             base_ref: None,
             base_commit: None,
+            github: Some("nessalabs/nessa-agent".into()),
         })
     }
 
@@ -276,7 +281,7 @@ impl ChatChanges for KeptChanges {
         }
         let read: Result<ChangesRead, ChangesError> = match kept_version {
             Some(version) => self.service.read_page(Path::new(FOLDER), version).await,
-            None => self.service.read(Path::new(FOLDER)).await,
+            None => self.service.read(Path::new(FOLDER), None).await,
         };
         read.map(ConversationChanges::Read).map_err(no)
     }
@@ -332,7 +337,7 @@ impl ChatChanges for KeptChanges {
         let writer = chat.to_string();
         let set = self
             .service
-            .set_guide(Path::new(FOLDER), &writer, version, guide);
+            .set_guide(Path::new(FOLDER), None, &writer, version, guide);
         let set = set.await.map_err(|why| ChangesRefused {
             applied: match why {
                 ChangesError::StoreUnavailable => Applied::Unknown,

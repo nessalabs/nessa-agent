@@ -1,0 +1,419 @@
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde::{Deserialize, Serialize};
+
+use super::domain::{place, Marked, Place, Point, Rect, Screen, Size};
+
+pub const LEAVING_TICKS: u8 = 5;
+pub const KEYS_TICKS: u32 = 15_000;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub label: String,
+    pub means: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Face {
+    Line {
+        text: String,
+        copy: Option<String>,
+        drawing: Option<serde_json::Value>,
+        step: u32,
+        guess: Option<u32>,
+        reply: Option<Reply>,
+    },
+    Question {
+        question: String,
+        choices: Vec<Choice>,
+        picked: Option<String>,
+        is_failed: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplyPhase {
+    Waiting,
+    Open,
+    Sending,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    pub is_tried: bool,
+    pub phase: ReplyPhase,
+    pub is_failed: bool,
+    pub longest: u32,
+}
+
+impl Card {
+    fn takes_words(&self) -> bool {
+        matches!(
+            self.face,
+            Face::Line {
+                reply: Some(Reply {
+                    phase: ReplyPhase::Open,
+                    ..
+                }),
+                ..
+            }
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkKind {
+    Circle,
+    Box,
+    Underline,
+    Arrow,
+    Bracket,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub kind: MarkKind,
+    pub from: Point,
+    pub to: Point,
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub number: u64,
+    pub turn: String,
+    pub near: Point,
+    pub at: Option<Point>,
+    pub marks: Vec<Mark>,
+    pub face: Face,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Told {
+    Closed { number: u64 },
+    Picked { number: u64, label: String },
+    Attended { number: u64, is_attended: bool },
+    Replied { number: u64, text: String },
+    Stepped { number: u64, to: StepTo },
+    Guessed { number: u64, at: u32 },
+    MovedOn { number: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepTo {
+    Next,
+    Back,
+}
+
+pub struct Sizes {
+    pub card: Size,
+    pub labels: Vec<Option<Size>>,
+}
+
+pub trait Surface: Send + Sync {
+    fn screens(&self) -> Vec<Screen>;
+    fn mouse(&self) -> Option<Point>;
+    fn is_pressed(&self) -> bool;
+    fn app_of(&self, turn: &str) -> Option<i32>;
+    fn is_in_front(&self, app: i32) -> bool;
+    fn draw(&self, card: Option<&Card>);
+    fn put(&self, window: Rect);
+    fn show(&self);
+    fn hide(&self);
+    fn take_clicks(&self, takes: bool);
+    fn take_keys(&self);
+    fn has_keys(&self) -> bool;
+    fn give_back_keys(&self);
+    fn mouse_at(&self, at: Option<Point>);
+    fn tell_panel(&self, told: Told);
+    fn copy(&self, words: &str) -> bool;
+}
+
+#[derive(Default)]
+struct Desk {
+    card: Option<Card>,
+    app: Option<i32>,
+    place: Option<Place>,
+    is_over: bool,
+    is_pressed: bool,
+    is_held: bool,
+    is_asking: bool,
+    is_attended: bool,
+    keys_for: Option<u32>,
+    is_up: bool,
+    takes_clicks: bool,
+    leaving: u8,
+}
+
+pub struct Cards {
+    surface: Arc<dyn Surface>,
+    desk: Mutex<Desk>,
+}
+
+impl Cards {
+    pub fn new(surface: Arc<dyn Surface>) -> Self {
+        Self {
+            surface,
+            desk: Mutex::default(),
+        }
+    }
+
+    fn desk(&self) -> MutexGuard<'_, Desk> {
+        self.desk.lock().unwrap_or_else(|held| held.into_inner())
+    }
+
+    pub fn may_take_clicks(&self) {
+        self.desk().takes_clicks = true;
+    }
+
+    pub fn takes_clicks(&self) -> bool {
+        self.desk().takes_clicks
+    }
+
+    pub fn show(&self, mut card: Card) {
+        let mut desk = self.desk();
+        let is_same = desk
+            .card
+            .as_ref()
+            .is_some_and(|shown| shown.number == card.number);
+        if !is_same {
+            self.off(&mut desk);
+            desk.place = None;
+            desk.app = self.surface.app_of(&card.turn);
+        }
+        if !card.takes_words() {
+            self.give_back_keys(&mut desk);
+        }
+        desk.leaving = 0;
+        self.leave_the_app(&mut card, desk.app);
+        self.surface.draw(Some(&card));
+        desk.card = Some(card);
+    }
+
+    fn leave_the_app(&self, card: &mut Card, app: Option<i32>) -> bool {
+        if card.marks.is_empty() || app.is_some_and(|app| self.surface.is_in_front(app)) {
+            return false;
+        }
+        card.marks.clear();
+        let number = card.number;
+        self.surface.tell_panel(Told::MovedOn { number });
+        true
+    }
+
+    pub fn shown(&self) -> Option<Card> {
+        self.desk().card.clone()
+    }
+
+    pub fn sized(&self, number: u64, sizes: &Sizes) -> Option<Place> {
+        let screens = self.surface.screens();
+        let mut desk = self.desk();
+        let card = desk.card.as_ref().filter(|card| card.number == number)?;
+        let labels = sizes.labels.iter().copied().chain(std::iter::repeat(None));
+        let marks: Vec<Marked> = card
+            .marks
+            .iter()
+            .zip(labels)
+            .map(|(mark, label)| Marked {
+                from: mark.from,
+                to: mark.to,
+                is_underline: mark.kind == MarkKind::Underline,
+                label,
+            })
+            .collect();
+        let place = place(&screens, card.near, card.at, &marks, sizes.card)?;
+        desk.place = Some(place.clone());
+        self.surface.put(place.window);
+        if !std::mem::replace(&mut desk.is_up, true) {
+            self.surface.show();
+        }
+        Some(place)
+    }
+
+    pub fn hide(&self) {
+        let mut desk = self.desk();
+        if desk.card.take().is_none() {
+            return;
+        }
+        self.off(&mut desk);
+        self.surface.draw(None);
+        desk.place = None;
+        if desk.is_up {
+            desk.leaving = LEAVING_TICKS;
+        }
+    }
+
+    pub fn page_reloading(&self) {
+        let mut desk = self.desk();
+        if let (Some(Card { number, .. }), true) = (&desk.card, desk.is_attended) {
+            let (number, is_attended) = (*number, false);
+            self.surface.tell_panel(Told::Attended {
+                number,
+                is_attended,
+            });
+        }
+        self.off(&mut desk);
+        desk.place = None;
+        self.take_down(&mut desk);
+    }
+
+    pub fn close(&self, number: u64) {
+        self.surface.tell_panel(Told::Closed { number });
+    }
+
+    pub fn pick(&self, number: u64, label: String) {
+        self.surface.tell_panel(Told::Picked { number, label });
+    }
+
+    pub fn step(&self, number: u64, to: StepTo) {
+        self.surface.tell_panel(Told::Stepped { number, to });
+    }
+
+    pub fn guess(&self, number: u64, at: u32) {
+        self.surface.tell_panel(Told::Guessed { number, at });
+    }
+
+    pub fn reply(&self, number: u64, text: String) {
+        self.surface.tell_panel(Told::Replied { number, text });
+    }
+
+    pub fn asking(&self, is_asking: bool) {
+        self.desk().is_asking = is_asking;
+    }
+
+    pub fn take_keys(&self, number: u64) -> bool {
+        let mut desk = self.desk();
+        let takes = desk.takes_clicks
+            && desk.leaving == 0
+            && desk
+                .card
+                .as_ref()
+                .is_some_and(|card| card.number == number && card.takes_words());
+        if takes {
+            desk.keys_for.get_or_insert(0);
+            self.surface.take_keys();
+        }
+        takes
+    }
+
+    fn give_back_keys(&self, desk: &mut Desk) {
+        if desk.keys_for.take().is_some() {
+            self.surface.give_back_keys();
+        }
+    }
+
+    fn count_keys(&self, desk: &mut Desk) {
+        let Some(ticks) = &mut desk.keys_for else {
+            return;
+        };
+        *ticks += 1;
+        let is_up = *ticks >= KEYS_TICKS;
+        if is_up || !self.surface.has_keys() {
+            self.give_back_keys(desk);
+        }
+        if let (true, Some(Card { number, .. })) = (is_up, &desk.card) {
+            let number = *number;
+            self.surface.tell_panel(Told::Closed { number });
+        }
+    }
+
+    pub fn copy(&self, number: u64) -> Result<(), String> {
+        let words = match self.shown() {
+            Some(Card {
+                number: shown,
+                face: Face::Line {
+                    copy: Some(words), ..
+                },
+                ..
+            }) if shown == number => words,
+            _ => return Err("there is nothing to copy on this card".into()),
+        };
+        if self.surface.copy(&words) {
+            Ok(())
+        } else {
+            Err("macOS did not take the words to copy".into())
+        }
+    }
+
+    fn off(&self, desk: &mut Desk) {
+        self.give_back_keys(desk);
+        desk.is_held = false;
+        desk.is_attended = false;
+        if std::mem::take(&mut desk.is_over) {
+            self.surface.take_clicks(false);
+            self.surface.mouse_at(None);
+        }
+    }
+
+    fn take_down(&self, desk: &mut Desk) {
+        desk.leaving = 0;
+        if std::mem::take(&mut desk.is_up) {
+            self.surface.hide();
+        }
+    }
+
+    pub fn needs_ticks(&self) -> bool {
+        let desk = self.desk();
+        desk.card.is_some() || desk.leaving > 0
+    }
+
+    pub fn tick(&self) {
+        let mut desk = self.desk();
+        if desk.leaving > 0 {
+            desk.leaving -= 1;
+            if desk.leaving == 0 {
+                self.take_down(&mut desk);
+            }
+            return;
+        }
+        self.count_keys(&mut desk);
+        let app = desk.app;
+        if let Some(card) = &mut desk.card {
+            if self.leave_the_app(card, app) {
+                self.surface.draw(Some(card));
+            }
+        }
+        let (Some(card), Some(place)) = (&desk.card, &desk.place) else {
+            return;
+        };
+        let number = card.number;
+        let mouse = self.surface.mouse();
+        let is_pressed = self.surface.is_pressed();
+        let began_here = desk.is_over && !desk.is_pressed;
+        let is_held = is_pressed && (desk.is_held || began_here);
+        let over = mouse.filter(|mouse| is_held || place.is_over(*mouse));
+        let at = over.map(|mouse| place.within(mouse));
+        let is_over = at.is_some();
+        if is_over || desk.is_over {
+            self.surface.mouse_at(at);
+        }
+        (desk.is_pressed, desk.is_held) = (is_pressed, is_held);
+        let is_attended = is_over || desk.is_asking || desk.keys_for.is_some();
+        if is_attended != desk.is_attended {
+            desk.is_attended = is_attended;
+            self.surface.tell_panel(Told::Attended {
+                number,
+                is_attended,
+            });
+        }
+        if is_over != desk.is_over {
+            desk.is_over = is_over;
+            if desk.takes_clicks {
+                self.surface.take_clicks(is_over);
+            }
+        }
+    }
+}

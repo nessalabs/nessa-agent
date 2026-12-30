@@ -36,6 +36,7 @@ const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-sandbox-runner/src/infrastructure/snapshots.rs",
   "crates/nessa-session-store/src/record.rs",
   "crates/nessa-simulators-apple/src/serve_sim.rs",
+  "crates/nessa-simulators-apple/src/xcrun.rs",
   "crates/nessa-webhooks/src/infrastructure/https.rs",
   "crates/nessa-webhooks/src/infrastructure/outbox/store.rs",
 ])

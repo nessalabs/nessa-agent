@@ -408,10 +408,7 @@
     },
     "AgentRuntimeUpdate": {
       "type": "string",
-      "enum": [
-        "possible",
-        "running"
-      ],
+      "enum": ["possible", "running"],
       "description": "Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded."
     },
     "AgentRuntimeUpdateTrouble": {
@@ -3863,6 +3860,10 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When a key kept in memory is forgotten, in Unix milliseconds. Left out for one in the vault."
+        },
+        "inSession": {
+          "type": "boolean",
+          "description": "Whether the session that was asked about may use it now. Left out when none was."
         }
       },
       "required": ["name", "lastFour", "keptIn"]
@@ -3870,7 +3871,7 @@
     "Secrets": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.delete).",
+      "description": "The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.replace, secrets.revoke, secrets.delete).",
       "properties": {
         "items": {
           "type": "array",
@@ -3883,10 +3884,25 @@
         },
         "vaultLocked": {
           "type": "boolean",
-          "description": "The vault is locked or not set up, so the keys in it are missing here."
+          "description": "The vault is locked, so the keys in it are missing here. False when it was never set up: then it has none."
         }
       },
       "required": ["items", "vaultLocked"]
+    },
+    "SecretListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which session to say of each key whether it may use it (secrets.list).",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session to say inSession for."
+        }
+      },
+      "required": []
     },
     "SecretSetParams": {
       "type": "object",
@@ -3961,6 +3977,71 @@
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The session that may use it from now on."
+        }
+      },
+      "required": ["requestId", "name", "sessionId"]
+    },
+    "SecretReplaceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one that sessionId may use is replaced. Without sessionId, or when that session may use neither, it is the one in memory.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "The key."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048,
+          "pattern": "^[!-~]+$",
+          "description": "The new key. Never returned, recorded or logged."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose key this is. It picks which one is replaced when two are kept under the name, and inSession in the answer is for it."
+        }
+      },
+      "required": ["requestId", "name", "value"]
+    },
+    "SecretRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a key back from one session (secrets.revoke). It stays kept. A command that is running with it goes on.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "The key."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session that may not use it any more."
         }
       },
       "required": ["requestId", "name", "sessionId"]
@@ -5752,7 +5833,7 @@
         "unavailable",
         "usage_window_too_long"
       ],
-      "description": "Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
+      "description": "Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: RevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
     },
     "BudgetLimitView": {
       "type": "object",
@@ -5868,18 +5949,6 @@
         },
         "period": {
           "$ref": "#/$defs/BudgetPeriod"
-        }
-      }
-    },
-    "BudgetRevisionConflictDetails": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["revision"],
-      "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
         }
       }
     },
@@ -6007,7 +6076,7 @@
         "model_provider_unanswered",
         "unavailable"
       ],
-      "description": "Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: RevisionConflictDetails)."
     },
     "ModelKeysListParams": {
       "type": "object",
@@ -6023,20 +6092,6 @@
         }
       },
       "required": ["groupId"]
-    },
-    "ModelAccountRevisionConflictDetails": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["revision"],
-      "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The revision now. Call modelKeys.list again before making the change again."
-        }
-      },
-      "description": "Attached to a refusal coded revision_moved."
     },
     "ModelKeysSetParams": {
       "type": "object",
@@ -6689,9 +6744,10 @@
         "simulator_off",
         "simulator_stopped",
         "simulator_element_gone",
+        "simulator_touch_off",
         "simulator_failed"
       ],
-      "description": "Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why."
+      "description": "Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so the phone took nothing, though a paste may already be on its clipboard; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why."
     },
     "Simulator": {
       "type": "object",
@@ -6718,9 +6774,42 @@
         "power": {
           "$ref": "#/$defs/SimulatorPower",
           "description": "Whether it is on."
+        },
+        "model": {
+          "$ref": "#/$defs/SimulatorModel",
+          "description": "Which phone or tablet it is. Left out when Apple’s files don’t say."
         }
       },
       "required": ["simulatorId", "name", "system", "power"]
+    },
+    "SimulatorModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which of Apple’s phones or tablets a simulator is.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Apple’s name for it, such as iPhone 17, whatever the simulator itself is called."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "How many pixels its screen is wide, held upright. For one that folds, the screen on its outside."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "How many pixels that screen is high."
+        },
+        "folds": {
+          "type": "boolean",
+          "description": "Whether it has a hinge, and a second screen inside."
+        }
+      },
+      "required": ["name", "width", "height", "folds"]
     },
     "Simulators": {
       "type": "object",
@@ -6759,7 +6848,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen, simulators.watch).",
+      "description": "One simulator (simulators.getScreen, simulators.getLook, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -6774,7 +6863,7 @@
     "SimulatorPowerParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Turn one simulator on or off (simulators.start, simulators.stop).",
+      "description": "Turn one simulator on or off, or make it take touches again (simulators.start, simulators.stop, simulators.repair).",
       "properties": {
         "requestId": {
           "type": "string",
@@ -6990,6 +7079,176 @@
         }
       },
       "required": ["requestId", "simulatorId", "from", "to"]
+    },
+    "SimulatorTouchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of a finger on a simulator's screen, told while it moves (simulators.touch).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this one step for the caller. What keeps a step from being done twice is its touchId and step."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "touchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Names this finger from when it goes down until it is lifted. Its caller makes it up."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "0 puts the finger down, and each step after it has a larger number. A step that is not after the last one, or whose finger is no longer down, does nothing."
+        },
+        "spot": {
+          "$ref": "#/$defs/SimulatorSpot",
+          "description": "Where the finger is now."
+        },
+        "lifted": {
+          "type": "boolean",
+          "description": "Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when any other input comes."
+        }
+      },
+      "required": ["requestId", "simulatorId", "touchId", "step", "spot", "lifted"]
+    },
+    "SimulatorFoldParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far a phone with a hinge is to be open (simulators.fold).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "degrees": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "The angle between its two halves: 0 is closed, 180 is open and flat."
+        }
+      },
+      "required": ["requestId", "simulatorId", "degrees"]
+    },
+    "SimulatorOrientation": {
+      "type": "string",
+      "enum": ["portrait", "portrait_upside_down", "landscape_left", "landscape_right"],
+      "description": "How a phone is held: upright, upside down, or with its top to the left or to the right, as Apple names them."
+    },
+    "SimulatorTurnParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a phone is to be held (simulators.turn).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "orientation": {
+          "$ref": "#/$defs/SimulatorOrientation",
+          "description": "How it is held after the call."
+        }
+      },
+      "required": ["requestId", "simulatorId", "orientation"]
+    },
+    "SimulatorAppearance": {
+      "type": "string",
+      "enum": ["light", "dark"],
+      "description": "Light or dark, as in the phone’s settings."
+    },
+    "SimulatorTextSize": {
+      "type": "string",
+      "enum": [
+        "extra_small",
+        "small",
+        "medium",
+        "large",
+        "extra_large",
+        "extra_extra_large",
+        "extra_extra_extra_large",
+        "accessibility_medium",
+        "accessibility_large",
+        "accessibility_extra_large",
+        "accessibility_extra_extra_large",
+        "accessibility_extra_extra_extra_large"
+      ],
+      "description": "The size of the text, from the smallest to the largest, as Apple names them. large is what a new phone has."
+    },
+    "SimulatorLook": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator looks (simulators.getLook). A part the phone doesn’t say is left out.",
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": []
+    },
+    "SimulatorSetLookParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator is to look (simulators.setLook). At least one of the two.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": ["requestId", "simulatorId"]
     },
     "SimulatorTypeParams": {
       "type": "object",
@@ -7826,6 +8085,18 @@
         }
       },
       "required": ["requestId"]
+    },
+    "WorktreeSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shareDiskSpace": {
+          "type": "boolean",
+          "description": "Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off."
+        }
+      },
+      "required": ["shareDiskSpace"],
+      "description": "How the gateway makes worktrees for chats. A change holds for the worktrees made after it."
     }
   }
 }

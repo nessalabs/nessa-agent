@@ -10,6 +10,7 @@ pub use team_turn::{
     FactsError, StampRefusal, StartRefusal, TeamTurnFacts, TeamTurnStart, TurnBy, TurnPriceStamp,
 };
 mod audit_records;
+mod call_reach;
 mod callers_run;
 mod change_watch;
 mod stop_fault;
@@ -49,12 +50,15 @@ mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
+mod chat_services;
 mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+pub use chat_services::{ChatServices, Still, StillFuture, SERVICES_VIEW};
 pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
     CompanionsFull, KeptCompanion, LentToolNames, PlacedCompanion, SetterSignIn, MAX_COMPANIONS,
+    MOST_BESIDE,
 };
 mod drive_tools;
 mod environment;
@@ -119,6 +123,13 @@ pub use service::reading::transcript;
 pub use service::{
     project_notice_delivery_id_for_test, report_outcomes_for_test, report_text_for_test, TestWriter,
 };
+mod screen_asks;
+pub use screen_asks::{
+    NotAsked, OfferedScreen, ScreenAsks, ScreenSlot, ScreenTurn, SubmittedScreen, MAX_SCREEN_ASKS,
+    MAX_SCREEN_TURNS,
+};
+mod screen_use_audit;
+pub use screen_use_audit::{ScreenUseAudit, ScreenUseAuditRecord, ScreenUseOutcome};
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -164,6 +175,7 @@ pub use browser_policy::{
     BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
     OpenBrowserBridge,
 };
+pub use call_reach::{asked_about, call_reach};
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
     CatalogueHead, CatalogueKey, CataloguePage, CataloguePageRequest, CatalogueValue,
@@ -212,7 +224,7 @@ pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, Receive
 pub use permission_rules::{
     rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
     PermissionRulePolicyEvaluator, PermissionRuleUnavailable, PublishedReview, RememberedRules,
-    ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement, RuleSubject,
+    ReviewBoard, RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement,
     StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
@@ -293,8 +305,9 @@ pub use service::{
     CHANGE_BOOKMARKS_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACTS_TOOL,
     LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS,
     MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL,
+    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_TOOLS,
+    SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
     WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
@@ -320,7 +333,8 @@ pub use service::{
     MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, ViewWrite, ViewWriteError,
+    MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
@@ -341,6 +355,7 @@ pub use service::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
+pub use service::{ScreenUseError, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]
@@ -355,7 +370,10 @@ pub use share_grants::{
     MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 pub use stop_fault::{StopCause, StopFault};
-pub use working_copies::{AskForBase, Base, BaseRefused, WorkingCopies};
+pub use working_copies::{
+    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkStart,
+    WorkingCopies,
+};
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
     WorkspaceWindows, MAX_WINDOW_COMMANDS,

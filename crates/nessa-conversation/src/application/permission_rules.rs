@@ -1,6 +1,6 @@
+use crate::domain::{CallReach, RuleReach};
 use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, TurnStanding};
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
 
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
@@ -20,9 +20,10 @@ pub enum RuleChange {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RuleSubject<'a> {
+pub struct RuleDraft<'a> {
     pub tool: &'a str,
-    pub site: Option<&'a str>,
+    pub reach: &'a RuleReach,
+    pub effect: PermissionEffect,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub struct StoredPermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
-    pub site: Option<String>,
+    pub reach: RuleReach,
     pub effect: PermissionEffect,
     pub granted_by: ActionContext,
 }
@@ -86,8 +87,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         principal: RulePrincipal,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        call: &CallReach,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable>;
 
@@ -95,7 +95,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         &self,
         principal: RulePrincipal,
         change: RuleChange,
-        grant: Option<RuleSubject<'_>>,
+        grant: Option<RuleDraft<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable>;
 }
 
@@ -106,7 +106,7 @@ pub struct ListedPermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
-    pub site: Option<String>,
+    pub reach: RuleReach,
     pub effect: &'static str,
 }
 

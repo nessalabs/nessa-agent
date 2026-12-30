@@ -1358,6 +1358,12 @@ impl SessionManager {
                 evidence.invocation(execution).map(|(_, record)| record)
             })
             .map_err(AgentError::UnknownApp)?;
+            let press = request.user_message.press();
+            if let Some(press) = press.filter(|_| resumed_from.is_none()) {
+                snapshot
+                    .admit_press(press)
+                    .map_err(|_| AgentError::ViewChanged)?;
+            }
             let target_event_offset = scheduling
                 .first()
                 .and_then(|edge| edge.target.as_ref())
@@ -1851,79 +1857,6 @@ impl SessionManager {
             .await
             .map_err(super::PlanRecordError::Storage)?;
         Ok(record)
-    }
-    /// From here on this conversation shows only what its agent posts, under
-    /// the same durable save as its events. Answers whether it does now:
-    /// `false` for one that had a turn already and shows everything.
-    ///
-    /// # Errors
-    /// [`PostRecordError::NotLoaded`](super::PostRecordError::NotLoaded) before the conversation is loaded;
-    /// [`PostRecordError::Storage`](super::PostRecordError::Storage) when retained but not saved.
-    pub async fn show_only_posts(&self) -> Result<bool, super::PostRecordError> {
-        let mut evidence = self.evidence.lock().await;
-        let snapshot = evidence
-            .observed()
-            .ok_or(super::PostRecordError::NotLoaded)?;
-        if snapshot.posts.is_none() {
-            if !super::posts::may_show_only_posts(snapshot) {
-                return Ok(false);
-            }
-            evidence
-                .record(vec![SessionChange::PostsOnly])
-                .map_err(super::PostRecordError::Storage)?;
-        }
-        self.save_observed(&mut evidence)
-            .await
-            .map_err(super::PostRecordError::Storage)?;
-        Ok(true)
-    }
-    /// Whether this conversation shows only what its agent posts.
-    pub async fn shows_only_posts(&self) -> bool {
-        self.evidence
-            .lock()
-            .await
-            .observed()
-            .is_some_and(|snapshot| snapshot.posts.is_some())
-    }
-    /// The newest saved post made since `message` was taken, in the turn it started
-    /// or was sent into.
-    pub async fn last_post_since(&self, message: &ExecutionId) -> Option<super::PostText> {
-        self.read_snapshot(|snapshot| {
-            super::posts::last_since(snapshot, message).map(|post| post.text.clone())
-        })
-        .await
-        .flatten()
-    }
-    /// Record that `turn`'s agent posted `text`, and save it. The same text
-    /// as the turn's last post is that post, saved again if it was not yet.
-    ///
-    /// # Errors
-    /// [`PostRecordError::NotLoaded`](super::PostRecordError::NotLoaded) before the conversation is loaded;
-    /// [`PostRecordError::ShowsEverything`](super::PostRecordError::ShowsEverything) unless [`Self::show_only_posts`] was recorded;
-    /// [`PostRecordError::UnknownTurn`](super::PostRecordError::UnknownTurn) for a turn it does not hold;
-    /// [`PostRecordError::TooMany`](super::PostRecordError::TooMany) past what one turn may post;
-    /// [`PostRecordError::Storage`](super::PostRecordError::Storage) when retained but not saved.
-    pub async fn record_post(
-        &self,
-        turn: ExecutionId,
-        text: super::PostText,
-    ) -> Result<(), super::PostRecordError> {
-        let mut evidence = self.evidence.lock().await;
-        let snapshot = evidence
-            .observed()
-            .ok_or(super::PostRecordError::NotLoaded)?;
-        if let Some(record) = super::posts::next(
-            snapshot,
-            evidence.invocation(&turn).map(|(_, record)| record),
-            text,
-        )? {
-            evidence
-                .record(vec![SessionChange::Post(record)])
-                .map_err(super::PostRecordError::Storage)?;
-        }
-        self.save_observed(&mut evidence)
-            .await
-            .map_err(super::PostRecordError::Storage)
     }
     /// Record why `turn` ended, as the host found it, and save it. A turn
     /// keeps its first outcome: asking again with the same one returns it,
@@ -3070,8 +3003,10 @@ fn forks_into(snapshot: &SessionSnapshot, actor: &ActionContext) -> bool {
     }
 }
 
+mod posts;
 #[cfg(feature = "test-support")]
 pub(super) mod probe;
+mod views;
 
 #[cfg(test)]
 #[path = "../../../tests/application/agent_execution/sessions/manager.rs"]

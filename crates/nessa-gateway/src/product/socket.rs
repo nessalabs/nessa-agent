@@ -1,4 +1,4 @@
-use super::admission::{Admitted, Authorized, Request};
+use super::admission::{Admitted, Request};
 use super::event_sequence::EventSequence;
 use super::following::{Asker, ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
@@ -25,9 +25,7 @@ use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
 use nessa_product_values::shapes::wire_shape_connection_ready;
 use nessa_product_values::shapes::ConnectionCloseReason;
-use nessa_protocol::protocol::{
-    unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
-};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::interval;
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -43,6 +41,7 @@ mod app_writer;
 pub(in crate::product) mod connection_work;
 mod forwarding;
 mod passive_reads;
+mod replies;
 mod sign_in;
 mod standing;
 mod writer;
@@ -53,6 +52,10 @@ use self::forwarding::{
     forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
+use self::replies::correlatable_invalid_request;
+pub(super) use self::replies::{
+    bounded, bounded_success, failure, failure_with_details, fits, success,
+};
 use self::sign_in::record_authenticated_surface;
 pub use self::sign_in::SessionProof;
 pub(super) use self::sign_in::{
@@ -832,100 +835,12 @@ async fn answer_request(
         return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
-        Ok(_) => {
-            let id = frame.id.clone();
-            match Authorized::new(request) {
-                Some(authorized) => dispatch_authorized(authorized),
-                None => nothing_done(&id, "not_supported"),
-            }
-        }
+        Ok(_) => match ProductMethod::parse(&frame.method) {
+            Some(ProductMethod::WindowOpenTab) => nothing_done(&frame.id, "not_allowed"),
+            _ => nothing_done(&frame.id, "not_supported"),
+        },
         Err(code) => nothing_done(&frame.id, code),
     }
-}
-
-fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
-    let method = authorized.method();
-    let frame = authorized.into_frame();
-    match method {
-        super::areas::answered_by_an_area!()
-        | ProductMethod::SessionsGetRecordsHead
-        | ProductMethod::SessionsListRecords
-        | ProductMethod::SessionsGetCatalogHead
-        | ProductMethod::SessionsListCatalog
-        | ProductMethod::SessionsGetCatalogEntry => failure(&frame.id, "not_supported"),
-        ProductMethod::WindowOpenTab => nothing_done(&frame.id, "not_allowed"),
-        ProductMethod::ConnectionAuthenticate
-        | ProductMethod::ConnectionGet
-        | ProductMethod::ConnectionRefresh
-        | ProductMethod::AgentsFollow
-        | ProductMethod::SessionsFollow
-        | ProductMethod::SessionsFollowView
-        | ProductMethod::SessionsFollowList
-        | ProductMethod::TurnsFollowView
-        | ProductMethod::FollowsStop
-        | ProductMethod::GrantsFollow
-        | ProductMethod::IssuesFollow
-        | ProductMethod::ArtifactsFollow
-        | ProductMethod::RecordsFollow
-        | ProductMethod::BookmarksFollow
-        | ProductMethod::WorkflowsFollowList
-        | ProductMethod::WorkflowRunsFollowList
-        | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),
-    }
-}
-
-pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> OutgoingMessage {
-    ResponseFrame::success(request_id, payload)
-        .map(OutgoingMessage::Response)
-        .unwrap_or_else(|_| failure(request_id, "internal_error"))
-}
-
-fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
-    let value = unique_envelope(text).ok()?;
-    let object = value.as_object()?;
-    if object.get("type")?.as_str()? != "req" {
-        return None;
-    }
-    let request_id = object.get("id")?.as_str()?;
-    if request_id.is_empty() || request_id.len() > 256 {
-        return None;
-    }
-    Some(nothing_done(request_id, "invalid_request"))
-}
-
-pub(super) fn fits(response: &OutgoingMessage) -> bool {
-    response
-        .to_wire_text()
-        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
-}
-
-pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    bounded(id, success(id, payload))
-}
-
-pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
-    if fits(&response) {
-        response
-    } else {
-        failure(id, "too_large")
-    }
-}
-
-pub(super) fn failure(request_id: &str, code: &str) -> OutgoingMessage {
-    OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code))
-}
-
-pub(super) fn failure_with_details(
-    request_id: &str,
-    code: &str,
-    details: serde_json::Value,
-) -> OutgoingMessage {
-    OutgoingMessage::Response(ResponseFrame::failure_with_details(
-        request_id,
-        code,
-        code,
-        Some(details),
-    ))
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -1009,8 +924,10 @@ mod tests {
     use base64::Engine;
     use conversation_support::{MemoryRepository, RecordStorage};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
     use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+    use nessa_agent_domain::agent_execution::permissions::{
+        ReviewedCall, RuleSubject, TurnStanding,
+    };
     use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
@@ -1504,8 +1421,7 @@ mod tests {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool: "Bash",
-                site: None,
+                about: RuleSubject::Call(&ReviewedCall::named("Bash", r#"{"command":"ls"}"#)),
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,

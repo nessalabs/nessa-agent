@@ -35,6 +35,7 @@ import {
   type ReadFailure,
   type Turn,
   type UploadFailure,
+  type ViewPress,
 } from "../../model"
 import {
   createAsyncThunk,
@@ -52,9 +53,11 @@ import {
   draftMessage,
   failSend,
   refusalReleasesImages,
+  pressRefusalMessage,
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
+import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
@@ -83,7 +86,7 @@ import {
   type PreparedOperation,
 } from "./prepared-operation-table"
 
-type ThunkConfig = {
+export type ThunkConfig = {
   state: { conversation: LocalTabs }
   extra: {
     conversation: ConversationEffects
@@ -98,7 +101,12 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
+  leavesAsks?: boolean
+  executionId?: string
+  refused?: () => void
   answersAsk?: string
+  press?: ViewPress
+  screen?: { readonly app: string }
   connected?: boolean
 }
 
@@ -216,7 +224,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       const target = targets[index]
       return target ? [{ target, optionId }] : []
     })
-    const executionId = crypto.randomUUID()
+    const executionId = input.executionId ?? crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
     try {
@@ -229,6 +237,10 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         attachments: images,
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
+        ...(input.press === undefined ? {} : { press: input.press }),
+        ...(input.screen === undefined || effect.steering
+          ? {}
+          : { screen: input.screen }),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))
@@ -274,14 +286,20 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       await dispatch(refollowConversation(id))
     } catch (error) {
       operation.inflight = false
-      if (sendOutcome(error, admissionAttempted).kind !== "uncertain")
+      const outcome = sendOutcome(error, admissionAttempted)
+      if (outcome.kind !== "uncertain") {
         operations.delete(id, executionId)
+        input.refused?.()
+      }
       dispatch(
         submissionFailed({
           id,
           executionId,
-          message: refusalDetail(error),
-          outcome: sendOutcome(error, admissionAttempted),
+          message:
+            input.press !== undefined && error instanceof SubmissionRefusedError
+              ? pressRefusalMessage(error.reason)
+              : refusalDetail(error),
+          outcome,
           failure: commandFailure(error),
           diagnostic: {
             message: detail(error),
@@ -876,6 +894,9 @@ const conversationSlice = createSlice({
     setDraft(state, action: PayloadAction<{ draft: MessageContent; id?: string }>) {
       return gateway.setDraft(state, action.payload)
     },
+    wordsKept(state, action: PayloadAction<{ id: string; words: string }>) {
+      return addWordsToDraft(state, action.payload)
+    },
     setSelection(
       state,
       action: PayloadAction<{ id: string; selection: ConversationSelection }>,
@@ -934,6 +955,7 @@ const conversationSlice = createSlice({
           actionId: prepared.requestId,
           mode: prepared.mode,
           answersAsk: prepared.ifAskId,
+          press: prepared.press,
           retryTurnId: action.payload.retryTurnId,
           besideDraft: action.payload.besideDraft,
         },
@@ -959,8 +981,11 @@ const conversationSlice = createSlice({
       }
       if (current) current.readRequest = undefined
     },
-    failedTurnDiscarded(state, action: PayloadAction<{ id: string; turnId: string }>) {
-      return discardFailedTurn(state, action.payload.id, action.payload.turnId)
+    failedTurnDiscarded(
+      state,
+      { payload }: PayloadAction<{ id: string; turnId: string; withDraft?: boolean }>,
+    ) {
+      return discardFailedTurn(state, payload.id, payload.turnId, payload.withDraft)
     },
     failedTurnRestored(state, action: PayloadAction<{ id: string; turnId: string }>) {
       return restoreFailedTurn(state, action.payload.id, action.payload.turnId)
@@ -1067,6 +1092,7 @@ export const {
   setActive,
   moveActive,
   setDraft,
+  wordsKept,
   setSelection,
   openConversation,
   chooseModel,

@@ -135,6 +135,8 @@ mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
 #[cfg(unix)]
+mod services;
+#[cfg(unix)]
 mod startup_capture;
 #[cfg(unix)]
 mod thread_machine_tools;

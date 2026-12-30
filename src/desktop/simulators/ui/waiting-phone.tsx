@@ -1,11 +1,12 @@
 import { DesktopIcon } from "../../ui/icons"
 import type { Trouble } from "../model/phone-session"
 import type { Phone, PhoneInstall, PhonePower } from "../model/phones"
+import { FoldBody } from "./fold-body"
 import { PhoneBody } from "./phone-body"
 
-function wordsOf(power: PhonePower, install: PhoneInstall | undefined): string {
+function wordsOf(power: PhonePower, isGettingReady: boolean): string {
   if (power === "stopping") return "Turning off"
-  if (install) return "Getting it ready"
+  if (isGettingReady) return "Getting it ready"
   return "Starting"
 }
 
@@ -13,6 +14,7 @@ export function WaitingPhone({
   phone,
   power,
   install,
+  isAlreadyOn = false,
   isSlow,
   trouble,
   onStart,
@@ -20,13 +22,14 @@ export function WaitingPhone({
   phone: Phone | undefined
   power: Exclude<PhonePower, "on">
   install?: PhoneInstall
+  isAlreadyOn?: boolean
   isSlow: boolean
   trouble?: Trouble
   onStart: () => void
 }) {
   const name = phone?.name ?? "iPhone"
-  return (
-    <PhoneBody phone={phone}>
+  const inside = (
+    <>
       {power === "off" ? (
         <>
           <button
@@ -58,12 +61,21 @@ export function WaitingPhone({
               }
             />
           </span>
-          <span>{wordsOf(power, install)}</span>
-          {isSlow && power === "starting" ? (
+          <span>{wordsOf(power, isAlreadyOn || install !== undefined)}</span>
+          {isSlow && !isAlreadyOn && power === "starting" ? (
             <span className="phone-slow">The first start can take a few minutes</span>
           ) : null}
         </div>
       )}
-    </PhoneBody>
+    </>
+  )
+  return phone?.model?.folds ? (
+    <div className="phone-stage">
+      <FoldBody model={phone.model} degrees={0} roll={0} side="outside">
+        {inside}
+      </FoldBody>
+    </div>
+  ) : (
+    <PhoneBody phone={phone}>{inside}</PhoneBody>
   )
 }

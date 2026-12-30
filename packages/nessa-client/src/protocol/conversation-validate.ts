@@ -728,7 +728,7 @@ export function conversationView(value: unknown, expected: string): SessionView 
     if (status === undefined && !item.truncated)
       throw new Error("Pending execution is missing its message")
     pendingIds.add(executionId)
-    const pendingText = text(pending, "text", 8192)
+    const pendingText = text(pending, "text", bounds.maxMessageTextBytes)
     const pendingImages = imagesKey(
       imageAttachments(pending.attachments, "pending attachments"),
     )
@@ -1167,7 +1167,7 @@ function conversationHandoff(item: Record<string, unknown>): string {
 
 function conversationNote(item: Record<string, unknown>) {
   noteAccepted(item)
-  text(item, "text", 8192, false)
+  text(item, "text", bounds.maxNoteTextBytes, false)
   oneOf(text(item, "delivery"), ["record_only", "next_turn"])
   noteState(item)
   if (item.afterTurnId !== undefined) identity(item, "afterTurnId")

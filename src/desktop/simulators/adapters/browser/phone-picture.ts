@@ -1,9 +1,36 @@
-import type { DrawPictures } from "../../application/ports"
+import type { DrawPictures, PictureSize } from "../../application/ports"
 import { codecOf, type PicturePacket } from "../../model/picture-packet"
 
 const mostWaiting = 2
 
-export const drawOnCanvas: DrawPictures = (canvas, onSize) => {
+function drawTurned(
+  pen: CanvasRenderingContext2D,
+  picture: CanvasImageSource,
+  { width, height }: PictureSize,
+  turn: number,
+) {
+  if (turn === 0) return pen.drawImage(picture, 0, 0)
+  pen.save()
+  pen.translate(pen.canvas.width / 2, pen.canvas.height / 2)
+  pen.rotate((turn * Math.PI) / 180)
+  pen.drawImage(picture, -width / 2, -height / 2)
+  pen.restore()
+}
+
+function photoOf(canvas: HTMLCanvasElement, turn: number): Promise<Blob | undefined> {
+  const { width, height } = canvas
+  const photo = document.createElement("canvas")
+  const isLying = turn % 180 !== 0
+  photo.width = isLying ? height : width
+  photo.height = isLying ? width : height
+  const pen = photo.getContext("2d")
+  if (pen) drawTurned(pen, canvas, { width, height }, turn)
+  return new Promise((done) =>
+    photo.toBlob((made) => done(made ?? undefined), "image/png"),
+  )
+}
+
+export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
   const pen = canvas.getContext("2d")
   let decoder: VideoDecoder | undefined
   let isClosed = false
@@ -14,12 +41,15 @@ export const drawOnCanvas: DrawPictures = (canvas, onSize) => {
 
   const paint = (picture: CanvasImageSource, width: number, height: number) => {
     if (isClosed) return
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width
-      canvas.height = height
-      onSize({ width, height })
+    const turn = wanted.turnOf({ width, height })
+    const size = turn % 180 === 0 ? { width, height } : { width: height, height: width }
+    if (canvas.width !== size.width || canvas.height !== size.height) {
+      canvas.width = size.width
+      canvas.height = size.height
+      wanted.onSize(size)
     }
-    pen?.drawImage(picture, 0, 0)
+    if (pen) drawTurned(pen, picture, { width, height }, turn)
+    wanted.onPainted(size)
   }
   const still = async (bytes: Uint8Array<ArrayBuffer>) => {
     const picture = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }))
@@ -53,8 +83,9 @@ export const drawOnCanvas: DrawPictures = (canvas, onSize) => {
     while (!isClosed && broken === undefined && decoder.decodeQueueSize > mostWaiting)
       await new Promise<void>((resolve) => (caughtUp = resolve))
   }
-  const draw = async ({ kind, bytes }: PicturePacket) => {
-    if (isClosed) return
+  const draw = async (packet: PicturePacket) => {
+    if (isClosed || packet.kind === "held") return
+    const { kind, bytes } = packet
     if (kind === "still") await still(bytes)
     else if (kind === "how") learn(bytes)
     else await decode(bytes, kind === "whole" ? "key" : "delta")
@@ -62,6 +93,7 @@ export const drawOnCanvas: DrawPictures = (canvas, onSize) => {
   }
   return {
     draw,
+    photo: (turn) => photoOf(canvas, turn),
     close: () => {
       isClosed = true
       caughtUp()

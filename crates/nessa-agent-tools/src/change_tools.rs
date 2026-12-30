@@ -19,7 +19,7 @@ pub(super) fn definitions() -> Vec<Value> {
     vec![
         json!({
             "name": READ_CHANGES_TOOL,
-            "description": "Read what changed in the git repository that holds this conversation's folder: every file changed against the base (commits on this branch, staged and unstaged edits, untracked files) with its status and line counts, the repository's base commit, and the listing's version. Nothing is written to the repository. Use repository.baseCommit for git diff <baseCommit> -- <path> rather than working out the base yourself. An answer holds at most 100 files: when it has next, call again with page {version, offset: next} for the rest of the same listing. state is ready, moved (that listing is no longer kept: read again without page), notRepository, elsewhere or folderMissing; only ready has files.",
+            "description": "Read what changed in the git repository that holds this conversation's folder: every file changed against the base (commits on this branch, staged and unstaged edits, untracked files) with its status and line counts, the base, and the listing's version. No branch, index or file in the repository changes. repository.baseCommit is the base, a commit or a tree: use it for git diff <baseCommit> -- <path> rather than working out the base yourself. An answer holds at most 100 files: when it has next, call again with page {version, offset: next} for the rest of the same listing. state is ready, moved (that listing is no longer kept: read again without page), notRepository, elsewhere or folderMissing; only ready has files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

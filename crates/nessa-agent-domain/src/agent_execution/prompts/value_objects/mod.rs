@@ -41,6 +41,13 @@
 //! the conversation lists for it is read each time the turn is given.
 //!
 //! ```text
+//! ViewPress(view, version, action) --> UserMessage (the button that sent it)
+//! ```
+//!
+//! A press on a view an agent showed is the message it sends: its text is what
+//! the button says, and the press names the version the person had on screen.
+//!
+//! ```text
 //! PersonWords(turn, text)* --> UserMessage (what an agent passes on)
 //! ```
 //!
@@ -68,6 +75,8 @@ pub use carried_history::{CarriedHistory, CarriedTurn};
 mod person_words;
 pub use person_words::PersonWords;
 
+mod view_press;
+pub use view_press::{ViewId, ViewPress, ViewVersion};
 mod artifact_ask;
 pub use artifact_ask::{ArtifactAsk, ArtifactId, ArtifactShown};
 

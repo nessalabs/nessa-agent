@@ -1,17 +1,35 @@
-import { NotDone, type Asked, type Element, type PhoneButton, type Spot } from "./asked"
+import {
+  halfDone,
+  NotDone,
+  type Asked,
+  type Element,
+  type PhoneButton,
+  type Spot,
+} from "./asked"
+import { Finger, tapMs } from "./finger"
 import { typedByKeys, type Key } from "./us-keyboard"
-import { edgeOf, turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
+import type { Poses } from "./picture"
+import {
+  edgeOf,
+  turnIsKnown,
+  uprightSpot,
+  type Orientation,
+  type Screen,
+  type Shown,
+} from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
 const buttonKind = 0x04
 const keyKind = 0x06
+const turnKind = 0x07
 const command = 0xe3
 const shift = 0xe1
 const letterV: Key = { usage: 0x19, shift: false }
 const keys = { delete: 0x2a, return: 0x28 } as const
-const tapMs = 40
 const stepMs = 16
+const turnMs = 4_000
+const lookMs = 50
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
@@ -24,6 +42,7 @@ export interface Parts {
   readonly post: (path: string, sent: object) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
   readonly input: Input
+  readonly poses: Pick<Poses, "now">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
   readonly run: string
@@ -70,9 +89,13 @@ const isOk = ({ status }: Reply) => status >= 200 && status < 300
 
 const isBroken = ({ status }: Reply) => status >= 500
 
+const unreadable = "ax_unavailable"
+
 function wanted<Body>(reply: Reply): Body {
   if (isOk(reply)) return reply.body as Body
-  throw new NotDone(isBroken(reply) ? "notDone" : "refused", reasonOf(reply).words)
+  const { code, words } = reasonOf(reply)
+  const isFault = isBroken(reply) && code !== unreadable
+  throw new NotDone(isFault ? "notDone" : "refused", words)
 }
 
 const middleSeen = (middle: number, length: number, whole: number) =>
@@ -99,9 +122,18 @@ function elementOf(node: Node, screen: Shown, run: string): Element {
 }
 
 export class Simulator {
-  constructor(private readonly parts: Parts) {}
+  readonly #finger: Finger
+
+  constructor(private readonly parts: Parts) {
+    this.#finger = new Finger({
+      ...parts,
+      screen: () => this.#screen(),
+      send: (touch) => parts.input.send(touchKind, touch),
+    })
+  }
 
   async answer(asked: Asked): Promise<Told | undefined> {
+    if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.lift()
     switch (asked.ask) {
       case "describe":
         return this.#describe()
@@ -110,12 +142,19 @@ export class Simulator {
       case "tapSpot":
         await this.#touch(asked.at, [asked.at], tapMs)
         return { at: asked.at }
+      case "touch":
+        return this.#finger.step(asked)
       case "drag":
         return this.#touch(asked.from, spotsAfter(asked), stepMs)
       case "type":
         return asked.byKeys ? this.#typeByKeys(asked.text) : this.#paste(asked.text)
       case "press":
         return this.#press(asked.button)
+      case "fold":
+        await this.parts.input.fold(asked.degrees)
+        return undefined
+      case "turn":
+        return this.#turn(asked.to)
     }
   }
 
@@ -128,22 +167,20 @@ export class Simulator {
     return wanted<Snapshot>(await this.parts.get("/ax/snapshot"))
   }
 
-  async #screen(): Promise<{ screen: Screen; seen: Reply }> {
-    const screen = wanted<Screen>(await this.parts.get("/config"))
-    const seen = await this.parts.get("/ax/snapshot")
-    if (reasonOf(seen).code === "ax_unavailable") return { screen, seen }
-    if (turnIsKnown(screen, wanted<Snapshot>(seen).screen)) return { screen, seen }
-    throw new NotDone(
-      "refused",
-      "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
-    )
+  async #screen(): Promise<Screen> {
+    return wanted<Screen>(await this.parts.get("/config"))
   }
 
   async #tapElement(element: string): Promise<Told> {
     const run = `${this.parts.run}-`
     if (!element.startsWith(run)) throw new NotDone("gone", `${element} is gone`)
-    const { seen } = await this.#screen()
-    const { screen, nodes } = wanted<Snapshot>(seen)
+    const turned = await this.#screen()
+    const { screen, nodes } = await this.#shown()
+    if (!turnIsKnown(turned, screen))
+      throw new NotDone(
+        "refused",
+        "The phone was turned outside Nessa, so an item on it can't be found. Turn it upright and try again.",
+      )
     const ref = element.slice(run.length)
     const reply = await begun(() => this.parts.post("/ax/act", { ref }))
     if (isOk(reply)) {
@@ -163,7 +200,7 @@ export class Simulator {
     others: readonly Spot[],
     between: number,
   ): Promise<undefined> {
-    const { screen } = await this.#screen()
+    const screen = await this.#screen()
     const { input, wait, now } = this.parts
     const edge = others[0] === first ? undefined : edgeOf(screen, first)
     const touch = (type: string, spot: Spot) =>
@@ -183,9 +220,19 @@ export class Simulator {
       }
     } catch (error) {
       await touch("end", at).catch(() => {})
-      throw new NotDone("perhapsDone", wordsOf(error))
+      throw halfDone(error)
     }
     await begun(() => touch("end", at))
+  }
+
+  async #turn(orientation: Orientation): Promise<undefined> {
+    const { input, poses, wait, now } = this.parts
+    await input.tell(turnKind, { orientation })
+    const began = now()
+    while (poses.now?.orientation !== orientation) {
+      if (now() - began > turnMs) throw new NotDone("refused", "The phone didn’t turn")
+      await wait(lookMs)
+    }
   }
 
   async #press(button: PhoneButton): Promise<undefined> {
@@ -231,14 +278,11 @@ export class Simulator {
   }
 }
 
-const wordsOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error)
-
 async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
     return await step()
   } catch (error) {
-    throw new NotDone("perhapsDone", wordsOf(error))
+    throw halfDone(error)
   }
 }
 

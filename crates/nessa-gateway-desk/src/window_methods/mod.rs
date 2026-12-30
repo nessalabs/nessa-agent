@@ -1,6 +1,8 @@
 mod actions;
 mod commands;
+mod drawing;
 mod refusals;
+mod screen;
 mod shapes;
 
 use std::sync::Arc;
@@ -8,15 +10,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_desk::methods::{
-    WindowAnswer, WindowArrange, WindowClosePane, WindowGet, WindowPublish,
+    WindowAnswer, WindowAnswerScreen, WindowArrange, WindowClosePane, WindowGet, WindowPublish,
 };
 use nessa_contract_desk::methods::{
-    WindowAnswerError, WindowArrangeError, WindowClosePaneError, WindowGetError, WindowPublishError,
+    WindowAnswerError, WindowAnswerScreenError, WindowArrangeError, WindowClosePaneError,
+    WindowGetError, WindowPublishError,
 };
 use nessa_contract_desk::shapes::{
-    WindowAnswerParams, WindowAnswerResult, WindowArrangeParams, WindowClosePaneParams,
-    WindowPublishParams, WindowPublishResult, WorkspaceControlResult, WorkspaceOpenWindow,
-    WorkspaceReadResult,
+    WindowAnswerParams, WindowAnswerResult, WindowAnswerScreenParams, WindowAnswerScreenResult,
+    WindowArrangeParams, WindowClosePaneParams, WindowPublishParams, WindowPublishResult,
+    WorkspaceControlResult, WorkspaceOpenWindow, WorkspaceReadResult,
 };
 use nessa_gateway_frame::{
     fit, AdmittedAs, Caller, Handle, OnConnection, Opened, PerConnection, Refused, Routes,
@@ -26,13 +29,14 @@ use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_workspace_windows::{
-    PublishedWindow, WindowAction, WindowAnswer as Answered, WindowCannot, WindowCommand,
-    WindowPublished, WorkspaceWindow,
+    PublishedWindow, ScreenAnswer, ScreenTold, WindowAction, WindowAnswer as Answered,
+    WindowCannot, WindowCommand, WindowPublished, WorkspaceWindow,
 };
 use tokio::sync::mpsc;
 
 use actions::{answered, arranged};
 use refusals::{not_arranged, not_closed, not_read};
+use screen::screen_answered;
 use shapes::{window_from_wire, window_to_wire};
 
 pub(crate) const LARGEST_WHOLE_NUMBER: u64 = (1 << 53) - 1;
@@ -73,11 +77,13 @@ pub struct WindowChanged {
 pub trait WindowPlace: Send + Sync {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished;
     fn answer(&self, window_id: &str, command: u64, answer: Answered) -> bool;
+    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool;
 }
 
 pub struct OpenedPlace {
     pub place: Box<dyn WindowPlace>,
     pub commands: mpsc::Receiver<WindowCommand>,
+    pub screen: mpsc::Receiver<ScreenTold>,
 }
 
 #[async_trait]
@@ -115,6 +121,7 @@ impl WindowsArea {
         Routes::new()
             .on::<WindowPublish, _>(self)
             .on::<WindowAnswer, _>(self)
+            .on::<WindowAnswerScreen, _>(self)
             .on::<WindowArrange, _>(self)
             .on::<WindowClosePane, _>(self)
             .on::<WindowGet, _>(self)
@@ -143,10 +150,16 @@ impl WindowsArea {
 
 impl OnConnection for WindowsArea {
     fn opened(&self, connection: Opened) -> UntilItEnds {
-        let Some(OpenedPlace { place, commands }) = self.windows.open(&connection) else {
+        let Some(OpenedPlace {
+            place,
+            commands,
+            screen,
+        }) = self.windows.open(&connection)
+        else {
             return Box::new(());
         };
-        tokio::spawn(commands::tell_each(commands, connection.tell));
+        tokio::spawn(commands::tell_each(commands, connection.tell.clone()));
+        tokio::spawn(commands::tell_screen(screen, connection.tell));
         self.places.keep(connection.id, place)
     }
 }
@@ -202,6 +215,22 @@ impl Handle<WindowAnswer> for WindowsArea {
         let answer = answer.ok_or_else(unreadable)?;
         Ok(WindowAnswerResult {
             settled: place.answer(&params.window_id, params.command_id, answer),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<WindowAnswerScreen> for WindowsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: WindowAnswerScreenParams,
+    ) -> Result<WindowAnswerScreenResult, Refused<WindowAnswerScreenError>> {
+        let place = self.place_of(caller)?;
+        let command = params.command_id;
+        let answer = screen_answered(params).ok_or_else(unreadable)?;
+        Ok(WindowAnswerScreenResult {
+            settled: place.answer_screen(command, answer),
         })
     }
 }

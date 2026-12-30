@@ -5,6 +5,7 @@ import {
   isUnderWay,
   newPhoneSession,
   nextStep,
+  onWithoutHelper,
   phoneSession,
   phonesShown,
   standsBeside,
@@ -76,6 +77,12 @@ export function usePhone({
     if (!answer.ok) tell({ type: "notStarted", trouble: troubleOf("start", answer) })
     else if (!isInstall) tell({ type: "started" })
   }
+  const unready = onWithoutHelper(session, beside)
+  useEffect(() => {
+    if (unready === undefined) return
+    attempt.current += 1
+    tell({ type: "start", phoneId: unready, isAlreadyOn: true })
+  }, [unready])
   const step = nextStep(session, beside)
   const key = step
     ? `${attempt.current} ${step.do === "install" ? step.part : "start"}`
@@ -95,6 +102,8 @@ export function usePhone({
 
   const on = shown.kind === "phone" && shown.power === "on" ? shown.phone : undefined
   const onId = on?.phoneId
+  const shownId = useRef<string>(undefined)
+  shownId.current = shown.kind === "phone" ? shown.phone?.phoneId : undefined
   const placement = useRef({ on, stands: beside })
   placement.current = { on, stands: standsBeside(session, beside) }
   useEffect(() => {
@@ -124,6 +133,7 @@ export function usePhone({
     shown,
     phones: session.listed?.phones ?? [],
     trouble: session.trouble,
+    touchOff: session.touchOff,
     look,
     start: (phoneId: string | undefined) => {
       attempt.current += 1
@@ -147,7 +157,18 @@ export function usePhone({
     },
     download: () => change("install", () => source.install("system")),
     cancelDownload: () => change("cancel", () => source.cancelInstall()),
-    onTrouble: (trouble: Trouble) => tell({ type: "troubled", trouble }),
-    onWorked: () => tell({ type: "worked" }),
+    onTrouble: (phoneId: string, trouble: Trouble) => {
+      if (shownId.current === phoneId) tell({ type: "troubled", trouble, phoneId })
+    },
+    onWorked: (phoneId: string, isTouchOn: boolean) => {
+      if (shownId.current === phoneId) tell({ type: "worked", isTouchOn })
+    },
+    isRepairing: session.repairing !== undefined,
+    repair: async (phoneId: string) => {
+      tell({ type: "repair", phoneId })
+      const answer = await source.repair(phoneId)
+      const trouble = answer.ok ? {} : { trouble: troubleOf("repair", answer) }
+      tell({ type: "repaired", phoneId, ...trouble })
+    },
   }
 }

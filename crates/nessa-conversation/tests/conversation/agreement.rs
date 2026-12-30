@@ -203,7 +203,7 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
     use crate::application::ConversationLimits;
     use nessa_agent_domain::agent_execution::{
         executions::ExecutionId,
-        prompts::{AppModelContext, McpAppSource, UserMessage},
+        prompts::{AppModelContext, McpAppSource, PersonWords, UserMessage},
         tools::MAX_MCP_NAME_BYTES,
     };
     let schema = schema();
@@ -214,6 +214,18 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
     assert_eq!(
         bytes(text),
         bytes(&defs["SessionSendParams"]["properties"]["text"])
+    );
+    assert_eq!(
+        bytes(&defs["SessionPending"]["properties"]["text"]),
+        ConversationLimits::default().max_input_bytes
+    );
+    assert_eq!(
+        defs["SessionPersonWords"]["properties"]["text"]["maxLength"],
+        PersonWords::MAX_TEXT_BYTES
+    );
+    assert_eq!(
+        PersonWords::MAX_TEXT_BYTES,
+        ConversationLimits::default().max_input_bytes
     );
     let described = text["description"].as_str().unwrap();
     assert!(described.contains(&format!(

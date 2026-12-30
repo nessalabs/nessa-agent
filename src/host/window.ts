@@ -29,7 +29,16 @@ import {
   type Permission,
 } from "./permission-grant"
 import { invokeHost, invokeHostBinary, listenHost } from "./ipc"
-import type { PreviewPaneAction } from "./ipc-contract"
+import type {
+  HostAsk,
+  HostCard,
+  HostCardPlace,
+  HostCardTold,
+  HostSize,
+  HostPoint,
+  HostScreenAnswer,
+  PreviewPaneAction,
+} from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -73,6 +82,11 @@ const HOST_EVENTS = {
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
   speechModel: "nessa://speech-model",
+  askHold: "nessa://ask-hold",
+  asked: "nessa://asked",
+  card: "nessa://card",
+  cardMouse: "nessa://card-mouse",
+  cardTold: "nessa://card-told",
   permissionGrantView: "nessa://permission-grant-view",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
@@ -672,6 +686,140 @@ export function finishSpeech(token: string, sound: Uint8Array): Promise<unknown>
 
 export function stopSpeech(token: string): Promise<void> {
   return invokeHost("speech_stop", { token })
+}
+
+export async function onAskHold(handler: (hold: unknown) => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.askHold, handler)
+}
+
+export function askSaid(id: number, words: string): Promise<boolean> {
+  return invokeHost("ask_said", { id, words })
+}
+
+export function askBarDone(): Promise<void> {
+  return invokeHost("ask_bar_done")
+}
+
+export async function onAsked(handler: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.asked, handler)
+}
+
+export function nextAsk(): Promise<HostAsk | null> {
+  return invokeHost("ask_next")
+}
+
+export function askPicture(id: number): Promise<ArrayBuffer> {
+  return invokeHost("ask_picture", { id })
+}
+
+export function askTaken(id: number): Promise<void> {
+  return invokeHost("ask_taken", { id })
+}
+
+export function screenBegin(ask: number, turn: string): Promise<void> {
+  return invokeHost("screen_begin", { ask, turn })
+}
+
+export function screenCarry(from: string, to: string): Promise<void> {
+  return invokeHost("screen_carry", { from, to })
+}
+
+export function drawCard(card: HostCard | null): Promise<void> {
+  return invokeHost("card_draw", { card })
+}
+
+export function cardTakesClicks(): Promise<boolean> {
+  return invokeHost("card_takes_clicks")
+}
+
+export async function onCardTold(
+  handler: (told: HostCardTold) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.cardTold, handler)
+}
+
+export function cardNow(): Promise<HostCard | null> {
+  return invokeHost("card_now")
+}
+
+export function onCard(handler: (card: HostCard | null) => void): Promise<() => void> {
+  return listenHost(HOST_EVENTS.card, handler)
+}
+
+export function onCardMouse(
+  handler: (at: HostPoint | null) => void,
+): Promise<() => void> {
+  return listenHost(HOST_EVENTS.cardMouse, handler)
+}
+
+export function cardSized(
+  number: number,
+  sizes: { card: HostSize; labels: readonly (HostSize | null)[] },
+): Promise<HostCardPlace | null> {
+  return invokeHost("card_sized", { number, sizes })
+}
+
+export function closeCard(number: number): Promise<void> {
+  return invokeHost("card_close", { number })
+}
+
+export function pickOnCard(number: number, label: string): Promise<void> {
+  return invokeHost("card_pick", { number, label })
+}
+
+export function takeKeysOnCard(number: number): Promise<boolean> {
+  return invokeHost("card_keys", { number })
+}
+
+export function replyOnCard(number: number, text: string): Promise<void> {
+  return invokeHost("card_reply", { number, text })
+}
+
+export function guessOnCard(number: number, at: number): Promise<void> {
+  return invokeHost("card_guess", { number, at })
+}
+
+export function stepOnCard(number: number, to: "next" | "back"): Promise<void> {
+  return invokeHost("card_step", { number, to })
+}
+
+export function copyFromCard(number: number): Promise<void> {
+  return invokeHost("card_copy", { number })
+}
+
+export function screenOver(turn: string): Promise<void> {
+  return invokeHost("screen_over", { turn })
+}
+
+export function screenRead(turn: string): Promise<HostScreenAnswer> {
+  return invokeHost("screen_read", { turn })
+}
+
+export function screenType(
+  turn: string,
+  words: { text: string; reading: number; replace?: string },
+): Promise<HostScreenAnswer> {
+  return invokeHost("screen_type", { turn, ...words })
+}
+
+export function askPanelOpen(): Promise<boolean> {
+  return invokeHost("ask_panel_open")
+}
+
+export function askNotSent(): Promise<void> {
+  return invokeHost("ask_not_sent")
+}
+
+export async function readAskKeys(): Promise<string | null> {
+  if (!inTauri) return null
+  return invokeHost("ask_keys")
+}
+
+export function setAskKeys(keys: string): Promise<void> {
+  return invokeHost("set_ask_keys", { keys })
 }
 
 export async function onCallPillPress(

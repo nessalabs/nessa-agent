@@ -8,16 +8,19 @@ export const PHONE = "4F2E1B6A-0000-4000-8000-000000000001"
 
 const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
-export function standInPhone() {
+export function standInPhone(name = "iPhone 17") {
   const folder = mkdtempSync(join(tmpdir(), "nessa-phones-"))
   const phone = {
     udid: PHONE,
-    name: "iPhone 17",
+    name,
+    deviceTypeIdentifier: name.replaceAll(" ", "-"),
     state: "Shutdown",
     isAvailable: true,
   }
   const devices = { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [phone] }
   writeFileSync(join(folder, "devices.json"), JSON.stringify({ devices }))
+  if (name === "iPhone Duo")
+    writeFileSync(join(folder, "screen.json"), JSON.stringify({ folds: true }))
   const program = (name: string, runs: readonly string[]) => {
     const path = join(folder, name)
     const world = `NESSA_STAND_IN_PHONES=${quoted(folder)}`
@@ -36,6 +39,8 @@ export function standInPhone() {
       NESSA_SIMULATORS_SERVE_SIM: join(STAND_IN, "serve-sim"),
     },
     shows: (picture: Uint8Array) => writeFileSync(join(folder, "picture.jpg"), picture),
+    showsInside: (picture: Uint8Array) =>
+      writeFileSync(join(folder, "inner.jpg"), picture),
     did: () =>
       readFileSync(join(folder, `${PHONE}.log`), "utf8")
         .trim()

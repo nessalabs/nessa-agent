@@ -8,6 +8,7 @@ import {
 } from "react"
 import { useBrowserRuntime } from "../../browser/browser-runtime"
 import { shortcutOf } from "../../adapters/key-bindings"
+import { hoverCardTimes, noCard, shownTab, stepCard } from "../../model/hover-card"
 import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import { type ProjectTab, leadTab, portable } from "../model/project-tabs"
 import { type HeldPages, fullIndex, stripIds } from "../model/page-panes"
@@ -18,7 +19,6 @@ import type { Parking } from "../model/parked-tabs"
 import { pageItem, paneItemKey } from "../../workspace/model/pane-item"
 import { dragToZone } from "./parked-drag"
 import { pageKeys } from "./tab-keys"
-import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import type { TabPages } from "../model/tab-pages"
 import { AddButton, useAddShown } from "./general-tabs"
 import { selectKeepsChats } from "../adapters/store/places-slice"
@@ -73,22 +73,25 @@ export function TabStrip({
   const [card, step] = useReducer(stepCard, noCard)
   useEffect(() => step({ kind: "select" }), [front])
   const open = new Set(tabs.map((tab) => tab.id))
-  for (const tab of card.kind === "idle" ? [] : [card.tab])
-    if (!open.has(tab)) step({ kind: "gone", tab })
+  for (const at of card.kind === "idle" ? [] : [card.at])
+    if (!open.has(at)) step({ kind: "gone", at })
   useEffect(() => {
     if (card.kind === "wait") {
-      const tab = card.tab
-      const timer = setTimeout(() => step({ kind: "elapse", tab }), tabCard.delayMs)
+      const at = card.at
+      const timer = setTimeout(
+        () => step({ kind: "elapse", at }),
+        hoverCardTimes.tabDelayMs,
+      )
       return () => clearTimeout(timer)
     }
     if (card.kind === "idle" && card.warm) {
-      const timer = setTimeout(() => step({ kind: "cool" }), tabCard.warmMs)
+      const timer = setTimeout(() => step({ kind: "cool" }), hoverCardTimes.warmMs)
       return () => clearTimeout(timer)
     }
   }, [card])
   const hover = (tab: string) => {
     if (card.kind === "idle" && pageDrawn) prepareFront()
-    step({ kind: "enter", tab, front })
+    step({ kind: "enter", at: tab, front })
   }
   const carded = shownTab(card, front, open)
   const [instant, setInstant] = useState(false)
@@ -97,6 +100,13 @@ export function TabStrip({
     if (carded) setInstant(shownBefore.current !== null || card.warm)
     shownBefore.current = carded
   }
+  const focusFrame = useRef(0)
+  useEffect(
+    () => () => {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+    },
+    [],
+  )
   const shut = (tab: string) => {
     const held = list.current?.contains(document.activeElement) ?? false
     setHeld(
@@ -107,12 +117,15 @@ export function TabStrip({
       }),
     )
     dispatch(closeTab(project, tab))
-    if (held)
-      requestAnimationFrame(() =>
+    if (held) {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+      focusFrame.current = requestAnimationFrame(() => {
+        focusFrame.current = 0
         list.current
           ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-          ?.focus(),
-      )
+          ?.focus()
+      })
+    }
   }
   return (
     <ProjectTabList

@@ -6,9 +6,9 @@ use nessa_agent_ports::agent_execution::permissions::PermissionRules;
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_browser_contracts::bridge::{
     accept_navigate, accept_policy, accept_view, act_request, navigate_request, policy_request,
-    view_request, ActAsk, ActBatch, ActReport, Begin, EffectKind, EffectOutcome, EffectPage,
-    EffectRequest, EffectSession, NavigateAsk, NavigateReport, Navigated, PageFault, PolicyReport,
-    RecordingPage, TabActivitySink,
+    view_request, ActAsk, ActBatch, ActReport, Begin, EffectKind, EffectPage, EffectRequest,
+    EffectSession, NavigateAsk, NavigateReport, Navigated, PageFault, PolicyReport, RecordingPage,
+    TabActivitySink,
 };
 use nessa_browser_contracts::identity::{
     Deadline, DocumentToken, PolicyRevision, RequestId, TabId,
@@ -22,6 +22,7 @@ use tokio::sync::{broadcast, watch};
 
 use super::super::sending::running::running_turn;
 use super::super::ConversationService;
+use super::browser_answers::{act_json, navigate_json, unrecorded, with_site};
 use super::browser_card::{ask_browser_card, browser_tool, shown_steps, BrowserCard};
 use super::browser_reads::StoredChatAccess;
 use crate::application::app_reviews::{ReviewAsk, APP_REVIEW_DEADLINE};
@@ -1122,11 +1123,6 @@ impl Drop for BrowserActs {
     }
 }
 
-fn unrecorded(mut value: Value) -> Value {
-    value["auditRecorded"] = json!(false);
-    value
-}
-
 fn audit_site(site: &str) -> String {
     site.split(['?', '#']).next().unwrap_or(site).to_owned()
 }
@@ -1168,58 +1164,6 @@ fn kind_of(tool: BrowserTool) -> Option<EffectKind> {
         BrowserTool::Navigate => Some(EffectKind::Navigate),
         BrowserTool::Act => Some(EffectKind::Act),
         BrowserTool::Tabs | BrowserTool::Read | BrowserTool::Screenshot => None,
-    }
-}
-
-fn reason_code(reason: nessa_browser_contracts::bridge::Refusal) -> &'static str {
-    use nessa_browser_contracts::bridge::Refusal;
-    match reason {
-        Refusal::DocumentMismatch => "document_mismatch",
-        Refusal::TabNotLive => "tab_not_live",
-        Refusal::RevisionNotApplied => "stale_revision",
-        Refusal::UnknownTab => "unknown_tab",
-        Refusal::RequestConflict => "request_conflict",
-        Refusal::EmptyAct => "empty_act",
-    }
-}
-
-fn navigate_json(outcome: &EffectOutcome<Navigated>) -> Value {
-    match outcome {
-        EffectOutcome::Ok { request, body } => json!({
-            "outcome": "ok",
-            "requestId": request.as_str(),
-            "tab": body.tab().to_string(),
-            "document": body.document().to_string(),
-            "site": body.site().as_str(),
-        }),
-        EffectOutcome::Refused { request, reason } => json!({
-            "outcome": "refused",
-            "requestId": request.as_str(),
-            "reason": reason_code(*reason),
-        }),
-        EffectOutcome::Unconfirmed { request } => json!({
-            "outcome": "unconfirmed",
-            "requestId": request.as_str(),
-        }),
-    }
-}
-
-fn act_json(outcome: &EffectOutcome<nessa_browser_contracts::bridge::Acted>) -> Value {
-    match outcome {
-        EffectOutcome::Ok { request, body } => json!({
-            "outcome": "ok",
-            "requestId": request.as_str(),
-            "steps": body.steps(),
-        }),
-        EffectOutcome::Refused { request, reason } => json!({
-            "outcome": "refused",
-            "requestId": request.as_str(),
-            "reason": reason_code(*reason),
-        }),
-        EffectOutcome::Unconfirmed { request } => json!({
-            "outcome": "unconfirmed",
-            "requestId": request.as_str(),
-        }),
     }
 }
 
@@ -1359,15 +1303,6 @@ pub fn site_host(url: &PageUrl) -> Option<String> {
     Site::parse(&host).map(|_| host)
 }
 
-fn with_site(mut value: Value, site: Option<String>) -> Value {
-    if let (Some(site), Some(object)) = (site, value.as_object_mut()) {
-        object
-            .entry("site".to_owned())
-            .or_insert_with(|| Value::from(site));
-    }
-    value
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1376,7 +1311,7 @@ mod tests {
 
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
     use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+    use nessa_agent_domain::agent_execution::permissions::{RuleSubject, TurnStanding};
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, ApprovalRuleReference, IdlePermissionRules, PermissionCaller,
         PermissionRules, RememberError, RememberRequest, SettledRule,
@@ -1520,8 +1455,7 @@ mod tests {
             _: PermissionCaller,
             _: &str,
             _: &str,
-            _: &str,
-            _: Option<&str>,
+            _: RuleSubject<'_>,
         ) -> Option<SettledRule> {
             let granted = ActionContext::new("owner", "surface", "request").unwrap();
             let reference = ApprovalRuleReference::new("rule-1", "1", granted).unwrap();
@@ -1886,8 +1820,7 @@ mod tests {
             _: PermissionCaller,
             _: &str,
             _: &str,
-            _: &str,
-            _: Option<&str>,
+            _: RuleSubject<'_>,
         ) -> Option<SettledRule> {
             None
         }
@@ -1896,9 +1829,12 @@ mod tests {
         }
         fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
         fn remember(&self, ask: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+            let RuleSubject::Site { tool, site } = ask.about else {
+                return Err(RememberError::Refused);
+            };
             self.kept.lock().unwrap().push((
-                ask.tool.to_owned(),
-                ask.site.map(str::to_owned),
+                tool.to_owned(),
+                Some(site.to_owned()),
                 ask.workspace.to_owned(),
                 ask.source.to_owned(),
             ));

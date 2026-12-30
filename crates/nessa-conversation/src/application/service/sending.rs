@@ -1,6 +1,8 @@
 pub(super) mod background_tasks;
+mod continuation_prompt;
 pub(super) mod drive_turns;
 pub(super) mod host_notes;
+mod message_room;
 pub(super) mod mutation;
 pub(super) mod named_file_nudge;
 pub(super) mod notes;
@@ -10,9 +12,11 @@ pub(super) mod posts;
 pub(super) mod project_notices;
 pub(super) mod resumption;
 pub(super) mod running;
+mod saved_checks;
 pub(super) mod scheduled_messages;
 pub(super) mod settled_turns;
 pub(super) mod sign_in;
+mod submission_fingerprint;
 pub(super) mod submission_settlement;
 pub(super) mod submit;
 pub(super) mod telling;
@@ -103,3 +107,4 @@ impl SendingState {
         }
     }
 }
+pub(super) mod views;
