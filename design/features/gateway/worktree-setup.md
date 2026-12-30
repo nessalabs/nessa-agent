@@ -31,8 +31,8 @@ agent already reads and thinks.
   Required scenarios: on-record, no-record-no-setup, an-end-written-down-later
 - **WTSETUP-007**: In the chat a person sees the question when the agent is done with its turn, a quiet line while setup runs, and a card when it failed. A setup that went well leaves nothing.
   Required scenarios: the-question, while-it-runs, when-it-failed, when-it-went-well
-- **WTSETUP-008**: Settings, Chat lists the folders that were answered, in Advanced mode. A person can turn each on or off and change its commands. Commands a person wrote are used as they are, and Nessa doesn't ask about that folder again.
-  Required scenarios: on-and-off, own-commands, the-list-over-the-gateway
+- **WTSETUP-008**: Settings, Chat lists the folders that were answered, in Advanced mode. A person can turn each on or off and change its commands. Commands a person wrote are used as they are, also once the folder has no lock file any more, and Nessa doesn't ask about that folder again.
+  Required scenarios: on-and-off, own-commands, own-commands-without-a-lock-file, the-list-over-the-gateway
 - **WTSETUP-009** [eval]: In a project with a lock file the first chat brings the question, and after a yes the next chat's worktree is ready without the agent doing anything.
   Required scenarios: asked-once-then-ready
 

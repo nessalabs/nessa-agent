@@ -709,6 +709,23 @@ async fn spec_wtsetup_008_own_commands() {
 }
 
 #[tokio::test]
+async fn spec_wtsetup_008_own_commands_without_a_lock_file() {
+    let setting = Setting::with(&["pnpm-lock.yaml", "tools/uv.lock", "tools/Makefile"]);
+    let project = setting.world.project.clone();
+    let tools = project.join("tools");
+    let first = setting.chat_in(CHAT, tools.clone(), true).await.unwrap();
+    setting.answers(&first, &[UV], true).await;
+    let own = setting.setups.set(&tools, owned(&["make"]), true, "owner");
+    own.await.unwrap();
+    git(&project, &["rm", "-q", "tools/uv.lock"]);
+    git(&project, &["commit", "-qm", "Without a lock file"]);
+    let second = setting.chat_in(OTHER, tools, true).await.unwrap();
+    assert_eq!(setting.ended(OTHER).await, Some(SetupStands::Done));
+    let ran = setting.runner.ran.lock().unwrap().clone();
+    assert_eq!(ran, [("make".to_owned(), second.folder.join("tools"))]);
+}
+
+#[tokio::test]
 async fn spec_wtsetup_008_on_and_off() {
     let setting = Setting::with(&["pnpm-lock.yaml"]);
     let first = setting.chat(CHAT).await;

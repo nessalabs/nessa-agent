@@ -88,23 +88,32 @@ impl Setups {
     }
 
     fn needs(&self, copy: &OwnCopy) -> Result<Needs, AwayError> {
-        let folder = copy.folder.join(&copy.within);
+        let root = || (copy.folder.clone(), copy.project.clone());
+        let is_root = copy.within.as_os_str().is_empty();
+        let (folder, answered_for) = match is_root {
+            true => root(),
+            false => (
+                copy.folder.join(&copy.within),
+                copy.project.join(&copy.within),
+            ),
+        };
         let commands = self.found_in(&folder)?;
-        if commands.is_empty() {
+        let is_own = || {
+            let answer = self.records.answer(&answered_for)?;
+            Ok::<_, AwayError>(answer.is_some_and(|answer| answer.is_own))
+        };
+        if is_root || !commands.is_empty() || is_own()? {
             return Ok(Needs {
-                commands: self.found_in(&copy.folder)?,
-                folder: copy.folder.clone(),
-                answered_for: copy.project.clone(),
+                folder,
+                answered_for,
+                commands,
             });
         }
-        let is_root = folder == copy.folder;
+        let (folder, answered_for) = root();
         Ok(Needs {
-            commands,
+            commands: self.found_in(&folder)?,
             folder,
-            answered_for: match is_root {
-                true => copy.project.clone(),
-                false => copy.project.join(&copy.within),
-            },
+            answered_for,
         })
     }
 
