@@ -1,5 +1,5 @@
 use super::super::Site;
-use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, RealPlaces};
+use nessa_agent_domain::agent_execution::permissions::{CallPlaces, PermissionEffect};
 use nessa_types::hidden_text::hidden_character;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -150,7 +150,7 @@ pub struct CallFacts {
     pub kind: CallKind,
     pub command: Option<String>,
     pub plain: bool,
-    pub places: Option<RealPlaces>,
+    pub places: Option<CallPlaces>,
     pub site: Option<Site>,
     pub host: Option<Site>,
 }
@@ -163,6 +163,7 @@ pub struct CallReach {
     plain: bool,
     folders: Vec<String>,
     under: Vec<String>,
+    touched: Vec<String>,
     offered: Option<(String, String)>,
     site: Option<String>,
     host: Option<String>,
@@ -177,18 +178,19 @@ impl CallReach {
             plain: call.plain,
             folders: Vec::new(),
             under: Vec::new(),
+            touched: Vec::new(),
             offered: None,
             site: call.site.map(|site| site.as_str().to_owned()),
             host: call.host.map(|host| host.as_str().to_owned()),
         };
         if let Some(places) = call.places {
-            let itself = usize::from(call.kind != CallKind::Search);
-            let under = places.files.iter();
-            let under = under.flat_map(|file| file.ancestors().skip(itself));
+            let under = places.any().iter().flat_map(|place| place.ancestors());
             reach.under = texts(&under.map(Path::to_owned).collect::<BTreeSet<_>>());
-            if places.all && call.kind != CallKind::Search {
-                let folders = shared(&places.files);
-                reach.offered = offered_folder(&folders, &places.project);
+            reach.touched = texts(places.any());
+            let every = places.every().filter(|_| call.kind != CallKind::Search);
+            if let Some(every) = every {
+                let folders = shared(every);
+                reach.offered = offered_folder(&folders, places.project());
                 reach.folders = texts(&folders);
             }
         }
@@ -203,6 +205,7 @@ impl CallReach {
             plain: false,
             folders: Vec::new(),
             under: Vec::new(),
+            touched: Vec::new(),
             offered: None,
             site: Some(site.as_str().to_owned()),
             host: Some(site.as_str().to_owned()),
@@ -231,6 +234,10 @@ impl CallReach {
 
     pub fn under(&self) -> &[String] {
         &self.under
+    }
+
+    pub fn touched(&self) -> &[String] {
+        &self.touched
     }
 
     pub fn site(&self) -> Option<&str> {

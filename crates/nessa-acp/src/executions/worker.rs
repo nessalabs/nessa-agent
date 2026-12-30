@@ -3296,17 +3296,21 @@ impl<P: AcpProfile> Worker<P> {
         let observed = execution.observation_after(&tool);
         let named = files_named(&FilesAsked {
             tool: &input.name,
+            kind: *observed.kind(),
             arguments_json: &input.arguments_json,
             locations: observed.locations().as_deref(),
             metadata: params.get("_meta"),
         });
-        let files = named.files.clone();
         let reading = bounded_review(
             &*self.config.clock,
             &self.path_classification,
             ReviewSubject {
                 kind: *observed.kind(),
-                locations: observed.locations().clone(),
+                located: observed
+                    .locations()
+                    .as_ref()
+                    .is_some_and(|places| !places.is_empty()),
+                saves_rules: source.is_some(),
                 named,
             },
             self.config.workspace.clone(),
@@ -3318,7 +3322,6 @@ impl<P: AcpProfile> Worker<P> {
             kind: *observed.kind(),
             mcp: observed.mcp_tool().cloned(),
             session_servers_win: self.profile.session_servers_win(),
-            files,
             places: reading.places,
             ..ReviewedCall::named(&input.name, &input.arguments_json)
         };

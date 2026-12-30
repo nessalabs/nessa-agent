@@ -1062,7 +1062,8 @@ impl PermissionRules for RememberingRules {
             return Err(RememberError::Refused);
         };
         let places = call.places.as_ref().expect("the file has a place");
-        assert_eq!(places.files, [places.project.join("fixture.txt")]);
+        let place = places.project().join("fixture.txt");
+        assert_eq!(places.every(), Some(&*vec![place]));
         let settled = SettledRule::new(
             ApprovalRuleReference::new("pr_test", "1", request.granted_by.clone()).unwrap(),
             request.effect,

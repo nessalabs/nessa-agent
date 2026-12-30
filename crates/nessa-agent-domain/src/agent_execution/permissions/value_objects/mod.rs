@@ -42,5 +42,5 @@ pub use review_decline::{
 pub use review_limits::{
     MAX_OPEN_REVIEWS, MAX_REVIEW_OPTIONS, MAX_REVIEW_OPTION_LABEL_BYTES, MAX_REVIEW_TOOL_NAME_BYTES,
 };
-pub use reviewed_call::{LastingChoices, RealPlaces, ReviewedCall, RuleSubject};
+pub use reviewed_call::{CallPlaces, LastingChoices, ReviewedCall, RuleSubject};
 pub use standing::TurnStanding;

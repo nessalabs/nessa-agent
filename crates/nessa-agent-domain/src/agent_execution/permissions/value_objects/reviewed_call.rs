@@ -1,16 +1,42 @@
 use crate::agent_execution::tools::{McpTool, ToolKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-/// Where the files of a call really are, once links are followed.
+/// The places on disk a call touches, once links are followed.
+///
+/// What denies asks for [`any`](Self::any) place; what allows asks for
+/// [`every`](Self::every) one, and gets none when a part was not understood.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RealPlaces {
+pub struct CallPlaces {
+    project: PathBuf,
+    known: Vec<PathBuf>,
+    whole: bool,
+}
+
+impl CallPlaces {
+    /// The places `known` of a call in `project`. `whole` says that nothing
+    /// else of the call can name another.
+    pub fn new(project: impl Into<PathBuf>, known: Vec<PathBuf>, whole: bool) -> Self {
+        Self {
+            project: project.into(),
+            known,
+            whole,
+        }
+    }
+
     /// The project folder the session runs in.
-    pub project: PathBuf,
-    /// Where the call's files are, as far as they could be read.
-    pub files: Vec<PathBuf>,
-    /// Whether that is every place the call touches. A rule that denies needs
-    /// one place; a rule that allows needs them all.
-    pub all: bool,
+    pub fn project(&self) -> &Path {
+        &self.project
+    }
+
+    /// The places that could be read. The call may touch more.
+    pub fn any(&self) -> &[PathBuf] {
+        &self.known
+    }
+
+    /// Every place the call touches, when all of it was understood.
+    pub fn every(&self) -> Option<&[PathBuf]> {
+        self.whole.then_some(&*self.known)
+    }
 }
 
 /// The call a review is about, as the agent announced it.
@@ -24,15 +50,13 @@ pub struct ReviewedCall {
     pub kind: Option<ToolKind>,
     /// The arguments the review carries.
     pub arguments_json: String,
-    /// The files the call names, as it wrote them.
-    pub files: Vec<String>,
     /// The server and tool, when the agent marked the call as one on a server.
     pub mcp: Option<McpTool>,
     /// Whether a server the session was opened with wins over the agent's own
     /// server of the same name, so that `mcp` can be taken for Nessa's.
     pub session_servers_win: bool,
     /// Absent when a place could not be read.
-    pub places: Option<RealPlaces>,
+    pub places: Option<CallPlaces>,
 }
 
 impl ReviewedCall {
@@ -43,7 +67,6 @@ impl ReviewedCall {
             names_a_tool: true,
             kind: None,
             arguments_json: arguments_json.into(),
-            files: Vec::new(),
             mcp: None,
             session_servers_win: false,
             places: None,

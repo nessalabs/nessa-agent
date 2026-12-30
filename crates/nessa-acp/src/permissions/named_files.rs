@@ -1,35 +1,50 @@
 //! Which files a call names, wherever it names them.
-use nessa_agent_domain::agent_execution::tools::FileLocation;
+use nessa_agent_domain::agent_execution::tools::{FileLocation, ToolKind};
 use serde_json::{Map, Value};
 use std::path::{Component, Path, PathBuf};
 
-/// The files a call names, as it wrote them.
+/// The files a call names, as it wrote them. A relative one is in the project.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct NamedFiles {
     pub(crate) files: Vec<String>,
     /// Whether every part of the call was understood, so that no other file
     /// can be hiding in it.
-    pub(crate) all: bool,
+    pub(crate) whole: bool,
 }
 
 const FILE_KEYS: [&str; 4] = ["file_path", "filePath", "path", "notebook_path"];
-/// Arguments of the file tools of Claude and Codex that name no file.
-const KEYS_THAT_NAME_NO_FILE: [&str; 14] = [
-    "offset",
-    "limit",
-    "pages",
-    "old_string",
-    "new_string",
-    "replace_all",
-    "edits",
-    "content",
-    "cell_id",
-    "cell_type",
-    "edit_mode",
-    "new_source",
-    "type",
-    "unified_diff",
-];
+const PATCHES: [&str; 5] = ["edit", "patch", "apply_patch", "delete", "move"];
+const PATCH_THAT_NAMES_NO_FILE: [&str; 3] = ["type", "unified_diff", "content"];
+
+/// The arguments of `tool` that name no file. A tool that is not here is not
+/// understood, whatever its arguments are called.
+fn beside_files(tool: &str) -> Option<&'static [&'static str]> {
+    const REPLACED: [&str; 3] = ["old_string", "new_string", "replace_all"];
+    Some(match tool {
+        "read" | "view" | "read_file" | "notebookread" => &["offset", "limit", "pages", "cell_id"],
+        "edit" | "multiedit" => &REPLACED,
+        "write" | "write_file" => &["content"],
+        "notebookedit" => &["cell_id", "cell_type", "edit_mode", "new_source"],
+        "patch" | "apply_patch" | "delete" | "move" | "ls" => &[],
+        "glob" => &["pattern"],
+        "grep" => &[
+            "pattern",
+            "glob",
+            "output_mode",
+            "-A",
+            "-B",
+            "-C",
+            "-i",
+            "-n",
+            "type",
+            "context",
+            "head_limit",
+            "offset",
+            "multiline",
+        ],
+        _ => return None,
+    })
+}
 
 /// What a request's metadata says that names no file.
 const METADATA_THAT_NAMES_NO_FILE: [&str; 2] = ["permission", "claudeCode"];
@@ -58,6 +73,7 @@ const REPEATED_THAT_NAMES_NO_FILE: [&str; 9] = [
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct FilesAsked<'a> {
     pub(crate) tool: &'a str,
+    pub(crate) kind: Option<ToolKind>,
     pub(crate) arguments_json: &'a str,
     pub(crate) locations: Option<&'a [FileLocation]>,
     pub(crate) metadata: Option<&'a Value>,
@@ -65,31 +81,34 @@ pub(crate) struct FilesAsked<'a> {
 
 /// Every file a request names: in its arguments, in a patch, in the call a
 /// sparse Codex approval repeats, in the folder a search pattern starts from,
-/// and in the locations the agent reported.
+/// and in the locations the agent reported. A search that names no place is in
+/// the project.
 pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
     let parsed = serde_json::from_str::<Map<String, Value>>(asked.arguments_json);
+    let tool = asked.tool.to_ascii_lowercase();
+    let beside = beside_files(&tool);
     let mut named = NamedFiles {
         files: Vec::new(),
-        all: parsed.is_ok(),
+        whole: parsed.is_ok() && beside.is_some(),
     };
-    let arguments = parsed.unwrap_or_default();
-    for (key, value) in &arguments {
+    let patches = PATCHES.contains(&tool.as_str());
+    for (key, value) in &parsed.unwrap_or_default() {
         match (key.as_str(), value) {
-            ("changes", Value::Object(changes)) => {
+            ("changes", Value::Object(changes)) if patches => {
                 for (file, change) in changes {
                     named.file(file);
                     named.change(change);
                 }
             }
-            ("toolCall", Value::Object(call)) => named.repeated(call),
-            ("metadata", value) => named.metadata(value),
-            (key, value) => named.argument(key, value),
-        }
-    }
-    if asked.tool.eq_ignore_ascii_case("glob") {
-        let pattern = arguments.get("pattern").and_then(Value::as_str);
-        if let Some(folder) = pattern.and_then(folder_of_pattern) {
-            named.file(&folder);
+            ("toolCall", Value::Object(call)) if patches => named.repeated(call),
+            ("metadata", value) if patches => named.metadata(value),
+            ("edits", Value::Array(edits)) if tool == "multiedit" => {
+                for edit in edits {
+                    named.edit(edit);
+                }
+            }
+            ("pattern", Value::String(pattern)) if tool == "glob" => named.pattern(pattern),
+            (key, value) => named.argument(key, value, beside.unwrap_or_default()),
         }
     }
     if let Some(metadata) = asked.metadata {
@@ -98,26 +117,11 @@ pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
     for location in asked.locations.unwrap_or_default() {
         named.file(location.path().as_str());
     }
+    let searches = ["glob", "grep", "ls", "search"].contains(&tool.as_str());
+    if named.files.is_empty() && (searches || asked.kind == Some(ToolKind::Search)) {
+        named.file(".");
+    }
     named
-}
-
-/// The folder a pattern starts from, when it leaves the folder it is run in.
-fn folder_of_pattern(pattern: &str) -> Option<String> {
-    let path = Path::new(pattern);
-    let leaves = path.has_root()
-        || path
-            .components()
-            .any(|part| matches!(part, Component::ParentDir));
-    let folder: PathBuf = path
-        .components()
-        .take_while(|part| {
-            let part = part.as_os_str().to_string_lossy();
-            !part.contains(['*', '?', '[', '{'])
-        })
-        .collect();
-    leaves
-        .then(|| folder.to_str().map(str::to_owned))?
-        .filter(|folder| !folder.is_empty())
 }
 
 impl NamedFiles {
@@ -127,49 +131,80 @@ impl NamedFiles {
         }
     }
 
-    fn argument(&mut self, key: &str, value: &Value) {
+    fn argument(&mut self, key: &str, value: &Value, beside: &[&str]) {
         if FILE_KEYS.contains(&key) {
             self.path(value);
         } else {
-            self.all &= KEYS_THAT_NAME_NO_FILE.contains(&key);
+            self.whole &= beside.contains(&key) && !value.is_object() && !value.is_array();
+        }
+    }
+
+    fn edit(&mut self, edit: &Value) {
+        let beside = beside_files("multiedit").unwrap_or_default();
+        match edit {
+            Value::Object(edit) => {
+                for (key, value) in edit {
+                    self.argument(key, value, beside);
+                }
+            }
+            _ => self.whole = false,
+        }
+    }
+
+    /// The folder a pattern starts from. A relative one starts from the call's
+    /// own path. One that climbs out, or could expand to another start, is not
+    /// understood.
+    fn pattern(&mut self, pattern: &str) {
+        let odd = ["..", "~", "{/", ",/"];
+        self.whole &= !odd.iter().any(|odd| pattern.contains(odd));
+        let path = Path::new(pattern);
+        if !path.has_root() {
+            return;
+        }
+        let literal = path.components().take_while(|part| {
+            let text = part.as_os_str().to_string_lossy();
+            *part != Component::ParentDir && !text.contains(['*', '?', '[', '{'])
+        });
+        if let Some(folder) = literal.collect::<PathBuf>().to_str() {
+            self.file(folder);
         }
     }
 
     fn path(&mut self, value: &Value) {
         match value.as_str() {
             Some(file) => self.file(file),
-            None => self.all = false,
+            None => self.whole = false,
         }
     }
 
     fn change(&mut self, change: &Value) {
         let Value::Object(change) = change else {
-            self.all = false;
+            self.whole = false;
             return;
         };
         for (key, value) in change {
             match (key.as_str(), value) {
                 ("move_path", Value::Null) => {}
                 ("move_path", value) => self.path(value),
-                (key, value) => self.argument(key, value),
+                (key, value) => self.argument(key, value, &PATCH_THAT_NAMES_NO_FILE),
             }
         }
     }
 
     fn metadata(&mut self, metadata: &Value) {
         let Value::Object(metadata) = metadata else {
-            self.all &= metadata.is_null();
+            self.whole &= metadata.is_null();
             return;
         };
         for (key, value) in metadata {
             match (key.as_str(), value) {
                 ("params", Value::Object(params)) => {
-                    self.all &= params.iter().all(|(key, value)| {
+                    self.whole &= params.iter().all(|(key, value)| {
                         value.is_null() || PARAMS_THAT_NAME_NO_FILE.contains(&key.as_str())
                     });
                 }
                 (key, value) => {
-                    self.all &= value.is_null() || METADATA_THAT_NAMES_NO_FILE.contains(&key);
+                    self.whole &= value.is_null() || METADATA_THAT_NAMES_NO_FILE.contains(&key);
                 }
             }
         }
@@ -183,6 +218,7 @@ impl NamedFiles {
                         self.part(part);
                     }
                 }
+                ("content", value) => self.whole &= value.is_null(),
                 ("_meta", value) => self.metadata(value),
                 (key, value) => self.beside_a_path(key, value),
             }
@@ -191,10 +227,10 @@ impl NamedFiles {
 
     fn part(&mut self, part: &Value) {
         let Value::Object(part) = part else {
-            self.all = false;
+            self.whole = false;
             return;
         };
-        self.all &= part.contains_key("path") || part.get("type") == Some(&"content".into());
+        self.whole &= part.contains_key("path") || part.get("type") == Some(&"content".into());
         for (key, value) in part {
             match key.as_str() {
                 "path" => self.path(value),
@@ -204,7 +240,8 @@ impl NamedFiles {
     }
 
     fn beside_a_path(&mut self, key: &str, value: &Value) {
-        self.all &= value.is_null() || REPEATED_THAT_NAMES_NO_FILE.contains(&key);
+        let plain = key == "content" || !value.is_object() && !value.is_array();
+        self.whole &= value.is_null() || plain && REPEATED_THAT_NAMES_NO_FILE.contains(&key);
     }
 }
 

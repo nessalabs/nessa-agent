@@ -193,17 +193,17 @@ pub mod models {
 /// For a host: what an agent may do, and asking a person.
 pub mod permissions {
     pub use nessa_agent_domain::agent_execution::permissions::{
-        wait_ms, CustomPermissionCancellationReason, DeadlineDenyPreference, DeadlineReason,
-        LastingChoices, PendingQuestion, PendingReview, PermissionApplicationId,
+        wait_ms, CallPlaces, CustomPermissionCancellationReason, DeadlineDenyPreference,
+        DeadlineReason, LastingChoices, PendingQuestion, PendingReview, PermissionApplicationId,
         PermissionAuthority, PermissionAuthorityError, PermissionCancellationReason,
         PermissionCancellationReasonView, PermissionDeadlinePolicy, PermissionDeadlineSettlement,
         PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
         PermissionOption, PermissionOptionId, PermissionOptions, PermissionRequest,
         PermissionReviewDeadline, PermissionScope, PermissionScopeView, PermissionSessionId,
-        PermissionStateView, PermissionToolClass, RealPlaces, RefusalOutcome, ReviewContent,
-        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, ReviewedCall,
-        RuleSubject, TurnStanding, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE,
-        STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+        PermissionStateView, PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline,
+        ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, ReviewedCall, RuleSubject,
+        TurnStanding, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON,
+        STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     pub use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,

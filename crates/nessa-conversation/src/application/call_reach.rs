@@ -2,7 +2,7 @@ use crate::domain::{
     one_name, own_server, runs_on_its_own, said_by_one_name, server_and_tool, CallFacts, CallKind,
     CallReach, Site,
 };
-use nessa_agent_domain::agent_execution::permissions::{RealPlaces, ReviewedCall, RuleSubject};
+use nessa_agent_domain::agent_execution::permissions::{CallPlaces, ReviewedCall, RuleSubject};
 use nessa_agent_domain::agent_execution::tools::ToolKind;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -49,8 +49,9 @@ pub fn call_reach(call: &ReviewedCall, workspace: &str) -> CallReach {
             facts.command = command_of(&arguments);
             facts.plain = runs_on_its_own(&name) && plain(&arguments, workspace, places);
         }
-        CallKind::Read | CallKind::Change | CallKind::Files => facts.places = places.cloned(),
-        CallKind::Search => facts.places = places.cloned().map(|places| searched(call, places)),
+        CallKind::Read | CallKind::Change | CallKind::Search | CallKind::Files => {
+            facts.places = places.cloned();
+        }
         CallKind::Page => (facts.site, facts.host) = site_of(&arguments),
         CallKind::Tool => {
             let named = call.names_a_tool || call.mcp.is_some();
@@ -65,13 +66,6 @@ fn marked_tool(call: &ReviewedCall) -> (Option<&str>, &str) {
         Some(mcp) => (Some(mcp.server()), mcp.tool()),
         None => server_and_tool(&call.name),
     }
-}
-
-fn searched(call: &ReviewedCall, mut places: RealPlaces) -> RealPlaces {
-    if call.files.is_empty() {
-        places.files.push(places.project.clone());
-    }
-    places
 }
 
 fn given(call: &ReviewedCall, name: &str) -> Map<String, Value> {
@@ -97,7 +91,11 @@ fn kind_of(name: &str, call: &ReviewedCall, arguments: &Map<String, Value>) -> C
         CallKind::Command
     } else if server.is_some() {
         CallKind::Tool
-    } else if !call.files.is_empty() {
+    } else if call
+        .places
+        .as_ref()
+        .is_some_and(|places| !places.any().is_empty())
+    {
         match call.kind {
             Some(ToolKind::Read) => CallKind::Read,
             Some(ToolKind::Search) => CallKind::Search,
@@ -130,8 +128,8 @@ fn command_of(arguments: &Map<String, Value>) -> Option<String> {
     commands.next().is_none().then_some(command)
 }
 
-fn plain(arguments: &Map<String, Value>, workspace: &str, places: Option<&RealPlaces>) -> bool {
-    let project = places.map(|places| places.project.as_path());
+fn plain(arguments: &Map<String, Value>, workspace: &str, places: Option<&CallPlaces>) -> bool {
+    let project = places.map(CallPlaces::project);
     let here = |value: &Value| {
         let named = value.as_str().map(Path::new);
         value.is_null()

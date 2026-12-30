@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
-    LastingChoices, PermissionEffect, RealPlaces, ReviewedCall, RuleSubject, TurnStanding,
+    CallPlaces, LastingChoices, PermissionEffect, ReviewedCall, RuleSubject, TurnStanding,
 };
 use nessa_agent_domain::agent_execution::tools::{McpTool, ToolKind};
 use nessa_agent_ports::agent_execution::permissions::{
@@ -464,15 +464,17 @@ fn on_file(tool: &str, real: &str) -> ReviewedCall {
 }
 
 fn on_files(tool: &str, real: &[&str]) -> ReviewedCall {
+    let known = real.iter().map(Into::into).collect();
     ReviewedCall {
-        files: real.iter().map(|file| (*file).to_owned()).collect(),
-        places: Some(RealPlaces {
-            project: "/work".into(),
-            files: real.iter().map(Into::into).collect(),
-            all: true,
-        }),
+        places: Some(CallPlaces::new("/work", known, true)),
         ..ReviewedCall::named(tool, r#"{"file_path":"file"}"#)
     }
+}
+
+fn part_of(call: &ReviewedCall) -> Option<CallPlaces> {
+    let places = call.places.as_ref()?;
+    let known = places.any().to_vec();
+    Some(CallPlaces::new(places.project(), known, false))
 }
 
 fn answer(memory: &PermissionMemory, call: &ReviewedCall) -> Option<PermissionEffect> {
@@ -583,6 +585,66 @@ fn spec_lasting_005_a_never_meets_a_tool_that_does_not_say_what_it_does() {
         asked.kind = Some(ToolKind::Read);
         let refused = (saved == "Read").then_some(PermissionEffect::Deny);
         assert_eq!(answer(&memory, &asked), refused, "{saved}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_lasting_005_every_place_against_every_rule() {
+    use std::path::Path;
+    let places = [
+        "/home",
+        "/home/kai",
+        "/home/kai/Notes",
+        "/home/kai/Notes/a",
+        "/home/kai/Notes/deep",
+        "/home/kai/Notes/deep/a",
+        "/home/kai/Other/a",
+        "/work/a",
+    ];
+    let tools = [
+        ("Read", ToolKind::Read),
+        ("Edit", ToolKind::Edit),
+        ("Grep", ToolKind::Search),
+        ("LSP", ToolKind::Other),
+    ];
+    let folder = "/home/kai/Notes";
+    let below = |place: &str| Path::new(place).starts_with(folder);
+    let above = |place: &str| Path::new(folder).starts_with(place);
+    for saved in ["Read", "Edit"] {
+        for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
+            let (_directory, memory) = open();
+            let rule = on_file(saved, "/home/kai/Notes/a");
+            save(&memory, RuleSubject::Call(&rule), effect).unwrap();
+            for (tool, kind) in tools {
+                for first in places {
+                    for second in places {
+                        for whole in [true, false] {
+                            let mut call = on_files(tool, &[first, second]);
+                            call.kind = Some(kind);
+                            if !whole {
+                                call.places = part_of(&call);
+                            }
+                            let each = [first, second];
+                            let inside = |place: &str| below(place) && place != folder;
+                            let covered = match (effect, saved, tool) {
+                                (PermissionEffect::Allow, _, _) => {
+                                    saved == tool && whole && each.into_iter().all(inside)
+                                }
+                                (_, "Read", "Edit") | (_, "Edit", "Read" | "Grep") => false,
+                                (_, "Read", _) => each.into_iter().any(below),
+                                _ => each.into_iter().any(|place| below(place) || above(place)),
+                            };
+                            assert_eq!(
+                                answer(&memory, &call),
+                                covered.then_some(effect),
+                                "{saved} {effect:?} {tool} {each:?} {whole}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -713,7 +775,7 @@ fn spec_lasting_005_never_wins() {
     let both = on_files("apply_patch", &["/work/a.md", "/home/kai/Notes/b.md"]);
     assert_eq!(answer(&memory, &both), Some(PermissionEffect::Deny));
     let mut part = both;
-    part.places.as_mut().unwrap().all = false;
+    part.places = part_of(&part);
     assert_eq!(answer(&memory, &part), Some(PermissionEffect::Deny));
     let read = on_file("Read", "/home/kai/Private/a.md");
     save(&memory, RuleSubject::Call(&read), PermissionEffect::Deny).unwrap();

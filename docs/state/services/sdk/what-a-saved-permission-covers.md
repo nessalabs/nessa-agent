@@ -22,10 +22,10 @@ model:
   config: tla/services/sdk/NarrowRules.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T06:56:01.446Z
+  date: 2026-12-30T09:19:49.537Z
   config: tla/services/sdk/NarrowRules.cfg
-  modelDigest: f77fd087c1d25b59839c805f8b87fc4dd1ffba3ba98b150c36d0cc3e28bcb080
-  states: 98
+  modelDigest: 81b6902ada3cb7af5f6845663b01888f57a9120b708381f00dc13bf12cb782f3
+  states: 157
   held:
     - TypeOK
     - UnaskedOnlyWhereChosen
@@ -57,13 +57,32 @@ Nothing is offered once 256 rules are saved, since the next one could not be kep
 "Never" is offered beside "always" and covers the same, and a "never" on a command
 holds whatever other options the call carries. It wins over any "always".
 
-An "always" on a folder needs every file of the call to be inside it. A "never" needs
-one, so a patch that also touches another folder is still refused. "Never" on reading
-covers a search in that folder or below it. A search that starts above the folder is
-asked about, not refused. A search pattern that starts in another folder counts as a
-search there. "Never" on either kind also covers a call that names a file in the folder
-without saying whether it reads or changes it. "Never" on a site holds with any port,
-user name or closing dot in the address.
+An "always" on a folder needs every file of the call to be inside it, and the whole call
+to be understood. A "never" needs one place Nessa could read, so a patch that also
+touches another folder is still refused, whichever file tool it uses. "Never" on reading
+covers a search in that folder or below it. "Never" on changes also covers a change to a
+folder above it, such as moving that whole folder. Either kind covers a call that names a
+file there without saying whether it reads or changes it. "Never" on a site holds with
+any port, user name or closing dot in the address.
+
+## What is asked about, not refused
+
+A call can write a place in endless ways, so a "never" does not promise to refuse them
+all. It promises that nothing passes without a person's yes: when any part of a file call
+was not understood, no "always" applies, and silence denies it.
+
+| The call | Why |
+| --- | --- |
+| a path from `~`, or with blanks around it | another program may read it differently |
+| a `..` that leads to two places | refused when either is in the folder, else asked about |
+| a search pattern with `..`, or with a brace that starts a path | where it starts is not known |
+| an argument or a detail Nessa doesn't know, or a file tool it doesn't know | it could name another file |
+| a broken link, or a disk that doesn't answer in time | the place is not known |
+| a search that starts above the folder | it is about more than the folder |
+| a command, or a connected app's tool | only a rule on that command or tool covers it |
+
+A search inside the project that was read whole is the one case above that silence still
+allows. An agent that runs with full access doesn't ask Nessa, so no rule applies.
 
 A rule on a command or a folder does not depend on the tool, so it is one rule whichever
 tool asked. A later answer replaces it, and taking it back leaves no twin.
@@ -93,7 +112,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | Which tool a call is, in one spelling | `CallReach::tool`, from what the agent program marked, else from the name | saved rules, the entity Cedar decides on |
 | What a call is about | `CallReach` in `nessa-conversation`, read from the call by `call_reach` | the entity Cedar decides on; the words of the choice |
-| Which files a call names, and where they really are | the ACP adapter, which reads the arguments and reported places, and follows links | `ReviewedCall::files`, and `ReviewedCall::places` with whether that is all of them |
+| Which files a call names, and where they really are | the ACP adapter, which reads the arguments and reported places, and follows links | `CallPlaces`: `any` for what denies, `every` for what allows. The deadline reads the same one |
 | What may be saved | `rules.cedar`, the `rule.grant` policies | a choice Cedar would refuse is not offered, and saving asks again |
 | Which answers are the same rule | `RuleReach::saved_under` | the store's key, and the room for one more |
 | What is saved | the permission rule store | `permissionRules.list` |
@@ -111,4 +130,6 @@ rules already name a site, and a connected app's tool is still one tool, so both
 places, one inside the other, a call that touches both, and a push through allow, always, never and revoke in every order.
 `UnaskedOnlyWhereChosen`, `PushAlwaysAsks` and `NeverWins` hold.
 `scripts/state-docs/probes/narrow-rules.mjs` breaks each guard in turn. The model
-takes the reading of a call as given; table tests cover it for each kind of tool.
+takes a call that was not understood, and nobody answering, as steps of their own. Table
+tests cross every file tool with each way to write a place and each spot it can be in,
+and compare every place with every rule.

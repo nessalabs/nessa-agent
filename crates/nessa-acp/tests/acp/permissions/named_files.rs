@@ -17,6 +17,7 @@ fn spec_lasting_002_reported_places_count_too() {
         ["/x/b.md", "/x/a.md"].map(|file| FileLocation::new(FilePath::new(file).unwrap(), None));
     let named = |arguments_json| {
         files_named(&FilesAsked {
+            tool: "Edit",
             arguments_json,
             locations: Some(&reported),
             ..FilesAsked::default()
@@ -24,8 +25,8 @@ fn spec_lasting_002_reported_places_count_too() {
     };
     let edit = named(r#"{"file_path":"/x/a.md"}"#);
     assert_eq!(edit.files, ["/x/a.md", "/x/b.md"]);
-    assert!(edit.all);
-    assert!(!named("not json").all);
+    assert!(edit.whole);
+    assert!(!named("not json").whole);
 }
 
 #[test]
@@ -46,9 +47,13 @@ fn spec_lasting_002_what_a_request_says_around_the_call_counts() {
         (json!({ "folder": "/home/kai" }), false),
         (json!("/home/kai"), false),
     ] {
-        assert_eq!(named("Edit", &edit, Some(&metadata)).all, all, "{metadata}");
+        assert_eq!(
+            named("Edit", &edit, Some(&metadata)).whole,
+            all,
+            "{metadata}"
+        );
         let repeated = json!({ "metadata": metadata });
-        assert_eq!(named("edit", &repeated, None).all, all, "{metadata}");
+        assert_eq!(named("edit", &repeated, None).whole, all, "{metadata}");
     }
 }
 
@@ -79,7 +84,7 @@ fn spec_lasting_002_a_repeated_call_is_read_whole() {
         (json!({ "locations": place, "root": "/" }), false),
     ] {
         let whole = json!({ "toolCall": call });
-        assert_eq!(named("edit", &whole, None).all, all, "{call}");
+        assert_eq!(named("edit", &whole, None).whole, all, "{call}");
     }
 }
 
@@ -89,10 +94,11 @@ fn spec_lasting_005_a_search_starts_where_its_pattern_does() {
     for (tool, pattern, files) in [
         ("Glob", "/home/kai/Notes/**/*.md", vec!["/home/kai/Notes"]),
         ("Glob", "/home/kai/Notes/a.md", vec!["/home/kai/Notes/a.md"]),
-        ("Glob", "../Notes/*", vec!["../Notes"]),
         ("Glob", "/*", vec!["/"]),
-        ("Glob", "src/**/*.rs", vec![]),
-        ("Grep", "/home/kai", vec![]),
+        ("Glob", "../Notes/*", vec!["."]),
+        ("Glob", "src/**/*.rs", vec!["."]),
+        ("Grep", "/home/kai", vec!["."]),
+        ("Read", "/home/kai", vec![]),
     ] {
         let arguments = json!({ "pattern": pattern });
         assert_eq!(named(tool, &arguments, None).files, files, "{pattern}");

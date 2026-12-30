@@ -10,14 +10,21 @@ PushRefused == TRUE
 NeverFirst == TRUE
 NeverMeetsAnyPlace == TRUE
 AlwaysNeedsEveryPlace == TRUE
+SilenceNeedsWhole == TRUE
 Witness == TRUE
 
-Calls == {"One", "Two", "Push", "Across"}
+Calls == {"One", "Two", "Push", "Across", "Blurred"}
 Every == "Every"
 Outer == "Outer"
-Places(call) == IF call = "Across" THEN {"One", "Two"} ELSE {call}
+Places(call) ==
+  CASE call = "Across" -> {"One", "Two"}
+    [] call = "Blurred" -> {"Two"}
+    [] OTHER -> {call}
+Whole(call) == call # "Blurred"
+Known(call) == IF Whole(call) THEN Places(call) ELSE {}
+Reads == {"Two", "Blurred"}
 Reaches == {"One", "Push", Outer, Every}
-Named == Calls \ {"Across"}
+Named == Calls \ {"Across", "Blurred"}
 NamedBy(call) == IF call = "Two" THEN Outer ELSE call
 Effects == {"Allow", "Deny"}
 NoCall == "None"
@@ -30,10 +37,12 @@ In(reach) ==
     [] OTHER -> {reach}
 Meets(reach, call) == Places(call) \cap In(reach) # {}
 Holds(reach, call) == Places(call) \subseteq In(reach)
+MeetsKnown(reach, call) == Known(call) \cap In(reach) # {}
+HoldsKnown(reach, call) == Whole(call) /\ Holds(reach, call)
 Covers(rule, call) ==
   IF rule.effect = "Allow"
-  THEN IF AlwaysNeedsEveryPlace THEN Holds(rule.reach, call) ELSE Meets(rule.reach, call)
-  ELSE IF NeverMeetsAnyPlace THEN Meets(rule.reach, call) ELSE Holds(rule.reach, call)
+  THEN IF AlwaysNeedsEveryPlace THEN HoldsKnown(rule.reach, call) ELSE Meets(rule.reach, call)
+  ELSE IF NeverMeetsAnyPlace THEN MeetsKnown(rule.reach, call) ELSE HoldsKnown(rule.reach, call)
 Has(effect, call) == \E rule \in rules : rule.effect = effect /\ Covers(rule, call)
 
 Init ==
@@ -69,6 +78,13 @@ AnswersOnce ==
   /\ last' = Nothing
   /\ UNCHANGED <<open, rules, chosen>>
 
+NobodyAnswers ==
+  /\ waiting # NoCall
+  /\ LET allowed == waiting \in Reads /\ (SilenceNeedsWhole => Whole(waiting)) IN
+       last' = [how |-> IF allowed THEN "Quiet" ELSE "Denied", call |-> waiting]
+  /\ waiting' = NoCall
+  /\ UNCHANGED <<open, rules, chosen>>
+
 Saves(effect) ==
   /\ waiting \in Named
   /\ PushRefused => ~(waiting = "Push" /\ effect = "Allow")
@@ -89,7 +105,7 @@ Revokes ==
   /\ UNCHANGED <<open, waiting>>
 
 Next ==
-  \/ Opens \/ AnswersOnce \/ Revokes
+  \/ Opens \/ AnswersOnce \/ NobodyAnswers \/ Revokes
   \/ \E call \in Calls : Asked(call)
   \/ \E effect \in Effects : Saves(effect)
 
@@ -104,8 +120,8 @@ TypeOK ==
 UnaskedOnlyWhereChosen ==
   last.how = "Unasked" =>
     \E each \in chosen : each[2] = "Allow" /\ Holds(each[1], last.call)
-PushAlwaysAsks == ~(last.how = "Unasked" /\ last.call = "Push")
+PushAlwaysAsks == ~(last.how \in {"Unasked", "Quiet"} /\ last.call = "Push")
 NeverWins ==
-  last.how = "Unasked" =>
+  last.how \in {"Unasked", "Quiet"} =>
     ~\E each \in chosen : each[2] = "Deny" /\ Meets(each[1], last.call)
 =============================================================================

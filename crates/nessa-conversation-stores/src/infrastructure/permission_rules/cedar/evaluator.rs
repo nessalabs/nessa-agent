@@ -4,6 +4,7 @@ use cedar_policy::{
 };
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
@@ -368,13 +369,22 @@ fn covers(rule: &StoredPermissionRule) -> Value {
             and(reads, below(folder))
         }
         RuleReach::Changes(folder) if allows => and(kind("change"), below(folder)),
-        RuleReach::Changes(folder) => and(or(kind("change"), kind("files")), below(folder)),
+        RuleReach::Changes(folder) => {
+            let changes = or(kind("change"), kind("files"));
+            and(changes, or(below(folder), touches_above(folder)))
+        }
         RuleReach::Site(site) => and(named, has(if allows { "site" } else { "host" }, site)),
     }
 }
 
 fn contains(set: Value, member: Value) -> Value {
     json!({ "contains": { "left": set, "right": member } })
+}
+
+fn touches_above(folder: &str) -> Value {
+    let above = Path::new(folder).ancestors().filter_map(Path::to_str);
+    let above: Vec<Value> = above.map(value).collect();
+    json!({ "containsAny": { "left": attr("resource", "touched"), "right": { "Set": above } } })
 }
 
 fn context(workspace: &str) -> Result<Context, PermissionRuleUnavailable> {
@@ -409,6 +419,7 @@ fn call_entity(call: &CallReach, source: &str) -> Result<Entity, PermissionRuleU
         ("plain", RestrictedExpression::new_bool(call.plain())),
         ("folders", texts(call.folders())),
         ("under", texts(call.under())),
+        ("touched", texts(call.touched())),
     ];
     attributes.extend(call.command().map(|command| ("command", text(command))));
     attributes.extend(call.site().map(|site| ("site", text(site))));

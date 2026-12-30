@@ -85,13 +85,9 @@ fn spec_lasting_001_what_a_command_call_is_about() {
 }
 
 fn on_files(name: &str, project: &str, files: &[&str]) -> ReviewedCall {
+    let files = files.iter().map(PathBuf::from).collect();
     ReviewedCall {
-        files: files.iter().map(|file| (*file).to_owned()).collect(),
-        places: Some(RealPlaces {
-            project: project.into(),
-            files: files.iter().map(PathBuf::from).collect(),
-            all: true,
-        }),
+        places: Some(CallPlaces::new(project, files, true)),
         ..call(name, "{}")
     }
 }
@@ -284,16 +280,16 @@ fn spec_lasting_005_a_never_reaches_every_place_of_a_call() {
     for folder in ["/work", "/work/a", "/home/kai/Notes", "/home/kai"] {
         assert!(under(&patch).contains(&folder.to_owned()), "{folder}");
     }
-    let mut part = patch;
-    if let Some(places) = part.places.as_mut() {
-        places.all = false;
-    }
+    let places = patch.places.clone().unwrap();
+    let part = ReviewedCall {
+        places: Some(CallPlaces::new("/work", places.any().to_vec(), false)),
+        ..patch
+    };
     assert!(under(&part).contains(&"/work".to_owned()));
     assert_eq!(call_reach(&part, "/work").narrowest(), None);
     assert!(call_reach(&part, "/work").folders().is_empty());
     let search = on_files("Grep", "/work", &["/work/a"]);
     assert_eq!(under(&search), ["/", "/work", "/work/a"]);
-    assert_eq!(under(&on_files("Grep", "/work", &[])), ["/", "/work"]);
     assert!(call_reach(&search, "/work").folders().is_empty());
 }
 

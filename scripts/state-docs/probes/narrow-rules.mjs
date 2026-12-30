@@ -46,6 +46,12 @@ export const probes = [
   },
   {
     document,
+    name: "Silence allows a read that was not understood",
+    expectedRules: ["NeverWins"],
+    mutate: off("SilenceNeedsWhole"),
+  },
+  {
+    document,
     name: "A chosen command goes through without asking in some run",
     expectedRules: ["Witness"],
     mutate: witness('last.how # "Unasked"'),

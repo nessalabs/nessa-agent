@@ -49,6 +49,13 @@
               },
               "required": true
             },
+            "touched": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              },
+              "required": true
+            },
             "command": {
               "type": "String",
               "required": false
