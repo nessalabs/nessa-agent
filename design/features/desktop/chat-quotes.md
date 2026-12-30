@@ -46,9 +46,9 @@ its comment before the message; the sent bubble shows the same chips.
 
 ## Bounds
 
-The gateway takes at most 8,192 UTF-8 bytes of message text. The pill adds a
+The gateway takes at most 49,152 UTF-8 bytes of message text. The pill adds a
 quote only while fewer than 8 are held and the quotes written together stay
-within those 8,192 bytes; a quote is clipped at 4,000 bytes and a comment at
+within those 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 2,000, and an edit that would take the written quotes past that bound is not taken,
 so what was written is never cut. Words typed
 beside them are bounded by the gateway, as any message is. Writing and reading

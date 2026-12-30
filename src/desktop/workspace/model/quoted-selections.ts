@@ -17,7 +17,7 @@ export const QUOTED_SELECTION_LIMITS: QuotedSelectionLimits = {
   quotes: 8,
   quoteBytes: 4000,
   commentBytes: 2000,
-  messageBytes: 8192,
+  messageBytes: 48 * 1024,
 }
 
 export type QuotedSelectionRefusal = "empty" | "too-many" | "too-long"

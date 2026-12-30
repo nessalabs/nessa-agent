@@ -34,6 +34,7 @@ use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionU
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
+use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
@@ -88,6 +89,19 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
         }
     }
     (!reply.is_empty()).then_some(reply)
+}
+
+const ATTACHED_ROW_BYTES: usize = 192;
+
+fn shows_whole(message: &UserMessage) -> bool {
+    let rows = message.images().len() + message.uploads().len();
+    std::iter::once(message.text_str())
+        .chain(message.person_words().iter().map(PersonWords::text))
+        .chain(message.files().iter().map(LinkedFile::path))
+        .chain(message.uploads().iter().map(UploadedFileReference::name))
+        .map(json_bytes)
+        .fold(rows * ATTACHED_ROW_BYTES, usize::saturating_add)
+        <= MAX_MESSAGE_JSON_BYTES
 }
 
 impl ConversationService {
@@ -195,6 +209,9 @@ impl ConversationService {
                 .collect::<Result<Vec<_>, _>>()?,
         )
         .map_err(|_| ConversationError::InvalidInput)?;
+        if !shows_whole(&message) {
+            return Err(ConversationError::InvalidInput);
+        }
         Ok((execution, message))
     }
 

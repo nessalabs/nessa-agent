@@ -57,7 +57,7 @@ stateDiagram-v2
     Selected --> [*]: Click elsewhere, Escape, or empty selection
     Selected --> Composing: Comment
     Composing --> Held: Add to message / quote with comment
-    Composing --> Composing: Eight quotes held or no room in 8,192 bytes / keep the comment, show the limit
+    Composing --> Composing: Eight quotes held or no room in 49,152 bytes / keep the comment, show the limit
     Held --> Held: Edit comment in the card
     Held --> [*]: Remove quote
     Held --> Sent: Send admitted with matching quote ids and text / clear quotes
@@ -69,7 +69,7 @@ stateDiagram-v2
 ```
 
 The card edits the stored comment on every keystroke; the comment is clipped
-to 2,000 bytes; an edit that would take the written quotes past 8,192 bytes
+to 2,000 bytes; an edit that would take the written quotes past 49,152 bytes
 is not taken, and the card says the message has no room. The comment is trimmed only when the message is written. Send captures the quote
 ids the composer rendered. The store admits the Send only when those ids match
 the live quotes and the message text equals the text the format writes from
@@ -98,7 +98,7 @@ the words
 A comment line that would close the block, or words that would open one, gets
 a backslash, so every message reads back as exactly what was written. The pill
 adds a quote while fewer than 8 are held and the written quotes fit the
-gateway's 8,192 bytes; a quote is clipped at 4,000 bytes and a comment at
+gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 2,000, with an ellipsis. Writing and reading are O(length of the text).
 
 ## Verification

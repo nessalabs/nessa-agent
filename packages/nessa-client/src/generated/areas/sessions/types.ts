@@ -1983,7 +1983,7 @@ export interface SessionSendParams {
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
   turnId: string
-  /** User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present. */
+  /** User message, at most 48 KiB UTF-8, and at most 57344 bytes once written as a JSON string, together with the names and paths it carries, so a view can show it whole; gateway enforces both. May be blank only when attachments are present. */
   text: string
   /** Images already uploaded into this session, in attachment order; at most 10 MiB in total. Empty for a message of text alone. */
   attachments: ImageAttachment[]

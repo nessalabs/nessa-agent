@@ -181,6 +181,33 @@ async fn spec_words_002_what_the_person_did_not_write_in_this_chat_is_refused_an
 }
 
 #[tokio::test]
+async fn spec_words_002_words_too_long_beside_the_agents_own_make_no_thread() {
+    let mut project = Project::at_work().await;
+    let worker = project.chat(Some(&project.channel), "first").await;
+    drop(project.finish.take());
+    let lead = project.lead.clone();
+    let person = Writer::Person(Initiation::owner(), true);
+    project
+        .works_on(&lead, "long", &"x".repeat(40_000), person)
+        .await;
+    let chats = || async {
+        let service = &project.fixture.service;
+        let list = service.list(caller("person", "list"), false).await.unwrap();
+        list.conversations.len()
+    };
+    let (sent, made) = (turns_of(&project, &worker).await.len(), chats().await);
+    let more = |bytes: usize| json!({"message": "y".repeat(bytes), "attach": ["long"]});
+    let refused = send(&project, &worker, more(30_000)).await;
+    assert_eq!(error(&refused), "persons_message_too_long", "{refused}");
+    let refused = project.call(&lead, "create_thread", more(30_000)).await;
+    assert_eq!(error(&refused), "persons_message_too_long", "{refused}");
+    assert_eq!(turns_of(&project, &worker).await.len(), sent);
+    assert_eq!(chats().await, made, "no thread was made");
+    let taken = send(&project, &worker, more(17_000)).await;
+    assert_eq!(taken["error"], Value::Null, "{taken}");
+}
+
+#[tokio::test]
 async fn spec_words_005_a_retry_is_the_same_message_only_with_the_same_words() {
     let project = Project::at_work().await;
     let worker = project.chat(Some(&project.channel), "first").await;

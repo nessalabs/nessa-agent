@@ -6671,6 +6671,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-agent-ports",
  "nessa-contract-sessions",
+ "nessa-product-values",
  "nessa-projection-core",
  "nessa-session-view",
  "nessa-types",

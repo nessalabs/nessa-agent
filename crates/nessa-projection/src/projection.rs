@@ -39,6 +39,7 @@ use nessa_agent_ports::agent_execution::{
         LeaseRecord, PlanRecord, SessionSnapshot,
     },
 };
+use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
 use nessa_session_view::nudge;
@@ -1055,7 +1056,7 @@ impl Projection {
                 if next.view.pending.len() < 64 {
                     next.view.pending.push(ConversationPending {
                         execution_id: id.as_str().into(),
-                        text: clipped(text, MAX_TEXT),
+                        text: clipped(text, MAX_MCP_MESSAGE_BYTES),
                         attachments: record
                             .request
                             .user_message
@@ -2409,10 +2410,9 @@ pub fn bound_view_within(
         }
     }
     if view.pending.iter().any(|pending| {
-        !view
-            .messages
-            .iter()
-            .any(|message| message.execution_id == pending.execution_id)
+        !view.messages.iter().any(|message| {
+            message.execution_id == pending.execution_id && message.starts_at.is_none()
+        })
     }) {
         view.truncated = true;
     }

@@ -457,7 +457,7 @@ impl ConversationService {
             }
         }
         gathered.said = readable;
-        let (text, gathered) = gathered.within(self.inner.limits.max_input_bytes);
+        let (text, gathered) = gathered.within(self.inner.limits.told_bytes());
         store.settle(ids(gathered.not_told)).await?;
         let Some((last, _)) = gathered.said.first() else {
             return Ok(if gathered.unreadable || !gathered.earlier.is_empty() {

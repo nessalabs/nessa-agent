@@ -5,7 +5,10 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::prompts::{ImageReference, PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::ExecutionError;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+use nessa_product_values::{
+    json_bytes,
+    limits::{MAX_MCP_MESSAGE_BYTES, MAX_MESSAGE_JSON_BYTES},
+};
 use nessa_session_view::domain::ConversationId;
 use std::fmt;
 
@@ -95,8 +98,8 @@ impl PhoneIntent {
     /// Validate and freeze the send.
     ///
     /// Text may be empty only when `images` is not. The text bound is
-    /// [`MAX_MCP_MESSAGE_BYTES`], the published ceiling `sessions.send`
-    /// is held to. Files are empty, as the phone send contract requires.
+    /// [`MAX_MCP_MESSAGE_BYTES`], and [`MAX_MESSAGE_JSON_BYTES`] once written
+    /// as JSON, the published ceilings `sessions.send` is held to. Files are empty, as the phone send contract requires.
     pub fn new(
         conversation: &str,
         command: PhoneCommandId,
@@ -107,7 +110,7 @@ impl PhoneIntent {
         let conversation =
             ConversationId::new(conversation).map_err(|_| IntentError::Conversation)?;
         let text = text.into();
-        if text.len() > MAX_MCP_MESSAGE_BYTES {
+        if text.len() > MAX_MCP_MESSAGE_BYTES || json_bytes(&text) > MAX_MESSAGE_JSON_BYTES {
             return Err(IntentError::TooLong);
         }
         let prompt = if text.trim().is_empty() {

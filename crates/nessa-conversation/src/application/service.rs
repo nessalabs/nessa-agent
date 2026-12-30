@@ -3,6 +3,7 @@ mod companions;
 mod creating;
 mod ending;
 mod lent_tools;
+mod limits;
 mod moving;
 mod publishing;
 pub(super) mod reading;
@@ -42,6 +43,7 @@ pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
 use futures_util::FutureExt;
+pub use limits::ConversationLimits;
 pub use moving::arriving::Arrival;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
@@ -291,27 +293,6 @@ pub struct RequestedConversation {
     pub fork: bool,
     pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
-}
-
-#[derive(Clone, Copy)]
-pub struct ConversationLimits {
-    pub max_conversations: usize,
-    pub max_input_bytes: usize,
-    pub park_after: Option<Duration>,
-}
-impl ConversationLimits {
-    pub(super) fn past_input_bound(&self, text: &str) -> bool {
-        text.len() > self.max_input_bytes
-    }
-}
-impl Default for ConversationLimits {
-    fn default() -> Self {
-        Self {
-            max_conversations: 32,
-            max_input_bytes: 8192,
-            park_after: None,
-        }
-    }
 }
 
 pub(super) fn blank_text(text: &str) -> bool {

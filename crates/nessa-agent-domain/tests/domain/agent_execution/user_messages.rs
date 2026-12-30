@@ -786,6 +786,18 @@ fn person_words_are_bounded_and_passed_on_in_order() {
     let carrying = message.clone().passing_on(most.clone()).unwrap();
     assert_eq!(carrying.person_words(), most.as_slice());
 
+    let mut heavy = most[1..].to_vec();
+    heavy.push(words.clone());
+    assert_eq!(
+        message.clone().passing_on(heavy),
+        Err(ExecutionError::ValueTooLong {
+            field: "person's words",
+            max_bytes: UserMessage::MAX_PERSON_WORDS_BYTES,
+        })
+    );
+    let alone = message.clone().passing_on(vec![words.clone()]).unwrap();
+    assert_eq!(alone.person_words(), std::slice::from_ref(&words));
+
     let mut over = most;
     over.push(words);
     assert_eq!(

@@ -50,7 +50,7 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGES,
-  MAX_MESSAGE_TEXT_BYTES,
+  messageTextFits,
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
@@ -286,9 +286,7 @@ function deliver(
 export type SendOutcome =
   "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale" | "too-long"
 
-export const messageTooLong = (text: string): boolean =>
-  text.length > MAX_MESSAGE_TEXT_BYTES ||
-  new TextEncoder().encode(text).length > MAX_MESSAGE_TEXT_BYTES
+export const messageTooLong = (text: string): boolean => !messageTextFits(text)
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
   if (uncertain) return "unknown"

@@ -250,9 +250,12 @@ impl UserMessage {
     /// the person's own for all projects.
     pub const MAX_PROJECT_RULES: usize = 128;
 
-    /// Most messages of the person's one agent message passes on: with
-    /// [`PersonWords::MAX_TEXT_BYTES`] each, at most 32 KiB of their words.
+    /// Most messages of the person's one agent message passes on, together at
+    /// most [`Self::MAX_PERSON_WORDS_BYTES`].
     pub const MAX_PERSON_WORDS: usize = 4;
+    /// Most UTF-8 bytes of the person's words one agent message passes on, all
+    /// of them together: one of their messages at its longest.
+    pub const MAX_PERSON_WORDS_BYTES: usize = PersonWords::MAX_TEXT_BYTES;
 
     /// Combine optional text with images, local paths and uploaded references,
     /// each in attachment order, carrying no app's context. All collections
@@ -467,12 +470,21 @@ impl UserMessage {
     ///
     /// # Errors
     ///
-    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PERSON_WORDS`].
+    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PERSON_WORDS`];
+    /// [`ExecutionError::ValueTooLong`] past [`Self::MAX_PERSON_WORDS_BYTES`].
     pub fn passing_on(self, words: Vec<PersonWords>) -> Result<Self, ExecutionError> {
         if words.len() > Self::MAX_PERSON_WORDS {
             return Err(ExecutionError::TooManyValues {
                 field: "person's words",
                 max: Self::MAX_PERSON_WORDS,
+            });
+        }
+        if words.iter().map(|words| words.text().len()).sum::<usize>()
+            > Self::MAX_PERSON_WORDS_BYTES
+        {
+            return Err(ExecutionError::ValueTooLong {
+                field: "person's words",
+                max_bytes: Self::MAX_PERSON_WORDS_BYTES,
             });
         }
         Ok(Self {

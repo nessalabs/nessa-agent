@@ -152,7 +152,10 @@ fn lab_with_projects(installed_in: Option<u8>) -> (Lab, Option<Arc<LocalChannelS
             clock: Arc::new(conversation_test_support::TestClock),
             environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
-        ConversationLimits::default(),
+        ConversationLimits {
+            max_input_bytes: 8192,
+            ..ConversationLimits::default()
+        },
         None,
         ConversationWiring {
             commands: Some(commands),

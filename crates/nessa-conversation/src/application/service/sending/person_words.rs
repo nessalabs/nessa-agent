@@ -1,8 +1,9 @@
 use super::super::ConversationService;
 use super::turn_origins::owner_wrote;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
-use nessa_agent_domain::agent_execution::prompts::{PersonWords, UserMessage};
+use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
+use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
 
 const THIS_TURN: &str = "current";
 
@@ -28,9 +29,10 @@ impl PersonWordsRefused {
                  find the turnId of one with read_transcript, or send without it"
             ),
             Self::TooLong(turn) => format!(
-                "persons_message_too_long: the message of {turn} is over {} bytes and is \
-                 never cut; send without it and say what it asks",
-                PersonWords::MAX_TEXT_BYTES
+                "persons_message_too_long: with the message of {turn} this message is over what \
+                 one may hold ({} bytes of the person's words, {MAX_MESSAGE_JSON_BYTES} with yours \
+                 written as JSON), and none is ever cut; send without it and say what it asks",
+                UserMessage::MAX_PERSON_WORDS_BYTES
             ),
             Self::Unavailable => "command_unavailable".into(),
         }
@@ -42,6 +44,7 @@ impl ConversationService {
         &self,
         source: &AgentToolSource,
         named: &[String],
+        message: &str,
     ) -> Result<Vec<SubmittedPersonWords>, PersonWordsRefused> {
         if named.is_empty() {
             return Ok(Vec::new());
@@ -76,7 +79,15 @@ impl ConversationService {
                 return Err(not_theirs());
             }
             let text = record.request.user_message.text_str();
-            if text.len() > PersonWords::MAX_TEXT_BYTES {
+            let attached: usize = words.iter().map(|words| words.text.len()).sum();
+            let carried = words.iter().map(|words| words.text.as_str());
+            if attached + text.len() > UserMessage::MAX_PERSON_WORDS_BYTES
+                || carried
+                    .chain([message, text])
+                    .map(json_bytes)
+                    .sum::<usize>()
+                    > MAX_MESSAGE_JSON_BYTES
+            {
                 return Err(PersonWordsRefused::TooLong(name.clone()));
             }
             words.push(SubmittedPersonWords {

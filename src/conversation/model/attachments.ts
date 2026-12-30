@@ -135,7 +135,16 @@ export const MAX_DRAFT_ATTACHMENT_BYTES = 128 * 1024 * 1024
 export const MAX_DRAFT_ATTACHMENTS = 20
 export const MAX_SENT_PREVIEW_BYTES = 64 * 1024 * 1024
 
-export const MAX_SEND_TEXT_BYTES = 8192
+export const MAX_SEND_TEXT_BYTES = 48 * 1024
+export const MAX_SEND_JSON_BYTES = 56 * 1024
+
+export function sendTextFits(text: string): boolean {
+  const bytes = (value: string) => new TextEncoder().encode(value).length
+  return (
+    bytes(text) <= MAX_SEND_TEXT_BYTES &&
+    bytes(JSON.stringify(text)) <= MAX_SEND_JSON_BYTES
+  )
+}
 export const MAX_SEND_IMAGES = 10
 export const MAX_SEND_TOTAL_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_SEND_FILES = 10

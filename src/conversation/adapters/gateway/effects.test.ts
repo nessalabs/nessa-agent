@@ -14,6 +14,8 @@ import {
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_JSON_BYTES,
+  messageTextFits,
   MAX_MESSAGE_TEXT_BYTES,
   MAX_UPLOAD_BYTES,
   SessionErrorCode,
@@ -46,8 +48,10 @@ import {
   MAX_FILE_PATH_BYTES,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
+  MAX_SEND_JSON_BYTES,
   MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
+  sendTextFits,
   STORED_IMAGE_TYPES,
 } from "../../model"
 import { deletedAnyway } from "../../application/usecases"
@@ -948,6 +952,19 @@ function staging(
 it("holds every message bound the model keeps to the one the protocol generated", () => {
   expect([...STORED_IMAGE_TYPES]).toEqual([...IMAGE_ATTACHMENT_TYPES])
   expect(MAX_SEND_TEXT_BYTES).toBe(MAX_MESSAGE_TEXT_BYTES)
+  expect(MAX_SEND_JSON_BYTES).toBe(MAX_MESSAGE_JSON_BYTES)
+  const most = MAX_MESSAGE_TEXT_BYTES
+  const room = MAX_MESSAGE_JSON_BYTES - 2 - most
+  for (const [text, fits] of [
+    ["x".repeat(most), true],
+    ["x".repeat(most + 1), false],
+    ["é".repeat(most / 2 + 1), false],
+    ['"'.repeat(room) + "x".repeat(most - room), true],
+    ['"'.repeat(room + 1) + "x".repeat(most - room - 1), false],
+  ] as const) {
+    expect(sendTextFits(text)).toBe(fits)
+    expect(messageTextFits(text)).toBe(fits)
+  }
   expect(MAX_SEND_IMAGES).toBe(MAX_MESSAGE_IMAGES)
   expect(MAX_SEND_TOTAL_IMAGE_BYTES).toBe(MAX_MESSAGE_IMAGE_BYTES)
   expect(MAX_ATTACHMENT_BYTES).toBe(MAX_UPLOAD_BYTES)

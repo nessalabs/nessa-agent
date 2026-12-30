@@ -15,6 +15,7 @@ import { canonicalBase64 } from "./passive-read-validate.js"
 /** `ImageAttachment.size` maximum. */
 export const MAX_IMAGE_ATTACHMENT_BYTES = bounds.maxImageBytes
 export const MAX_MESSAGE_TEXT_BYTES = bounds.maxMessageTextBytes
+export const MAX_MESSAGE_JSON_BYTES = bounds.maxMessageJsonBytes
 /** `attachments` maxItems on send, steer, messages, and pending input. */
 export const MAX_MESSAGE_IMAGES = bounds.maxMessageImages
 /** Total image bytes one message may refer to: base64 of it must fit one 16 MiB agent frame. */
@@ -31,6 +32,14 @@ const digestPattern = /^sha256:[0-9a-f]{64}$/
 const artifactIdPattern = /^[0-9a-f]{32}$/
 const ticketPattern = /^[0-9a-f]{64}$/
 const mediaTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/
+
+export function messageTextFits(text: string): boolean {
+  return (
+    text.length <= MAX_MESSAGE_TEXT_BYTES &&
+    utf8.encode(text).byteLength <= MAX_MESSAGE_TEXT_BYTES &&
+    utf8.encode(JSON.stringify(text)).byteLength <= MAX_MESSAGE_JSON_BYTES
+  )
+}
 
 export function validDigest(value: unknown): value is string {
   return typeof value === "string" && digestPattern.test(value)

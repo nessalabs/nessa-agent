@@ -24,7 +24,7 @@ view of `sessions.followView`
 | `requestId` | The phone generates it. One command id for this principal. This is the idempotency key. |
 | `turnId` | The phone generates it. The turn id, kept with the request. |
 | `sessionId` | The owned conversation. An empty conversation is a valid target. |
-| `text` | The message. Empty only when `attachments` holds an image. At most 8192 UTF-8 bytes. |
+| `text` | The message. Empty only when `attachments` holds an image. At most 49152 UTF-8 bytes, and at most 57344 once written as JSON. A phone built on an older native package stops at 8192. |
 | `attachments` | Images already uploaded, in order. Each is `digest` (`sha256:` and 64 lowercase hex digits), `mediaType` (`image/png`, `image/jpeg`, `image/gif`, or `image/webp`), and `size` (1 through 5 MiB). The bytes travel on `attachments.beginUpload` and `PUT /attachments`. |
 | `files` | An empty list. |
 
