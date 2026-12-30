@@ -131,6 +131,7 @@ export function usePhone({
     shown,
     phones: session.listed?.phones ?? [],
     trouble: session.trouble,
+    touchOff: session.touchOff,
     look,
     start: (phoneId: string | undefined) => {
       attempt.current += 1

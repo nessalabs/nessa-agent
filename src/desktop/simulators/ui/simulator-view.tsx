@@ -146,7 +146,7 @@ export function SimulatorView({
     onBeside,
     onTurnedOff,
   })
-  const { shown, trouble } = phone
+  const { shown, trouble, touchOff } = phone
   const [picture, setPicture] = useState<ShownPicture>()
   const [photoTold, setPhotoTold] = useState<string>()
   const note = (picture ? pictureNote(picture.state) : undefined) ?? photoTold
@@ -180,9 +180,9 @@ export function SimulatorView({
         <span
           className="phone-trouble"
           role="status"
-          title={note || trouble?.isTouchOff ? undefined : trouble?.reason}
+          title={note ? undefined : trouble?.reason}
         >
-          {note ?? (trouble?.isTouchOff ? undefined : trouble?.words)}
+          {note ?? trouble?.words}
         </span>
         {picture?.state.is === "lost" ? (
           <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
@@ -192,15 +192,14 @@ export function SimulatorView({
       </span>
     </>
   )
-  const isTouchOff = trouble?.isTouchOff ?? false
   const touchNotice =
     shown.kind === "phone" &&
     shown.phone &&
     shown.power === "on" &&
-    (phone.isRepairing || isTouchOff) ? (
+    (phone.isRepairing || touchOff) ? (
       <div className="phone-notice">
-        <span role="status" title={trouble?.reason}>
-          {phone.isRepairing ? "Repairing touch" : trouble?.words}
+        <span role="status" title={touchOff?.reason}>
+          {phone.isRepairing ? "Repairing touch" : touchOff?.words}
         </span>
         {phone.isRepairing ? null : (
           <Button

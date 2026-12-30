@@ -97,7 +97,7 @@ what the person is doing.
   Required scenarios: tap, tap-item, drag, leaves, not-the-past, other-tools, no-motion
 - **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, its arrow shows where, and it only looks once the person says so.
   Required scenarios: agent-uses-the-phone
-- **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done.
+- **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done, also when something else goes wrong meanwhile.
   Required scenarios: repair, stays
 - **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone is there, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. A phone that doesn't fold has none of this.
   Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, asks, refused, only-folding
@@ -151,7 +151,7 @@ what the person is doing.
 
 ## Not here
 
-- Recordings, pointing at something, light and dark.
+- Recordings and pointing at something.
 - Typing with an input method, such as Chinese. An accented letter that has one key
   on the person's keyboard is pasted, and iOS can put a space before it. Such text is
   best pasted whole.
