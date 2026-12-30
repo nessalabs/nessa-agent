@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import {
+  joinsRunningAnswer,
   type ApprovalMode,
   type ConversationSelection,
   type AttachmentResource,
@@ -7,6 +8,8 @@ import {
 } from "../model"
 import type { AnswerOutcome } from "../model/access-approval"
 import type { UploadChange, UploadedFile } from "../application/ports"
+import { readyToSendAside } from "../application/queries/ready-aside"
+import { useFollowedChats } from "./use-followed-chats"
 import { activeConversation } from "../application/queries/active-conversation"
 import {
   renameConversation,
@@ -27,8 +30,8 @@ import {
   raiseAccess,
   setUsageLimitAutoContinue,
   stopGenerating,
-  followConversation,
-  unfollowConversation,
+  sendAside,
+  sendReadyAside,
 } from "../adapters/store/slice"
 import { isQuestionGone } from "../adapters/store/ask"
 import { commandErrorCleared } from "../adapters/store/history"
@@ -37,7 +40,6 @@ import { canUseGateway } from "../../session"
 import type { RosterTarget } from "../application/queries/roster"
 
 export function useConversation() {
-  const [deliveryMode, setDeliveryMode] = useState<"queue" | "steer">("queue")
   const dispatch = useConversationDispatch()
   const tabs = useConversationSelector((state) => state.conversation)
   const gatewayAvailable = useConversationSelector((state) =>
@@ -45,13 +47,20 @@ export function useConversation() {
   )
   const conversations = tabs.conversations
   const active = activeConversation(tabs)
+  useFollowedChats(conversations, active.id, gatewayAvailable)
   useEffect(() => {
-    if (!active.serverReady || !gatewayAvailable) return
-    void dispatch(followConversation(active.id))
-    return () => {
-      void dispatch(unfollowConversation(active.id))
-    }
-  }, [dispatch, active.id, active.serverReady, gatewayAvailable])
+    if (!gatewayAvailable) return
+    for (const item of conversations)
+      if (readyToSendAside(item))
+        void dispatch(sendReadyAside({ id: item.id, connected: true }))
+  }, [dispatch, conversations, gatewayAvailable])
+  const steering =
+    active.remote?.capabilities.steer === true &&
+    active.remote.queueComplete &&
+    joinsRunningAnswer({
+      running: active.remote.running,
+      waiting: active.remote.pending.length,
+    })
 
   return {
     setApprovalMode: (id: string, mode: ApprovalMode) =>
@@ -63,8 +72,6 @@ export function useConversation() {
     setSelection: (id: string, selection: ConversationSelection) =>
       dispatch(setSelection({ id, selection })),
     rename: (id: string, title: string) => dispatch(renameConversation({ id, title })),
-    deliveryMode,
-    setDeliveryMode,
     attachFiles: (files: AttachmentResource[], conversationId: string) =>
       dispatch(attachFiles({ files, conversationId })),
     removeFile: (id: string) => dispatch(removeFile(id)),
@@ -106,12 +113,16 @@ export function useConversation() {
           content,
           id: active.id,
           connected: gatewayAvailable,
-          steering: deliveryMode === "steer" && active.phase !== "idle",
+          steering,
         }),
       )
       if (!sendDraft.rejected.match(finished)) return true
       return finished.payload === undefined
     },
+    sendAside: (content: MessageContent, selection?: ConversationSelection): boolean =>
+      dispatch(
+        sendAside({ id: active.id, content, connected: gatewayAvailable, selection }),
+      ),
     sayBesideDraft: (content: MessageContent) =>
       void dispatch(
         sendDraft({
@@ -119,7 +130,7 @@ export function useConversation() {
           besideDraft: true,
           id: active.id,
           connected: gatewayAvailable,
-          steering: deliveryMode === "steer" && active.phase !== "idle",
+          steering,
         }),
       ),
     answer: async (askId: string, content: MessageContent): Promise<AnswerOutcome> => {
@@ -130,7 +141,7 @@ export function useConversation() {
           answersAsk: askId,
           id: active.id,
           connected: gatewayAvailable,
-          steering: deliveryMode === "steer" && active.phase !== "idle",
+          steering,
         }),
       )
       if (!sendDraft.rejected.match(finished)) return "sent"

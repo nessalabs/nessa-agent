@@ -57,6 +57,12 @@ import {
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
+import {
+  declineAside,
+  moveDraftAside,
+  takeAside,
+} from "../../application/usecases/send-aside"
+import { readyToSendAside } from "../../application/queries/ready-aside"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
@@ -317,6 +323,41 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     }
   },
 )
+
+export const sendAside =
+  (input: {
+    id: string
+    content: MessageContent
+    connected: boolean
+    selection?: ConversationSelection
+  }) =>
+  (
+    dispatch: (action: ReturnType<typeof showError | typeof draftMovedAside>) => unknown,
+    getState: () => ThunkConfig["state"],
+    extra: ThunkConfig["extra"],
+  ): boolean => {
+    const { id, content, connected, selection } = input
+    const from = getState().conversation.conversations.find((item) => item.id === id)
+    if (!from) return false
+    const decline = declineAside(from, { content, connected }, extra.canChoosePaths)
+    if (decline) {
+      if (decline.message) dispatch(showError({ id, message: decline.message }))
+      return false
+    }
+    dispatch(draftMovedAside({ id, content, selection }))
+    return true
+  }
+
+export const sendReadyAside = createAsyncThunk<
+  void,
+  { id: string; connected: boolean },
+  ThunkConfig
+>("conversation/sendReadyAside", async ({ id, connected }, { dispatch, getState }) => {
+  const held = getState().conversation.conversations.find((item) => item.id === id)
+  if (!held || !readyToSendAside(held)) return
+  dispatch(asideTaken(id))
+  await dispatch(sendDraft({ id, content: held.draft, connected }))
+})
 
 export const retryFailedTurn = createAsyncThunk<
   void,
@@ -909,6 +950,19 @@ const conversationSlice = createSlice({
     openConversation(state) {
       return gateway.openConversation(state)
     },
+    draftMovedAside(
+      state,
+      action: PayloadAction<{
+        id: string
+        content: MessageContent
+        selection?: ConversationSelection
+      }>,
+    ) {
+      return moveDraftAside(state, action.payload)
+    },
+    asideTaken(state, action: PayloadAction<string>) {
+      return takeAside(state, action.payload)
+    },
     chooseModel(state, action: PayloadAction<ConversationSelection>) {
       return gateway.chooseModel(state, action.payload)
     },
@@ -1095,6 +1149,8 @@ export const {
   wordsKept,
   setSelection,
   openConversation,
+  draftMovedAside,
+  asideTaken,
   chooseModel,
   openListed,
   openAsked,
