@@ -61,7 +61,7 @@ pub trait Surface: Send + Sync {
     fn take_clicks(&self, takes: bool);
     fn mouse_at(&self, at: Option<Point>);
     fn tell_panel(&self, told: Told);
-    fn copy(&self, words: &str);
+    fn copy(&self, words: &str) -> bool;
 }
 
 #[derive(Default)]
@@ -174,8 +174,11 @@ impl Cards {
             }) if shown == number => words,
             _ => return Err("there is nothing to copy on this card".into()),
         };
-        self.surface.copy(&words);
-        Ok(())
+        if self.surface.copy(&words) {
+            Ok(())
+        } else {
+            Err("macOS did not take the words to copy".into())
+        }
     }
 
     fn off(&self, desk: &mut Desk) {

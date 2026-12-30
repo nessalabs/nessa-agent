@@ -116,8 +116,8 @@ impl Surface for NativeCard {
         self.tell(MAIN_WINDOW, host::CARD_TOLD, told);
     }
 
-    fn copy(&self, words: &str) {
-        self.fields.person_copies(words);
+    fn copy(&self, words: &str) -> bool {
+        self.fields.person_copies(words)
     }
 }
 

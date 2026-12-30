@@ -134,8 +134,9 @@ impl Surface for Fake {
     fn tell_panel(&self, told: Told) {
         self.told.lock().unwrap().push(told);
     }
-    fn copy(&self, words: &str) {
+    fn copy(&self, words: &str) -> bool {
         self.wrote(format!("copy {words}"));
+        words != "refused"
     }
 }
 
@@ -260,6 +261,8 @@ fn spec_onscreen_010_a_press_names_its_card_and_copies_only_what_that_card_holds
     cards.show(line(4, Some("Hi Dana")));
     assert!(cards.copy(3).is_err());
     assert!(cards.copy(4).is_ok());
+    cards.show(line(4, Some("refused")));
+    assert!(cards.copy(4).is_err());
     let question = Face::Question {
         question: "Which?".into(),
         choices: vec![Choice {
@@ -274,7 +277,10 @@ fn spec_onscreen_010_a_press_names_its_card_and_copies_only_what_that_card_holds
         ..line(5, None)
     });
     assert!(cards.copy(5).is_err());
-    assert_eq!(fake.did(), ["draw 4", "copy Hi Dana", "draw 5"]);
+    assert_eq!(
+        fake.did(),
+        ["draw 4", "copy Hi Dana", "draw 4", "copy refused", "draw 5"]
+    );
     cards.close(5);
     cards.pick(5, "S".into());
     let label = "S".into();

@@ -69,6 +69,7 @@ struct World {
     script: Vec<(usize, Event)>,
     ended: bool,
     copies_card: bool,
+    refuses_copies: bool,
     pastes: u32,
     taken: Vec<String>,
     wrong: Vec<&'static str>,
@@ -106,6 +107,7 @@ impl World {
             script: Vec::new(),
             ended: false,
             copies_card: false,
+            refuses_copies: false,
             pastes: 0,
             taken: Vec::new(),
             wrong: Vec::new(),
@@ -310,6 +312,15 @@ impl Mac for Handle {
         world.clipboard = String::from_utf8(copied[0][0].1.clone()).unwrap();
         world.copies += 1;
     }
+    fn copy_for_person(&self, words: &str) -> bool {
+        let mut world = self.0.world();
+        if world.refuses_copies {
+            return false;
+        }
+        world.clipboard = words.to_owned();
+        world.copies += 1;
+        true
+    }
     fn paste(&self) -> bool {
         let mut world = self.0.world();
         let wanted = self.0.wanted.lock().unwrap().clone().unwrap();
@@ -495,6 +506,15 @@ fn spec_onscreen_014_typing_is_one_paste_and_the_clipboard_comes_back() {
     assert_eq!(now.look.text, "see you at five");
     let world = at.mac.world();
     assert_eq!((world.pastes, world.clipboard.as_str()), (1, "mine"));
+}
+
+#[test]
+fn spec_onscreen_010_words_copied_from_a_card_say_whether_the_clipboard_took_them() {
+    let desk = desk(World::new("Hello", 5..5));
+    assert!(desk.fields.person_copies("card"));
+    assert_eq!(desk.mac.world().clipboard, "card");
+    desk.mac.world().refuses_copies = true;
+    assert!(!desk.fields.person_copies("again"));
 }
 
 #[test]

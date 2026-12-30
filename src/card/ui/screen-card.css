@@ -249,7 +249,7 @@ html:has(.screen-card-page) body {
 
 @media (prefers-reduced-motion: reduce) {
   .screen-card,
-  .screen-card .screen-card-close:active,
+  .screen-card[data-over] .screen-card-close:active,
   .screen-card-close,
   .screen-card-choices button:active:not(:disabled),
   .screen-card-choices i {

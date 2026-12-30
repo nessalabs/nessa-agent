@@ -47,6 +47,7 @@ pub trait Mac: Send + Sync {
     fn copied(&self) -> Result<Copied, Cannot>;
     fn copy(&self, words: &str) -> u64;
     fn put_back(&self, copied: Copied);
+    fn copy_for_person(&self, words: &str) -> bool;
     fn paste(&self) -> bool;
     fn tick(&self);
     fn now_ms(&self) -> u64;
@@ -479,11 +480,13 @@ impl Fields {
         Ok(copies)
     }
 
-    pub fn person_copies(&self, words: &str) {
-        let copied = vec![vec![(PLAIN_TEXT.to_owned(), words.as_bytes().to_vec())]];
+    pub fn person_copies(&self, words: &str) -> bool {
         match held(&self.borrowed).as_mut() {
-            Some(borrowed) if self.mac.copies() == borrowed.copies => borrowed.copied = copied,
-            _ => self.mac.put_back(copied),
+            Some(borrowed) if self.mac.copies() == borrowed.copies => {
+                borrowed.copied = vec![vec![(PLAIN_TEXT.to_owned(), words.as_bytes().to_vec())]];
+                true
+            }
+            _ => self.mac.copy_for_person(words),
         }
     }
 
