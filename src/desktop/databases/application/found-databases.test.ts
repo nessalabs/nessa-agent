@@ -21,7 +21,8 @@ const asked = () => {
     answers.shift()?.(told)
     await Promise.resolve()
   }
-  return { ask, next, chat: foundDatabases({ ask }).chat("chat") }
+  const all = foundDatabases({ ask })
+  return { ask, next, source: all.source, chat: all.chat("chat") }
 }
 
 it("[DATABASE-009|test|made-during-the-chat] knows of a database made since it last looked", async () => {
@@ -31,7 +32,7 @@ it("[DATABASE-009|test|made-during-the-chat] knows of a database made since it l
   await next(found())
   expect(chat.snapshot()).toBe(false)
   await vi.waitFor(() => {
-    chat.look()
+    void chat.look()
     return next(found(shop))
   })
   await vi.waitFor(() => expect(chat.snapshot()).toBe(true))
@@ -41,11 +42,21 @@ it("[DATABASE-009|test|made-during-the-chat] knows of a database made since it l
 it("[DATABASE-009|test|made-during-the-chat] keeps what it knew when looking fails, and looks one at a time", async () => {
   const { chat, next, ask } = asked()
   chat.subscribe(() => {})
-  chat.look()
-  chat.look()
+  void chat.look()
+  void chat.look()
   expect(ask).toHaveBeenCalledTimes(1)
   await next(found(shop))
   await next({ told: "refused", why: "unanswered" })
   await vi.waitFor(() => expect(chat.snapshot()).toBe(true))
   expect(ask).toHaveBeenCalledTimes(2)
+})
+
+it("[DATABASE-009|test|made-during-the-chat] shows the button for what the page found", async () => {
+  const { chat, next, source } = asked()
+  chat.subscribe(() => {})
+  await next(found())
+  const page = source.ask("chat", "view", { ask: 1, about: "find" })
+  await next(found(shop))
+  expect(await page).toEqual(found(shop))
+  expect(chat.snapshot()).toBe(true)
 })

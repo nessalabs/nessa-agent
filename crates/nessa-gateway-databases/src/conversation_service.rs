@@ -1,51 +1,19 @@
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_conversation::application::{
-    background_tasks::BackgroundTarget, derived_id, AgentToolRequest, ConversationCaller,
-    ConversationError, ConversationService, TerminalOrigin, TerminalPlace,
+    background_tasks::BackgroundTarget, derived_id, AgentToolRequest, ConversationService,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_gateway_frame::Caller;
 use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::agent_tools::{self, answer, unavailable, AgentAsk, AgentTurn};
 use crate::reading::{Asking, Reading, Who};
-use crate::{FoldersOfChats, NoFolder};
 
 const SERVER_NAME: &str = "nessa-databases";
-
-pub struct ServiceFolders(pub Option<Arc<ConversationService>>);
-
-#[async_trait]
-impl FoldersOfChats for ServiceFolders {
-    async fn folder_for_terminals(
-        &self,
-        caller: &Caller,
-        request_id: &str,
-        chat: &ConversationId,
-    ) -> Result<PathBuf, NoFolder> {
-        let chats = self.0.as_ref().ok_or(NoFolder::Unavailable)?;
-        let asks = ConversationCaller {
-            organization_id: caller.organization().clone(),
-            principal_id: caller.principal().clone(),
-            surface_id: caller.credential().as_str().to_owned(),
-            action_id: request_id.to_owned(),
-            person: None,
-        };
-        let origin = TerminalOrigin::Conversation(chat.clone());
-        match chats.terminal_place(&asks, &origin).await {
-            Ok(TerminalPlace::Here { folder }) => Ok(folder),
-            Err(ConversationError::EnvironmentNotConfigured) => Err(NoFolder::ChatIsElsewhere),
-            Err(ConversationError::NotFound) => Err(NoFolder::NoSuchChat),
-            Err(_) => Err(NoFolder::Unavailable),
-        }
-    }
-}
 
 pub struct DatabaseTools {
     reading: Arc<Reading>,

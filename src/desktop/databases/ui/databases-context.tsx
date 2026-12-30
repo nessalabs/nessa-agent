@@ -10,12 +10,7 @@ import {
 import { foundDatabases, type FoundDatabases } from "../application/found-databases"
 import type { DatabasesSource } from "../application/ports"
 
-interface Databases {
-  readonly source: DatabasesSource
-  readonly found: FoundDatabases
-}
-
-export const DatabasesContext = createContext<Databases | undefined>(undefined)
+export const DatabasesContext = createContext<FoundDatabases | undefined>(undefined)
 
 export function DatabasesProvider({
   value,
@@ -24,14 +19,11 @@ export function DatabasesProvider({
   value: DatabasesSource | undefined
   children: ReactNode
 }) {
-  const databases = useMemo(
-    () => (value ? { source: value, found: foundDatabases(value) } : undefined),
-    [value],
-  )
+  const databases = useMemo(() => (value ? foundDatabases(value) : undefined), [value])
   return <DatabasesContext value={databases}>{children}</DatabasesContext>
 }
 
-export function useWhenTurnEnds(isWorking: boolean, ended: () => void) {
+export function useWhenTurnEnds(isWorking: boolean, ended: () => unknown) {
   const was = useRef(isWorking)
   useEffect(() => {
     if (was.current && !isWorking) ended()
@@ -44,7 +36,7 @@ const none = () => false
 const nothing = () => {}
 
 export function useHasDatabase(sessionId: string | undefined, isWorking: boolean) {
-  const found = useContext(DatabasesContext)?.found
+  const found = useContext(DatabasesContext)
   const chat = useMemo(
     () => (sessionId === undefined ? undefined : found?.chat(sessionId)),
     [found, sessionId],

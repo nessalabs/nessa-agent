@@ -161,6 +161,46 @@ it("[DATABASE-009|test|by-keyboard] orders, filters and shows more", async () =>
   await says("200 rows")
 })
 
+it("[DATABASE-009|test|by-keyboard] closes a menu of the filter and keeps the filter", async () => {
+  await show(sampleDatabases([sampleDatabase], [orders]))
+  await says("200 rows")
+  await press("Filter")
+  await type(field("Value"), "1001")
+  button("Column: id").focus()
+  await key("Enter")
+  await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull())
+  await key("Escape", document.querySelector("[role=menu]"))
+  await vi.waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull())
+  expect(field("Value").value).toBe("1001")
+  await key("Escape", field("Value"))
+  expect(field("Value")).toBeNull()
+})
+
+it("[DATABASE-009|test|each-state] adds a change to the one still being read", async () => {
+  const asked: Question[] = []
+  const rest = sampleDatabases([sampleDatabase], [orders])
+  let isSlow = false
+  const source: DatabasesSource = {
+    ask: (chat, view, question) => {
+      asked.push(question)
+      return isSlow ? new Promise(() => {}) : rest.ask(chat, view, question)
+    },
+  }
+  await show(source)
+  await says("200 rows")
+  isSlow = true
+  await press("total_cents")
+  await press("Filter")
+  await type(field("Value"), "7")
+  await act(async () => field("Value").closest("form")?.requestSubmit())
+  expect(asked.at(-1)).toMatchObject({
+    query: {
+      filters: [{ column: "id", test: "contains", value: "7" }],
+      order: { column: "total_cents", isDown: false },
+    },
+  })
+})
+
 it("[DATABASE-009|test|by-keyboard] keeps typed SQL when it is refused", async () => {
   await show(sampleDatabases([sampleDatabase], [orders]))
   await says("200 rows")

@@ -711,6 +711,14 @@ async function databaseBig(page) {
 
 async function databaseRow(page) {
   const big = await databaseBig(page)
+  await big
+    .getByRole("navigation", { name: "Tables" })
+    .getByRole("button", { name: "orders" })
+    .or(big.getByRole("button", { name: /^Table:/ }))
+    .click()
+  const choice = page.getByRole("menuitemradio", { name: "orders" })
+  if (await choice.isVisible()) await choice.click()
+  await big.getByText("1001").first().waitFor()
   await big.getByRole("button", { name: "SQL", exact: true }).click()
   await big.locator("tbody tr").first().click()
   await big.locator("aside dl").waitFor()

@@ -232,7 +232,8 @@
           "items": {
             "$ref": "#/$defs/Database"
           },
-          "description": "In a steady order, each once."
+          "description": "In a steady order, each once.",
+          "x-whole": "crates/nessa-databases-talk/src/lib.rs#MOST_DATABASES"
         },
         "hasMore": {
           "type": "boolean",
@@ -258,14 +259,20 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Names the view that asks, a UUID it picks. A newer question of the same view ends the older one."
+          "description": "Names the view that asks, a UUID it picks."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused."
         },
         "database": {
           "$ref": "#/$defs/Database",
           "description": "The database, as databases.list gave it."
         }
       },
-      "required": ["sessionId", "viewId", "database"]
+      "required": ["sessionId", "viewId", "number", "database"]
     },
     "DatabasesListTablesResult": {
       "type": "object",
@@ -278,7 +285,8 @@
           "items": {
             "$ref": "#/$defs/DatabaseTable"
           },
-          "description": "By schema and name, the usual schema first."
+          "description": "By schema and name, the usual schema first.",
+          "x-whole": "crates/nessa-databases-talk/src/lib.rs#MOST_TABLES"
         },
         "hasMore": {
           "type": "boolean",
@@ -304,7 +312,13 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Names the view that asks, a UUID it picks. A newer question of the same view ends the older one."
+          "description": "Names the view that asks, a UUID it picks."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused."
         },
         "database": {
           "$ref": "#/$defs/Database",
@@ -340,7 +354,7 @@
           "description": "How many rows to pass over: 0, or how many the parts before had. Only with a table."
         }
       },
-      "required": ["sessionId", "viewId", "database", "from"]
+      "required": ["sessionId", "viewId", "number", "database", "from"]
     },
     "DatabasesListRowsResult": {
       "type": "object",
@@ -366,7 +380,8 @@
               "$ref": "#/$defs/DatabaseCell"
             }
           },
-          "description": "The rows, each with one value for each column."
+          "description": "The rows, each with one value for each column.",
+          "x-whole": "crates/nessa-databases-core/src/query.rs#ROWS_IN_A_PART"
         },
         "hasMore": {
           "type": "boolean",

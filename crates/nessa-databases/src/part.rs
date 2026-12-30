@@ -1,15 +1,17 @@
 use crate::{
     Answer, Column, Field, Refusal, Rows, TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS,
+    MOST_TABLES,
 };
-use nessa_databases_core::{MAX_CELL_CHARS, ROWS_IN_A_PART};
+use nessa_databases_talk::{is_a_name, MAX_CELL_CHARS, ROWS_IN_A_PART};
 
-const ROOM_FOR_THE_REST: usize = 1024;
+pub(crate) const ROOM_FOR_THE_REST: usize = 1024;
 const ROOM_FOR_COLUMNS: usize = MAX_ANSWER_BYTES / 2;
 const AROUND_A_FIELD: usize = 26;
 const AROUND_A_COLUMN: usize = 90;
-pub(crate) const MOST_TABLES: usize = 1_000;
 
 pub(crate) fn listed(mut tables: Vec<TableName>) -> Answer {
+    let named = tables.len();
+    tables.retain(|table| is_a_name(&table.name) && table.schema.as_deref().is_none_or(is_a_name));
     let mut left = MAX_ANSWER_BYTES - ROOM_FOR_THE_REST;
     let fits = tables
         .iter()
@@ -22,7 +24,7 @@ pub(crate) fn listed(mut tables: Vec<TableName>) -> Answer {
             fits
         })
         .count();
-    let has_more = fits < tables.len();
+    let has_more = fits < named;
     tables.truncate(fits);
     Answer::Tables {
         tables: Tables { tables, has_more },
@@ -36,6 +38,8 @@ pub(crate) struct Part {
 
 impl Part {
     pub fn new(columns: Vec<Column>, sql: String, can_go_on: bool) -> Result<Self, Refusal> {
+        let columns: Result<Vec<_>, _> = columns.into_iter().map(Column::that_fits).collect();
+        let columns = columns?;
         let taken: usize = columns.iter().map(described).sum();
         if taken > ROOM_FOR_COLUMNS || columns.len() > MOST_COLUMNS {
             return Err(Refusal::query(
@@ -119,7 +123,7 @@ fn described(column: &Column) -> usize {
     AROUND_A_COLUMN + words.into_iter().flatten().map(on_the_wire).sum::<usize>()
 }
 
-fn on_the_wire(text: &str) -> usize {
+pub(crate) fn on_the_wire(text: &str) -> usize {
     let escaped = |byte: u8| match byte {
         b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
         0..=0x1f => 6,

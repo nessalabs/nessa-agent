@@ -85,7 +85,9 @@ Read in the code and in documents:
   Rejected for now: reading those too, which needs certificates that many hosts sign
   themselves, and a way to tell production from the rest.
 - **The core reads the address itself**, into user, password, host, port and name, and
-  leaves out all other options. The reader connects to those and to nothing else.
+  leaves out all other options. The reader connects to those and to nothing else. An address
+  with an `@` after its server is left out: its password has a sign that should have been written
+  as a code, and a part of it would be taken for the name.
 - **The reader finds the address, and no one else gets it.** A database is known by where
   it was found: a file and a name in it, or a SQLite file. The gateway, the window, the
   agent and the record get that, its kind, host, port and name.
@@ -112,14 +114,16 @@ Read in the code and in documents:
 - **The list of tables has names only.** What the columns are comes with the rows, read at the same
   moment. A database with 200 tables would not fit in an answer otherwise.
 - **Filters compare what is seen.** "Is" and "contains" go by a cell's text. "More than" and
-  "less than" go by the column's kind.
+  "less than" go by the column's kind. In SQLite, where a column declared as text or a number keeps
+  its values that way, the declaration decides; in any other column each value is compared as it is kept.
 - **The SQL box shows the query, not what Nessa puts around it.** One `;` at the end is taken off.
-- **The newest question comes first.** A page has one question at a time. Asking another
+- **The newest question comes first.** A page has one question at a time and counts them. Asking another
   ends the reader of the one before, and Postgres then ends its query by itself. It also waits at
   most 2 seconds for a lock, so looking doesn't hold up a migration.
 - **Finding is done when a chat is opened, and again when a turn of its agent ends,** one
   at a time for each folder. It looks at the `.env` files and SQLite files in the folder and in
-  folders directly below it, at most 2,000 names, without following links. If it is late or fails, the button stays as it was and
+  folders directly below it, at most 20,000 names, without following links,
+  and says so when it stopped there. The page looks through the same owner as the button, so both know the same. If it is late or fails, the button stays as it was and
   nothing is said. The page looks again when it is opened, and there a failure is said.
 - **The button is worked out in the window**, as the one for keys is and with the same
   question of whose chat it is and where it works. It is not there in Simple mode.
@@ -134,7 +138,7 @@ Read in the code and in documents:
 | The chat is | The page | The agent's tool |
 |---|---|---|
 | here, in the main window | yes | yes |
-| here, in a copy of its own | yes. It says that a Postgres is the project's, shared by all its chats | yes |
+| here, in a copy of its own | yes | yes |
 | here, in no project | yes, for the folder it works in | yes |
 | here, in the panel | no button | yes |
 | moving, or being deleted | what is read is shown, a new question is refused | refused |
@@ -171,7 +175,11 @@ stateDiagram-v2
     Refused --> Opening: another database
 ```
 
-Every question has a number. Only the answer to the newest one counts.
+Every question has a number, which goes along with it. Only the answer to the newest one counts,
+and the gateway refuses an older one that reaches it late.
+
+"Try again" asks exactly what was refused, except when the database is another one now or gone:
+then it looks for databases again.
 
 | Order | Result |
 |---|---|
@@ -183,6 +191,8 @@ Every question has a number. Only the answer to the newest one counts.
 | The `.env` file now names another server | "This is another database now", and nothing of the two is mixed |
 | The `.env` file is gone | "Not there any more", and the page looks for databases again |
 | The agent makes the first database during the chat | The button is there when its turn ends |
+| "Show more", a filter or SQL is refused, and "Try again" is pressed | The same is asked again |
+| A second change is made before the first one answered | Both hold |
 | Finding answers after a newer finding was asked | Dropped |
 | A read takes longer than 10 seconds | Postgres or the reader ends it, and the page says that it took too long |
 | The reader takes longer than 15 seconds | It is ended, and the page says that it got no answer |
@@ -199,7 +209,7 @@ Every question has a number. Only the answer to the newest one counts.
   Required scenarios: postgres-writes, sqlite-writes, second-command, closed-bracket, writable-again, other-file
 - **DATABASE-003** [property]: For any names and values, the SQL written for a table, its filters and its order is one statement that names that table and compares with those values. A name or a value never ends its quotes, given that a backslash is an ordinary letter, which the reader sees to.
 - **DATABASE-004**: An answer has at most 200 rows and 48 KiB, says whether there are more, and marks each cell that was cut and each that is null. "Show more" goes on where the answer ended, with no row twice while nobody writes. A reader that is late, crashes, floods or prints nonsense is ended, that one question is refused, and the next one works. A newer question of a page ends the older one.
-  Required scenarios: equal-values-in-parts, wide-rows, one-row-too-large, too-many-tables, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once
+  Required scenarios: equal-values-in-parts, wide-rows, one-row-too-large, too-many-tables, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once, older-that-comes-late, much-work-in-few-steps
 - **DATABASE-005**: A person reaches the databases of chats in projects whose terminals they may open, and an agent those of its own chat. Only one on this computer is read, decided from the very address that is connected to. A chat elsewhere, a visitor and a plugin reach none.
   Required scenarios: person-in-a-project, agent-in-its-chat, another-chat-refused, visitor-refused, plugin-refused, elsewhere-refused, two-hosts-refused, hostaddr-left-out, another-database-now
 - **DATABASE-006**: Nessa puts no user or password in an answer, an error of its own, a record or a log. What a database returns goes to who asked, and to no record or log. Each reading of tables or rows is recorded before it is done and as it ended, and a refusal too: who, which chat, which database, and the table or that it was SQL. Without the record nothing is read.
@@ -221,10 +231,12 @@ Every question has a number. Only the answer to the newest one counts.
 | What may be asked, and how it is written as SQL | `nessa-databases-core`, without I/O |
 | The address, and whether it is on this computer | the reader, at the moment it is used |
 | That nothing is written | the transaction in Postgres, the file's mode and the authorizer in SQLite |
-| Whether a person may ask | `MayOpenTerminals`, with Cedar |
+| Whether a person may ask | the chats' `terminal_place`, with Cedar |
 | Whether an agent may ask | the chat's tool admission, as for a command |
 | The running program and its end | Shepherd |
-| What the page shows, and which answer counts | `src/desktop/databases/model` |
+| Whether a chat has a database | `src/desktop/databases/application/found-databases.ts`, for the button and the page |
+| What the page shows, and which question is newest | `src/desktop/databases/model` |
+| How large a question and an answer can be | `nessa-databases-talk`. A test holds the contract to it |
 
 ## Plan
 

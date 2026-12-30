@@ -8,7 +8,10 @@ use nessa_auth_ports::application::ports::Clock;
 use nessa_contract_databases::methods::{DatabasesList, DatabasesListRows, DatabasesListTables};
 use nessa_conversation_core::ConversationId;
 use nessa_databases::answer;
-use nessa_databases_talk::{Answer, Question};
+use nessa_databases_talk::{
+    Answer, Question, MAX_CELL_CHARS, MAX_FILTERS, MAX_NAME_CHARS, MAX_SOURCE_CHARS, MAX_SQL_BYTES,
+    MOST_COLUMNS, MOST_DATABASES, MOST_TABLES, ROWS_IN_A_PART,
+};
 use nessa_gateway_databases::agent_tools::{AgentAsk, AgentTurn};
 use nessa_gateway_databases::infrastructure::RecordFiles;
 use nessa_gateway_databases::reading::{
@@ -27,7 +30,11 @@ const HIS: &str = "00000000-0000-4000-8000-000000000003";
 const VIEW: &str = "00000000-0000-4000-8000-00000000000a";
 const ANOTHER_VIEW: &str = "00000000-0000-4000-8000-00000000000b";
 
-struct HerChats(PathBuf);
+struct HerChats {
+    folder: PathBuf,
+    is_slow: AtomicBool,
+    goes_on: Notify,
+}
 
 #[async_trait]
 impl FoldersOfChats for HerChats {
@@ -38,7 +45,12 @@ impl FoldersOfChats for HerChats {
         chat: &ConversationId,
     ) -> Result<PathBuf, NoFolder> {
         match (caller.principal().as_str(), chat.to_string().as_str()) {
-            ("ada", HERS) => Ok(self.0.clone()),
+            ("ada", HERS) => {
+                if self.is_slow.swap(false, Ordering::SeqCst) {
+                    self.goes_on.notified().await;
+                }
+                Ok(self.folder.clone())
+            }
             ("ada", AWAY) => Err(NoFolder::ChatIsElsewhere),
             _ => Err(NoFolder::NoSuchChat),
         }
@@ -99,6 +111,7 @@ struct Desk {
     reader: Arc<InThisProgram>,
     reading: Arc<Reading>,
     area: Arc<DatabasesArea>,
+    chats: Arc<HerChats>,
 }
 
 fn desk_that_keeps(most: usize) -> Desk {
@@ -122,8 +135,14 @@ fn desk_that_keeps(most: usize) -> Desk {
     let record = FailsAfter(Arc::new(files), AtomicUsize::new(most));
     let reader = Arc::new(InThisProgram::default());
     let reading = Reading::new(reader.clone(), Arc::new(record));
+    let chats = Arc::new(HerChats {
+        folder: project,
+        is_slow: AtomicBool::default(),
+        goes_on: Notify::new(),
+    });
     Desk {
-        area: DatabasesArea::new(Some(reading.clone()), Arc::new(HerChats(project))),
+        area: DatabasesArea::new(Some(reading.clone()), chats.clone()),
+        chats,
         folder,
         reader,
         reading,
@@ -139,7 +158,8 @@ fn lite() -> Value {
 }
 
 fn rows_of(chat: &str, view: &str, more: Value) -> Value {
-    let mut asked = json!({"sessionId": chat, "viewId": view, "database": lite(), "from": 0});
+    let mut asked =
+        json!({"sessionId": chat, "viewId": view, "number": 1, "database": lite(), "from": 0});
     let more = more.as_object().expect("an object").clone();
     asked.as_object_mut().expect("an object").extend(more);
     asked
@@ -211,7 +231,7 @@ async fn spec_database_005_person_in_a_project() {
     assert_eq!(found[1], lite());
     assert_eq!(found[0]["isHere"], false);
     assert_eq!(found[0]["host"], "db.example.com");
-    let asked = json!({"sessionId": HERS, "viewId": VIEW, "database": lite()});
+    let asked = json!({"sessionId": HERS, "viewId": VIEW, "number": 1, "database": lite()});
     let tables = desk.ask::<DatabasesListTables>("ada", asked).await;
     assert_eq!(
         tables.expect("tables"),
@@ -263,9 +283,89 @@ async fn spec_database_005_another_chat_refused_and_elsewhere_refused() {
     for is_here in [true, false] {
         let mut live = live.clone();
         live["isHere"] = json!(is_here);
-        let asked = json!({"sessionId": HERS, "viewId": VIEW, "database": live});
+        let asked = json!({"sessionId": HERS, "viewId": VIEW, "number": 1, "database": live});
         let told = desk.ask::<DatabasesListTables>("ada", asked).await;
         assert_eq!(code(told), "database_elsewhere");
+    }
+}
+
+#[tokio::test]
+async fn spec_database_005_visitor_refused() {
+    let desk = desk();
+    let list = json!({"sessionId": HERS});
+    let tables = json!({"sessionId": HERS, "viewId": VIEW, "number": 1, "database": lite()});
+    let rows = rows_of(HERS, VIEW, json!({"table": {"name": "t"}}));
+    let refused = [
+        desk.ask::<DatabasesList>("ben", list).await,
+        desk.ask::<DatabasesListTables>("ben", tables).await,
+        desk.ask::<DatabasesListRows>("ben", rows).await,
+    ];
+    for told in refused {
+        assert_eq!(code(told), "session_not_found");
+    }
+    assert_eq!(desk.reads(), 0);
+}
+
+fn area(file: &str) -> Value {
+    let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../protocol/product/areas/databases")
+        .join(file);
+    serde_json::from_slice(&std::fs::read(at).expect("read")).expect("json")
+}
+
+#[test]
+fn spec_database_005_plugin_refused() {
+    let names = area("names.json");
+    let methods = names["methods"].as_object().expect("methods");
+    assert_eq!(methods.len(), 3);
+    for (name, method) in methods {
+        assert_eq!(method["right"], Value::Null, "{name}");
+        assert_eq!(method["permission"], "terminals.manage", "{name}");
+    }
+}
+
+#[test]
+fn the_contract_holds_what_the_reader_gives() {
+    let schema = area("schema.json");
+    for (at, wanted) in [
+        (
+            "DatabasesListResult/properties/items/maxItems",
+            MOST_DATABASES,
+        ),
+        (
+            "DatabasesListTablesResult/properties/items/maxItems",
+            MOST_TABLES,
+        ),
+        (
+            "DatabasesListRowsResult/properties/items/maxItems",
+            ROWS_IN_A_PART,
+        ),
+        (
+            "DatabasesListRowsResult/properties/columns/maxItems",
+            MOST_COLUMNS,
+        ),
+        (
+            "DatabasesListRowsParams/properties/filters/maxItems",
+            MAX_FILTERS,
+        ),
+        (
+            "DatabasesListRowsParams/properties/sql/x-utf8MaxBytes",
+            MAX_SQL_BYTES,
+        ),
+        ("DatabaseCell/properties/text/maxLength", MAX_CELL_CHARS),
+        ("Database/properties/source/maxLength", MAX_SOURCE_CHARS),
+        ("Database/properties/name/maxLength", MAX_NAME_CHARS),
+        ("Database/properties/host/maxLength", MAX_NAME_CHARS),
+        ("DatabaseTable/properties/name/maxLength", MAX_NAME_CHARS),
+        ("DatabaseColumn/properties/name/maxLength", MAX_NAME_CHARS),
+        ("DatabaseColumn/properties/kind/maxLength", MAX_NAME_CHARS),
+        (
+            "DatabaseColumnTarget/properties/table/maxLength",
+            MAX_NAME_CHARS,
+        ),
+    ] {
+        let said = schema.pointer(&format!("/$defs/{at}"));
+        assert_eq!(said, Some(&json!(wanted)), "{at}");
     }
 }
 
@@ -356,28 +456,54 @@ async fn until(desk: &Desk, reads: usize) {
 async fn spec_database_004_newer_ends_older() {
     let desk = desk();
     desk.reader.holds.store(true, Ordering::SeqCst);
-    let asks = |view: &'static str, sql: &str| {
-        desk.ask::<DatabasesListRows>("ada", rows_of(HERS, view, json!({"sql": sql})))
+    let asks = |view: &'static str, sql: &str, number: u64| {
+        let more = json!({"sql": sql, "number": number});
+        desk.ask::<DatabasesListRows>("ada", rows_of(HERS, view, more))
     };
     let newest = async {
         until(&desk, 2).await;
-        let (second, third, ()) =
-            tokio::join!(asks(VIEW, "SELECT 2"), asks(VIEW, "SELECT 3"), async {
+        let (second, third, ()) = tokio::join!(
+            asks(VIEW, "SELECT 2", 2),
+            asks(VIEW, "SELECT 3", 3),
+            async {
                 until(&desk, 3).await;
                 desk.reader.goes_on.notify_waiters();
-            });
+            }
+        );
         assert_eq!(code(second), "database_question_replaced");
         third
     };
     let (first, other, third) = tokio::join!(
-        asks(VIEW, "SELECT 1"),
-        asks(ANOTHER_VIEW, "SELECT 9"),
+        asks(VIEW, "SELECT 1", 1),
+        asks(ANOTHER_VIEW, "SELECT 9", 1),
         newest
     );
     assert_eq!(code(first), "database_question_replaced");
     let shown = |told: Result<Value, Said>| told.expect("rows")["items"][0][0]["text"].clone();
     assert_eq!(shown(third), "3");
     assert_eq!(shown(other), "9");
+}
+
+#[tokio::test]
+async fn spec_database_004_older_that_comes_late_ends_nothing() {
+    let desk = desk();
+    desk.reader.holds.store(true, Ordering::SeqCst);
+    desk.chats.is_slow.store(true, Ordering::SeqCst);
+    let asks = |number: u64| {
+        let more = json!({"sql": format!("SELECT {number}"), "number": number});
+        desk.ask::<DatabasesListRows>("ada", rows_of(HERS, VIEW, more))
+    };
+    let first = async {
+        let told = asks(1).await;
+        desk.reader.goes_on.notify_waiters();
+        told
+    };
+    let (first, second, ()) = tokio::join!(first, asks(2), async {
+        until(&desk, 1).await;
+        desk.chats.goes_on.notify_one();
+    });
+    assert_eq!(code(first), "database_question_replaced");
+    assert_eq!(second.expect("rows")["items"][0][0]["text"], "2");
 }
 
 #[tokio::test]
@@ -432,12 +558,25 @@ async fn spec_database_005_agent_in_its_chat() {
         .agent("list_tables", json!({"database": ".env#LIVE"}))
         .await;
     assert!(live.expect_err("refused").contains("another computer"));
+    let before = desk.records().len();
     let none = desk.agent("list_tables", json!({"database": "x"})).await;
     assert!(none.expect_err("refused").contains("dev.db"));
     let away = desk.agent_in(None, "list_databases", json!({})).await;
     assert!(away
         .expect_err("refused")
         .contains("no folder on this computer"));
+    assert_eq!(desk.records().len(), before + 1);
+    let away = desk.agent_in(None, "read_rows", json!({"table": "t"}));
+    assert!(away.await.is_err());
+    let records = desk.records();
+    let kept = |why: &str| {
+        let kept = records.iter().find(|one| one["refusal"] == why);
+        kept.expect("on record")["database"].clone()
+    };
+    assert_eq!(
+        (kept("chat_is_elsewhere"), kept("gone")),
+        (Value::Null, Value::Null)
+    );
     for unreadable in [
         json!({}),
         json!({"table": "t", "sql": "SELECT 1"}),

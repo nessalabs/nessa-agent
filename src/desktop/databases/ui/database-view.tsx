@@ -17,14 +17,16 @@ import {
 } from "../model/database"
 import {
   addressOf,
+  canTryAgain,
   databaseLabel,
   filtersOf,
   filterWords,
   refusalWords,
+  rowTitle,
   rowsWords,
   tableLabel,
 } from "../model/database-words"
-import type { Did, Page } from "../model/page"
+import { newestQuery, type Did, type Page } from "../model/page"
 import { DatabaseColumns } from "./database-columns"
 import { DatabaseFilters } from "./database-filters"
 import { DatabaseRow } from "./database-row"
@@ -36,9 +38,10 @@ export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => v
   const { databases, open, tables, waiting, failed } = page
   const again = { label: "Try again", press: () => did({ did: "again" }) }
   const choose =
-    databases && databases.items.length > 1 ? (
+    databases && (databases.items.length > 1 || (open && databases.hasMore)) ? (
       <DatabaseChoice
         all={databases.items}
+        hasMore={databases.hasMore}
         open={open}
         onPick={(database) => did({ did: "pick_database", database })}
       />
@@ -64,7 +67,11 @@ export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => v
     ) : (
       <Says
         title="No database"
-        words="Nessa looks for Postgres addresses in .env files, and for SQLite files."
+        words={
+          databases?.hasMore
+            ? "The folder has more files than Nessa looks through."
+            : "Nessa looks for Postgres addresses in .env files, and for SQLite files."
+        }
         act={{ label: "Look again", press: again.press }}
       />
     )
@@ -136,10 +143,12 @@ function Says({
 
 function DatabaseChoice({
   all,
+  hasMore,
   open,
   onPick,
 }: {
   all: readonly Database[]
+  hasMore: boolean
   open: Database | undefined
   onPick: (database: Database) => void
 }) {
@@ -151,12 +160,17 @@ function DatabaseChoice({
       tone="quiet"
       className="database-choice"
       value={open?.source}
-      options={sorted.map((database) => ({
-        id: database.source,
-        label: databaseLabel(database, all),
-        disabled: !database.isHere,
-        section: database.isHere ? "On this computer" : "On another computer",
-      }))}
+      options={[
+        ...sorted.map((database) => ({
+          id: database.source,
+          label: databaseLabel(database, all),
+          disabled: !database.isHere,
+          section: database.isHere ? "On this computer" : "On another computer",
+        })),
+        ...(hasMore
+          ? [{ id: "", label: "There are more", disabled: true, section: "Not listed" }]
+          : []),
+      ]}
       onChange={(source) => {
         const next = all.find((database) => database.source === source)
         if (next) onPick(next)
@@ -166,7 +180,7 @@ function DatabaseChoice({
 }
 
 function Tables({
-  page: { says, shown, typed, failed, waiting },
+  page,
   open,
   tables,
   hasMoreTables,
@@ -180,6 +194,7 @@ function Tables({
   did: (event: Did) => void
   children: ReactNode
 }) {
+  const { says, shown, typed, failed, waiting } = page
   const [shows, setShows] = useState<"rows" | "columns">("rows")
   const [hasSql, setHasSql] = useState(false)
   const main = useRef<HTMLDivElement>(null)
@@ -190,8 +205,9 @@ function Tables({
   const openRow = row && row.of === first && shown ? shown.items[row.at] : undefined
   const pick = (next: Table) => did({ did: "ask", query: wholeTable(next) })
   const ask = (change: { filters?: readonly Filter[]; order?: Order | undefined }) => {
-    if (says?.by !== "table") return
-    const { order: before, ...rest } = says
+    const newest = newestQuery(page)
+    if (newest?.by !== "table") return
+    const { order: before, ...rest } = newest
     const order = "order" in change ? change.order : before
     did({
       did: "ask",
@@ -286,11 +302,11 @@ function Tables({
         {failed ? (
           <p className="database-refused" role="alert">
             <span>{refusalWords(failed)}</span>
-            {failed.why === "query" ? null : (
+            {canTryAgain(failed) ? (
               <button type="button" onClick={() => did({ did: "again" })}>
                 Try again
               </button>
-            )}
+            ) : null}
           </p>
         ) : null}
         {table && shown && shows === "rows" ? (
@@ -299,7 +315,7 @@ function Tables({
             columns={shown.columns}
             filters={filtersOf(says)}
             settled={failed || isReading ? undefined : says}
-            onChange={(filters) => ask({ filters })}
+            onChange={(change) => ask({ filters: change(filtersOf(newestQuery(page))) })}
           />
         ) : null}
         {shown === undefined ? (
@@ -370,7 +386,7 @@ function Tables({
       </div>
       {openRow && shown && shows === "rows" ? (
         <DatabaseRow
-          title={table ? tableLabel(table) : "Row"}
+          title={rowTitle(table ? tableLabel(table) : "Row", shown.columns, openRow)}
           columns={shown.columns}
           row={openRow}
           onFollow={follow}

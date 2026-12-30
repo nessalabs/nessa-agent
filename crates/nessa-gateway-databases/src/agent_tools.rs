@@ -1,16 +1,19 @@
 use std::path::PathBuf;
 
-use nessa_databases_talk::{Asked, Column, Database, Engine, Field, Refusal, Rows, TableName};
+use nessa_databases_talk::{
+    Asked, Column, Database, Engine, Field, Found, Refusal, Rows, TableName, MAX_NAME_CHARS,
+    MAX_SOURCE_CHARS, MAX_SQL_BYTES, MOST_FOR_A_READ, ROWS_IN_A_PART,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::reading::{Asking, NotRead, Reading, Stop, Until};
+use crate::reading::{About, Asking, NotRead, Reading, Stop, Until};
 
 const LIST: &str = "list_databases";
 const TABLES: &str = "list_tables";
 const ROWS: &str = "read_rows";
-const MOST_SQL: usize = 16 * 1024;
-const UNREADABLE: &str = "The arguments could not be read. read_rows takes either a table or sql.";
+const UNREADABLE: &str =
+    "The arguments could not be read. read_rows takes either a table or sql, and not too much at once.";
 const UNAVAILABLE: &str = "Databases are unavailable for this call.";
 
 #[derive(Deserialize)]
@@ -89,9 +92,29 @@ impl AgentAsk {
             folder,
             stop,
         } = turn;
-        let folder = folder.ok_or_else(|| said(&NotRead::ChatIsElsewhere))?;
-        let found = reading.find(&folder, stop.clone()).await;
-        let found = found.map_err(|why| said(&why))?;
+        let about = match &self.0 {
+            What::List => None,
+            What::Tables(_) => Some(About::Tables),
+            What::Rows(_, asked, _) => Some(About::of(asked)),
+        };
+        let refuse = |why: NotRead| {
+            let (asking, about) = (asking.clone(), about.clone());
+            async move {
+                match about {
+                    Some(about) => reading.refuse(asking, about, why).await,
+                    None => why,
+                }
+            }
+        };
+        let found = match &folder {
+            Some(folder) => reading.find(folder, stop.clone()).await,
+            None => Err(NotRead::ChatIsElsewhere),
+        };
+        let (folder, found) = match (folder, found) {
+            (Some(folder), Ok(found)) => (folder, found),
+            (_, Err(why)) => return Err(said(&refuse(why).await)),
+            (None, Ok(_)) => return Err(said(&refuse(NotRead::ChatIsElsewhere).await)),
+        };
         let until = Until::Stopped(stop);
         match self.0 {
             What::List => {
@@ -99,7 +122,10 @@ impl AgentAsk {
                 Ok(json!({ "databases": databases, "hasMore": found.has_more }))
             }
             What::Tables(source) => {
-                let database = the_one(found.databases, source.as_deref())?;
+                let database = match the_one(found, source.as_deref()) {
+                    Ok(database) => database,
+                    Err(words) => return Err(none_opened(refuse(NOT_NAMED).await, words)),
+                };
                 let about = told(&database);
                 let read = reading.tables(asking, Ok(&folder), database, until).await;
                 let read = read.map_err(|why| said(&why))?;
@@ -107,7 +133,10 @@ impl AgentAsk {
                 Ok(json!({ "database": about, "tables": tables, "hasMore": read.has_more }))
             }
             What::Rows(source, asked, from) => {
-                let database = the_one(found.databases, source.as_deref())?;
+                let database = match the_one(found, source.as_deref()) {
+                    Ok(database) => database,
+                    Err(words) => return Err(none_opened(refuse(NOT_NAMED).await, words)),
+                };
                 let about = told(&database);
                 let read = reading
                     .rows(asking, Ok(&folder), database, (asked, from), until)
@@ -119,26 +148,42 @@ impl AgentAsk {
     }
 }
 
-fn the_one(found: Vec<Database>, source: Option<&str>) -> Result<Database, String> {
-    let sources = || {
-        let here: Vec<_> = found
-            .iter()
-            .filter(|one| one.is_here)
-            .map(|one| one.source.as_str())
-            .collect();
-        here.join(", ")
+const NOT_NAMED: NotRead = NotRead::Refused(Refusal::Gone);
+
+fn none_opened(kept: NotRead, words: String) -> String {
+    if kept == NOT_NAMED {
+        words
+    } else {
+        said(&kept)
+    }
+}
+
+fn the_one(found: Found, source: Option<&str>) -> Result<Database, String> {
+    let here: Vec<_> = found
+        .databases
+        .iter()
+        .filter(|one| one.is_here)
+        .map(|one| one.source.as_str())
+        .collect();
+    let more = if found.has_more {
+        " There may be more, because the folder has too much to look through."
+    } else {
+        ""
     };
     let mut fits = found
+        .databases
         .iter()
         .filter(|one| source.map_or(one.is_here, |source| one.source == source));
     match (fits.next(), fits.next()) {
         (Some(one), None) => Ok(one.clone()),
-        (Some(_), Some(_)) => Err(format!("Name one of the databases: {}.", sources())),
-        (None, _) if source.is_some() && !sources().is_empty() => Err(format!(
-            "This project has no such database. It has: {}.",
-            sources()
+        (Some(_), Some(_)) => Err(format!("Name one of the databases: {}.{more}", here.join(", "))),
+        (None, _) if source.is_some() && !here.is_empty() => Err(format!(
+            "This project has no such database. It has: {}.{more}",
+            here.join(", ")
         )),
-        (None, _) => Err("This project names no database on this computer in its .env files, and has no SQLite file.".into()),
+        (None, _) => Err(format!(
+            "This project names no database on this computer in its .env files, and has no SQLite file.{more}"
+        )),
     }
 }
 
@@ -224,7 +269,7 @@ fn said(why: &NotRead) -> String {
             Refusal::AnotherNow => "The project names another database there now. List them again.",
             Refusal::Elsewhere => "That database is on another computer. Only one on this computer can be read.",
             Refusal::NoTable => "It has no such table. List its tables.",
-            Refusal::TooSlow => "It took longer than 10 seconds, so it was ended. Ask for less.",
+            Refusal::TooSlow => return format!("It took longer than {} seconds, so it was ended. Ask for less.", MOST_FOR_A_READ.as_secs()),
             Refusal::Unreachable => "Nothing answers at its address. It may not be running.",
             Refusal::Interrupted => "The file can't be opened for reading alone. A program that wrote it may have ended halfway.",
             Refusal::SignIn => "It refused the sign-in that the project's address has.",
@@ -249,7 +294,7 @@ pub fn unavailable() -> Value {
 
 pub fn definitions() -> Vec<Value> {
     let reads = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
-    let database = json!({"type": "string", "minLength": 1, "maxLength": 4400, "description": "Which one, as list_databases names it, such as .env#DATABASE_URL or prisma/dev.db. Leave it out when the project has one."});
+    let database = json!({"type": "string", "minLength": 1, "maxLength": MAX_SOURCE_CHARS, "description": "Which one, as list_databases names it, such as .env#DATABASE_URL or prisma/dev.db. Leave it out when the project has one."});
     vec![
         json!({
             "name": LIST,
@@ -265,13 +310,13 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": ROWS,
-            "description": "Look into a database of this chat's project: the columns of a table with their kinds and keys, and its first rows, or the answer to one SQL query. It only reads: nothing that writes gets through. Use it to check what a command or migration did instead of a database's own command line. At most 200 rows; goOnFrom says where the next ones start. The person can look at the same tables beside the chat, under Database. SQL runs with the rights of the project's own sign-in.",
+            "description": format!("Look into a database of this chat's project: the columns of a table with their kinds and keys, and its first rows, or the answer to one SQL query. It only reads: nothing that writes gets through. Use it to check what a command or migration did instead of a database's own command line. At most {ROWS_IN_A_PART} rows; goOnFrom says where the next ones start. The person can look at the same tables beside the chat, under Database. SQL runs with the rights of the project's own sign-in."),
             "inputSchema": {"type": "object", "properties": {
                 "database": database,
-                "table": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "The table to read. Either this or sql."},
-                "schema": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "The table's schema, when it is not the usual one."},
+                "table": {"type": "string", "minLength": 1, "maxLength": MAX_NAME_CHARS, "description": "The table to read. Either this or sql."},
+                "schema": {"type": "string", "minLength": 1, "maxLength": MAX_NAME_CHARS, "description": "The table's schema, when it is not the usual one."},
                 "from": {"type": "integer", "minimum": 0, "description": "How many rows of the table to pass over."},
-                "sql": {"type": "string", "minLength": 1, "maxLength": MOST_SQL, "description": "One query that only reads."},
+                "sql": {"type": "string", "minLength": 1, "maxLength": MAX_SQL_BYTES, "description": format!("One query that only reads, of at most {} KiB.", MAX_SQL_BYTES / 1024)},
             }, "additionalProperties": false},
             "annotations": reads,
         }),

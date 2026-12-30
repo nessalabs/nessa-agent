@@ -44,10 +44,12 @@ export default story(
         save: "made",
       },
       read("read_rows", { database: "shop.db", table: "orders" }),
+      read("read_rows", { sql: "select sum(total_cents) * 3 as thrice from orders" }),
     ]
     await runTurn(owner, codex, sessionId, "Make it.", steps, "Made.", abort)
     const told = JSON.stringify(await owner.sessions.get({ sessionId }))
-    assert.match(told, /2070/, "the agent read its own rows")
+    assert.ok(!make.includes("18630"))
+    assert.match(told, /18630/, "the agent read what it made")
 
     await beside.click()
     const big = page.locator('[data-companion-view="database"]')
@@ -69,7 +71,8 @@ export default story(
     const sql = big.getByRole("textbox", { name: "SQL", exact: true })
     await sql.fill("delete from orders")
     await page.keyboard.press("ControlOrMeta+Enter")
-    await big.getByRole("alert").waitFor()
+    const why = "Only a query that reads can run here."
+    await big.getByRole("alert").getByText(why, { exact: true }).waitFor()
     assert.equal(await sql.inputValue(), "delete from orders")
     await sql.fill("select count(*) as left_over from orders")
     await page.keyboard.press("ControlOrMeta+Enter")

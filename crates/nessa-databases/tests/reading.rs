@@ -29,6 +29,18 @@ fn find(folder: &Path) -> Vec<Database> {
     }
 }
 
+fn found(folder: &Path) -> (Vec<String>, bool) {
+    match answer(&Question::Find {
+        folder: folder.display().to_string(),
+    }) {
+        Answer::Found { found } => (
+            found.databases.into_iter().map(|one| one.name).collect(),
+            found.has_more,
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
 struct Place {
     folder: TempDir,
     database: Database,
@@ -264,7 +276,7 @@ fn spec_database_001_link_out_of_the_folder() {
 }
 
 #[test]
-fn spec_database_001_bad_files_left_out_and_too_many_names() {
+fn spec_database_001_bad_files_left_out() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();
     put(
@@ -278,11 +290,55 @@ fn spec_database_001_bad_files_left_out_and_too_many_names() {
     fs::write(at.join(".env.bad"), [0xff, 0xfe]).expect("written");
     put(at, ".env.local", "DATABASE_URL=postgres://localhost/b");
     assert_eq!(find(at).len(), 1);
-    for number in 0..2_100 {
-        put(at, &format!("many/{number}"), "");
-    }
-    assert_eq!(find(at)[0].name, "b");
+    let much = format!("A=postgres://localhost/{}", "x".repeat(60_000));
+    put(
+        at,
+        ".env.much",
+        &format!("{much}\nB=postgres://localhost/c"),
+    );
+    let (names, has_more) = found(at);
+    assert_eq!((names, has_more), (vec!["b".into(), "c".into()], true));
     assert_eq!(find(&at.join("nowhere")), []);
+}
+
+#[test]
+fn spec_database_001_too_many_names() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    put(at, "z/.env", "DATABASE_URL=postgres://localhost/z");
+    put(at, "a/0", "");
+    for number in 1..19_990 {
+        fs::hard_link(at.join("a/0"), at.join(format!("a/{number}"))).expect("linked");
+    }
+    assert_eq!(found(at), (vec!["z".into()], false));
+    for number in 0..20 {
+        put(at, &format!("b/{number}"), "");
+    }
+    assert_eq!(found(at), (vec![], true));
+}
+
+#[test]
+fn a_folder_may_have_any_sign_in_its_name() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    put(at, "c#app/.env", "DATABASE_URL=postgres://127.0.0.1:1/shop");
+    let told = answer(&Question::Tables {
+        folder: at.display().to_string(),
+        database: find(at).remove(0),
+    });
+    let refusal = Refusal::Unreachable;
+    assert_eq!(told, Answer::Refused { refusal });
+}
+
+#[test]
+fn spec_database_006_an_address_without_a_name_says_no_user() {
+    let folder = tempfile::tempdir().expect("folder");
+    put(
+        folder.path(),
+        ".env",
+        "DATABASE_URL=postgres://ada@localhost",
+    );
+    assert_eq!(find(folder.path())[0].name, "localhost");
 }
 
 #[test]
@@ -716,5 +772,99 @@ fn a_question_and_an_answer_survive_the_way() {
     ] {
         let sent = serde_json::to_string(&told).expect("json");
         assert_eq!(serde_json::from_str::<Answer>(&sent).expect("read"), told);
+    }
+}
+
+#[test]
+fn spec_database_007_sqlite_goes_by_how_a_value_is_kept() {
+    let place = Place::sqlite(
+        "CREATE TABLE t (a integer PRIMARY KEY, made date, name text, any, raw blob);
+         INSERT INTO t VALUES (1, '2023-05-01', '10', 7, x'414243'),
+             (2, '2024-05-01', '9', 'x', NULL), (3, '2025-01-01', 'abc', 40, NULL);",
+    );
+    for (column, test, value, wanted) in [
+        ("made", Test::Less, "2024", &["1"][..]),
+        ("made", Test::More, "2024", &["2", "3"]),
+        ("name", Test::More, "5", &["2", "3"]),
+        ("any", Test::More, "8", &["2", "3"]),
+        ("any", Test::Less, "8", &["1"]),
+        ("a", Test::More, "2", &["3"]),
+        ("raw", Test::Is, "414243", &["1"]),
+        ("raw", Test::Contains, "4142", &["1"]),
+        ("raw", Test::Is, "ABC", &[]),
+    ] {
+        let found = first(place.filtered(column, test, Some(value)));
+        assert_eq!(found, wanted, "{column} {test:?} {value}");
+    }
+}
+
+#[test]
+fn spec_database_004_much_work_in_few_steps() {
+    let place = Place::sqlite(SMALL);
+    let started = std::time::Instant::now();
+    let heavy = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40)
+         SELECT i, randomblob(30000000) AS b FROM n ORDER BY b";
+    let told = place.sql(heavy);
+    assert!(matches!(told, Answer::Refused { .. }), "{told:?}");
+    assert!(started.elapsed() < Duration::from_secs(8));
+}
+
+#[test]
+fn a_name_that_is_too_long_is_cut_or_left_out() {
+    let long = "x".repeat(1_100);
+    let place = Place::sqlite(&format!(
+        "CREATE TABLE {long} (id); CREATE TABLE t (id); CREATE TABLE u ({long} text);
+         INSERT INTO t VALUES (1);"
+    ));
+    let names: Vec<_> = place.tables().into_iter().map(|one| one.name).collect();
+    assert_eq!(names, ["t", "u"]);
+    let told = rows(place.sql(&format!("SELECT '{long}'")));
+    assert_eq!(told.columns[0].name.chars().count(), 1_024);
+    assert!(message(place.ask(asked("u"), 0)).contains("too long"));
+}
+
+#[test]
+fn a_link_names_the_table_as_it_is_kept() {
+    let place = Place::sqlite(
+        "CREATE TABLE customers (id integer PRIMARY KEY);
+         CREATE TABLE t (id integer PRIMARY KEY, who REFERENCES Customers(id));",
+    );
+    let columns = rows(place.ask(whole(None), 0)).columns;
+    let to = columns[1].points_to.as_ref().expect("a link");
+    assert_eq!(to.table, "customers");
+    assert!(rows(place.ask(asked("CUSTOMERS"), 0)).rows.is_empty());
+}
+
+#[test]
+fn a_table_for_searching_words_can_be_read() {
+    let place = Place::sqlite(
+        "CREATE VIRTUAL TABLE t USING fts5(words); INSERT INTO t VALUES ('one two');",
+    );
+    assert_eq!(first(place.ask(whole(None), 0)), ["one two"]);
+}
+
+#[test]
+fn a_server_s_own_answer_is_not_lost_to_another_host() {
+    let Some(place) = Place::postgres("hosts", "CREATE TABLE none ()") else {
+        return;
+    };
+    assert!(message(place.ask(asked("none"), 0)).contains("no columns"));
+    let port = place.database.port.expect("a port");
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    for (user, name, refusal) in [
+        ("nobody_like_that", "postgres", Refusal::SignIn),
+        ("postgres", "nothing_like_that", Refusal::Gone),
+    ] {
+        put(
+            at,
+            ".env",
+            &format!("DATABASE_URL=postgres://{user}:x@localhost:{port}/{name}"),
+        );
+        let told = answer(&Question::Tables {
+            folder: at.display().to_string(),
+            database: find(at).remove(0),
+        });
+        assert_eq!(told, Answer::Refused { refusal });
     }
 }

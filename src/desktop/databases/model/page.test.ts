@@ -105,6 +105,39 @@ const answers = (question: Question): readonly Told[] => {
   ]
 }
 
+const wellAnswered = (question: Question, now: readonly Database[]): Told => {
+  if (question.about === "find") return { told: "found", databases: all(...now) }
+  const { source, port } = question.database
+  const isNow = now.some((one) => one.source === source && one.port === port)
+  if (!isNow) return { told: "refused", why: "another_now" }
+  return question.about === "tables"
+    ? { told: "tables", tables: all(orders, items) }
+    : { told: "rows", rows: rowsFor(question, false) }
+}
+
+const getsThere = (
+  rule: Rule,
+  page: Page,
+  now: readonly Database[],
+  steps = 12,
+): boolean => {
+  if (page.waiting === undefined && page.shown && !page.failed) return true
+  if (steps === 0) return false
+  const next =
+    page.waiting === undefined
+      ? rule(page, { did: "again" })
+      : rule(page, {
+          ...wellAnswered(page.waiting, now),
+          ask: page.waiting.ask,
+        })
+  return getsThere(rule, next, now, steps - 1)
+}
+
+const isAnotherNow = ({ why }: { why: string }) =>
+  ["gone", "another_now", "no_table"].includes(why)
+const same = (a: Question | undefined, b: Question) =>
+  JSON.stringify({ ...a, ask: 0 }) === JSON.stringify({ ...b, ask: 0 })
+
 const never = (): never => {
   throw new Error("nothing is asked")
 }
@@ -145,14 +178,17 @@ const keyOf = ({ page, late, lost }: World) =>
       ...page,
       asks: 0,
       databases: page.databases !== undefined,
-      failed: page.failed !== undefined,
+      failed: page.failed && {
+        why: page.failed.why,
+        asked: { ...page.failed.asked, ask: 0 },
+      },
       waiting: page.waiting && { ...page.waiting, ask: 0 },
     },
     late.map((one) => ({ ...one, ask: 0 })),
     lost,
   ])
 
-const invariants: readonly Invariant<World, Step>[] = [
+const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
   {
     name: "rows-are-what-the-page-says",
     check: ({ page: { shown, says, open } }) =>
@@ -174,7 +210,15 @@ const invariants: readonly Invariant<World, Step>[] = [
     name: "can-go-on",
     check: ({ page }) =>
       page.waiting !== undefined ||
-      databasePage(page, { did: "again" }).waiting !== undefined,
+      (getsThere(rule, page, [shop, file]) && getsThere(rule, page, [moved, file])),
+  },
+  {
+    name: "again-asks-what-was-refused",
+    check: ({ page }) =>
+      page.waiting !== undefined ||
+      page.failed === undefined ||
+      isAnotherNow(page.failed) ||
+      same(rule(page, { did: "again" }).waiting, page.failed.asked),
   },
 ]
 
@@ -184,7 +228,7 @@ const explore = (rule: Rule): CheckReachableResult<World, Step> =>
     actions: steps,
     step: played(rule),
     key: keyOf,
-    invariants,
+    invariants: invariants(rule),
     maxStates: 200_000,
   })
 
@@ -213,6 +257,18 @@ it("[DATABASE-008|test|controls-that-break-it] is caught when a part of it is ta
           ? { ...event, database: { ...event.database, isHere: true } }
           : event,
       ),
+    "can-go-on": (page, event) =>
+      databasePage(
+        page,
+        "told" in event && event.told === "refused" && event.why === "another_now"
+          ? { ...event, why: "unreachable" }
+          : event,
+      ),
+    "again-asks-what-was-refused": (page, event) => {
+      const { failed: _failed, ...forgets } = page
+      const isAgain = "did" in event && event.did === "again"
+      return databasePage(isAgain ? forgets : page, event)
+    },
   }
   for (const [name, rule] of Object.entries(broken))
     expect(explore(rule).violation?.invariant, name).toBe(name)

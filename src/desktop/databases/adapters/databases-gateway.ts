@@ -30,13 +30,15 @@ const words: Readonly<Record<DatabaseErrorCode, DatabaseRefusal>> = {
   databases_busy: "busy",
 }
 
+const sharedWords = new Map<string | undefined, DatabaseRefusal>([
+  ["not_allowed", "not_allowed"],
+  ["invalid_request", "too_much"],
+])
+
 function refused(cause: unknown): Told {
   const code = databaseRefusal(cause)
   if (code === undefined)
-    return {
-      told: "refused",
-      why: refusalCode(cause) === "not_allowed" ? "not_allowed" : "unanswered",
-    }
+    return { told: "refused", why: sharedWords.get(refusalCode(cause)) ?? "unanswered" }
   const message = messageOf(refusalDetails(cause))
   return { told: "refused", why: words[code], ...(message ? { message } : {}) }
 }
@@ -66,7 +68,7 @@ async function answer(
 ): Promise<Told> {
   if (question.about === "find")
     return { told: "found", databases: await databases.list({ sessionId }) }
-  const about = { sessionId, viewId, database: question.database }
+  const about = { sessionId, viewId, number: question.ask, database: question.database }
   if (question.about === "tables")
     return { told: "tables", tables: await databases.listTables(about) }
   const rows = await databases.listRows({

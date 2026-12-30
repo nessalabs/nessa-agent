@@ -1,17 +1,18 @@
-use crate::part::{field, listed, Part, MOST_TABLES};
-use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, TableName};
-use nessa_databases_core::{Kind, MAX_CELL_CHARS};
-use nessa_databases_talk::{written, Table};
+use crate::part::{field, listed, Part};
+use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, TableName, MOST_TABLES};
+use nessa_databases_core::Kind;
+use nessa_databases_talk::{written, Table, MAX_CELL_CHARS};
 use nessa_timer::clock;
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, Error, ErrorCode, OpenFlags};
+use rusqlite::{Connection, Error, ErrorCode, OpenFlags, OptionalExtension};
 use std::path::Path;
 use std::time::Duration;
 
-const STEPS_BETWEEN_LOOKS: i32 = 10_000;
+const STEPS_BETWEEN_LOOKS: i32 = 1_000;
+const MOST_MEMORY: i64 = 256 * 1024 * 1024;
 const MOST_BYTES_IN_A_VALUE: i32 = 64 * 1024 * 1024;
 const WAITS_FOR_A_WRITER: Duration = Duration::from_secs(2);
 
@@ -39,6 +40,7 @@ pub(crate) fn rows(
     from: usize,
     most: Duration,
 ) -> Result<Answer, Refusal> {
+    let ends = clock::os::now() + most;
     let mut connection = opened(file, most)?;
     let table = match asked {
         Asked::Table { table, .. } => described(&connection, table).map_err(refused)?,
@@ -58,6 +60,9 @@ pub(crate) fn rows(
     let mut part = Part::new(columns, written.shown, goes_on)?;
     let mut rows = statement.query([]).map_err(refused)?;
     while let Some(row) = rows.next().map_err(refused)? {
+        if clock::os::now() >= ends {
+            return Err(Refusal::TooSlow);
+        }
         let fields: Result<Vec<Field>, Error> =
             (0..width).map(|at| Ok(shown(row.get_ref(at)?))).collect();
         if !part.takes(fields.map_err(refused)?) {
@@ -75,6 +80,7 @@ fn opened(file: &Path, most: Duration) -> Result<Connection, Refusal> {
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
+        connection.pragma_update(None, "hard_heap_limit", MOST_MEMORY)?;
         connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, MOST_BYTES_IN_A_VALUE)?;
         let ends = clock::os::now() + most;
         connection.progress_handler(STEPS_BETWEEN_LOOKS, Some(move || clock::os::now() >= ends))
@@ -88,6 +94,10 @@ fn reads_alone(asked: AuthContext<'_>) -> Authorization {
         AuthAction::Select | AuthAction::Read { .. } | AuthAction::Recursive => {
             Authorization::Allow
         }
+        AuthAction::Pragma {
+            pragma_name: "data_version",
+            pragma_value: None,
+        } => Authorization::Allow,
         AuthAction::Function { function_name } if function_name != "load_extension" => {
             Authorization::Allow
         }
@@ -99,12 +109,17 @@ const NAMES: &str = "SELECT name FROM sqlite_schema
      WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
 
 fn described(connection: &Connection, table: &str) -> Result<Option<Table>, Error> {
-    let mut names = connection.prepare(&format!("{NAMES} AND name = ?1"))?;
-    if !names.exists([table])? {
+    let mut names = connection.prepare(&format!(
+        "{NAMES} AND name = ?1 COLLATE NOCASE ORDER BY name <> ?1"
+    ))?;
+    let named: Option<String> = names.query_row([table], |row| row.get(0)).optional()?;
+    let Some(name) = named else {
         return Ok(None);
-    }
+    };
     let mut columns = connection.prepare(
-        "SELECT c.name, c.type, c.pk, f.\"table\", coalesce(f.\"to\", (
+        "SELECT c.name, c.type, c.pk, coalesce((
+             SELECT s.name FROM sqlite_schema s
+             WHERE s.type = 'table' AND s.name = f.\"table\" COLLATE NOCASE), f.\"table\"), coalesce(f.\"to\", (
              SELECT p.name FROM pragma_table_info(f.\"table\") p WHERE p.pk = 1))
          FROM pragma_table_xinfo(?1) c
          LEFT JOIN pragma_foreign_key_list(?1) f ON f.\"from\" = c.name AND (
@@ -113,7 +128,7 @@ fn described(connection: &Connection, table: &str) -> Result<Option<Table>, Erro
          GROUP BY c.cid ORDER BY c.cid",
     )?;
     let columns: Result<Vec<Column>, Error> = columns
-        .query_map([table], |row| {
+        .query_map([&name], |row| {
             let points: Option<String> = row.get(3)?;
             let column: Option<String> = row.get(4)?;
             let kind: String = row.get(1)?;
@@ -130,10 +145,7 @@ fn described(connection: &Connection, table: &str) -> Result<Option<Table>, Erro
         })?
         .collect();
     Ok(Some(Table {
-        name: TableName {
-            schema: None,
-            name: table.into(),
-        },
+        name: TableName { schema: None, name },
         columns: columns?,
     }))
 }
@@ -164,6 +176,9 @@ fn refused(error: Error) -> Refusal {
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Refusal::TooSlow,
         Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen) => Refusal::Interrupted,
         Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => Refusal::Unreachable,
+        Some(ErrorCode::OutOfMemory) => {
+            Refusal::query("It needs more memory than a look may take. Ask for less.")
+        }
         Some(ErrorCode::AuthorizationForStatementDenied) => {
             Refusal::query("Only a query that reads can run here.")
         }

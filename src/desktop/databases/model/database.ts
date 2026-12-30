@@ -74,15 +74,9 @@ export type DatabaseRefusal =
   | "busy"
   | "elsewhere"
   | "unanswered"
+  | "too_much"
   | "not_allowed"
   | "unavailable"
-
-export const sameDatabase = (a: Database, b: Database) =>
-  a.source === b.source &&
-  a.engine === b.engine &&
-  a.name === b.name &&
-  a.host === b.host &&
-  a.port === b.port
 
 export const isTable = (a: Table, b: Table) => a.name === b.name && a.schema === b.schema
 

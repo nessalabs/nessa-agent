@@ -99,6 +99,15 @@ fn the_name_is_the_user_when_there_is_none() {
 
 #[test]
 fn spec_database_006_nothing_secret_said() {
+    for torn in [
+        "postgres://app:s3cr@t/Pa55@localhost/shop",
+        "postgres://app:123/Pa55word@localhost/shop",
+        "postgres://app:x@y/Zsecret@localhost:5432/shop",
+        "postgres://app:a@b?c@localhost/shop",
+        "postgres://app:1?c@localhost/shop",
+    ] {
+        assert_eq!(Address::read(torn), None, "{torn}");
+    }
     let said = format!("{:?}", read("postgres://ada:hunter2@localhost/shop"));
     assert!(said.contains("shop"));
     assert!(!said.contains("ada") && !said.contains("hunter2"), "{said}");

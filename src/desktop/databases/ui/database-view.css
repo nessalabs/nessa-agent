@@ -8,6 +8,7 @@
 }
 
 .database-main {
+  container: database-rows / inline-size;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -42,7 +43,7 @@
   flex: none;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 8px 12px;
+  padding: 1px 8px 12px;
   border-inline-end: 1px solid var(--desktop-rim);
   overflow-y: auto;
   scrollbar-width: none;
@@ -92,7 +93,7 @@
 
 .database-bar {
   display: flex;
-  min-height: 36px;
+  min-height: 40px;
   flex: none;
   align-items: center;
   gap: 8px;
@@ -137,7 +138,7 @@
 }
 
 .database-sql:focus-within {
-  outline: 1px solid var(--desktop-rim);
+  box-shadow: 0 0 0 1px var(--desktop-rim);
 }
 
 .database-sql > textarea {
@@ -147,7 +148,7 @@
   max-height: 200px;
   padding: 10px 12px 4px;
   border: 0;
-  outline: 0;
+  outline: none;
   background: none;
   color: inherit;
   font-family: var(--font-mono);
@@ -299,7 +300,7 @@
 }
 
 .database-page [data-slot="table-header"] th {
-  background: var(--background);
+  background: var(--card);
   box-shadow: inset 0 -1px 0 var(--desktop-rim);
 }
 
@@ -398,12 +399,12 @@
 
 .database-row > header {
   display: flex;
-  min-height: 36px;
+  min-height: 40px;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 12px 8px 16px;
+  padding: 0 14px 8px 16px;
 }
 
 .database-row h3 {
@@ -461,17 +462,29 @@
     display: inline-flex;
   }
 
+  :is(.database-bar, .database-filters, .database-foot) {
+    padding-inline: 16px;
+  }
+
+  :is(.database-sql, .database-refused) {
+    margin-inline: 16px;
+  }
+
+  .database-page :is(th, td):first-child {
+    padding-inline-start: 16px;
+  }
+
   .database-row {
     position: absolute;
     z-index: 30;
     inset: 0 0 0 auto;
     width: min(320px, 100%);
-    background: var(--background);
+    background: var(--card);
     box-shadow: -18px 0 40px -18px rgb(0 0 0 / 35%);
   }
 }
 
-@container database (max-width: 460px) {
+@container database-rows (max-width: 460px) {
   .database-foot-place {
     display: none;
   }

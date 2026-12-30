@@ -34,7 +34,7 @@ export function DatabaseSql({
       <textarea
         aria-label="SQL"
         spellCheck={false}
-        rows={Math.min(8, Math.max(2, sql.split("\n").length))}
+        rows={Math.min(8, Math.max(1, sql.split("\n").length))}
         value={sql}
         onChange={(event) => onType(event.target.value)}
         onKeyDown={(event) => {

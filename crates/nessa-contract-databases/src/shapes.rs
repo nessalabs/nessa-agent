@@ -179,6 +179,7 @@ pub struct DatabasesListResult {
 pub struct DatabasesListTablesParams {
     pub session_id: String,
     pub view_id: String,
+    pub number: u64,
     pub database: Database,
 }
 #[derive(Deserialize, Serialize)]
@@ -192,6 +193,7 @@ pub struct DatabasesListTablesResult {
 pub struct DatabasesListRowsParams {
     pub session_id: String,
     pub view_id: String,
+    pub number: u64,
     pub database: Database,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<DatabaseTable>,

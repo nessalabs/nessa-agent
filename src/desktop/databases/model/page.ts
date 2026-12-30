@@ -24,6 +24,7 @@ export type Question =
 export interface Failed {
   readonly why: DatabaseRefusal
   readonly message?: string
+  readonly asked: Question
 }
 
 export interface Page {
@@ -105,10 +106,11 @@ const without = <K extends keyof Page>(
 const refused = (page: Page, asked: Question, failed: Failed): Page => {
   const isFirst = page.failed === undefined
   const now: Page = { ...without(page, "waiting"), failed }
-  if (asked.about !== "rows" || !isFirst) return now
+  if (asked.about === "find" || !isFirst) return now
   if (failed.why === "gone") return find(without(now, "open"))
   if (failed.why === "another_now") return find(now)
-  if (failed.why === "no_table") return openOne(now, asked.database)
+  if (failed.why === "no_table" && asked.about === "rows")
+    return openOne(now, asked.database)
   return now
 }
 
@@ -116,6 +118,7 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
   if (told.told === "refused")
     return refused(page, asked, {
       why: told.why,
+      asked,
       ...(told.message === undefined ? {} : { message: told.message }),
     })
   const now: Page = without(page, "waiting")
@@ -142,11 +145,21 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
   return page
 }
 
-const again = (page: Page): Page => {
+const isElsewhereNow = ({ why }: Failed) => why === "gone" || why === "another_now"
+
+const again = (page: Page, failed: Failed | undefined): Page => {
+  if (failed && (failed.asked.about === "find" || isElsewhereNow(failed)))
+    return find(page)
+  if (failed?.why === "no_table" && page.open) return openOne(page, page.open)
+  if (failed?.asked.about === "rows" && page.tables)
+    return read(page, failed.asked.query, failed.asked.from)
   if (page.open === undefined) return find(page)
   if (!page.tables?.items.length) return openOne(page, page.open)
   return page.says ? read(page, page.says, 0) : page
 }
+
+export const newestQuery = ({ waiting, says }: Page): Query | undefined =>
+  waiting?.about === "rows" ? waiting.query : says
 
 export function databasePage(page: Page, event: PageEvent): Page {
   if ("told" in event)
@@ -173,7 +186,7 @@ export function databasePage(page: Page, event: PageEvent): Page {
         ? read(fresh, page.says, page.shown.items.length)
         : page
     case "again":
-      return page.waiting === undefined ? again(fresh) : page
+      return page.waiting === undefined ? again(fresh, page.failed) : page
     case "type":
       return { ...page, typed: event.sql }
   }

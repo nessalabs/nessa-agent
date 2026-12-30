@@ -1,10 +1,13 @@
-use crate::{Database, Engine, Found, MOST_DATABASES};
+use crate::part::{on_the_wire, ROOM_FOR_THE_REST};
+use crate::{Database, Engine, Found, MAX_ANSWER_BYTES, MOST_DATABASES};
 use nessa_databases_core::{addresses, Address};
+use nessa_databases_talk::{is_a_name, MAX_SOURCE_CHARS};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-const MOST_NAMES: usize = 2_000;
+const MOST_NAMES: usize = 20_000;
+const AROUND_A_DATABASE: usize = 90;
 const MOST_ENV_BYTES: u64 = 64 * 1024;
 const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
@@ -17,7 +20,7 @@ pub(crate) enum Source {
 }
 
 pub(crate) fn find(folder: &Path) -> Found {
-    let mut left = MOST_NAMES;
+    let mut left = Some(MOST_NAMES);
     let top = names(folder, &mut left);
     let mut places: Vec<(String, bool)> = Vec::new();
     let mut below: Vec<(String, bool)> = Vec::new();
@@ -56,8 +59,23 @@ pub(crate) fn find(folder: &Path) -> Found {
             break;
         }
     }
-    let has_more = found.len() > MOST_DATABASES;
-    found.truncate(MOST_DATABASES);
+    let all = found.len();
+    found.retain(fits);
+    let mut room = MAX_ANSWER_BYTES - ROOM_FOR_THE_REST;
+    let kept = found
+        .iter()
+        .take(MOST_DATABASES)
+        .take_while(|one| {
+            let words = [Some(&one.source), Some(&one.name), one.host.as_ref()];
+            let words = words.into_iter().flatten().map(|word| on_the_wire(word));
+            let size = AROUND_A_DATABASE + words.sum::<usize>();
+            let fits = size <= room;
+            room = room.saturating_sub(size);
+            fits
+        })
+        .count();
+    found.truncate(kept);
+    let has_more = kept < all || left.is_none();
     Found {
         databases: found,
         has_more,
@@ -65,7 +83,7 @@ pub(crate) fn find(folder: &Path) -> Found {
 }
 
 pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
-    let (path, variable) = match source.split_once('#') {
+    let (path, variable) = match source.rsplit_once('#') {
         Some((path, variable)) => (path, Some(variable)),
         None => (source, None),
     };
@@ -79,11 +97,17 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
     is_sqlite(folder, source).then(|| (of_file(source), Source::Sqlite(file)))
 }
 
+fn fits(one: &Database) -> bool {
+    one.source.chars().nth(MAX_SOURCE_CHARS).is_none()
+        && is_a_name(&one.name)
+        && one.host.as_deref().is_none_or(is_a_name)
+}
+
 fn of_address(source: &str, address: &Address) -> Database {
     Database {
         source: source.into(),
         engine: Engine::Postgres,
-        name: address.name().into(),
+        name: address.name.clone().unwrap_or_else(|| address.place.host()),
         host: Some(address.place.host()),
         port: Some(address.port),
         is_here: address.place.is_here(),
@@ -101,11 +125,16 @@ fn of_file(path: &str) -> Database {
     }
 }
 
-fn names(folder: &Path, left: &mut usize) -> Vec<(String, bool)> {
+fn names(folder: &Path, left: &mut Option<usize>) -> Vec<(String, bool)> {
+    let Some(most) = *left else {
+        return Vec::new();
+    };
+    let mut seen = 0;
     let mut names: Vec<(String, bool)> = fs::read_dir(folder)
         .into_iter()
         .flatten()
-        .take(*left)
+        .take(most + 1)
+        .inspect(|_| seen += 1)
         .flatten()
         .filter_map(|entry| {
             let kind = entry.file_type().ok()?;
@@ -113,7 +142,7 @@ fn names(folder: &Path, left: &mut usize) -> Vec<(String, bool)> {
             (kind.is_file() || kind.is_dir()).then_some((name, kind.is_dir()))
         })
         .collect();
-    *left -= names.len();
+    *left = most.checked_sub(seen);
     names.sort();
     names
 }

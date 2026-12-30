@@ -8,16 +8,14 @@ pub use program::read_database;
 
 use nessa_databases_talk::{
     Answer, Asked, Column, Database, Engine, Field, Found, PointsTo, Question, Refusal, Rows,
-    TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_THE_PROGRAM,
-    QUESTION_VARIABLE,
+    TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_A_READ,
+    MOST_FOR_THE_PROGRAM, MOST_TABLES, QUESTION_VARIABLE,
 };
 
 use infrastructure::folder::{find, open, Source};
 use infrastructure::{file, server};
 use std::path::Path;
 use std::time::Duration;
-
-pub const MOST_FOR_A_READ: Duration = Duration::from_secs(10);
 
 pub fn answer(question: &Question) -> Answer {
     answer_within(question, MOST_FOR_A_READ)

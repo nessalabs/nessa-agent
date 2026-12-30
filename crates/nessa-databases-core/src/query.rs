@@ -33,10 +33,16 @@ pub struct Order {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub name: String,
+    pub kind: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableQuery {
     pub schema: Option<String>,
     pub table: String,
-    pub columns: Vec<String>,
+    pub columns: Vec<Named>,
     pub key: Vec<String>,
     pub filters: Vec<Filter>,
     pub order: Option<Order>,
@@ -57,12 +63,19 @@ impl TableQuery {
             Some(schema) => format!("{}.{}", name(schema)?, name(&self.table)?),
             None => name(&self.table)?,
         };
-        let cells: Option<Vec<_>> = self.columns.iter().map(|one| cell(kind, one)).collect();
+        let cells: Option<Vec<_>> = self
+            .columns
+            .iter()
+            .map(|one| cell(kind, &one.name))
+            .collect();
         let wheres = |of: &str| -> Option<String> {
             let tests: Option<Vec<_>> = self
                 .filters
                 .iter()
-                .map(|filter| test(kind, &format!("{of}{}", name(&filter.column)?), filter))
+                .map(|filter| {
+                    let column = format!("{of}{}", name(&filter.column)?);
+                    test(self.kept(kind, &filter.column), &column, filter)
+                })
                 .collect();
             let tests = tests?;
             Some(match tests.is_empty() {
@@ -104,6 +117,16 @@ impl TableQuery {
         })
     }
 
+    fn kept(&self, kind: Kind, column: &str) -> Kept {
+        let of = self.columns.iter().find(|one| one.name == column);
+        let declared = of.and_then(|one| one.kind.as_deref()).unwrap_or("");
+        match kind {
+            Kind::Postgres => Kept::AsDeclared(kind),
+            Kind::Sqlite if says_how_it_is_kept(declared) => Kept::AsDeclared(kind),
+            Kind::Sqlite => Kept::InAnyWay,
+        }
+    }
+
     pub fn goes_on(&self) -> bool {
         !self.key.is_empty()
     }
@@ -140,31 +163,51 @@ fn cell(kind: Kind, column: &str) -> Option<String> {
     })
 }
 
-fn test(kind: Kind, column: &str, filter: &Filter) -> Option<String> {
-    let text = format!("CAST({column} AS text)");
-    let finds = match kind {
-        Kind::Postgres => "strpos",
-        Kind::Sqlite => "instr",
+#[derive(Clone, Copy)]
+enum Kept {
+    AsDeclared(Kind),
+    InAnyWay,
+}
+
+fn says_how_it_is_kept(declared: &str) -> bool {
+    let declared = declared.to_ascii_lowercase();
+    [
+        "int", "char", "clob", "text", "real", "floa", "doub", "dec", "num",
+    ]
+    .iter()
+    .any(|word| declared.contains(word))
+}
+
+fn test(kept: Kept, column: &str, filter: &Filter) -> Option<String> {
+    let cast = format!("CAST({column} AS text)");
+    let text = match kept {
+        Kept::AsDeclared(_) => cast.clone(),
+        Kept::InAnyWay => {
+            format!("CASE typeof({column}) WHEN 'blob' THEN hex({column}) ELSE {cast} END")
+        }
     };
-    let bound = |bound: &str| {
+    let (finds, differs) = match kept {
+        Kept::AsDeclared(Kind::Postgres) => ("strpos", "IS DISTINCT FROM"),
+        Kept::AsDeclared(Kind::Sqlite) | Kept::InAnyWay => ("instr", "IS NOT"),
+    };
+    let beside = |sign: &str, bound: &str| {
         let quoted = value(bound)?;
         let is_number = bound.parse::<f64>().is_ok_and(f64::is_finite);
-        Some(match kind {
-            Kind::Sqlite if is_number => format!("CAST({quoted} AS NUMERIC)"),
-            _ => quoted,
+        Some(match kept {
+            Kept::InAnyWay if is_number => format!(
+                "CASE typeof({column}) WHEN 'text' THEN {cast} {sign} {quoted} ELSE {column} {sign} CAST({quoted} AS NUMERIC) END"
+            ),
+            _ => format!("{column} {sign} {quoted}"),
         })
     };
     Some(match &filter.compare {
         Compare::Is(is) => format!("{text} = {}", value(is)?),
-        Compare::IsNot(not) => match kind {
-            Kind::Postgres => format!("{text} IS DISTINCT FROM {}", value(not)?),
-            Kind::Sqlite => format!("{text} IS NOT {}", value(not)?),
-        },
+        Compare::IsNot(not) => format!("{text} {differs} {}", value(not)?),
         Compare::Contains(part) => {
             format!("{finds}(lower({text}), lower({})) > 0", value(part)?)
         }
-        Compare::More(than) => format!("{column} > {}", bound(than)?),
-        Compare::Less(than) => format!("{column} < {}", bound(than)?),
+        Compare::More(than) => beside(">", than)?,
+        Compare::Less(than) => beside("<", than)?,
         Compare::Null => format!("{column} IS NULL"),
         Compare::NotNull => format!("{column} IS NOT NULL"),
     })

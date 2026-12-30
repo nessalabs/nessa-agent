@@ -117,8 +117,10 @@ export interface DatabasesListResult {
 export interface DatabasesListTablesParams {
   /** The session whose folder has the database. */
   sessionId: string
-  /** Names the view that asks, a UUID it picks. A newer question of the same view ends the older one. */
+  /** Names the view that asks, a UUID it picks. */
   viewId: string
+  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused. */
+  number: number
   /** The database, as databases.list gave it. */
   database: Database
 }
@@ -133,8 +135,10 @@ export interface DatabasesListTablesResult {
 export interface DatabasesListRowsParams {
   /** The session whose folder has the database. */
   sessionId: string
-  /** Names the view that asks, a UUID it picks. A newer question of the same view ends the older one. */
+  /** Names the view that asks, a UUID it picks. */
   viewId: string
+  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused. */
+  number: number
   /** The database, as databases.list gave it. */
   database: Database
   /** The table to read. Left out when sql is there. */

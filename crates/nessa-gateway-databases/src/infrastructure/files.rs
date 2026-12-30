@@ -7,7 +7,7 @@ use nessa_auth_ports::application::ports::Clock;
 use nessa_databases_talk::{Database, Engine};
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
-use serde_json::json;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::reading::{About, Entry, NotKept, Progress, Record, Who};
@@ -51,18 +51,6 @@ impl RecordFiles {
             }
             About::Sql => json!({ "kind": "sql" }),
         };
-        let Database {
-            source,
-            engine,
-            name,
-            host,
-            port,
-            is_here,
-        } = &entry.database;
-        let engine = match engine {
-            Engine::Postgres => "postgres",
-            Engine::Sqlite => "sqlite",
-        };
         let value = json!({
             "recordId": id,
             "requestId": entry.request,
@@ -71,10 +59,7 @@ impl RecordFiles {
             "progress": progress,
             "refusal": why,
             "sessionId": entry.chat.to_string(),
-            "database": {
-                "source": source, "engine": engine, "name": name,
-                "host": host, "port": port, "isHere": is_here,
-            },
+            "database": entry.database.as_ref().map(on_record),
             "about": about,
             "cause": cause,
             "initiator": initiator,
@@ -93,6 +78,25 @@ impl RecordFiles {
         });
         Ok(())
     }
+}
+
+fn on_record(database: &Database) -> Value {
+    let Database {
+        source,
+        engine,
+        name,
+        host,
+        port,
+        is_here,
+    } = database;
+    let engine = match engine {
+        Engine::Postgres => "postgres",
+        Engine::Sqlite => "sqlite",
+    };
+    json!({
+        "source": source, "engine": engine, "name": name,
+        "host": host, "port": port, "isHere": is_here,
+    })
 }
 
 #[async_trait]

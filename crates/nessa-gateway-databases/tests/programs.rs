@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nessa_databases_talk::{Answer, Found, Question};
+use nessa_databases_talk::{Answer, Found, Question, Refusal, MAX_QUESTION_BYTES};
 use nessa_gateway_databases::infrastructure::ProgramReader;
 use nessa_gateway_databases::reading::{NoAnswer, Reader};
 use tokio::sync::watch;
@@ -105,4 +105,15 @@ async fn spec_database_004_late_and_stopped_programs_are_gone() {
     for folder in [&folder, &stopped, &left] {
         assert!(!folder.path().join("after").exists());
     }
+}
+
+#[tokio::test]
+async fn a_question_too_large_to_hand_over_is_not_asked() {
+    let (_going, stop) = watch::channel(false);
+    let question = Question::Find {
+        folder: "x".repeat(MAX_QUESTION_BYTES),
+    };
+    let told = shell("exit 1").read(&question, stop).await;
+    let refusal = Refusal::NotUnderstood;
+    assert_eq!(told, Ok(Answer::Refused { refusal }));
 }

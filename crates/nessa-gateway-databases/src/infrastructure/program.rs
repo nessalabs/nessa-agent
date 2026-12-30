@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_databases_talk::{
-    Answer, Question, MAX_ANSWER_BYTES, MOST_FOR_THE_PROGRAM, PROGRAM_WORD, QUESTION_VARIABLE,
+    Answer, Question, Refusal, MAX_ANSWER_BYTES, MAX_QUESTION_BYTES, MOST_FOR_THE_PROGRAM,
+    PROGRAM_WORD, QUESTION_VARIABLE,
 };
 use shepherd::{
     BackgroundTask, BackgroundTaskCause, BackgroundTaskOptions, EnvPolicy, GracePeriod,
@@ -66,6 +67,10 @@ impl Reader for ProgramReader {
             return Err(NoAnswer::Stopped);
         }
         let question = serde_json::to_string(question).map_err(|_| NoAnswer::Broken)?;
+        if question.len() > MAX_QUESTION_BYTES {
+            let refusal = Refusal::NotUnderstood;
+            return Ok(Answer::Refused { refusal });
+        }
         let environment = vec![(QUESTION_VARIABLE.into(), question.into())];
         let spec = ProcessSpec::new(&self.program)
             .args(&self.arguments)

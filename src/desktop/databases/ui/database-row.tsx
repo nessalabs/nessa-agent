@@ -18,7 +18,7 @@ export function DatabaseRow({
   return (
     <aside
       className="database-row"
-      aria-label={`One row of ${title}`}
+      aria-label={title}
       data-escape-cancels=""
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose()

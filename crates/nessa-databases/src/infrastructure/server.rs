@@ -1,14 +1,16 @@
-use crate::part::{field, listed, Part, MOST_TABLES};
-use crate::{Answer, Asked, Column, PointsTo, Refusal, TableName};
+use crate::part::{field, listed, Part};
+use crate::{Answer, Asked, Column, PointsTo, Refusal, TableName, MOST_TABLES};
 use futures_util::TryStreamExt;
 use nessa_databases_core::{Address, Kind, Place};
 use nessa_databases_talk::{written, Table};
+use std::error::Error as _;
 use std::future::Future;
 use std::pin::pin;
 use std::time::Duration;
 use tokio_postgres::config::SslMode;
 use tokio_postgres::error::SqlState;
-use tokio_postgres::{Client, Config, Error, NoTls, SimpleQueryMessage};
+use tokio_postgres::tls::NoTlsStream;
+use tokio_postgres::{Client, Config, Connection, Error, NoTls, SimpleQueryMessage, Socket};
 
 const WAITS_FOR_A_CONNECTION: Duration = Duration::from_secs(3);
 
@@ -74,26 +76,20 @@ fn alone<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T, Refusal
 }
 
 async fn connected(address: &Address, most: Duration) -> Result<Client, Refusal> {
-    let mut config = Config::new();
-    match &address.place {
-        Place::Socket(path) => config.host_path(path),
-        Place::Loopback(number) => config.host(number.to_string()),
-        Place::Localhost => config.host("127.0.0.1").port(address.port).host("::1"),
+    let hosts = match &address.place {
+        Place::Socket(path) => vec![path.clone()],
+        Place::Loopback(number) => vec![number.to_string()],
+        Place::Localhost => vec!["127.0.0.1".into(), "::1".into()],
         Place::Elsewhere(_) => return Err(Refusal::Elsewhere),
     };
-    config
-        .port(address.port)
-        .dbname(address.name())
-        .application_name("Nessa")
-        .ssl_mode(SslMode::Disable)
-        .connect_timeout(WAITS_FOR_A_CONNECTION);
-    if let Some(user) = &address.user {
-        config.user(user);
+    let mut answered = Err(Refusal::Unreachable);
+    for host in hosts {
+        answered = connected_at(&host, address).await;
+        if !matches!(answered, Err(Refusal::Unreachable)) {
+            break;
+        }
     }
-    if let Some(password) = &address.password {
-        config.password(password);
-    }
-    let (client, connection) = config.connect(NoTls).await.map_err(not_connected)?;
+    let (client, connection) = answered?;
     tokio::spawn(connection);
     let _ = client
         .batch_execute("SET client_connection_check_interval = '1s'")
@@ -110,6 +106,28 @@ async fn connected(address: &Address, most: Duration) -> Result<Client, Refusal>
         .await
         .map_err(refused)?;
     Ok(client)
+}
+
+async fn connected_at(
+    host: &str,
+    address: &Address,
+) -> Result<(Client, Connection<Socket, NoTlsStream>), Refusal> {
+    let mut config = Config::new();
+    config
+        .host(host)
+        .port(address.port)
+        .dbname(address.name())
+        .application_name("Nessa")
+        .ssl_mode(SslMode::Disable)
+        .connect_timeout(WAITS_FOR_A_CONNECTION);
+    if let Some(user) = &address.user {
+        config.user(user);
+    }
+    if let Some(password) = &address.password {
+        config.password(password);
+    }
+    let connected = config.connect(NoTls).await;
+    connected.map_err(|error| not_connected(&error, address))
 }
 
 fn answered(column: &tokio_postgres::Column) -> Column {
@@ -186,7 +204,10 @@ const COLUMNS: &str = "
     WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped
     ORDER BY a.attnum";
 
-fn not_connected(error: Error) -> Refusal {
+fn not_connected(error: &Error, address: &Address) -> Refusal {
+    let is_no_way_there = error
+        .source()
+        .is_some_and(|source| source.is::<std::io::Error>());
     match error.code() {
         Some(code)
             if [
@@ -198,7 +219,7 @@ fn not_connected(error: Error) -> Refusal {
             Refusal::SignIn
         }
         Some(code) if *code == SqlState::INVALID_CATALOG_NAME => Refusal::Gone,
-        _ if error.to_string().contains("password") => Refusal::SignIn,
+        None if !is_no_way_there && address.password.is_none() => Refusal::SignIn,
         _ => Refusal::Unreachable,
     }
 }
@@ -207,9 +228,6 @@ fn refused(error: Error) -> Refusal {
     match error.as_db_error() {
         Some(told) if *told.code() == SqlState::QUERY_CANCELED => Refusal::TooSlow,
         Some(told) if *told.code() == SqlState::LOCK_NOT_AVAILABLE => Refusal::TooSlow,
-        Some(told) if told.message().contains("multiple commands") => {
-            Refusal::query("Only one query runs at a time.")
-        }
         Some(told) => Refusal::query(told.message()),
         None => Refusal::Unreachable,
     }

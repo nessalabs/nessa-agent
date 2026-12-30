@@ -24,7 +24,7 @@ use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
-pub use conversation_service::{DatabaseTools, ServiceFolders};
+pub use conversation_service::DatabaseTools;
 
 use reading::{Asking, NotRead, Reading, Until, View, Who};
 
@@ -94,12 +94,13 @@ fn asked_by(caller: &Caller, chat: &ConversationId) -> Asking {
     }
 }
 
-fn newer_in(caller: &Caller, view: &str) -> Result<Until, SharedRefusal> {
+fn newer_in(caller: &Caller, view: &str, number: u64) -> Result<Until, SharedRefusal> {
     Uuid::try_parse(view).map_err(|_| SharedRefusal::InvalidRequest)?;
-    Ok(Until::NewerIn(View {
+    let view = View {
         of: caller.credential().as_str().to_owned(),
         id: view.to_owned(),
-    }))
+    };
+    Ok(Until::NewerIn(view, number))
 }
 
 macro_rules! not_read {
@@ -170,7 +171,7 @@ impl Handle<DatabasesListTables> for DatabasesArea {
     ) -> Result<DatabasesListTablesResult, Refused<DatabasesListTablesError>> {
         let reading = self.reading().map_err(Refused::Shared)?;
         let chat = chat(&asked.session_id).map_err(Refused::Shared)?;
-        let until = newer_in(caller, &asked.view_id).map_err(Refused::Shared)?;
+        let until = newer_in(caller, &asked.view_id, asked.number).map_err(Refused::Shared)?;
         let database = wire::asked_database(asked.database).map_err(Refused::Shared)?;
         let folder = self.folder(caller, &chat).await;
         let tables = reading
@@ -201,7 +202,7 @@ impl Handle<DatabasesListRows> for DatabasesArea {
     ) -> Result<DatabasesListRowsResult, Refused<DatabasesListRowsError>> {
         let reading = self.reading().map_err(Refused::Shared)?;
         let chat = chat(&asked.session_id).map_err(Refused::Shared)?;
-        let until = newer_in(caller, &asked.view_id).map_err(Refused::Shared)?;
+        let until = newer_in(caller, &asked.view_id, asked.number).map_err(Refused::Shared)?;
         let (database, query) = wire::asked_rows(asked).map_err(Refused::Shared)?;
         let folder = self.folder(caller, &chat).await;
         let rows = reading

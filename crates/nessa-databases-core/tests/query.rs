@@ -1,4 +1,4 @@
-use nessa_databases_core::{typed, Compare, Filter, Kind, Order, TableQuery};
+use nessa_databases_core::{typed, Compare, Filter, Kind, Named, Order, TableQuery};
 
 #[derive(Debug, PartialEq)]
 enum Piece {
@@ -51,6 +51,13 @@ fn words() -> Vec<String> {
     all
 }
 
+fn named(name: &str, kind: Option<&str>) -> Named {
+    Named {
+        name: name.into(),
+        kind: kind.map(String::from),
+    }
+}
+
 fn asked(name: &str, value: &str) -> TableQuery {
     let filter = |compare| Filter {
         column: name.into(),
@@ -59,7 +66,7 @@ fn asked(name: &str, value: &str) -> TableQuery {
     TableQuery {
         schema: Some(name.into()),
         table: name.into(),
-        columns: vec![name.into()],
+        columns: vec![named(name, None)],
         key: vec!["id".into()],
         filters: vec![
             filter(Compare::Is(value.into())),
@@ -136,7 +143,10 @@ fn a_table_is_asked_in_parts_that_fit_together() {
         down: true,
     });
     let by_key = query.written(Kind::Sqlite, 0).expect("written").run;
-    assert!(by_key.contains("t.\"total\" > CAST('5' AS NUMERIC)"));
+    assert!(by_key.contains("ELSE t.\"total\" > CAST('5' AS NUMERIC) END"));
+    query.columns.push(named("total", Some("integer")));
+    let declared = query.written(Kind::Sqlite, 0).expect("written").shown;
+    assert!(declared.contains("WHERE \"total\" > '5'\n"), "{declared}");
     assert!(by_key.contains("ORDER BY t.\"id\" DESC\n"), "{by_key}");
     assert!(query.goes_on());
     query.key.clear();

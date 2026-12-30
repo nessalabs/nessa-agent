@@ -83,6 +83,9 @@ impl Address {
         }
         let (rest, options) = rest.split_once('?').unwrap_or((rest, ""));
         let (server, name) = rest.split_once('/').unwrap_or((rest, ""));
+        if name.contains('@') || options.contains('@') {
+            return None;
+        }
         let (who, server) = server.rsplit_once('@').unwrap_or(("", server));
         let (user, password) = match who.split_once(':') {
             Some((user, password)) => (user, Some(plain(password)?)),

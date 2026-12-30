@@ -18,7 +18,7 @@ export function DatabaseFilters({
   columns: readonly Column[]
   filters: readonly Filter[]
   settled: Query | undefined
-  onChange: (filters: readonly Filter[]) => void
+  onChange: (change: (filters: readonly Filter[]) => readonly Filter[]) => void
 }) {
   const [draft, setDraft] = useState<Filter>()
   const [sent, setSent] = useState<Filter>()
@@ -36,7 +36,7 @@ export function DatabaseFilters({
     const { value, ...rest } = draft
     const next = takesValue(rest.test) ? { ...rest, value: value ?? "" } : rest
     setSent(next)
-    onChange([...filters, next])
+    onChange((all) => [...all, next])
   }
   return (
     <div className="database-filters">
@@ -46,7 +46,7 @@ export function DatabaseFilters({
           <button
             type="button"
             aria-label={`Remove ${filterWords(filter)}`}
-            onClick={() => onChange(filters.filter((_, each) => each !== at))}
+            onClick={() => onChange((all) => all.filter((one) => one !== filter))}
           >
             <DesktopIcon name="close" />
           </button>
@@ -62,7 +62,8 @@ export function DatabaseFilters({
             add()
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && !composing(event)) close()
+            const isInside = event.currentTarget.contains(event.target as Node)
+            if (event.key === "Escape" && isInside && !composing(event)) close()
           }}
         >
           <ChoiceMenu

@@ -1,4 +1,5 @@
 import type {
+  Cell,
   Column,
   Database,
   DatabaseRefusal,
@@ -38,12 +39,25 @@ const why: Readonly<Record<DatabaseRefusal, string>> = {
   busy: "Too many databases are being read. Try again in a moment.",
   elsewhere: "It is on another computer, and Nessa can’t open those yet.",
   unanswered: "Nessa didn’t get an answer.",
+  too_much: "This is too much to ask at once. Use shorter SQL, or fewer filters.",
   not_allowed: "You need permission to use terminals in this project.",
   unavailable: "Databases can’t be read in this chat.",
 }
 
 export const refusalWords = ({ why: code, message }: Failed): string =>
   code === "query" && message ? message : why[code]
+
+export const canTryAgain = ({ why: code }: Failed) =>
+  code !== "query" && code !== "too_much"
+
+export const rowTitle = (
+  title: string,
+  columns: readonly Column[],
+  row: readonly Cell[],
+): string => {
+  const key = columns.findIndex(({ isKey }) => isKey)
+  return [title, row[key]?.text].filter(Boolean).join(" ")
+}
 
 export const testLabels: Readonly<Record<Test, string>> = {
   is: "is",

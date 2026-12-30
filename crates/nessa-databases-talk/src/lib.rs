@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+pub use core::{MAX_CELL_CHARS, MAX_FILTERS, MAX_SQL_BYTES, ROWS_IN_A_PART};
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -10,6 +11,11 @@ pub const QUESTION_VARIABLE: &str = "NESSA_DATABASE_QUESTION";
 pub const MOST_FOR_THE_PROGRAM: Duration = Duration::from_secs(15);
 pub const MOST_DATABASES: usize = 50;
 pub const MOST_COLUMNS: usize = 250;
+pub const MOST_TABLES: usize = 1_000;
+pub const MAX_NAME_CHARS: usize = 1_024;
+pub const MAX_SOURCE_CHARS: usize = 4_400;
+pub const MAX_QUESTION_BYTES: usize = 96 * 1024;
+pub const MOST_FOR_A_READ: Duration = Duration::from_secs(10);
 pub const MAX_MESSAGE_CHARS: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,10 +165,35 @@ pub struct Column {
     pub points_to: Option<PointsTo>,
 }
 
+pub fn is_a_name(text: &str) -> bool {
+    text.chars().nth(MAX_NAME_CHARS).is_none()
+}
+
+fn cut(text: &str) -> String {
+    text.chars().take(MAX_NAME_CHARS).collect()
+}
+
 impl Column {
+    pub fn that_fits(self) -> Result<Self, Refusal> {
+        if !is_a_name(&self.name) {
+            return Err(Refusal::query("The name of a column is too long to show."));
+        }
+        let fits = |to: &PointsTo| {
+            [&to.table, &to.column]
+                .into_iter()
+                .all(|one| is_a_name(one))
+                && to.schema.as_deref().is_none_or(is_a_name)
+        };
+        Ok(Self {
+            kind: self.kind.as_deref().map(cut),
+            points_to: self.points_to.filter(fits),
+            ..self
+        })
+    }
+
     pub fn named(name: &str) -> Self {
         Self {
-            name: name.into(),
+            name: cut(name),
             kind: None,
             is_key: false,
             points_to: None,
@@ -230,12 +261,22 @@ pub fn written(
             let written = core::typed(kind, sql).ok_or_else(refused)?;
             Ok((written, false))
         }
+        (Asked::Table { .. }, Some(table)) if table.columns.is_empty() => {
+            Err(Refusal::query("This table has no columns."))
+        }
         (Asked::Table { filters, order, .. }, Some(table)) => {
             let filters: Option<Vec<_>> = filters.iter().map(filter).collect();
             let query = core::TableQuery {
                 schema: table.name.schema.clone(),
                 table: table.name.name.clone(),
-                columns: table.columns.iter().map(|one| one.name.clone()).collect(),
+                columns: table
+                    .columns
+                    .iter()
+                    .map(|one| core::Named {
+                        name: one.name.clone(),
+                        kind: one.kind.clone(),
+                    })
+                    .collect(),
                 key: table
                     .columns
                     .iter()
