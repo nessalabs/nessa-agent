@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react"
+import { agentCursor } from "./agent-cursor"
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
@@ -60,7 +61,11 @@ const shield = (
   <path d="M10 3.5l5.5 2v4.25c0 3.35-2.3 5.7-5.5 6.75-3.2-1.05-5.5-3.4-5.5-6.75V5.5z" />
 )
 const arrow = (
-  <path d="M5.1 4.35l10.1 3.9c.75.3.72 1.37-.05 1.62l-3.9 1.28a.9.9 0 0 0-.57.57l-1.28 3.9c-.25.77-1.32.8-1.62.05L4 5.45a.85.85 0 0 1 1.1-1.1z" />
+  <path
+    d={agentCursor.outline}
+    transform="translate(-4.7 -3.45) scale(0.0304)"
+    strokeWidth={1.4 / 0.0304}
+  />
 )
 const calendar = (
   <>

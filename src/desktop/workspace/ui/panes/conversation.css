@@ -126,6 +126,7 @@
 
 @container workspace-docked (width >= 0) {
   .workspace-dock {
+    position: relative;
     width: 100%;
     max-width: calc(
       var(--workspace-chat-column, 720px) + 2 * var(--workspace-dock-gutter)

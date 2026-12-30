@@ -1,9 +1,14 @@
 import { useLayoutEffect, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
 
-export function useAtLeastWide(
+export const useAtLeastWide = (
   element: RefObject<HTMLElement | null>,
   min: number,
+): boolean => useHasRoom(element, { width: min, height: 0 })
+
+export function useHasRoom(
+  element: RefObject<HTMLElement | null>,
+  { width, height }: { width: number; height: number },
 ): boolean {
   const [wide, setWide] = useState(false)
   useLayoutEffect(() => {
@@ -13,8 +18,10 @@ export function useAtLeastWide(
     let latest = false
     let frame: number | null = null
     const observer = new ResizeObserver(([entry]) => {
+      const box = entry.borderBoxSize?.[0]
       const next =
-        (entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width) >= min
+        (box?.inlineSize ?? entry.contentRect.width) >= width &&
+        (height === 0 || (box?.blockSize ?? entry.contentRect.height) >= height)
       latest = next
       if (frame !== null || next === last) return
       frame = requestAnimationFrame(() => {
@@ -29,7 +36,7 @@ export function useAtLeastWide(
       observer.disconnect()
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [element, min])
+  }, [element, width, height])
   return wide
 }
 

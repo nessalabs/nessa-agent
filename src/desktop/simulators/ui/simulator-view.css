@@ -184,6 +184,8 @@
 }
 
 .phone-fold {
+  --fold-detail: 1;
+  --fold-dot: calc(1px * var(--fold-detail));
   --fold-leaf: calc(
     min(
         (100cqw - 48px) / var(--fold-wide) / 1.07,
@@ -204,6 +206,7 @@
   width: 0;
   height: 0;
   perspective: calc(var(--fold-leaf) * var(--fold-eye));
+  scale: calc(1 / var(--fold-detail));
   rotate: var(--phone-roll);
   transition:
     --phone-roll calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1),
@@ -218,9 +221,11 @@
   height: calc(var(--fold-leaf) / var(--fold-shape));
   border-radius: var(--fold-round);
   box-shadow:
-    calc(24px * sin(var(--phone-roll))) calc(24px * cos(var(--phone-roll))) 48px
+    calc(24 * var(--fold-dot) * sin(var(--phone-roll)))
+      calc(24 * var(--fold-dot) * cos(var(--phone-roll))) calc(48 * var(--fold-dot))
       rgb(0 0 0 / 16%),
-    calc(6px * sin(var(--phone-roll))) calc(6px * cos(var(--phone-roll))) 14px
+    calc(6 * var(--fold-dot) * sin(var(--phone-roll)))
+      calc(6 * var(--fold-dot) * cos(var(--phone-roll))) calc(14 * var(--fold-dot))
       rgb(0 0 0 / 10%);
 }
 
@@ -252,7 +257,7 @@
   inset: 0;
   overflow: hidden;
   box-sizing: border-box;
-  padding: 2.5px;
+  padding: calc(2.5 * var(--fold-dot));
   border-radius: var(--fold-corners);
   backface-visibility: hidden;
   background: linear-gradient(#a3a5ad, #5a5c63 30%, #7e8088 60%, #54565c 85%, #8f9199);
@@ -261,7 +266,7 @@
 
 .fold-face[data-part="left"] {
   --fold-corners: var(--fold-round) 0 0 var(--fold-round);
-  right: -1px;
+  right: calc(-1 * var(--fold-dot));
   padding-right: 0;
 }
 
@@ -287,8 +292,10 @@
 }
 
 .fold-screen {
-  --fold-side: calc(var(--fold-leaf) * var(--fold-rim) - 2.5px);
-  --fold-end: calc(var(--fold-leaf) / var(--fold-shape) * var(--fold-rim-high) - 2.5px);
+  --fold-side: calc(var(--fold-leaf) * var(--fold-rim) - 2.5 * var(--fold-dot));
+  --fold-end: calc(
+    var(--fold-leaf) / var(--fold-shape) * var(--fold-rim-high) - 2.5 * var(--fold-dot)
+  );
   position: absolute;
   inset: var(--fold-end) var(--fold-side);
   overflow: hidden;
@@ -324,7 +331,7 @@
 }
 
 .fold-face[data-part="left"] .fold-over {
-  right: calc(-100% + 2px);
+  right: calc(-100% + 2 * var(--fold-dot));
 }
 
 .fold-face[data-part="right"] .fold-over {
@@ -416,7 +423,7 @@
 
 .agent-arrow-glass {
   position: absolute;
-  --arrow-width: clamp(12px, 7cqi, 21px);
+  --arrow-width: clamp(12 * var(--fold-dot, 1px), 7cqi, 21 * var(--fold-dot, 1px));
   top: calc(var(--arrow-width) * -0.097);
   left: calc(var(--arrow-width) * -0.106);
   width: var(--arrow-width);
