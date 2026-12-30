@@ -1044,7 +1044,7 @@ impl PermissionRules for RememberingRules {
     ) -> Option<SettledRule> {
         self.live.lock().unwrap().last().cloned()
     }
-    fn lasting_choices(&self, _: &str, _: &ReviewedCall) -> LastingChoices {
+    fn lasting_choices(&self, _: &str, _: &str, _: &ReviewedCall) -> LastingChoices {
         LastingChoices {
             always: Some("Always allow changes in this project".into()),
             never: Some("Never allow changes in this project".into()),

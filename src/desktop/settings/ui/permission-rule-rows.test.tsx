@@ -440,7 +440,7 @@ it("[LASTING-007|test|settings-says-what-a-rule-covers] names the command, folde
     "…”",
     "Always allow reading in /notes",
     "Always allow changes in /work",
-    "Always allow mcp__linear__create",
+    "Always allow create in linear",
   ])
     expect(host.textContent).toContain(label)
   expect(host.textContent).not.toContain(long)

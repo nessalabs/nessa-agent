@@ -365,7 +365,7 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
     ["a file change", ask("Edit", { file_path: "/a/b" }), saved],
     [
       "a command the gateway saves nothing for",
-      ask("Bash", { command: "ls" }, { options: [...options.slice(0, 2), options[4]!] }),
+      ask("Bash", { command: "ls" }, { options: options.slice(0, 2) }),
       [],
     ],
     [
@@ -379,13 +379,18 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
       saved,
     ],
     [
-      "a push",
+      "a push, as the gateway offers it",
       ask(
-        "mcp__github__push",
-        {},
-        { push: { remote: "origin", branch: "x", commits: [], more: 0, forced: false } },
+        "Bash",
+        { command: "git push" },
+        {
+          options: options.filter(({ id }) =>
+            ["allow", "deny", "nessa.remember.deny"].includes(id),
+          ),
+          push: { remote: "origin", branch: "x", commits: [], more: 0, forced: false },
+        },
       ),
-      [],
+      ["Never allow this command"],
     ],
   ])("%s", (_name, asked, labels) => {
     const { allow, deny, always, never } = askChoices(asked)
@@ -402,29 +407,12 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
 it("[LASTING-007|test|the-choice-says-what-it-covers] shows the gateway's words, never the agent's broader ones", () => {
   const asked = ask("Bash", { command: "ls" })
   expect(askChoices(asked).always?.id).toBe("nessa.remember.allow")
-  const push = { remote: "origin", branch: "x", commits: [], more: 0, forced: false }
-  expect(askChoices({ ...asked, push })).toEqual({ allow: options[0], deny: options[1] })
 })
 
-it("[LASTING-004|test|a-push-is-never-offered-always] lists no lasting allow for a push, and Nessa's own first elsewhere", () => {
+it("lists once answers first, then Nessa's own lasting ones", () => {
   const [allow, deny, always, never, theirs] = options
-  const ids = (asked: Parameters<typeof offeredChoices>[0]) =>
-    offeredChoices(asked).map((option) => option.id)
   const shuffled = [theirs!, never!, always!, deny!, allow!]
-  const push = { remote: "origin", branch: "x", commits: [], more: 0, forced: false }
-  expect(ids({ options: shuffled })).toEqual([
-    "deny",
-    "allow",
-    "nessa.remember.deny",
-    "nessa.remember.allow",
-    "theirs",
-  ])
-  expect(ids({ options: shuffled, push })).toEqual([
-    "deny",
-    "allow",
-    "nessa.remember.deny",
-  ])
-  expect(ids({ options: [theirs!], push })).toEqual(["theirs"])
+  expect(offeredChoices(shuffled)).toEqual([deny, allow, never, always, theirs])
 })
 
 it("[PANELASK-004|test|only-a-lasting-allow] offers a lasting allow when it is the only one", () => {

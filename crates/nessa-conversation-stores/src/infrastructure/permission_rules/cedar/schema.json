@@ -69,6 +69,10 @@
               "type": "String",
               "required": true
             },
+            "served": {
+              "type": "Boolean",
+              "required": true
+            },
             "own": {
               "type": "Boolean",
               "required": true

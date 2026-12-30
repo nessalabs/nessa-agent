@@ -23,9 +23,9 @@ use nessa_agent_domain::agent_execution::permissions::{
     ReviewedCall, RuleSubject, TurnStanding,
 };
 
-/// Option id of Nessa's "always allow in this project" choice.
+/// Option id of Nessa's "always allow" choice, for what the review's label names.
 pub const REMEMBER_ALLOW: &str = "nessa.remember.allow";
-/// Option id of Nessa's "always deny in this project" choice.
+/// Option id of Nessa's "never allow" choice, for what the review's label names.
 pub const REMEMBER_DENY: &str = "nessa.remember.deny";
 
 /// Whether `id` is one of Nessa's remember choices.
@@ -145,8 +145,14 @@ pub trait PermissionRules: Send + Sync {
     ) -> Option<SettledRule>;
 
     /// The lasting choices a review of `call` may offer the owner, in words
-    /// that say what each covers. The default offers none.
-    fn lasting_choices(&self, _workspace: &str, _call: &ReviewedCall) -> LastingChoices {
+    /// that say what each covers, and only what [`Self::remember`] would save.
+    /// The default offers none.
+    fn lasting_choices(
+        &self,
+        _workspace: &str,
+        _source: &str,
+        _call: &ReviewedCall,
+    ) -> LastingChoices {
         LastingChoices::default()
     }
 

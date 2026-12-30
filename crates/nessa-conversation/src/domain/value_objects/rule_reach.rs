@@ -1,11 +1,15 @@
 use super::super::Site;
 use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, RealPlaces};
 use nessa_types::hidden_text::hidden_character;
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 pub const MAX_TARGET_BYTES: usize = 1024;
 const LEAST_FOLDER_DEPTH: usize = 3;
+
+const OWN_SHELL: (Option<&str>, &str) = (Some("nessa"), "shell");
+const WEB_SEARCH: &str = "WebSearch";
 
 const COMMANDS: [&str; 6] = [
     "bash",
@@ -16,7 +20,7 @@ const COMMANDS: [&str; 6] = [
     "execute",
 ];
 const READERS: [&str; 4] = ["read", "view", "read_file", "notebookread"];
-const CHANGERS: [&str; 7] = [
+const CHANGERS: [&str; 9] = [
     "edit",
     "multiedit",
     "write",
@@ -24,6 +28,8 @@ const CHANGERS: [&str; 7] = [
     "notebookedit",
     "patch",
     "apply_patch",
+    "delete",
+    "move",
 ];
 const SEARCHERS: [&str; 4] = ["glob", "grep", "ls", "search"];
 const FETCHERS: [&str; 3] = ["webfetch", "fetch", "web_fetch"];
@@ -130,20 +136,19 @@ impl RuleReach {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CallFacts<'a> {
+pub struct CallFacts {
     pub kind: CallKind,
-    pub name: &'a str,
     pub names_a_tool: bool,
     pub command: Option<String>,
     pub plain: bool,
-    pub places: Option<&'a RealPlaces>,
+    pub places: Option<RealPlaces>,
     pub site: Option<Site>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallReach {
+    tool: String,
     kind: CallKind,
-    tool_names: Option<(String, String)>,
     named: bool,
     command: Option<String>,
     plain: bool,
@@ -154,10 +159,10 @@ pub struct CallReach {
 }
 
 impl CallReach {
-    pub fn of(call: CallFacts<'_>) -> Self {
+    pub fn of(tool: String, call: CallFacts) -> Self {
         let mut reach = Self {
+            tool,
             kind: call.kind,
-            tool_names: shown_names(call.name),
             named: call.names_a_tool,
             command: call.command,
             plain: call.plain,
@@ -167,18 +172,23 @@ impl CallReach {
             site: call.site.map(|site| site.as_str().to_owned()),
         };
         if let Some(places) = call.places {
-            let folders = shared(places, open_folders);
-            reach.offered = offered_folder(&folders, &places.project);
-            reach.folders = texts(&folders);
-            reach.under = texts(&shared(places, every_folder));
+            let itself = usize::from(call.kind != CallKind::Search);
+            let under = places.files.iter();
+            let under = under.flat_map(|file| file.ancestors().skip(itself));
+            reach.under = texts(&under.map(Path::to_owned).collect::<BTreeSet<_>>());
+            if places.all && call.kind != CallKind::Search {
+                let folders = shared(&places.files);
+                reach.offered = offered_folder(&folders, &places.project);
+                reach.folders = texts(&folders);
+            }
         }
         reach
     }
 
-    pub fn on_site(site: &Site) -> Self {
+    pub fn on_site(tool: &str, site: &Site) -> Self {
         Self {
+            tool: tool.to_owned(),
             kind: CallKind::Page,
-            tool_names: None,
             named: true,
             command: None,
             plain: false,
@@ -187,6 +197,10 @@ impl CallReach {
             offered: None,
             site: Some(site.as_str().to_owned()),
         }
+    }
+
+    pub fn tool(&self) -> &str {
+        &self.tool
     }
 
     pub fn kind(&self) -> CallKind {
@@ -237,8 +251,9 @@ impl CallReach {
         };
         let folder = self.offered.as_ref().map(|(_, name)| name.as_str());
         Some(match self.narrowest()? {
+            RuleReach::Tool if self.tool == WEB_SEARCH => format!("{verb} searching the web"),
             RuleReach::Tool => {
-                let (server, tool) = self.tool_names.as_ref()?;
+                let (server, tool) = shown_names(&self.tool)?;
                 format!("{verb} {tool} in {server}")
             }
             RuleReach::Command(_) => format!("{verb} this command"),
@@ -266,17 +281,26 @@ pub fn server_and_tool(name: &str) -> (Option<&str>, &str) {
     }
 }
 
+pub fn one_name(server: Option<&str>, tool: &str) -> String {
+    match server {
+        Some(server) => format!("mcp__{server}__{tool}"),
+        None => tool.to_owned(),
+    }
+}
+
+pub fn runs_on_its_own(name: &str) -> bool {
+    let (server, tool) = server_and_tool(name);
+    !server.is_some_and(own_server) || (server, tool) == OWN_SHELL
+}
+
 pub fn own_server(server: &str) -> bool {
     server == "nessa" || server.starts_with("nessa-")
 }
 
-fn shown_names(name: &str) -> Option<(String, String)> {
+fn shown_names(name: &str) -> Option<(&str, &str)> {
     let (server, tool) = server_and_tool(name);
-    if name.chars().any(hidden_character) || server.is_some_and(own_server) {
-        return None;
-    }
-    let place = server.unwrap_or("this project");
-    Some((place.to_owned(), tool.to_owned()))
+    let hidden = name.chars().any(hidden_character) || server.is_some_and(own_server);
+    (!hidden).then_some((server.unwrap_or("this project"), tool))
 }
 
 fn bounded(text: String) -> Option<String> {
@@ -308,12 +332,8 @@ fn open_folders(file: &Path) -> Vec<PathBuf> {
     folders
 }
 
-fn every_folder(file: &Path) -> Vec<PathBuf> {
-    file.ancestors().skip(1).map(Path::to_owned).collect()
-}
-
-fn shared(places: &RealPlaces, folders_of: fn(&Path) -> Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut each = places.files.iter().map(|file| folders_of(file));
+fn shared(files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut each = files.iter().map(|file| open_folders(file));
     let first = each.next().unwrap_or_default();
     each.fold(first, |kept, folders| {
         kept.into_iter()
@@ -340,16 +360,17 @@ fn offered_folder(folders: &[PathBuf], project: &Path) -> Option<(String, String
     {
         return None;
     }
-    let name = folder.file_name()?.to_str()?;
+    let name = names[names.len() - 2..].iter().map(|name| name.to_str());
+    let name = name.collect::<Option<Vec<_>>>()?.join("/");
     if name.chars().any(hidden_character) {
         return None;
     }
-    Some((bounded(text_of(folder)?)?, name.to_owned()))
+    Some((bounded(text_of(folder)?)?, name))
 }
 
-fn texts(folders: &[PathBuf]) -> Vec<String> {
+fn texts<'a>(folders: impl IntoIterator<Item = &'a PathBuf>) -> Vec<String> {
     folders
-        .iter()
+        .into_iter()
         .filter_map(|folder| text_of(folder))
         .collect()
 }

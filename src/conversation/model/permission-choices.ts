@@ -15,28 +15,18 @@ const nessaLasting: ReadonlySet<string> = new Set([
   "nessa.remember.deny",
 ])
 
-function sayWhatTheyCover(ask: PermissionAsk): boolean {
-  if (ask.browser || ask.origin.kind === "mcpApp") return true
-  const { server } = askedTool(ask)
-  return server !== undefined && !builtIn(server)
-}
-
 export function askChoices(ask: PermissionAsk): AskChoices {
   const first = (effect: PermissionChoice["effect"], remembers: boolean) =>
     ask.options.find(
       (option) => option.effect === effect && option.remembers === remembers,
     )
-  const covering = sayWhatTheyCover(ask)
-  const lasting = (effect: PermissionChoice["effect"]) => {
-    if (ask.push || ask.publish) return undefined
-    const saved = ask.options.find(
+  const lasting = (effect: PermissionChoice["effect"]) =>
+    ask.options.find(
       (option) => option.effect === effect && nessaLasting.has(option.id),
-    )
-    return saved ?? (covering ? first(effect, true) : undefined)
-  }
+    ) ?? first(effect, true)
   const allow = first("allow", false)
   const deny = first("deny", false)
-  const always = lasting("allow") ?? (allow ? undefined : first("allow", true))
+  const always = lasting("allow")
   const never = lasting("deny")
   return {
     ...(allow ? { allow } : {}),
@@ -47,17 +37,11 @@ export function askChoices(ask: PermissionAsk): AskChoices {
 }
 
 export function offeredChoices<Choice extends PermissionChoice>(
-  ask: Pick<PermissionAsk, "push" | "publish"> & { readonly options: readonly Choice[] },
+  options: readonly Choice[],
 ): readonly Choice[] {
-  const once = ask.options.filter((option) => !option.remembers)
-  const alwaysAsks =
-    (ask.push !== undefined || ask.publish !== undefined) &&
-    once.some((option) => option.effect === "allow")
-  const lasting = ask.options.filter(
-    (option) => option.remembers && !(alwaysAsks && option.effect === "allow"),
-  )
+  const lasting = options.filter((option) => option.remembers)
   return [
-    ...once,
+    ...options.filter((option) => !option.remembers),
     ...lasting.filter((option) => nessaLasting.has(option.id)),
     ...lasting.filter((option) => !nessaLasting.has(option.id)),
   ]

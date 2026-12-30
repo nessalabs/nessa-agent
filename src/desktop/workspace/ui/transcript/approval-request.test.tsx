@@ -202,7 +202,7 @@ it("draws the first of two answers that allow the same way, the other in the men
   await act(async () => root.unmount())
 })
 
-it("arranges the answers by the card's width, and wraps a long label inside its button", () => {
+it("arranges the answers by the card's width, on one line, and cuts a long label short", () => {
   const sheet = readFileSync(
     resolve("src/desktop/workspace/ui/transcript/approval-card.css"),
     "utf8",
@@ -212,15 +212,15 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
   expect(sheet).toContain("@container approval-top (width < 320px)")
   expect(sheet).not.toMatch(/@container approval-answers \(width < 280px\)/)
   expect(sheet).not.toMatch(/\.workspace-approval-always\s*\{\s*display:\s*none/)
-  expect(sheet).toMatch(/\.workspace-approval-actions\s*\{[^}]*flex-wrap:\s*wrap/)
-  expect(sheet).toMatch(/\.workspace-approval-allow\s*\{[^}]*flex-wrap:\s*wrap/)
+  expect(sheet).not.toMatch(/\.workspace-approval-actions\s*\{[^}]*flex-wrap/)
+  expect(sheet).not.toMatch(/\.workspace-approval-allow\s*\{[^}]*flex-wrap/)
   const answers = sheet.match(
     /\.workspace-approval-actions \.workspace-button\s*\{[^}]*\}/,
   )?.[0]
   expect(answers).toMatch(/max-width:\s*100%/)
   expect(answers).toMatch(/min-width:\s*0/)
-  expect(answers).toMatch(/white-space:\s*normal/)
-  expect(answers).toMatch(/overflow-wrap:\s*anywhere/)
+  expect(answers).toMatch(/text-overflow:\s*ellipsis/)
+  expect(answers).toMatch(/overflow:\s*hidden/)
   const word = sheet.match(/\.workspace-approval-word\s*\{[^}]*\}/)?.[0]
   expect(word).toMatch(/white-space:\s*pre/)
   expect(word).not.toMatch(/overflow-wrap/)

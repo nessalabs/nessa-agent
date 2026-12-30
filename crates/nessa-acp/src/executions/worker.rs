@@ -45,11 +45,11 @@ use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, MessageChunk, MessageId,
 };
 use nessa_agent_domain::agent_execution::permissions::{
-    LastingChoices, PermissionCancellationReason, PermissionCancellationReasonView,
-    PermissionDeadlineSettlement, PermissionDecision, PermissionEffect, PermissionId,
-    PermissionOfferPolicy, PermissionOptionId, PermissionScope, PermissionStateView,
-    QuestionListing, RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
-    ReviewDeclineStage, ReviewedCall, RuleSubject, MAX_OPEN_REVIEWS, MAX_REVIEW_TOOL_NAME_BYTES,
+    PermissionCancellationReason, PermissionCancellationReasonView, PermissionDeadlineSettlement,
+    PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOptionId,
+    PermissionScope, PermissionStateView, QuestionListing, RefusalOutcome, ReviewDecline,
+    ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, ReviewedCall, RuleSubject,
+    MAX_OPEN_REVIEWS, MAX_REVIEW_TOOL_NAME_BYTES,
 };
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::questions::{
@@ -3293,14 +3293,15 @@ impl<P: AcpProfile> Worker<P> {
             .clone();
         let source = self.profile.native_hooks_launch().map(|(name, _)| name);
         let observed = execution.observation_after(&tool);
-        let files = files_named(&input.arguments_json);
+        let named = files_named(&input.arguments_json, observed.locations().as_deref());
+        let files = named.files.clone();
         let reading = bounded_review(
             &*self.config.clock,
             &self.path_classification,
             ReviewSubject {
                 kind: *observed.kind(),
                 locations: observed.locations().clone(),
-                files: files.clone(),
+                named,
             },
             self.config.workspace.clone(),
             Arc::clone(&self.config.workspace_paths),
@@ -3308,10 +3309,8 @@ impl<P: AcpProfile> Worker<P> {
         .await;
         let call = ReviewedCall {
             names_a_tool: self.profile.permission_names_a_tool(&params),
-            mcp: observed
-                .mcp_tool()
-                .filter(|_| self.profile.session_servers_win())
-                .cloned(),
+            mcp: observed.mcp_tool().cloned(),
+            session_servers_win: self.profile.session_servers_win(),
             files,
             places: reading.places,
             ..ReviewedCall::named(&input.name, &input.arguments_json)
@@ -3321,12 +3320,13 @@ impl<P: AcpProfile> Worker<P> {
             .config
             .permission_rules
             .offers_remember(self.conversation_scope(), &execution_id);
-        let lasting = if source.is_some() && owner_turn {
-            let rules = &self.config.permission_rules;
-            rules.lasting_choices(workspace, &call)
-        } else {
-            LastingChoices::default()
-        };
+        let lasting = source
+            .filter(|_| owner_turn)
+            .map(|source| {
+                let rules = &self.config.permission_rules;
+                rules.lasting_choices(workspace, source, &call)
+            })
+            .unwrap_or_default();
         let options = match permission_wire::admit(
             &params,
             &self.config.permissions,

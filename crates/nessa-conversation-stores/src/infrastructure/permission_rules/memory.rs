@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
 use crate::application::{
-    rule_principal, standing_principal, AskedCall, ListedPermissionRule, OwnCall,
+    asked_about, rule_principal, standing_principal, ListedPermissionRule, OwnCall,
     PermissionRuleCatalog, PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard,
     RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement, StoredPermissionRule,
     MAX_WAITING_REVIEWS,
@@ -58,6 +58,18 @@ struct NotedCallers {
 struct LiveRules {
     store: RuleStore,
     rows: Vec<StoredPermissionRule>,
+}
+
+impl LiveRules {
+    fn has_room_for(&self, workspace: &str, source: &str, tool: &str, reach: &RuleReach) -> bool {
+        self.rows.len() < MAX_RULES
+            || self.rows.iter().any(|rule| {
+                rule.workspace == workspace
+                    && rule.source == source
+                    && rule.tool == tool
+                    && &rule.reach == reach
+            })
+    }
 }
 
 struct WaitingReviews {
@@ -235,7 +247,7 @@ impl PermissionRules for PermissionMemory {
         if workspace.is_empty() || crate::domain::ToolSource::named(source).is_none() {
             return None;
         }
-        let call = AskedCall::of(about, workspace)?;
+        let call = asked_about(about, workspace)?;
         let rules = lock(&self.rules).rows.clone();
         let settlement = self
             .evaluator
@@ -254,18 +266,31 @@ impl PermissionRules for PermissionMemory {
         Some(SettledRule::new(reference, effect))
     }
 
-    fn lasting_choices(&self, workspace: &str, call: &ReviewedCall) -> LastingChoices {
+    fn lasting_choices(
+        &self,
+        workspace: &str,
+        source: &str,
+        call: &ReviewedCall,
+    ) -> LastingChoices {
+        let Some(asked) = asked_about(RuleSubject::Call(call), workspace) else {
+            return LastingChoices::default();
+        };
+        let Some(reach) = asked.narrowest() else {
+            return LastingChoices::default();
+        };
+        if !lock(&self.rules).has_room_for(workspace, source, asked.tool(), &reach) {
+            return LastingChoices::default();
+        }
         let offered = |effect| {
-            let asked = AskedCall::of(RuleSubject::Call(call), workspace)?;
             let draft = RuleDraft {
-                tool: asked.tool,
-                reach: &asked.reach.narrowest()?,
+                tool: asked.tool(),
+                reach: &reach,
                 effect,
             };
             self.evaluator
                 .may(RulePrincipal::Owner, RuleChange::Grant, Some(draft))
                 .unwrap_or(false)
-                .then(|| asked.reach.words(effect))?
+                .then(|| asked.words(effect))?
         };
         LastingChoices {
             always: offered(PermissionEffect::Allow),
@@ -281,8 +306,8 @@ impl PermissionRules for PermissionMemory {
         source: &str,
         call: &ReviewedCall,
     ) -> Option<SettledRule> {
-        let mcp = call.mcp.as_ref()?;
-        let asked = AskedCall::of(RuleSubject::Call(call), workspace)?;
+        let mcp = call.mcp.as_ref().filter(|_| call.session_servers_win)?;
+        let asked = asked_about(RuleSubject::Call(call), workspace)?;
         let standing = lock(&self.arms).of(conversation, execution);
         let rules = lock(&self.rules).rows.clone();
         let who = standing_principal(standing);
@@ -360,11 +385,10 @@ impl PermissionRules for PermissionMemory {
         {
             return Err(RememberError::Refused);
         }
-        let asked =
-            AskedCall::of(request.about, request.workspace).ok_or(RememberError::Refused)?;
-        let reach = asked.reach.narrowest().ok_or(RememberError::Refused)?;
+        let asked = asked_about(request.about, request.workspace).ok_or(RememberError::Refused)?;
+        let reach = asked.narrowest().ok_or(RememberError::Refused)?;
         let draft = RuleDraft {
-            tool: asked.tool,
+            tool: asked.tool(),
             reach: &reach,
             effect: request.effect,
         };
@@ -378,13 +402,7 @@ impl PermissionRules for PermissionMemory {
             Err(_) => return Err(RememberError::Unavailable),
         }
         let mut rules = lock(&self.rules);
-        let replacing = rules.rows.iter().any(|rule| {
-            rule.workspace == request.workspace
-                && rule.source == request.source
-                && rule.tool == asked.tool
-                && rule.reach == reach
-        });
-        if !replacing && rules.rows.len() >= MAX_RULES {
+        if !rules.has_room_for(request.workspace, request.source, asked.tool(), &reach) {
             return Err(RememberError::Unavailable);
         }
         let id = format!("pr_{}", uuid::Uuid::new_v4().simple());
@@ -394,7 +412,7 @@ impl PermissionRules for PermissionMemory {
             .remember(RememberWrite {
                 workspace: request.workspace,
                 source: request.source,
-                tool: asked.tool,
+                tool: asked.tool(),
                 reach: &reach,
                 effect: request.effect,
                 granted_by: request.granted_by,
@@ -469,7 +487,7 @@ impl PermissionRuleCatalog for PermissionMemory {
             RuleChange::Grant => Some(RuleDraft {
                 tool: "rule",
                 reach: &RuleReach::Tool,
-                effect: PermissionEffect::Allow,
+                effect: PermissionEffect::Deny,
             }),
             RuleChange::Revoke | RuleChange::List => None,
         };
@@ -1066,10 +1084,15 @@ mod tests {
     fn the_two_hundred_fifty_seventh_new_key_is_not_stored() {
         let (_dir, memory) = open();
         for index in 0..MAX_RULES {
-            remember(&memory, &format!("tool-{index}"), PermissionEffect::Allow).unwrap();
+            remember(
+                &memory,
+                &format!("mcp__app__tool-{index}"),
+                PermissionEffect::Allow,
+            )
+            .unwrap();
         }
         assert_eq!(
-            remember(&memory, "overflow", PermissionEffect::Allow).unwrap_err(),
+            remember(&memory, "mcp__app__overflow", PermissionEffect::Allow).unwrap_err(),
             RememberError::Unavailable
         );
         assert!(memory
@@ -1077,7 +1100,7 @@ mod tests {
                 PermissionCaller::Owner,
                 "/work",
                 "claude",
-                RuleSubject::Call(&asked("overflow"))
+                RuleSubject::Call(&asked("mcp__app__overflow"))
             )
             .is_none());
         assert_eq!(memory.list(RulePrincipal::Owner).unwrap().len(), MAX_RULES);
@@ -1093,7 +1116,7 @@ mod tests {
         db.execute(
             "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
              INSERT INTO permission_rule
-             SELECT 'r'||i,'1','/work','claude','tool'||i,'tool','','allow','owner','surface','request' FROM ids",
+             SELECT 'r'||i,'1','/work','claude','mcp__app__tool'||i,'tool','','allow','owner','surface','request' FROM ids",
             [limit],
         ).unwrap();
         assert_eq!(

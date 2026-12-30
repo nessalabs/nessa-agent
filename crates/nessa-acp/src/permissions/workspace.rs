@@ -93,31 +93,135 @@ impl ReviewReading {
 pub(crate) struct ReviewSubject {
     pub(crate) kind: Option<ToolKind>,
     pub(crate) locations: Option<Vec<FileLocation>>,
-    /// See [`files_named`].
-    pub(crate) files: Vec<String>,
+    pub(crate) named: NamedFiles,
 }
 
-/// The files a call's arguments name, as they are written there.
-pub(crate) fn files_named(arguments_json: &str) -> Vec<String> {
-    let arguments: Map<String, Value> = serde_json::from_str(arguments_json).unwrap_or_default();
-    if let Some(Value::Object(changes)) = arguments.get("changes") {
-        return changes.keys().cloned().collect();
+/// The files a call names, as it wrote them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NamedFiles {
+    pub(crate) files: Vec<String>,
+    /// Whether every part of the call was understood, so that no other file
+    /// can be hiding in it.
+    pub(crate) all: bool,
+}
+
+const FILE_KEYS: [&str; 4] = ["file_path", "filePath", "path", "notebook_path"];
+/// Arguments of the file tools of Claude and Codex that name no file.
+const KEYS_THAT_NAME_NO_FILE: [&str; 14] = [
+    "offset",
+    "limit",
+    "pages",
+    "old_string",
+    "new_string",
+    "replace_all",
+    "edits",
+    "content",
+    "cell_id",
+    "cell_type",
+    "edit_mode",
+    "new_source",
+    "type",
+    "unified_diff",
+];
+
+/// Every file a call names: in its arguments, in a patch, in the call a sparse
+/// Codex approval repeats, and in the locations the agent reported.
+pub(crate) fn files_named(arguments_json: &str, locations: Option<&[FileLocation]>) -> NamedFiles {
+    let parsed = serde_json::from_str::<Map<String, Value>>(arguments_json);
+    let mut named = NamedFiles {
+        files: Vec::new(),
+        all: parsed.is_ok(),
+    };
+    for (key, value) in &parsed.unwrap_or_default() {
+        match (key.as_str(), value) {
+            ("changes", Value::Object(changes)) => {
+                for (file, change) in changes {
+                    named.file(file);
+                    named.change(change);
+                }
+            }
+            ("toolCall", Value::Object(call)) => named.repeated(call),
+            ("metadata", _) => {}
+            (key, value) => named.argument(key, value),
+        }
     }
-    ["file_path", "filePath", "path", "notebook_path"]
-        .into_iter()
-        .filter_map(|key| Some(arguments.get(key)?.as_str()?.to_owned()))
-        .collect()
+    for location in locations.unwrap_or_default() {
+        named.file(location.path().as_str());
+    }
+    named
+}
+
+impl NamedFiles {
+    fn file(&mut self, file: &str) {
+        if !self.files.iter().any(|known| known == file) {
+            self.files.push(file.to_owned());
+        }
+    }
+
+    fn argument(&mut self, key: &str, value: &Value) {
+        if FILE_KEYS.contains(&key) {
+            self.path(value);
+        } else {
+            self.all &= KEYS_THAT_NAME_NO_FILE.contains(&key);
+        }
+    }
+
+    fn path(&mut self, value: &Value) {
+        match value.as_str() {
+            Some(file) => self.file(file),
+            None => self.all = false,
+        }
+    }
+
+    fn change(&mut self, change: &Value) {
+        let Value::Object(change) = change else {
+            self.all = false;
+            return;
+        };
+        for (key, value) in change {
+            match (key.as_str(), value) {
+                ("move_path", Value::Null) => {}
+                ("move_path", value) => self.path(value),
+                (key, value) => self.argument(key, value),
+            }
+        }
+    }
+
+    fn repeated(&mut self, call: &Map<String, Value>) {
+        let each = |key: &str| {
+            call.get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        };
+        for part in each("locations").chain(each("content")) {
+            if let Some(file) = part.get("path").and_then(Value::as_str) {
+                self.file(file);
+            }
+        }
+    }
+}
+
+/// A path another program may read differently than Nessa does.
+fn unsure(file: &str) -> bool {
+    file.is_empty() || file.trim() != file || file.starts_with('~')
 }
 
 fn real_places(
-    files: &[String],
+    named: &NamedFiles,
     workspace: &Path,
     paths: &dyn WorkspacePaths,
 ) -> Option<RealPlaces> {
-    let place = |file: &String| paths.place(&workspace.join(file));
+    let place = |file: &String| {
+        (!unsure(file))
+            .then(|| paths.place(&workspace.join(file)))
+            .flatten()
+    };
+    let files: Vec<PathBuf> = named.files.iter().filter_map(place).collect();
     Some(RealPlaces {
         project: paths.resolve(workspace)?,
-        files: files.iter().map(place).collect::<Option<_>>()?,
+        all: named.all && files.len() == named.files.len(),
+        files,
     })
 }
 
@@ -177,7 +281,7 @@ async fn review_on(
         });
         ReviewReading {
             class,
-            places: real_places(&subject.files, &workspace, &*paths),
+            places: real_places(&subject.named, &workspace, &*paths),
         }
     };
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -233,7 +337,7 @@ mod tests {
         ReviewSubject {
             kind: Some(kind),
             locations,
-            files: Vec::new(),
+            named: NamedFiles::default(),
         }
     }
 
@@ -269,7 +373,7 @@ mod tests {
                 let clock = RuntimeClock::new();
                 let budget = Arc::new(Semaphore::new(1));
                 let subject = ReviewSubject {
-                    files: files_named(&arguments.to_string()),
+                    named: files_named(&arguments.to_string(), None),
                     ..ReviewSubject::default()
                 };
                 let paths = Arc::new(crate::workspace_paths::FilesystemPaths);
@@ -280,20 +384,54 @@ mod tests {
             }
         };
         let edit = |file: &str| serde_json::json!({ "file_path": file });
-        let patch = serde_json::json!({ "changes": { "a.md": {}, "linked/b.md": {} } });
-        for (arguments, expected) in [
-            (edit("a.md"), Some(vec!["project/a.md"])),
-            (edit("linked/new.md"), Some(vec!["notes/new.md"])),
-            (edit("broken"), None),
-            (patch, Some(vec!["project/a.md", "notes/b.md"])),
-            (serde_json::json!({ "command": "ls" }), Some(vec![])),
+        let changes = |changes: serde_json::Value| serde_json::json!({ "changes": changes });
+        let moved = serde_json::json!({ "a.md": { "type": "update", "move_path": "linked/b.md" } });
+        let odd = serde_json::json!({ "a.md": { "destination": "linked/b.md" } });
+        let two = serde_json::json!({ "file_path": "a.md", "path": "linked/b.md" });
+        let wider = serde_json::json!({ "file_path": "a.md", "grant_root": "/" });
+        let repeated = serde_json::json!({
+            "toolCall": { "locations": [{ "path": "a.md" }], "content": [{ "path": "b.md" }] },
+            "metadata": null,
+        });
+        let both = vec!["project/a.md", "notes/b.md"];
+        for (arguments, files, all) in [
+            (edit("a.md"), vec!["project/a.md"], true),
+            (edit("linked/new.md"), vec!["notes/new.md"], true),
+            (edit("broken"), vec![], false),
+            (edit("~/a.md"), vec![], false),
+            (edit(" a.md"), vec![], false),
+            (edit(""), vec![], false),
+            (
+                changes(serde_json::json!({ "a.md": {}, "linked/b.md": {} })),
+                both.clone(),
+                true,
+            ),
+            (changes(moved), both.clone(), true),
+            (changes(odd), vec!["project/a.md"], false),
+            (two, both, true),
+            (wider, vec!["project/a.md"], false),
+            (repeated, vec!["project/a.md", "project/b.md"], true),
+            (serde_json::json!({ "command": "ls" }), vec![], false),
         ] {
-            let places = expected.map(|files| RealPlaces {
+            let places = RealPlaces {
                 project: real.join("project"),
                 files: files.iter().map(|file| real.join(file)).collect(),
-            });
-            assert_eq!(read(arguments.clone()).await, places, "{arguments}");
+                all,
+            };
+            assert_eq!(read(arguments.clone()).await, Some(places), "{arguments}");
         }
+    }
+
+    #[test]
+    fn spec_lasting_002_reported_places_count_too() {
+        let reported = [
+            location(Path::new("/x/b.md")),
+            location(Path::new("/x/a.md")),
+        ];
+        let named = files_named(r#"{"file_path":"/x/a.md"}"#, Some(&reported));
+        assert_eq!(named.files, ["/x/a.md", "/x/b.md"]);
+        assert!(named.all);
+        assert!(!files_named("not json", Some(&reported)).all);
     }
 
     #[test]

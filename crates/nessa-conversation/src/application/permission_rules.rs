@@ -1,9 +1,6 @@
-use super::call_reach::call_reach;
-use crate::domain::{CallReach, RuleReach, Site};
+use crate::domain::{CallReach, RuleReach};
 use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::permissions::{
-    PermissionEffect, RuleSubject, TurnStanding,
-};
+use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, TurnStanding};
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
 
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
@@ -27,22 +24,6 @@ pub struct RuleDraft<'a> {
     pub tool: &'a str,
     pub reach: &'a RuleReach,
     pub effect: PermissionEffect,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AskedCall<'a> {
-    pub tool: &'a str,
-    pub reach: CallReach,
-}
-
-impl<'a> AskedCall<'a> {
-    pub fn of(about: RuleSubject<'a>, workspace: &str) -> Option<Self> {
-        let (tool, reach) = match about {
-            RuleSubject::Call(call) => (call.name.as_str(), call_reach(call, workspace)),
-            RuleSubject::Site { tool, site } => (tool, CallReach::on_site(&Site::parse(site)?)),
-        };
-        (!tool.is_empty()).then_some(Self { tool, reach })
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +87,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         principal: RulePrincipal,
         workspace: &str,
         source: &str,
-        call: &AskedCall<'_>,
+        call: &CallReach,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable>;
 

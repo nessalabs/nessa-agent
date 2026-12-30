@@ -165,7 +165,7 @@ pub use browser_policy::{
     BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
     OpenBrowserBridge,
 };
-pub use call_reach::call_reach;
+pub use call_reach::{asked_about, call_reach};
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
     CatalogueHead, CatalogueKey, CataloguePage, CataloguePageRequest, CatalogueValue,
@@ -212,10 +212,10 @@ pub use owner_phone_policy::{
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use permission_rules::{
-    rule_principal, standing_principal, AskedCall, ListedPermissionRule, OwnCall,
-    PermissionRuleCatalog, PermissionRulePolicyEvaluator, PermissionRuleUnavailable,
-    PublishedReview, RememberedRules, ReviewBoard, RuleCatalogError, RuleChange, RuleDraft,
-    RulePrincipal, RuleSettlement, StoredPermissionRule, MAX_WAITING_REVIEWS,
+    rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
+    PermissionRulePolicyEvaluator, PermissionRuleUnavailable, PublishedReview, RememberedRules,
+    ReviewBoard, RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement,
+    StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 pub use ports::{

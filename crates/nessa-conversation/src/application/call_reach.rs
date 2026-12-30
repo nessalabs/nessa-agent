@@ -1,5 +1,7 @@
-use crate::domain::{own_server, server_and_tool, CallFacts, CallKind, CallReach, Site};
-use nessa_agent_domain::agent_execution::permissions::{RealPlaces, ReviewedCall};
+use crate::domain::{
+    one_name, own_server, runs_on_its_own, server_and_tool, CallFacts, CallKind, CallReach, Site,
+};
+use nessa_agent_domain::agent_execution::permissions::{RealPlaces, ReviewedCall, RuleSubject};
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -18,14 +20,22 @@ const KEYS_THAT_KEEP_THE_MEANING: [&str; 10] = [
     "_meta",
 ];
 
+pub fn asked_about(about: RuleSubject<'_>, workspace: &str) -> Option<CallReach> {
+    let reach = match about {
+        RuleSubject::Call(call) => call_reach(call, workspace),
+        RuleSubject::Site { tool, site } => CallReach::on_site(tool, &Site::parse(site)?),
+    };
+    (!reach.tool().is_empty()).then_some(reach)
+}
+
 pub fn call_reach(call: &ReviewedCall, workspace: &str) -> CallReach {
-    let (name, arguments) = named_and_given(call);
+    let name = name_of(call);
+    let arguments = given(call, &name);
     let kind = kind_of(&name, call, &arguments);
     let places = call.places.as_ref();
     let mut facts = CallFacts {
         kind,
-        name: &name,
-        names_a_tool: call.names_a_tool,
+        names_a_tool: call.names_a_tool || call.mcp.is_some(),
         command: None,
         plain: false,
         places: None,
@@ -34,31 +44,43 @@ pub fn call_reach(call: &ReviewedCall, workspace: &str) -> CallReach {
     match kind {
         CallKind::Command => {
             facts.command = command_of(&arguments);
-            facts.plain = plain(&arguments, workspace, places);
+            facts.plain = runs_on_its_own(&name) && plain(&arguments, workspace, places);
         }
-        CallKind::Read | CallKind::Change => {
-            facts.places = places.filter(|read| read.files.len() == call.files.len());
-        }
+        CallKind::Read | CallKind::Change => facts.places = places.cloned(),
+        CallKind::Search => facts.places = places.cloned().map(|places| searched(call, places)),
         CallKind::Page => facts.site = site_of(&arguments),
-        CallKind::Search | CallKind::Tool => {}
+        CallKind::Tool => {}
     }
-    CallReach::of(facts)
+    CallReach::of(name, facts)
 }
 
-fn named_and_given(call: &ReviewedCall) -> (String, Map<String, Value>) {
+fn name_of(call: &ReviewedCall) -> String {
+    match &call.mcp {
+        Some(mcp) => one_name(Some(mcp.server()), mcp.tool()),
+        None => {
+            let (server, tool) = server_and_tool(&call.name);
+            one_name(server, tool)
+        }
+    }
+}
+
+fn searched(call: &ReviewedCall, mut places: RealPlaces) -> RealPlaces {
+    if call.files.is_empty() {
+        places.files.push(places.project.clone());
+    }
+    places
+}
+
+fn given(call: &ReviewedCall, name: &str) -> Map<String, Value> {
     let said = serde_json::from_str::<Map<String, Value>>(&call.arguments_json).unwrap_or_default();
     let text = |key: &str| said.get(key).and_then(Value::as_str);
     let wrapped = (text("server"), text("tool"), said.get("arguments"));
     if let (3, (Some(server), Some(tool), Some(Value::Object(given)))) = (said.len(), wrapped) {
-        match server_and_tool(&call.name) {
-            (None, _) if !call.names_a_tool => {
-                return (format!("mcp__{server}__{tool}"), given.clone());
-            }
-            named if named == (Some(server), tool) => return (call.name.clone(), given.clone()),
-            _ => {}
+        if one_name(Some(server), tool) == name {
+            return given.clone();
         }
     }
-    (call.name.clone(), said)
+    said
 }
 
 fn kind_of(name: &str, call: &ReviewedCall, arguments: &Map<String, Value>) -> CallKind {

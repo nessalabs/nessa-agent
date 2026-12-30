@@ -261,7 +261,7 @@ export function ApprovalActions({
                 data-answer={option.choice}
                 onSelect={answer(option)}
               >
-                {option.label}
+                {shownName(option.label)}
               </MenuItem>
             ))}
           </DropdownMenuContent>
@@ -283,7 +283,7 @@ export function ApprovalActions({
               data-answer={refuse.choice}
               data-option={refuse.id}
               disabled={disabled}
-              title={refuse.label}
+              title={shownName(refuse.label)}
               {...tips.deny}
               onClick={answer(refuse)}
             >
@@ -299,7 +299,7 @@ export function ApprovalActions({
                 data-option={allow.id}
                 data-primary
                 disabled={disabled}
-                title={allow.label}
+                title={shownName(allow.label)}
                 {...tips[allow.choice]}
                 onClick={answer(allow)}
               >
@@ -340,7 +340,7 @@ export function ApprovalActions({
               data-answer={refuse.choice}
               data-option={refuse.id}
               disabled={disabled}
-              title={refuse.label}
+              title={shownName(refuse.label)}
               {...tips.deny}
               onClick={answer(refuse)}
             >
@@ -367,7 +367,7 @@ export function ApprovalActions({
                     data-answer={option.choice}
                     onSelect={answer(option)}
                   >
-                    {option.label}
+                    {shownName(option.label)}
                   </MenuItem>
                 ))}
               </DropdownMenuContent>
@@ -381,7 +381,7 @@ export function ApprovalActions({
                 type="button"
                 className="workspace-button workspace-approval-always"
                 aria-label={shownName(allowAlways.label)}
-                title={allowAlways.label}
+                title={shownName(allowAlways.label)}
                 data-answer={allowAlways.choice}
                 data-option={allowAlways.id}
                 disabled={disabled}
@@ -404,7 +404,7 @@ export function ApprovalActions({
                 data-option={allowOnce.id}
                 data-primary
                 disabled={disabled}
-                title={allowOnce.label}
+                title={shownName(allowOnce.label)}
                 {...tips.once}
                 onClick={answer(allowOnce)}
               >

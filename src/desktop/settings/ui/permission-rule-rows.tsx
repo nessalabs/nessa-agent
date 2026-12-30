@@ -152,24 +152,30 @@ function commandLine(command: string): string {
     : line
 }
 
-function covered({ reach, target, tool }: PermissionRule): string {
-  if (target === undefined) return tool
+function toolLine(tool: string): string {
+  if (tool === "WebSearch") return "searching the web"
+  const [, server, name] = /^mcp__(.+?)__(.+)$/.exec(tool) ?? []
+  return shownName(server && name ? `${name} in ${server}` : tool)
+}
+
+function covered({ reach, target, tool }: PermissionRule, whole = false): string {
+  if (target === undefined) return toolLine(tool)
   switch (reach) {
     case "command":
-      return `“${commandLine(target)}”`
+      return `“${whole ? shownCommand(target) : commandLine(target)}”`
     case "reading":
       return `reading in ${shownName(target)}`
     case "changes":
       return `changes in ${shownName(target)}`
     case "site":
-      return `${Object.hasOwn(browserActions, tool) ? browserActions[tool] : "reading"} ${target}`
+      return `${Object.hasOwn(browserActions, tool) ? browserActions[tool] : "reading"} ${shownName(target)}`
     case "tool":
-      return tool
+      return toolLine(tool)
   }
 }
 
-function ruleLabel(rule: PermissionRule): string {
-  return `${rule.effect === "allow" ? "Always" : "Never"} allow ${covered(rule)}`
+function ruleLabel(rule: PermissionRule, whole = false): string {
+  return `${rule.effect === "allow" ? "Always" : "Never"} allow ${covered(rule, whole)}`
 }
 
 function matches(rule: PermissionRule, query: string): boolean {
@@ -324,7 +330,7 @@ function RuleProject({
               key={rule.ruleId}
               setting={!folds && first && index === 0 ? "remembered-rules" : undefined}
               className={folds ? "settings-rule-in-project" : undefined}
-              label={ruleLabel(rule)}
+              label={<span title={ruleLabel(rule, true)}>{ruleLabel(rule)}</span>}
               detail={folds ? rule.source : `${rule.source} · ${rule.workspace}`}
               data-rule={rule.ruleId}
               control={

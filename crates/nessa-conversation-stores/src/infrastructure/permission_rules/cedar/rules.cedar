@@ -13,6 +13,7 @@ forbid (
   resource is Nessa::Rule
 )
 when {
+  !resource.served &&
   ["browser_read", "browser_navigate", "browser_act"].contains(resource.tool) &&
   resource.reach != "site"
 };
@@ -24,6 +25,7 @@ forbid (
   resource is Nessa::Rule
 )
 when {
+  !resource.served &&
   ["browser_tabs", "browser_screenshot"].contains(resource.tool)
 };
 
@@ -41,7 +43,11 @@ forbid (
   action == Nessa::Action::"rule.grant",
   resource is Nessa::Rule
 )
-when { resource.allows && resource.reach == "tool" && resource.kind != "tool" };
+when {
+  resource.allows &&
+  resource.reach == "tool" &&
+  !(resource.served || resource.tool == "WebSearch")
+};
 
 @id("rule.grant.push_always_asks")
 forbid (
@@ -51,7 +57,7 @@ forbid (
 )
 when { resource.allows && resource.pushes };
 
-@id("rule.grant.consequential_tools_always_ask")
+@id("rule.grant.own_tools_always_ask")
 forbid (
   principal,
   action == Nessa::Action::"rule.grant",
@@ -60,14 +66,7 @@ forbid (
 when {
   resource.allows &&
   resource.own &&
-  [
-    "run_with_secrets",
-    "run_on_machine",
-    "machine_job",
-    "send_file_to_machine",
-    "publish_page",
-    "request_access"
-  ].contains(resource.tool)
+  !(resource.reach == "command" && resource.tool == "shell")
 };
 
 @id("rule.revoke")

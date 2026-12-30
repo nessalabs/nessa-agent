@@ -4,9 +4,9 @@ title: What a saved permission covers
 kind: statechart
 status: implemented
 summary: "Always and never cover one command, one folder, one site, or one
-  connected app's tool, as the question said. A push and Nessa's most
-  consequential tools are never saved as always. An always from before rules
-  were narrow is dropped, so it is asked about once more."
+  connected app's tool, as the question said. A push and Nessa's own tools,
+  except its shell for one command, are never saved as always. An always from
+  before rules were narrow is dropped, so it is asked about once more."
 parent: sdk
 sources:
   - crates/nessa-agent-ports/src/agent_execution/permissions/rules.rs
@@ -22,10 +22,10 @@ model:
   config: tla/services/sdk/NarrowRules.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T04:28:13.320Z
+  date: 2026-12-30T06:56:01.446Z
   config: tla/services/sdk/NarrowRules.cfg
-  modelDigest: 2816b3aa6855ce5c8155f4392f2a8d1f796f8e8850d073ba5e34e66c0d8348bc
-  states: 79
+  modelDigest: f77fd087c1d25b59839c805f8b87fc4dd1ffba3ba98b150c36d0cc3e28bcb080
+  states: 98
   held:
     - TypeOK
     - UnaskedOnlyWhereChosen
@@ -44,14 +44,27 @@ command in the project. A saved rule now covers what the question named.
 
 | The question is about | A saved rule covers | It is not offered when |
 | --- | --- | --- |
-| a command | that command, letter for letter | the command pushes, or the call carries an option Nessa doesn't know |
-| files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | the files' real place can't be read, the folder is as wide as a home folder, or a hidden folder or file is in between |
+| a command | that command, letter for letter | the command pushes, is over 1,024 bytes, or the call carries an option Nessa doesn't know |
+| files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | a file's real place can't be read, a part of the call Nessa doesn't know could name another file, the folder is as wide as a home folder, or a hidden folder or file is in between |
 | a web page | that site | the address has no ordinary host name |
-| a connected app's tool | that tool on that app | |
-| using a secret, running on a cloud machine, publishing, more access | nothing | always |
+| a connected app's tool, or searching the web | that tool | |
+| a search in files | nothing | always |
+| another built-in tool | that tool, for "never" only | the choice is "always" |
+| one of Nessa's own tools, except its shell | nothing | always |
+
+Nothing is offered once 256 rules are saved, since the next one could not be kept.
 
 "Never" is offered beside "always" and covers the same, and a "never" on a command
 holds whatever other options the call carries. It wins over any "always".
+
+An "always" on a folder needs every file of the call to be inside it. A "never" needs
+one, so a patch that also touches another folder is still refused. "Never" on reading
+covers a search in that folder or below it. A search that starts above the folder is
+asked about, not refused.
+
+An agent program may offer its own "always", which it remembers by itself. Nessa leaves
+it out wherever the program also takes an answer for this once, because it can't say
+what that choice covers or take it back.
 
 ```mermaid
 stateDiagram-v2
@@ -72,8 +85,9 @@ stateDiagram-v2
 
 | Fact | Owner | How others learn it |
 | --- | --- | --- |
+| Which tool a call is, in one spelling | `CallReach::tool`, from what the agent program marked, else from the name | saved rules, the entity Cedar decides on |
 | What a call is about | `CallReach` in `nessa-conversation`, read from the call by `call_reach` | the entity Cedar decides on; the words of the choice |
-| Which files a call names, and where they really are | the ACP adapter, which reads the arguments and follows links | `ReviewedCall::files` and `ReviewedCall::places` |
+| Which files a call names, and where they really are | the ACP adapter, which reads the arguments and reported places, and follows links | `ReviewedCall::files`, and `ReviewedCall::places` with whether that is all of them |
 | What may be saved | `rules.cedar`, the `rule.grant` policies | a choice Cedar would refuse is not offered, and saving asks again |
 | What is saved | the permission rule store | `permissionRules.list` |
 
@@ -87,7 +101,7 @@ rules already name a site, and a connected app's tool is still one tool, so both
 ## Model coverage
 
 `NarrowRules.tla` starts from each kind of old rule, then runs questions about two
-places, one inside the other, and a push through allow, always, never and revoke in every order.
+places, one inside the other, a call that touches both, and a push through allow, always, never and revoke in every order.
 `UnaskedOnlyWhereChosen`, `PushAlwaysAsks` and `NeverWins` hold.
 `scripts/state-docs/probes/narrow-rules.mjs` breaks each guard in turn. The model
 takes the reading of a call as given; table tests cover it for each kind of tool.

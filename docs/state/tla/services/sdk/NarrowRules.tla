@@ -8,22 +8,32 @@ OwnReachOnly == TRUE
 BroadDropped == TRUE
 PushRefused == TRUE
 NeverFirst == TRUE
+NeverMeetsAnyPlace == TRUE
+AlwaysNeedsEveryPlace == TRUE
 Witness == TRUE
 
-Calls == {"One", "Two", "Push"}
+Calls == {"One", "Two", "Push", "Across"}
 Every == "Every"
 Outer == "Outer"
-Reaches == Calls \cup {Outer, Every}
+Places(call) == IF call = "Across" THEN {"One", "Two"} ELSE {call}
+Reaches == {"One", "Push", Outer, Every}
+Named == Calls \ {"Across"}
 NamedBy(call) == IF call = "Two" THEN Outer ELSE call
 Effects == {"Allow", "Deny"}
 NoCall == "None"
 Nothing == [how |-> "None", call |-> NoCall]
 
 Rule(reach, effect) == [reach |-> reach, effect |-> effect]
-Reached(reach, call) ==
-  \/ reach \in {call, Every}
-  \/ reach = Outer /\ call \in {"One", "Two"}
-Covers(rule, call) == Reached(rule.reach, call)
+In(reach) ==
+  CASE reach = Every -> {"One", "Two", "Push"}
+    [] reach = Outer -> {"One", "Two"}
+    [] OTHER -> {reach}
+Meets(reach, call) == Places(call) \cap In(reach) # {}
+Holds(reach, call) == Places(call) \subseteq In(reach)
+Covers(rule, call) ==
+  IF rule.effect = "Allow"
+  THEN IF AlwaysNeedsEveryPlace THEN Holds(rule.reach, call) ELSE Meets(rule.reach, call)
+  ELSE IF NeverMeetsAnyPlace THEN Meets(rule.reach, call) ELSE Holds(rule.reach, call)
 Has(effect, call) == \E rule \in rules : rule.effect = effect /\ Covers(rule, call)
 
 Init ==
@@ -60,7 +70,7 @@ AnswersOnce ==
   /\ UNCHANGED <<open, rules, chosen>>
 
 Saves(effect) ==
-  /\ waiting # NoCall
+  /\ waiting \in Named
   /\ PushRefused => ~(waiting = "Push" /\ effect = "Allow")
   /\ LET reach == IF OwnReachOnly THEN NamedBy(waiting) ELSE Every IN
        rules' = {rule \in rules : rule.reach # reach} \cup {Rule(reach, effect)}
@@ -91,9 +101,11 @@ TypeOK ==
   /\ waiting \in Calls \cup {NoCall}
   /\ chosen \subseteq (Reaches \X Effects)
 
-Chose(effect, call) ==
-  \E each \in chosen : each[2] = effect /\ Reached(each[1], call)
-UnaskedOnlyWhereChosen == last.how = "Unasked" => Chose("Allow", last.call)
+UnaskedOnlyWhereChosen ==
+  last.how = "Unasked" =>
+    \E each \in chosen : each[2] = "Allow" /\ Holds(each[1], last.call)
 PushAlwaysAsks == ~(last.how = "Unasked" /\ last.call = "Push")
-NeverWins == last.how = "Unasked" => ~Chose("Deny", last.call)
+NeverWins ==
+  last.how = "Unasked" =>
+    ~\E each \in chosen : each[2] = "Deny" /\ Meets(each[1], last.call)
 =============================================================================

@@ -352,6 +352,7 @@ fn a_site_that_is_not_a_host_refuses_the_file_and_leaves_it() {
 fn history(arguments: &str) -> ReviewedCall {
     ReviewedCall {
         mcp: Some(McpTool::new("nessa-agents", "read_transcript").unwrap()),
+        session_servers_win: true,
         ..ReviewedCall::named("mcp__nessa-agents__read_transcript", arguments.to_owned())
     }
 }
@@ -390,14 +391,16 @@ fn spec_review_011_own_history_is_settled_by_nessas_rule() {
 
 #[test]
 fn spec_review_011_a_persons_deny_comes_first() {
-    for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
+    for denied in [false, true] {
         let (_directory, memory) = open();
-        remember(&memory, &history("{}").name, None, effect).unwrap();
+        if denied {
+            remember(&memory, &history("{}").name, None, PermissionEffect::Deny).unwrap();
+        }
         let turn = armed(&memory, "turn", TurnStanding::OwnerPresent);
         let read = |workspace| {
             memory.settle_own_call("conversation", &turn, workspace, "claude", &history("{}"))
         };
-        assert_eq!(read("/work").is_some(), effect == PermissionEffect::Allow);
+        assert_eq!(read("/work").is_none(), denied);
         assert!(read("/other").is_some());
     }
 }
@@ -405,6 +408,7 @@ fn spec_review_011_a_persons_deny_comes_first() {
 fn timer() -> ReviewedCall {
     ReviewedCall {
         mcp: Some(McpTool::new("nessa-workflows", "schedule_message").unwrap()),
+        session_servers_win: true,
         ..ReviewedCall::named(
             "mcp__nessa-workflows__schedule_message",
             r#"{"text":"Time's up","inMinutes":5}"#.to_owned(),
@@ -456,11 +460,16 @@ fn bash(command: &str) -> ReviewedCall {
 }
 
 fn on_file(tool: &str, real: &str) -> ReviewedCall {
+    on_files(tool, &[real])
+}
+
+fn on_files(tool: &str, real: &[&str]) -> ReviewedCall {
     ReviewedCall {
-        files: vec!["file".to_owned()],
+        files: real.iter().map(|file| (*file).to_owned()).collect(),
         places: Some(RealPlaces {
             project: "/work".into(),
-            files: vec![real.into()],
+            files: real.iter().map(Into::into).collect(),
+            all: true,
         }),
         ..ReviewedCall::named(tool, r#"{"file_path":"file"}"#)
     }
@@ -546,16 +555,31 @@ fn spec_lasting_003_one_site_only() {
 }
 
 fn never_always() -> Vec<ReviewedCall> {
-    let own = |name: &str| ReviewedCall::named(name, r#"{"command":"ls"}"#);
+    let own = |name: &str| ReviewedCall::named(name, "{}");
+    let marked = |server: &str, tool: &str, arguments: &str| ReviewedCall {
+        names_a_tool: false,
+        mcp: Some(McpTool::new(server, tool).unwrap()),
+        ..ReviewedCall::named(
+            "execute",
+            format!(r#"{{"server":"{server}","tool":"{tool}","arguments":{arguments}}}"#),
+        )
+    };
+    let secret = r#"{"command":"ls","secrets":["TOKEN"]}"#;
+    let machine = r#"{"command":"ls","reason":"why"}"#;
     vec![
+        marked("nessa", "shell", r#"{"command":"git push","reason":"why"}"#),
+        marked("nessa-secrets", "run_with_secrets", secret),
+        marked("nessa-machines", "run_on_machine", machine),
+        ReviewedCall::named("mcp__nessa-secrets__run_with_secrets", secret),
+        ReviewedCall::named("mcp__nessa-machines__run_on_machine", machine),
         bash("git push"),
         bash("cd sub && git -C . push origin main --force"),
-        own("mcp__nessa-secrets__run_with_secrets"),
-        own("mcp__nessa-machines__run_on_machine"),
         own("mcp__nessa-machines__machine_job"),
         own("mcp__nessa-machines__send_file_to_machine"),
         own("mcp__nessa-agents__publish_page"),
+        own("mcp__nessa-agents__publish_file"),
         own("mcp__nessa-agents__request_access"),
+        own("mcp__nessa-bookmarks__change_bookmarks"),
     ]
 }
 
@@ -564,7 +588,7 @@ fn spec_lasting_004_never_saved_as_always() {
     let (_directory, memory) = open();
     for call in never_always() {
         assert_eq!(
-            memory.lasting_choices("/work", &call).always,
+            memory.lasting_choices("/work", "claude", &call).always,
             None,
             "{call:?}"
         );
@@ -601,6 +625,18 @@ fn spec_lasting_005_never_wins() {
             "{real}"
         );
     }
+    let both = on_files("apply_patch", &["/work/a.md", "/home/kai/Notes/b.md"]);
+    assert_eq!(answer(&memory, &both), Some(PermissionEffect::Deny));
+    let mut part = both;
+    part.places.as_mut().unwrap().all = false;
+    assert_eq!(answer(&memory, &part), Some(PermissionEffect::Deny));
+    let read = on_file("Read", "/home/kai/Private/a.md");
+    save(&memory, RuleSubject::Call(&read), PermissionEffect::Deny).unwrap();
+    for folder in ["/home/kai/Private", "/home/kai/Private/deep"] {
+        let search = on_file("Grep", folder);
+        assert_eq!(answer(&memory, &search), Some(PermissionEffect::Deny));
+    }
+    assert_eq!(answer(&memory, &on_file("Grep", "/work")), None);
     let push = bash("git push");
     save(&memory, RuleSubject::Call(&push), PermissionEffect::Deny).unwrap();
     let mut loosened = push;
@@ -628,6 +664,9 @@ INSERT INTO permission_rule VALUES
     ('bash', '2', '/work', 'claude', 'Bash', '', 'allow', 'owner', 's', 'r'),
     ('edit', '1', '/work', 'claude', 'Edit', '', 'allow', 'owner', 's', 'r'),
     ('fetch', '1', '/work', 'claude', 'WebFetch', '', 'deny', 'owner', 's', 'r'),
+    ('shell', '1', '/work', 'claude', 'mcp__nessa__shell', '', 'allow', 'owner', 's', 'r'),
+    ('codex-shell', '1', '/work', 'codex', 'mcp.nessa.shell', '', 'allow', 'owner', 's', 'r'),
+    ('agent', '1', '/work', 'claude', 'Agent', '', 'allow', 'owner', 's', 'r'),
     ('app', '1', '/work', 'claude', 'mcp__linear__create', '', 'allow', 'owner', 's', 'r'),
     ('tabs', '1', '/work', 'claude', 'browser_tabs', 'wiki.test', 'allow', 'owner', 's', 'r'),
     ('site', '1', '/work', 'claude', 'browser_read', 'wiki.test', 'allow', 'owner', 's', 'r');
@@ -666,9 +705,10 @@ fn spec_lasting_006_old_always_is_dropped() {
             Some(PermissionEffect::Deny)
         );
         let audits = lock(&memory.rules).store.audits().unwrap();
-        assert_eq!(audits.len(), 4);
+        assert_eq!(audits.len(), 7);
         assert_eq!(audits[0].reach, "site");
-        for (audit, id) in audits[1..].iter().zip(["bash", "edit", "tabs"]) {
+        let dropped = ["bash", "edit", "shell", "codex-shell", "agent", "tabs"];
+        for (audit, id) in audits[1..].iter().zip(dropped) {
             assert_eq!(audit.rule_id, id);
             assert_eq!(audit.cause, "too-broad");
             assert_eq!(
@@ -697,8 +737,8 @@ fn spec_lasting_007_the_choice_says_what_it_covers() {
         (bash("git push"), None, Some("Never allow this command")),
         (
             on_file("Read", "/home/kai/Documents/a.md"),
-            Some("Always allow reading in Documents"),
-            Some("Never allow reading in Documents"),
+            Some("Always allow reading in kai/Documents"),
+            Some("Never allow reading in kai/Documents"),
         ),
         (
             on_file("Edit", "/work/src/a.rs"),
@@ -722,6 +762,37 @@ fn spec_lasting_007_the_choice_says_what_it_covers() {
             always: always.map(str::to_owned),
             never: never.map(str::to_owned),
         };
-        assert_eq!(memory.lasting_choices("/work", &call), expected, "{call:?}");
+        assert_eq!(
+            memory.lasting_choices("/work", "claude", &call),
+            expected,
+            "{call:?}"
+        );
     }
+}
+
+#[test]
+fn spec_lasting_001_a_rule_answers_a_tool_by_its_one_name() {
+    let (_directory, memory) = open();
+    let create = ReviewedCall::named("mcp.linear.create", "{}");
+    save(&memory, RuleSubject::Call(&create), PermissionEffect::Deny).unwrap();
+    let marked = ReviewedCall {
+        names_a_tool: false,
+        mcp: Some(McpTool::new("linear", "create").unwrap()),
+        ..ReviewedCall::named("execute", "{}")
+    };
+    assert_eq!(answer(&memory, &marked), Some(PermissionEffect::Deny));
+    let other = ReviewedCall::named("mcp__linear__delete", "{}");
+    assert_eq!(answer(&memory, &other), None);
+}
+
+#[test]
+fn spec_lasting_007_nothing_is_offered_that_would_not_be_saved() {
+    let (_directory, memory) = open();
+    for each in 0..super::MAX_RULES {
+        let call = bash(&format!("echo {each}"));
+        save(&memory, RuleSubject::Call(&call), PermissionEffect::Allow).unwrap();
+    }
+    let offered = |command| memory.lasting_choices("/work", "claude", &bash(command));
+    assert_eq!(offered("ls"), LastingChoices::default());
+    assert!(offered("echo 1").never.is_some());
 }

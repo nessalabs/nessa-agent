@@ -50,7 +50,7 @@ const edits = ["groceries.md", "packing.md", "ideas.md"].map((file) =>
       old_string: "eggs\n",
       new_string: "eggs\nmilk\n",
     },
-    saying("changes in Notes"),
+    saying("changes in sam/Notes"),
   ),
 )
 
@@ -122,7 +122,7 @@ export const permissionSamples = {
       {},
       {
         browser: { tool: "browser_read", site: "airline.example" },
-        ...saying("this site"),
+        ...saying("reading this site"),
       },
     ),
   ],

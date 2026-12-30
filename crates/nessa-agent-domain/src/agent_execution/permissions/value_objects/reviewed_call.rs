@@ -6,8 +6,11 @@ use std::path::PathBuf;
 pub struct RealPlaces {
     /// The project folder the session runs in.
     pub project: PathBuf,
-    /// Where each of the call's files is, in the call's order.
+    /// Where the call's files are, as far as they could be read.
     pub files: Vec<PathBuf>,
+    /// Whether that is every place the call touches. A rule that denies needs
+    /// one place; a rule that allows needs them all.
+    pub all: bool,
 }
 
 /// The call a review is about, as the agent announced it.
@@ -21,8 +24,11 @@ pub struct ReviewedCall {
     pub arguments_json: String,
     /// The files the call names, as it wrote them.
     pub files: Vec<String>,
-    /// The tool, when it is on a server the session was opened with.
+    /// The server and tool, when the agent marked the call as one on a server.
     pub mcp: Option<McpTool>,
+    /// Whether a server the session was opened with wins over the agent's own
+    /// server of the same name, so that `mcp` can be taken for Nessa's.
+    pub session_servers_win: bool,
     /// Absent when a place could not be read.
     pub places: Option<RealPlaces>,
 }
@@ -36,6 +42,7 @@ impl ReviewedCall {
             arguments_json: arguments_json.into(),
             files: Vec::new(),
             mcp: None,
+            session_servers_win: false,
             places: None,
         }
     }

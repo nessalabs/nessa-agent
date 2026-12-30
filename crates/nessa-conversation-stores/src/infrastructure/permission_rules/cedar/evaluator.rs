@@ -8,11 +8,10 @@ use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
-    standing_principal, AskedCall, OwnCall, PermissionRulePolicyEvaluator,
-    PermissionRuleUnavailable, RuleChange, RuleDraft, RulePrincipal, RuleSettlement,
-    StoredPermissionRule,
+    standing_principal, OwnCall, PermissionRulePolicyEvaluator, PermissionRuleUnavailable,
+    RuleChange, RuleDraft, RulePrincipal, RuleSettlement, StoredPermissionRule,
 };
-use crate::domain::{own_server, server_and_tool, RuleReach};
+use crate::domain::{one_name, own_server, server_and_tool, CallReach, RuleReach};
 use crate::infrastructure::validated::Validated;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_domain::agent_execution::permissions::TurnStanding;
@@ -164,7 +163,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         principal_kind: RulePrincipal,
         workspace: &str,
         source: &str,
-        call: &AskedCall<'_>,
+        call: &CallReach,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable> {
         if rules.is_empty() {
@@ -174,7 +173,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         let policies = self.loaded.rule_sets.get(&(), rules, || {
             let mut policies = bundle.policies.clone();
             for rule in rules {
-                if !grantable(bundle, rule)? {
+                if rule.effect == PermissionEffect::Allow && !grantable(bundle, rule)? {
                     continue;
                 }
                 policies
@@ -327,6 +326,10 @@ fn and(left: Value, right: Value) -> Value {
     json!({ "&&": { "left": left, "right": right } })
 }
 
+fn or(left: Value, right: Value) -> Value {
+    json!({ "||": { "left": left, "right": right } })
+}
+
 fn equals(left: Value, right: Value) -> Value {
     json!({ "==": { "left": left, "right": right } })
 }
@@ -341,7 +344,8 @@ fn value(text: &str) -> Value {
 
 fn covers(rule: &StoredPermissionRule) -> Value {
     let allows = rule.effect == PermissionEffect::Allow;
-    let named = equals(attr("resource", "name"), value(&rule.tool));
+    let (server, tool) = server_and_tool(&rule.tool);
+    let named = equals(attr("resource", "name"), value(&one_name(server, tool)));
     let kind = |kind| equals(attr("resource", "kind"), value(kind));
     let has = |name: &str, target: &str| {
         let present = json!({ "has": { "left": { "Var": "resource" }, "attr": name } });
@@ -358,7 +362,8 @@ fn covers(rule: &StoredPermissionRule) -> Value {
             and(has("command", command), attr("resource", "plain"))
         }
         RuleReach::Command(command) => has("command", command),
-        RuleReach::Reading(folder) => and(kind("read"), below(folder)),
+        RuleReach::Reading(folder) if allows => and(kind("read"), below(folder)),
+        RuleReach::Reading(folder) => and(or(kind("read"), kind("search")), below(folder)),
         RuleReach::Changes(folder) => and(kind("change"), below(folder)),
         RuleReach::Site(site) => and(named, has("site", site)),
     }
@@ -392,19 +397,18 @@ fn texts(values: &[String]) -> RestrictedExpression {
     RestrictedExpression::new_set(values.iter().map(|value| text(value)))
 }
 
-fn call_entity(call: &AskedCall<'_>, source: &str) -> Result<Entity, PermissionRuleUnavailable> {
-    let reach = &call.reach;
+fn call_entity(call: &CallReach, source: &str) -> Result<Entity, PermissionRuleUnavailable> {
     let mut attributes = vec![
-        ("name", text(call.tool)),
+        ("name", text(call.tool())),
         ("source", text(source)),
-        ("kind", text(reach.kind().name())),
-        ("plain", RestrictedExpression::new_bool(reach.plain())),
-        ("folders", texts(reach.folders())),
-        ("under", texts(reach.under())),
+        ("kind", text(call.kind().name())),
+        ("plain", RestrictedExpression::new_bool(call.plain())),
+        ("folders", texts(call.folders())),
+        ("under", texts(call.under())),
     ];
-    attributes.extend(reach.command().map(|command| ("command", text(command))));
-    attributes.extend(reach.site().map(|site| ("site", text(site))));
-    entity(TOOL, &format!("{source}/{}", call.tool), attributes)
+    attributes.extend(call.command().map(|command| ("command", text(command))));
+    attributes.extend(call.site().map(|site| ("site", text(site))));
+    entity(TOOL, &format!("{source}/{}", call.tool()), attributes)
 }
 
 fn rule_entity(draft: &RuleDraft<'_>) -> Result<Entity, PermissionRuleUnavailable> {
@@ -413,6 +417,7 @@ fn rule_entity(draft: &RuleDraft<'_>) -> Result<Entity, PermissionRuleUnavailabl
     let flag = RestrictedExpression::new_bool;
     let attributes = [
         ("tool", text(tool)),
+        ("served", flag(server.is_some())),
         ("own", flag(server.is_some_and(own_server))),
         ("kind", text(draft.reach.kind_on(draft.tool).name())),
         ("reach", text(draft.reach.name())),
@@ -451,7 +456,7 @@ fn uid(entity_type: &str, id: &str) -> Result<EntityUid, PermissionRuleUnavailab
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::call_reach;
+    use crate::application::{asked_about, call_reach};
     use nessa_agent_domain::agent_execution::permissions::{ReviewedCall, RuleSubject};
     use nessa_agent_ports::agent_execution::permissions::ActionContext;
 
@@ -484,16 +489,13 @@ mod tests {
         }
     }
 
-    fn asked(tool: &str) -> AskedCall<'_> {
+    fn asked(tool: &str) -> CallReach {
         let call = ReviewedCall::named(tool, r#"{"command":"ls"}"#);
-        AskedCall {
-            tool,
-            reach: call_reach(&call, "/work"),
-        }
+        call_reach(&call, "/work")
     }
 
-    fn on_site<'a>(tool: &'a str, site: &'a str) -> AskedCall<'a> {
-        AskedCall::of(RuleSubject::Site { tool, site }, "/work").unwrap()
+    fn on_site(tool: &str, site: &str) -> CallReach {
+        asked_about(RuleSubject::Site { tool, site }, "/work").unwrap()
     }
 
     #[test]
@@ -976,31 +978,15 @@ mod tests {
             (run, command("npm test"), allow, Decision::Deny),
             (run, command("npm test"), deny, Decision::Allow),
             (
-                "mcp__nessa-machines__run_on_machine",
-                RuleReach::Tool,
+                "mcp__nessa__shell",
+                command("npm test"),
                 allow,
-                Decision::Deny,
+                Decision::Allow,
             ),
+            ("mcp__nessa__shell", RuleReach::Tool, allow, Decision::Deny),
+            ("mcp.nessa.shell", RuleReach::Tool, allow, Decision::Deny),
             (
-                "mcp__nessa-machines__machine_job",
-                RuleReach::Tool,
-                allow,
-                Decision::Deny,
-            ),
-            (
-                "mcp__nessa-machines__send_file_to_machine",
-                RuleReach::Tool,
-                allow,
-                Decision::Deny,
-            ),
-            (
-                "mcp__nessa-agents__publish_page",
-                RuleReach::Tool,
-                allow,
-                Decision::Deny,
-            ),
-            (
-                "mcp__nessa-agents__request_access",
+                "mcp__nessa-bookmarks__change_bookmarks",
                 RuleReach::Tool,
                 allow,
                 Decision::Deny,
@@ -1008,7 +994,7 @@ mod tests {
             (
                 "mcp__nessa-bookmarks__change_bookmarks",
                 RuleReach::Tool,
-                allow,
+                deny,
                 Decision::Allow,
             ),
             (
@@ -1017,6 +1003,24 @@ mod tests {
                 allow,
                 Decision::Allow,
             ),
+            (
+                "mcp__playwright__browser_navigate",
+                RuleReach::Tool,
+                allow,
+                Decision::Allow,
+            ),
+            (
+                "mcp__playwright__browser_tabs",
+                RuleReach::Tool,
+                deny,
+                Decision::Allow,
+            ),
+            ("browser_read", RuleReach::Tool, deny, Decision::Deny),
+            ("browser_navigate", RuleReach::Tool, deny, Decision::Deny),
+            ("browser_act", RuleReach::Tool, deny, Decision::Deny),
+            ("WebSearch", RuleReach::Tool, allow, Decision::Allow),
+            ("Agent", RuleReach::Tool, allow, Decision::Deny),
+            ("Agent", RuleReach::Tool, deny, Decision::Allow),
         ] {
             rows.push(Row::new(
                 format!("owner saves {effect:?} on {tool} for {reach:?}"),

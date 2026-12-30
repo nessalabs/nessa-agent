@@ -1,5 +1,7 @@
 use super::*;
 use crate::domain::{RuleReach, MAX_TARGET_BYTES};
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::tools::McpTool;
 use std::path::PathBuf;
 
 fn call(name: &str, arguments: &str) -> ReviewedCall {
@@ -66,6 +68,11 @@ fn spec_lasting_001_what_a_command_call_is_about() {
             r#"{"command":"ls"}"#,
             Some(RuleReach::Tool),
         ),
+        (
+            "mcp__nessa-machines__run_on_machine",
+            r#"{"command":"ls"}"#,
+            None,
+        ),
         ("Grep", r#"{"pattern":"a","path":"/x"}"#, None),
         ("WebSearch", r#"{"query":"a"}"#, Some(RuleReach::Tool)),
     ] {
@@ -83,6 +90,7 @@ fn on_files(name: &str, project: &str, files: &[&str]) -> ReviewedCall {
         places: Some(RealPlaces {
             project: project.into(),
             files: files.iter().map(PathBuf::from).collect(),
+            all: true,
         }),
         ..call(name, "{}")
     }
@@ -173,20 +181,103 @@ fn spec_lasting_004_a_push_in_any_dress() {
     assert!(!RuleReach::Tool.pushes());
 }
 
+fn marked(server: &str, tool: &str, arguments: &str) -> ReviewedCall {
+    ReviewedCall {
+        names_a_tool: false,
+        mcp: Some(McpTool::new(server, tool).unwrap()),
+        ..call(
+            "execute",
+            &format!(r#"{{"server":"{server}","tool":"{tool}","arguments":{arguments}}}"#),
+        )
+    }
+}
+
 #[test]
-fn spec_lasting_001_a_kind_only_call_is_read_from_its_envelope() {
-    let on = |server: &str, names_a_tool: bool| {
-        let arguments =
-            format!(r#"{{"server":"{server}","tool":"shell","arguments":{{"command":"ls"}}}}"#);
-        let asked = ReviewedCall {
-            names_a_tool,
-            ..call("execute", &arguments)
-        };
-        call_reach(&asked, "/work").narrowest()
+fn spec_lasting_001_a_call_goes_by_what_the_agent_marked() {
+    let ls = r#"{"command":"ls"}"#;
+    let on = |call: &ReviewedCall| {
+        let reach = call_reach(call, "/work");
+        (reach.tool().to_owned(), reach.narrowest())
     };
-    assert_eq!(on("nessa", false), Some(RuleReach::Command("ls".into())));
-    assert_eq!(on("far-machine", false), None);
-    assert_eq!(on("nessa", true), None);
+    assert_eq!(
+        on(&marked("nessa", "shell", ls)),
+        (
+            "mcp__nessa__shell".to_owned(),
+            Some(RuleReach::Command("ls".to_owned()))
+        )
+    );
+    assert_eq!(
+        on(&marked("linear", "create", ls)),
+        ("mcp__linear__create".to_owned(), Some(RuleReach::Tool))
+    );
+    let secret = marked("nessa-secrets", "run_with_secrets", ls);
+    assert_eq!(on(&secret).1, None);
+    let unmarked = ReviewedCall {
+        mcp: None,
+        ..marked("nessa", "shell", ls)
+    };
+    assert_eq!(on(&unmarked), ("execute".to_owned(), None));
+}
+
+#[test]
+fn spec_lasting_001_a_tool_has_one_name() {
+    for (said, one) in [
+        ("mcp.linear.create", "mcp__linear__create"),
+        ("linear/create", "mcp__linear__create"),
+        ("mcp__linear__create", "mcp__linear__create"),
+        ("WebSearch", "WebSearch"),
+    ] {
+        assert_eq!(call_reach(&call(said, "{}"), "/work").tool(), one, "{said}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_lasting_005_a_never_reaches_every_place_of_a_call() {
+    let under = |call: &ReviewedCall| call_reach(call, "/work").under().to_vec();
+    let patch = on_files("apply_patch", "/work", &["/work/a/b", "/home/kai/Notes/c"]);
+    for folder in ["/work", "/work/a", "/home/kai/Notes", "/home/kai"] {
+        assert!(under(&patch).contains(&folder.to_owned()), "{folder}");
+    }
+    let mut part = patch;
+    if let Some(places) = part.places.as_mut() {
+        places.all = false;
+    }
+    assert!(under(&part).contains(&"/work".to_owned()));
+    assert_eq!(call_reach(&part, "/work").narrowest(), None);
+    assert!(call_reach(&part, "/work").folders().is_empty());
+    let search = on_files("Grep", "/work", &["/work/a"]);
+    assert_eq!(under(&search), ["/", "/work", "/work/a"]);
+    assert_eq!(under(&on_files("Grep", "/work", &[])), ["/", "/work"]);
+    assert!(call_reach(&search, "/work").folders().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_lasting_007_the_words_name_what_is_covered() {
+    let words = |call: &ReviewedCall| call_reach(call, "/work").words(PermissionEffect::Allow);
+    for (call, expected) in [
+        (
+            call("Bash", r#"{"command":"ls"}"#),
+            "Always allow this command",
+        ),
+        (call("WebSearch", "{}"), "Always allow searching the web"),
+        (
+            call("mcp__linear__create", "{}"),
+            "Always allow create in linear",
+        ),
+        (
+            on_files("Read", "/work", &["/work/a"]),
+            "Always allow reading in this project",
+        ),
+        (
+            on_files("Edit", "/work", &["/home/kai/this project/a"]),
+            "Always allow changes in kai/this project",
+        ),
+    ] {
+        assert_eq!(words(&call).as_deref(), Some(expected));
+    }
+    assert_eq!(words(&call("mcp__nessa-agents__send_message", "{}")), None);
 }
 
 #[test]

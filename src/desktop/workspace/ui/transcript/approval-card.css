@@ -405,7 +405,6 @@
 
 .workspace-approval-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -416,7 +415,6 @@
 
 .workspace-approval-allow {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
   min-width: 0;
@@ -474,10 +472,15 @@
   max-width: 100%;
   height: auto;
   min-height: 28px;
+  overflow: hidden;
   padding: 4px 12px;
-  white-space: normal;
-  overflow-wrap: anywhere;
   text-align: center;
+  text-overflow: ellipsis;
+}
+
+.workspace-approval-actions .workspace-approval-deny,
+.workspace-approval-actions .workspace-approval-once {
+  flex-shrink: 0;
 }
 
 .workspace-approval-actions .workspace-approval-more {
@@ -489,8 +492,6 @@
   height: 28px;
   min-height: 28px;
   padding: 0;
-  white-space: nowrap;
-  overflow-wrap: normal;
 }
 
 @container approval-answers (width < 380px) {

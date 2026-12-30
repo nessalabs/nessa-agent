@@ -34,6 +34,18 @@ export const probes = [
   },
   {
     document,
+    name: "Never needs every file of a call",
+    expectedRules: ["NeverWins"],
+    mutate: off("NeverMeetsAnyPlace"),
+  },
+  {
+    document,
+    name: "Always is enough on one file of a call",
+    expectedRules: ["UnaskedOnlyWhereChosen"],
+    mutate: off("AlwaysNeedsEveryPlace"),
+  },
+  {
+    document,
     name: "A chosen command goes through without asking in some run",
     expectedRules: ["Witness"],
     mutate: witness('last.how # "Unasked"'),

@@ -20,6 +20,8 @@ the chart and the model.
   links on the same machine, and gives up when a disk does not answer.
 - A saved command runs again in whatever folder the agent's shell is then in, inside
   the same project.
+- An agent program can remember an "always" by itself. Nessa can't say what that covers,
+  list it, or take it back.
 - Browser rules already name a site, and a connected app's tool is one thing to allow.
 
 ## Requirements
@@ -30,11 +32,11 @@ the chart and the model.
   Required scenarios: one-folder-only, links-are-followed
 - **LASTING-003**: A rule saved on a web page covers that site only. An address with no ordinary host name is asked about.
   Required scenarios: one-site-only
-- **LASTING-004**: A push, a command that uses a saved secret, a run on a cloud machine, publishing and more access never offer "always", and the gateway refuses to save one.
-  Required scenarios: never-saved-as-always, a-push-is-never-offered-always
-- **LASTING-005**: A saved "never" that covers a call wins over every saved "always".
+- **LASTING-004**: "Always" is never offered for a push, for a built-in tool that Nessa can't narrow, or for one of Nessa's own tools, except its shell for one command, and the gateway refuses to save one. An "always" that the agent program would remember by itself is left out wherever it also takes an answer for this once.
+  Required scenarios: never-saved-as-always, only-nessa-offers-a-lasting-choice
+- **LASTING-005**: A saved "never" that covers a call wins over every saved "always". An "always" on a folder needs every file of the call to be in it. A "never" needs one, and a "never" on reading also covers a search in that folder.
   Required scenarios: never-wins
-- **LASTING-006**: An "always" saved before rules were narrow is dropped once, with a line in the rule audit, unless it is for a browser site or one connected app's tool. A "never" is kept.
+- **LASTING-006**: An "always" saved before rules were narrow is dropped once, with a line in the rule audit, unless it is for a browser site, searching the web, or one connected app's tool. A "never" is kept.
   Required scenarios: old-always-is-dropped
 - **LASTING-007**: The choice says what it covers, in the panel and the main window, and Settings lists each rule by what it covers.
   Required scenarios: the-choice-says-what-it-covers, settings-says-what-a-rule-covers
