@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+use nessa_agent_domain::agent_execution::permissions::{ReviewedCall, RuleSubject, TurnStanding};
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
@@ -113,14 +113,17 @@ fn memory() -> (tempfile::TempDir, PermissionMemory) {
 }
 
 fn remember(memory: &PermissionMemory, tool: &str, host: Option<&str>, effect: PermissionEffect) {
+    let call = ReviewedCall::named(tool, "{}");
     let execution = ExecutionId::new("turn-1").unwrap();
     memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
     memory
         .remember(RememberRequest {
             workspace: "/work",
             source: "claude",
-            tool,
-            site: host,
+            about: match host {
+                Some(site) => RuleSubject::Site { tool, site },
+                None => RuleSubject::Call(&call),
+            },
             effect,
             granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "owner", "surface", "request",
@@ -149,8 +152,10 @@ fn spec_bridge_001_acts_follow_the_access_level_and_remember_one_site() {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool,
-                site: Some("wiki.corp.example"),
+                about: RuleSubject::Site {
+                    tool,
+                    site: "wiki.corp.example",
+                },
                 effect: PermissionEffect::Allow,
                 granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                     "owner", "surface", "request",
@@ -261,8 +266,7 @@ fn rules_are_scoped_to_one_site() {
                 .remember(RememberRequest {
                     workspace: "/work",
                     source: "claude",
-                    tool,
-                    site: None,
+                    about: RuleSubject::Call(&ReviewedCall::named(tool, "{}")),
                     effect: PermissionEffect::Allow,
                     granted_by:
                         &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
@@ -325,8 +329,10 @@ fn rules_are_scoped_to_one_site() {
             PermissionCaller::Owner,
             "/work",
             "claude",
-            "browser_read",
-            Some("grafana.acme.example"),
+            RuleSubject::Site {
+                tool: "browser_read",
+                site: "grafana.acme.example"
+            },
         )
         .is_none());
 }
@@ -609,8 +615,10 @@ fn spec_bread_011_cedar_refuses_exactly_the_reads_that_follow_another_rule() {
                 .remember(RememberRequest {
                     workspace: "/work",
                     source: "claude",
-                    tool: tool.name(),
-                    site: Some("wiki.corp.example"),
+                    about: RuleSubject::Site {
+                        tool: tool.name(),
+                        site: "wiki.corp.example"
+                    },
                     effect: PermissionEffect::Allow,
                     granted_by:
                         &nessa_agent_ports::agent_execution::permissions::ActionContext::new(

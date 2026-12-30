@@ -1311,7 +1311,7 @@ mod tests {
 
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
     use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+    use nessa_agent_domain::agent_execution::permissions::{RuleSubject, TurnStanding};
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, ApprovalRuleReference, IdlePermissionRules, PermissionCaller,
         PermissionRules, RememberError, RememberRequest, SettledRule,
@@ -1455,8 +1455,7 @@ mod tests {
             _: PermissionCaller,
             _: &str,
             _: &str,
-            _: &str,
-            _: Option<&str>,
+            _: RuleSubject<'_>,
         ) -> Option<SettledRule> {
             let granted = ActionContext::new("owner", "surface", "request").unwrap();
             let reference = ApprovalRuleReference::new("rule-1", "1", granted).unwrap();
@@ -1821,8 +1820,7 @@ mod tests {
             _: PermissionCaller,
             _: &str,
             _: &str,
-            _: &str,
-            _: Option<&str>,
+            _: RuleSubject<'_>,
         ) -> Option<SettledRule> {
             None
         }
@@ -1831,9 +1829,12 @@ mod tests {
         }
         fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
         fn remember(&self, ask: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+            let RuleSubject::Site { tool, site } = ask.about else {
+                return Err(RememberError::Refused);
+            };
             self.kept.lock().unwrap().push((
-                ask.tool.to_owned(),
-                ask.site.map(str::to_owned),
+                tool.to_owned(),
+                Some(site.to_owned()),
                 ask.workspace.to_owned(),
                 ask.source.to_owned(),
             ));

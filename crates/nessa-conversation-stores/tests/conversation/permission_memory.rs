@@ -236,6 +236,11 @@ fn review_board_exhausted_versions_refuse_candidate_validation() {
     assert!(!memory.is_current(0, u64::MAX));
 }
 
+fn asked(tool: &str) -> ReviewedCall {
+    let command = r#"{"command":"npm test"}"#;
+    ReviewedCall::named(tool, if tool == "Bash" { command } else { "{}" })
+}
+
 fn remember(
     memory: &PermissionMemory,
     tool: &str,
@@ -246,8 +251,7 @@ fn remember(
     memory.remember(RememberRequest {
         workspace: "/work",
         source: "claude",
-        tool,
-        site: None,
+        about: RuleSubject::Call(&asked(tool)),
         effect,
         granted_by: &actor(),
         caller: PermissionCaller::Owner,
@@ -265,7 +269,7 @@ fn the_live_rules_keep_the_review_board_contract() {
 #[test]
 fn the_live_rules_keep_the_rule_catalog_contract() {
     let (_directory, memory) = open();
-    let stored = ["Bash", "Write", "Read"].map(|tool| {
+    let stored = ["Bash", "mcp__app__write", "mcp__app__read"].map(|tool| {
         let settled = remember(&memory, tool, PermissionEffect::Allow).unwrap();
         settled.reference().rule_id().to_owned()
     });
@@ -281,7 +285,12 @@ fn a_grant_and_its_audit_commit_together() {
     let (_dir, memory) = open();
     let stored = remember(&memory, "Bash", PermissionEffect::Allow).unwrap();
     let settled = memory
-        .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+        .settle(
+            PermissionCaller::Owner,
+            "/work",
+            "claude",
+            RuleSubject::Call(&asked("Bash")),
+        )
         .unwrap();
     assert_eq!(settled.reference().rule_id(), stored.reference().rule_id());
     let rules = lock(&memory.rules);
@@ -317,7 +326,12 @@ fn a_revoke_and_its_audit_commit_together() {
         .revoke(stored.reference().rule_id(), RulePrincipal::Owner, &actor())
         .unwrap());
     assert!(memory
-        .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+        .settle(
+            PermissionCaller::Owner,
+            "/work",
+            "claude",
+            RuleSubject::Call(&asked("Bash"))
+        )
         .is_none());
     let rules = lock(&memory.rules);
     assert!(rules.rows.is_empty());
@@ -342,7 +356,12 @@ fn a_failed_revoke_audit_leaves_the_rule() {
     );
     drop(lock(&memory.rules));
     let settled = memory
-        .settle(PermissionCaller::Grant, "/work", "claude", "Bash", None)
+        .settle(
+            PermissionCaller::Grant,
+            "/work",
+            "claude",
+            RuleSubject::Call(&asked("Bash")),
+        )
         .unwrap();
     assert_eq!(settled.reference().rule_id(), stored.reference().rule_id());
     let rules = lock(&memory.rules);
@@ -366,7 +385,12 @@ fn a_replacement_records_the_effect_it_replaced() {
     assert_eq!(audits[1].after_effect, "deny");
     assert_eq!(
         memory
-            .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+            .settle(
+                PermissionCaller::Owner,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("Bash"))
+            )
             .unwrap()
             .effect(),
         PermissionEffect::Deny
@@ -383,8 +407,7 @@ fn a_grant_caller_cannot_remember_list_or_revoke() {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool: "Bash",
-                site: None,
+                about: RuleSubject::Call(&asked("Bash")),
                 effect: PermissionEffect::Allow,
                 granted_by: &actor(),
                 caller: PermissionCaller::Grant,
@@ -417,8 +440,7 @@ fn an_unarmed_turn_is_refused_and_a_reopen_keeps_the_rule() {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool: "Bash",
-                site: None,
+                about: RuleSubject::Call(&asked("Bash")),
                 effect: PermissionEffect::Allow,
                 granted_by: &actor(),
                 caller: PermissionCaller::Owner,
@@ -428,12 +450,17 @@ fn an_unarmed_turn_is_refused_and_a_reopen_keeps_the_rule() {
             .unwrap_err(),
         RememberError::Refused
     );
-    let stored = remember(&memory, "Read", PermissionEffect::Allow).unwrap();
+    let stored = remember(&memory, "mcp__app__read", PermissionEffect::Allow).unwrap();
     let path = dir.path().join("rules").join("permission-rules.sqlite3");
     let reopened = PermissionMemory::open(&path, clock()).unwrap();
     assert_eq!(
         reopened
-            .settle(PermissionCaller::Owner, "/work", "claude", "Read", None)
+            .settle(
+                PermissionCaller::Owner,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("mcp__app__read"))
+            )
             .unwrap()
             .reference()
             .rule_id(),
@@ -455,8 +482,7 @@ fn the_same_execution_id_in_another_conversation_is_not_this_turn() {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool: "Bash",
-                site: None,
+                about: RuleSubject::Call(&asked("Bash")),
                 effect: PermissionEffect::Allow,
                 granted_by: &actor(),
                 caller: PermissionCaller::Owner,
@@ -472,14 +498,24 @@ fn the_same_execution_id_in_another_conversation_is_not_this_turn() {
 fn the_two_hundred_fifty_seventh_new_key_is_not_stored() {
     let (_dir, memory) = open();
     for index in 0..MAX_RULES {
-        remember(&memory, &format!("tool-{index}"), PermissionEffect::Allow).unwrap();
+        remember(
+            &memory,
+            &format!("mcp__app__tool-{index}"),
+            PermissionEffect::Allow,
+        )
+        .unwrap();
     }
     assert_eq!(
-        remember(&memory, "overflow", PermissionEffect::Allow).unwrap_err(),
+        remember(&memory, "mcp__app__overflow", PermissionEffect::Allow).unwrap_err(),
         RememberError::Unavailable
     );
     assert!(memory
-        .settle(PermissionCaller::Owner, "/work", "claude", "overflow", None)
+        .settle(
+            PermissionCaller::Owner,
+            "/work",
+            "claude",
+            RuleSubject::Call(&asked("mcp__app__overflow"))
+        )
         .is_none());
     assert_eq!(memory.list(RulePrincipal::Owner).unwrap().len(), MAX_RULES);
 }
@@ -492,11 +528,11 @@ fn an_oversized_catalog_is_refused_without_discarding_rules() {
     let db = Connection::open(&path).unwrap();
     let limit = i64::try_from(MAX_RULES).unwrap();
     db.execute(
-            "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
-             INSERT INTO permission_rule
-             SELECT 'r'||i,'1','/work','claude','tool'||i,'','allow','owner','surface','request' FROM ids",
-            [limit],
-        ).unwrap();
+        "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
+         INSERT INTO permission_rule
+         SELECT 'r'||i,'1','/work','claude','mcp__app__tool'||i,'tool','','allow','owner','surface','request' FROM ids",
+        [limit],
+    ).unwrap();
     assert_eq!(
         PermissionMemory::open(&path, clock())
             .unwrap()
@@ -505,7 +541,7 @@ fn an_oversized_catalog_is_refused_without_discarding_rules() {
             .len(),
         MAX_RULES
     );
-    db.execute("INSERT INTO permission_rule VALUES ('extra','1','/work','claude','extra','','deny','owner','surface','request')", []).unwrap();
+    db.execute("INSERT INTO permission_rule VALUES ('extra','1','/work','claude','extra','tool','','deny','owner','surface','request')", []).unwrap();
     assert!(matches!(
         PermissionMemory::open(&path, clock()),
         Err(RulesOpenError::Store(OpenError::Damaged(_)))

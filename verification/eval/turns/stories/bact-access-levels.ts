@@ -222,7 +222,10 @@ export default story(
       })
       assert.ok(
         rules.items.some(
-          (rule) => rule.tool === "browser_act" && rule.site === "wiki.test",
+          (rule) =>
+            rule.tool === "browser_act" &&
+            rule.reach === "site" &&
+            rule.target === "wiki.test",
         ),
         `Always allow keeps clicking on wiki.test: ${JSON.stringify(rules.items)}`,
       )

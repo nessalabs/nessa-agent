@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
-use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+use nessa_agent_domain::agent_execution::permissions::{
+    LastingChoices, PermissionEffect, PermissionId, ReviewedCall, RuleSubject, TurnStanding,
+};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
-    RememberRequest, ReviewNotice, ReviewNotices, ReviewedMcpCall, SettledRule,
+    RememberRequest, ReviewNotice, ReviewNotices, SettledRule,
 };
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_auth_ports::application::ports::Clock;
@@ -15,10 +16,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
 use crate::application::{
-    rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
-    PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
-    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
+    asked_about, rule_principal, standing_principal, ListedPermissionRule, OwnCall,
+    PermissionRuleCatalog, PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard,
+    RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement, StoredPermissionRule,
+    MAX_WAITING_REVIEWS,
 };
+
+use crate::domain::{CallReach, RuleReach};
 
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
@@ -56,6 +60,25 @@ struct LiveRules {
     rows: Vec<StoredPermissionRule>,
 }
 
+impl LiveRules {
+    fn has_room_for(
+        &self,
+        workspace: &str,
+        source: &str,
+        asked: &CallReach,
+        reach: &RuleReach,
+    ) -> bool {
+        let tool = reach.saved_under(asked.tool());
+        self.rows.len() < MAX_RULES
+            || self.rows.iter().any(|rule| {
+                rule.workspace == workspace
+                    && rule.source == source
+                    && rule.tool == tool
+                    && &rule.reach == reach
+            })
+    }
+}
+
 struct WaitingReviews {
     notices: Vec<PublishedReview>,
     generation: u64,
@@ -77,7 +100,7 @@ impl PermissionMemory {
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, RulesOpenError> {
         let evaluator =
             CedarPermissionRuleEvaluator::validated().map_err(|_| RulesOpenError::Policy)?;
-        let store = RuleStore::open(path).map_err(RulesOpenError::Store)?;
+        let mut store = RuleStore::open(path).map_err(RulesOpenError::Store)?;
         let rows = store.load(MAX_RULES).map_err(|error| match error {
             LoadError::Database(cause) => RulesOpenError::Store(OpenError::Database(cause)),
             LoadError::TooManyRules => RulesOpenError::Store(OpenError::Damaged(format!(
@@ -87,6 +110,7 @@ impl PermissionMemory {
                 "a permission rule row is not a rule".to_owned(),
             )),
         })?;
+        let rows = keep_what_may_still_be_saved(&mut store, rows, &evaluator, &*clock)?;
         let (generation, _) = watch::channel(0);
         let (visibility, _) = watch::channel(0);
         Ok(Self {
@@ -109,6 +133,47 @@ impl PermissionMemory {
             evaluator,
             clock,
         })
+    }
+}
+
+fn keep_what_may_still_be_saved(
+    store: &mut RuleStore,
+    rows: Vec<StoredPermissionRule>,
+    evaluator: &CedarPermissionRuleEvaluator,
+    clock: &dyn Clock,
+) -> Result<Vec<StoredPermissionRule>, RulesOpenError> {
+    let nessa =
+        ActionContext::new("nessa", "host", "narrow-rules").map_err(|_| RulesOpenError::Policy)?;
+    let mut kept = Vec::with_capacity(rows.len());
+    for rule in rows {
+        let still = rule.effect == PermissionEffect::Deny
+            || evaluator
+                .may(
+                    RulePrincipal::Owner,
+                    RuleChange::Grant,
+                    Some(draft_of(&rule)),
+                )
+                .map_err(|_| RulesOpenError::Policy)?;
+        if still {
+            kept.push(rule);
+            continue;
+        }
+        store
+            .remove(&rule.id, "too-broad", &nessa, clock.unix_milliseconds())
+            .map_err(|_| {
+                RulesOpenError::Store(OpenError::Damaged(
+                    "a permission rule that is too broad could not be dropped".to_owned(),
+                ))
+            })?;
+    }
+    Ok(kept)
+}
+
+fn draft_of(rule: &StoredPermissionRule) -> RuleDraft<'_> {
+    RuleDraft {
+        tool: &rule.tool,
+        reach: &rule.reach,
+        effect: rule.effect,
     }
 }
 
@@ -184,27 +249,16 @@ impl PermissionRules for PermissionMemory {
         caller: PermissionCaller,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        about: RuleSubject<'_>,
     ) -> Option<SettledRule> {
-        if workspace.is_empty()
-            || tool.is_empty()
-            || crate::domain::ToolSource::named(source).is_none()
-            || site.is_some_and(|site| crate::domain::Site::parse(site).is_none())
-        {
+        if workspace.is_empty() || crate::domain::ToolSource::named(source).is_none() {
             return None;
         }
+        let call = asked_about(about, workspace)?;
         let rules = lock(&self.rules).rows.clone();
         let settlement = self
             .evaluator
-            .settle(
-                rule_principal(caller),
-                workspace,
-                source,
-                tool,
-                site,
-                &rules,
-            )
+            .settle(rule_principal(caller), workspace, source, &call, &rules)
             .ok()?;
         let (rule_id, effect) = match settlement {
             RuleSettlement::Ask => return None,
@@ -219,25 +273,59 @@ impl PermissionRules for PermissionMemory {
         Some(SettledRule::new(reference, effect))
     }
 
+    fn lasting_choices(
+        &self,
+        workspace: &str,
+        source: &str,
+        call: &ReviewedCall,
+    ) -> LastingChoices {
+        let Some(asked) = asked_about(RuleSubject::Call(call), workspace) else {
+            return LastingChoices::default();
+        };
+        let Some(reach) = asked.narrowest() else {
+            return LastingChoices::default();
+        };
+        if !lock(&self.rules).has_room_for(workspace, source, &asked, &reach) {
+            return LastingChoices::default();
+        }
+        let offered = |effect| {
+            let draft = RuleDraft {
+                tool: asked.tool(),
+                reach: &reach,
+                effect,
+            };
+            self.evaluator
+                .may(RulePrincipal::Owner, RuleChange::Grant, Some(draft))
+                .unwrap_or(false)
+                .then(|| asked.words(effect))?
+        };
+        LastingChoices {
+            always: offered(PermissionEffect::Allow),
+            never: offered(PermissionEffect::Deny),
+        }
+    }
+
     fn settle_own_call(
         &self,
         conversation: &str,
         execution: &ExecutionId,
         workspace: &str,
         source: &str,
-        call: &ReviewedMcpCall,
+        call: &ReviewedCall,
     ) -> Option<SettledRule> {
+        let mcp = call.mcp.as_ref().filter(|_| call.session_servers_win)?;
+        let asked = asked_about(RuleSubject::Call(call), workspace)?;
         let standing = lock(&self.arms).of(conversation, execution);
         let rules = lock(&self.rules).rows.clone();
         let who = standing_principal(standing);
         let person = self
             .evaluator
-            .settle(who, workspace, source, &call.name, None, &rules)
+            .settle(who, workspace, source, &asked, &rules)
             .ok()?;
         if matches!(person, RuleSettlement::Deny { .. }) {
             return None;
         }
-        let own = OwnCall::of(call.tool.server(), call.tool.tool(), &call.arguments_json);
+        let own = OwnCall::of(mcp.server(), mcp.tool(), &call.arguments_json);
         let rule = self.evaluator.own_call_rule(standing, &own).ok()??;
         let nessa = ActionContext::new("nessa", "host", rule.as_str()).ok()?;
         let reference = ApprovalRuleReference::new(rule, "1", nessa).ok()?;
@@ -298,42 +386,30 @@ impl PermissionRules for PermissionMemory {
     }
 
     fn remember(&self, request: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
-        let site = match request.site {
-            None => "",
-            Some(site) => {
-                if crate::domain::Site::parse(site).is_none() {
-                    return Err(RememberError::Refused);
-                }
-                site
-            }
-        };
         if !self.offers_remember(request.conversation_id, request.execution_id)
             || request.workspace.is_empty()
-            || request.tool.is_empty()
             || crate::domain::ToolSource::named(request.source).is_none()
         {
             return Err(RememberError::Refused);
         }
+        let asked = asked_about(request.about, request.workspace).ok_or(RememberError::Refused)?;
+        let reach = asked.narrowest().ok_or(RememberError::Refused)?;
+        let draft = RuleDraft {
+            tool: asked.tool(),
+            reach: &reach,
+            effect: request.effect,
+        };
         match self.evaluator.may(
             rule_principal(request.caller),
             RuleChange::Grant,
-            Some(RuleSubject {
-                tool: request.tool,
-                site: if site.is_empty() { None } else { Some(site) },
-            }),
+            Some(draft),
         ) {
             Ok(true) => {}
             Ok(false) => return Err(RememberError::Refused),
             Err(_) => return Err(RememberError::Unavailable),
         }
         let mut rules = lock(&self.rules);
-        let replacing = rules.rows.iter().any(|rule| {
-            rule.workspace == request.workspace
-                && rule.source == request.source
-                && rule.tool == request.tool
-                && rule.site.as_deref() == if site.is_empty() { None } else { Some(site) }
-        });
-        if !replacing && rules.rows.len() >= MAX_RULES {
+        if !rules.has_room_for(request.workspace, request.source, &asked, &reach) {
             return Err(RememberError::Unavailable);
         }
         let id = format!("pr_{}", uuid::Uuid::new_v4().simple());
@@ -343,8 +419,8 @@ impl PermissionRules for PermissionMemory {
             .remember(RememberWrite {
                 workspace: request.workspace,
                 source: request.source,
-                tool: request.tool,
-                site,
+                tool: reach.saved_under(asked.tool()),
+                reach: &reach,
                 effect: request.effect,
                 granted_by: request.granted_by,
                 fresh_id: id,
@@ -415,9 +491,10 @@ impl PermissionRuleCatalog for PermissionMemory {
         change: RuleChange,
     ) -> Result<(), RuleCatalogError> {
         let grant = match change {
-            RuleChange::Grant => Some(RuleSubject {
+            RuleChange::Grant => Some(RuleDraft {
                 tool: "rule",
-                site: None,
+                reach: &RuleReach::Tool,
+                effect: PermissionEffect::Deny,
             }),
             RuleChange::Revoke | RuleChange::List => None,
         };
@@ -447,7 +524,7 @@ impl PermissionRuleCatalog for PermissionMemory {
                 workspace: rule.workspace.clone(),
                 source: rule.source.clone(),
                 tool: rule.tool.clone(),
-                site: rule.site.clone(),
+                reach: rule.reach.clone(),
                 effect: match rule.effect {
                     PermissionEffect::Allow => "allow",
                     PermissionEffect::Deny => "deny",
@@ -471,7 +548,7 @@ impl PermissionRuleCatalog for PermissionMemory {
         let observed = self.clock.unix_milliseconds();
         let removed = rules
             .store
-            .revoke(id, actor, observed)
+            .remove(id, "revoke", actor, observed)
             .map_err(|_| RuleCatalogError::Unavailable)?;
         if removed {
             rules.rows.retain(|rule| rule.id != id);
@@ -493,7 +570,7 @@ fn replace_row(rows: &mut Vec<StoredPermissionRule>, stored: StoredPermissionRul
         row.workspace == stored.workspace
             && row.source == stored.source
             && row.tool == stored.tool
-            && row.site == stored.site
+            && row.reach == stored.reach
     }) {
         rows[index] = stored;
         return;

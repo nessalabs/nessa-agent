@@ -71,11 +71,11 @@ async fn permission_is_typed_once_only_and_can_be_denied() {
                 .id()
                 .clone(),
         };
-        assert_eq!(options.choices().len(), 3);
+        assert_eq!(options.choices().len(), 2);
         assert!(options
             .choices()
             .iter()
-            .any(|option| option.id().as_str() == "never-choose"));
+            .all(|option| option.id().as_str() != "never-choose"));
         assert_eq!(
             opened
                 .session
@@ -691,12 +691,12 @@ async fn websearch_permission_is_reviewed_and_can_be_denied() {
             query,
             "{mode}"
         );
-        assert_eq!(options.choices().len(), 3, "{mode}");
+        assert_eq!(options.choices().len(), 2, "{mode}");
         assert!(
             options
                 .choices()
                 .iter()
-                .any(|option| option.id().as_str() == "allow-with-updates"),
+                .all(|option| option.id().as_str() != "allow-with-updates"),
             "{mode}"
         );
         let deny = options

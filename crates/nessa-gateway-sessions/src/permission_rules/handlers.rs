@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_contract_sessions::shapes::{
-    PermissionRule, PermissionRuleEffect, PermissionRulesListParams, PermissionRulesListResult,
-    PermissionRulesRevokeParams, PermissionRulesRevokeResult,
+    PermissionRule, PermissionRuleEffect, PermissionRuleReach, PermissionRulesListParams,
+    PermissionRulesListResult, PermissionRulesRevokeParams, PermissionRulesRevokeResult,
 };
 use nessa_conversation::application::ListedPermissionRule;
+use nessa_conversation::domain::RuleReach;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::SharedRefusal;
@@ -30,13 +31,24 @@ fn listed(rule: ListedPermissionRule) -> Option<PermissionRule> {
         "deny" => PermissionRuleEffect::Deny,
         _ => return None,
     };
+    let reach = match rule.reach {
+        RuleReach::Tool => PermissionRuleReach::Tool,
+        RuleReach::Command(_) => PermissionRuleReach::Command,
+        RuleReach::Reading(_) => PermissionRuleReach::Reading,
+        RuleReach::Changes(_) => PermissionRuleReach::Changes,
+        RuleReach::Site(_) => PermissionRuleReach::Site,
+    };
+    let target = Some(rule.reach.target())
+        .filter(|target| !target.is_empty())
+        .map(str::to_owned);
     Some(PermissionRule {
         rule_id: rule.id,
         revision: rule.revision,
         workspace: rule.workspace,
         source: rule.source,
         tool: rule.tool,
-        site: rule.site,
+        reach,
+        target,
         effect,
     })
 }

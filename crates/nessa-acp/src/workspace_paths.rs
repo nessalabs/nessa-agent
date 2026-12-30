@@ -8,6 +8,7 @@
 //! check what a slow or missing filesystem means for a review.
 #![deny(missing_docs)]
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// Resolves a path to the one it names after links and `..` are followed.
@@ -18,6 +19,12 @@ use std::path::{Path, PathBuf};
 pub trait WorkspacePaths: Send + Sync {
     /// The canonical form of `path`, or `None` when it does not resolve.
     fn resolve(&self, path: &Path) -> Option<PathBuf>;
+
+    /// Where `path` is, or would be once something creates it. `None` when a
+    /// link on the way leads nowhere, or a part of it could not be read.
+    fn place(&self, path: &Path) -> Option<PathBuf> {
+        self.resolve(path)
+    }
 }
 
 /// A function is a resolver: what a test that needs one answer writes.
@@ -50,11 +57,56 @@ impl WorkspacePaths for FilesystemPaths {
     fn resolve(&self, path: &Path) -> Option<PathBuf> {
         path.canonicalize().ok()
     }
+
+    fn place(&self, path: &Path) -> Option<PathBuf> {
+        let path: PathBuf = path.components().collect();
+        let mut missing = Vec::new();
+        let mut here = path.as_path();
+        loop {
+            match here.symlink_metadata() {
+                Ok(_) => break,
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    missing.push(here.file_name()?);
+                    here = here.parent()?;
+                }
+                Err(_) => return None,
+            }
+        }
+        let mut place = self.resolve(here)?;
+        place.extend(missing.into_iter().rev());
+        Some(place)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_is_not_there_yet_has_a_place() {
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().canonicalize().unwrap();
+        let place = |path: &str| FilesystemPaths.place(&root.path().join(path));
+        std::fs::create_dir(root.path().join("notes")).unwrap();
+        assert_eq!(place("notes"), Some(real.join("notes")));
+        assert_eq!(place("notes/new.md"), Some(real.join("notes/new.md")));
+        assert_eq!(place("a/b/new.md"), Some(real.join("a/b/new.md")));
+        assert_eq!(place("missing/../new.md"), None);
+        assert_eq!(UnresolvedPaths.place(root.path()), None);
+        #[cfg(unix)]
+        {
+            let link = |to: &str, from: &str| {
+                std::os::unix::fs::symlink(root.path().join(to), root.path().join(from)).unwrap();
+            };
+            link("notes", "linked");
+            link("nowhere", "broken");
+            assert_eq!(place("linked/new.md"), Some(real.join("notes/new.md")));
+            for broken in ["broken", "broken/", "broken/.", "broken/./"] {
+                assert_eq!(place(broken), None, "{broken}");
+            }
+            assert_eq!(place("broken/new.md"), None);
+        }
+    }
 
     #[test]
     fn the_filesystem_resolves_what_exists_and_nothing_else() {
