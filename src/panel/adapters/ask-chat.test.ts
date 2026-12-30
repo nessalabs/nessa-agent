@@ -2,12 +2,17 @@
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import { createDependencies } from "../../composition/dependencies"
 import { SubmissionRefusedError, useConversation } from "../../conversation/testing"
 import { scenarioEffects, type ConversationEffects } from "../../conversation/testing"
-import { contentText, openConversation, setDraft } from "../../conversation/testing"
+import {
+  contentText,
+  openConversation,
+  sendDraft,
+  setDraft,
+} from "../../conversation/testing"
 import { sessionReady } from "../../session/adapters/store/slice"
 import { makeStore } from "../../store"
 import { useAttachmentUploads } from "../ui/use-attachment-uploads"
@@ -186,4 +191,30 @@ it("HOLDASK-005 hands an ask over only when it is about to be sent", async () =>
     steps.push("taken")
   })
   expect(steps).toEqual(["stored", "taken", "submitted"])
+})
+
+it("HOLDASK-005 takes back only its own message when another one fails beside it", async () => {
+  let isDown = false
+  const waiting: (() => void)[] = []
+  const { store, opened, active, said } = bench((effects) => ({
+    submit: async (prepared) => {
+      if (!isDown) return effects.submit(prepared)
+      await new Promise<void>((resolve) => void waiting.push(resolve))
+      if (prepared.text === "ask") throw new Error("the line dropped")
+      throw new SubmissionRefusedError("conversation-capacity")
+    },
+  }))
+  const send = opened()
+  await send("one", null)
+  isDown = true
+  const ask = send("ask", null)
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  const typed = store.dispatch(sendDraft({ content: [{ type: "text", text: "typed" }] }))
+  await vi.waitFor(() => expect(waiting).toHaveLength(2))
+  store.dispatch(setDraft({ draft: [{ type: "text", text: "half a thought" }] }))
+  for (const fail of waiting) fail()
+  expect(await ask).toBe(false)
+  await typed
+  expect(said()).toEqual(["one", "ask", "typed"])
+  expect(active().draft).toEqual([{ type: "text", text: "half a thought" }])
 })

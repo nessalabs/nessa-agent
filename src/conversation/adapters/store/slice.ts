@@ -100,6 +100,7 @@ export type SendDraftArg = {
   steering?: boolean
   besideDraft?: boolean
   leavesAsks?: boolean
+  executionId?: string
   answersAsk?: string
   connected?: boolean
 }
@@ -218,7 +219,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       const target = targets[index]
       return target ? [{ target, optionId }] : []
     })
-    const executionId = crypto.randomUUID()
+    const executionId = input.executionId ?? crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
     try {

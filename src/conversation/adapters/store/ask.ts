@@ -134,6 +134,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     }
 
     const id = open()
+    const executionId = crypto.randomUUID()
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -141,12 +142,15 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         content: [{ type: "text", text: ask.words }, ...image],
         besideDraft: true,
         leavesAsks: true,
+        executionId,
         connected: ask.isConnected(),
       }),
     )
     if (!sendDraft.rejected.match(finished)) return true
     if (finished.payload !== undefined) return keep()
-    const failed = chat(id)?.turns.find((turn) => turn.id === chat(id)?.errorTurn)
+    const failed = chat(id)?.turns.find(
+      (turn) => turn.from === "user" && turn.turnId === executionId,
+    )
     if (failed?.from !== "user" || failed.receipt !== "failed" || failed.restored) {
       activate(id)
       return false
