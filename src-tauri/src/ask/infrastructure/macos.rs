@@ -12,7 +12,7 @@ use objc2_app_kit::{
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventType, CGImage,
-    CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess,
+    CGMouseButton, CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber};
 use objc2_screen_capture_kit::{
@@ -48,6 +48,13 @@ pub(crate) fn presses() -> u32 {
     CGEventSource::counter_for_event_type(
         CGEventSourceStateID::CombinedSessionState,
         CGEventType::KeyDown,
+    )
+}
+
+pub(crate) fn is_pressed() -> bool {
+    CGEventSource::button_state(
+        CGEventSourceStateID::CombinedSessionState,
+        CGMouseButton::Left,
     )
 }
 

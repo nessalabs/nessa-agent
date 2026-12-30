@@ -15,6 +15,7 @@ sources:
   - src/panel/adapters/card-asks.ts
   - src/card/application/card-page.ts
   - src/card/ui/drawing.tsx
+  - src/card/ui/guess-line.tsx
   - src/card/ui/ink.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
@@ -85,6 +86,8 @@ stateDiagram-v2
     [*] --> Marked: a line with marks, and the app of the ask is in front
     [*] --> Plain: a line with marks, and another app is in front
     [*] --> Step: a line with a drawing / the first step
+    [*] --> Asking: a line with a drawing that asks for a guess / the first step, for a minute
+    Asking --> Step: the guess is checked / the second step, with what is said about it
     Marked --> Plain: another app comes to the front / the marks don't come back
     Step --> Step: Next, or Back after the first step / the time starts again unless the mouse is on the card
     Step --> Step: Next on the last step / the first step
@@ -95,6 +98,13 @@ turn may be over while its card still shows. It compares that app with the one i
 front as it draws the card and on every tick. When they differ it draws the card without
 the marks and tells the panel, whose card forgets them. So a later step, a
 reload of the card's page or a new size can't bring them back.
+
+While a drawing asks for a guess it has no Next, so nothing after the question
+can show. The line is dragged in the card's own page, and only Check my guess
+tells the panel. The model then writes what is said about it into the second
+step, so from there on it is a drawing like any other, and the guess stays with
+the card. A press that began on the card keeps the mouse on it until it is let
+go, so a drag that slips off neither starts the time nor loses the clicks.
 
 Next and Back name their card, like every other press. What a step shows is read
 from the drawing and the number of the step alone, so Back shows exactly what was
@@ -108,7 +118,7 @@ there before.
   see the mouse while another app has the keyboard.
 - **How large the card and the labels of its marks are**: the card's page.
 - **Where a mark is on the screen, and whether its app is in front**: the host.
-- **Which step of a drawing shows**: the panel's page, with the card.
+- **Which step of a drawing shows, and the guess**: the panel's page, with the card.
 - **The field**: the host, by the turn's id.
 
 ## Events
@@ -128,7 +138,7 @@ there before.
 ## Evidence
 
 `src/panel/model/card.test.ts` walks every state that two turns, two questions
-and all these events reach, and checks ONSCREEN-010 to 012, 016 and 019 on every step. It
+and all these events reach, and checks ONSCREEN-010 to 012, 016, 019 and 021 on every step. It
 fails when a press on an older card counts, when a card leaves from under the
 mouse, when an answer can be picked twice, and when a field is kept or let go
 twice. The place of the card and its marks, and that marks leave with their app, are

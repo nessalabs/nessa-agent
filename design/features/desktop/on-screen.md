@@ -176,6 +176,37 @@ its own. A card with either stays for twenty seconds, whatever its text.
 - A drawing with something wrong is refused whole, and the agent is told which
   step and part. Nothing is half drawn.
 
+### A guess before the answer
+
+A drawing may ask for a guess first. It is a line across the drawing that the
+person drags to where they think something ends up.
+
+- `drawing.guess` is `{way, answer, within, right, low, high}`. `way` is
+  `height` (a level line, dragged up and down) or `across` (an upright line,
+  dragged sideways). `answer` is where the line belongs, as the same y or x
+  that `points` use, so 0 is the top or the left. `within` is how near counts as
+  right, 1 to 200. `right`, `low` and `high` are
+  what the card says after the guess, up to 140 characters each. Low is below
+  the answer (a larger y), or left of it. An answer whose `within` reaches the
+  middle, where the line starts, is refused, since doing nothing would be right.
+- The first step's line asks the question and must not show the answer. A
+  drawing with a guess has at least two steps. The second step takes no text:
+  its line is `right`, `low` or `high`.
+- The line starts in the middle of the drawing, and Check can't be pressed
+  before it has moved. "Check my guess" takes the place
+  of Next on the first step, and Back is not there. Pressing it shows the second
+  step. The line stays where it was put, on every later step and when going
+  back, but can't be moved any more, and a thin line shows the answer beside it,
+  so the person sees how far off they were, and the words and the picture can't
+  disagree.
+- Nothing is sent to the agent. It is judged on the card, from the guess and the
+  answer alone.
+- Until the guess is made the card stays for a minute. After that it is a
+  drawing like any other.
+- While a press that began on the card is held, the mouse counts as on the card,
+  also when it slips off. It ends when the button is let go, or with the card or
+  its page. A press that began in another app doesn't count.
+
 ## Who owns what
 
 | Fact | Owner |
@@ -189,6 +220,7 @@ its own. A card with either stays for twenty seconds, whatever its text.
 | Where the mouse was when the keys were held | The host, kept with the ask, and then the panel's page with the turn |
 | Where the card is, and whether the mouse is on it | The host |
 | Which step of a drawing shows | The same model, with the card |
+| The guess, and what is said about it | The card's page while it is dragged, then the same model, with the card |
 | How many parts, steps and letters | The protocol's schema, which the tool is checked against |
 | Whether a step names a part there is | The tool, before anything is sent |
 | Which app is in front | macOS, asked by the host while marks show |
@@ -241,6 +273,9 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The person closes the card | a newer one has just taken its place | The newer one stays |
 | Next or Back is pressed | the card holds a drawing | The step shows. The time stays stopped while the mouse is on the card, and is twenty seconds from when it leaves |
 | Next or Back is pressed | a newer card has just taken its place | Nothing happens to the newer one |
+| Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
+| The mouse slips off the card | it drags the line of a guess | The card stays, and the line stops at the edge of the drawing |
+| The card's page reloads | the line was dragged, not checked | The line is back in the middle |
 | Another app comes to the front | marks show, or are on their way | Only the line shows, and the marks don't come back, also not after the card's page reloads |
 | The card's page reloads | a drawing shows a later step | The same step shows again |
 | Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
@@ -290,6 +325,8 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-019** [test]: What a step shows depends only on the drawing and the number of the step. A press counts only for the card it was made on, and never starts the time under the mouse.
 - **ONSCREEN-020**: Asked to explain, the agent marks what it means on the screen, or draws it one step at a time.
   Required scenarios: marks-on-the-screen, drawing-step-by-step
+- **ONSCREEN-021** [test]: No later step shows before the guess is made. A guess counts once, on its own card, stays where it was put, and what the card says about it depends only on the guess and the answer. A guess that is right without moving the line is refused.
+  Required scenarios: guess-before-the-answer
 
 ## Plan
 
@@ -309,7 +346,9 @@ that step's pull request, so that no rule is on main without its check.
   Before it counts as done, it is tried on a Mac: marks land where they should
   on a Retina and an outside screen, and the app under them still takes clicks,
   also right after the mouse leaves the card quickly.
-- [ ] `learning` A guess before the answer, and an answer to say or type.
+- [ ] `guess` ONSCREEN-021: a guess before the answer. Before it counts as done,
+  the drag is tried on a Mac, also with the mouse slipping off the card.
+- [ ] `reply` An answer to say or type in one's own words.
 - [ ] `click` Click and browse for the person, with the train card in the
   colours each city publishes.
 
@@ -356,6 +395,14 @@ It now has one owner in the host.
 
 The fourth round said go, once it was written down when an app stops being
 stuck. That is in the state page now.
+
+A review of the guess and the reply said no. For the guess, it changed:
+
+- An agent could measure the answer from the bottom, and a right guess would be
+  called wrong. It is now the same number as in the drawing's points.
+- The words and the picture could disagree. A thin line now shows the answer.
+- With the answer near the middle, pressing Check at once was right.
+- A drag that slipped off the card would have been cut off by the host.
 
 A review of the marks and drawings said no as well. What it changed:
 

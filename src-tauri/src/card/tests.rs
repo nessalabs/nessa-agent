@@ -95,6 +95,7 @@ struct Fake {
     told: Mutex<Vec<Told>>,
     mouse: Mutex<Option<Point>>,
     front: Mutex<i32>,
+    pressed: Mutex<bool>,
 }
 
 impl Fake {
@@ -115,6 +116,9 @@ impl Surface for Fake {
     }
     fn mouse(&self) -> Option<Point> {
         *self.mouse.lock().unwrap()
+    }
+    fn is_pressed(&self) -> bool {
+        *self.pressed.lock().unwrap()
     }
     fn app_of(&self, turn: &str) -> Option<i32> {
         (turn == "turn").then_some(0)
@@ -165,6 +169,7 @@ fn line(number: u64, copy: Option<&str>) -> Card {
             copy: copy.map(Into::into),
             drawing: None,
             step: 0,
+            guess: None,
         },
     }
 }
@@ -260,6 +265,37 @@ fn spec_onscreen_013_only_the_card_under_the_mouse_takes_clicks() {
     assert_eq!(fake.told(), [over(1, true), over(2, true)]);
     cards.hide();
     assert!(fake.did().contains(&"clicks false".to_owned()));
+}
+
+#[test]
+fn spec_onscreen_021_a_press_that_began_on_the_card_keeps_the_mouse_on_it() {
+    let (fake, cards) = bench();
+    let over = |is_over| Told::Mouse { number: 1, is_over };
+    let tick = |is_inside: bool, is_pressed: bool| {
+        let x = if is_inside { 330.0 } else { 900.0 };
+        *fake.mouse.lock().unwrap() = Some(at(x, 330.0));
+        *fake.pressed.lock().unwrap() = is_pressed;
+        cards.tick();
+        fake.told()
+    };
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    assert_eq!(tick(true, false), [over(true)]);
+    assert_eq!(tick(true, true), []);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(false, false), [over(false)]);
+    assert_eq!(tick(false, true), []);
+    assert_eq!(tick(true, true), [over(true)]);
+    assert_eq!(tick(false, true), [over(false)]);
+    tick(true, false);
+    tick(true, true);
+    cards.page_reloading();
+    cards.sized(1, SIZE);
+    fake.told();
+    assert_eq!(tick(false, true), []);
+    cards.guess(4, 300);
+    assert_eq!(fake.told(), [Told::Guessed { number: 4, at: 300 }]);
 }
 
 #[test]

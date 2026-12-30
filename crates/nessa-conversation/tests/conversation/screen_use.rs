@@ -322,6 +322,14 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
     let drawing = Drawing {
         parts: vec![word],
         steps: vec![step(None), step(Some("Opens"))],
+        guess: Some(DrawnGuess {
+            way: GuessWay::Height,
+            answer: 100,
+            within: 9,
+            right: "Yes".into(),
+            low: "Up".into(),
+            high: "Down".into(),
+        }),
     };
     let card = || ScreenAction::Show {
         text: "Here".into(),

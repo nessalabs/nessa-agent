@@ -286,6 +286,7 @@ export interface HostCommands {
   card_close: { args: { number: number }; result: void; role: "panel" }
   card_pick: { args: { number: number; label: string }; result: void; role: "panel" }
   card_copy: { args: { number: number }; result: void; role: "panel" }
+  card_guess: { args: { number: number; at: number }; result: void; role: "panel" }
   card_step: {
     args: { number: number; to: "next" | "back" }
     result: void
@@ -396,6 +397,7 @@ export interface HostCard {
         readonly copy: string | null
         readonly drawing: HostDrawing | null
         readonly step: number
+        readonly guess: number | null
       }
     | {
         readonly kind: "question"
@@ -424,6 +426,7 @@ export type HostCardTold =
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
   | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
+  | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }
 
 export interface HostAsk {

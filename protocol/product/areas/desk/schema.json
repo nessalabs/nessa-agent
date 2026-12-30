@@ -1027,6 +1027,52 @@
       },
       "required": []
     },
+    "GuessWay": {
+      "type": "string",
+      "enum": ["height", "across"],
+      "description": "Which way the line of a guess is dragged."
+    },
+    "DrawnGuess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A line the person drags before they see the second step.",
+      "properties": {
+        "way": {
+          "$ref": "#/$defs/GuessWay"
+        },
+        "answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Where the line belongs: a y for height, an x for across."
+        },
+        "within": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How far off still counts as right."
+        },
+        "right": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said to a right guess."
+        },
+        "low": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said when the line is below the answer, or left of it."
+        },
+        "high": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Said when the line is above the answer, or right of it."
+        }
+      },
+      "required": ["way", "answer", "within", "right", "low", "high"]
+    },
     "ScreenDrawing": {
       "type": "object",
       "additionalProperties": false,
@@ -1049,6 +1095,9 @@
             "$ref": "#/$defs/DrawingStep"
           },
           "description": "Its steps."
+        },
+        "guess": {
+          "$ref": "#/$defs/DrawnGuess"
         }
       },
       "required": ["parts", "steps"]

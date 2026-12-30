@@ -716,11 +716,38 @@ pub struct DrawingStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heights: Option<Vec<DrawnHeight>>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GuessWay {
+    #[serde(rename = "height")]
+    Height,
+    #[serde(rename = "across")]
+    Across,
+}
+impl GuessWay {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Height => "height",
+            Self::Across => "across",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawnGuess {
+    pub way: GuessWay,
+    pub answer: u64,
+    pub within: u64,
+    pub right: String,
+    pub low: String,
+    pub high: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenDrawing {
     pub parts: Vec<DrawnPart>,
     pub steps: Vec<DrawingStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<DrawnGuess>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
