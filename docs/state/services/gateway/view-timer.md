@@ -1,0 +1,105 @@
+---
+id: gateway-view-timer
+title: Run a timer shown in the chat
+kind: statechart
+status: proposed
+parent: gateway
+summary: The gateway owns a timer shown in the chat. It rings once, never early,
+  and also when the gateway was off at its end. Pause, Resume, Cancel and Undo
+  name the version of the timer the person saw. Undo works for a short while
+  after Cancel.
+sources:
+  - docs/state/tla/services/gateway/ViewTimer.tla
+  - design/features/agents/chat-views.md
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/ViewTimer.tla
+  config: tla/services/gateway/ViewTimer.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-30T02:08:17.449Z
+  config: tla/services/gateway/ViewTimer.cfg
+  modelDigest: 2564fe0d6733aecc0aeb6f803ad76ddeface48ca546cf60e920d82fe62e35801
+  states: 1044
+  held:
+    - TypeOK
+    - NeverRingsEarly
+    - RingsAtMostOnce
+    - RingsOnlyWhenFinished
+    - StoppedTimerKeepsItsTime
+    - AlarmIsForTheRunningTimer
+    - DeletedChatHasNoTimer
+    - AppliedToWhatWasSeen
+    - UndoOnlyInItsWindow
+    - RunsForItsWholeLength
+    - RunningTimerEnds
+  broke: []
+  unchecked: []
+---
+# Run a timer shown in the chat
+
+One chart follows one timer. A timer is a gateway record of its own. The card
+in the chat names it and keeps no copy of its state, and every window counts
+down from the end time the gateway gives.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: agent starts it / save its end, set the alarm
+    Running --> Paused: Pause before the end / keep the time left, drop the alarm
+    Paused --> Running: Resume / new end, set the alarm
+    Running --> Cancelled: Cancel before the end / keep the time left, drop the alarm
+    Paused --> Cancelled: Cancel / keep the time left
+    Cancelled --> Running: Undo in time / new end, set the alarm
+    Running --> Finished: the alarm goes off at or after the end / ring once
+    Running --> Gone: chat deleted / drop the alarm
+    Paused --> Gone: chat deleted
+    Cancelled --> Gone: chat deleted
+    Finished --> Gone: chat deleted
+    Gone --> [*]
+```
+
+## Who owns what
+
+- **The timer's state, end and time left**: the timer record.
+- **The alarm**: the gateway's one alarm owner. It is rebuilt from the records
+  when the gateway starts, so it holds no fact of its own.
+- **Whether the timer has ended**: the gateway. A window that reaches zero
+  shows zero and waits to be told.
+
+## Events
+
+| Event | Checked | Outcome |
+| --- | --- | --- |
+| Pause or Cancel | the version the person saw, and that the end has not come | The time left is kept and the alarm is dropped |
+| Pause or Cancel at or after the end | the same | Refused as changed. The timer rings |
+| Resume, or Undo in time | the version the person saw | A new end from the time left, and a new alarm |
+| Undo too late | the time since Cancel | Refused as changed |
+| Alarm | that it was set for this version, and that the end has come | Finished, and one ring that says when it was due |
+| Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now |
+| Chat deleted | | The timer and its alarm go |
+
+A ring starts no agent turn. Undo closes with the next message in the chat or
+after ten minutes, whichever comes first. The model has one closing time for
+both.
+
+## Rules the model checks
+
+| Rule | Meaning |
+| --- | --- |
+| `TypeOK` | Every variable stays in its declared domain. |
+| `NeverRingsEarly` | A ring comes at the end or later. |
+| `RingsAtMostOnce` | A timer rings at most once. |
+| `RingsOnlyWhenFinished` | A paused or cancelled timer has not rung. |
+| `StoppedTimerKeepsItsTime` | A paused or cancelled timer has time left and no alarm. |
+| `AlarmIsForTheRunningTimer` | While the gateway runs, a running timer has the alarm for its own version, and nothing else has one. |
+| `DeletedChatHasNoTimer` | A deleted chat leaves no timer and no alarm. |
+| `AppliedToWhatWasSeen` | A press is applied only to the version the person saw. |
+| `UndoOnlyInItsWindow` | Undo brings a timer back only in time. |
+| `RunsForItsWholeLength` | A timer runs for its whole length, not counting the time it was stopped. |
+| `RunningTimerEnds` | A running timer does not run for ever. |
+
+The model has one timer, presses one after another on the current or the last version, and
+any number of gateway restarts. It
+leaves out a press sent twice ([a view](agent-view.md) covers that), who may press, how the notice reaches the person, and changes to the
+computer's own clock. The negative controls are in
+[view-timer.mjs](../../../../scripts/state-docs/probes/view-timer.mjs).

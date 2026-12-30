@@ -171,6 +171,8 @@ import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
+import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
@@ -380,6 +382,8 @@ const probes = [
   ...hostedRestore,
   ...costLimits,
   ...decisionSettlement,
+  ...agentView,
+  ...viewTimer,
   ...decisionExplain,
   ...decisionTenets,
   ...usageReconcile,

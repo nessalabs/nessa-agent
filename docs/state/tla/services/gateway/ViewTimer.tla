@@ -1,0 +1,211 @@
+------------------------------ MODULE ViewTimer ------------------------------
+EXTENDS Naturals, FiniteSets
+
+CONSTANTS Length, MaxTime, MaxRevision, UndoWindow
+
+VARIABLES
+  now,
+  state,
+  revision,
+  endsAt,
+  remaining,
+  closedAt,
+  stopped,
+  undoneAfter,
+  alarm,
+  rings,
+  press,
+  applied,
+  chat,
+  gateway
+
+vars == <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneAfter, alarm, rings,
+          press, applied, chat, gateway>>
+
+None == "none"
+NoPress == [control |-> None, revision |-> 0]
+Controls == {"pause", "resume", "cancel", "undo"}
+
+Init ==
+  /\ now = 0
+  /\ state = "running"
+  /\ revision = 1
+  /\ endsAt = Length
+  /\ remaining = 0
+  /\ closedAt = 0
+  /\ stopped = 0
+  /\ undoneAfter = 0
+  /\ alarm = 1
+  /\ rings = {}
+  /\ press = NoPress
+  /\ applied = [seen |-> 0, current |-> 0]
+  /\ chat = "live"
+  /\ gateway = "up"
+
+Tick ==
+  /\ now < MaxTime
+  /\ now' = now + 1
+  /\ stopped' = IF state \in {"paused", "cancelled"} THEN stopped + 1 ELSE stopped
+  /\ UNCHANGED <<state, revision, endsAt, remaining, closedAt, undoneAfter, alarm, rings,
+                 press, applied, chat, gateway>>
+
+PersonPresses(control) ==
+  /\ chat = "live"
+  /\ press = NoPress
+  /\ \E seen \in {revision, IF revision = 1 THEN 1 ELSE revision - 1} :
+       press' = [control |-> control, revision |-> seen]
+  /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneAfter, alarm,
+                 rings, applied, chat, gateway>>
+
+Allowed(control) ==
+  CASE control = "pause" -> state = "running" /\ now < endsAt
+    [] control = "resume" -> state = "paused"
+    [] control = "cancel" -> state = "paused" \/ (state = "running" /\ now < endsAt)
+    [] control = "undo" -> state = "cancelled" /\ now - closedAt <= UndoWindow
+
+Applies ==
+  /\ press.revision = revision
+  /\ chat = "live"
+  /\ Allowed(press.control)
+
+Apply ==
+  /\ gateway = "up"
+  /\ press # NoPress
+  /\ Applies
+  /\ revision < MaxRevision
+  /\ revision' = revision + 1
+  /\ applied' = [seen |-> press.revision, current |-> revision]
+  /\ press' = NoPress
+  /\ CASE press.control = "pause" ->
+            /\ state' = "paused"
+            /\ remaining' = endsAt - now
+            /\ endsAt' = 0
+            /\ alarm' = 0
+            /\ UNCHANGED <<closedAt, undoneAfter>>
+       [] press.control = "resume" ->
+            /\ state' = "running"
+            /\ endsAt' = now + remaining
+            /\ remaining' = 0
+            /\ alarm' = revision + 1
+            /\ UNCHANGED <<closedAt, undoneAfter>>
+       [] press.control = "cancel" ->
+            /\ state' = "cancelled"
+            /\ remaining' = IF state = "running" THEN endsAt - now ELSE remaining
+            /\ endsAt' = 0
+            /\ closedAt' = now
+            /\ UNCHANGED undoneAfter
+            /\ alarm' = 0
+       [] press.control = "undo" ->
+            /\ state' = "running"
+            /\ endsAt' = now + remaining
+            /\ remaining' = 0
+            /\ closedAt' = 0
+            /\ undoneAfter' = now - closedAt
+            /\ alarm' = revision + 1
+  /\ UNCHANGED <<now, stopped, rings, chat, gateway>>
+
+Refuse ==
+  /\ gateway = "up"
+  /\ press # NoPress
+  /\ ~Applies
+  /\ press' = NoPress
+  /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneAfter, alarm,
+                 rings, applied, chat, gateway>>
+
+AlarmFires ==
+  /\ gateway = "up"
+  /\ alarm # 0
+  /\ alarm = revision
+  /\ state = "running"
+  /\ now >= endsAt
+  /\ state' = "finished"
+  /\ revision' = revision + 1
+  /\ endsAt' = 0
+  /\ alarm' = 0
+  /\ rings' = rings \cup {[revision |-> revision, due |-> endsAt, at |-> now]}
+  /\ UNCHANGED <<now, remaining, closedAt, stopped, undoneAfter, press, applied, chat, gateway>>
+
+DeleteChat ==
+  /\ gateway = "up"
+  /\ chat = "live"
+  /\ chat' = "deleted"
+  /\ state' = "gone"
+  /\ alarm' = 0
+  /\ endsAt' = 0
+  /\ remaining' = 0
+  /\ closedAt' = 0
+  /\ stopped' = 0
+  /\ press' = NoPress
+  /\ UNCHANGED <<now, revision, undoneAfter, rings, applied, gateway>>
+
+GatewayStops ==
+  /\ gateway = "up"
+  /\ gateway' = "down"
+  /\ alarm' = 0
+  /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneAfter, rings,
+                 press, applied, chat>>
+
+GatewayStarts ==
+  /\ gateway = "down"
+  /\ gateway' = "up"
+  /\ alarm' = IF state = "running" THEN revision ELSE 0
+  /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneAfter, rings,
+                 press, applied, chat>>
+
+Next ==
+  \/ Tick
+  \/ AlarmFires
+  \/ DeleteChat
+  \/ GatewayStops
+  \/ GatewayStarts
+  \/ \E control \in Controls : PersonPresses(control)
+  \/ Apply
+  \/ Refuse
+
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ WF_vars(Tick)
+  /\ WF_vars(GatewayStarts)
+  /\ SF_vars(AlarmFires)
+
+TypeOK ==
+  /\ now \in 0..MaxTime
+  /\ state \in {"running", "paused", "finished", "cancelled", "gone"}
+  /\ revision \in 1..(MaxRevision + 1)
+  /\ endsAt \in 0..(MaxTime + Length)
+  /\ remaining \in 0..Length
+  /\ closedAt \in 0..MaxTime
+  /\ stopped \in 0..MaxTime
+  /\ undoneAfter \in 0..MaxTime
+  /\ alarm \in 0..revision
+  /\ chat \in {"live", "deleted"}
+  /\ gateway \in {"up", "down"}
+
+NeverRingsEarly == \A ring \in rings : ring.at >= ring.due
+
+RingsAtMostOnce == Cardinality(rings) <= 1
+
+RingsOnlyWhenFinished == rings # {} => state \in {"finished", "gone"}
+
+StoppedTimerKeepsItsTime ==
+  state \in {"paused", "cancelled"} => remaining > 0 /\ alarm = 0
+
+AlarmIsForTheRunningTimer ==
+  /\ alarm # 0 => state = "running" /\ alarm = revision
+  /\ state = "running" /\ gateway = "up" => alarm = revision
+
+DeletedChatHasNoTimer == chat = "deleted" => state = "gone" /\ alarm = 0
+
+AppliedToWhatWasSeen == applied.seen = applied.current
+
+UndoOnlyInItsWindow == undoneAfter <= UndoWindow
+
+RunsForItsWholeLength ==
+  /\ state = "running" => endsAt = Length + stopped
+  /\ state = "finished" => \A ring \in rings : ring.due = Length + stopped
+
+RunningTimerEnds ==
+  (state = "running" /\ endsAt <= MaxTime) ~> state # "running"
+
+=============================================================================
