@@ -1,8 +1,10 @@
 import {
+  goesOn,
   sameTable,
   wholeTable,
   type Database,
   type DatabaseRefusal,
+  type Listed,
   type Query,
   type Rows,
   type Table,
@@ -27,9 +29,9 @@ export interface Failed {
 export interface Page {
   readonly asks: number
   readonly waiting?: Question
-  readonly databases?: readonly Database[]
+  readonly databases?: Listed<Database>
   readonly open?: Database
-  readonly tables?: readonly Table[]
+  readonly tables?: Listed<Table>
   readonly says?: Query
   readonly shown?: Rows
   readonly typed?: string
@@ -46,8 +48,8 @@ export type Did =
   | { readonly did: "type"; readonly sql: string }
 
 export type Told =
-  | { readonly told: "found"; readonly databases: readonly Database[] }
-  | { readonly told: "tables"; readonly tables: readonly Table[] }
+  | { readonly told: "found"; readonly databases: Listed<Database> }
+  | { readonly told: "tables"; readonly tables: Listed<Table> }
   | { readonly told: "rows"; readonly rows: Rows }
   | { readonly told: "refused"; readonly why: DatabaseRefusal; readonly message?: string }
 
@@ -120,28 +122,29 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
   if (told.told === "found" && asked.about === "find") {
     const { databases } = told
     const next =
-      databases.find(({ source, isHere }) => isHere && source === page.open?.source) ??
-      databases.find(({ isHere }) => isHere)
+      databases.items.find(
+        ({ source, isHere }) => isHere && source === page.open?.source,
+      ) ?? databases.items.find(({ isHere }) => isHere)
     return next
       ? openOne({ ...now, databases }, next)
       : { ...without(now, "open"), databases }
   }
   if (told.told === "tables" && asked.about === "tables") {
-    const first = told.tables[0]
+    const first = told.tables.items[0]
     const next = { ...now, tables: told.tables }
     return first ? read(next, wholeTable(first), 0) : next
   }
   if (told.told === "rows" && asked.about === "rows") {
-    const before = asked.from > 0 ? (page.shown?.rows ?? []) : []
-    const rows = [...before, ...told.rows.rows]
-    return { ...now, says: asked.query, shown: { ...told.rows, rows } }
+    const before = asked.from > 0 ? (page.shown?.items ?? []) : []
+    const items = [...before, ...told.rows.items]
+    return { ...now, says: asked.query, shown: { ...told.rows, items } }
   }
   return page
 }
 
 const again = (page: Page): Page => {
   if (page.open === undefined) return find(page)
-  if (!page.tables?.length) return openOne(page, page.open)
+  if (!page.tables?.items.length) return openOne(page, page.open)
   return page.says ? read(page, page.says, 0) : page
 }
 
@@ -153,7 +156,7 @@ export function databasePage(page: Page, event: PageEvent): Page {
     case "look":
       return find(fresh)
     case "turn_ended":
-      return page.waiting === undefined && !page.tables?.length ? find(fresh) : page
+      return page.waiting === undefined && !page.tables?.items.length ? find(fresh) : page
     case "pick_database":
       return event.database.isHere
         ? openOne(without(fresh, "typed"), event.database)
@@ -166,8 +169,8 @@ export function databasePage(page: Page, event: PageEvent): Page {
         0,
       )
     case "more":
-      return page.waiting === undefined && page.shown?.hasMore && page.says
-        ? read(fresh, page.says, page.shown.rows.length)
+      return page.waiting === undefined && page.shown && goesOn(page.shown) && page.says
+        ? read(fresh, page.says, page.shown.items.length)
         : page
     case "again":
       return page.waiting === undefined ? again(fresh) : page

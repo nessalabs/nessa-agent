@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import {
+  sampleDatabase,
+  sampleDatabases,
+  sampleTables,
+  type SampleTable,
+} from "../adapters/sample-databases"
+import type { DatabasesSource } from "../application/ports"
+import type { Question, Told } from "../model/page"
+import { DatabaseView } from "./database-view"
+import { useDatabasePage } from "./use-database-page"
+
+const orders = sampleTables[1] as SampleTable
+const away = { ...sampleDatabase, source: ".env#LIVE", host: "db.x.com", isHere: false }
+
+let root: Root
+let place: HTMLElement
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  place = document.body.appendChild(document.createElement("div"))
+  root = createRoot(place)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+function Page({ source, isWorking }: { source: DatabasesSource; isWorking: boolean }) {
+  const { page, did } = useDatabasePage({ source, sessionId: "chat", isWorking })
+  return <DatabaseView page={page} did={did} />
+}
+
+const show = (source: DatabasesSource, isWorking = false) =>
+  act(async () => root.render(<Page source={source} isWorking={isWorking} />))
+const says = (words: string) =>
+  vi.waitFor(() => expect(place.textContent).toContain(words))
+const but = (about: Question["about"], told: Told): DatabasesSource => ({
+  ask: async (chat, view, question) =>
+    question.about === about ? told : sampleDatabases().ask(chat, view, question),
+})
+const button = (words: string) => {
+  const found = [...place.querySelectorAll("button")].find(
+    (each) => (each.getAttribute("aria-label") ?? each.textContent) === words,
+  )
+  if (!found) throw new Error(`no button ${words}`)
+  return found
+}
+const press = (words: string) => act(async () => button(words).click())
+const key = (name: string, at: Element | null = document.activeElement) =>
+  act(async () => {
+    at?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }))
+  })
+const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
+  act(async () => {
+    const proto = Object.getPrototypeOf(field) as object
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+const field = (label: string) =>
+  place.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    `:is(input, textarea)[aria-label="${label}"]`,
+  ) as HTMLInputElement | HTMLTextAreaElement
+const rows = () => place.querySelectorAll("tbody tr")
+
+it("[DATABASE-009|test|each-state] says what it looks at, or why it shows nothing", async () => {
+  const refused = (why: "unreachable" | "unanswered") =>
+    ({ told: "refused", why }) as const
+  const states: readonly (readonly [DatabasesSource, string])[] = [
+    [{ ask: () => new Promise(() => {}) }, "Looking"],
+    [sampleDatabases([]), "No database"],
+    [sampleDatabases([away]), "shop is on another computer"],
+    [but("find", refused("unanswered")), "Can’t look for databases"],
+    [but("tables", refused("unreachable")), "Can’t open shop"],
+    [sampleDatabases([sampleDatabase], []), "No tables"],
+    [sampleDatabases([sampleDatabase], [{ ...orders, rows: [] }]), "No rows"],
+    [
+      but("rows", { told: "refused", why: "query", message: "no such column" }),
+      "no such column",
+    ],
+    [sampleDatabases([sampleDatabase], [orders]), "200 rows, and there are more"],
+  ]
+  for (const [source, words] of states) {
+    await show(source)
+    await says(words)
+    await act(async () => root.unmount())
+    root = createRoot(place)
+  }
+})
+
+it("[DATABASE-009|test|each-state] says that a value is longer than shown", async () => {
+  const long = but("rows", {
+    told: "rows",
+    rows: {
+      columns: [{ name: "note", kind: "text", isKey: false }],
+      items: [[{ text: "abc", isCut: true }]],
+      hasMore: false,
+      canGoOn: false,
+      sql: "SELECT",
+    },
+  })
+  await show(long)
+  await says("abc…")
+  await act(async () => (rows()[0] as HTMLElement).click())
+  await says("There is more than shown here.")
+})
+
+it("[DATABASE-009|test|by-keyboard] goes along the rows, opens one and follows its link", async () => {
+  await show(sampleDatabases([sampleDatabase], [orders, sampleTables[0] as SampleTable]))
+  await says("1001")
+  ;(rows()[0] as HTMLElement).focus()
+  await key("ArrowDown")
+  expect(document.activeElement).toBe(rows()[1])
+  await key("End")
+  expect(document.activeElement).toBe(rows()[199])
+  await key("Home")
+  await key("Enter")
+  const panel = place.querySelector("aside")
+  expect(panel?.textContent).toContain("1001")
+  expect(panel?.contains(document.activeElement)).toBe(true)
+  await key("Escape")
+  expect(place.querySelector("aside")).toBeNull()
+  expect(document.activeElement).toBe(rows()[0])
+  await key("Enter")
+  const link = place.querySelector<HTMLElement>("aside .database-follow")
+  expect(link?.tabIndex).toBe(0)
+  await act(async () => link?.click())
+  await says("id is 1")
+  expect(rows()).toHaveLength(1)
+  expect(place.textContent).toContain("Maya Chen")
+})
+
+it("[DATABASE-009|test|by-keyboard] orders, filters and shows more", async () => {
+  await show(sampleDatabases([sampleDatabase], [orders]))
+  await says("200 rows")
+  await press("Show more")
+  await says("260 rows")
+  await press("total_cents")
+  await says("200 rows")
+  expect(place.querySelector("th[aria-sort=ascending]")?.textContent).toBe("total_cents")
+  await press("Filter")
+  await type(field("Value"), "1001")
+  await act(async () => button("Filter").closest("form")?.requestSubmit())
+  await says("id contains 1001")
+  expect(rows()).toHaveLength(1)
+  expect(field("Value")).toBeNull()
+  await press("Remove id contains 1001")
+  await says("200 rows")
+})
+
+it("[DATABASE-009|test|by-keyboard] keeps typed SQL when it is refused", async () => {
+  await show(sampleDatabases([sampleDatabase], [orders]))
+  await says("200 rows")
+  await press("SQL")
+  await type(field("SQL"), "delete from orders")
+  await act(async () => {
+    field("SQL").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    )
+  })
+  await says("cannot execute this in a read-only transaction")
+  expect(field("SQL").value).toBe("delete from orders")
+  expect(rows()).toHaveLength(200)
+})
+
+it("[DATABASE-009|test|made-during-the-chat] looks again when the agent’s turn ends", async () => {
+  let isMade = false
+  const source: DatabasesSource = {
+    ask: (chat, view, question) =>
+      sampleDatabases(isMade ? [sampleDatabase] : []).ask(chat, view, question),
+  }
+  await show(source, true)
+  await says("No database")
+  isMade = true
+  await show(source, false)
+  await says("Maya Chen")
+})

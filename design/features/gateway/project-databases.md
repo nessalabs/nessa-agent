@@ -232,8 +232,8 @@ Every question has a number. Only the answer to the newest one counts.
 - [x] `rules` The core: addresses, and what is asked as SQL.
 - [x] `reader` Finding, tables and rows, for SQLite and Postgres, against real ones.
 - [x] `calls` The gateway's calls, the agent's tool, rights, limits and the record.
-- [ ] `page` The page beside the chat, held against the mock.
-- [ ] `story` The evaluation story.
+- [x] `page` The page beside the chat, held against the mock.
+- [x] `story` The evaluation story.
 
 Later steps, each with a page of its own:
 

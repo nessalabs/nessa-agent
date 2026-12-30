@@ -157,6 +157,7 @@ import {
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
 import type { ServicesSource } from "./services/application/ports"
+import type { DatabasesSource } from "./databases/application/ports"
 import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
 import type { SimulatorsHere } from "./simulators/ui/simulators-context"
 import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
@@ -308,6 +309,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly machineFolders?: MachineFoldersSource
   readonly simulators?: SimulatorsHere
   readonly services?: ServicesSource
+  readonly databases?: DatabasesSource
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
@@ -1150,6 +1152,14 @@ export function createDesktopDependencies(
           ),
         )
       : samples?.services,
+    databases: source
+      ? lazyAsyncGateway<DatabasesSource>(async () =>
+          (await import("./databases/adapters/databases-gateway")).gatewayDatabases(
+            callsAt,
+            chats,
+          ),
+        )
+      : samples?.databases,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))

@@ -4,7 +4,7 @@ import {
   type CheckReachableResult,
   type Invariant,
 } from "../../model/check-reachable"
-import type { Database, Query, Rows, Table } from "./database"
+import { wholeTable, type Database, type Query, type Rows, type Table } from "./database"
 import {
   databasePage,
   newPage,
@@ -16,7 +16,7 @@ import {
 
 const shop: Database = {
   source: ".env#DATABASE_URL",
-  kind: "postgres",
+  engine: "postgres",
   name: "shop",
   host: "localhost",
   port: 5432,
@@ -25,7 +25,7 @@ const shop: Database = {
 const moved: Database = { ...shop, port: 5433 }
 const file: Database = {
   source: "dev.db",
-  kind: "sqlite",
+  engine: "sqlite",
   name: "dev.db",
   isHere: true,
 }
@@ -36,12 +36,12 @@ const away: Database = {
   isHere: false,
 }
 
-const orders: Table = { name: "orders", columns: [] }
-const items: Table = { name: "items", columns: [] }
-const whole = (table: string): Query => ({ by: "table", table, filters: [] })
+const orders: Table = { schema: "public", name: "orders" }
+const items: Table = { schema: "public", name: "items" }
+const all = <One>(...these: readonly One[]) => ({ items: these, hasMore: false })
 const paid: Query = {
   by: "table",
-  table: "orders",
+  table: orders,
   filters: [{ column: "status", test: "is", value: "paid" }],
 }
 const typed: Query = { by: "sql", sql: "select 1" }
@@ -49,12 +49,13 @@ const typed: Query = { by: "sql", sql: "select 1" }
 const mark = (database: Database, query: Query, at: number) =>
   JSON.stringify([database.source, database.port, query, at])
 const rowsFor = (question: Question, hasMore: boolean): Rows => ({
-  columns: ["id"],
-  rows:
+  columns: [{ name: "id", isKey: true }],
+  items:
     question.about === "rows"
       ? [[{ text: mark(question.database, question.query, question.from) }]]
       : [],
   hasMore,
+  canGoOn: hasMore,
   sql: "",
 })
 
@@ -73,7 +74,7 @@ const dids: readonly Did[] = [
   { did: "more" },
   { did: "type", sql: "select 1" },
   ...[shop, file, away].map((database): Did => ({ did: "pick_database", database })),
-  ...[whole("items"), paid, typed].map((query): Did => ({
+  ...[wholeTable(items), paid, typed].map((query): Did => ({
     did: "ask",
     query,
   })),
@@ -87,14 +88,14 @@ const answers = (question: Question): readonly Told[] => {
     return [
       ...[[shop, file, away], [moved, file], [away], []].map((databases): Told => ({
         told: "found",
-        databases,
+        databases: all(...databases),
       })),
       { told: "refused", why: "unanswered" },
     ]
   if (question.about === "tables")
     return [
-      { told: "tables", tables: [orders, items] },
-      { told: "tables", tables: [] },
+      { told: "tables", tables: all(orders, items) },
+      { told: "tables", tables: all() },
       ...refusals,
     ]
   return [
@@ -158,7 +159,7 @@ const invariants: readonly Invariant<World, Step>[] = [
       shown === undefined ||
       (says !== undefined &&
         open !== undefined &&
-        shown.rows.every((row, at) => row[0]?.text === mark(open, says, at))),
+        shown.items.every((row, at) => row[0]?.text === mark(open, says, at))),
   },
   { name: "typed-is-not-lost-to-an-answer", check: ({ lost }) => !lost },
   {
@@ -188,10 +189,10 @@ const explore = (rule: Rule): CheckReachableResult<World, Step> =>
   })
 
 it("[DATABASE-008|test|every-order] shows the rows the page says, in every order of picks and answers", () => {
-  const all = explore(databasePage)
-  expect(all.violation).toBeUndefined()
-  expect(all.truncated).toBe(false)
-  expect(all.visited).toBeGreaterThan(500)
+  const seen = explore(databasePage)
+  expect(seen.violation).toBeUndefined()
+  expect(seen.truncated).toBe(false)
+  expect(seen.visited).toBeGreaterThan(500)
 }, 60_000)
 
 it("[DATABASE-008|test|controls-that-break-it] is caught when a part of it is taken away", () => {

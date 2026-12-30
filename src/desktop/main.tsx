@@ -141,6 +141,7 @@ import {
   VoiceProvider,
 } from "./voice"
 import { SecretsProvider } from "./secrets"
+import { DatabasesProvider } from "./databases/ui/databases-context"
 import {
   bindConversationTitles,
   bindNoticeAccess,
@@ -850,26 +851,32 @@ function startWindow(
                                                                                                                       dependencies.libraryFolders
                                                                                                                     }
                                                                                                                   >
-                                                                                                                    <SecretsProvider
+                                                                                                                    <DatabasesProvider
                                                                                                                       value={
-                                                                                                                        dependencies.secrets
+                                                                                                                        dependencies.databases
                                                                                                                       }
                                                                                                                     >
-                                                                                                                      <DesktopWindow
-                                                                                                                        hostKind={
-                                                                                                                          host.kind
+                                                                                                                      <SecretsProvider
+                                                                                                                        value={
+                                                                                                                          dependencies.secrets
                                                                                                                         }
-                                                                                                                        browserSurface={
-                                                                                                                          host.kind ===
-                                                                                                                          "browser"
-                                                                                                                        }
-                                                                                                                        inspectable={
-                                                                                                                          import.meta
-                                                                                                                            .env
-                                                                                                                            .DEV
-                                                                                                                        }
-                                                                                                                      />
-                                                                                                                    </SecretsProvider>
+                                                                                                                      >
+                                                                                                                        <DesktopWindow
+                                                                                                                          hostKind={
+                                                                                                                            host.kind
+                                                                                                                          }
+                                                                                                                          browserSurface={
+                                                                                                                            host.kind ===
+                                                                                                                            "browser"
+                                                                                                                          }
+                                                                                                                          inspectable={
+                                                                                                                            import.meta
+                                                                                                                              .env
+                                                                                                                              .DEV
+                                                                                                                          }
+                                                                                                                        />
+                                                                                                                      </SecretsProvider>
+                                                                                                                    </DatabasesProvider>
                                                                                                                   </LibraryProvider>
                                                                                                                 </MachineFoldersContext.Provider>
                                                                                                               </ServicesContext.Provider>

@@ -34,6 +34,7 @@ const desktopRoles = [
   "cloudDevice",
   "server",
   "key",
+  "database",
   "update",
   "openInBrowser",
   "sessionList",
