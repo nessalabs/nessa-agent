@@ -103,7 +103,7 @@ async fn binary_sync_session_exchanges_metadata_updates_awareness_and_sends_ende
     let dup_ack = SyncFrame::decode(&dup_ack_raw).unwrap();
     assert_eq!(dup_ack.message(), &SyncMessage::ack(first_seq));
 
-    let bob_received = tokio::time::timeout(Duration::from_secs(2), bob_rx.recv())
+    let bob_received = nessa_timer::clock::timeout(Duration::from_secs(2), bob_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -124,7 +124,7 @@ async fn binary_sync_session_exchanges_metadata_updates_awareness_and_sends_ende
     .unwrap()
     .encode();
     assert_eq!(alice.handle_bytes(&awareness_frame).await.unwrap(), None);
-    let bob_awareness = tokio::time::timeout(Duration::from_secs(2), bob_rx.recv())
+    let bob_awareness = nessa_timer::clock::timeout(Duration::from_secs(2), bob_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -138,7 +138,7 @@ async fn binary_sync_session_exchanges_metadata_updates_awareness_and_sends_ende
         .unwrap()
         .encode();
     assert_eq!(alice.handle_bytes(&clear_awareness).await.unwrap(), None);
-    let bob_left = tokio::time::timeout(Duration::from_secs(2), bob_rx.recv())
+    let bob_left = nessa_timer::clock::timeout(Duration::from_secs(2), bob_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -152,7 +152,7 @@ async fn binary_sync_session_exchanges_metadata_updates_awareness_and_sends_ende
     docs.access_changed(Some(&doc), Some(&PersonId::new("bob")))
         .await;
 
-    let bob_ended = tokio::time::timeout(Duration::from_secs(2), bob_rx.recv())
+    let bob_ended = nessa_timer::clock::timeout(Duration::from_secs(2), bob_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -307,7 +307,7 @@ async fn rejoin_discards_stale_queued_ended_frame_from_earlier_generation() {
         .encode();
     let _ = bob.handle_bytes(&update).await.unwrap().unwrap();
 
-    let next_raw = tokio::time::timeout(Duration::from_secs(2), alice_rx.recv())
+    let next_raw = nessa_timer::clock::timeout(Duration::from_secs(2), alice_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -374,7 +374,7 @@ async fn failed_rejoin_preserves_active_subscription_and_unknown_leaves_stay_bou
         .encode();
     let _ = bob.handle_bytes(&update).await.unwrap().unwrap();
 
-    let next_raw = tokio::time::timeout(Duration::from_secs(2), alice_rx.recv())
+    let next_raw = nessa_timer::clock::timeout(Duration::from_secs(2), alice_rx.recv())
         .await
         .unwrap()
         .unwrap();
