@@ -217,4 +217,96 @@ describe("binaryWsDocsConnection", () => {
     expect(conn.connectionState.status).toBe("closed")
     expect(states).toEqual(["connected", "closed"])
   })
+
+  it("routes error replies in FIFO order when change precedes join", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const changePromise = conn.docs.change("doc-a", new Uint8Array([1]))
+    const joinPromise = conn.docs.join("doc-a")
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-a",
+        message: { kind: "error", code: "read_only" },
+      }),
+    })
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-a",
+        message: {
+          kind: "sync_step_2",
+          writer: 19,
+          canWrite: false,
+          head: 5n,
+          payload: new Uint8Array([3, 4]),
+        },
+      }),
+    })
+
+    await expect(changePromise).rejects.toMatchObject({ code: "read_only" })
+    const joined = await joinPromise
+    expect(joined).toEqual({
+      liveId: "doc-a",
+      writer: 19,
+      canWrite: false,
+      head: 5,
+      parts: 1,
+    })
+    expect(await conn.docs.state(joined)).toEqual(new Uint8Array([3, 4]))
+  })
+
+  it("retains tombstones across leave and rejoin so stale SyncStep2 does not resolve a newer join", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const firstJoin = conn.docs.join("doc-b")
+    await conn.docs.leave("doc-b")
+    await expect(firstJoin).rejects.toMatchObject({ code: "live_ended" })
+
+    const secondJoin = conn.docs.join("doc-b")
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-b",
+        message: {
+          kind: "sync_step_2",
+          writer: 101,
+          canWrite: true,
+          head: 1n,
+          payload: new Uint8Array([1]),
+        },
+      }),
+    })
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-b",
+        message: {
+          kind: "sync_step_2",
+          writer: 202,
+          canWrite: true,
+          head: 2n,
+          payload: new Uint8Array([2, 2]),
+        },
+      }),
+    })
+
+    const joined = await secondJoin
+    expect(joined).toEqual({
+      liveId: "doc-b",
+      writer: 202,
+      canWrite: true,
+      head: 2,
+      parts: 1,
+    })
+    expect(await conn.docs.state(joined)).toEqual(new Uint8Array([2, 2]))
+  })
 })

@@ -36,15 +36,19 @@ interface JoinedPayload {
   readonly payload: Uint8Array
 }
 
-interface PendingJoin {
-  readonly resolve: (joined: JoinedPayload) => void
-  readonly reject: (error: Error) => void
-}
-
-interface PendingAck {
-  readonly resolve: (seq: number) => void
-  readonly reject: (error: Error) => void
-}
+type PendingOp =
+  | {
+      readonly kind: "join"
+      readonly resolve: (joined: JoinedPayload) => void
+      readonly reject: (error: Error) => void
+      cancelled: boolean
+    }
+  | {
+      readonly kind: "change"
+      readonly resolve: (seq: number) => void
+      readonly reject: (error: Error) => void
+      cancelled: boolean
+    }
 
 const BINARY_PEER = { kind: "person", name: "Someone" } as const
 
@@ -66,8 +70,7 @@ export function binaryWsDocsConnection({
   const stateHandlers = new Set<(state: ConnectionState) => void>()
   const activeDocs = new Set<string>()
   const snapshots = new Map<string, Uint8Array>()
-  const pendingJoins = new Map<string, PendingJoin[]>()
-  const pendingAcks = new Map<string, PendingAck[]>()
+  const pendingOps = new Map<string, PendingOp[]>()
   let state: ConnectionState = {
     status: "reconnecting",
     attempt: 0,
@@ -81,29 +84,43 @@ export function binaryWsDocsConnection({
     }
   }
 
-  const failDocPending = (docId: string, error: Error) => {
-    const joins = pendingJoins.get(docId)
-    if (joins) {
-      pendingJoins.delete(docId)
-      for (const entry of joins) entry.reject(error)
-    }
-    const acks = pendingAcks.get(docId)
-    if (acks) {
-      pendingAcks.delete(docId)
-      for (const entry of acks) entry.reject(error)
+  const enqueueOp = (docId: string, op: PendingOp) => {
+    const queue = pendingOps.get(docId) ?? []
+    queue.push(op)
+    pendingOps.set(docId, queue)
+  }
+
+  const shiftOp = (docId: string, kind?: PendingOp["kind"]): PendingOp | undefined => {
+    const queue = pendingOps.get(docId)
+    if (!queue || queue.length === 0) return undefined
+    if (kind !== undefined && queue[0]?.kind !== kind) return undefined
+    const next = queue.shift()
+    if (queue.length === 0) pendingOps.delete(docId)
+    return next
+  }
+
+  const cancelDocPending = (docId: string, error: Error) => {
+    const queue = pendingOps.get(docId)
+    if (!queue) return
+    for (const entry of queue) {
+      if (!entry.cancelled) {
+        entry.cancelled = true
+        entry.reject(error)
+      }
     }
   }
 
   const failPending = (reason: string) => {
     const error = new Error(reason)
-    for (const queue of pendingJoins.values()) {
-      for (const entry of queue) entry.reject(error)
+    for (const queue of pendingOps.values()) {
+      for (const entry of queue) {
+        if (!entry.cancelled) {
+          entry.cancelled = true
+          entry.reject(error)
+        }
+      }
     }
-    pendingJoins.clear()
-    for (const queue of pendingAcks.values()) {
-      for (const entry of queue) entry.reject(error)
-    }
-    pendingAcks.clear()
+    pendingOps.clear()
     snapshots.clear()
     for (const liveId of activeDocs) {
       for (const listener of listeners) {
@@ -117,16 +134,16 @@ export function binaryWsDocsConnection({
     const { docId, message } = frame
     switch (message.kind) {
       case "sync_step_2": {
-        const queue = pendingJoins.get(docId)
-        const next = queue?.shift()
-        if (queue && queue.length === 0) pendingJoins.delete(docId)
-        if (next) {
-          next.resolve({
-            writer: message.writer,
-            canWrite: message.canWrite,
-            head: Number(message.head),
-            payload: message.payload,
-          })
+        const next = shiftOp(docId, "join")
+        if (next && next.kind === "join") {
+          if (!next.cancelled) {
+            next.resolve({
+              writer: message.writer,
+              canWrite: message.canWrite,
+              head: Number(message.head),
+              payload: message.payload,
+            })
+          }
         } else if (activeDocs.has(docId)) {
           for (const listener of listeners) {
             listener.changed({
@@ -141,10 +158,8 @@ export function binaryWsDocsConnection({
         return
       }
       case "ack": {
-        const queue = pendingAcks.get(docId)
-        const next = queue?.shift()
-        if (queue && queue.length === 0) pendingAcks.delete(docId)
-        if (next) {
+        const next = shiftOp(docId, "change")
+        if (next && next.kind === "change" && !next.cancelled) {
           next.resolve(Number(message.seq))
         }
         return
@@ -188,26 +203,16 @@ export function binaryWsDocsConnection({
       case "ended": {
         activeDocs.delete(docId)
         snapshots.delete(docId)
-        failDocPending(docId, errorForCode("live_ended"))
+        cancelDocPending(docId, errorForCode("live_ended"))
         for (const listener of listeners) {
           listener.ended(docId, message.reason)
         }
         return
       }
       case "error": {
-        const error = errorForCode(message.code)
-        const joins = pendingJoins.get(docId)
-        const nextJoin = joins?.shift()
-        if (joins && joins.length === 0) pendingJoins.delete(docId)
-        if (nextJoin) {
-          nextJoin.reject(error)
-          return
-        }
-        const acks = pendingAcks.get(docId)
-        const nextAck = acks?.shift()
-        if (acks && acks.length === 0) pendingAcks.delete(docId)
-        if (nextAck) {
-          nextAck.reject(error)
+        const next = shiftOp(docId)
+        if (next && !next.cancelled) {
+          next.reject(errorForCode(message.code))
         }
         return
       }
@@ -250,9 +255,7 @@ export function binaryWsDocsConnection({
         throw new Error("binary live-docs socket is not connected")
       }
       const joined = await new Promise<JoinedPayload>((resolve, reject) => {
-        const queue = pendingJoins.get(artifactId) ?? []
-        queue.push({ resolve, reject })
-        pendingJoins.set(artifactId, queue)
+        enqueueOp(artifactId, { kind: "join", resolve, reject, cancelled: false })
         ws.join(artifactId, have)
       })
       activeDocs.add(artifactId)
@@ -275,9 +278,7 @@ export function binaryWsDocsConnection({
         throw new Error("binary live-docs socket is not connected")
       }
       return new Promise<number>((resolve, reject) => {
-        const queue = pendingAcks.get(liveId) ?? []
-        queue.push({ resolve, reject })
-        pendingAcks.set(liveId, queue)
+        enqueueOp(liveId, { kind: "change", resolve, reject, cancelled: false })
         ws.sendUpdate(liveId, update)
       })
     },
@@ -291,7 +292,7 @@ export function binaryWsDocsConnection({
     leave: async (liveId) => {
       activeDocs.delete(liveId)
       snapshots.delete(liveId)
-      failDocPending(liveId, errorForCode("live_ended"))
+      cancelDocPending(liveId, errorForCode("live_ended"))
       if (state.status === "connected") {
         ws.leave(liveId)
       }
