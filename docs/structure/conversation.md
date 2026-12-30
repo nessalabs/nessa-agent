@@ -663,6 +663,10 @@ first line with words. `crates/nessa-artifacts-core/` decides what a write, a li
 chat's deletion do, and whether that line or the name is the title, with no I/O
 and Kani proofs. The rules are in the [artifact store feature](../../design/features/gateway/artifact-store.md).
 
+A project's databases ([databases](../../design/features/gateway/project-databases.md)) are read by a
+program of its own. `crates/nessa-databases-core/` reads an address and writes what is asked as
+SQL, with no I/O. `crates/nessa-databases/` is the program: one question, one answer, and it ends.
+
 A chat's services ([services](../../design/features/gateway/running-services.md)) are
 servers its agent starts. `crates/nessa-services-core/` decides each step, with no I/O and
 Kani proofs. `crates/nessa-services/` runs one task for each service and owns the ports

@@ -159,6 +159,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-databases-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-session-view": {
       "layer": "domain",
       "only": ["nessa-auth-core", "nessa-conversation-core", "nessa-types"]
@@ -534,6 +538,10 @@
     "nessa-bookmarks-store": {
       "layer": "adapters",
       "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+    },
+    "nessa-databases": {
+      "layer": "adapters",
+      "only": ["nessa-databases-core", "nessa-timer"]
     },
     "nessa-services-host": {
       "layer": "adapters",

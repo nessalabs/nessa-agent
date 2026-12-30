@@ -5360,6 +5360,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-databases"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "nessa-databases-core",
+ "nessa-timer",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
+]
+
+[[package]]
+name = "nessa-databases-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-deployment"
 version = "0.1.0"
 dependencies = [

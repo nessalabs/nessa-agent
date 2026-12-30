@@ -56,6 +56,8 @@ export const cleanRust = [
   "crates/nessa-workspace-windows/",
   "crates/nessa-bookmarks-core/",
   "crates/nessa-services-core/",
+  "crates/nessa-databases-core/",
+  "crates/nessa-databases/",
   "crates/nessa-services/",
   "crates/nessa-services-host/",
   "crates/nessa-bookmarks/",
