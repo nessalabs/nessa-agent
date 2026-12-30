@@ -7,6 +7,7 @@ export const tapMs = 40
 const heldMs = 250
 const movedBy = 0.01
 export const quietMs = 3_000
+export const mostKnown = 256
 
 export interface Hand {
   readonly screen: () => Promise<Screen>
@@ -31,7 +32,7 @@ const isFar = (from: Spot, to: Spot) =>
 
 export class Finger {
   #held: Held | undefined
-  #last: string | undefined
+  readonly #known = new Set<string>()
 
   constructor(private readonly hand: Hand) {}
 
@@ -45,7 +46,8 @@ export class Finger {
     } catch (error) {
       const isDown = held.downAt !== undefined
       await this.lift().catch(() => {})
-      throw isDown ? new NotDone("perhapsDone", wordsOf(error)) : error
+      const isOff = error instanceof NotDone && error.why === "touchOff"
+      throw isDown && !isOff ? new NotDone("perhapsDone", wordsOf(error)) : error
     }
     void this.#liftWhenQuiet(held)
   }
@@ -57,13 +59,19 @@ export class Finger {
   }
 
   async #begin(touch: string, first: Spot): Promise<Held | undefined> {
-    if (this.#last === touch) return undefined
+    if (this.#known.has(touch)) return undefined
     await this.lift()
     const { screen, now } = this.hand
     const shown = await screen()
-    this.#last = touch
+    this.#learn(touch)
     this.#held = { screen: shown, began: now(), touch, first, at: first, step: 0 }
     return this.#held
+  }
+
+  #learn(touch: string) {
+    this.#known.add(touch)
+    const [oldest] = this.#known
+    if (oldest !== undefined && this.#known.size > mostKnown) this.#known.delete(oldest)
   }
 
   async #move(held: Held, at: Spot, lifted: boolean): Promise<void> {

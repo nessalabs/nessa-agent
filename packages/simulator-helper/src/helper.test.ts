@@ -334,6 +334,7 @@ it("[SIM-018|test|one-finger] lifts a finger before another goes down or anythin
   await ask(first(0.8))
   await ask(second(0.4))
   await ask(first(0.7))
+  await ask(touching("a")(0.8))
   await ask({ ask: "press", button: "home" })
   await ask(second(0.3, true))
   expect(done().map(({ type, y, button }) => button ?? [type, y])).toEqual([
@@ -363,6 +364,31 @@ it("[SIM-018|test|from-the-edge] tells a finger that moves up from the bottom ed
     ["begin", undefined],
     ["end", undefined],
   ])
+})
+
+it("[SIM-018|test|once] knows a finger that came before many others, and says when touch is switched off under one", async () => {
+  const sent: string[] = []
+  let isOff = false
+  const finger = new Finger({
+    screen: () => Promise.resolve({ width: 1206, height: 2622 }),
+    send: (touch) => {
+      if (isOff) return Promise.reject(new NotDone("touchOff", "off"))
+      sent.push((touch as { type: string }).type)
+      return Promise.resolve()
+    },
+    wait: () => new Promise<void>(() => {}),
+    now: () => 0,
+  })
+  const step = (touch: string, number: number, y = 0.5) =>
+    finger.step({ touch, step: number, at: { x: 0.5, y }, lifted: false })
+  for (const touch of ["a", "b", "c"]) await step(touch, 0)
+  const before = sent.length
+  await step("a", 0)
+  await step("b", 0)
+  expect(sent).toHaveLength(before)
+  await step("d", 0)
+  isOff = true
+  await expect(step("d", 1, 0.2)).rejects.toMatchObject({ why: "touchOff" })
 })
 
 it("[SIM-018|test|left-down] lifts a finger nobody tells about any more, and one whose step fails", async () => {
@@ -481,7 +507,7 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
       post: next,
       pasteboard: next,
       input: { send: async () => void (await next()) },
-      wait: () => Promise.resolve(),
+      wait: () => new Promise<void>(() => {}),
       now: () => 0,
       run: "r",
     })
