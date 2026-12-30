@@ -1,0 +1,82 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { AgentHandle, PersonClient } from "../src/api.ts"
+import { newChat, preparedMessage } from "../src/client-steps.ts"
+import { systemProcesses } from "../src/process.ts"
+import { replyText, waitForTurn } from "./turns.ts"
+
+export type Base = { readonly branch: string; readonly ownCopy: boolean }
+
+export function repository(owner: string) {
+  const processes = systemProcesses()
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-base-")))
+  const git = (...args: readonly string[]) => {
+    const ran = processes.run(
+      "git",
+      ["-C", folder, "-c", "init.defaultBranch=main", ...args],
+      {
+        PATH: process.env.PATH ?? "",
+        HOME: folder,
+        GIT_AUTHOR_NAME: "eval",
+        GIT_AUTHOR_EMAIL: "eval@example.com",
+        GIT_COMMITTER_NAME: "eval",
+        GIT_COMMITTER_EMAIL: "eval@example.com",
+      },
+      `eval-git-${owner}`,
+    )
+    assert.equal(ran.status, 0, `git ${args.join(" ")}: ${ran.stderr}`)
+  }
+  git("init", "-q")
+  writeFileSync(join(folder, "a.txt"), "first\n")
+  git("add", ".")
+  git("commit", "-qm", "first")
+  git("branch", "older")
+  writeFileSync(join(folder, "a.txt"), "second\n")
+  git("commit", "-qam", "second")
+  return {
+    folder,
+    remove: () => rmSync(folder, { recursive: true, force: true }),
+  }
+}
+
+export async function projectOf(client: PersonClient, folder: string): Promise<string> {
+  const { items: agents } = await client.agents.list()
+  const model = agents.find((each) => each.agent === "claude")?.defaultModel
+  assert.ok(model, "the gateway offers claude with a model")
+  const { project } = await client.projects.create({
+    name: "Base eval",
+    folder,
+    agent: "claude",
+    model,
+    coordinator: false,
+  })
+  return project.projectId
+}
+
+export async function chatThatSaysItsFolder(
+  client: PersonClient,
+  claude: AgentHandle,
+  asked: { readonly projectId: string; readonly base: Base },
+  abort: AbortSignal,
+): Promise<{ sessionId: string; folder: string }> {
+  const { sessionId } = await newChat(client, asked)
+  await claude.queueTurn({
+    steps: [{ do: "text", chunks: ["cwd=${session.cwd}"] }, { do: "end" }],
+  })
+  const text = "where are you?"
+  await client.chat.send(await preparedMessage(sessionId, text))
+  const { turn } = await waitForTurn(
+    client,
+    sessionId,
+    new Set(),
+    text,
+    abort,
+    "the turn that says its folder",
+  )
+  assert.equal(turn.status, "completed")
+  const folder = /cwd=(.+)/.exec(replyText(turn))?.[1]
+  assert.ok(folder, "the agent says its folder")
+  return { sessionId, folder }
+}

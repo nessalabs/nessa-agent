@@ -18,7 +18,7 @@ pub use chats::{
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
 pub use own_copies::{AskForStart, NotStarted, OwnCopies, StartsFrom};
 pub use ports::{
-    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CopyRecords, FarMachine,
-    Files, Machines, MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told,
-    Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, Cleared, CopyRecords,
+    FarMachine, Files, HeldWork, Machines, MoveFailure, Opened, Project, SignIn, SignIns,
+    ThreadStands, Threads, Told, Worktrees,
 };

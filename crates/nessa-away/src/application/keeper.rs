@@ -1,7 +1,7 @@
 use super::{
     aways::{now_ms, Aways, NESSA},
     steps::Hand,
-    ThreadStands,
+    Cleared, ThreadStands,
 };
 use crate::domain::AwayError;
 use futures_util::StreamExt;
@@ -144,12 +144,11 @@ impl Aways {
             .worktrees
             .remove_when_saved(&record.project, &record.folder)
             .await?;
-        let cause = if removed {
-            "the thread was deleted"
-        } else {
-            "the thread was deleted; its folder stays, since it has work that no commit has"
+        let cause = match removed {
+            Cleared::Gone => "the thread was deleted".to_owned(),
+            Cleared::Stays(work) => format!("the thread was deleted; {}", work.why()),
         };
         self.records.remove(&record.thread)?;
-        self.note(Some(record), record, "forgotten", cause, None, NESSA)
+        self.note(Some(record), record, "forgotten", &cause, None, NESSA)
     }
 }

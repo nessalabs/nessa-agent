@@ -112,6 +112,29 @@ pub struct Project {
     pub within: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeldWork {
+    NoCommit,
+    NoBranch,
+    OtherRepository,
+}
+
+impl HeldWork {
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::NoCommit => "its folder stays, since it has work that no commit has",
+            Self::NoBranch => "its folder stays, since it is on a commit that no branch has",
+            Self::OtherRepository => "its folder stays, since it holds another repository",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cleared {
+    Gone,
+    Stays(HeldWork),
+}
+
 #[async_trait]
 pub trait Worktrees: Send + Sync {
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
@@ -135,7 +158,9 @@ pub trait Worktrees: Send + Sync {
     ) -> Result<(), AwayError>;
     async fn is_there(&self, folder: &Path) -> bool;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
-    async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError>;
+    async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<Cleared, AwayError>;
+    async fn drop_branch_when_saved(&self, project: &Path, branch: &str)
+        -> Result<bool, AwayError>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -156,6 +181,10 @@ pub trait CopyRecords: Send + Sync {
     fn read(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError>;
     fn save(&self, copy: &OwnCopy) -> Result<(), AwayError>;
     fn remove(&self, chat: &str) -> Result<(), AwayError>;
+    fn keep(&self, copy: &OwnCopy) -> Result<(), AwayError>;
+    fn all_kept(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError>;
+    fn read_kept(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError>;
+    fn remove_kept(&self, chat: &str) -> Result<(), AwayError>;
 }
 
 pub trait AwayAudit: Send + Sync {

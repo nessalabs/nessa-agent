@@ -280,6 +280,8 @@ unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 A chat on this computer that was asked to work in its own copy uses the same worktrees.
 `application/own_copies.rs` makes the copy before the chat is, keeps a record of it
 (`copy_records.rs`) and clears it when no chat came or the chat was deleted.
+A copy that holds work then stays, in the same store's list of kept copies: see
+[a chat's own copy](../state/services/gateway/own-copies.md).
 `infrastructure/working_copies.rs` is how `nessa-conversation` asks, through the port in
 `application/working_copies.rs` there. Its rules are
 [a chat that starts from a branch](../../design/features/gateway/chat-base.md).

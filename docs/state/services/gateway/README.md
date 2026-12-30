@@ -96,6 +96,7 @@ models link back to the source that owns those decisions.
 - [The machine of a Cloud Box](cloud-box-machine.md) (proposed)
 - [A thread on another machine](away-thread.md)
 - [The place of a thread on another machine](away-place.md)
+- [A chat's own copy of its project](own-copies.md)
 - [Move one chat to a box and back](chat-move.md)
 - [Use a folder on this computer from a chat on a box](linked-folder.md)
 - [The key of a thread's machine](thread-key.md)

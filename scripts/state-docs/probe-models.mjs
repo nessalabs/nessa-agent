@@ -92,6 +92,7 @@ import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
+import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -300,6 +301,7 @@ const probes = [
   ...cloudBoxInstall,
   ...cloudBoxMachine,
   ...awayPlace,
+  ...ownCopies,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,

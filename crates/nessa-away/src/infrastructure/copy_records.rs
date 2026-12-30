@@ -19,33 +19,8 @@ struct Stored {
     is_made: bool,
 }
 
-pub struct FileCopyRecords(SavedFiles);
-
-impl FileCopyRecords {
-    pub fn new(root: PathBuf) -> Self {
-        Self(SavedFiles::new(root))
-    }
-}
-
-impl CopyRecords for FileCopyRecords {
-    fn all(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError> {
-        self.0.all(|chat| self.read(chat))
-    }
-
-    fn read(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
-        Ok(self.0.read(chat)?.map(|stored: Stored| OwnCopy {
-            chat: stored.chat,
-            project: stored.project,
-            within: stored.within,
-            from: stored.from,
-            branch: stored.branch,
-            folder: stored.folder,
-            made_by: stored.made_by,
-            is_made: stored.is_made,
-        }))
-    }
-
-    fn save(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+impl From<OwnCopy> for Stored {
+    fn from(copy: OwnCopy) -> Self {
         let OwnCopy {
             chat,
             project,
@@ -55,8 +30,8 @@ impl CopyRecords for FileCopyRecords {
             folder,
             made_by,
             is_made,
-        } = copy.clone();
-        let stored = Stored {
+        } = copy;
+        Self {
             chat,
             project,
             within,
@@ -65,11 +40,74 @@ impl CopyRecords for FileCopyRecords {
             folder,
             made_by,
             is_made,
-        };
-        self.0.save(&copy.chat, &stored)
+        }
+    }
+}
+
+impl From<Stored> for OwnCopy {
+    fn from(stored: Stored) -> Self {
+        Self {
+            chat: stored.chat,
+            project: stored.project,
+            within: stored.within,
+            from: stored.from,
+            branch: stored.branch,
+            folder: stored.folder,
+            made_by: stored.made_by,
+            is_made: stored.is_made,
+        }
+    }
+}
+
+fn read(files: &SavedFiles, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+    Ok(files.read(chat)?.map(|stored: Stored| stored.into()))
+}
+
+pub struct FileCopyRecords {
+    chats: SavedFiles,
+    kept: SavedFiles,
+}
+
+impl FileCopyRecords {
+    pub fn new(root: PathBuf) -> Self {
+        Self {
+            kept: SavedFiles::new(root.join("kept")),
+            chats: SavedFiles::new(root),
+        }
+    }
+}
+
+impl CopyRecords for FileCopyRecords {
+    fn all(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError> {
+        self.chats.all(|chat| self.read(chat))
+    }
+
+    fn read(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+        read(&self.chats, chat)
+    }
+
+    fn save(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.chats.save(&copy.chat, &Stored::from(copy.clone()))
     }
 
     fn remove(&self, chat: &str) -> Result<(), AwayError> {
-        self.0.remove(chat)
+        self.chats.remove(chat)
+    }
+
+    fn keep(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.kept.save(&copy.chat, &Stored::from(copy.clone()))?;
+        self.remove(&copy.chat)
+    }
+
+    fn all_kept(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError> {
+        self.kept.all(|chat| self.read_kept(chat))
+    }
+
+    fn read_kept(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+        read(&self.kept, chat)
+    }
+
+    fn remove_kept(&self, chat: &str) -> Result<(), AwayError> {
+        self.kept.remove(chat)
     }
 }

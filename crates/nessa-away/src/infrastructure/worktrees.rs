@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types)]
 use crate::{
-    application::{Project, Worktrees},
+    application::{Cleared, HeldWork, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -14,6 +14,13 @@ use workspace_sdk::moving::ignored_secrets;
 
 pub struct GitWorktrees {
     program: OsString,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Submodules {
+    None,
+    Empty,
+    Filled,
 }
 
 impl Default for GitWorktrees {
@@ -91,6 +98,48 @@ impl GitWorktrees {
             }
         }
         project.to_owned()
+    }
+
+    async fn submodules(&self, folder: &Path) -> Result<Submodules, AwayError> {
+        let kept = self
+            .run(folder, None, words(["rev-parse", "--git-path", "modules"]))
+            .await?;
+        let has_files =
+            |place: &Path| std::fs::read_dir(place).map(|mut entries| entries.next().is_some());
+        match has_files(&folder.join(kept)) {
+            Ok(false) => {}
+            Ok(true) => return Ok(Submodules::Filled),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(git_failed(error)),
+        }
+        let listed = self
+            .run(folder, None, words(["ls-files", "--stage", "-z"]))
+            .await?;
+        let mut found = Submodules::None;
+        for entry in listed.split('\0') {
+            let Some((facts, path)) = entry.split_once('\t') else {
+                continue;
+            };
+            if !facts.starts_with("160000 ") {
+                continue;
+            }
+            if has_files(&folder.join(path)).unwrap_or(true) {
+                return Ok(Submodules::Filled);
+            }
+            found = Submodules::Empty;
+        }
+        Ok(found)
+    }
+
+    async fn has_worktree_inside(&self, folder: &Path) -> Result<bool, AwayError> {
+        let folder = folder.canonicalize().map_err(git_failed)?;
+        let listed = words(["worktree", "list", "--porcelain"]);
+        let listed = self.run(&folder, None, listed).await?;
+        let mut others = listed
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .filter_map(|path| Path::new(path).canonicalize().ok());
+        Ok(others.any(|other| other != folder && other.starts_with(&folder)))
     }
 
     async fn as_it_is(&self, project: &Path) -> Result<String, AwayError> {
@@ -330,9 +379,13 @@ impl Worktrees for GitWorktrees {
         self.run(&home, None, gone).await.map(|_| ())
     }
 
-    async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError> {
+    async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<Cleared, AwayError> {
         if !folder.is_dir() {
-            return Ok(true);
+            return Ok(Cleared::Gone);
+        }
+        let submodules = self.submodules(folder).await?;
+        if submodules == Submodules::Filled || self.has_worktree_inside(folder).await? {
+            return Ok(Cleared::Stays(HeldWork::OtherRepository));
         }
         let open = self
             .run(
@@ -354,18 +407,47 @@ impl Worktrees for GitWorktrees {
             "refs/tags",
             "refs/remotes",
         ]);
-        if !open.is_empty() || self.run(folder, None, named).await?.is_empty() {
-            return Ok(false);
+        if !open.is_empty() {
+            return Ok(Cleared::Stays(HeldWork::NoCommit));
+        }
+        if self.run(folder, None, named).await?.is_empty() {
+            return Ok(Cleared::Stays(HeldWork::NoBranch));
         }
         let home = self.home(project, folder).await;
-        let force = folder.join(".gitmodules").exists();
-        let mut gone = force
+        let mut gone = (submodules == Submodules::Empty)
             .then_some(OsStr::new("--force"))
             .into_iter()
             .collect::<Vec<_>>();
         gone.push(folder.as_os_str());
         self.run(&home, None, worktree("remove", &gone))
             .await
-            .map(|_| true)
+            .map(|_| Cleared::Gone)
+    }
+
+    async fn drop_branch_when_saved(
+        &self,
+        project: &Path,
+        branch: &str,
+    ) -> Result<bool, AwayError> {
+        let home = self.home(project, project).await;
+        if !home.is_dir() || !self.has_branch(&home, branch).await? {
+            return Ok(true);
+        }
+        let own = format!("refs/heads/{branch}");
+        let contains = format!("--contains={own}");
+        let named = words([
+            "for-each-ref",
+            "--format=%(refname)",
+            &contains,
+            "refs/heads",
+            "refs/tags",
+            "refs/remotes",
+        ]);
+        let others = self.run(&home, None, named).await?;
+        if !others.lines().any(|name| name != own) {
+            return Ok(false);
+        }
+        let gone = words(["branch", "--quiet", "-D", branch]);
+        self.run(&home, None, gone).await.map(|_| true)
     }
 }
