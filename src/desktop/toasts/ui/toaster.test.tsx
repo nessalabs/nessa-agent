@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { ClipboardProvider } from "../../../conversation"
+import { useKeptClear } from "../../ui/clear-places"
 import { createToasts } from "../application/toasts"
 import { Toaster, ToastsProvider } from "./toaster"
 
@@ -17,7 +18,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function mount() {
+async function mount(beside?: ReactNode) {
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
   const host = document.createElement("div")
   document.body.append(host)
@@ -25,6 +26,7 @@ async function mount() {
     createRoot(host).render(
       <ClipboardProvider write={async () => {}}>
         <ToastsProvider toasts={toasts}>
+          {beside}
           <Toaster />
         </ToastsProvider>
       </ClipboardProvider>,
@@ -129,4 +131,57 @@ it("dismisses before running the action so a synchronous re-raise on the same ke
   await act(async () => next?.click())
   const shown = host.querySelector("[data-toast]")
   expect(shown?.textContent).toContain("Second failure.")
+})
+
+function rectOf(element: Element, top: number, bottom: number) {
+  element.getBoundingClientRect = () => new DOMRect(100, top, 400, bottom - top)
+}
+
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
+
+function Writes() {
+  return (
+    <div>
+      <form ref={useKeptClear()} />
+    </div>
+  )
+}
+
+it("[TOAST-006|test|stands-above-the-composer] stands above where a person writes, and in the corner once that is covered, and not for an open menu", async () => {
+  const { toasts, host } = await mount(<Writes />)
+  const form = host.querySelector("form")
+  if (!form) throw new Error("nothing to write in")
+  rectOf(form, 700, 760)
+  const original = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (!(this instanceof HTMLElement) || !this.matches("[data-toasts]"))
+      return original.call(this)
+    const lift = Number.parseFloat(this.style.getPropertyValue("--toast-lift")) || 0
+    return new DOMRect(300, 690 - lift, 400, 60)
+  }
+  const lift = () =>
+    host
+      .querySelector<HTMLElement>("[data-toasts]")
+      ?.style.getPropertyValue("--toast-lift")
+  try {
+    await act(async () => toasts.raise({ key: "k", title: "Nessa stopped listening" }))
+    expect(lift()).toBe("58px")
+    rectOf(form, 640, 760)
+    await vi.waitFor(() => expect(lift()).toBe("118px"))
+    form.parentElement?.setAttribute("aria-hidden", "true")
+    await nextFrame()
+    expect(lift()).toBe("118px")
+    form.parentElement?.setAttribute("inert", "")
+    await vi.waitFor(() => expect(lift()).toBe("0px"))
+    form.parentElement?.removeAttribute("inert")
+    await vi.waitFor(() => expect(lift()).toBe("118px"))
+    await act(async () => toasts.hold("pointer"))
+    rectOf(form, 500, 760)
+    await nextFrame()
+    expect(lift()).toBe("118px")
+    await act(async () => toasts.release("pointer"))
+    await vi.waitFor(() => expect(lift()).toBe("258px"))
+  } finally {
+    Element.prototype.getBoundingClientRect = original
+  }
 })

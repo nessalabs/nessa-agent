@@ -1,3 +1,4 @@
+import { DecisionDock } from "./decision-dock"
 import { useEffect, useRef, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
@@ -149,7 +150,7 @@ export function DecisionPill({
   const offerRethink = staleRule && rethinkAllowed && picked.length === 0
 
   return (
-    <div className="decision-pill-dock" data-folded={folded || undefined}>
+    <DecisionDock data-folded={folded || undefined}>
       {offerRethink && mode.kind === "choose" ? (
         <span
           className="decisions-view-failure"
@@ -348,7 +349,7 @@ export function DecisionPill({
           </>
         )}
       </div>
-    </div>
+    </DecisionDock>
   )
 }
 
@@ -391,10 +392,10 @@ export function HeldPill({
   onUndo: () => void
 }) {
   return (
-    <div className="decision-pill-dock" data-decisions-held-elsewhere="">
+    <DecisionDock data-decisions-held-elsewhere="">
       <div className="decision-pill" data-decision-pill="held">
         <HeldParts words={words} back={back} onUndo={onUndo} />
       </div>
-    </div>
+    </DecisionDock>
   )
 }
