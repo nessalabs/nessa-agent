@@ -244,7 +244,7 @@ export function gatewayHost({
     cardDrawn(
       face && {
         number: (cardNow?.number ?? 0) + 1,
-        face: { drawing: null, step: 0, ...face },
+        face: { drawing: null, step: 0, guess: null, ...face },
         at,
         marks,
       },
@@ -283,15 +283,16 @@ export function gatewayHost({
   })
   if (location.pathname.endsWith("card.html")) {
     cardWire.postMessage({ read: true })
-    window.addEventListener("pointermove", ({ clientX: x, clientY: y }) => {
+    window.addEventListener("pointermove", ({ clientX: x, clientY: y, buttons }) => {
       const box = document.querySelector(".screen-card")?.getBoundingClientRect()
-      const isOver =
+      const isInside =
         cardNow !== null &&
         box !== undefined &&
         x > box.left - 10 &&
         x < box.right + 10 &&
         y > box.top - 10 &&
         y < box.bottom + 10
+      const isOver = isInside || (isOverCard && buttons === 1)
       if (isOver || isOverCard)
         window.__fakeHostEmit("nessa://card-mouse", isOver ? { x, y } : null)
       if (isOver === isOverCard) return
@@ -335,6 +336,11 @@ export function gatewayHost({
       case "card_pick":
         cardWire.postMessage({
           told: { kind: "picked", number: args.number, label: args.label },
+        })
+        return Promise.resolve(null)
+      case "card_guess":
+        cardWire.postMessage({
+          told: { kind: "guessed", number: args.number, at: args.at },
         })
         return Promise.resolve(null)
       case "card_step":

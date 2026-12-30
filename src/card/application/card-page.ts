@@ -17,6 +17,7 @@ export type CardFace =
       readonly copy: string | null
       readonly drawing: HostDrawing | null
       readonly step: number
+      readonly guess: number | null
     }
   | {
       readonly kind: "question"
@@ -69,6 +70,7 @@ export interface CardPageHost {
   pick(number: number, label: string): Promise<void>
   copy(number: number): Promise<void>
   step(number: number, to: "next" | "back"): Promise<void>
+  guess(number: number, at: number): Promise<void>
 }
 
 export interface CardPageShown {
@@ -146,6 +148,8 @@ export function cardPage(host: CardPageHost) {
       void host.pick(number, label).catch(wrong("take the choice")),
     step: (number: number, to: "next" | "back") =>
       void host.step(number, to).catch(wrong("change its step")),
+    guess: (number: number, at: number) =>
+      void host.guess(number, at).catch(wrong("take the guess")),
     copy(number: number): void {
       void host
         .copy(number)

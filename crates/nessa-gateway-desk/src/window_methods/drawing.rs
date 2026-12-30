@@ -1,6 +1,7 @@
 use nessa_contract_desk::shapes as wire;
 use nessa_workspace_windows::{
-    Drawing, DrawingStep, DrawnColor, DrawnKind, DrawnPart, Mark, MarkKind, ScreenSpot,
+    Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind, DrawnPart, GuessWay, Mark, MarkKind,
+    ScreenSpot,
 };
 
 fn mark_kind(kind: MarkKind) -> wire::ScreenMarkKind {
@@ -88,10 +89,25 @@ fn step(step: DrawingStep) -> wire::DrawingStep {
     }
 }
 
+fn guess(guess: DrawnGuess) -> wire::DrawnGuess {
+    wire::DrawnGuess {
+        way: match guess.way {
+            GuessWay::Height => wire::GuessWay::Height,
+            GuessWay::Across => wire::GuessWay::Across,
+        },
+        answer: guess.answer.into(),
+        within: guess.within.into(),
+        right: guess.right,
+        low: guess.low,
+        high: guess.high,
+    }
+}
+
 pub(super) fn drawing(drawing: Drawing) -> wire::ScreenDrawing {
     wire::ScreenDrawing {
         parts: drawing.parts.into_iter().map(part).collect(),
         steps: drawing.steps.into_iter().map(step).collect(),
+        guess: drawing.guess.map(guess),
     }
 }
 

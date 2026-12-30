@@ -472,7 +472,7 @@ export interface DrawnPart {
 }
 /** Where everything is in one step. A part it does not name is visible and where it was given. */
 export interface DrawingStep {
-  /** The line of this step. Absent in the first, whose line is the card's text. */
+  /** The line of this step. Absent in the first, whose line is the card's text, and with a guess in the second, whose line is right, low or high. */
   text?: string
   /** The parts that do not show. */
   hidden?: string[]
@@ -481,12 +481,30 @@ export interface DrawingStep {
   /** The boxes with another height. */
   heights?: DrawnHeight[]
 }
+/** Which way the line of a guess is dragged. */
+export const GuessWay = { Height: "height", Across: "across" } as const
+export type GuessWay = (typeof GuessWay)[keyof typeof GuessWay]
+/** A line the person drags before they see the second step. */
+export interface DrawnGuess {
+  way: GuessWay
+  /** Where the line belongs: a y for height, an x for across. */
+  answer: number
+  /** How far off still counts as right. */
+  within: number
+  /** Said to a right guess. */
+  right: string
+  /** Said when the line is below the answer, or left of it. */
+  low: string
+  /** Said when the line is above the answer, or right of it. */
+  high: string
+}
 /** A drawing on a card, 1600 by 900, one step at a time. */
 export interface ScreenDrawing {
   /** What it is made of, later ones on top. */
   parts: DrawnPart[]
   /** Its steps. */
   steps: DrawingStep[]
+  guess?: DrawnGuess
 }
 /** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
 export interface ScreenAsk {

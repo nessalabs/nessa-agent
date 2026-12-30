@@ -79,6 +79,13 @@ impl Surface for NativeCard {
         None
     }
 
+    fn is_pressed(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return crate::ask::infrastructure::macos::is_pressed();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
     fn app_of(&self, turn: &str) -> Option<i32> {
         self.fields.process_of(turn)
     }

@@ -1,6 +1,7 @@
 use nessa_workspace_windows::{drawing as limits, ScreenSpot};
 use nessa_workspace_windows::{
-    Drawing, DrawingStep, DrawnColor, DrawnHeight, DrawnKind, DrawnMove, DrawnPart, Mark, MarkKind,
+    Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnHeight, DrawnKind, DrawnMove, DrawnPart,
+    GuessWay, Mark, MarkKind,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -71,9 +72,22 @@ struct StepGiven {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct GuessGiven {
+    way: String,
+    answer: u32,
+    within: u32,
+    right: String,
+    low: String,
+    high: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct DrawingGiven {
     parts: Vec<PartGiven>,
     steps: Vec<StepGiven>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    guess: Option<GuessGiven>,
 }
 
 pub(super) fn one_line(text: &str) -> String {
@@ -134,6 +148,17 @@ fn step(given: StepGiven) -> DrawingStep {
     }
 }
 
+fn guess(given: GuessGiven) -> Result<DrawnGuess, String> {
+    Ok(DrawnGuess {
+        way: GuessWay::named(&given.way).ok_or("The guess has a way that is not there.")?,
+        answer: given.answer,
+        within: given.within,
+        right: one_line(&given.right),
+        low: one_line(&given.low),
+        high: one_line(&given.high),
+    })
+}
+
 pub(super) fn drawing(given: DrawingGiven) -> Result<Drawing, String> {
     let drawing = Drawing {
         parts: given
@@ -142,6 +167,7 @@ pub(super) fn drawing(given: DrawingGiven) -> Result<Drawing, String> {
             .map(part)
             .collect::<Result<_, _>>()?,
         steps: given.steps.into_iter().map(step).collect(),
+        guess: given.guess.map(guess).transpose()?,
     };
     match drawing.wrong() {
         Some(wrong) => Err(wrong),
@@ -209,7 +235,7 @@ pub(super) fn drawing_schema() -> Value {
     let step = json!({
         "type": "object",
         "properties": {
-            "text": word("The one line of this step. Leave it out in the first step, whose line is the card's text.", limits::MAX_STEP_CHARS),
+            "text": word("The one line of this step. Leave it out in the first step, whose line is the card's text. With a guess leave it out in the second too, whose line is right, low or high.", limits::MAX_STEP_CHARS),
             "hidden": list(&name, limits::MAX_PARTS, "The parts that do not show in this step."),
             "moved": list(&json!({
                 "type": "object",
@@ -230,12 +256,27 @@ pub(super) fn drawing_schema() -> Value {
         },
         "additionalProperties": false,
     });
+    let guess = json!({
+        "type": "object",
+        "description": format!("Let the person guess before they see, when you teach them something that ends up somewhere. The card shows the first step with a line in the middle, which they drag to where they think it ends up. Then it shows the second step, with a thin line at answer. So the card's text asks the question and says to drag the line, the first step must not give the answer away, and neither it nor the second step has a text: the second one's line is right, low or high. For water that rises until its top is at y 300: {{\"way\": \"height\", \"answer\": 300, \"within\": 40, \"right\": \"Yes, level with the river.\", \"low\": \"Higher than that.\", \"high\": \"Not that high.\"}}."),
+        "properties": {
+            "way": {"type": "string", "enum": names(GuessWay::ALL, GuessWay::as_str), "description": "height for a level line dragged up and down, across for an upright line dragged sideways."},
+            "answer": {"type": "integer", "minimum": 0, "maximum": width, "description": "Where the line belongs, as the same y (height) or x (across) that points use. So for a height 0 is the top and a larger number is lower. It must be further than within from the middle, where the line starts."},
+            "within": {"type": "integer", "minimum": 1, "maximum": limits::MAX_WITHIN, "description": "How far off still counts as right."},
+            "right": word("What the card says to a right guess, and why it is so.", limits::MAX_STEP_CHARS),
+            "low": word("What it says when their line is below the answer, or left of it.", limits::MAX_STEP_CHARS),
+            "high": word("What it says when their line is above the answer, or right of it.", limits::MAX_STEP_CHARS),
+        },
+        "required": ["way", "answer", "within", "right", "low", "high"],
+        "additionalProperties": false,
+    });
     json!({
         "type": "object",
         "description": format!("A drawing on the card, {width} wide and {height} high, for something that needs a picture. With it, text has at most {} letters, and there is no copy and no marks. ", limits::MAX_STEP_CHARS) + "The person goes through its steps with Next. A step says where everything is, not what changes: a part it does not name is visible and where it was given, so repeat a move in each later step where it still holds. For a ball that rises and then goes: steps [{}, {\"text\": \"It rises.\", \"moved\": [{\"names\": [\"ball\"], \"x\": 0, \"y\": -300}]}, {\"text\": \"It is gone.\", \"hidden\": [\"ball\"]}]. Leave room between words and other parts.",
         "properties": {
             "parts": list(&part, limits::MAX_PARTS, "What it is made of. Later ones are drawn on top."),
             "steps": list(&step, limits::MAX_STEPS, "Its steps. The first is what the card opens with."),
+            "guess": guess,
         },
         "required": ["parts", "steps"],
         "additionalProperties": false,

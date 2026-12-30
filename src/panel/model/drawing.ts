@@ -30,7 +30,24 @@ export interface DrawingStep {
   readonly heights?: readonly { readonly name: string; readonly height: number }[]
 }
 
+export interface DrawnGuess {
+  readonly way: "height" | "across"
+  readonly answer: number
+  readonly within: number
+  readonly right: string
+  readonly low: string
+  readonly high: string
+}
+
 export interface Drawing {
   readonly parts: readonly DrawnPart[]
   readonly steps: readonly DrawingStep[]
+  readonly guess?: DrawnGuess
+}
+
+export function toldAbout(at: number, guess: DrawnGuess): string {
+  const { way, answer, within, right, low, high } = guess
+  if (Math.abs(at - answer) <= within) return right
+  const isLow = way === "height" ? at > answer : at < answer
+  return isLow ? low : high
 }

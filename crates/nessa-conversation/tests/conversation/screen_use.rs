@@ -5,8 +5,8 @@ use crate::application::{
     READ_FIELD_TOOL, SCREEN_READ_TIMEOUT, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_workspace_windows::{
-    Drawing, DrawingStep, DrawnColor, DrawnKind, DrawnPart, Mark, MarkKind, ScreenAction,
-    ScreenAnswer, ScreenField, ScreenSpot, ScreenTold,
+    Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind, DrawnPart, GuessWay, Mark, MarkKind,
+    ScreenAction, ScreenAnswer, ScreenField, ScreenSpot, ScreenTold,
 };
 
 struct Tools;
@@ -322,6 +322,14 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
     let drawing = Drawing {
         parts: vec![word],
         steps: vec![step(None), step(Some("Opens"))],
+        guess: Some(DrawnGuess {
+            way: GuessWay::Height,
+            answer: 100,
+            within: 9,
+            right: "Yes".into(),
+            low: "Up".into(),
+            high: "Down".into(),
+        }),
     };
     let card = || ScreenAction::Show {
         text: "Here".into(),
@@ -352,6 +360,6 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
     assert_eq!(kept[5].outcome, ScreenUseOutcome::Unconfirmed { code });
     assert!(kept
         .iter()
-        .all(|use_| (use_.action, use_.letters) == ("show", 18)));
+        .all(|use_| (use_.action, use_.letters) == ("show", 27)));
     assert_eq!(kept.len(), 6);
 }

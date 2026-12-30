@@ -224,6 +224,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             card::infrastructure::commands::card_close,
             card::infrastructure::commands::card_pick,
             card::infrastructure::commands::card_copy,
+            card::infrastructure::commands::card_guess,
             card::infrastructure::commands::card_step,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,

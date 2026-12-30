@@ -24,6 +24,7 @@ pub enum Face {
         copy: Option<String>,
         drawing: Option<serde_json::Value>,
         step: u32,
+        guess: Option<u32>,
     },
     Question {
         question: String,
@@ -72,6 +73,7 @@ pub enum Told {
     Picked { number: u64, label: String },
     Mouse { number: u64, is_over: bool },
     Stepped { number: u64, to: StepTo },
+    Guessed { number: u64, at: u32 },
     MovedOn { number: u64 },
 }
 
@@ -90,6 +92,7 @@ pub struct Sizes {
 pub trait Surface: Send + Sync {
     fn screens(&self) -> Vec<Screen>;
     fn mouse(&self) -> Option<Point>;
+    fn is_pressed(&self) -> bool;
     fn app_of(&self, turn: &str) -> Option<i32>;
     fn is_in_front(&self, app: i32) -> bool;
     fn draw(&self, card: Option<&Card>);
@@ -108,6 +111,8 @@ struct Desk {
     app: Option<i32>,
     place: Option<Place>,
     is_over: bool,
+    is_pressed: bool,
+    is_held: bool,
     is_up: bool,
     takes_clicks: bool,
     leaving: u8,
@@ -230,6 +235,10 @@ impl Cards {
         self.surface.tell_panel(Told::Stepped { number, to });
     }
 
+    pub fn guess(&self, number: u64, at: u32) {
+        self.surface.tell_panel(Told::Guessed { number, at });
+    }
+
     pub fn copy(&self, number: u64) -> Result<(), String> {
         let words = match self.shown() {
             Some(Card {
@@ -249,6 +258,7 @@ impl Cards {
     }
 
     fn off(&self, desk: &mut Desk) {
+        desk.is_held = false;
         if std::mem::take(&mut desk.is_over) {
             self.surface.take_clicks(false);
             self.surface.mouse_at(None);
@@ -287,12 +297,16 @@ impl Cards {
         };
         let number = card.number;
         let mouse = self.surface.mouse();
-        let over = mouse.filter(|mouse| place.is_over(*mouse));
+        let is_pressed = self.surface.is_pressed();
+        let began_here = desk.is_over && !desk.is_pressed;
+        let is_held = is_pressed && (desk.is_held || began_here);
+        let over = mouse.filter(|mouse| is_held || place.is_over(*mouse));
         let at = over.map(|mouse| place.within(mouse));
         let is_over = at.is_some();
         if is_over || desk.is_over {
             self.surface.mouse_at(at);
         }
+        (desk.is_pressed, desk.is_held) = (is_pressed, is_held);
         if is_over != desk.is_over {
             desk.is_over = is_over;
             if desk.takes_clicks {
