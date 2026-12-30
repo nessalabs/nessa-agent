@@ -95,7 +95,7 @@ Sources:
 - [x] `unit` `src/ask/application/ask-bar.test.ts` for the bar.
 - [x] `unit` `src/panel/application/send-asks.test.ts` and
   `src/panel/adapters/ask-chat.test.ts` for the order and the one chat.
-- [x] `unit` `src-tauri/src/speech/tests.rs` for the speech model two apps share.
+- [x] `unit` `src-tauri/tests/speech/speech.rs` for the speech model two apps share.
 - [x] `eval` Story `verification/eval/desktop/stories/hold-to-ask.ts`.
 
 ## Verification
@@ -103,7 +103,7 @@ Sources:
 - `verification/eval/desktop/stories/hold-to-ask.ts`
 - `src-tauri/src/ask/tests.rs`
 - `src-tauri/src/settings.rs`
-- `src-tauri/src/speech/tests.rs`
+- `src-tauri/tests/speech/speech.rs`
 - `src/ask/application/ask-bar.test.ts`
 - `src/panel/application/send-asks.test.ts`
 - `src/panel/adapters/ask-chat.test.ts`
