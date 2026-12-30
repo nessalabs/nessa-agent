@@ -21,11 +21,11 @@ const chatCardSources = [
   "src/desktop/workspace/ui/source-list/thread-row.tsx",
 ]
 
-const restOnChat = async (page, row) => {
+const restOnChat = async (page, row, shows = "pull") => {
   await page.locator(row).first().scrollIntoViewIfNeeded()
   const box = await page.locator(row).first().boundingBox()
   await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 3 })
-  await page.locator('[data-chat-card-row="pull"]').waitFor()
+  await page.locator(`[data-chat-card-row="${shows}"]`).waitFor()
 }
 
 export const screens = [
@@ -53,7 +53,7 @@ export const screens = [
         localStorage.setItem("nessa.desktop.workspace-layout", "columns"),
       )
       await advancedMode(page)
-      await restOnChat(page, '.workspace-session[data-chat-card="split-panes"]')
+      await restOnChat(page, '.workspace-session[data-chat-card="split-panes"]', "code")
     },
     sources: [
       ...chatCardSources,
