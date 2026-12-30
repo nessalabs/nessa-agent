@@ -62,6 +62,7 @@ export interface AuditEntry {
     | "deny"
     | "pin"
     | "unpin"
+    | "press-timer"
     | "set-companion"
     | "remove-companion"
     | "archive"
@@ -793,6 +794,11 @@ export function inMemorySource(
           companions: withCompanion(transcript.companions, companion),
         }).revision
       }),
+    pressTimer: (sessionId, _press, initiator) =>
+      audited(
+        { sessionId, action: "press-timer", initiator },
+        () => (transcripts.get(sessionId) ?? emptyTranscript(sessionId)).revision,
+      ),
     removeCompanion: (sessionId, companion, initiator) =>
       audited({ sessionId, action: "remove-companion", initiator }, () => {
         const transcript = transcripts.get(sessionId) ?? emptyTranscript(sessionId)

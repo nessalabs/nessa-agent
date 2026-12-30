@@ -1,6 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use nessa_conversation::application::ConversationService;
+use nessa_deployment::application::Scheduler;
 use nessa_gateway_work::workflows::{ServiceAgents, ServiceMakers};
 use nessa_workflows::application::{StepWork, WorkflowParts, Workflows};
 use nessa_workflows_keel::{
@@ -54,4 +55,23 @@ pub(super) fn compose(
         makers: Arc::new(ServiceMakers(conversations)),
         in_background,
     }))
+}
+
+pub(super) fn run(scheduler: &dyn Scheduler, workflows: Option<Arc<Workflows>>) {
+    let Some(workflows) = workflows else {
+        return;
+    };
+    let due = workflows.clone();
+    scheduler.spawn(
+        "workflow_schedules",
+        Box::pin(async move { due.keep_time().await }),
+    );
+    scheduler.spawn(
+        "workflow_runs",
+        Box::pin(async move {
+            if let Err(problem) = workflows.go_on_with_all().await {
+                tracing::error!(?problem, "workflow runs could not be read to go on");
+            }
+        }),
+    );
 }

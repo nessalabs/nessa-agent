@@ -137,6 +137,7 @@ fn spec_chatsecret_001_the_ask_every_window_reads() {
         version: "1.0".into(),
         state: ViewState::Open,
         pressed: None,
+        clock: None,
         content: asking_for_key(ask).unwrap(),
     };
     let read: serde_json::Value = serde_json::from_str(include_str!("key-ask.json")).unwrap();

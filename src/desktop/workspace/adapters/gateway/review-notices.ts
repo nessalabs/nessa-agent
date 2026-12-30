@@ -27,22 +27,41 @@ export function waitingAsk(
   }
 }
 
-export function mergedNotices(apply: (notices: readonly WaitingReview[]) => void): {
-  reviews: (reviews: readonly WaitingReview[]) => void
-  asks: (asks: readonly WaitingReview[]) => void
-} {
-  let reviews: readonly WaitingReview[] = []
-  let asks: readonly WaitingReview[] = []
+export function rangTimer(
+  conversationId: string,
+  ring: { readonly viewId: string; readonly label: string; readonly dueAtMs: number },
+  title: string | null | undefined,
+): WaitingReview {
+  const named = title?.trim()
   return {
-    reviews(next) {
-      reviews = next
-      apply([...reviews, ...asks])
-    },
-    asks(next) {
-      asks = next
-      apply([...reviews, ...asks])
-    },
+    conversationId,
+    executionId: ring.viewId,
+    permissionId: `timer-${ring.dueAtMs}`,
+    tool: "show_view",
+    question: `Time’s up: ${ring.label}`,
+    ...(named ? { conversationTitle: named } : {}),
   }
+}
+
+export interface NoticeSources {
+  readonly reviews: (reviews: readonly WaitingReview[]) => void
+  readonly asks: (asks: readonly WaitingReview[]) => void
+  readonly rings: (rings: readonly WaitingReview[]) => void
+}
+
+export function mergedNotices(
+  apply: (notices: readonly WaitingReview[]) => void,
+): NoticeSources {
+  const held = new Map<keyof NoticeSources, readonly WaitingReview[]>()
+  const from = (source: keyof NoticeSources) => (next: readonly WaitingReview[]) => {
+    held.set(source, next)
+    apply([
+      ...(held.get("reviews") ?? []),
+      ...(held.get("asks") ?? []),
+      ...(held.get("rings") ?? []),
+    ])
+  }
+  return { reviews: from("reviews"), asks: from("asks"), rings: from("rings") }
 }
 
 export interface ReviewNotifier {
@@ -103,7 +122,7 @@ export function reviewWaitsIn(conversationId: string): boolean {
   return waitingNow.some((review) => review.conversationId === conversationId)
 }
 
-const noticeKey = (review: WaitingReview) =>
+export const noticeKey = (review: WaitingReview) =>
   `${review.conversationId}\u0000${review.executionId}\u0000${review.permissionId}`
 
 export function applyReviewSnapshot(

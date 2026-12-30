@@ -164,6 +164,7 @@ pub struct ConversationWiring {
     pub note_gate: Option<Arc<dyn HostNoteGate>>,
     pub unfinished_turns: Option<UnfinishedTurnsWiring>,
     pub named_file_nudges: Option<Arc<dyn NamedFileNudgeAudit>>,
+    pub view_timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
     pub agent_tool_audit: Option<Arc<dyn AgentToolAudit>>,
     pub window_control_audit: Option<Arc<dyn WindowControlAudit>>,
     pub screen_use_audit: Option<Arc<dyn ScreenUseAudit>>,

@@ -140,6 +140,14 @@ impl ConversationService {
         live.keys().cloned().collect()
     }
 
+    pub async fn open_or_ringing<T>(&self, rings: &HashMap<String, T>) -> Vec<ConversationId> {
+        let mut ids = self.open_conversations().await;
+        ids.extend(rings.keys().filter_map(|id| ConversationId::new(id).ok()));
+        ids.sort_by_key(ToString::to_string);
+        ids.dedup();
+        ids
+    }
+
     pub async fn listed_rows(
         &self,
         caller: ConversationCaller,

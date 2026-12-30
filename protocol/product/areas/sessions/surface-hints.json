@@ -71,6 +71,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "timers.press": {
+    "readOnly": false,
+    "destructive": false
+  },
   "sessions.close": {
     "readOnly": false,
     "destructive": false

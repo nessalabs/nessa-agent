@@ -1,3 +1,5 @@
+import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
+
 export type AgentViewAction = { id: string; label: string; answer: string }
 
 export type MessageDraft = { to: string; subject?: string; text: string }
@@ -9,12 +11,26 @@ export type AgentView = {
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
-  kind: "message" | "key"
+  kind: "message" | "timer" | "key"
   message?: MessageDraft
+  timer?: TimerFacts
+  clock?: ViewClock
   key?: KeyAsk
   actions?: AgentViewAction[]
   fallback: string
 }
+
+export const viewsOnClient = (
+  views: readonly AgentView[],
+  here: (serverMs: number) => number,
+): AgentView[] =>
+  views.map((view) =>
+    view.clock === undefined ? view : { ...view, clock: clockOnClient(view.clock, here) },
+  )
+
+const sameClock = (a: ViewClock | undefined, b: ViewClock | undefined): boolean =>
+  a?.revision === b?.revision &&
+  (a?.openUntilMs === undefined) === (b?.openUntilMs === undefined)
 
 export type ViewPress = { viewId: string; version: string; action: string }
 
@@ -57,7 +73,8 @@ export function sameAgentViews(
       view.viewId === other?.viewId &&
       view.version === other.version &&
       view.state === other.state &&
-      view.pressed === other.pressed
+      view.pressed === other.pressed &&
+      sameClock(view.clock, other.clock)
     )
   })
 }

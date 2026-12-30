@@ -2851,6 +2851,7 @@ async fn conversations(
                 backoff: crate::conversation::application::FailureBackoff::default(),
             }),
             named_file_nudges: Some(named_file_nudges),
+            view_timers: super::view_timers::open(&root),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
             screen_use_audit: Some(screen_use_audit),

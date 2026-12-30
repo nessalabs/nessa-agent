@@ -89,6 +89,7 @@ impl ConversationService {
         view: ConversationView,
     ) -> Result<ConversationView, ConversationError> {
         let view = self.with_background_tasks(id, view).await?;
+        let view = self.with_view_timers(id, view).await;
         let found = self.found_companions(id).await;
         let record = self.viewed(id, caller).await?;
         let mut view = with_companions(view, self.companions_shown(&record, found));
@@ -381,6 +382,7 @@ impl ConversationService {
                 )
             })
             .ok_or(ConversationError::InvalidInput)?;
+        let page = self.with_earlier_timers(id, page).await;
         self.check_view_access(id, caller).await?;
         Ok(page)
     }

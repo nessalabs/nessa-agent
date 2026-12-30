@@ -11,6 +11,7 @@ import {
 } from "../model"
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { sendDraft } from "../adapters/store/slice"
+import { pressTimer } from "../adapters/store/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { OpenNessa } from "./open-nessa"
 
@@ -71,6 +72,7 @@ export function ConversationViews({
           ) : undefined
         }
         onPress={(action) => press(view, action)}
+        onTimer={(press) => dispatch(pressTimer(conversation.id, press))}
       />
     )
   })
