@@ -11,6 +11,7 @@ import {
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { composing } from "../../../ui/composing"
+import { appGlyphOf } from "../../../ui/app-face/app-glyphs"
 import { DesktopIcon } from "../../../ui/icons"
 import { isDefaultChannel } from "../../application/workspace-state"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -138,7 +139,9 @@ export function QuickSwitcher({
         }
       case "app":
         return {
-          leading: <DesktopIcon name="installApp" />,
+          leading: (
+            <DesktopIcon name={appGlyphOf(row.entry.appId) ?? "installApp"} />
+          ),
           title: <Highlight text={row.entry.title} hits={row.hits} />,
           meta: row.entry.title === row.entry.appName ? "App" : row.entry.appName,
         }

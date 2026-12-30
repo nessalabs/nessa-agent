@@ -47,7 +47,7 @@ fit the theme.
   Required scenarios: folder-glows-in-the-project-hue, a-made-folder-glows-in-its-name
 - **DRAWNICON-004**: In the app's own window, in Chromium and WebKit, a published file shows its kind's icon in the middle of its place in the Library, a project's folder has one hue in the Library and on the Projects page and changes with the theme, and an agent's tab shows a square tile with the logo's ink within 0.25 px of its middle.
   Required scenarios: drawn-icons-in-the-window, drawn-icons-in-the-window-webkit
-- **DRAWNICON-005**: Student workspace and Experiments each have a line icon of their own, the same drawing wherever the app is shown: on its own in the sidebar, a new tab, the chat's companions and Settings › Plugins, and on the neutral tile of Nessa's own pages in tabs and headers. Any other app shows the first letter of its name on a coloured tile, and in Settings › Plugins the general app icon.
+- **DRAWNICON-005**: Student workspace and Experiments each have a line icon of their own, the same drawing wherever the app is shown: on its own in the sidebar, a new tab, the chat's companions, the quick switcher and Settings › Plugins, and on the neutral tile of Nessa's own pages in tabs and headers. Any other app shows the first letter of its name on a coloured tile, and in the quick switcher and Settings › Plugins the general app icon.
   Required scenarios: named-apps-have-their-own-icon
 
 ## Plan

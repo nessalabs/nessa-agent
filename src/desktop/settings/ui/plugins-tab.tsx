@@ -99,10 +99,20 @@ const updatedElsewhere = "Update it in the Nessa desktop app."
 const iconOf = (kind: PluginPartKind, of: { readonly place?: PluginPart["place"] }) =>
   of.place ? serverIcons[of.place] : kindIcons[kind]
 
-const cardIcon = (card: PluginCard): DesktopIconRole => {
-  const appId = card.settledBy?.kind === "app" ? card.settledBy.appId : card.offer?.appId
-  return (appId && appGlyphOf(appId)) || iconOf(card.kind, card)
+const ownAppIcon = ({ settledBy, offer }: PluginCard): DesktopIconRole | undefined => {
+  const appId = settledBy?.kind === "app" ? settledBy.appId : offer?.appId
+  return appId === undefined ? undefined : appGlyphOf(appId)
 }
+
+const cardIcon = (card: PluginCard): DesktopIconRole =>
+  ownAppIcon(card) ?? iconOf(card.kind, card)
+
+const partIcon = (
+  card: PluginCard,
+  kind: PluginPartKind,
+  part: PluginPart,
+): DesktopIconRole =>
+  (kind === "app" ? ownAppIcon(card) : undefined) ?? iconOf(kind, part)
 
 const absent = { kind: "absent" } as const
 
@@ -581,7 +591,7 @@ function PluginPage({
           {group.items.map((part, index) => (
             <div key={index} className="settings-plugin-part">
               <MarkTile>
-                <DesktopIcon name={iconOf(group.kind, part)} />
+                <DesktopIcon name={partIcon(card, group.kind, part)} />
               </MarkTile>
               <span className="settings-plugin-words">
                 <span className="settings-plugin-name">{part.name}</span>
