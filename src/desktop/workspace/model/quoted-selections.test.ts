@@ -64,6 +64,36 @@ describe("a quoted message", () => {
     expect(checked).toBeGreaterThan(10_000)
   })
 
+  it("[QUOTE-001|test|format-round-trip] keeps which passages are elements of a page, among both kinds of tag", () => {
+    const said = [
+      "a",
+      "<page-element>",
+      "</page-element>",
+      "\\</page-element>",
+      "\\<page-element>",
+      "</chat-quote>",
+    ]
+    const small = [
+      "",
+      ...said,
+      ...said.flatMap((one) => said.map((two) => `${one}\n${two}`)),
+    ]
+    for (const quote of small.slice(1))
+      for (const comment of small)
+        for (const text of small) {
+          const element: QuotedPassage = { quote, comment, kind: "element" }
+          const passages = [element, { quote: "x", comment }, element]
+          const read = quotedMessageOf(quotedMessageText(passages, text))
+          if (JSON.stringify(read) !== JSON.stringify({ passages, text }))
+            expect(read).toEqual({ passages, text })
+        }
+    expect(
+      quotedMessageLine(
+        quotedMessageText([{ quote: "link\nPage: x", comment: "", kind: "element" }], ""),
+      ),
+    ).toBe("link")
+  })
+
   it("[QUOTE-001|test|format-round-trip] leaves words without passages as they were typed unless they open with the tag", () => {
     for (const text of candidates)
       if (!/^\\*<chat-quote>(\n|$)/.test(text.trim()))

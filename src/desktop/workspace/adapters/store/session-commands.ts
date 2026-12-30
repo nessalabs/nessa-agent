@@ -43,6 +43,7 @@ import {
 import {
   quotedMessageText,
   quotedPassageOf,
+  type QuotedPassage,
   type QuotedSelectionRefusal,
 } from "../../model/quoted-selections"
 import { composerQuoteRefusal } from "../../application/usecases/sessions"
@@ -464,6 +465,10 @@ export const DRAFT_IMAGE_LIMITS: DraftImageLimits = {
   fileBytes: MAX_UPLOAD_BYTES,
 }
 
+export type ComposerElementAdded =
+  | { readonly added: true; readonly quoteId: string }
+  | { readonly added: false; readonly refusal: QuotedSelectionRefusal | "gone" }
+
 export function addComposerImages({
   sessionId,
   files,
@@ -520,6 +525,37 @@ export function addComposerQuote({
     if (refusal || !passage) return refusal ?? "empty"
     dispatch(composerQuoteAdded({ sessionId, quote: { id: newId(), ...passage } }))
     return null
+  }
+}
+
+export function addComposerElement({
+  sessionId,
+  passage,
+  picture,
+}: {
+  sessionId: string
+  passage: QuotedPassage
+  picture: File | null
+}): WorkspaceCommand<ComposerElementAdded> {
+  return (dispatch, getState, { newId }) => {
+    const refusal = composerQuoteRefusal(getState().workspace, sessionId, passage)
+    if (refusal) return { added: false, refusal }
+    const pictured =
+      picture !== null &&
+      dispatch(addComposerImages({ sessionId, files: [picture] })) === null
+    const pictureId = pictured
+      ? entry(getState().workspace.composerImages, sessionId)?.at(-1)?.id
+      : undefined
+    const quote = {
+      id: newId(),
+      ...passage,
+      ...(pictureId === undefined ? {} : { pictureId }),
+    }
+    dispatch(composerQuoteAdded({ sessionId, quote }))
+    const held = entry(getState().workspace.composerQuotes, sessionId)
+    return held?.some(({ id }) => id === quote.id)
+      ? { added: true, quoteId: quote.id }
+      : { added: false, refusal: "gone" }
   }
 }
 

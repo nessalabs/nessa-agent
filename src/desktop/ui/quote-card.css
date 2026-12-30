@@ -46,6 +46,29 @@
   overflow-wrap: anywhere;
 }
 
+.desktop-quote-card-element summary {
+  overflow: hidden;
+  padding: 2px 2px 2px 4px;
+  border-radius: var(--desktop-radius-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.desktop-quote-card-element summary::marker {
+  color: var(--muted-foreground);
+}
+
+.desktop-quote-card-element summary:focus-visible {
+  outline: var(--desktop-focus-outline);
+}
+
+.desktop-quote-card-element .desktop-quote-card-passage {
+  margin: 4px 0 0 4px;
+  font-size: var(--desktop-text-footnote);
+}
+
 .desktop-quote-card-edit {
   display: flex;
   align-items: flex-end;
@@ -72,6 +95,18 @@
   font: inherit;
   outline: none;
   field-sizing: content;
+}
+
+.desktop-quote-card .desktop-quote-card-edit[data-element] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.desktop-quote-card .desktop-quote-card-edit[data-element] textarea {
+  min-height: 2lh;
+  flex: 1 0 100%;
+  resize: none;
 }
 
 .desktop-quote-card-edit textarea::placeholder {

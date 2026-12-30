@@ -1,4 +1,4 @@
-import { Suspense } from "react"
+import { Suspense, useCallback, useState } from "react"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import type { LinkLanding } from "../../adapters/store/link-commands"
@@ -13,19 +13,30 @@ export const linkPreviewSurface = lazySurface(
 export function LinkPreviewHost({ landing }: { landing: LinkLanding }) {
   const preview = useWorkspaceSelector(selectLinkPreview)
   const dispatch = useWorkspaceDispatch()
-  if (!preview) return null
+  const [home, setHome] = useState<HTMLElement | null>(null)
+  const marker = useCallback((element: HTMLSpanElement | null) => {
+    setHome(element?.closest<HTMLElement>("[data-surface]") ?? null)
+  }, [])
+  if (!preview) return <span ref={marker} hidden />
   const { id } = preview
   return (
-    <SurfaceBoundary
-      key={id}
-      place="overlay"
-      onClose={() =>
-        dispatch(workspaceActions.linkPreviewStepped({ kind: "closed", id }))
-      }
-    >
-      <Suspense fallback={null}>
-        <linkPreviewSurface.Surface preview={preview} landing={landing} />
-      </Suspense>
-    </SurfaceBoundary>
+    <>
+      <span ref={marker} hidden />
+      <SurfaceBoundary
+        key={id}
+        place="overlay"
+        onClose={() =>
+          dispatch(workspaceActions.linkPreviewStepped({ kind: "closed", id }))
+        }
+      >
+        <Suspense fallback={null}>
+          <linkPreviewSurface.Surface
+            preview={preview}
+            landing={landing}
+            container={home}
+          />
+        </Suspense>
+      </SurfaceBoundary>
+    </>
   )
 }

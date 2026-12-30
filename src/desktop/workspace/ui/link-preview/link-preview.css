@@ -1,4 +1,4 @@
-.link-preview [data-slot="dialog-surface"] {
+.link-preview [data-slot="focus-view-surface"] {
   overflow: hidden;
 }
 
@@ -8,15 +8,15 @@
   --link-flight-wait: 300ms;
 }
 
-.link-preview[data-from-link] [data-slot="dialog-surface"],
-[data-link-flight] .link-preview [data-slot="dialog-surface"] {
+.link-preview[data-from-link] [data-slot="focus-view-surface"],
+[data-link-flight] .link-preview [data-slot="focus-view-surface"] {
   transform-origin: 0 0;
   animation: none;
   transition: box-shadow var(--desktop-base) ease;
 }
 
 .link-preview [data-page-flight],
-[data-link-flight] .link-preview [data-slot="dialog-surface"] {
+[data-link-flight] .link-preview [data-slot="focus-view-surface"] {
   box-shadow: none;
 }
 
@@ -36,13 +36,32 @@
   transform-origin: 0 0;
 }
 
-.link-preview [data-slot="dialog-body"] {
+.link-preview [data-slot="focus-view-header"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  clip-path: inset(50%);
+}
+
+.link-preview [data-slot="focus-view-body"] {
   display: flex;
   overflow: hidden;
+  padding: 0;
+}
+
+.link-preview [data-slot="focus-view-actions"] {
+  top: 7px;
+  right: 10px;
 }
 
 .link-preview .workspace-browser-toolbar {
-  padding: 8px 10px;
+  padding: 8px 50px 8px 10px;
+}
+
+.link-preview[data-side-chat] .workspace-browser-toolbar {
+  padding-inline-end: 86px;
 }
 
 .link-preview-actions {

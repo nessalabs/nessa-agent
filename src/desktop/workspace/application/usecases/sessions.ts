@@ -660,7 +660,7 @@ export function composerQuoteAdded(
   state: WorkspaceState,
   { sessionId, quote }: { sessionId: string; quote: QuotedSelection },
 ): WorkspaceState {
-  if (!sessionOf(state, sessionId)) return state
+  if (!draftOf(state, sessionId) && !sessionOf(state, sessionId)) return state
   const held = entry(state.composerQuotes, sessionId) ?? []
   if (composerQuoteRefusal(state, sessionId, quote) !== null) return state
   if (held.some((kept) => kept.id === quote.id)) return state
@@ -706,10 +706,13 @@ export function composerQuoteRemoved(
   { sessionId, quoteId }: { sessionId: string; quoteId: string },
 ): WorkspaceState {
   const held = entry(state.composerQuotes, sessionId)
-  if (!held?.some((quote) => quote.id === quoteId)) return state
-  const rest = held.filter((quote) => quote.id !== quoteId)
+  const removed = held?.find((quote) => quote.id === quoteId)
+  if (!held || !removed) return state
+  const rest = held.filter((quote) => quote !== removed)
   return {
-    ...state,
+    ...(removed.pictureId === undefined
+      ? state
+      : composerImageRemoved(state, { sessionId, imageId: removed.pictureId })),
     composerQuotes: rest.length
       ? { ...state.composerQuotes, [sessionId]: rest }
       : without(state.composerQuotes, sessionId),

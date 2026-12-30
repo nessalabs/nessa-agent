@@ -152,6 +152,11 @@ export function Composer({
   const below = layout === "below"
   const opens = below ? stripOpens : "top"
   const images = attached?.images ?? noImages
+  const owned = new Set(quotes?.quotes.map(({ pictureId }) => pictureId))
+  const pictures = new Map(
+    images.filter(({ id }) => owned.has(id)).map(({ id, url }) => [id, url]),
+  )
+  const loose = images.filter(({ id }) => !owned.has(id))
   const quoteCount = quotes?.quotes.length ?? 0
   const empty = draft.trim() === "" && images.length === 0 && quoteCount === 0
   const latest = useRef({ onSend, empty, draft })
@@ -270,8 +275,10 @@ export function Composer({
           >
             {images.length || quotes?.quotes.length ? (
               <ul className="desktop-composer-images" aria-label="Attachments to send">
-                {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
-                {images.map((image) => (
+                {quotes ? (
+                  <ComposerQuoteChips quotes={quotes} pictures={pictures} />
+                ) : null}
+                {loose.map((image) => (
                   <li
                     key={image.id}
                     className="desktop-composer-image"

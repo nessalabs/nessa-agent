@@ -108,6 +108,7 @@ export {
 } from "./pane-commands"
 export {
   DRAFT_IMAGE_LIMITS,
+  addComposerElement,
   addComposerImages,
   addComposerQuote,
   editComposerQuote,
@@ -146,6 +147,7 @@ export {
   type AnswerOutcome,
   type ChangeOutcome,
   type QuestionOutcome,
+  type ComposerElementAdded,
   type SendOutcome,
 } from "./session-commands"
 export {

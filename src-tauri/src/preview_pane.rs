@@ -21,6 +21,7 @@ mod infrastructure;
 mod lifecycle;
 mod memory;
 mod page_color;
+mod point;
 mod popup;
 mod profile;
 mod snapshot;
@@ -42,6 +43,7 @@ type Browser = WebView;
 enum Pending {
     Probe(tokio::sync::mpsc::Receiver<String>),
     Picture(tokio::sync::mpsc::Receiver<String>),
+    Point(point::Asked),
 }
 
 type Reply = (Option<Page>, Option<Pending>);
@@ -827,6 +829,11 @@ pub enum Action {
         #[serde(default)]
         full: bool,
     },
+    Point {
+        on: bool,
+        #[serde(default)]
+        keep: Vec<String>,
+    },
     Zoom {
         factor: f64,
     },
@@ -907,6 +914,8 @@ pub struct Page {
     memory: Option<memory::PageMemory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pointed: Option<point::Pointed>,
 }
 
 impl Page {
@@ -924,6 +933,7 @@ impl Page {
             passkey_asks,
             memory: None,
             blocked: None,
+            pointed: None,
         }
     }
 
@@ -1198,6 +1208,7 @@ pub async fn preview_pane(
                 }
             }
         }
+        (Some(page), Some(Pending::Point(asked))) => page.pointed = point::answer(asked).await,
         _ => {}
     }
     if let (Some(noted), Some(page)) = (noted, page.as_ref()) {
@@ -1307,6 +1318,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     )
     .with_initialization_script(script)
     .with_initialization_script_in_world(swipe::page_script(), agent::read_world())
+    .with_initialization_script_in_world(point::page_script(), agent::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
@@ -1869,6 +1881,15 @@ impl NativeBrowser for WryBrowser {
                     child.popups.passkey_asks(),
                 );
                 return Ok((Some(page), child.picture(full).map(Pending::Picture)));
+            }
+            Action::Point { on, keep } => {
+                let page = Page::at(
+                    current_url(view)?,
+                    child.ways(),
+                    child.popups.passkey_asks(),
+                );
+                let asked = point::ask(view, on, &keep)?;
+                return Ok((Some(page), asked.map(Pending::Point)));
             }
             Action::Back
             | Action::Forward

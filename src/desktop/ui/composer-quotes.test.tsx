@@ -118,3 +118,33 @@ it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store takes t
   expect(typed.kept).toBe("x\ny")
   expect(typed.note).toBe("")
 })
+
+it("[PAGEPOINT-004|test|chip-and-card] a picked element shows its picture and first line, and its card asks what should change", async () => {
+  const quote = "button “Save changes”\nSelector: #save"
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+  await act(async () =>
+    root.render(
+      <ul>
+        <ComposerQuoteChips
+          quotes={{
+            quotes: [{ id: "q", kind: "element", quote, comment: "", pictureId: "p" }],
+            onEdit: () => {},
+            onRemove: () => {},
+          }}
+          pictures={new Map([["p", "data:image/png;base64,AA=="]])}
+        />
+      </ul>,
+    ),
+  )
+  const chip = host.querySelector<HTMLButtonElement>(".desktop-quote-chip")
+  expect(chip?.getAttribute("aria-label")).toBe("Page element “button “Save changes””")
+  expect(chip?.querySelector("img")?.src).toBe("data:image/png;base64,AA==")
+  await act(async () => chip?.click())
+  const card = host.querySelector('[role="dialog"][aria-label="Page element"]')
+  expect(card?.querySelector("summary")?.textContent).toBe("button “Save changes”")
+  expect(card?.querySelector("blockquote")?.textContent).toBe("Selector: #save")
+  expect(card?.querySelector("textarea")?.placeholder).toBe("Type what should change…")
+})

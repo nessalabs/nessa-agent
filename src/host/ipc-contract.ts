@@ -65,6 +65,7 @@ export type PreviewPaneAction =
   | { kind: "navigate"; url: string }
   | { kind: "place"; bounds: PreviewBounds | null }
   | { kind: "snapshot"; full?: boolean }
+  | { kind: "point"; on: boolean; keep: readonly string[] }
   | { kind: "zoom"; factor: number }
   | { kind: "popup"; id: number; act: PopupAct }
   | {

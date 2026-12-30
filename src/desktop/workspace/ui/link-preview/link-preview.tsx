@@ -1,9 +1,10 @@
 import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { FocusView } from "@nessa-ui/react/focus-view"
 import { hasNativeHost } from "../../../../host/window"
 import { useKeyBindings, type Binding } from "../../../adapters/key-bindings"
 import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
+import { isLoopback } from "../../../browser/browser-forwards"
 import type { BrowserControls, BrowserLocation } from "../../../browser/browser-view"
 import type { LinkPreview as Preview } from "../../../browser/model/link-preview"
 import { useBrowserOverlay } from "../../../browser/browser-runtime"
@@ -16,11 +17,17 @@ import {
   previewLink,
   type LinkLanding,
 } from "../../adapters/store/link-commands"
+import { selectSession } from "../../adapters/store/selectors"
 import { workspaceActions } from "../../adapters/store/slice"
+import { Conversation } from "../panes/conversation"
 import { useLinkFlight } from "./use-link-flight"
 import { useCloudBrowserSource } from "../chrome/cloud-browser-source"
 import { browserView } from "../chrome/panel-content"
+import { useElementTarget } from "../panes/element-target"
+import "../chat-views/chat-views.css"
 import "./link-preview.css"
+
+const ignoreHeading = () => {}
 
 const escapeKey: Binding<PreviewCommand> = { chord: { code: "Escape" }, command: "close" }
 
@@ -35,12 +42,18 @@ const previewKeys: readonly Binding<PreviewCommand>[] = [
 export default function LinkPreview({
   preview,
   landing,
+  container,
 }: {
   preview: Preview
   landing: LinkLanding
+  container: HTMLElement | null
 }) {
   const dispatch = useWorkspaceDispatch()
   const source = useCloudBrowserSource(preview.sessionId)
+  const sessionId = preview.sessionId ?? ""
+  const elementTarget = useElementTarget(sessionId)
+  const chat = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const [chatShown, setChatShown] = useState(() => isLoopback(preview.asked))
   const keepable = useWorkspaceSelector(landing.offered)
   const [besideFits, setBesideFits] = useState(false)
   const [panel, setPanel] = useState<HTMLDivElement | null>(null)
@@ -102,23 +115,30 @@ export default function LinkPreview({
           onClick={() => keep(landing.open)}
         />
       ) : null}
-      <IconButton
-        icon="close"
-        label="Close"
-        className="workspace-browser-kept"
-        onPointerEnter={() => controls.current?.prepareCover?.()}
-        onClick={askClose}
-      />
     </span>
   )
   const name = preview.title ?? new URL(preview.url).host
   return (
-    <Dialog
+    <FocusView
+      container={container}
       open
-      size="full"
       title={name}
-      titleHidden
-      showCloseButton={false}
+      sideChat={
+        chat && {
+          label: chat.title ?? "Chat",
+          shown: chatShown,
+          onShownChange: setChatShown,
+          content: chatShown ? (
+            <div className="chat-views-side-chat" data-chat-views-side={sessionId}>
+              <Conversation
+                key={sessionId}
+                sessionId={sessionId}
+                onHeadingVisible={ignoreHeading}
+              />
+            </div>
+          ) : null,
+        }
+      }
       className="link-preview"
       data-link-preview={preview.url}
       data-from-link={fromLink || undefined}
@@ -159,6 +179,7 @@ export default function LinkPreview({
               }}
               controlRef={controls}
               trailing={trailing}
+              elementTarget={chat && chatShown ? elementTarget : undefined}
               aria-label={name}
             />
           </Suspense>
@@ -174,6 +195,6 @@ export default function LinkPreview({
           trailing={trailing}
         />
       )}
-    </Dialog>
+    </FocusView>
   )
 }
