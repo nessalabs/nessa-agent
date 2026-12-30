@@ -24,12 +24,19 @@ function source() {
   const pending: { path: string; resolve: (answer: SideAnswer) => void }[] = []
   let most = 0
   const changes: ChangesSource = {
+    glance: async () => ({ state: "notRepository" }),
     async read() {
       return {
         state: "ready",
         version: "v1",
         root: "/repo",
-        repository: { name: "repo", branch: "main", baseRef: "main", baseCommit: "c0" },
+        repository: {
+          name: "repo",
+          github: null,
+          branch: "main",
+          baseRef: "main",
+          baseCommit: "c0",
+        },
         files: paths.map(row),
         totals: { files: 3, additions: 3, deletions: 3 },
         truncated: false,

@@ -237,6 +237,7 @@ export const streamOwners = [
         "github.getFeed",
         "github.listIssues",
         "github.getDescription",
+        "github.findPull",
         "github.getPull",
         "github.listPullFiles",
         "pullGuides.get",

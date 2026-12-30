@@ -153,6 +153,12 @@
   transform: rotate(-90deg);
 }
 
+.workspace-sidebar
+  .issues-side
+  .issues-side-row[data-chat-carded]:not([aria-current="page"]) {
+  background: var(--desktop-hover);
+}
+
 .issues-side-fold:hover {
   color: var(--foreground);
 }

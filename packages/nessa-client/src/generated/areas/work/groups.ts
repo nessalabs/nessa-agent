@@ -13,6 +13,7 @@ export const areaProductGroups = {
     getGithubFeed: "github.getFeed",
     listGithubIssues: "github.listIssues",
     getGithubDescription: "github.getDescription",
+    findGithubPull: "github.findPull",
     getGithubPull: "github.getPull",
     listGithubPullFiles: "github.listPullFiles",
     mergeGithubPull: "github.mergePull",

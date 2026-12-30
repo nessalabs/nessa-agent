@@ -8,7 +8,8 @@ use serde_json::Value;
 
 use crate::conversation::application::SetterSignIn;
 use crate::product::app_session::target;
-use crate::product::areas::{self, Journaled, SocketGate};
+use crate::product::areas::{self, SocketGate};
+use crate::product::run_ends::Journaled;
 use crate::product::session_journal::SocketJournal;
 use crate::product::state::ProductRouteState;
 

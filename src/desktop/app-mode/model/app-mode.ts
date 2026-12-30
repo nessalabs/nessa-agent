@@ -58,6 +58,13 @@ export const appFeatures = [
     simple: false,
     advanced: true,
   },
+  {
+    id: "branch-names",
+    label: "Repositories and branches",
+    detail: "On the card shown when you point at a chat.",
+    simple: false,
+    advanced: true,
+  },
 ] as const satisfies readonly AppFeatureShape[]
 
 export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
@@ -80,10 +87,19 @@ export const appPresets = [
       "step-agents",
       "services",
       "own-worktree",
+      "branch-names",
     ],
   },
-  { id: "agents", label: "Several agents", features: ["step-agents", "own-worktree"] },
-  { id: "team", label: "Working as a team", features: ["teams", "step-agents"] },
+  {
+    id: "agents",
+    label: "Several agents",
+    features: ["step-agents", "own-worktree", "branch-names"],
+  },
+  {
+    id: "team",
+    label: "Working as a team",
+    features: ["teams", "step-agents", "branch-names"],
+  },
 ] as const satisfies readonly AppPresetShape[]
 
 export type AppPresetId = (typeof appPresets)[number]["id"]

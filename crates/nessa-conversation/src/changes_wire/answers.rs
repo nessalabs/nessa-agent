@@ -47,6 +47,7 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesLis
                 .base_commit
                 .as_ref()
                 .map(ToString::to_string),
+            github: ready.repository.github.clone(),
         }),
         items: Some(Vec::new()),
         offset: Some(offset),

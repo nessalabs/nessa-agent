@@ -868,9 +868,15 @@
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
           "description": "The merge base of HEAD and baseRef, or null when the change is compared with the empty tree."
+        },
+        "github": {
+          "type": ["string", "null"],
+          "minLength": 3,
+          "maxLength": 256,
+          "description": "Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there."
         }
       },
-      "required": ["name", "branch", "baseRef", "baseCommit"]
+      "required": ["name", "branch", "baseRef", "baseCommit", "github"]
     },
     "ChangedFile": {
       "type": "object",

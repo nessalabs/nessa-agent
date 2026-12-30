@@ -33,6 +33,7 @@ pub struct BaseFacts {
     pub branch: Option<String>,
     pub base_ref: Option<String>,
     pub base_commit: Option<ObjectId>,
+    pub github: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

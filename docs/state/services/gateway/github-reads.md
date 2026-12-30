@@ -59,7 +59,10 @@ person, with no source turn to admit, and share the sign-in's budget and answers
 
 One pull request is read the same way: what it says, its reviews, checks and whether
 it can be merged (`github.getPull`), and the files it changes thirty at a time
-(`github.listPullFiles`). Merging it (`github.mergePull`) and making an issue
+(`github.listPullFiles`). A chat's card asks which pull request its branch is in
+(`github.findPull`): the branch's 20 pull requests changed last, its open ones when
+that page is full and holds none, then the chosen one with its checks.
+Merging it (`github.mergePull`) and making an issue
 (`github.createIssue`) are a person's writes, outside this chart: rules WORKAREA-048
 and 049 in [the work area](../../../../design/features/gateway/work-area.md).
 

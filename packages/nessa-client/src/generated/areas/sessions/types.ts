@@ -438,6 +438,8 @@ export interface ChangesRepository {
   baseRef: string | null
   /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
   baseCommit: string | null
+  /** Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there. */
+  github: string | null
 }
 /** One file of the change. A path appears at most once in a listing: when git deletes a path from the index and the same path is untracked on disk, the two are one modified row, its old side from the base and its new side from disk. */
 export interface ChangedFile {

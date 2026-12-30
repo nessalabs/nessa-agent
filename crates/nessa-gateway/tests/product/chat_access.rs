@@ -35,7 +35,8 @@ use super::*;
 use crate::conversation::application::{
     ConversationService, GrantedConversationRead, PermissionRuleCatalog, ReadOpening,
 };
-use crate::product::areas::{admitted_as, answer_in_a_lane, standing_of, Journaled};
+use crate::product::areas::{admitted_as, answer_in_a_lane, standing_of};
+use crate::product::run_ends::Journaled;
 use crate::product::NotRead;
 use tokio::sync::watch;
 use uuid::Uuid;
