@@ -4,6 +4,8 @@ import { openLibraryPlace } from "./pages/library-tabs.ts"
 import { sampleIssuesWindow, type Engine } from "./sample-window.ts"
 import { commandKey } from "../src/command-key.ts"
 
+const ROW_MS = 15_000
+
 export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) {
   const page = await sampleIssuesWindow(engine, context)
   const add = page.locator(".issues-add:visible")
@@ -19,7 +21,7 @@ export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) 
       () =>
         home.evaluate((element) => {
           const drawn = (selector: string) =>
-            element.querySelector(selector)?.getBoundingClientRect()
+            element.querySelector(selector)?.getClientRects()[0]
           const head = drawn(".library-head")
           const box = drawn("[data-library-add]")
           const title = drawn(".library-title")
@@ -37,7 +39,7 @@ export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) 
         row.fromRowEnd <= 1 &&
         row.fromTitle >= 0 &&
         row.fromTitleMiddle <= 1,
-      context.abort,
+      AbortSignal.any([context.abort, AbortSignal.timeout(ROW_MS)]),
       `New to end the row, clear of the title and level with it, ${width} wide`,
     )
   }
