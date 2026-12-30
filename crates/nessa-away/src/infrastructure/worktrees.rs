@@ -539,14 +539,15 @@ impl Worktrees for GitWorktrees {
         let contains = format!("--contains={tip}");
         let named = words([
             "for-each-ref",
-            "--format=%(refname)",
+            "--format=%(symref) %(refname)",
             &contains,
             "refs/heads",
             "refs/tags",
             "refs/remotes",
         ]);
         let others = self.run(home, None, named).await?;
-        if !others.lines().any(|name| name != own) {
+        let mut others = others.lines().filter_map(|line| line.strip_prefix(' '));
+        if !others.any(|name| name != own) {
             return Ok(DroppedBranch::Stays);
         }
         let gone = words(["update-ref", "--no-deref", "-d", &own, &tip]);

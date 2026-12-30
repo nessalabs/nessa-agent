@@ -532,6 +532,9 @@ async fn spec_chatbase_008_work_in_a_copy_whose_chat_is_not_known() {
         std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
         if committed {
             git(&folder, &["commit", "-qam", "Work"]);
+            let branch = format!("refs/heads/{BRANCH}");
+            let other_name = ["symbolic-ref", "refs/heads/other-name", &branch];
+            git(&copies.world.project, &other_name);
         }
         *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
         if by_a_new_ask {
