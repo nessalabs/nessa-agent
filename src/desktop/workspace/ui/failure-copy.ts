@@ -111,7 +111,7 @@ export function unsentLabel(
     case "steering_unconfirmed":
       return "May not have reached the agent"
     case FILE_NOT_KEPT:
-      return "An attached file was not kept"
+      return "A file was not kept. Dismiss to edit."
     case "send_unconfirmed":
       return "May not have been sent"
     case "agent_sign_in_required":

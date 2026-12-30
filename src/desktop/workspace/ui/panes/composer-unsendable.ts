@@ -3,7 +3,7 @@ import { messageTooLong } from "../../adapters/store/commands"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatMoving, selectHandover } from "../../adapters/store/selectors"
 import type { ComposerDraft } from "../../application/workspace-state"
-import type { DraftImage } from "../../model/draft-images"
+import { isFileLost, type DraftImage } from "../../model/draft-images"
 import { standing, takesMessages } from "../../model/handover"
 import { quotedMessageText, type QuotedPassage } from "../../model/quoted-selections"
 import type { ComposerNote } from "../../../ui/composer"
@@ -14,8 +14,7 @@ export const movingCopy = "This chat is moving. Send this once it has arrived."
 const noQuotes: readonly QuotedPassage[] = []
 const noImages: readonly DraftImage[] = []
 
-export const fileLostCopy = (name: string): string =>
-  `${name} was not kept on this device. Remove it or attach it again.`
+export const fileLostCopy = "A file was not kept. Attach it again or remove it."
 
 export function useUnsendable(
   draft: ComposerDraft | undefined,
@@ -30,8 +29,7 @@ export function useUnsendable(
     if (handover && !takesMessages(handover))
       return { tone: "neutral", text: standing(handover) }
     if (isMoving) return { tone: "neutral", text: movingCopy }
-    const lost = images.find((image) => image.lost)
-    if (lost) return { tone: "warning", text: fileLostCopy(lost.name) }
+    if (isFileLost(images)) return { tone: "warning", text: fileLostCopy }
     return messageTooLong(quotedMessageText(quotes, text))
       ? { tone: "warning", text: messageTooLongCopy }
       : undefined

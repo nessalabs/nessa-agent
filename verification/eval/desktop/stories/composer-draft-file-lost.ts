@@ -114,7 +114,7 @@ export default story(
     assert.equal(await send.isDisabled(), true, "the draft is not sent without its file")
     assert.equal(
       await send.getAttribute("aria-description"),
-      "notes.txt was not kept on this device. Remove it or attach it again.",
+      "A file was not kept. Attach it again or remove it.",
       "Send says why",
     )
 
