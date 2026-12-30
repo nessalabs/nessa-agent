@@ -17,7 +17,7 @@ sources:
   - crates/nessa-gateway-cloud/src/nessa_cloud/publish/following.rs
   - crates/nessa-publish-core/src/publish.rs
   - protocol/product/v1.json
-sourceRevision: "f64b206c1d7f8a9284851a777a70e52043acc769"
+sourceRevision: a8f59c1a2e011fd4fb46b6f65b7a2637d1719572
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PagePublish.tla
