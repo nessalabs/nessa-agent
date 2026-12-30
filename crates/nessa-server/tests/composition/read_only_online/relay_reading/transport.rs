@@ -68,6 +68,13 @@ impl Stream {
             deadline: self.deadline,
         })
     }
+    pub(super) fn way(&self) -> String {
+        format!(
+            "{:?} from {:?}",
+            self.socket.local_addr(),
+            self.socket.peer_addr()
+        )
+    }
     pub(super) fn shutdown(&self, how: Shutdown) -> io::Result<()> {
         self.socket.shutdown(how)
     }

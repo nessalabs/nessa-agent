@@ -41,17 +41,14 @@ jobs:
           echo "test binary: $exe"
           cd crates/nessa-server
           failed=0
-          for load in 0 3; do
-            for n in $(seq 1 "$load"); do (while :; do :; done) & done
-            for i in $(seq 1 25); do
-              if "$exe" relay_reading::product::recovery --nocapture > "$RUNNER_TEMP/out.txt" 2>&1; then
-                grep recovery_ms "$RUNNER_TEMP/out.txt" | sed "s/^/load $load round $i /"
-              else
-                failed=$((failed + 1))
-                echo "=== load $load round $i FAILED"
-                cat "$RUNNER_TEMP/out.txt"
-              fi
-            done
+          one=composition::read_only_online_tests::relay_reading::product::recovery::paired_product_route_recovery
+          for i in $(seq 1 200); do
+            if "$exe" --exact "$one" "${one}_silent_loss" --nocapture > "$RUNNER_TEMP/out.txt" 2>&1; then
+              grep recovery_ms "$RUNNER_TEMP/out.txt" | sed "s/^/round $i /"
+            else
+              failed=$((failed + 1))
+              echo "=== round $i FAILED"
+              cat "$RUNNER_TEMP/out.txt"
+            fi
           done
           echo "failed rounds: $failed"
-          kill $(jobs -p) || true

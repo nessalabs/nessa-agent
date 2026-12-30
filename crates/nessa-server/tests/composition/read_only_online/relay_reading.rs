@@ -355,8 +355,17 @@ fn forward_when(
     enabled: impl Fn() -> bool,
 ) {
     let mut buffer = [0; 16 * 1024];
-    while let Ok(read) = from.read(&mut buffer) {
+    let way = from.way();
+    loop {
+        let read = match from.read(&mut buffer) {
+            Ok(read) => read,
+            Err(error) => {
+                transport::said(&format!("{way} read failed {error:?}"));
+                break;
+            }
+        };
         if read == 0 {
+            transport::said(&format!("{way} read its end"));
             break;
         }
         chunks.fetch_add(1, Ordering::SeqCst);
@@ -364,7 +373,8 @@ fn forward_when(
             break;
         }
     }
-    let _ = to.shutdown(Shutdown::Write);
+    let shut = to.shutdown(Shutdown::Write);
+    transport::said(&format!("{way} done, passed on {shut:?}"));
 }
 
 fn tampering_relay(upstream: RelayAddress, tamper: Tamper) -> (RelayAddress, JoinHandle<bool>) {
