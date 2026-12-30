@@ -11,7 +11,8 @@ import type { ChatPull } from "../model/chat-facts"
 import "./chat-card.css"
 
 export type ChatCardAct =
-  | { readonly kind: "changes" | "connect" }
+  | { readonly kind: "changes" }
+  | { readonly kind: "connect"; readonly gateway: string }
   | { readonly kind: "file"; readonly file: string }
   | { readonly kind: "pull"; readonly url: string }
 
@@ -105,7 +106,7 @@ function Row({ row, onAct }: { row: CardRow; onAct: (act: ChatCardAct) => void }
         <Line
           kind="changed"
           icon="file"
-          end={<DiffCounts {...row.lines} />}
+          end={row.lines ? <DiffCounts {...row.lines} /> : null}
           onPress={() => onAct({ kind: "changes" })}
         >
           {row.words}
@@ -138,7 +139,7 @@ function Row({ row, onAct }: { row: CardRow; onAct: (act: ChatCardAct) => void }
         <Line
           kind="connect"
           icon="pullRequest"
-          onPress={() => onAct({ kind: "connect" })}
+          onPress={() => onAct({ kind: "connect", gateway: row.gateway })}
         >
           Connect GitHub
         </Line>

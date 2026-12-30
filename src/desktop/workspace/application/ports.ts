@@ -88,6 +88,7 @@ import type {
 } from "../model/sharing"
 import type { QuestionFlights } from "./question-flights"
 import type { AccessMode } from "../model/access"
+import type { ChatBase, ProjectBranches } from "../model/chat-base"
 import type { KeptDraft, KeptDraftChanges, KeptDrafts } from "../model/kept-draft"
 
 export interface OutgoingMessage {
@@ -113,6 +114,7 @@ export interface OutgoingMessage {
     readonly channelId: string
     readonly title: string
     readonly access?: AccessMode
+    readonly base?: ChatBase
   }
 }
 
@@ -356,6 +358,7 @@ export interface ChannelSource {
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
   readIcon?(channelId: string): Promise<string | null>
+  branches?(channelId: string): Promise<ProjectBranches | null>
   ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
   ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
   transferOwner?(channelId: string, to: ChannelOwner, requestId: string): Promise<void>

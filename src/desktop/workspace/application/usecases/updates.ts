@@ -40,6 +40,7 @@ import {
   withTranscript,
   type WorkspaceState,
 } from "../workspace-state"
+import { baseFiled } from "./chat-base"
 import { chatUnlisted, draftFateUnknown } from "./kept-drafts"
 import { createDraft } from "./panes"
 
@@ -333,14 +334,16 @@ function refiled(state: WorkspaceState): WorkspaceState {
   const roots = rootsOf(state.channels)
   if (roots.size === 0) return state
   let sessions: Record<string, SessionSummary> | null = null
+  let baseChoices = state.baseChoices
   for (const session of Object.values(state.sessions)) {
     const filed = rooted(session, roots)
     if (filed !== session) {
       sessions ??= { ...state.sessions }
       setOwn(sessions, session.id, filed)
+      baseChoices = baseFiled(baseChoices, session, filed)
     }
   }
-  return sessions === null ? state : { ...state, sessions }
+  return sessions === null ? state : { ...state, sessions, baseChoices }
 }
 
 function withAsks(state: WorkspaceState): WorkspaceState {

@@ -21,6 +21,7 @@ const code = (branch: string | null): ChatCode => ({
   files: 1,
   additions: 2,
   deletions: 3,
+  whole: true,
 })
 const pullOf = (number: number, more: Partial<ChatPull> = {}): PullAnswer => ({
   kind: "found",

@@ -14,6 +14,7 @@ const code: ChatCode = {
   files: 1,
   additions: 1,
   deletions: 0,
+  whole: true,
 }
 
 function reads(source: Partial<ChatFactsSource> = {}) {

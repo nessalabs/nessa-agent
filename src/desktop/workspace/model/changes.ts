@@ -37,7 +37,7 @@ export interface ReadyListing {
 }
 
 export type ChangesGlance =
-  | Pick<ReadyListing, "state" | "repository" | "totals">
+  | Pick<ReadyListing, "state" | "repository" | "totals" | "truncated">
   | { readonly state: "notRepository" | "elsewhere" | "folderMissing" | "moved" }
 
 export type ChangeListing =

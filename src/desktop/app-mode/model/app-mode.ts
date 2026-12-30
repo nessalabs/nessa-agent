@@ -45,6 +45,13 @@ export const appFeatures = [
     advanced: true,
   },
   {
+    id: "own-worktree",
+    label: "Where a chat works",
+    detail: "Give a new chat its own Git worktree, away from your files.",
+    simple: false,
+    advanced: true,
+  },
+  {
     id: "branch-names",
     label: "Repositories and branches",
     detail: "On the card shown when you point at a chat.",
@@ -66,9 +73,20 @@ export const appPresets = [
   {
     id: "everything",
     label: "Everything",
-    features: ["terminal-settings", "ssh-hosts", "teams", "step-agents", "branch-names"],
+    features: [
+      "terminal-settings",
+      "ssh-hosts",
+      "teams",
+      "step-agents",
+      "own-worktree",
+      "branch-names",
+    ],
   },
-  { id: "agents", label: "Several agents", features: ["step-agents", "branch-names"] },
+  {
+    id: "agents",
+    label: "Several agents",
+    features: ["step-agents", "own-worktree", "branch-names"],
+  },
   {
     id: "team",
     label: "Working as a team",

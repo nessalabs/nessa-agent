@@ -19,13 +19,14 @@ export function chatFactsSource({
       const seen = await changes.glance(sessionId)
       if (seen.state === "moved") throw new Error("The folder changed while it was read")
       if (seen.state !== "ready") return { kind: "none" }
-      const { repository, totals } = seen
+      const { repository, totals, truncated } = seen
       return {
         kind: "repository",
         name: repository.name,
         branch: repository.branch,
         github: repository.github,
         ...totals,
+        whole: !truncated,
       }
     },
     async pull(sessionId, github, branch) {

@@ -73,7 +73,7 @@ export const ReadyToMerge = card([
 export const Draft = card([code(branch), pull("draft", "Draft", { kind: "passed" })])
 export const Merged = card([code(branch, 0, 0), pull("merged", "Merged", null)])
 export const Closed = card([code(branch), pull("closed", "Closed", null)])
-export const ConnectGithub = card([code(branch), { kind: "connect" }])
+export const ConnectGithub = card([code(branch), { kind: "connect", gateway: "local" }])
 export const NoBranch = card([code(null)])
 export const SimpleMode = card([
   {

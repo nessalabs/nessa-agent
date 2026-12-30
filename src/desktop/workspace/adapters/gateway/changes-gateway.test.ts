@@ -98,6 +98,7 @@ it("a glance reads the first page alone and keeps no files", async () => {
     state: "ready",
     repository: ready([], 0).repository,
     totals: { files: 3, additions: 3, deletions: 3 },
+    truncated: false,
   })
 })
 

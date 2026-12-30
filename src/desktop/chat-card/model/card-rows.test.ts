@@ -11,6 +11,7 @@ const code = {
   files: 6,
   additions: 212,
   deletions: 38,
+  whole: true,
 } as const satisfies ChatCode
 const ready: ChatPull = {
   number: 214,
@@ -51,6 +52,19 @@ describe("the rows of a chat’s card", () => {
     }
   })
 
+  it("[CHATCARD-004|unit|partial] gives no line counts when the changes were not all read", () => {
+    const partial = { ...unread, code: { ...code, files: 2000, whole: false } }
+    expect(cardRows(partial, advanced)).toEqual([
+      { kind: "code", repository: "app", branch: "claude/fix", lines: null },
+    ])
+    expect(cardRows(partial, simple)).toEqual([
+      { kind: "changed", words: "More than 2000 files changed", lines: null },
+    ])
+    expect(cardRows({ ...partial, code: { ...partial.code, files: 0 } }, simple)).toEqual(
+      [{ kind: "changed", words: "Some files changed", lines: null }],
+    )
+  })
+
   it("[CHATCARD-004|unit|files] shows the newest files of a chat in no repository", () => {
     const made = ["a", "b", "c", "d"].map((name) => ({ file: name, name: `${name}.pdf` }))
     const rows = cardRows({ ...unread, code: { kind: "none" } }, { names: true, made })
@@ -66,6 +80,10 @@ describe("the rows of a chat’s card", () => {
     const kinds = (each: ChatCode) =>
       cardRows({ ...unread, code: each, pull }, advanced).map((row) => row.kind)
     expect(kinds(code)).toEqual(["code", "connect"])
+    expect(cardRows({ ...unread, gateway: "box", code, pull }, advanced).at(-1)).toEqual({
+      kind: "connect",
+      gateway: "box",
+    })
     expect(kinds({ ...code, github: null })).toEqual(["code"])
     expect(kinds({ ...code, branch: null })).toEqual(["code"])
     expect(cardRows({ ...unread, code, failed: true }, advanced)).toHaveLength(1)

@@ -41,8 +41,8 @@ export function changesGateway(
       return refused(async () => {
         const first = await sessions.listChanges({ sessionId: conversationId })
         if (first.state !== "ready") return { state: first.state }
-        const { repository, totals } = readyPage(first)
-        return { state: "ready", repository, totals }
+        const { repository, totals, truncated } = readyPage(first)
+        return { state: "ready", repository, totals, truncated }
       })
     },
     async read(sessionId) {

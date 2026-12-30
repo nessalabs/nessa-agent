@@ -116,11 +116,11 @@ export default story(
     const edges = await access.evaluate((control, selector) => {
       const menu = document.querySelector(selector)?.getBoundingClientRect()
       const own = control.getBoundingClientRect()
-      return { menu: menu?.left, control: own.left }
+      return { menu: menu?.right, control: own.right }
     }, chat.accessMenu)
     assert.ok(
       typeof edges.menu === "number" && Math.abs(edges.menu - edges.control) <= 1,
-      `access menu left edge aligns with its control: ${JSON.stringify(edges)}`,
+      `access menu right edge aligns with its control: ${JSON.stringify(edges)}`,
     )
     await page.keyboard.press("Escape")
     await waitFor(

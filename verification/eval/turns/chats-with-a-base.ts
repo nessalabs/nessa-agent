@@ -37,16 +37,21 @@ export function repository(owner: string) {
   git("commit", "-qam", "second")
   return {
     folder,
+    deleteBranch: (name: string) => git("branch", "-D", name),
     remove: () => rmSync(folder, { recursive: true, force: true }),
   }
 }
 
-export async function projectOf(client: PersonClient, folder: string): Promise<string> {
+export async function projectOf(
+  client: PersonClient,
+  folder: string,
+  name = "Base eval",
+): Promise<string> {
   const { items: agents } = await client.agents.list()
   const model = agents.find((each) => each.agent === "claude")?.defaultModel
   assert.ok(model, "the gateway offers claude with a model")
   const { project } = await client.projects.create({
-    name: "Base eval",
+    name,
     folder,
     agent: "claude",
     model,

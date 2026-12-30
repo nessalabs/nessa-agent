@@ -118,7 +118,7 @@ function PointedChatCard({ shown, onDone }: { shown: PointedChat; onDone: () => 
       case "pull":
         return openUrl(chosen.url)
       case "connect":
-        return openSettings("accounts")
+        return openSettings("accounts", chosen.gateway)
     }
   }
   const state =

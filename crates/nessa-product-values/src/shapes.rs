@@ -721,6 +721,8 @@ pub enum SessionErrorCode {
     BranchNotFound,
     #[serde(rename = "folder_on_other_branch")]
     FolderOnOtherBranch,
+    #[serde(rename = "own_copy_not_made")]
+    OwnCopyNotMade,
 }
 impl SessionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -822,6 +824,7 @@ impl SessionErrorCode {
             Self::NotARepository => "not_a_repository",
             Self::BranchNotFound => "branch_not_found",
             Self::FolderOnOtherBranch => "folder_on_other_branch",
+            Self::OwnCopyNotMade => "own_copy_not_made",
         }
     }
 }

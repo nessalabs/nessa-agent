@@ -280,6 +280,24 @@ describe("the flow's bounds", () => {
     ])
   })
 
+  it("[BASECHOICE-001|unit|branches-read] reads a project's branches, and no repository has none", async () => {
+    const items = ["main", "older"]
+    const { source } = over({
+      "projects.listBranches": () => ({ items, current: "main", truncated: true }),
+    })
+    expect(await source.branches?.(made.projectId)).toEqual({
+      items,
+      current: "main",
+      whole: false,
+    })
+    const none = over({
+      "projects.listBranches": () => {
+        throw refusing("not_a_repository")
+      },
+    })
+    expect(await none.source.branches?.(made.projectId)).toBeNull()
+  })
+
   it("names the owner a project goes to, and who that is", async () => {
     const owner = { kind: "group", id: "g1" } as const
     const { source, asked } = over({

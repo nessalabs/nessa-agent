@@ -242,6 +242,7 @@ describe("Advanced", () => {
         ["ssh-hosts", "true"],
         ["teams", "true"],
         ["step-agents", "true"],
+        ["own-worktree", "true"],
         ["branch-names", "true"],
       ])
       expect(navItem("Terminal")).toBeDefined()

@@ -128,3 +128,20 @@ it("turns live events on, and says when missed events are fine", async () => {
     { method: "github.disconnect", params: {} },
   ])
 })
+
+it("[CHATCARD-002|unit|answered-by] tells an account under the gateway that was asked, not the one open since", async () => {
+  let open = "first"
+  const { calls } = answeringClient({
+    "github.disconnect": () => {
+      open = "second"
+      return { state: "signed_out", installUrl }
+    },
+  })
+  const told: unknown[] = []
+  const gateway = githubGateway({
+    connected: async () => calls,
+    accounts: { gatewayId: () => open, told: (...each) => told.push(each) },
+  })
+  await gateway.disconnect()
+  expect(told).toEqual([["first", null]])
+})

@@ -939,7 +939,10 @@ export function createDesktopDependencies(
           settingsGatewaysCode.request().then((gateways) =>
             gateways.githubGateway({
               connected: calls,
-              onAccount: (accountId) => chatFacts?.account(gatewayId(), accountId),
+              accounts: {
+                gatewayId,
+                told: (from, accountId) => chatFacts?.account(from, accountId),
+              },
             }),
           ),
         { pollMs: GITHUB_POLL_MS },

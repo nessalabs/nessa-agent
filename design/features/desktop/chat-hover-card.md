@@ -88,12 +88,12 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
 - **CHATCARD-003**: Moving straight up or down a list shows each chat's card in turn, and the card is never in the pointer's way. In the sidebar it lies beside the list, over no chat. In the Chats page, whose rows are as wide as the page, it lies to the side of the pointer. It always lies inside the window.
   Required scenarios: chat-card-down-the-list, chat-card-down-the-list-webkit
   Check: `src/desktop/chat-card/model/chat-card-place.test.ts`
-- **CHATCARD-004**: The card names the chat's repository and branch and the lines it changed; a chat in no git repository shows the files it made that the window knows of, or only its title and state (no card in a full list). Without the app mode feature `branch-names`, which Simple mode leaves out, the row says how many files changed and names no repository or branch. Clicking the row opens the chat's changes.
+- **CHATCARD-004**: The card names the chat's repository and branch and the lines it changed; a chat in no git repository shows the files it made that the window knows of, or only its title and state (no card in a full list). Without the app mode feature `branch-names`, which Simple mode leaves out, the row says how many files changed and names no repository or branch. When the gateway could not list every change, the card gives no line counts and says "More than" the files it counted. Clicking the row opens the chat's changes.
   Required scenarios: chat-card-of-a-repository
   Check: `src/desktop/chat-card/model/card-rows.test.ts`
 - **CHATCARD-005**: The pull request shown is the open one of the chat's branch, or the one touched last when none is open. Its row says what matters most now: draft, merged, closed, which check failed, checks running with how many are done, changes asked for, or ready to merge. It says ready only when GitHub says it could be merged now, which covers a review the repository requires, every check was read, and nobody asked for changes. Clicking the row opens it on GitHub.
   Check: `src/desktop/chat-card/model/card-rows.test.ts`, `spec_chatcard_005` in `crates/nessa-gateway-work/tests/github_methods.rs`
-- **CHATCARD-006**: Without a GitHub sign-in, a chat in a GitHub repository shows one row that opens the accounts page in Settings. Where the gateway has no GitHub sign-in to offer, or this window may not read GitHub, no row shows.
+- **CHATCARD-006**: Without a GitHub sign-in, a chat in a GitHub repository shows one row that opens the accounts page in Settings, on the chat's own gateway. Where the gateway has no GitHub sign-in to offer, or this window may not read GitHub, no row shows.
   Required scenarios: chat-card-of-a-repository
   Check: `src/desktop/chat-card/model/card-rows.test.ts`
 - **CHATCARD-007**: `changes.list` tells the chat's GitHub repository as `owner/name`: of the branch's remote, else of origin, else of the first remote on github.com, or null.

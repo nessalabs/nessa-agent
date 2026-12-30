@@ -22,6 +22,7 @@ export type ChatCode =
       readonly files: number
       readonly additions: number
       readonly deletions: number
+      readonly whole: boolean
     }
 
 export type PullAnswer =

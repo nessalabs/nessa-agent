@@ -16,7 +16,11 @@ export type CardRow =
       readonly branch: string | null
       readonly lines: LineCounts | null
     }
-  | { readonly kind: "changed"; readonly words: string; readonly lines: LineCounts }
+  | {
+      readonly kind: "changed"
+      readonly words: string
+      readonly lines: LineCounts | null
+    }
   | { readonly kind: "file"; readonly file: string; readonly name: string }
   | {
       readonly kind: "pull"
@@ -26,7 +30,7 @@ export type CardRow =
       readonly words: string
       readonly mark: CheckMark | null
     }
-  | { readonly kind: "connect" }
+  | { readonly kind: "connect"; readonly gateway: string }
 
 export interface MadeFile {
   readonly file: string
@@ -43,21 +47,23 @@ export function cardRows(
   if (code?.kind === "none")
     return made.slice(0, filesShown).map((file) => ({ kind: "file", ...file }))
   if (code === null) return []
-  const { files, additions, deletions } = code
-  const lines = files > 0 ? { additions, deletions } : null
+  const { files, additions, deletions, whole } = code
+  const lines = whole && files > 0 ? { additions, deletions } : null
   const rows: CardRow[] = []
   if (names)
     rows.push({ kind: "code", repository: code.name, branch: code.branch, lines })
-  else if (lines)
-    rows.push({
-      kind: "changed",
-      words: files === 1 ? "1 file changed" : `${files} files changed`,
-      lines,
-    })
+  else if (files > 0 || !whole)
+    rows.push({ kind: "changed", words: changedWords(files, whole), lines })
   if (pullPlace(code) === null || pull === null) return rows
-  if (pull.kind === "signedOut") rows.push({ kind: "connect" })
+  if (pull.kind === "signedOut") rows.push({ kind: "connect", gateway: facts.gateway })
   if (pull.kind === "found") rows.push(pullRow(pull.pull))
   return rows
+}
+
+function changedWords(files: number, whole: boolean): string {
+  const words = files === 1 ? "1 file changed" : `${files} files changed`
+  if (whole) return words
+  return files > 0 ? `More than ${words}` : "Some files changed"
 }
 
 function pullRow(pull: ChatPull): CardRow {

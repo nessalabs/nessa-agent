@@ -13,6 +13,7 @@ function repository(branch: string, files: number, additions: number, deletions:
     files,
     additions,
     deletions,
+    whole: true,
   } as const satisfies ChatCode
 }
 
@@ -84,7 +85,12 @@ export function sampleChatFacts(
       if (held) return held
       const seen = await changes.glance(chat)
       return seen.state === "ready"
-        ? { kind: "repository", ...seen.repository, ...seen.totals }
+        ? {
+            kind: "repository",
+            ...seen.repository,
+            ...seen.totals,
+            whole: !seen.truncated,
+          }
         : { kind: "none" }
     },
     async pull(chat) {
