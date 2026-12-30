@@ -148,12 +148,12 @@
 
 .agent-arrow-glass {
   position: absolute;
-  top: -3.3px;
-  left: -3.6px;
-  width: 34px;
-  height: 35.89px;
+  top: -2.3px;
+  left: -2.5px;
+  width: 24px;
+  height: 25.33px;
   overflow: visible;
-  transform-origin: 3.6px 3.3px;
+  transform-origin: 2.5px 2.3px;
   transition: transform var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
