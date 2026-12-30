@@ -331,7 +331,16 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
   await show("columns")
   await everyWay("the columns layout", "columns")
   await atRest(page, abort, "the columns layout: the window to settle")
+  const sidebarWidth = () =>
+    page.locator("#workspace-sidebar").evaluate((sidebar) => sidebar.clientWidth)
+  const wide = await sidebarWidth()
   await page.setViewportSize({ width: 1000, height: 900 })
+  await waitFor(
+    sidebarWidth,
+    (width) => width < wide,
+    abort,
+    "a narrower window: the sidebar to narrow with it",
+  )
   await atRest(page, abort, "a narrower window: the window to settle")
   await sidebarBackMidSplit(page, ".workspace-list-inner")
   await atRest(page, abort, "the split: the window to settle")
