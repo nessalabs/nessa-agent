@@ -72,7 +72,7 @@ modelCheck:
 ---
 # Share the desktop microphone between Talk and Dictate
 
-Real Talk and Dictate use this lease in the desktop window. A competing request gets **Busy** and must be started explicitly again. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
+Real Talk and Dictate use this lease in the desktop window. A competing request gets **Busy** and must be started explicitly again. Nessa Panel has a lease of its own for [holding two keys to ask](../../../../design/features/desktop/hold-to-ask.md): the two apps do not refuse each other the microphone. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
 
 ## Decide before asking for the microphone
 

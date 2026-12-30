@@ -21,13 +21,14 @@ const source: AskSource = {
 
 export function startAsks(
   store: AppStore,
-  { attachments }: Pick<AppDependencies, "attachments">,
+  { attachments, digest }: Pick<AppDependencies, "attachments" | "digest">,
 ): void {
   const asked = sendAsks(
     source,
     askChat({
       store,
       resources: attachments,
+      digest,
       storage: window.localStorage,
       timers: {
         setTimeout: (run, ms) => window.setTimeout(run, ms),

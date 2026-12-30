@@ -51,13 +51,31 @@ struct Waiting {
     picture: Shared<Takes>,
 }
 
-#[derive(Default)]
 struct Desk {
     keys: AskKeys,
     chord: Chord,
     last: u64,
     open: Option<Open>,
     waiting: VecDeque<Waiting>,
+}
+
+enum Next {
+    Begin,
+    Tell(BarTold),
+    Hide,
+    Nothing,
+}
+
+fn drop_stuck(desk: &mut Desk) -> bool {
+    let Some(ticks) = desk.open.as_mut().and_then(|open| open.let_go_for.as_mut()) else {
+        return false;
+    };
+    *ticks += 1;
+    let stuck = *ticks >= STUCK_TICKS;
+    if stuck {
+        desk.open = None;
+    }
+    stuck
 }
 
 pub struct Asks {
@@ -67,11 +85,17 @@ pub struct Asks {
 }
 
 impl Asks {
-    pub fn new(screen: Arc<dyn AskScreen>, camera: Arc<dyn ScreenCamera>) -> Self {
+    pub fn new(screen: Arc<dyn AskScreen>, camera: Arc<dyn ScreenCamera>, keys: AskKeys) -> Self {
         Self {
             screen,
             camera,
-            desk: Mutex::default(),
+            desk: Mutex::new(Desk {
+                keys,
+                chord: Chord::default(),
+                last: 0,
+                open: None,
+                waiting: VecDeque::new(),
+            }),
         }
     }
 
@@ -88,88 +112,100 @@ impl Asks {
     }
 
     pub fn down(&self, down: Modifiers, presses: u32) {
-        let mut desk = self.desk();
-        let keys = desk.keys.read(down, presses);
-        self.drop_stuck(&mut desk);
-        let (chord, told) = desk.chord.next(keys, desk.open.is_none());
-        desk.chord = chord;
-        match told {
-            Some(Told::Held) => self.begin(&mut desk),
-            Some(Told::LetGo) => {
-                if let Some(open) = &mut desk.open {
-                    open.let_go_for = Some(0);
-                    self.screen.tell_bar(BarTold::LetGo { id: open.id });
-                }
+        let told = {
+            let mut desk = self.desk();
+            let keys = desk.keys.read(down, presses);
+            let stuck = drop_stuck(&mut desk);
+            let (chord, told) = desk.chord.next(keys, desk.open.is_none());
+            desk.chord = chord;
+            match told {
+                Some(Told::Held) => Next::Begin,
+                Some(Told::LetGo) => match &mut desk.open {
+                    Some(open) => {
+                        open.let_go_for = Some(0);
+                        Next::Tell(BarTold::LetGo { id: open.id })
+                    }
+                    None => Next::Nothing,
+                },
+                Some(Told::Cancelled) => match desk.open.take() {
+                    Some(open) => Next::Tell(BarTold::Cancelled { id: open.id }),
+                    None => Next::Nothing,
+                },
+                None if stuck => Next::Hide,
+                None => Next::Nothing,
             }
-            Some(Told::Cancelled) => {
-                if let Some(open) = desk.open.take() {
-                    self.screen.tell_bar(BarTold::Cancelled { id: open.id });
-                }
-            }
-            None => {}
-        }
-    }
-
-    fn drop_stuck(&self, desk: &mut Desk) {
-        let Some(ticks) = desk.open.as_mut().and_then(|open| open.let_go_for.as_mut()) else {
-            return;
         };
-        *ticks += 1;
-        if *ticks >= STUCK_TICKS {
-            desk.open = None;
-            self.screen.hide_bar();
+        match told {
+            Next::Begin => self.begin(),
+            Next::Tell(told) => self.screen.tell_bar(told),
+            Next::Hide => self.hide(),
+            Next::Nothing => {}
         }
     }
 
-    fn begin(&self, desk: &mut Desk) {
-        desk.last += 1;
-        let id = desk.last;
+    fn begin(&self) {
         let seen = self.camera.may_take();
         let picture: Takes = if seen {
             self.camera.take()
         } else {
             Box::pin(async { Err(NoPicture::NotAllowed) })
         };
-        desk.open = Some(Open {
-            id,
-            seen,
-            picture: picture.shared(),
-            let_go_for: None,
-        });
+        let id = {
+            let mut desk = self.desk();
+            desk.last += 1;
+            desk.open = Some(Open {
+                id: desk.last,
+                seen,
+                picture: picture.shared(),
+                let_go_for: None,
+            });
+            desk.last
+        };
         self.screen.tell_bar(BarTold::Held { id, seen });
         self.screen.show_bar();
     }
 
-    pub fn said(&self, id: u64, words: &str) {
-        let mut desk = self.desk();
-        if desk.open.as_ref().is_none_or(|open| open.id != id) {
-            return;
+    fn hide(&self) {
+        self.screen.hide_bar();
+        let is_open = self.desk().open.is_some();
+        if is_open {
+            self.screen.show_bar();
         }
-        let Some(open) = desk.open.take() else { return };
+    }
+
+    pub fn said(&self, id: u64, words: &str) -> bool {
         let words = words.trim();
-        if words.is_empty() {
-            return;
+        {
+            let mut desk = self.desk();
+            let Some(open) = desk.open.take_if(|open| open.id == id) else {
+                return false;
+            };
+            if words.is_empty() {
+                return true;
+            }
+            desk.waiting.push_back(Waiting {
+                asked: Asked {
+                    id,
+                    words: words.to_owned(),
+                    seen: open.seen,
+                },
+                picture: open.picture,
+            });
         }
-        desk.waiting.push_back(Waiting {
-            asked: Asked {
-                id,
-                words: words.to_owned(),
-                seen: open.seen,
-            },
-            picture: open.picture,
-        });
         self.screen.tell_panel();
+        true
     }
 
     pub fn bar_done(&self) {
-        if self.desk().open.is_none() {
-            self.screen.hide_bar();
+        let is_open = self.desk().open.is_some();
+        if !is_open {
+            self.hide();
         }
     }
 
     pub fn bar_reloading(&self) {
         self.desk().open = None;
-        self.screen.hide_bar();
+        self.hide();
     }
 
     pub fn next(&self) -> Option<Asked> {

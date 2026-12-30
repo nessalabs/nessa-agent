@@ -5,6 +5,7 @@ import "@fontsource-variable/geist"
 import "../styles.css"
 
 import { createCaptureArbiter } from "../capture"
+import { monotonicElapsed } from "../clock"
 import { dictationMicrophone } from "../dictation/adapters/microphone"
 import { hostSpeech } from "../dictation/adapters/host-speech"
 import { DictationController } from "../dictation/application/dictation-controller"
@@ -14,7 +15,7 @@ import { AskBar } from "./application/ask-bar"
 import { AskBarView } from "./ui/ask-bar-view"
 
 const timers = {
-  now: () => performance.now(),
+  now: monotonicElapsed(),
   setTimeout: (run: () => void, ms: number) => window.setTimeout(run, ms),
   clearTimeout: (handle: unknown) => window.clearTimeout(handle as number),
 }

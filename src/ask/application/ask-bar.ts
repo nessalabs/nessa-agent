@@ -21,12 +21,12 @@ export interface AskNotice {
   readonly body?: string
 }
 
-export function askNotice(problem: DictationProblem, wasSent: boolean): AskNotice {
+export function askNotice(problem: DictationProblem, isSent: boolean): AskNotice {
   switch (problem) {
     case "microphone-busy":
       return {
         title: "The microphone is in use",
-        body: "Quit Nessa and open it again, then hold the keys.",
+        body: "Quit Nessa Panel and open it again, then hold the keys.",
       }
     case "microphone-refused":
       return {
@@ -60,13 +60,13 @@ export function askNotice(problem: DictationProblem, wasSent: boolean): AskNotic
     case "not-heard":
       return {
         title: "Nessa stopped listening",
-        body: wasSent ? "What you said so far was sent." : "Hold the keys again.",
+        body: isSent ? "What you said so far was sent." : "Hold the keys again.",
       }
   }
 }
 
 export interface AskBarHost {
-  said(id: number, words: string): Promise<void>
+  said(id: number, words: string): Promise<boolean>
   barDone(): Promise<void>
 }
 
@@ -105,6 +105,7 @@ export class AskBar {
   private held: Held | null = null
   private speaking = false
   private preparing = false
+  private isSent = false
   private shown: AskBarShown = { kind: "gone" }
   private leaving: unknown = null
   private readonly listeners = new Set<() => void>()
@@ -145,6 +146,7 @@ export class AskBar {
   private began(id: number, seen: boolean): void {
     if (this.held) this.cancelled()
     this.held = { id, seen, isDown: true }
+    this.isSent = false
     this.show({ kind: "hearing", heard: nothingHeard, seen })
     this.listen()
   }
@@ -216,17 +218,25 @@ export class AskBar {
     const { held } = this
     this.held = null
     if (held) this.answer(held.id, "")
-    this.tell(askNotice(problem, held === null))
+    this.tell(askNotice(problem, this.isSent))
   }
 
   private answer(id: number, words: string): void {
-    this.dependencies.host.said(id, words).catch((error: unknown) => {
-      console.warn("Ask: the words did not reach Nessa", error)
-      this.tell({
-        title: "Nessa couldn’t send that",
-        body: "Hold the keys and try again.",
+    const hasWords = words.trim() !== ""
+    this.isSent = hasWords
+    this.dependencies.host
+      .said(id, words)
+      .catch((error: unknown) => {
+        console.warn("Ask: the words did not reach Nessa", error)
+        return false
       })
-    })
+      .then((isTaken) => {
+        if (isTaken || !hasWords || this.held) return
+        this.tell({
+          title: "Nessa couldn’t send that",
+          body: "Hold the keys and try again.",
+        })
+      })
   }
 
   private tell(notice: AskNotice): void {

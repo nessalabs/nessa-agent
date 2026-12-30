@@ -681,7 +681,7 @@ export async function onAskHold(handler: (hold: unknown) => void): Promise<() =>
   return listenHost(HOST_EVENTS.askHold, handler)
 }
 
-export function askSaid(id: number, words: string): Promise<void> {
+export function askSaid(id: number, words: string): Promise<boolean> {
   return invokeHost("ask_said", { id, words })
 }
 

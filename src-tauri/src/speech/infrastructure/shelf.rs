@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,7 +27,15 @@ pub struct FolderShelf {
 struct Folder {
     part: PathBuf,
     placed: PathBuf,
+    files: SpeechFiles,
     archives: Arc<dyn ArchiveSource>,
+}
+
+fn holds_all(folder: &Path, files: &SpeechFiles) -> bool {
+    files.each().iter().all(|file| {
+        fs::metadata(folder.join(file.name))
+            .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
+    })
 }
 
 fn being_filled(entry: &fs::DirEntry) -> bool {
@@ -102,10 +110,20 @@ impl PartFolder for Folder {
     }
 
     fn place(&self) -> Result<(), NotFetched> {
+        if holds_all(&self.placed, &self.files) {
+            self.remove();
+            return Ok(());
+        }
         if self.placed.exists() {
             fs::remove_dir_all(&self.placed).map_err(not_written)?;
         }
-        fs::rename(&self.part, &self.placed).map_err(not_written)
+        match fs::rename(&self.part, &self.placed) {
+            Err(_) if holds_all(&self.placed, &self.files) => {
+                self.remove();
+                Ok(())
+            }
+            moved => moved.map_err(not_written),
+        }
     }
 
     fn remove(&self) {
@@ -130,14 +148,7 @@ impl FolderShelf {
 impl ModelShelf for FolderShelf {
     fn placed(&self) -> Option<PathBuf> {
         let folder = self.folder()?;
-        self.files
-            .each()
-            .iter()
-            .all(|file| {
-                fs::metadata(folder.join(file.name))
-                    .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
-            })
-            .then_some(folder)
+        holds_all(&folder, &self.files).then_some(folder)
     }
 
     fn sweep(&self) {
@@ -164,6 +175,7 @@ impl ModelShelf for FolderShelf {
         Ok(Box::new(Folder {
             part,
             placed,
+            files: self.files.clone(),
             archives,
         }))
     }

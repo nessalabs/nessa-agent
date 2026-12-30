@@ -66,7 +66,15 @@ stateDiagram-v2
   the end of an earlier download for its own.
 - **Each download writes its own part file.** It is moved into place only
   after its digest matches the one in the app. Parts left by a quit are
-  removed when the app opens.
+  removed when an app opens an hour or more later.
+- **Two apps share the file.** Nessa and Nessa Panel (for
+  [holding two keys to ask](../../../../design/features/desktop/hold-to-ask.md))
+  each run this page and use one folder. An app looks again before it
+  downloads, so a file the other placed is used. If both download at once, the
+  one that finishes second keeps the file that is there and removes its own
+  part. A part younger than an hour may be the other app's running download, so
+  it is left alone. A file that is missing is fetched again; only a file that
+  can't be read is removed.
 
 ## Rules the model checks
 
@@ -79,6 +87,7 @@ stateDiagram-v2
 | `NoPartLeftBehind` | With no download running, no part file remains. |
 | `EachDownloadHasItsOwnPart` | Two downloads never write one file. |
 
-The model covers two presses, two downloads and one quit. It has no claim about
-how long a download takes. The negative controls are in
+The model covers two presses, two downloads and one quit of one app. It has no
+claim about how long a download takes, or about the second app; tests in
+`src-tauri/src/speech/tests.rs` cover the two apps together. The negative controls are in
 [composer-dictation.mjs](../../../../scripts/state-docs/probes/composer-dictation.mjs).

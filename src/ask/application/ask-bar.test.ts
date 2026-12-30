@@ -26,7 +26,7 @@ function bench(model: SpeechModelState | null = { kind: "ready" }) {
   }
   const said: [number, string][] = []
   const host = {
-    said: vi.fn(async (id: number, words: string) => void said.push([id, words])),
+    said: vi.fn(async (id: number, words: string) => said.push([id, words]) > 0),
     barDone: vi.fn(async () => {}),
   }
   const getModel = vi.fn(async () => ({ order: 1, state: { kind: "ready" } as const }))
@@ -188,6 +188,28 @@ describe("spec: the bar shown while the keys are held", () => {
     expect(said).toEqual([[1, "so far"]])
     expect(bar.snapshot()).toMatchObject({
       notice: { body: "What you said so far was sent." },
+    })
+  })
+
+  it("HOLDASK-005 doesn’t say it sent something when nothing was heard", () => {
+    const { bar, listens, ends, fails } = bench()
+    bar.hold({ phase: "held", id: 1, seen: true })
+    listens()
+    ends("")
+    fails("microphone-stopped")
+    expect(bar.snapshot()).toMatchObject({ notice: { body: "Hold the keys again." } })
+  })
+
+  it("HOLDASK-005 says so when the words came too late to be sent", async () => {
+    const { bar, host, listens, ends } = bench()
+    host.said.mockResolvedValue(false)
+    bar.hold({ phase: "held", id: 1, seen: true })
+    listens()
+    bar.hold({ phase: "let-go", id: 1 })
+    ends("far too late")
+    await vi.advanceTimersByTimeAsync(0)
+    expect(bar.snapshot()).toMatchObject({
+      notice: { title: "Nessa couldn’t send that" },
     })
   })
 })

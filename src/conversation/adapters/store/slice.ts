@@ -78,7 +78,7 @@ import {
   type PreparedOperation,
 } from "./prepared-operation-table"
 
-type ThunkConfig = {
+export type ThunkConfig = {
   state: { conversation: LocalTabs }
   extra: {
     conversation: ConversationEffects

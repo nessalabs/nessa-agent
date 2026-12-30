@@ -205,7 +205,7 @@ and at the shipped size named above:
 | `icon.html` | 420×900 |
 | `output.html` | 960×720 |
 | `call.html` | 336×48 |
-| `ask.html` | The bar shown while the ask keys are held. Without a held key it draws nothing. |
+| `ask.html` | 420×280 |
 
 The script does not submit the token field. `call.html` draws no picture
 without the host, and `output.html` settles on the empty file without one.

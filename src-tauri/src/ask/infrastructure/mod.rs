@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
+use super::domain::AskKeys;
 use crate::panel::{frame_on, opening_size, WorkArea, MAIN_WINDOW};
 use crate::settings::SettingsStore;
 use crate::{host, host_log, platform};
@@ -141,13 +142,16 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
     };
     AskDeps {
         settings,
-        asks: Arc::new(Asks::new(Arc::new(screen), camera())),
+        asks: Arc::new(Asks::new(Arc::new(screen), camera(), AskKeys::Off)),
     }
 }
 
 pub fn keys_may_have_changed(app: &AppHandle) {
     if let Some(deps) = app.try_state::<AskDeps>() {
-        deps.asks.use_keys(deps.settings.load().panel.asks_with());
+        match deps.settings.load_panel() {
+            Ok(panel) => deps.asks.use_keys(panel.asks_with()),
+            Err(error) => host_log::warn(format!("the keys held to ask stay as they are: {error}")),
+        }
     }
 }
 
@@ -159,6 +163,7 @@ pub fn watch(app: &AppHandle, asks: Arc<Asks>) {
             host_log::warn(format!("the ask bar takes clicks: {error}"));
         }
     }
+    keys_may_have_changed(app);
     if let Err(error) = macos::watch_keys(asks) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }

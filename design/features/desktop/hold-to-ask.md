@@ -32,6 +32,11 @@ Sources:
 - The picture and the words wait in the memory of the running app until the
   panel's page takes them. Quitting in those moments loses them.
 - A picture of a whole screen is at most 2048 pixels on its longer side.
+- Nessa and Nessa Panel are two apps, and each keeps its own
+  [microphone lease](../../../docs/state/services/desktop/capture-lease.md). Holding
+  the keys during a call or while dictating in Nessa's window therefore listens
+  too; macOS lets both apps have the microphone, and neither takes it from the
+  other.
 - The checks in a browser use a made-up host, microphone and words. The keys,
   the picture and the macOS permissions are checked by hand on a Mac.
 
@@ -50,6 +55,10 @@ Sources:
 | A new hold | the bar is leaving | The bar stays for the new hold |
 | Several asks wait | one is being sent | They are sent in the order they were asked |
 | The chat was deleted | an ask is being sent | A new chat takes its place and gets the ask |
+| Its tab is closed | an ask is being sent | It opens again; the chat stays the same |
+| An ask is sent | the panel is open on another chat | That chat stays on screen |
+| The panel's page reloads | an ask waits for the connection or its picture | It is read again and sent |
+| Words come | more than 40 seconds after letting go | They are not sent, and the bar says so |
 
 ## Requirements
 
@@ -69,6 +78,7 @@ Sources:
   Required scenarios: words-go-alone-without-permission, unsent-ask-is-kept, says-why-it-does-not-listen
 
 - **HOLDASK-006**: Settings › Workspace › Keyboard has the choice of the two keys, or Off. A change works at once, also when Nessa Panel was started before Nessa.
+  Settings that can't be read change nothing, and at the start they mean Off.
   Required scenarios: only-the-chosen-keys, change-works-at-once
 
 - **HOLDASK-007**: The first hold gets the speech model, or uses the one Nessa already has, and goes on getting it after the keys are let go.

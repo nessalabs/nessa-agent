@@ -103,7 +103,11 @@ impl Bench {
     fn new(may_take: bool) -> Self {
         let screen = Arc::new(Screen::default());
         Self {
-            asks: Asks::new(screen.clone(), Arc::new(Camera(may_take))),
+            asks: Asks::new(
+                screen.clone(),
+                Arc::new(Camera(may_take)),
+                AskKeys::ControlOption,
+            ),
             screen,
         }
     }
@@ -136,8 +140,8 @@ fn spec_holdask_002_the_words_and_the_picture_wait_until_the_panel_takes_them() 
     let bench = Bench::new(true);
     bench.hold();
     bench.asks.down(NONE, 0);
-    bench.asks.said(1, " Is this right? ");
-    bench.asks.said(1, "again");
+    assert!(bench.asks.said(1, " Is this right? "));
+    assert!(!bench.asks.said(1, "again"));
     assert_eq!(
         bench.screen.did(),
         ["held 1 true", "show", "let go 1", "panel"]
@@ -194,6 +198,7 @@ fn a_bar_that_never_answers_does_not_hold_the_keys_forever() {
         bench.asks.down(NONE, 0);
     }
     assert_eq!(bench.screen.did(), ["hide"]);
+    assert!(!bench.asks.said(1, "far too late"));
     bench.hold();
     assert_eq!(bench.screen.did(), ["held 2 true", "show"]);
 }
@@ -245,4 +250,74 @@ fn spec_holdask_006_a_changed_choice_holds_at_once() {
     bench.asks.use_keys(AskKeys::ControlOption);
     bench.hold();
     assert_eq!(bench.screen.did(), ["held 1 true", "show"]);
+}
+
+#[derive(Default)]
+struct Impatient {
+    asks: std::sync::OnceLock<Arc<Asks>>,
+    shown: Mutex<u32>,
+}
+
+impl Impatient {
+    fn main_thread_answers(&self) {
+        let asks = self.asks.get().unwrap().clone();
+        let (answered, answer) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            asks.next();
+            let _ = answered.send(());
+        });
+        answer
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the desk is locked while the screen is waited for");
+    }
+}
+
+impl AskScreen for Impatient {
+    fn show_bar(&self) {
+        self.main_thread_answers();
+        *self.shown.lock().unwrap() += 1;
+    }
+    fn hide_bar(&self) {
+        self.main_thread_answers();
+        let asks = self.asks.get().unwrap();
+        for _ in 0..=HOLD_TICKS {
+            asks.down(BOTH, 0);
+        }
+    }
+    fn tell_bar(&self, _: BarTold) {
+        self.main_thread_answers();
+    }
+    fn tell_panel(&self) {
+        self.main_thread_answers();
+    }
+}
+
+#[test]
+fn the_screen_is_waited_for_without_the_desk_and_a_late_hide_does_not_hide_a_new_hold() {
+    let screen = Arc::new(Impatient::default());
+    let asks = Arc::new(Asks::new(
+        screen.clone(),
+        Arc::new(Camera(true)),
+        AskKeys::ControlOption,
+    ));
+    assert!(screen.asks.set(asks.clone()).is_ok());
+    for _ in 0..=HOLD_TICKS {
+        asks.down(BOTH, 0);
+    }
+    asks.down(NONE, 0);
+    assert!(asks.said(1, "words"));
+    assert_eq!(*screen.shown.lock().unwrap(), 1);
+    asks.bar_done();
+    assert_eq!(*screen.shown.lock().unwrap(), 3);
+}
+
+#[test]
+fn spec_holdask_006_settings_offers_exactly_these_keys() {
+    let offered = include_str!("../../../src/desktop/settings/model/ask-keys.ts");
+    for keys in AskKeys::ALL {
+        assert!(
+            offered.contains(&format!("\"{}\"", keys.name())),
+            "{keys:?}"
+        );
+    }
 }

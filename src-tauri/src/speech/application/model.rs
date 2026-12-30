@@ -77,10 +77,6 @@ impl SpeechModel {
         }
     }
 
-    fn state(&self) -> SpeechModelState {
-        self.told().state
-    }
-
     fn tell(&self, held: &mut Held, state: SpeechModelState) {
         held.told = ToldModel {
             state,
@@ -121,10 +117,13 @@ impl SpeechModel {
     }
 
     pub fn placed(&self) -> Option<PathBuf> {
-        let ready = self.state() == SpeechModelState::Ready;
-        let placed = ready.then(|| self.shelf.placed()).flatten();
-        if ready && placed.is_none() {
-            self.unreadable();
+        let mut held = self.held();
+        if held.told.state != SpeechModelState::Ready {
+            return None;
+        }
+        let placed = self.shelf.placed();
+        if placed.is_none() {
+            self.tell(&mut held, SpeechModelState::Missing { problem: None });
         }
         placed
     }

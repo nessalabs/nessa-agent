@@ -7,8 +7,7 @@ import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
 import { createDependencies } from "../../composition/dependencies"
 import { SubmissionRefusedError, useConversation } from "../../conversation/testing"
 import { scenarioEffects, type ConversationEffects } from "../../conversation/testing"
-import { setDraft } from "../../conversation/testing"
-import { contentText } from "../../conversation/model"
+import { contentText, openConversation, setDraft } from "../../conversation/testing"
 import { sessionReady } from "../../session/adapters/store/slice"
 import { makeStore } from "../../store"
 import { useAttachmentUploads } from "../ui/use-attachment-uploads"
@@ -42,13 +41,17 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
   root.render(
     React.createElement(Provider, { store, children: React.createElement(Panel) }),
   )
-  const opened = () =>
-    askChat({
+  const opened = (isPanelOpen = false) => {
+    const send = askChat({
       store,
       resources: dependencies.attachments,
       storage: localStorage,
+      digest: async () => DIGEST,
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
     })
+    return (words: string, seen: File | null, handedOver = async () => {}) =>
+      send({ id: 1, words, seen: seen !== null, isPanelOpen }, seen, handedOver)
+  }
   const chats = () => store.getState().conversation.conversations
   const active = () =>
     chats().find((chat) => chat.id === store.getState().conversation.activeId)!
@@ -116,4 +119,68 @@ it("HOLDASK-005 keeps the words and the picture in the message when it can't be 
   expect(await opened()("look at this", picture())).toBe(false)
   expect(contentText(active().draft)).toBe("look at this")
   expect(active().draft.filter((part) => part.type === "file")).toHaveLength(1)
+})
+
+it("HOLDASK-003 leaves the chat on screen alone while the panel is open", async () => {
+  const { store, opened, active, chats } = bench(() => ({}))
+  store.dispatch(openConversation())
+  store.dispatch(setDraft({ draft: [{ type: "text", text: "elsewhere" }] }))
+  const here = active().id
+  expect(await opened(true)("one", picture())).toBe(true)
+  expect(active().id).toBe(here)
+  expect(active().draft).toEqual([{ type: "text", text: "elsewhere" }])
+  expect(chats().filter((chat) => chat.turns.length > 0)).toHaveLength(1)
+})
+
+it("HOLDASK-005 sends the words alone to a model that takes no pictures", async () => {
+  const { opened, active, said } = bench((effects) => ({
+    follow: (id, follower) =>
+      effects.follow(id, {
+        ...follower,
+        view: (view) =>
+          follower.view({
+            ...view,
+            capabilities: { ...view.capabilities, imageInput: false },
+          }),
+      }),
+  }))
+  expect(await opened()("one", picture())).toBe(true)
+  expect(said()).toEqual(["one"])
+  expect(active().draft).toEqual([])
+})
+
+it("HOLDASK-005 keeps one copy when the gateway refuses the message", async () => {
+  const { opened, active, said } = bench(() => ({
+    submit: async () => {
+      throw new SubmissionRefusedError("conversation-capacity")
+    },
+  }))
+  for (const seen of [picture(), null]) {
+    localStorage.clear()
+    const steps: string[] = []
+    const send = opened()
+    expect(await send("look", seen, async () => void steps.push("taken"))).toBe(false)
+    expect(contentText(active().draft)).toBe("look")
+    expect(active().draft.filter((part) => part.type === "file")).toHaveLength(
+      seen ? 1 : 0,
+    )
+    expect(said().length).toBeLessThanOrEqual(1)
+    expect(steps).toContain("taken")
+  }
+})
+
+it("HOLDASK-005 hands an ask over only when it is about to be sent", async () => {
+  const steps: string[] = []
+  const { opened } = bench((effects) => ({
+    stageAttachment: async (...given) => {
+      steps.push("stored")
+      return effects.stageAttachment(...given)
+    },
+    submit: async (prepared) => {
+      steps.push("submitted")
+      return effects.submit(prepared)
+    },
+  }))
+  await opened()("one", picture(), async () => void steps.push("taken"))
+  expect(steps).toEqual(["stored", "taken", "submitted"])
 })

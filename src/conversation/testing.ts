@@ -31,6 +31,7 @@ export {
   type ConversationFollower,
 } from "./application/ports"
 export type { ConversationView } from "./application/view"
+export { contentText } from "./model"
 export { useConversation } from "./ui/use-conversation"
 export { fromEditor, toEditor, pastedTextLabel } from "./ui/composer-content"
 export {

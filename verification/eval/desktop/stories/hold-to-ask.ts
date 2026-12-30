@@ -41,8 +41,8 @@ export default story(
         credential,
         panel: true,
       })
-      await giveMicrophone(page)
       await page.goto(`${origin}/${path}`, { waitUntil: "domcontentloaded" })
+      await giveMicrophone(page)
       return page
     }
     const panel = await opened("index.html", 760)

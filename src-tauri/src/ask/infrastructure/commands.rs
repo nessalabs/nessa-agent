@@ -9,10 +9,12 @@ use crate::desktop_window::only_desktop;
 use crate::panel::{self, MAIN_WINDOW};
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AskedWire {
     id: u64,
     words: String,
     seen: bool,
+    is_panel_open: bool,
 }
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -29,10 +31,9 @@ pub(crate) fn ask_said(
     deps: State<'_, AskDeps>,
     id: u64,
     words: String,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     only(&window, ASK_WINDOW)?;
-    deps.asks.said(id, &words);
-    Ok(())
+    Ok(deps.asks.said(id, &words))
 }
 
 #[tauri::command]
@@ -48,10 +49,12 @@ pub(crate) fn ask_next(
     deps: State<'_, AskDeps>,
 ) -> Result<Option<AskedWire>, String> {
     only(&window, MAIN_WINDOW)?;
+    let is_panel_open = window.is_visible().unwrap_or(false);
     Ok(deps.asks.next().map(|asked| AskedWire {
         id: asked.id,
         words: asked.words,
         seen: asked.seen,
+        is_panel_open,
     }))
 }
 
@@ -104,7 +107,13 @@ pub(crate) fn ask_keys(
     shell: State<'_, ShellDeps>,
 ) -> Result<Option<&'static str>, String> {
     only_desktop(&window)?;
-    Ok(super::CAN_WATCH_KEYS.then(|| shell.settings.load().panel.asks_with().name()))
+    if !super::CAN_WATCH_KEYS {
+        return Ok(None);
+    }
+    let panel = shell.settings.load_panel();
+    panel
+        .map(|panel| Some(panel.asks_with().name()))
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]

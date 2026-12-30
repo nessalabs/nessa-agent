@@ -169,7 +169,6 @@ pub fn panel_ready(
         link.listen(own, deps.gateway.gateway_home.clone());
     }
     if let Some(ask) = &deps.ask {
-        ask.asks.use_keys(settings.panel.asks_with());
         crate::ask::infrastructure::watch(app, ask.asks.clone());
     }
 }

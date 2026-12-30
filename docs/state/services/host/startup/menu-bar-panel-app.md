@@ -89,7 +89,10 @@ is a regular Mac app: it has a Dock icon, an app menu and a place in the app
 switcher from launch until it quits, and closing its window only hides it.
 **Nessa Panel** (`Nessa.app/Contents/Library/LoginItems/Nessa Panel.app`) is a
 menu-bar-only app (`LSUIElement`): it never has a Dock icon, and it owns the
-menu-bar item, the floating panel window and the global summon shortcut.
+menu-bar item, the floating panel window and the global summon shortcut. It also
+owns the keys held to ask, the bar shown meanwhile and the sending
+([rules](../../../../../design/features/desktop/hold-to-ask.md)), so asking works
+while Nessa is closed.
 
 Each process owns its own facts. Nessa owns launching from the right place,
 first-run setup, the gateway's startup, updates and the desktop window, and

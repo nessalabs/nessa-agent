@@ -12,10 +12,8 @@ function source(asks: Ask[]) {
     },
     taken: async (id: number) => {
       did.push(`taken ${id}`)
-      asks.splice(
-        asks.findIndex((ask) => ask.id === id),
-        1,
-      )
+      const at = asks.findIndex((ask) => ask.id === id)
+      if (at >= 0) asks.splice(at, 1)
     },
     notSent: async () => void did.push("not sent"),
   }
@@ -23,11 +21,11 @@ function source(asks: Ask[]) {
 
 it("HOLDASK-003 sends each ask once, in order, however often it is told", async () => {
   const asks = [
-    { id: 1, words: "one", seen: true },
-    { id: 2, words: "two", seen: false },
+    { id: 1, words: "one", seen: true, isPanelOpen: false },
+    { id: 2, words: "two", seen: false, isPanelOpen: false },
   ]
   const from = source(asks)
-  const send = vi.fn(async (words: string) => {
+  const send = vi.fn(async ({ words }: Ask) => {
     from.did.push(`send ${words}`)
     return true
   })
@@ -35,18 +33,18 @@ it("HOLDASK-003 sends each ask once, in order, however often it is told", async 
   asked()
   asked()
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
-  expect(from.did).toEqual(["picture 1", "taken 1", "send one", "taken 2", "send two"])
-  asks.push({ id: 3, words: "three", seen: false })
+  expect(from.did).toEqual(["picture 1", "send one", "taken 1", "send two", "taken 2"])
+  asks.push({ id: 3, words: "three", seen: false, isPanelOpen: false })
   asked()
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
 })
 
 it("HOLDASK-005 brings the panel up when an ask was not sent, and goes on", async () => {
   const from = source([
-    { id: 1, words: "one", seen: false },
-    { id: 2, words: "two", seen: false },
+    { id: 1, words: "one", seen: false, isPanelOpen: false },
+    { id: 2, words: "two", seen: false, isPanelOpen: false },
   ])
-  const send = vi.fn(async (words: string) => {
+  const send = vi.fn(async ({ words }: Ask) => {
     if (words === "one") throw new Error("no")
     return true
   })

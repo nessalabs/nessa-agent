@@ -42,17 +42,17 @@ it("HOLDASK-006 shows the chosen keys, and goes back when a change is not saved"
   setAskKeys.mockRejectedValue(new Error("no room"))
   await show()
   expect(box.textContent).toContain("⌥ Option + ⌘ Command")
-  const trigger = box.querySelector("button")!
+  const trigger = box.querySelector("button")
   await act(async () => {
-    trigger.focus()
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    trigger.click()
+    trigger?.focus()
+    trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    trigger?.click()
   })
   const off = [
     ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="option"]'),
   ].find((each) => each.textContent?.includes("Off"))
   expect(off).toBeDefined()
-  await act(async () => off!.click())
+  await act(async () => off?.click())
   expect(setAskKeys).toHaveBeenCalledWith("off")
   expect(box.textContent).toContain("⌥ Option + ⌘ Command")
 })

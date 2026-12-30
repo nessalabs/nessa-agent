@@ -252,7 +252,7 @@ export interface HostCommands {
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
   ask_keys: { args: undefined; result: string | null; role: "nessa" }
   set_ask_keys: { args: { keys: string }; result: void; role: "nessa" }
-  ask_said: { args: { id: number; words: string }; result: void; role: "panel" }
+  ask_said: { args: { id: number; words: string }; result: boolean; role: "panel" }
   ask_bar_done: { args: undefined; result: void; role: "panel" }
   ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
@@ -326,6 +326,7 @@ export interface HostAsk {
   readonly id: number
   readonly words: string
   readonly seen: boolean
+  isPanelOpen: boolean
 }
 
 export type HostCommandName = keyof HostCommands

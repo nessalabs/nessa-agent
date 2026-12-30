@@ -127,14 +127,12 @@ function useTrayPlacement(
 export function ComposerTray({
   disabled,
   onChoose,
-  onTakePicture,
   onSignOut,
   onOpenNessa,
   approval,
 }: {
   disabled: boolean
   onChoose: () => void
-  onTakePicture?: () => void
   onSignOut?: () => void
   onOpenNessa?: () => void
   approval?: TrayApproval
@@ -205,7 +203,7 @@ export function ComposerTray({
     }
   }, [open, shown, close, go])
 
-  const hasMoreOptions = Boolean(onTakePicture || onSignOut || onOpenNessa || approval)
+  const hasMoreOptions = Boolean(onSignOut || onOpenNessa || approval)
   const label = hasMoreOptions ? "More options" : "Add attachment"
   return (
     <div
@@ -265,19 +263,6 @@ export function ComposerTray({
               >
                 <span className="flex-1">Add files</span>
               </button>
-              {onTakePicture ? (
-                <button
-                  type="button"
-                  className={ROW}
-                  disabled={disabled}
-                  onClick={() => {
-                    close(true)
-                    onTakePicture()
-                  }}
-                >
-                  <span className="flex-1">Take a screenshot</span>
-                </button>
-              ) : null}
               {approval && approval.modes.length > 1 ? (
                 <button
                   type="button"

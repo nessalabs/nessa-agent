@@ -80,6 +80,8 @@ pub trait SettingsStore: Send + Sync {
 
     fn load_service(&self) -> io::Result<Service>;
 
+    fn load_panel(&self) -> io::Result<Panel>;
+
     fn update(&self, change: &mut dyn FnMut(&mut Settings)) -> io::Result<Settings>;
 }
 
@@ -102,6 +104,19 @@ impl SettingsFile {
     }
 }
 
+impl SettingsFile {
+    fn readable(&self) -> io::Result<Settings> {
+        let path = self.path.as_ref().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, "settings directory unavailable")
+        })?;
+        match read_from(path, &*self.storage) {
+            Found::Settings(settings) => Ok(settings),
+            Found::Absent => Ok(Settings::default()),
+            Found::Unusable(error) => Err(error),
+        }
+    }
+}
+
 impl SettingsStore for SettingsFile {
     fn load(&self) -> Settings {
         match &self.path {
@@ -111,14 +126,11 @@ impl SettingsStore for SettingsFile {
     }
 
     fn load_service(&self) -> io::Result<Service> {
-        let path = self.path.as_ref().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "settings directory unavailable")
-        })?;
-        match read_from(path, &*self.storage) {
-            Found::Settings(settings) => Ok(settings.service),
-            Found::Absent => Ok(Service::default()),
-            Found::Unusable(error) => Err(error),
-        }
+        self.readable().map(|settings| settings.service)
+    }
+
+    fn load_panel(&self) -> io::Result<Panel> {
+        self.readable().map(|settings| settings.panel)
     }
 
     fn update(&self, change: &mut dyn FnMut(&mut Settings)) -> io::Result<Settings> {
@@ -257,6 +269,21 @@ mod tests {
     fn an_agent_name_this_build_does_not_know_is_kept_as_written() {
         let settings = parse(r#"{ "onboarding": { "agent": "gemini" } }"#).unwrap();
         assert_eq!(settings.onboarding.agent.as_deref(), Some("gemini"));
+    }
+
+    #[test]
+    fn spec_holdask_006_settings_that_cannot_be_read_do_not_choose_keys() {
+        let store = FakeStorage::default();
+        store
+            .files
+            .lock()
+            .unwrap()
+            .insert(PathBuf::from("settings.json"), "{ broken".into());
+        let file = SettingsFile {
+            path: Some(PathBuf::from("settings.json")),
+            storage: Arc::new(store),
+        };
+        assert!(file.load_panel().is_err());
     }
 
     #[test]

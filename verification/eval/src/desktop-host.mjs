@@ -132,10 +132,15 @@ export function gatewayHost({
         window.__fakeHostAsk.keys = askKeys
         return Promise.resolve(null)
       case "ask_said":
-        if (askOpen?.id === args.id && args.words.trim() !== "")
-          askWire.postMessage({ ...askOpen, words: args.words.trim() })
-        if (askOpen?.id === args.id) askOpen = null
-        return Promise.resolve(null)
+        if (askOpen?.id !== args.id) return Promise.resolve(false)
+        if (args.words.trim() !== "")
+          askWire.postMessage({
+            ...askOpen,
+            words: args.words.trim(),
+            isPanelOpen: false,
+          })
+        askOpen = null
+        return Promise.resolve(true)
       case "ask_bar_done":
         window.__fakeHostAsk.barDone++
         return Promise.resolve(null)
@@ -150,7 +155,7 @@ export function gatewayHost({
           .then((picture) => picture.arrayBuffer())
       }
       case "ask_taken":
-        asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
+        if (waiting) asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
         return Promise.resolve(null)
       case "ask_not_sent":
         window.__fakeHostAsk.notSent++

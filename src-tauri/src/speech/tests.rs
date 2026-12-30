@@ -297,6 +297,26 @@ fn a_model_the_other_app_placed_is_ready_without_another_download() {
 }
 
 #[test]
+fn two_apps_that_fetch_at_once_keep_the_model_the_first_one_placed() {
+    let bench = Bench::whole();
+    let other = Bench::opened(&bench.root, &bench.files, &bench.source, &bench.told);
+    let mark = bench.root.join(bench.files.folder()).join("mark");
+    let model = bench.model.clone();
+    let placed = mark.clone();
+    *bench.source.between.lock().unwrap() = Some(Box::new(move || {
+        let (_, download) = model.begin();
+        model.fetch(download.unwrap());
+        std::fs::write(&placed, "first").unwrap();
+    }));
+    let (_, download) = other.begin();
+    other.fetch(download.unwrap());
+    assert_eq!(bench.model.told().state, SpeechModelState::Ready);
+    assert_eq!(other.told().state, SpeechModelState::Ready);
+    assert!(mark.exists());
+    assert_eq!(bench.folders(), [bench.files.folder()]);
+}
+
+#[test]
 fn a_model_without_a_place_to_keep_it_is_not_fetched() {
     let bench = Bench::whole();
     let shelf = shelf(None, &bench.files, &bench.source);

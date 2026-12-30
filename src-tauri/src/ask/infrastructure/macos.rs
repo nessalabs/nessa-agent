@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{autoreleasepool, Retained};
 use objc2::AnyThread;
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSImageCompressionFactor, NSWorkspace,
@@ -55,13 +55,15 @@ pub fn watch_keys(asks: Arc<Asks>) -> io::Result<()> {
     std::thread::Builder::new()
         .name("held-keys".into())
         .spawn(move || loop {
-            let down = down();
-            let down = if down.control && down.option && voice_over_owns(asks.keys()) {
-                Modifiers::default()
-            } else {
-                down
-            };
-            asks.down(down, presses());
+            autoreleasepool(|_| {
+                let down = down();
+                let down = if down.control && down.option && voice_over_owns(asks.keys()) {
+                    Modifiers::default()
+                } else {
+                    down
+                };
+                asks.down(down, presses());
+            });
             nessa_timer::clock::os::sleep(TICK);
         })
         .map(drop)

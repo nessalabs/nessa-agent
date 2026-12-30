@@ -66,9 +66,7 @@ export function beginSend(
     turns: retry
       ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
       : [...conv.turns, userTurn],
-    draft: input.besideDraft
-      ? conv.draft.filter((part) => part.type !== "file" || !sent.has(part.placementId))
-      : [],
+    draft: input.besideDraft ? conv.draft : [],
     draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     phase: "thinking",
     pending: "",
@@ -242,13 +240,10 @@ export function draftMessage(
   content: MessageContent,
   besideDraft = false,
 ): MessageContent {
-  const named = new Set(
-    content.flatMap((part) => (part.type === "file" ? [part.placementId] : [])),
-  )
   return [
     ...content.filter((part) => part.type === "text" || part.type === "pasted-text"),
-    ...conv.draft.filter(
-      (part) => part.type === "file" && (!besideDraft || named.has(part.placementId)),
+    ...(besideDraft ? content : conv.draft).filter(
+      (part) => part.type === (besideDraft ? "image-reference" : "file"),
     ),
   ]
 }
@@ -343,7 +338,11 @@ export function failSend(
   )
   if (!failedTurn) return tabs
   const recoveredDraft =
-    !uncertain && !unwanted && conv.draft.length === 0 && failedTurn?.from === "user"
+    !uncertain &&
+    !unwanted &&
+    conv.draft.length === 0 &&
+    failedTurn?.from === "user" &&
+    failedTurn.content.every((part) => part.type !== "image-reference")
       ? reupload
         ? notUploaded(failedTurn.content)
         : failedTurn.content
