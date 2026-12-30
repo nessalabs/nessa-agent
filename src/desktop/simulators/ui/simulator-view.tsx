@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
@@ -65,7 +65,7 @@ function PhoneOn({
     onWorked,
   })
   const picture = usePicture({ here, phone, onEnded })
-  const { state, again, held, size, photo } = picture
+  const { state, again, held, size, photo, painter } = picture
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
   const { model } = phone
@@ -74,6 +74,12 @@ function PhoneOn({
     press({ kind: "fold", degrees }),
   )
   const seen = useSeenFold(folding, lit)
+  const { isAtRest } = seen
+  const { moves } = folding
+  useLayoutEffect(() => {
+    if (isAtRest) painter.rested()
+    else painter.keep()
+  }, [isAtRest, moves, painter])
   const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>

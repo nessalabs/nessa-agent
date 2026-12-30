@@ -5,7 +5,7 @@ import { foldingAt, foldMs, seenAt, type Side } from "../model/fold"
 import type { Folding } from "./use-fold"
 
 const lookMs = 500
-const restLooks = 3
+const restLooks = 2
 
 export interface SeenFold {
   readonly degrees: number
@@ -13,14 +13,14 @@ export interface SeenFold {
 }
 
 export function useSeenFold(
-  { degrees, isSettled, isPosed }: Pick<Folding, "degrees" | "isSettled" | "isPosed">,
+  { degrees, isSettled }: Pick<Folding, "degrees" | "isSettled">,
   lit: Side | undefined,
 ): SeenFold {
   const [restingAt, setRestingAt] = useState<number>()
   const looks = useRef({ degrees, same: 0 })
   const isAtRest = isSettled && restingAt === degrees
   const [glide, setGlide] = useState<{ from: number; ms: number }>()
-  const nearest = lit === undefined || isPosed ? degrees : seenAt(degrees, lit)
+  const nearest = lit === undefined ? degrees : seenAt(degrees, lit)
   const isTurned = isAtRest && nearest !== degrees
   const to = isTurned ? nearest : degrees
   const seen = glide ? foldingAt(glide.from, to, glide.ms) : to
