@@ -208,7 +208,9 @@ impl Services {
         by: Actor,
     ) -> NotDone {
         let why = NotDone::ChatIsElsewhere;
+        let alone = self.parts.starts.lock().await;
         let refusal = self.parts.refusal(chat, name, by, &why);
+        drop(alone);
         self.parts.refused(refusal).await;
         why
     }

@@ -284,7 +284,10 @@ fn spec_services_006_an_earlier_record_names_only_what_is_known() {
     nessa_local_storage::create_directory(&folder).unwrap();
     let file = folder.join("services.sqlite3");
     drop(nessa_local_storage::open(&file, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    let kept = "11111111-1111-4111-8111-111111111111";
+    let kept = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ];
     let saved = nessa_data::local::rusqlite::Connection::open(&file).unwrap();
     saved
         .execute_batch(include_str!("saved/services_1.sql"))
@@ -294,11 +297,17 @@ fn spec_services_006_an_earlier_record_names_only_what_is_known() {
         let store = SqlServices::open(&file, Duration::from_secs(1))
             .await
             .unwrap();
-        assert_eq!(store.all().await.unwrap()[0].id.as_str(), kept);
+        let all = store.all().await.unwrap();
+        let mut ids: Vec<_> = all.iter().map(|service| service.id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, kept);
     });
     let known: Vec<_> = journal(root.path()).into_iter().map(|(id, _)| id).collect();
-    let kept = Some(kept.to_owned());
-    assert_eq!(known, [None, None, None, kept.clone(), kept, None]);
+    let [one, other] = kept.map(|id| Some(id.to_owned()));
+    assert_eq!(
+        known,
+        [other, None, None, None, None, one.clone(), one, None]
+    );
 }
 
 #[test]

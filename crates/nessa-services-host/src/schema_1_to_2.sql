@@ -8,6 +8,7 @@ SET service = (
     WHERE services.chat = journal.chat AND services.name = journal.name
 )
 WHERE run IS NOT NULL
+    AND json_extract(what, '$.kind') <> 'refused'
     AND number > COALESCE(
         (
             SELECT max(gone.number) FROM journal AS gone
