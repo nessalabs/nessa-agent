@@ -229,3 +229,18 @@ it("[ONSCREEN-012|test|ended-before-taken] a turn that ends before it is known t
   await vi.advanceTimersByTimeAsync(0)
   expect(did.at(-1)).toBe("let go answer-1")
 })
+
+it("[ONSCREEN-012|test|ended-early-then-late] an end that waited for its answer is no newer than when it came", async () => {
+  for (const clear of ["newAsk", "lost"] as const) {
+    let settle = (_sent: AnswerSent) => {}
+    const { card, drawn, did, pick } = bench(() => new Promise((done) => (settle = done)))
+    await pick()
+    card.asks([ask, { ...ask, askId: "next" }])
+    await card.ended({ turn: "answer-1", near }, { askId: "next" })
+    card[clear]()
+    settle("sent")
+    await vi.advanceTimersByTimeAsync(0)
+    expect(drawn.at(-1)).toBeNull()
+    expect(did.at(-1)).toBe("let go answer-1")
+  }
+})

@@ -250,6 +250,8 @@ export function gatewayHost({
         marks,
       },
     )
+  window.__fakeHostRedrawCard = (face) =>
+    cardDrawn({ ...cardNow, face: { ...cardNow.face, ...face } })
   window.__fakeHostOtherApp = () => {
     const { number } = cardNow
     cardWire.postMessage({ told: { kind: "movedOn", number } })

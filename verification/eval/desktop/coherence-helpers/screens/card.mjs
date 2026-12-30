@@ -128,7 +128,13 @@ export const screens = [
   cardScreen("reply-long", asksBack(), {
     after: writes("The gate shuts, and water runs in from the higher river. ".repeat(4)),
   }),
-  cardScreen("reply-sending", asksBack({ phase: "sending" })),
+  cardScreen("reply-sending", asksBack(), {
+    after: async (page) => {
+      await writes("More water comes in under the boat")(page)
+      const sending = asksBack({ phase: "sending" })
+      await page.evaluate((face) => window.__fakeHostRedrawCard(face), sending)
+    },
+  }),
   cardScreen("reply-failed", asksBack({ isTried: true, isFailed: true }, HINT), {
     after: writes("The boat is pulled up"),
   }),

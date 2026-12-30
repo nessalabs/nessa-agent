@@ -138,21 +138,29 @@ export function screenCard(ports: ScreenCardPorts) {
     return done
   }
 
+  async function finished(
+    from: HeldTurn,
+    { askId, isTaken = false }: TurnEnd,
+    before: number,
+  ): Promise<void> {
+    const takesClicks = await ports.takesClicks()
+    const isAsked = askId !== undefined && takesClicks && cleared === before
+    void step({
+      kind: "ended",
+      from,
+      ...(isAsked ? { askId } : {}),
+      isTaken: isTaken || !takesClicks,
+    })
+  }
+
   return {
     said: (from: HeldTurn, line: CardLine) => step({ kind: "said", from, line }),
-    async ended(from: HeldTurn, end: TurnEnd = {}): Promise<void> {
-      const early = sending.get(from.turn)
-      if (early) return void early.push(() => void this.ended(from, end))
-      const { askId, isTaken = false } = end
+    ended(from: HeldTurn, end: TurnEnd = {}): Promise<void> {
       const before = cleared
-      const takesClicks = await ports.takesClicks()
-      const isAsked = askId !== undefined && takesClicks && cleared === before
-      void step({
-        kind: "ended",
-        from,
-        ...(isAsked ? { askId } : {}),
-        isTaken: isTaken || !takesClicks,
-      })
+      const early = sending.get(from.turn)
+      if (!early) return finished(from, end, before)
+      early.push(() => void finished(from, end, before))
+      return Promise.resolve()
     },
     replying(): string | null {
       const { line } = state

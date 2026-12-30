@@ -26,12 +26,12 @@ function bench(
   const replies = cardReplies(store)
   const send = (turn: string, text = "More water") =>
     replies.send({ chat: CHAT, text, turn, screen: { app: "Mail" } })
-  const said = () =>
+  const chat = () =>
     store
       .getState()
       .conversation.conversations.find((item) => item.serverConversationId === CHAT)
-      ?.turns.filter((turn) => turn.from === "user") ?? []
-  return { replies, send, said }
+  const said = () => chat()?.turns.filter((turn) => turn.from === "user") ?? []
+  return { replies, send, said, chat }
 }
 
 it("[ONSCREEN-022|test|next-message] a reply is the person's next message in that chat, with the field, and answers no question", async () => {
@@ -79,4 +79,20 @@ it("[ONSCREEN-022|test|answered-in-the-chat] tells the card once a newer message
   await send(REPLY)
   expect(spoken).toHaveBeenCalledWith(ASKED)
   stop()
+})
+
+it("[ONSCREEN-022|test|deleted-chat] a reply to a deleted chat leaves no tab that it opened, and closes no other", async () => {
+  for (const isOpen of [false, true]) {
+    let isDeleted = false
+    const { send, chat } = bench((effects) => ({
+      submit: (prepared) =>
+        isDeleted
+          ? Promise.reject(new SubmissionRefusedError("conversation-deleted"))
+          : effects.submit(prepared),
+    }))
+    if (isOpen) await send(ASKED)
+    isDeleted = true
+    expect(await send(REPLY)).toBe("gone")
+    expect(chat() !== undefined).toBe(isOpen)
+  }
 })
