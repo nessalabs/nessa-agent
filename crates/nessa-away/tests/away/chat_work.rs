@@ -378,18 +378,18 @@ fn git_that(dir: &Path, when: &str, does: &str) -> GitWorktrees {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_chatwork_005_somebody_commits_meanwhile() {
-    let commit = "git commit -q --allow-empty -m Meanwhile";
+    let git = "git -c user.name=Other -c user.email=other@example.com";
+    let commit = format!("{git} commit -q --allow-empty -m Meanwhile");
     for (from, does, is_done) in [
         (
             "main",
             format!("[ -e \"$0.once\" ] || {{ touch \"$0.once\"; {commit}; }}"),
             true,
         ),
-        ("main", commit.to_owned(), false),
+        ("main", commit.clone(), false),
         (
             "later",
-            "git update-ref refs/heads/later $(git commit-tree -p later -m Meanwhile later^{tree})"
-                .to_owned(),
+            format!("git update-ref refs/heads/later $({git} commit-tree -p later -m Meanwhile 'later^{{tree}}')"),
             false,
         ),
     ] {
