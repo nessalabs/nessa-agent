@@ -602,6 +602,7 @@ export type WorkspaceHeldFiles = (
 export interface ArtifactSource {
   newest(key: ArtifactKey): Promise<{
     readonly version: ArtifactVersion
+    readonly named: boolean
     readonly edits: readonly ArtifactThreadEdit[]
     readonly change: number
     readonly editable: boolean

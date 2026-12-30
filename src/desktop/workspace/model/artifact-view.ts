@@ -2,6 +2,7 @@ import type { ArtifactComment, ArtifactThreadEdit, ArtifactVersion } from "./art
 
 export interface ArtifactShown {
   readonly versionChange: number
+  readonly named: boolean | undefined
   readonly version: ArtifactVersion | undefined
   readonly edits: readonly ArtifactThreadEdit[]
   readonly commentsChange: number
@@ -11,6 +12,7 @@ export interface ArtifactShown {
 
 export const nothingShown: ArtifactShown = {
   versionChange: 0,
+  named: undefined,
   version: undefined,
   edits: [],
   commentsChange: 0,
@@ -23,6 +25,7 @@ export type ArtifactNews =
       readonly kind: "version"
       readonly change: number
       readonly version: ArtifactVersion
+      readonly named: boolean
       readonly edits: readonly ArtifactThreadEdit[]
     }
   | {
@@ -44,6 +47,7 @@ export function applyArtifactNews(
         ...shown,
         versionChange: news.change,
         version: sameVersion(shown.version, news.version) ? shown.version : news.version,
+        named: news.named,
         edits: news.edits,
       }
     case "comments":

@@ -1,4 +1,5 @@
 import type { LibraryOpening } from "../../library/open-library"
+import type { PlaceStanding, TrailPlace } from "./window-trail"
 
 export const sidebarPlaces = [
   { id: "devices", name: "Devices" },
@@ -124,10 +125,47 @@ function sameOpen(held: SharedOpen | null, next: SharedOpen | null): boolean {
     : held.kind === next.kind && held.id === next.id && held.gatewayId === next.gatewayId
 }
 
+export interface PageOpening extends TrailPlace {
+  readonly event: SidebarViewEvent
+}
+
+export function pageOpening(state: SidebarViewState): PageOpening | null {
+  const event = openingEvent(state)
+  return event && { key: `page:${JSON.stringify(event)}`, event }
+}
+
+function openingEvent(state: SidebarViewState): SidebarViewEvent | null {
+  switch (state.view) {
+    case "tasks":
+      return null
+    case "places":
+      return { type: "pick", place: state.place }
+    case "shared":
+      return { type: "showShared", open: state.shared }
+    case "library":
+      return { type: "showLibrary" }
+    case "handoffs":
+      return { type: "showHandoffs" }
+    case "app":
+      return state.appId === null ? null : { type: "showApp", appId: state.appId }
+  }
+}
+
+export function pageStanding(
+  { event }: PageOpening,
+  mountedAppIds: readonly string[] | undefined,
+): PlaceStanding {
+  return event.type === "showApp" && mountedAppIds?.includes(event.appId) === false
+    ? "gone"
+    : "away"
+}
+
 export type PageKeyRole = "acts" | "declined" | "asks" | "leaves"
 
 const pageKeyRoles: Readonly<Record<string, PageKeyRole>> = {
   toggleSidebar: "acts",
+  goBack: "acts",
+  goForward: "acts",
   togglePanel: "declined",
   toggleSessionList: "declined",
   switcher: "asks",

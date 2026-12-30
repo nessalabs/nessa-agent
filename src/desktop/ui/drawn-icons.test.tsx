@@ -7,6 +7,7 @@ import { MARKS } from "../../agents/vendors/marks"
 import { TILE_SIDE, tileOf } from "../../agents/vendors/tiles"
 import { libraryKinds } from "../workspace/model/artifact-library"
 import { AppFace, hueOf, projectFace, tileSide } from "./app-face/app-face"
+import { AppIcon } from "./app-face/app-icon"
 import { AgentArt, placed } from "./app-face/agent-art"
 import { fileKinds, FileGlyph } from "./file-glyph/file-glyph"
 import { GlassFolder } from "./folder/glass-folder"
@@ -104,6 +105,26 @@ describe("agent tiles", () => {
     expect(quokka.querySelector("[data-agent-logo]")).toBeNull()
   })
 
+  it("[DRAWNICON-005|test|named-apps-have-their-own-icon] draws an app Nessa has an icon for, and a letter for any other", () => {
+    const shown = (appId: string) =>
+      drawn(<AppFace face={{ kind: "app", appId, name: appId }} size={16} />)
+    const icons = ["student-workspace", "experiments"].map((appId) => {
+      const tile = shown(appId)
+      expect(tile.getAttribute("data-face")).toBe("glyph")
+      expect(tile.textContent).toBe("")
+      const bare = drawn(<AppIcon appId={appId} name={appId} />)
+      expect(bare.innerHTML).toBe(tile.querySelector("svg")?.innerHTML)
+      return bare.innerHTML
+    })
+    expect(new Set(icons).size).toBe(2)
+    for (const appId of ["notes", "constructor"]) {
+      expect(shown(appId).getAttribute("data-face")).toBe("monogram")
+      expect(drawn(<AppIcon appId={appId} name={appId} />).textContent).toBe(
+        appId.slice(0, 1).toUpperCase(),
+      )
+    }
+  })
+
   it("draws every face as a square of one side", () => {
     for (const face of [
       { kind: "agent", agent: "codex" },
@@ -111,7 +132,8 @@ describe("agent tiles", () => {
       { kind: "draft" },
       { kind: "newTab" },
       { kind: "site", icon: null },
-      { kind: "app", name: "Notes" },
+      { kind: "app", appId: "notes", name: "Notes" },
+      { kind: "app", appId: "student-workspace", name: "Student workspace" },
       projectFace("one", "One"),
     ] as const) {
       const tile = drawn(<AppFace face={face} size={16} />) as HTMLElement

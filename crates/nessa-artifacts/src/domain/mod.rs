@@ -1,7 +1,7 @@
 mod blob_name;
 mod comments;
 mod file_name;
-mod heading;
+mod first_line;
 mod place;
 
 pub use blob_name::BlobName;
@@ -12,7 +12,7 @@ pub use comments::{
     ReplyPage, ThreadPage, VersionText, ANCHORABLE_MEDIA_TYPE,
 };
 pub use file_name::FoldedName;
-pub use heading::{heading_shows, shown_title, Heading, Opening};
+pub use first_line::{first_line_shows, shown_title, FirstLine, Opening};
 pub(crate) use nessa_artifacts_core::WriteAsk;
 pub use nessa_artifacts_core::{
     Refusal, RoomLeft, WholeWriter, MAX_ARTIFACT_BYTES, MAX_CHAT_BYTES, MAX_CHAT_LINKS,

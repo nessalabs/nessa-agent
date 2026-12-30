@@ -24,7 +24,7 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import { appName } from "../../installed-apps/model/app-name"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
-import { AppFace } from "../../ui/app-face/app-face"
+import { AppIcon } from "../../ui/app-face/app-icon"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { terminalAgentOf } from "../../workspace/model/terminal"
 import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
@@ -349,7 +349,7 @@ export function NewTab({
                   {apps.map(({ appId, name }) => (
                     <Tile
                       key={appId}
-                      icon={<AppFace face={{ kind: "app", name }} size={16} />}
+                      icon={<AppIcon appId={appId} name={name} />}
                       label={name}
                       title={name}
                       onOpen={() =>

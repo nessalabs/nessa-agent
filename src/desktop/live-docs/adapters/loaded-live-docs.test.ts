@@ -18,6 +18,7 @@ function loading() {
   const connection = {
     change: vi.fn<DocConnection["change"]>(),
     presence: vi.fn<DocConnection["presence"]>(),
+    saveVersion: vi.fn<DocConnection["saveVersion"]>(async () => ({ version: 2 })),
     leave: vi.fn<DocConnection["leave"]>(),
   }
   const open = vi.fn(() => connection)
@@ -61,6 +62,7 @@ it("[DOCWIRE-011|test|opened-before-it-loaded] joins a document opened before th
   const at = loading()
   const listener = listening()
   const connection = at.docs.session(key, host).open(listener)
+  expect(await connection.saveVersion()).toEqual({ refused: "away" })
   await settled()
   expect(at.open).not.toHaveBeenCalled()
   at.arrive()
@@ -70,6 +72,7 @@ it("[DOCWIRE-011|test|opened-before-it-loaded] joins a document opened before th
   const typed = new Uint8Array([1])
   connection.change(typed)
   connection.presence(null)
+  expect(await connection.saveVersion()).toEqual({ version: 2 })
   connection.leave()
   expect(at.connection.change).toHaveBeenCalledWith(typed)
   expect(at.connection.presence).toHaveBeenCalledWith(null)

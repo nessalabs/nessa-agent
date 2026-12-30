@@ -297,6 +297,18 @@ export const nessaIcons: DesktopIconFamily = {
   attach: drawn(<path d="M10 4.5v11M4.5 10h11" />),
   folder: drawn(folder),
   library: drawn(<path d="M4.75 4v12M8.75 4v12M12.25 4.5l3.5 11.25" />),
+  studentWorkspace: drawn(
+    <>
+      <path d="M10 4.75 16.5 8 10 11.25 3.5 8z" />
+      <path d="M6 9.5V13c0 1.25 1.75 2.25 4 2.25s4-1 4-2.25V9.5M16.5 8v4.25" />
+    </>,
+  ),
+  experiments: drawn(
+    <>
+      <path d="M10.93 3.82l5.25 5.25" />
+      <path d="M11.88 4.77 4.53 12.12a2.35 2.35 0 0 0 0 3.35 2.35 2.35 0 0 0 3.35 0L15.23 8.12M6.98 9.67h6.7" />
+    </>,
+  ),
   folderAdd: drawn(
     <>
       {folder}

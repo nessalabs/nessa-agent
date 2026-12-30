@@ -255,6 +255,7 @@ export function artifactsGateway(
           if (!version) throw new ArtifactRefused("not-found")
           return {
             version,
+            named: answer.named,
             edits: threadEditsOf(versions),
             change: answer.change,
             editable: target.sessionId !== undefined,
@@ -370,6 +371,7 @@ async function everyVersion(
 ): Promise<{
   readonly versions: readonly ConversationArtifact[]
   readonly change: number
+  readonly named: boolean
 }> {
   const versions: ConversationArtifact[] = []
   for (;;) {
@@ -379,6 +381,7 @@ async function everyVersion(
       ...(after === undefined ? {} : { after }),
     })
     versions.push(...page.items)
-    if (!page.more || page.items.length === 0) return { versions, change: page.revision }
+    if (!page.more || page.items.length === 0)
+      return { versions, change: page.revision, named: page.named }
   }
 }

@@ -36,7 +36,7 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
 import { useSaveShown, type SavingFile } from "./use-save-shown"
-import { agentDocumentImage } from "../../../../conversation"
+import { agentDocumentImage, useReadHeldFile } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -44,14 +44,18 @@ import { closeView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { threadAsksShown } from "../../model/artifact-thread-asks"
-import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
-import { draftBase, draftChanged } from "../../model/artifact-draft"
+import { spanOfAnchor } from "../../model/artifact-anchor"
+import { anchorNow, commentPlace, onlySpanOf } from "../../model/comment-place"
+import { firstLineOf, titled } from "../../model/first-line"
+import { draftBase } from "../../model/artifact-draft"
 import {
   artifactHolder,
   artifactKindOf,
+  artifactTextOf,
   artifactTitleOf,
   clipUtf8,
   fileOfVersion,
+  type ArtifactAnchor,
   type ArtifactBase,
   type ArtifactComment,
   type ArtifactKey,
@@ -92,6 +96,7 @@ import {
   type NamedDoc,
   type DocSession,
   type Lost,
+  type SavedVersion,
 } from "../../../live-docs"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { ArtifactGlyph } from "./artifact-glyph"
@@ -164,6 +169,32 @@ function namedDoc(
   }
 }
 
+function isTitledByText(named: boolean | undefined, file: FilePart | undefined) {
+  return named === undefined ? file?.title !== undefined : !named
+}
+
+function commentNotSent(title: string, refusal: ArtifactRefusal, text: string) {
+  return {
+    key: `comment:${text}`,
+    title: title ? `Your comment on ${title} wasn’t sent` : "Your comment wasn’t sent",
+    body: `${refusalWords(refusal)} You wrote: ${text}`,
+    details: text,
+    copyLabel: "Copy what you wrote",
+  }
+}
+
+type SavedForComment =
+  | { readonly version: number; readonly anchor: ArtifactAnchor }
+  | { readonly refused: ArtifactRefusal }
+
+const notSavedRefusals: Readonly<
+  Record<Extract<SavedVersion, { refused: string }>["refused"], ArtifactRefusal>
+> = {
+  read_only: "not-saved-yet",
+  full: "version-cap",
+  away: "stale-version",
+}
+
 export function ArtifactDocument({
   artifact: key,
   chat: sessionId,
@@ -234,7 +265,6 @@ export function ArtifactDocument({
     : file
       ? artifactKindOf(file)
       : "document"
-  const title = artifactTitleOf(version ?? file ?? { name: "" })
   const model = useWorkspaceSelector(
     (state) => (sessionId ? selectSession(state, sessionId) : undefined)?.model,
   )
@@ -259,15 +289,14 @@ export function ArtifactDocument({
       ),
     [messages, artifactId, comments, commentsSettled],
   )
-  const newest = useMemo<FilePart | undefined>(
-    () => artifactShown.version && fileOfVersion(artifactShown.version),
-    [artifactShown.version],
-  )
   const raise = useRaiseFailure()
+  const titleNow = useRef("")
   const tellNotSaved = useCallback(
     (lost: Lost) =>
-      new Promise<void>((seen) => raise({ ...notSavedNote(title, lost), seen })),
-    [raise, title],
+      new Promise<void>((seen) =>
+        raise({ ...notSavedNote(titleNow.current, lost), seen }),
+      ),
+    [raise],
   )
   const liveDoc = useLiveDoc(
     liveDocs,
@@ -286,11 +315,6 @@ export function ArtifactDocument({
   const shut = gone || over !== undefined
   const away = live?.shown.at === "shared" && live.shown.status === "away"
   const isTogether = live?.shown.at === "shared" && live.shown.status === "together"
-  const about = useMemo(
-    () => (isTogether ? namedDoc(artifactShown.version, madeIn) : undefined),
-    [isTogether, artifactShown.version, madeIn],
-  )
-  useKeepName(liveDocs, key, about)
   const [liveText, setLiveText] = useState<string>()
   const [people, setPeople] = useState(nobody)
   const mayEdit =
@@ -315,6 +339,34 @@ export function ArtifactDocument({
       : editing
         ? (draft?.text ?? text)
         : text
+  const isNewestText =
+    shownText !== text || heldVersion?.digest === artifactShown.version?.digest
+  const titleText =
+    kind === "document" && isTitledByText(artifactShown.named, file) && isNewestText
+      ? shownText
+      : undefined
+  const firstLine = useMemo(
+    () => (titleText === undefined ? undefined : firstLineOf(titleText)),
+    [titleText],
+  )
+  const isTitledHere = titleText !== undefined
+  const known: { readonly name: string; readonly title?: string } = version ??
+    file ?? { name: "" }
+  const title = artifactTitleOf(isTitledHere ? titled(known, firstLine) : known)
+  titleNow.current = title
+  const listed = useMemo(
+    () =>
+      artifactShown.version && isTitledHere
+        ? titled(artifactShown.version, firstLine)
+        : artifactShown.version,
+    [artifactShown.version, isTitledHere, firstLine],
+  )
+  const newest = useMemo(() => listed && fileOfVersion(listed), [listed])
+  const about = useMemo(
+    () => (isTogether ? namedDoc(listed, madeIn) : undefined),
+    [isTogether, listed, madeIn],
+  )
+  useKeepName(liveDocs, key, about)
   const shownBase = editing && draft ? draftBase(draft) : heldBase(heldVersion, text)
   const saving = useSaveShown(
     artifactHolder(key),
@@ -381,11 +433,74 @@ export function ArtifactDocument({
     editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
 
+  const readHeld = useReadHeldFile(artifactHolder(key))
+  const placeInNewest = useCallback(
+    async (wanted: ArtifactAnchor): Promise<SavedForComment> => {
+      if (!source || !readHeld) return { refused: "unavailable" }
+      try {
+        const { version } = await source.newest(key)
+        const blob = await readHeld(version, new AbortController().signal)
+        const text = artifactTextOf(await blob.arrayBuffer())
+        const anchor = anchorNow(text, wanted, artifactBounds)
+        return anchor
+          ? { version: version.version, anchor }
+          : { refused: "quote-changed" }
+      } catch {
+        return { refused: "stale-version" }
+      }
+    },
+    [key, readHeld, source],
+  )
+  const saveVersion = live?.saveVersion
+  const saveForComment = useCallback(
+    async (wanted: ArtifactAnchor, again = false): Promise<SavedForComment> => {
+      const typed = saveVersion
+        ? editor.current?.getMarkdown()
+        : drafts?.current(key)?.text
+      const anchor =
+        typed === undefined && !saveVersion
+          ? wanted
+          : anchorNow(typed ?? "", wanted, artifactBounds)
+      if (!anchor) return { refused: "quote-changed" }
+      if (saveVersion) {
+        const saved = await saveVersion()
+        return "refused" in saved
+          ? { refused: notSavedRefusals[saved.refused] }
+          : placeInNewest(anchor)
+      }
+      if (!drafts || !source) return { refused: "unavailable" }
+      const outcome = await drafts.commit(key, "interval")
+      switch (outcome.kind) {
+        case "committed":
+          reread()
+          return placeInNewest(anchor)
+        case "unchanged":
+          return placeInNewest(anchor)
+        case "refused":
+          return { refused: outcome.refusal }
+        case "merged":
+          return again ? { refused: "stale-version" } : saveForComment(anchor, true)
+        default:
+          return { refused: "stale-version" }
+      }
+    },
+    [drafts, key, placeInNewest, reread, saveVersion, source],
+  )
   const post = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
       const shown = heldVersion ?? version
       if (!shown) return "unavailable"
-      const about = post.version ?? shown.version
+      let about = post.version ?? shown.version
+      let anchor = post.anchor
+      const save = async () => {
+        if (!post.unsaved) return undefined
+        if (!anchor) return "quote-not-found"
+        const saved = await saveForComment(anchor)
+        if ("refused" in saved) return saved.refused
+        about = saved.version
+        anchor = saved.anchor
+        return undefined
+      }
       let commentId: string | undefined
       if (source && (commentsOffered || !post.ask)) {
         const id = requestId()
@@ -396,20 +511,30 @@ export function ArtifactDocument({
           ...(post.anchor && !post.replyTo ? { quote: post.anchor.quote } : {}),
         }
         setPendingRows((rows) => pendingSent(rows, sent))
+        const notSaved = await save()
+        if (notSaved) {
+          setPendingRows((rows) => pendingRefused(rows, id))
+          return notSaved
+        }
         const answer = post.replyTo
           ? await source.reply(key, id, post.replyTo, post.text)
           : await source.comment(key, id, {
               version: about,
-              ...(post.anchor ? { anchor: post.anchor } : {}),
+              ...(anchor ? { anchor } : {}),
               text: post.text,
             })
         if ("refused" in answer) {
           setPendingRows((rows) => pendingRefused(rows, id))
-          return answer.refused
+          return post.unsaved && answer.refused === "unavailable"
+            ? "stale-version"
+            : answer.refused
         }
         setPendingRows((rows) => pendingAcknowledged(rows, id, answer.change))
         acknowledge(answer.change)
         commentId = post.replyTo ?? answer.commentId
+      } else {
+        const notSaved = await save()
+        if (notSaved) return notSaved
       }
       if (post.ask && sessionId)
         await dispatch(
@@ -437,10 +562,17 @@ export function ArtifactDocument({
       heldVersion,
       key,
       requestId,
+      saveForComment,
       sessionId,
       source,
       version,
     ],
+  )
+
+  const noteNotSent = useCallback(
+    (words: string, refusal: ArtifactRefusal) =>
+      void raise(commentNotSent(titleNow.current, refusal, words)),
+    [raise],
   )
 
   const resolve = useCallback(
@@ -458,19 +590,29 @@ export function ArtifactDocument({
 
   const quoteFromSelection = useCallback(
     (wanted: CommentDraft): CommentDraft => {
-      const span = editor.current?.getSelectionSource()
-      const source = live ? editor.current?.getMarkdown() : text
-      const started = { ...wanted, version: heldVersion?.version }
-      if (!span || source === undefined || text === undefined) return started
-      const seen = anchorOfSpan(source, span, artifactBounds)
-      const saved = source === text ? span : seen && spanOfAnchor(text, seen)
-      const anchor = saved && anchorOfSpan(text, saved, artifactBounds)
-      const same = anchor?.prefix === seen?.prefix || anchor?.suffix === seen?.suffix
-      if (anchor && same) return { ...started, anchor, quote: anchor.quote }
-      if (!seen) return started
-      return { ...started, quote: wanted.ask ? seen.quote : undefined }
+      const selected = editor.current?.getSelectionSource()
+      const now = editor.current?.getMarkdown()
+      const loaded = editing ? (draft?.text ?? text) : text
+      const source = selected && !live ? loaded : (now ?? loaded)
+      const span =
+        selected ??
+        (live || source === undefined || source === text
+          ? undefined
+          : onlySpanOf(source, wanted.quote ?? ""))
+      const place =
+        source !== undefined && text !== undefined && span
+          ? commentPlace(source, text, span, artifactBounds)
+          : undefined
+      const version = heldVersion?.version
+      if (!place) {
+        const isMissing = !!wanted.quote && source !== undefined && source !== text
+        return isMissing ? { ...wanted, unsaved: true } : { ...wanted, version }
+      }
+      const { anchor } = place
+      const at = { ...wanted, anchor, quote: anchor.quote }
+      return place.in === "saved" ? { ...at, version } : { ...at, unsaved: true }
     },
-    [heldVersion, live, text],
+    [draft, editing, heldVersion, live, text],
   )
 
   const openedThread = choices.thread
@@ -613,9 +755,6 @@ export function ArtifactDocument({
     </span>
   ) : null
 
-  const unchanged = live
-    ? shownText === text
-    : draft === undefined || !draftChanged(draft)
   const railShown =
     !shut && choices.comments && (commentsOffered || commentDraft?.ask === true)
   const unsent = useRef(false)
@@ -705,7 +844,7 @@ export function ArtifactDocument({
           onLoaded={rememberLoaded}
           onComment={openComments}
           asksOffered={isListed}
-          commentsOffered={commentsOffered && unchanged}
+          commentsOffered={commentsOffered}
           comments={visibleComments}
           rangesOf={rangesOf}
           activeThread={hovered ?? commentDraft?.thread}
@@ -751,6 +890,7 @@ export function ArtifactDocument({
           onClose={closeRail}
           onUnsent={noteUnsent}
           onPost={post}
+          onNotSent={noteNotSent}
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}

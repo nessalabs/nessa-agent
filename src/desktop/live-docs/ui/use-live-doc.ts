@@ -1,5 +1,12 @@
 import { useMemo, useRef, useState } from "react"
-import type { DocSession, LiveDocKey, LiveDocs, Lost } from "../application/ports"
+import type {
+  DocConnection,
+  DocSession,
+  LiveDocKey,
+  LiveDocs,
+  Lost,
+  SavedVersion,
+} from "../application/ports"
 import {
   liveOpening,
   liveShown,
@@ -10,6 +17,12 @@ import {
 export interface LiveDocView {
   readonly session: DocSession
   readonly shown: LiveShown
+  readonly saveVersion: () => Promise<SavedVersion>
+}
+
+interface Watched {
+  readonly session: DocSession
+  readonly saveVersion: () => Promise<SavedVersion>
 }
 
 export interface OldWay {
@@ -17,30 +30,35 @@ export interface OldWay {
   readonly editing: boolean
 }
 
-function watched(session: DocSession, tell: (event: LiveShownEvent) => void): DocSession {
+function watched(session: DocSession, tell: (event: LiveShownEvent) => void): Watched {
+  let connection: DocConnection | undefined
+  const open: DocSession["open"] = (listener) => {
+    connection = session.open({
+      have: () => listener.have(),
+      changed: (update) => listener.changed(update),
+      people: (people) => listener.people(people),
+      joined: (joined) => {
+        listener.joined(joined)
+        tell({ type: "joined", canWrite: joined.canWrite })
+      },
+      access: (canWrite) => {
+        listener.access(canWrite)
+        tell({ type: "access", canWrite })
+      },
+      status: (status) => {
+        listener.status(status)
+        tell({ type: "status", status })
+      },
+      ended: (reason) => {
+        listener.ended(reason)
+        tell({ type: "ended", reason })
+      },
+    })
+    return connection
+  }
   return {
-    open: (listener) =>
-      session.open({
-        have: () => listener.have(),
-        changed: (update) => listener.changed(update),
-        people: (people) => listener.people(people),
-        joined: (joined) => {
-          listener.joined(joined)
-          tell({ type: "joined", canWrite: joined.canWrite })
-        },
-        access: (canWrite) => {
-          listener.access(canWrite)
-          tell({ type: "access", canWrite })
-        },
-        status: (status) => {
-          listener.status(status)
-          tell({ type: "status", status })
-        },
-        ended: (reason) => {
-          listener.ended(reason)
-          tell({ type: "ended", reason })
-        },
-      }),
+    session: { open },
+    saveVersion: async () => connection?.saveVersion() ?? { refused: "away" },
   }
 }
 
@@ -55,14 +73,14 @@ export function useLiveDoc(
   const [held, setHeld] = useState<{ of?: DocSession; shown: LiveShown }>({
     shown: liveOpening,
   })
-  const session = useMemo(() => {
+  const opened = useMemo(() => {
     if (docs === undefined) return undefined
     const tell = (event: LiveShownEvent) =>
       setHeld(({ of, shown }) => ({
-        of: made,
-        shown: liveShown(of === made ? shown : liveOpening, event),
+        of: made.session,
+        shown: liveShown(of === made.session ? shown : liveOpening, event),
       }))
-    const made: DocSession = watched(
+    const made: Watched = watched(
       docs.session(
         { gatewayId, artifactId },
         {
@@ -74,8 +92,9 @@ export function useLiveDoc(
     )
     return made
   }, [docs, gatewayId, artifactId])
+  const session = opened?.session
   const before = held.of === session ? held.shown : liveOpening
   const shown = liveShown(before, { type: "draft", waits, editing })
   if (session !== undefined && shown !== before) setHeld({ of: session, shown })
-  return useMemo(() => session && { session, shown }, [session, shown])
+  return useMemo(() => opened && { ...opened, shown }, [opened, shown])
 }

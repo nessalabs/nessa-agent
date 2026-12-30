@@ -1,4 +1,4 @@
-use crate::domain::{shown_title, Heading, Place};
+use crate::domain::{shown_title, FirstLine, Place};
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
@@ -32,7 +32,7 @@ pub struct ArtifactVersion {
     pub recorded_at_ms: u64,
     pub replaced: Option<ArtifactReplacement>,
     pub comment: Option<ArtifactId>,
-    pub heading: Option<Heading>,
+    pub first_line: Option<FirstLine>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,8 +50,8 @@ pub struct Artifact {
 }
 
 impl Artifact {
-    pub fn title(&self) -> Option<&Heading> {
-        shown_title(self.renamed, self.newest.heading.as_ref())
+    pub fn title(&self) -> Option<&FirstLine> {
+        shown_title(self.renamed, self.newest.first_line.as_ref())
     }
 }
 

@@ -294,7 +294,7 @@ export interface SessionArtifact {
   turnId?: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
-  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  /** The title its text's first line with words gives it, as plain text. Absent when its title is its name: its text has no such line, or someone gave it the name. */
   title?: string
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string

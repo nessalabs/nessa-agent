@@ -95,7 +95,12 @@ export function useTabLabel(
   if (tab.kind === "view")
     return {
       text: tab.title,
-      icon: <AppFace face={{ kind: "app", name: appName(tab.appId) }} size={16} />,
+      icon: (
+        <AppFace
+          face={{ kind: "app", appId: tab.appId, name: appName(tab.appId) }}
+          size={16}
+        />
+      ),
     }
   if (tab.kind === "artifact")
     return {

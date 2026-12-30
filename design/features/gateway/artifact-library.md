@@ -113,8 +113,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: opens-before-its-chat-is-listed, opens-when-its-chat-is-archived
 - **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
   Required scenarios: lists-answer-while-every-file-read-is-taken
-- **LIBRARY-029**: A row carries `title` when its title is a heading (ARTSTORE-030), and none when its title is its name. `query` finds a row by its name or by the title it shows. The Library, an opened artifact, its tab, the chip and the lists in a chat, and a pinned file all show the same title, and without one they show the name in words, as before. A gateway sends it as plain text, and the window draws it as text. Renaming starts from the title shown: leaving it as it is renames nothing, and typing the file's own name gives it that name over its heading.
-  Required scenarios: a-row-says-its-heading, a-query-finds-the-shown-title, one-title-everywhere, renaming-starts-from-the-title, its-own-name-over-a-heading, a-pin-follows-its-title, library-titles-from-headings
+- **LIBRARY-029**: A row carries `title` when its title is its first line (ARTSTORE-030), and none when its title is its name. `query` finds a row by its name or by the title it shows. The Library, an opened artifact, its tab, the chip and the lists in a chat, and a pinned file all show the same title of a version (an open document's own view and tab run ahead of it while it is typed, LIVEUI-008, and show the first line of a version recorded before ARTSTORE-031), and without one they show the name in words, as before. A gateway sends it as plain text, and the window draws it as text. Renaming starts from the title shown: leaving it as it is renames nothing, and typing the file's own name gives it that name over its first line.
+  Required scenarios: a-row-says-its-first-line, a-query-finds-the-shown-title, one-title-everywhere, renaming-starts-from-the-title, its-own-name-over-a-first-line, a-pin-follows-its-title, library-titles-from-first-lines
 - **LIBRARY-030**: An artifact whose chat was deleted, or that no chat the caller may read links to, is listed with its name, kind and time and names no chat: it offers no Open and no "Go to chat". This holds until the methods that read an artifact without a chat are there (ARTSTORE plan, `methods`).
   Required scenarios: no-chat-to-open
 
@@ -147,10 +147,10 @@ Sources, each quoted where a rule below rests on it:
 - [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAtMs` order differs from its `recentAtMs` order.
 - [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), the handler's `tests/artifacts/library.rs` (`recentAtMs` only on recent rows).
 - [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
-- [x] `titles` Titles from headings: `crates/nessa-artifacts/tests/artifacts/titles.rs`
+- [x] `titles` Titles from first lines: `crates/nessa-artifacts/tests/artifacts/titles.rs`
   on the three stores, the row and the query in the two `artifact_library.rs`,
   the dialog in `rename-artifact.test.tsx`, and
-  `verification/eval/desktop/stories/library-titles-from-headings.ts`.
+  `verification/eval/desktop/stories/library-titles-from-first-lines.ts`.
 - [x] `model` `docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla`: a view opens without its chat and closes when that chat leaves; 2 negative controls.
 - [x] `unit` `src/desktop/workspace/adapters/store/artifact-commands.test.ts`, `src/desktop/workspace/model/chat-details.test.ts`, `src/desktop/workspace/ui/chat-views/chat-views.test.tsx`.
 - [x] `eval` `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`, `library-opens-archived-chat.ts`.
@@ -184,6 +184,6 @@ Sources, each quoted where a rule below rests on it:
 - `crates/nessa-artifacts/tests/artifacts/titles.rs`
 - `src/desktop/library/ui/rename-artifact.test.tsx`
 - `src/desktop/workspace/model/artifacts.test.ts`
-- `verification/eval/desktop/stories/library-titles-from-headings.ts`
+- `verification/eval/desktop/stories/library-titles-from-first-lines.ts`
 - `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`
 - `verification/eval/desktop/stories/library-opens-archived-chat.ts`

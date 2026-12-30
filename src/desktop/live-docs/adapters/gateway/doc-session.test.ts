@@ -454,4 +454,70 @@ describe("a document over the gateway", () => {
     expect(second.followed()).toBe(0)
     expect(time.waiting()).toBe(0)
   })
+
+  it("[DOCWIRE-012|test|all-that-was-typed] saves a version only once everything typed before is in it", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    await ana.wire.become("reconnecting")
+    await ana.type(2)
+    await ana.type(3)
+    const saved = ana.doc.saveVersion()
+    await settle()
+    expect(docs.versions).toEqual([])
+    await ana.wire.become("connected")
+    expect(await saved).toEqual({ version: 1 })
+    expect(docs.versions).toEqual(["1,2,3"])
+  })
+
+  it("[DOCWIRE-012|test|asked-for-twice] never answers with a version from before it was asked for", async () => {
+    const docs = room(1)
+    const client = docs.client("Ana")
+    const { saveVersion } = client
+    let answer = () => {}
+    client.saveVersion = async (liveId) => {
+      const version = await saveVersion(liveId)
+      await new Promise<void>((resolve) => (answer = resolve))
+      return version
+    }
+    const ana = await openWindow(docs, "Ana", clock(), client)
+    const first = ana.doc.saveVersion()
+    await settle()
+    await ana.type(2)
+    const second = ana.doc.saveVersion()
+    answer()
+    await settle()
+    answer()
+    expect(await first).toEqual({ version: 1 })
+    expect(await second).toEqual({ version: 2 })
+    expect(docs.versions).toEqual(["1", "1,2"])
+  })
+
+  it.each([
+    [DocErrorCode.ReadOnly, "read_only"],
+    [DocErrorCode.VersionLimitReached, "full"],
+    [DocErrorCode.LiveEnded, "away"],
+  ])(
+    "[DOCWIRE-012|test|says-why-not] says why no version was saved after %s",
+    async (code, why) => {
+      const docs = room(1)
+      const ana = await openWindow(docs, "Ana")
+      docs.next("saveVersion", "refuse", code)
+      expect(await ana.doc.saveVersion()).toEqual({ refused: why })
+      expect(await ana.doc.saveVersion()).toEqual({ version: 1 })
+    },
+  )
+
+  it("[DOCWIRE-012|test|answers-in-time] says that it is away when the connection stays gone, or the document is closed", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    await ana.wire.become("reconnecting")
+    const waited = ana.doc.saveVersion()
+    await ana.time.pass(10_000)
+    expect(await waited).toEqual({ refused: "away" })
+    const closed = ana.doc.saveVersion()
+    ana.doc.leave()
+    expect(await closed).toEqual({ refused: "away" })
+    expect(await ana.doc.saveVersion()).toEqual({ refused: "away" })
+    expect(docs.versions).toEqual([])
+  })
 })
