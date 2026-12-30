@@ -3,10 +3,11 @@ use crate::workspaces::{
     domain::{BoatConnection, CloudConnection, Failure},
     infrastructure::VaultSettings,
 };
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Caller, Clock, ObservationClock, Vault},
     domain::Passphrase,
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 use std::sync::Arc;
 struct Time;

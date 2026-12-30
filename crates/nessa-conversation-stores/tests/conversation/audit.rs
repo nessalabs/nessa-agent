@@ -6,6 +6,7 @@ use nessa_agent_domain::agent_execution::{
         ExecutionId, ExecutionOutcome, InvocationKind, QueueOrderChange, SchedulingCause,
         SubmissionMode,
     },
+    prompts::{ViewId, ViewPress, ViewVersion},
     sessions::{AttachmentCause, ExecutionSession, ExecutionSessionId, SessionId},
 };
 use nessa_agent_domain::agent_execution::{
@@ -39,9 +40,10 @@ use nessa_agent_ports::agent_execution::{
         PermissionAnswerRecord, QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk,
         ReviewDeclineRecord,
     },
-    providers::ProviderOperationStage,
+    providers::{ProviderIdentity, ProviderOperationStage},
     tools::ToolReviewInput,
 };
+use nessa_agent_ports::runner::admitted_with;
 use nessa_session_store::InMemoryStorage;
 use serde_json::Value;
 use std::fs;
@@ -140,6 +142,31 @@ async fn audit_maps_attachment_and_admission_evidence_without_losing_correlation
     assert_eq!(steering["after"], "injected");
     assert_eq!(steering["cause"], "provider_acknowledged");
     assert_eq!(steering["actor"]["requestId"], "action");
+}
+#[test]
+fn spec_chatview_017_audit_says_whether_a_press_changed_the_words_and_never_the_words() {
+    let view = ViewId::from_bytes([7; 16]);
+    let press = ViewPress::new(view, ViewVersion::new(1, 0).unwrap(), "send").unwrap();
+    for (words, changed) in [(None, false), (Some("Late, sorry."), true)] {
+        let value = record_value(&ExecutionAuditRecord::QueueAdmitted(admitted_with(
+            QueueAdmissionRecord::submitted(
+                SessionId::new("session").unwrap(),
+                ExecutionId::new("press").unwrap(),
+                SubmissionMode::Queued,
+                actor(),
+            ),
+            None,
+            "generation".into(),
+            None,
+            ProviderIdentity::new("fixture", "model", "configuration").unwrap(),
+            Some(press.clone().showing(words).unwrap()),
+        )));
+        assert_eq!(value["press"]["viewId"], view.to_string());
+        assert_eq!(value["press"]["version"], "1.0");
+        assert_eq!(value["press"]["action"], "send");
+        assert_eq!(value["press"]["wordsChanged"], changed);
+        assert!(!value.to_string().contains("sorry"));
+    }
 }
 #[test]
 fn audit_maps_automatic_queue_settlement_separately_from_the_input_caller() {

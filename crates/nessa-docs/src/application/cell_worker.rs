@@ -1,6 +1,7 @@
-use super::ports::{DocClock, DocLeases};
+use super::ports::DocLeases;
 use crate::domain::{DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, WorkerId};
 use nessa_docs_core::shard_ring::{doc_worker_for, CellRouter};
+use nessa_timer::WallClock;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
@@ -44,7 +45,7 @@ pub struct CellWorker {
     shard_count: u32,
     lease_ttl_ms: u64,
     leases: Arc<dyn DocLeases>,
-    clock: Arc<dyn DocClock>,
+    clock: Arc<dyn WallClock>,
     lifecycle: RwLock<bool>,
     held: Mutex<HashMap<DocId, HeldSlot>>,
 }
@@ -56,7 +57,7 @@ impl CellWorker {
         shard_count: u32,
         lease_ttl_ms: u64,
         leases: Arc<dyn DocLeases>,
-        clock: Arc<dyn DocClock>,
+        clock: Arc<dyn WallClock>,
     ) -> Result<Self, CellRouteError> {
         if shard_count == 0 || shard_index >= shard_count || lease_ttl_ms == 0 {
             return Err(CellRouteError::InvalidShardConfig);

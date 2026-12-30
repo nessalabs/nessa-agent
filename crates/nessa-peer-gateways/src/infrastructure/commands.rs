@@ -9,7 +9,9 @@ use crate::application::{
     PollerCause,
 };
 use nessa_auth_pairing::{
-    adapters::pairing::{rand, relay_key, CryptoRng, ManualCode, PairingCryptoError, RngCore},
+    adapters::pairing::{
+        relay_key, BoxedPairingEntropy, ManualCode, PairingCryptoError, PairingEntropySource,
+    },
     application::pairing::PrivateStateError,
     domain::pairing::{ConsentClass, DeviceKey},
 };
@@ -33,11 +35,6 @@ use std::{
 };
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use uuid::Uuid;
-
-pub trait EnrollmentEntropy: RngCore + CryptoRng + Send + 'static {}
-impl<T: RngCore + CryptoRng + Send + 'static> EnrollmentEntropy for T {}
-
-pub type EnrollmentEntropySource = Arc<dyn Fn() -> Box<dyn EnrollmentEntropy> + Send + Sync>;
 
 pub const CONNECT: Duration = Duration::from_secs(5);
 pub const AUDIT_DEADLINE: Duration = Duration::from_secs(5);
@@ -99,7 +96,7 @@ pub struct PeerCommands {
     pub(super) clock: Arc<dyn MonotonicClock>,
     audit: Arc<dyn PeerAudit>,
     connector: Arc<dyn PeerConnector>,
-    entropy: EnrollmentEntropySource,
+    entropy: PairingEntropySource,
     record_set: Arc<Semaphore>,
     audit_room: Arc<Semaphore>,
     peers: Mutex<PeerTurns>,
@@ -215,7 +212,7 @@ impl PeerCommands {
         clock: Arc<dyn MonotonicClock>,
         audit: Arc<dyn PeerAudit>,
         connector: Arc<dyn PeerConnector>,
-        entropy: EnrollmentEntropySource,
+        entropy: PairingEntropySource,
     ) -> Self {
         Self {
             live_records: super::live_record::LiveRecordSlot::new(false),
@@ -478,7 +475,9 @@ impl PeerCommands {
             slot.clone(),
             self.clock.clone(),
         );
-        let enrolled = client.enroll(stream, code, Entropy((self.entropy)())).await;
+        let enrolled = client
+            .enroll(stream, code, BoxedPairingEntropy((self.entropy)()))
+            .await;
         client.shutdown().await;
         match enrolled {
             Ok(_) => {}
@@ -1225,23 +1224,6 @@ pub(super) struct PollerRecord<'a> {
     outcome: Result<(), &'static str>,
     kept: PeerAuditFuture<'a>,
 }
-
-struct Entropy(Box<dyn EnrollmentEntropy>);
-impl RngCore for Entropy {
-    fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
-    }
-    fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
-    }
-    fn fill_bytes(&mut self, bytes: &mut [u8]) {
-        self.0.fill_bytes(bytes)
-    }
-    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), rand::Error> {
-        self.0.try_fill_bytes(bytes)
-    }
-}
-impl CryptoRng for Entropy {}
 
 #[derive(Clone)]
 enum Command {

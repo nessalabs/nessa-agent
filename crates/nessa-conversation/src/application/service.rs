@@ -146,6 +146,7 @@ pub use sending::turn_origins::{
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
+pub use sending::view_timers::TimerPressError;
 pub use sending::views::{ViewWrite, ViewWriteError};
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
@@ -169,11 +170,11 @@ use std::{
 };
 pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
-    EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
-    PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
-    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL,
-    TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    CLICK_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
+    LIST_THREADS_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
+    READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
+    SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -181,7 +182,9 @@ pub use tools::directory_tools::{
 };
 pub use tools::linked_folders::FolderUser;
 pub use tools::project_messages::{MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
-pub use tools::screen_use::{ScreenUseError, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT};
+pub use tools::screen_use::{
+    ScreenUseError, ScreenUsed, SCREEN_CLICK_TIMEOUT, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT,
+};
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -1380,6 +1383,7 @@ impl ConversationService {
             note_gate,
             unfinished_turns,
             named_file_nudges,
+            view_timers,
             agent_tool_audit,
             window_control_audit,
             screen_use_audit,
@@ -1500,6 +1504,7 @@ impl ConversationService {
                         note_gate,
                         unfinished_turns,
                         named_file_nudges,
+                        view_timers.clone(),
                     ),
                     tools: tools::ToolsState::new(
                         mcp_apps,
@@ -1544,6 +1549,7 @@ impl ConversationService {
                 }
             }),
         };
+        service.hear_view_timers();
         if has_shared_use {
             service.start_shared_use_settler();
         }

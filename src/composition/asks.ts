@@ -12,6 +12,8 @@ import {
   screenBegin,
   screenCarry,
   screenOver,
+  screenClick,
+  screenClickEnded,
   screenRead,
   screenType,
 } from "../host"
@@ -60,11 +62,17 @@ function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
         text: card.text,
         copy: card.copy ?? null,
         drawing: card.drawing ?? null,
+        trips: card.trips ?? null,
         step: card.step,
         guess: card.guess ?? null,
         reply: card.reply ? { ...card.reply, longest: LONGEST_REPLY } : null,
       },
     }
+  if (card.kind === "click") {
+    const { kind, click, app, name, counts, reason } = card
+    const face = { kind, click, app, name, counts, reason }
+    return { number, turn, near, at, marks: [], face }
+  }
   const { ask, picked = null, isFailed } = card
   const { question, choices } = ask
   return {
@@ -110,6 +118,8 @@ export function startAsks(
       over: screenOver,
       read: screenRead,
       type: screenType,
+      click: screenClick,
+      clickEnded: screenClickEnded,
     },
     card,
   )

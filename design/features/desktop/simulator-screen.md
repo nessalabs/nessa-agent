@@ -10,7 +10,10 @@ presses". 2026-12-27: "lets support this as a native thing but still we can do t
 work so any plugin can get the same level of access".
 
 2026-12-30: "we see a touch sensation nicely with that hand and see where we clicked",
-"also its superfast", "trace and find the bugs".
+"also its superfast", "trace and find the bugs". The same day, about the small view
+in a chat: "would be nice if we also had the ability to show in our threads using
+simulator or later browser use to see it like this initially in the thread", "no need
+for minimize button. I see the cross works fine".
 
 Issues: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978), [#3313](https://github.com/nessalabs/nessa-agent/issues/3313).
 
@@ -40,6 +43,12 @@ The calls are in [simulators](../gateway/simulators.md) and
   for before the next is asked, so a slow window is never behind.
 - **The agent's arrow follows what it did and never holds it up.** The tap is sent at
   once, so the arrow can arrive a moment after the phone has answered.
+- **The small view only shows.** It is the same live picture above the chat's message
+  box, for seeing what the agent does without leaving the chat. Using the phone is what
+  the big view is for, so a press on the small one opens that. Its frame can hold
+  another live view later, such as a browser.
+- **The cross hides, and nothing is lost.** The phone stays beside the chat and its icon
+  stays in the message box. Opening the big view brings the small one back.
 - **Only calls a plugin can have too.** Nessa's screen has no way in of its own. A
   plugin made for the test does the same with them
   ([LENT-012](../agents/lent-tools.md)).
@@ -99,8 +108,8 @@ what the person is doing.
   Required scenarios: agent-uses-the-phone
 - **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done, also when something else goes wrong meanwhile.
   Required scenarios: repair, stays
-- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone is there, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. A phone that doesn't fold has none of this.
-  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, asks, refused, only-folding
+- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone has stayed there half a second, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. iOS decides which screen is lit, not the angle: when the lit one still faces away a moment after the bend has settled and the slider is let go, the phone turns to it, though never when closed or flat, and the percent stays what the phone says. The other screen goes dark then. iOS fades a screen out before it leaves it and in when it comes, so while the phone bends a picture much darker than the one shown is not drawn, for 0.8 seconds at most. A phone that doesn't fold has none of this. Each half is drawn as large as it is seen, so its text can be read when it is tilted and small.
+  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, lit-side, keeps-its-picture, asks, refused, only-folding, sharp
 - **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
@@ -109,6 +118,12 @@ what the person is doing.
   Required scenarios: person-uses-the-phone
 - **SIMVIEW-018** [test]: A button under the phone sets it to light or dark, and its text to one of five of Apple's sizes. The menu reads the phone each time it opens and marks nothing until it has answered. A phone with a size between two of the five is marked at the smaller one. A change the phone didn't take is said in the top row.
 
+- **SIMVIEW-019** [test]: While the phone beside a chat is on, the chat shows it small and live above the message box, in its own shape and as it is held, with the agent's arrow. It takes no touch. It comes once there is a picture. It is not there for a phone that is off or not ready, for a guest, in a chat of another Nessa, when the picture may not be seen or was given up, or where the chat is narrower than 520 or lower than 560 pixels. A picture that isn't there is closed. At its end the chat leaves room for it, so it never covers the newest words, and it scrolls the chat as the words do.
+  Required scenarios: shown, own-shape, only-while-on, gone, room, never-in-the-way
+- **SIMVIEW-020** [test]: Pointing at the small view, or moving the keys into it, shows a frame with the phone's name, a button that opens the big view and a cross. A press on the picture opens the big view too. While any big view is open the small one is away. The cross hides it in that chat until its big view is opened again or the window is opened anew.
+  Required scenarios: opens, hidden
+- **SIMVIEW-021** [eval]: A person sees the phone in the chat after closing the big view, sees where the agent taps, opens the big view from it, hides it, and has it back after opening the phone from the message box.
+  Required scenarios: person-watches-in-the-chat
 - **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, and puts a picture of it in the message.
   Required scenarios: person-folds-the-phone
 
@@ -120,9 +135,11 @@ what the person is doing.
 | Which phone stands beside a chat | the chat's companions, in the gateway |
 | What the chat's agent may do with it | the same companion, by its `lends` |
 | Which phone this screen shows, and what was asked of it here | `src/desktop/simulators/model/phone-session.ts` |
+| In which chats the small view is hidden | `src/desktop/workspace/model/chat-details.ts`, in the window alone |
 | Where the agent's arrow is | `src/desktop/simulators/model/agent-touch.ts`, from the companion's last use |
 | How far a phone is open and how it is held | the phone, told with its picture |
 | What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
+| Which side of the phone is seen once the bend has settled | `src/desktop/simulators/ui/use-seen-fold.ts` |
 | Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
 | Where the finger is, step by step | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
@@ -142,12 +159,15 @@ what the person is doing.
 - SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts`, with the same stand-in.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
-- SIMVIEW-014: `model/fold.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-014: `model/fold.test.ts`, `adapters/browser/fold-faces.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
+- SIMVIEW-019: `workspace/ui/chat-views/chat-corner.test.tsx` and `model/phones.test.ts`.
+- SIMVIEW-020: `workspace/ui/chat-views/chat-corner.test.tsx` and `workspace/model/chat-details.test.ts`.
+- SIMVIEW-021: `verification/eval/desktop/stories/simulator-in-a-chat.ts`, with the same stand-in.
 - SIMVIEW-011: `verification/eval/desktop/stories/agent-uses-the-simulator.ts`, with the same stand-in.
-- Every situation is drawn by `ui/simulator-view.states.tsx`.
+- Every situation is drawn by `ui/simulator-view.states.tsx` and `workspace/ui/chat-views/chat-corner.states.tsx`.
 
 ## Not here
 

@@ -1,6 +1,8 @@
 import type {
   ScreenAction,
   ScreenAsk,
+  ScreenClicked,
+  ScreenClickKind,
   ScreenEnded,
   WindowAnswerScreenParams,
 } from "@nessa/client/internal"
@@ -11,6 +13,36 @@ import type { Spot } from "../model/card"
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
 type Answer = Omit<Answered, "commandId">
 
+interface ClickAsk {
+  readonly near: Spot
+  readonly at: Spot
+  readonly name: string
+  readonly kind: ScreenClickKind
+}
+
+export type ClickEnd =
+  | {
+      readonly outcome: "clicked" | "unsure"
+      readonly by: NonNullable<ScreenClicked["by"]>
+    }
+  | {
+      readonly outcome: "refused"
+      readonly code: NonNullable<WindowAnswerScreenParams["code"]>
+    }
+
+export type ClickAnswer = (
+  ClickEnd | { readonly outcome: "waits"; readonly click: number }
+) & {
+  readonly found: { readonly name: string; readonly kind: ScreenClickKind } | null
+}
+
+function clickTold(end: ClickEnd, found: ClickAnswer["found"]): Answer {
+  if (end.outcome === "refused")
+    return { ...end, ...(found ? { click: { ...found } } : {}) }
+  const { outcome, by } = end
+  return { outcome, ...(found ? { click: { ...found, by } } : {}) }
+}
+
 export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
   carry(from: string, to: string): Promise<void>
@@ -20,6 +52,8 @@ export interface ScreenHost {
     turn: string,
     words: { text: string; reading: number; replace?: string },
   ): Promise<Answer>
+  click(turn: string, ask: ClickAsk): Promise<ClickAnswer>
+  clickEnded(click: number): Promise<ClickEnd>
 }
 
 export interface ScreenClient {
@@ -44,7 +78,7 @@ export type AskedPlace = ReturnType<typeof askedPlace>
 export function askedPlace(
   session: ScreenSession,
   host: ScreenHost,
-  card: Pick<ScreenCard, "said" | "ended" | "lost">,
+  card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver">,
 ) {
   const turns = new Map<string, Held>()
   let unfollow = () => {}
@@ -56,8 +90,34 @@ export function askedPlace(
       .catch((error: unknown) => console.warn("Ask: a turn was not ended", error))
   }
 
+  async function clicked(
+    turn: string,
+    { app, near }: Held,
+    { at, name, reason, clickKind: kind }: ScreenAction,
+  ): Promise<Answer> {
+    if (!at || !name || !reason || !kind)
+      return { outcome: "refused", code: "nothing_there" }
+    const { found, ...first } = await host.click(turn, { near, at, name, kind })
+    if (first.outcome !== "waits") return clickTold(first, found)
+    const { click } = first
+    const ended = host.clickEnded(click)
+    if (found)
+      card
+        .said(
+          { turn, near },
+          {
+            text: reason,
+            at,
+            click: { click, app, name: found.name, counts: found.kind === "unsure" },
+          },
+        )
+        .catch(() => {})
+    return ended.then((end) => clickTold(end, found)).finally(() => card.clickOver(click))
+  }
+
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
-    const { kind, text, reading, replace, at, copy, marks, drawing, reply } = action
+    const { kind, text, reading, replace, at, copy, marks, drawing, trips, reply } =
+      action
     const held = turns.get(turn)
     if (!held) return { outcome: "refused", code: "over" }
     if (kind === "show") {
@@ -68,6 +128,7 @@ export function askedPlace(
         ...(copy ? { copy } : {}),
         ...(marks?.length ? { marks } : {}),
         ...(drawing ? { drawing } : {}),
+        ...(trips ? { trips } : {}),
         ...(reply ? { reply } : {}),
       }
       return card.said({ turn, near: held.near }, line).then(
@@ -75,6 +136,11 @@ export function askedPlace(
         () => ({ outcome: "unsure" }),
       )
     }
+    if (kind === "click")
+      return clicked(turn, held, action).catch((error: unknown) => {
+        console.warn("Ask: whether it was clicked is not known", error)
+        return { outcome: "unsure" }
+      })
     if (kind === "read")
       return host.read(turn).catch((error: unknown) => {
         console.warn("Ask: the field could not be read", error)

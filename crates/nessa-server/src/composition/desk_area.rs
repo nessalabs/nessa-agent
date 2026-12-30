@@ -13,8 +13,9 @@ use nessa_conversation::domain::ChannelId;
 use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
+use nessa_gateway_databases::{DatabasesArea, FoldersOfChats, NoFolder};
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
-use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
+use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
     AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
     LocalPagesArea, NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn,
@@ -25,10 +26,11 @@ use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
-use nessa_services::application::Services;
 use nessa_session_view::domain::ConversationId;
+use nessa_timer::SystemWallClock;
 
 use super::auto_continue::ChatsAutoContinue;
+use super::project_tools::ProjectTools;
 use super::references::ReadableChats;
 use super::windows::ChatWindows;
 use crate::webhooks::infrastructure::WebhookRuntime;
@@ -54,9 +56,9 @@ pub(super) fn desk(
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
     bookmarks: Option<Arc<PeoplesBookmarks>>,
-    services: Option<Services>,
+    project_tools: ProjectTools,
 ) -> Desk {
-    let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
+    let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemWallClock)));
     let chats = product.conversation.service.clone();
     let about = ThisGateway {
         clock: product.uptime_clock.clone(),
@@ -77,7 +79,12 @@ pub(super) fn desk(
     let references = ReferencesArea::new(Arc::new(ReadableChats(chats.clone())));
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats.clone())));
     let browser_pages = BrowserPagesArea::new(Arc::new(Projects(chats.clone())));
+    let ProjectTools {
+        services,
+        databases,
+    } = project_tools;
     let folders = Arc::new(ChatFolders(chats));
+    let databases = DatabasesArea::new(databases, folders.clone());
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
     let local_pages = LocalPagesArea::new(pages, folders.clone());
     let services = ServicesArea::new(services, folders.clone());
@@ -92,6 +99,7 @@ pub(super) fn desk(
             .join(local_pages.routes())
             .join(browser_pages.routes())
             .join(services.routes())
+            .join(databases.routes())
             .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
@@ -213,6 +221,26 @@ fn terminal_caller(caller: &Caller, request_id: &str) -> ConversationCaller {
         surface_id: caller.credential().as_str().to_owned(),
         action_id: request_id.to_owned(),
         person: None,
+    }
+}
+
+#[async_trait]
+impl FoldersOfChats for ChatFolders {
+    async fn folder_for_terminals(
+        &self,
+        caller: &Caller,
+        request_id: &str,
+        chat: &ConversationId,
+    ) -> Result<PathBuf, NoFolder> {
+        let chats = self.0.as_ref().ok_or(NoFolder::Unavailable)?;
+        let asks = terminal_caller(caller, request_id);
+        let origin = TerminalOrigin::Conversation(chat.clone());
+        match chats.terminal_place(&asks, &origin).await {
+            Ok(TerminalPlace::Here { folder }) => Ok(folder),
+            Err(ConversationError::EnvironmentNotConfigured) => Err(NoFolder::ChatIsElsewhere),
+            Err(ConversationError::NotFound) => Err(NoFolder::NoSuchChat),
+            Err(_) => Err(NoFolder::Unavailable),
+        }
     }
 }
 

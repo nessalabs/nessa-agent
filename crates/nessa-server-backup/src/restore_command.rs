@@ -3,7 +3,6 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 
 use nessa_gateway_host::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use nessa_local_storage::create_directory;
@@ -19,8 +18,8 @@ use nessa_backup::application::{
     binding_from_pointer, confirm_accepted, deliver_historical_commands,
     list_accepted_conversations, open_accepted_conversation, stage_quarantine, AbsentSessionSource,
     AcceptRequest, AcceptedBinding, AcceptedFetch, DeferredConversationOpen, DeferredOpenFailure,
-    ExportClock, FetchProgress, InventoryCause, QuarantineLayout, RestoreAction, RestoreFacts,
-    StageRequest, VerificationLimits,
+    FetchProgress, InventoryCause, QuarantineLayout, RestoreAction, RestoreFacts, StageRequest,
+    VerificationLimits,
 };
 use nessa_backup::domain::{
     credentials_imported_on_restore, decode_deferred, encode_accepted_restore, paths_are_distinct,
@@ -34,20 +33,9 @@ use nessa_backup::infrastructure::{
 };
 use nessa_conversation::application::{ConversationError, OpenPreparation};
 use nessa_gateway_host::core::RunError;
-use nessa_timer::clock;
+use nessa_timer::SystemWallClock;
 
 const LATER_INVENTORY_LIMIT: usize = 4 * 1024 * 1024;
-
-struct WallClock;
-
-impl ExportClock for WallClock {
-    fn unix_ms(&self) -> u64 {
-        clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
-            .unwrap_or(0)
-    }
-}
 
 struct Quiet;
 
@@ -274,7 +262,7 @@ fn stage(
         },
         None => None,
     };
-    let audit = match FileRestoreAudit::open(&roots.audit, WallClock) {
+    let audit = match FileRestoreAudit::open(&roots.audit, SystemWallClock) {
         Ok(audit) => audit,
         Err(_) => return refused(output, RestoreFault::Unreadable),
     };
@@ -351,7 +339,7 @@ fn accept(
             return refused(output, RestoreFault::NamespaceOccupied);
         }
     }
-    let audit = match FileRestoreAudit::open(&roots.audit, WallClock) {
+    let audit = match FileRestoreAudit::open(&roots.audit, SystemWallClock) {
         Ok(audit) => audit,
         Err(_) => return refused(output, RestoreFault::Unreadable),
     };
@@ -406,7 +394,7 @@ fn accept(
 
 fn list(output: &mut dyn Write, destination: &Path) -> u8 {
     let roots = roots(destination);
-    let audit = match FileRestoreAudit::open(&roots.audit, WallClock) {
+    let audit = match FileRestoreAudit::open(&roots.audit, SystemWallClock) {
         Ok(audit) => audit,
         Err(_) => return refused(output, RestoreFault::Unreadable),
     };
@@ -423,7 +411,7 @@ fn open_one(
     conversation: &str,
 ) -> u8 {
     let roots = roots(destination);
-    let audit = match FileRestoreAudit::open(&roots.audit, WallClock) {
+    let audit = match FileRestoreAudit::open(&roots.audit, SystemWallClock) {
         Ok(audit) => audit,
         Err(_) => return refused(output, RestoreFault::Unreadable),
     };
@@ -481,7 +469,10 @@ impl FetchProgress for CommandProgress<'_> {
     }
 }
 
-fn already_accepted(live: &Path, audit: &FileRestoreAudit<WallClock>) -> Result<(), RestoreFault> {
+fn already_accepted(
+    live: &Path,
+    audit: &FileRestoreAudit<SystemWallClock>,
+) -> Result<(), RestoreFault> {
     confirm_accepted(live, &DirectoryQuarantine, audit)?;
     let anchored = DirectoryQuarantine.anchor(live)?;
     let loaded = DirectoryQuarantine.load(&anchored)?;
@@ -551,7 +542,7 @@ pub fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBinding>, Ru
             "the restore live path is this gateway's own data directory".into(),
         ));
     }
-    let audit = FileRestoreAudit::open(&binding.audit, WallClock)
+    let audit = FileRestoreAudit::open(&binding.audit, SystemWallClock)
         .map_err(|_| RunError::Restore("the restore audit could not be opened".into()))?;
     nessa_backup::application::confirm_accepted(&binding.live, &DirectoryQuarantine, &audit)
         .map_err(|error| {
@@ -766,7 +757,7 @@ impl From<RestoreFault> for NotFetched {
 
 impl GatewayDeferredOpen {
     fn fetch(&self, conversation_id: &str) -> Result<Merged, NotFetched> {
-        let audit = FileRestoreAudit::open(&self.binding.audit, WallClock)
+        let audit = FileRestoreAudit::open(&self.binding.audit, SystemWallClock)
             .map_err(|_| NotFetched::unavailable("audit"))?;
         let held: Box<dyn nessa_backup::application::DeferredSessionSource> =
             match &self.binding.source {

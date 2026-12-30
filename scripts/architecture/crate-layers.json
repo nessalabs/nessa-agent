@@ -83,6 +83,11 @@
       "area": "people",
       "only": ["nessa-product-values", "nessa-types"]
     },
+    "nessa-contract-databases": {
+      "layer": "domain",
+      "area": "databases",
+      "only": ["nessa-product-values", "nessa-types"]
+    },
     "nessa-contract-services": {
       "layer": "domain",
       "area": "services",
@@ -159,6 +164,14 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-databases-core": {
+      "layer": "domain",
+      "only": []
+    },
+    "nessa-databases-talk": {
+      "layer": "domain",
+      "only": ["nessa-databases-core"]
+    },
     "nessa-session-view": {
       "layer": "domain",
       "only": ["nessa-auth-core", "nessa-conversation-core", "nessa-types"]
@@ -220,6 +233,9 @@
     },
     "nessa-timer": {
       "layer": "ports"
+    },
+    "nessa-cedar": {
+      "layer": "helpers"
     },
     "nessa-hpke": {
       "layer": "helpers"
@@ -289,6 +305,17 @@
     "nessa-workflows-keel": {
       "layer": "adapters"
     },
+    "nessa-view-timers": {
+      "layer": "use cases",
+      "only": ["nessa-timer"]
+    },
+    "nessa-view-timers-store": {
+      "layer": "adapters"
+    },
+    "nessa-alarms": {
+      "layer": "I/O tools",
+      "only": ["nessa-timer"]
+    },
     "nessa-backup": {
       "layer": "use cases",
       "whole": true
@@ -338,7 +365,8 @@
         "nessa-mcp-authorization",
         "nessa-mcp-servers",
         "nessa-projection",
-        "nessa-protocol"
+        "nessa-protocol",
+        "nessa-view-timers"
       ]
     },
     "nessa-copies": {
@@ -533,7 +561,17 @@
     },
     "nessa-bookmarks-store": {
       "layer": "adapters",
-      "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+      "only": [
+        "nessa-bookmarks",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
+    },
+    "nessa-databases": {
+      "layer": "adapters",
+      "only": ["nessa-databases-core", "nessa-databases-talk", "nessa-timer"]
     },
     "nessa-services-host": {
       "layer": "adapters",
@@ -605,6 +643,7 @@
         "nessa-contract-desk",
         "nessa-contract-machines",
         "nessa-contract-people",
+        "nessa-contract-databases",
         "nessa-contract-services",
         "nessa-contract-sessions",
         "nessa-contract-work",
@@ -643,6 +682,10 @@
       "layer": "adapters",
       "area": "machines"
     },
+    "nessa-gateway-databases": {
+      "layer": "adapters",
+      "area": "databases"
+    },
     "nessa-gateway-services": {
       "layer": "adapters",
       "area": "services"
@@ -660,6 +703,10 @@
       "area": "sessions"
     },
     "nessa-gateway-sessions": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
+    "nessa-gateway-timers": {
       "layer": "adapters",
       "area": "sessions"
     },

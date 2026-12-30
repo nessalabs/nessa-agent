@@ -15,13 +15,16 @@ sources:
   - src/panel/adapters/card-asks.ts
   - src/panel/adapters/card-replies.ts
   - src/card/application/card-page.ts
+  - src/card/ui/click.tsx
   - src/card/ui/drawing.tsx
   - src/card/ui/guess-line.tsx
   - src/card/ui/ink.ts
   - src/card/ui/reply.tsx
+  - src/card/ui/sign.ts
+  - src/card/ui/trips.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "09c76de0decacce797ad39e3bb5f6f034915f279"
+sourceRevision: "33fd1eb7f8c67a830df2d4deb3cba35807887006"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
@@ -112,6 +115,14 @@ Next and Back name their card, like every other press. What a step shows is read
 from the drawing and the number of the step alone, so Back shows exactly what was
 there before.
 
+## A card that asks about a click
+
+This card has no time of its own. It stays until the click is decided, its turn
+ends, or another card or a new ask takes its place, and the host stops the click
+once its card is gone. The host also keeps the countdown, so the panel can draw the
+card again without starting it over
+([click once, when it is right](click-when-asked.md)).
+
 ## An answer in the person's own words
 
 A line may ask for an answer the person writes on the card. It is not a question
@@ -162,6 +173,7 @@ is being used, as it does for the mouse, and its time stands still.
 | Another app comes to the front | marks show | They leave, and the line stays |
 | Next or Back is pressed | a newer card took its place | Nothing |
 | Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
+| A line with a station sign shows | nothing is done | It leaves after a minute, or a minute after the mouse left. It has no states of its own |
 | A reply is sent | it is sent already, or its turn still runs | Nothing |
 | The connection drops | a reply shows | The card leaves |
 | An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
@@ -176,6 +188,7 @@ twice. The place of the card and its marks, and that marks leave with their app,
 checked in the host's own tests (`src-tauri/tests/card/card.rs`).
 The host's tests also walk who has the keyboard, for ONSCREEN-023.
 `src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
-keeps for it. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
+keeps for it, and `src/card/ui/sign.test.ts` that a line on a station sign can be
+read. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
 screen, and that the card
 takes the keyboard for a reply alone and gives it back to the field it was in.

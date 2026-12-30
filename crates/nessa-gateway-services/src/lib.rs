@@ -1,6 +1,11 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod agent_tools;
+mod beside_chats;
+mod conversation_service;
+
+pub use beside_chats::{keep_told, BesideChats};
+pub use conversation_service::ServiceTools;
 
 use std::sync::Arc;
 

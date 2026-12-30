@@ -90,6 +90,9 @@ export {
   stepOnCard,
   screenRead,
   screenType,
+  screenClick,
+  screenClickEnded,
+  clickOnCard,
   askPicture,
   askTaken,
   askNotSent,
@@ -217,4 +220,4 @@ export {
   runSshHost,
   type SshForward,
 } from "./window"
-export type { HostDrawing, HostMark } from "./ipc-contract"
+export type { HostDrawing, HostMark, HostTrips } from "./ipc-contract"

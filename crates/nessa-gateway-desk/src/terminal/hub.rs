@@ -1,4 +1,5 @@
 use super::*;
+use nessa_timer::WallClock;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -101,7 +102,7 @@ const FIRST_OWN_LINK: u64 = 1 << 63;
 
 pub struct TerminalHub {
     engine: Option<Arc<dyn TerminalEngine>>,
-    clock: Arc<dyn TerminalClock>,
+    clock: Arc<dyn WallClock>,
     resume: Option<Resume>,
     hub: Mutex<Hub>,
     changes: watch::Sender<u64>,
@@ -186,16 +187,13 @@ pub struct OpenRequest {
 }
 
 impl TerminalHub {
-    pub fn new(
-        engine: Option<Arc<dyn TerminalEngine>>,
-        clock: Arc<dyn TerminalClock>,
-    ) -> Arc<Self> {
+    pub fn new(engine: Option<Arc<dyn TerminalEngine>>, clock: Arc<dyn WallClock>) -> Arc<Self> {
         Self::with_resume(engine, clock, None)
     }
 
     pub fn with_resume(
         engine: Option<Arc<dyn TerminalEngine>>,
-        clock: Arc<dyn TerminalClock>,
+        clock: Arc<dyn WallClock>,
         resume: Option<ResumeParts>,
     ) -> Arc<Self> {
         let resume = resume.map(|parts| {

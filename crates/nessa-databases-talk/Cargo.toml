@@ -1,0 +1,14 @@
+[package]
+name = "nessa-databases-talk"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The words the gateway and the program that reads a project's databases speak to each other, and the limits both keep"
+
+[dependencies]
+nessa-databases-core = { path = "../nessa-databases-core" }
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

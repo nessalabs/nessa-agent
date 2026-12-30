@@ -1,6 +1,8 @@
 pub(crate) mod commands;
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod element;
+#[cfg(target_os = "macos")]
+pub(crate) mod macos;
 #[cfg(any(target_os = "macos", test))]
 mod text;
 
@@ -103,7 +105,7 @@ fn rest() {
     nessa_timer::clock::os::sleep(std::time::Duration::from_millis(40));
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     let started = STARTED.get_or_init(nessa_timer::clock::os::now);
     let passed = nessa_timer::clock::os::now().saturating_duration_since(*started);

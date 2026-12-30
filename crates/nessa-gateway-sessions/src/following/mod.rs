@@ -44,6 +44,13 @@ pub use view::{ChatView, Viewer};
 use events::{valid_follow_params, EventsCheck};
 use view::ViewCheck;
 
+async fn moved(count: &mut Option<watch::Receiver<u64>>) -> bool {
+    match count {
+        Some(count) => count.changed().await.is_ok(),
+        None => std::future::pending().await,
+    }
+}
+
 #[derive(Clone)]
 pub struct LiveRoute {
     inner: Arc<dyn Any + Send + Sync>,

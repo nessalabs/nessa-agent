@@ -553,7 +553,7 @@
       "result": "WorktreeSettings"
     },
     "worktrees.setSettings": {
-      "params": "WorktreeSettings",
+      "params": "WorktreeSettingsChange",
       "grant": "machines.manage",
       "right": "machines.change.everywhere",
       "lane": "requests",

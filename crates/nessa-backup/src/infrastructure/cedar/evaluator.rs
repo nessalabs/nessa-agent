@@ -2,22 +2,15 @@ use crate::application::{
     InventoryCapturePolicyEvaluator, InventoryDecision, InventoryDenial, InventoryFacts,
     RestoreFacts, RestorePolicyEvaluator,
 };
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
-use std::{
-    collections::{HashMap, HashSet},
-    str::FromStr,
-};
+use cedar_policy::{Context, Entity, RestrictedExpression};
+use nessa_cedar::{entity_uid, CedarBundle};
+use std::collections::{HashMap, HashSet};
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
 pub struct CedarInventoryPolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 struct Unavailable(String);
@@ -34,33 +27,9 @@ impl CedarInventoryPolicy {
     }
 
     pub fn from_sources(schema: &str, policies: &str) -> Result<Self, String> {
-        let schema = Schema::from_json_str(schema)
-            .map_err(|error| format!("the inventory policy schema does not parse: {error}"))?;
-        let policies = PolicySet::from_str(policies)
-            .map_err(|error| format!("the inventory policies do not parse: {error}"))?;
-        if let Some(unnamed) = policies
-            .policies()
-            .find(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(format!("an inventory policy has no @id: {}", unnamed.id()));
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            let found: Vec<String> = validation
-                .validation_errors()
-                .map(ToString::to_string)
-                .chain(validation.validation_warnings().map(ToString::to_string))
-                .collect();
-            return Err(format!(
-                "the inventory policies do not validate: {}",
-                found.join("; ")
-            ));
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(schema, policies)
+            .map_err(|error| format!("the inventory policy bundle failed: {error}"))?;
+        Ok(Self { bundle })
     }
 
     fn decide(
@@ -72,7 +41,8 @@ impl CedarInventoryPolicy {
         resource_id: &str,
     ) -> Result<InventoryDecision, Unavailable> {
         let principal = Entity::new(
-            uid("NessaBackup::Principal", kind)?,
+            entity_uid("NessaBackup::Principal", kind)
+                .map_err(|error| Unavailable::at("an entity type", error))?,
             HashMap::from([(
                 "kind".to_owned(),
                 RestrictedExpression::new_string(kind.to_owned()),
@@ -80,40 +50,40 @@ impl CedarInventoryPolicy {
             HashSet::new(),
         )
         .map_err(|error| Unavailable::at("the principal", error))?;
-        let resource = Entity::new_no_attrs(uid(resource_type, resource_id)?, HashSet::new());
+        let resource = Entity::new_no_attrs(
+            entity_uid(resource_type, resource_id)
+                .map_err(|error| Unavailable::at("an entity type", error))?,
+            HashSet::new(),
+        );
         let context = Context::from_pairs([(
             "cause".to_owned(),
             RestrictedExpression::new_string(cause.to_owned()),
         )])
         .map_err(|error| Unavailable::at("the context", error))?;
-        let request = Request::new(
-            principal.uid(),
-            uid("NessaBackup::Action", action)?,
-            resource.uid(),
-            context,
-            Some(&self.schema),
-        )
-        .map_err(|error| Unavailable::at("the request", error))?;
-        let entities = Entities::from_entities([principal, resource], Some(&self.schema))
+        let action_uid = entity_uid("NessaBackup::Action", action)
+            .map_err(|error| Unavailable::at("an entity type", error))?;
+        let request = self
+            .bundle
+            .request(principal.uid(), action_uid, resource.uid(), context)
+            .map_err(|error| Unavailable::at("the request", error))?;
+        let entities = self
+            .bundle
+            .entities([principal, resource])
             .map_err(|error| Unavailable::at("the entities", error))?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if let Some(error) = response.diagnostics().errors().next() {
-            return Err(Unavailable::at("evaluation", error));
-        }
-        let policies: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .filter_map(|id| self.policies.annotation(id, "id"))
-            .map(str::to_owned)
-            .collect();
-        Ok(match response.decision() {
-            Decision::Allow => InventoryDecision::Allow { policies },
-            Decision::Deny if policies.is_empty() => {
-                InventoryDecision::Deny(InventoryDenial::NotPermitted)
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|error| Unavailable::at("evaluation", error))?;
+        Ok(if outcome.allowed {
+            InventoryDecision::Allow {
+                policies: outcome.reasons,
             }
-            Decision::Deny => InventoryDecision::Deny(InventoryDenial::Forbidden { policies }),
+        } else if outcome.reasons.is_empty() {
+            InventoryDecision::Deny(InventoryDenial::NotPermitted)
+        } else {
+            InventoryDecision::Deny(InventoryDenial::Forbidden {
+                policies: outcome.reasons,
+            })
         })
     }
 }
@@ -160,15 +130,6 @@ impl RestorePolicyEvaluator for CedarInventoryPolicy {
             InventoryDecision::Deny(InventoryDenial::Unavailable)
         })
     }
-}
-
-fn uid(entity_type: &str, id: &str) -> Result<EntityUid, Unavailable> {
-    let entity_type = EntityTypeName::from_str(entity_type)
-        .map_err(|error| Unavailable::at("an entity type", error))?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
 }
 
 #[cfg(test)]

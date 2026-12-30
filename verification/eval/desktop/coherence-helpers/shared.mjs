@@ -699,6 +699,47 @@ const keysScreens = [
   ],
 }))
 
+async function databaseBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/database"]').click()
+  const big = page.locator('[data-companion-view="database"]')
+  await big.locator("tbody tr").first().waitFor()
+  await page.waitForTimeout(400)
+  return big
+}
+
+async function databaseRow(page) {
+  const big = await databaseBig(page)
+  await big
+    .getByRole("navigation", { name: "Tables" })
+    .getByRole("button", { name: "orders" })
+    .or(big.getByRole("button", { name: /^Table:/ }))
+    .click()
+  const choice = page.getByRole("menuitemradio", { name: "orders" })
+  if (await choice.isVisible()) await choice.click()
+  await big.getByText("1001").first().waitFor()
+  await big.getByRole("button", { name: "SQL", exact: true }).click()
+  await big.locator("tbody tr").first().click()
+  await big.locator("aside dl").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const databaseScreens = [
+  appChats("database", "few&beside=database", databaseBig),
+  appChats("database-row", "few&beside=database", databaseRow),
+  {
+    ...appChats("database-narrow", "few&beside=database", databaseRow),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/databases/",
+    "src/desktop/workspace/ui/chat-views/chat-database.",
+  ],
+}))
+
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
   appChats("services-log", "few&beside=services", servicesLog),
@@ -762,6 +803,33 @@ async function duoAt(page, name) {
   await page.waitForTimeout(700)
 }
 
+async function backInChat(page) {
+  await page
+    .locator('[data-companion-view="simulator"]')
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click()
+  await page.locator(".corner-view[data-shown]").waitFor()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(600)
+}
+
+async function smallPhone(page) {
+  await simulatorOn(page)
+  await backInChat(page)
+}
+
+async function smallPhonePointedAt(page) {
+  await smallPhone(page)
+  await page.locator(".corner-view-open").hover()
+  await page.waitForTimeout(300)
+}
+
+async function smallDuoAt(page, name) {
+  await duoAt(page, name)
+  await backInChat(page)
+}
+
 async function lookMenu(page) {
   await simulatorOn(page)
   await page.getByRole("button", { name: "Light, dark and text size" }).click()
@@ -794,6 +862,15 @@ const simulatorScreens = [
     (page) => duoAt(page, "Book"),
     { width: 800, height: 760 },
   ],
+  ["in-chat", "", smallPhone, { width: 1280, height: 860 }],
+  ["in-chat-narrow", "", smallPhone, { width: 1110, height: 760 }],
+  ["in-chat-pointed-at", "", smallPhonePointedAt, { width: 1280, height: 860 }],
+  ...["Closed", "Open"].map((name) => [
+    `duo-${name.toLowerCase()}-in-chat`,
+    "?simulatorsOn=duo",
+    (page) => smallDuoAt(page, name),
+    { width: 1280, height: 860 },
+  ]),
   ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
   ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
   ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
@@ -813,6 +890,8 @@ const simulatorScreens = [
   sources: [
     "src/desktop/simulators/",
     "src/desktop/workspace/ui/chat-views/chat-simulator.tsx",
+    "src/desktop/workspace/ui/chat-views/chat-corner.",
+    "src/desktop/workspace/ui/chat-views/corner-",
     "src/desktop/workspace/ui/chat-views/open-simulator-item.tsx",
   ],
 }))
@@ -1218,6 +1297,7 @@ export {
   companionScreens,
   servicesScreens,
   keysScreens,
+  databaseScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

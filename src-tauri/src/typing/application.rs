@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::domain::{shown, spot, words, Cannot, Look, Shown};
+use crate::clicking::application::Turns;
+use crate::clicking::domain::Kind;
 
 pub const SHOW_MS: u64 = 10_000;
 pub const FIND_MS: u64 = 3_000;
@@ -79,6 +81,8 @@ struct Turn {
     id: String,
     front: Front,
     latest: Option<(u64, Look)>,
+    strictest: Kind,
+    has_clicked: bool,
 }
 
 struct Asked {
@@ -208,6 +212,8 @@ impl Fields {
             id: turn.to_owned(),
             front,
             latest: None,
+            strictest: Kind::Asked,
+            has_clicked: false,
         };
         keep(&mut desk.turns, turn);
     }
@@ -505,6 +511,34 @@ impl Fields {
             if self.mac.copies() == copies {
                 self.mac.put_back(copied);
             }
+        }
+    }
+}
+
+impl Turns for Fields {
+    fn process_of(&self, turn: &str) -> Option<i32> {
+        Self::process_of(self, turn)
+    }
+
+    fn is_in_front(&self, process: i32) -> bool {
+        Self::is_in_front(self, process)
+    }
+
+    fn click_kind(&self, turn: &str, kind: Kind) -> Result<Kind, Cannot> {
+        let mut desk = held(&self.desk);
+        let turn = desk.turns.iter_mut().find(|each| each.id == turn);
+        let turn = turn.ok_or(Cannot::Over)?;
+        if turn.has_clicked {
+            return Err(Cannot::NoMoreClicks);
+        }
+        turn.strictest = turn.strictest.max(kind);
+        Ok(turn.strictest)
+    }
+
+    fn no_more_clicks(&self, turn: &str) {
+        let mut desk = held(&self.desk);
+        if let Some(turn) = desk.turns.iter_mut().find(|each| each.id == turn) {
+            turn.has_clicked = true;
         }
     }
 }

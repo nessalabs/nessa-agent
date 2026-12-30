@@ -11,8 +11,10 @@ nessa-account-sign-in = { path = "../nessa-account-sign-in" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth" }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-builders = { path = "../nessa-builders" }
 nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
@@ -38,7 +40,7 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 futures-util = "0.3"
 getrandom = "0.3"
@@ -81,6 +83,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util", "io-util"] }
+tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
 
 [lints]

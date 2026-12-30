@@ -5,7 +5,7 @@ use nessa_aws::{s3::S3Bucket, AwsKeys, SecretValue, StaticKeys};
 use nessa_data::{Epoch, PostgresTarget, SqlStore};
 use nessa_docs::{
     application::{
-        compact_and_prune, AccessAsk, CellCluster, CellWorker, DocAccess, DocCheckpoints, DocClock,
+        compact_and_prune, AccessAsk, CellCluster, CellWorker, DocAccess, DocCheckpoints,
         DocLeases, DocLog, DocMerge, DocPorts, LiveDocs,
     },
     domain::{Caller, CheckpointPolicy, CheckpointRecord, DocId, WorkerId, WriterId},
@@ -19,6 +19,7 @@ use nessa_docs_core::{
 };
 use nessa_gateway_cloud::live_docs::{BinarySyncSession, DocOwner};
 use nessa_postgres::{BlockingDatabase, PoolOptions};
+use nessa_timer::WallClock;
 use std::{
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -46,7 +47,7 @@ impl MonotonicClock {
     }
 }
 
-impl DocClock for MonotonicClock {
+impl WallClock for MonotonicClock {
     fn now_ms(&self) -> u64 {
         self.0.fetch_add(1, Ordering::Relaxed)
     }
@@ -270,7 +271,7 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                 let t_aware = Instant::now();
                 let aware_frame = SyncFrame::new(
                     doc_id.as_str(),
-                    SyncMessage::awareness(format!(r#"{{"cursor":{editor}}}"#).into_bytes())
+                    SyncMessage::awareness(0, format!(r#"{{"cursor":{editor}}}"#).into_bytes())
                         .unwrap(),
                 )
                 .unwrap()
@@ -290,7 +291,7 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                         .unwrap();
                     let t_upd = Instant::now();
                     let update_frame =
-                        SyncFrame::new(doc_id.as_str(), SyncMessage::update(delta).unwrap())
+                        SyncFrame::new(doc_id.as_str(), SyncMessage::update(0, delta).unwrap())
                             .unwrap()
                             .encode();
                     let ack = session.handle_bytes(&update_frame).await.unwrap();

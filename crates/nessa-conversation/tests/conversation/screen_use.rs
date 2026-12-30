@@ -1,12 +1,14 @@
 use super::*;
 use crate::application::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, ConversationFuture,
-    ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome, SubmittedScreen,
-    READ_FIELD_TOOL, SCREEN_READ_TIMEOUT, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
+    ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome, ScreenUsed,
+    SubmittedScreen, CLICK_TOOL, READ_FIELD_TOOL, SCREEN_CLICK_TIMEOUT, SCREEN_READ_TIMEOUT,
+    SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_workspace_windows::{
-    Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind, DrawnPart, GuessWay, Mark, MarkKind,
-    ScreenAction, ScreenAnswer, ScreenEnd, ScreenField, ScreenSpot, ScreenTold,
+    Click, ClickBy, ClickFound, ClickKind, Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind,
+    DrawnPart, GuessWay, Mark, MarkKind, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField,
+    ScreenSpot, ScreenTold,
 };
 
 struct Tools;
@@ -119,11 +121,14 @@ async fn spec_onscreen_007_008_a_turn_uses_the_screen_it_came_from_until_it_ends
             assert!(panel.answer(id, ScreenAnswer::Read(field(1))));
         }
     );
-    assert_eq!(done.unwrap(), Some(field(1)));
+    assert_eq!(done.unwrap(), ScreenUsed::Field(field(1)));
     let typed = admit(&service, &chat, "type", TYPE_TEXT_TOOL)
         .await
         .unwrap();
-    let refused = ScreenAnswer::Refused { code: "changed" };
+    let refused = ScreenAnswer::Refused {
+        code: "changed",
+        found: None,
+    };
     let (done, ()) = tokio::join!(service.use_screen(&typed, "type", typing()), async {
         let id = asked(told.recv().await);
         assert!(panel.answer(id, refused));
@@ -192,9 +197,16 @@ async fn spec_onscreen_003_words_that_may_be_there_are_never_called_refused() {
     for (room, answer, unsure) in [
         (0, None, false),
         (1, Some(ScreenAnswer::Typed(field(2))), true),
-        (1, Some(ScreenAnswer::Unsure), true),
-        (1, Some(ScreenAnswer::Refused { code: "changed" }), false),
-        (usize::MAX, Some(ScreenAnswer::Unsure), true),
+        (1, Some(ScreenAnswer::Unsure { found: None }), true),
+        (
+            1,
+            Some(ScreenAnswer::Refused {
+                code: "changed",
+                found: None,
+            }),
+            false,
+        ),
+        (usize::MAX, Some(ScreenAnswer::Unsure { found: None }), true),
         (usize::MAX, Some(ScreenAnswer::Read(field(2))), true),
     ] {
         let directory = tempfile::tempdir().unwrap();
@@ -336,12 +348,13 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         at: None,
         copy: Some("Hi".into()),
         marks: vec![mark.clone()],
-        drawing: Some(drawing.clone()),
+        drawing: Some(Box::new(drawing.clone())),
+        trips: None,
         reply: None,
     };
     for (answer, is_unsure) in [
         (ScreenAnswer::Shown, false),
-        (ScreenAnswer::Unsure, true),
+        (ScreenAnswer::Unsure { found: None }, true),
         (ScreenAnswer::Read(field(1)), true),
     ] {
         let shows = admit(&service, &chat, "show", SHOW_CARD_TOOL)
@@ -352,7 +365,7 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
             assert!(panel.answer(id, answer));
         });
         match (done, is_unsure) {
-            (Ok(None), false) | (Err(ScreenUseError::NotSureShown), true) => {}
+            (Ok(ScreenUsed::Shown), false) | (Err(ScreenUseError::NotSureShown), true) => {}
             (done, _) => panic!("{done:?}"),
         }
     }
@@ -363,4 +376,94 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         .iter()
         .all(|use_| (use_.action, use_.letters) == ("show", 27)));
     assert_eq!(kept.len(), 6);
+}
+
+fn clicking() -> ScreenAction {
+    let spot = ScreenSpot { x: 1, y: 2 };
+    let reason = "You asked me to send it.".into();
+    ScreenAction::Click(Click::new(spot, "Send".into(), reason, ClickKind::Asked).unwrap())
+}
+
+fn found(by: Option<ClickBy>) -> ClickFound {
+    ClickFound {
+        name: "Send now".into(),
+        kind: ClickKind::Changes,
+        by,
+    }
+}
+
+#[tokio::test]
+async fn spec_onscreen_030_the_record_of_a_click_keeps_its_reason_and_what_was_found() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let audit = uses(usize::MAX);
+    let root = directory.path().join("data");
+    let (service, _, _) = fixture_with_wiring(&root, provider.clone(), wiring(audit.clone()));
+    let chat = id();
+    opened(&service, &provider, &chat).await;
+    let (panel, mut told) = service.screen_asks().open(4);
+    let _release = hold_message(&service, &provider, &chat, "ask", asked_from(4)).await;
+    let yes = found(Some(ClickBy::Person));
+    let no = found(None);
+    let answers = [
+        (ScreenAnswer::Clicked(yes.clone()), Some(yes.clone())),
+        (
+            ScreenAnswer::Refused {
+                code: "stopped",
+                found: Some(no.clone()),
+            },
+            Some(no),
+        ),
+        (
+            ScreenAnswer::Unsure {
+                found: Some(yes.clone()),
+            },
+            Some(yes),
+        ),
+        (ScreenAnswer::Shown, None),
+    ];
+    let mut done = Vec::new();
+    for (answer, _) in &answers {
+        let click = admit(&service, &chat, "click", CLICK_TOOL).await.unwrap();
+        let (used, ()) = tokio::join!(service.use_screen(&click, "click", clicking()), async {
+            let id = asked(told.recv().await);
+            assert!(panel.answer(id, answer.clone()));
+        });
+        done.push(used);
+    }
+    assert!(matches!(&done[0], Ok(ScreenUsed::Clicked(by)) if by.by == Some(ClickBy::Person)));
+    let stopped = matches!(&done[1], Err(ScreenUseError::NotClicked { code: "stopped", found }) if found.name == "Send now");
+    assert!(stopped);
+    assert!(matches!(&done[2], Err(ScreenUseError::NotSureClicked)));
+    assert!(matches!(&done[3], Err(ScreenUseError::NotSureClicked)));
+    let kept = audit.kept.lock().unwrap();
+    for (at, (_, found)) in answers.iter().enumerate() {
+        let [requested, ended] = &kept[2 * at..2 * at + 2] else {
+            panic!("two records each");
+        };
+        assert_eq!(requested.click.as_ref().unwrap().found, None);
+        let click = ended.click.as_ref().unwrap();
+        assert_eq!(&click.found, found);
+        assert_eq!((&*click.name, click.kind), ("Send", ClickKind::Asked));
+        assert_eq!(click.reason, "You asked me to send it.");
+        assert_eq!((ended.action, ended.letters), ("click", 24));
+    }
+}
+
+#[tokio::test]
+async fn spec_onscreen_030_a_click_may_wait_for_the_person_and_is_then_unsure() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let root = directory.path().join("data");
+    let (service, _, _) = fixture_with_wiring(&root, provider.clone(), wiring(uses(usize::MAX)));
+    let chat = id();
+    opened(&service, &provider, &chat).await;
+    let (_panel, _told) = service.screen_asks().open(4);
+    let _release = hold_message(&service, &provider, &chat, "ask", asked_from(4)).await;
+    let click = admit(&service, &chat, "click", CLICK_TOOL).await.unwrap();
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    let silent = service.use_screen(&click, "click", clicking()).await;
+    assert!(matches!(silent, Err(ScreenUseError::NotSureClicked)));
+    assert!(started.elapsed() >= SCREEN_CLICK_TIMEOUT);
 }

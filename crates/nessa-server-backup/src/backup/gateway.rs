@@ -12,34 +12,34 @@ use serde_json::Value;
 #[cfg(test)]
 #[path = "../../tests/backup/publication_lock.rs"]
 mod publication_lock_tests;
-
 use nessa_backup::application::{
     accepted_tree_matches, capture_export, Authenticator, CopiedStore, DeletionLogStore,
-    ExportClock, ExportFailure, ExportRequest, ExportSource, FenceSource, ManifestPublisher,
-    MutationAdmission, PinnedStore,
+    ExportFailure, ExportRequest, ExportSource, FenceSource, ManifestPublisher, MutationAdmission,
+    PinnedStore,
 };
 use nessa_backup::domain::{
     decode_deferred, CapturedRecord, CredentialKind, DeferredEntry, DeletionFence, Fingerprint,
     GrantRole, Sensitivity, SkipReason, SkippedRecord, SourceCut, StoreKind,
 };
-use nessa_backup::infrastructure::jsonl_cut;
-use nessa_backup::infrastructure::path_sensitivity;
 use nessa_backup::infrastructure::snapshot::{
     DatabaseImage, DeferredStream, SnapshotCopy, SqliteSnapshot, PUBLIC_FILE_LIMIT,
     SESSION_EXPORT_LIMIT,
 };
-use nessa_backup::infrastructure::{read_credentials, CredentialRead, CredentialReadError};
+use nessa_backup::infrastructure::{
+    jsonl_cut, path_sensitivity, read_credentials, CredentialRead, CredentialReadError,
+};
 use nessa_conversation_stores::infrastructure::{
     BoatRuntimeConfig, ExportFences, ExportSkip, MetadataSnapshot, NamedRecord, ReceiverSnapshot,
     ReceiverSnapshotError,
 };
+use nessa_timer::WallClock;
 
 pub async fn capture_namespace(
     namespace: &Path,
     admission: &dyn MutationAdmission,
     inventory: &dyn DeletionLogStore,
     publisher: &dyn ManifestPublisher,
-    clock: &dyn ExportClock,
+    clock: &dyn WallClock,
     authenticator: &dyn Authenticator,
 ) -> Result<nessa_backup::domain::AuthenticatedManifest, ExportFailure> {
     let facts = Arc::new(FactsCache::new(
@@ -2192,8 +2192,8 @@ pub fn installed_restore(namespace: &Path) -> bool {
 
 struct AuditReadClock;
 
-impl ExportClock for AuditReadClock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for AuditReadClock {
+    fn now_ms(&self) -> u64 {
         0
     }
 }

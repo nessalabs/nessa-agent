@@ -59,7 +59,8 @@ fn artifact(artifact: SessionArtifactReference) -> SubmittedArtifact {
 fn press(press: SessionViewPress) -> Result<ViewPress, Malformed> {
     let view = ViewId::read(&press.view_id).ok_or(Malformed)?;
     let version = ViewVersion::read(&press.version).ok_or(Malformed)?;
-    ViewPress::new(view, version, &press.action).map_err(|_| Malformed)
+    let pressed = ViewPress::new(view, version, &press.action).map_err(|_| Malformed)?;
+    pressed.showing(press.words.as_deref()).or(Err(Malformed))
 }
 
 fn selection(

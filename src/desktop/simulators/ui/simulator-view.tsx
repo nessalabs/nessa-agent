@@ -3,9 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
-import { flat, sideOf } from "../model/fold"
 import type { Trouble } from "../model/phone-session"
-import { degreesOf } from "../model/held"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
 import { pictureNote } from "../model/words"
@@ -16,10 +14,9 @@ import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
 import type { SimulatorsHere } from "./simulators-context"
 import "./simulator-view.css"
-import { useFold } from "./use-fold"
 import { useInputs } from "./use-inputs"
-import { usePicture, type LivePicture } from "./use-picture"
-import { useRoll } from "./use-roll"
+import { useLivePhone } from "./use-live-phone"
+import type { LivePicture } from "./use-picture"
 import { usePhone } from "./use-phone"
 import { WaitingPhone } from "./waiting-phone"
 
@@ -63,16 +60,15 @@ function PhoneOn({
     onTrouble,
     onWorked,
   })
-  const picture = usePicture({ here, phone, onEnded })
-  const { state, again, held, size, photo } = picture
+  const { picture, folding, seen, roll } = useLivePhone({
+    here,
+    phone,
+    onEnded,
+    onFold: (degrees) => press({ kind: "fold", degrees }),
+  })
+  const { state, again, held, photo } = picture
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
-  const { model } = phone
-  const isInside = model?.folds && size && sideOf(size, model) === "inside"
-  const folding = useFold(held.hinge, isInside ? flat : 0, (degrees) =>
-    press({ kind: "fold", degrees }),
-  )
-  const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>
       <LivePhone
@@ -83,11 +79,11 @@ function PhoneOn({
         onPasted={paste}
         picture={picture}
         roll={roll}
-        degrees={folding.degrees}
+        fold={seen}
       />
       <PhoneDock
         orientation={held.orientation}
-        folding={model?.folds ? folding : undefined}
+        folding={phone.model?.folds ? folding : undefined}
         isShown={state.is === "shown"}
         look={
           <LookMenu source={here.source} phoneId={phone.phoneId} onTrouble={onTrouble} />

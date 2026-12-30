@@ -34,7 +34,7 @@ import {
   type Project as WireChannel,
   type OwnerAsk as WireOwnerAsk,
 } from "@nessa/client/internal"
-import { isPlanCall } from "../../../../conversation"
+import { isPlanCall, viewsOnClient } from "../../../../conversation"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
@@ -773,7 +773,10 @@ export function transcriptFrom(
           }
         : {}),
     }
-    const views = chain.flatMap((attempt) => attempt.views ?? [])
+    const views = viewsOnClient(
+      chain.flatMap((attempt) => attempt.views ?? []),
+      (at) => clientDueAtMs(at, view.serverNowMs, receivedAtMs),
+    )
     let parts: Part[] = []
     const runs: AnswerPiece[] = [{ id: replyId(first.turnId), joined: [], parts }]
     let lastTool: SessionTool | undefined

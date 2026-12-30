@@ -1,6 +1,5 @@
 use crate::application::{
-    ClaimedLog, DocClock, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt,
-    SavedChange,
+    ClaimedLog, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
 };
 use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
@@ -10,6 +9,7 @@ use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, T
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
+use nessa_timer::WallClock;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, PoisonError},
@@ -169,7 +169,7 @@ pub struct SqlDocLog {
     draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
     write_shards: Arc<[Mutex<WriteShardState>]>,
-    lease_guard: Option<(WorkerId, Arc<dyn DocClock>)>,
+    lease_guard: Option<(WorkerId, Arc<dyn WallClock>)>,
 }
 
 struct Failure(DocLogError);
@@ -211,7 +211,7 @@ impl SqlDocLog {
         }
     }
 
-    pub fn with_lease_guard(mut self, worker: WorkerId, clock: Arc<dyn DocClock>) -> Self {
+    pub fn with_lease_guard(mut self, worker: WorkerId, clock: Arc<dyn WallClock>) -> Self {
         self.lease_guard = Some((worker, clock));
         self
     }

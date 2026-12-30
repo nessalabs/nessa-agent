@@ -7,8 +7,7 @@ mod poller;
 mod records;
 pub use audit::{DurablePeerAudit, AUDIT_HEADROOM, AUDIT_QUEUE};
 pub use commands::{
-    EnrollmentEntropy, EnrollmentEntropySource, FollowChoice, PeerCommands, PeerError, PeerSync,
-    SyncState, AUDIT_DEADLINE, CONNECT, PREEMPT,
+    FollowChoice, PeerCommands, PeerError, PeerSync, SyncState, AUDIT_DEADLINE, CONNECT, PREEMPT,
 };
 pub use connector::{IpSubnet, PeerAddressPolicy, PolicyTcpPeerConnector, TcpPeerConnector};
 pub use lan::{platform_lan_announcer, LanAnnouncer, LanRegistration, PEER_SERVICE};

@@ -31,10 +31,18 @@ test("the engine named outside a cedar directory is refused, in test code too", 
     "extern crate cedar_policy;",
     "use cedar_policy as cedar;",
     "#[cfg(test)]\nmod tests {\n    use cedar_policy::Authorizer;\n}",
+    "use nessa_cedar::CedarBundle;",
+    "let bundle = nessa_cedar::CedarBundle::from_json_schema(s, p);",
+    "use nessa_cedar as cedar;",
+    "#[cfg(test)]\nmod tests {\n    use nessa_cedar::CedarBundle;\n}",
   ])
     assert.equal(policyEngineViolations(product, source).length, 1, source)
   assert.equal(
     policyEngineViolations(product, "use cedar_policy::Authorizer;", true).length,
+    1,
+  )
+  assert.equal(
+    policyEngineViolations(product, "use nessa_cedar::CedarBundle;", true).length,
     1,
   )
 })
@@ -291,12 +299,17 @@ test("the engine dependency is never renamed", () => {
   assert.deepEqual(
     policyEngineDependencyViolations([
       { name: "cedar-policy", rename: null },
+      { name: "nessa-cedar", rename: null },
       { name: "serde", rename: "serde_renamed" },
     ]),
     [],
   )
   assert.equal(
     policyEngineDependencyViolations([{ name: "cedar-policy", rename: "rules" }]).length,
+    1,
+  )
+  assert.equal(
+    policyEngineDependencyViolations([{ name: "nessa-cedar", rename: "rules" }]).length,
     1,
   )
 })

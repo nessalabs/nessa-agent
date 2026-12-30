@@ -5,10 +5,11 @@ use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_docs::{
     application::{keep_tended, CellWorker, DocPorts, LiveDocs},
     domain::WorkerId,
-    infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},
+    infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, YrsMerge},
 };
 use nessa_gateway_cloud::live_docs::ArtifactAccess;
 use nessa_gateway_host::env::CellWorkerSettings;
+use nessa_timer::SystemWallClock;
 use std::{sync::Arc, time::Duration};
 
 const CELL_LEASE_TTL_MS: u64 = 30_000;
@@ -21,8 +22,8 @@ pub(super) fn open(
     cell_worker: Option<&CellWorkerSettings>,
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
-    let clock = Arc::new(WallClock);
-    let mut sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
+    let clock = Arc::new(SystemWallClock);
+    let sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
     if let Some(settings) = cell_worker {
         match WorkerId::new(settings.worker_id.clone()) {
             Ok(id) => {

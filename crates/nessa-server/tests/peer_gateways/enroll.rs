@@ -32,9 +32,8 @@ use nessa_peer_gateways::{
         PeerConnector,
     },
     infrastructure::{
-        DurablePeerAudit, EnrollmentEntropy, EnrollmentEntropySource, PeerCommands, PeerEntry,
-        PeerError, PeerPhase, PeerRecords, SlotOutcome, SlotRefusal, SlotTransition,
-        TcpPeerConnector, AUDIT_DEADLINE, CONNECT,
+        DurablePeerAudit, PeerCommands, PeerEntry, PeerError, PeerPhase, PeerRecords, SlotOutcome,
+        SlotRefusal, SlotTransition, TcpPeerConnector, AUDIT_DEADLINE, CONNECT,
     },
 };
 use nessa_protocol::pairing::wire::NativePairingStatus;
@@ -80,8 +79,10 @@ impl Audit {
         records
     }
 }
-fn os_entropy() -> EnrollmentEntropySource {
-    Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>)
+fn os_entropy() -> nessa_auth_pairing::adapters::pairing::PairingEntropySource {
+    Arc::new(|| {
+        Box::new(OsEntropy) as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
+    })
 }
 
 fn kind(record: &PeerAuditRecord) -> &'static str {
@@ -1591,7 +1592,9 @@ async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
         RuntimeDependencies::default().clock,
         dialing.audit.clone(),
         Arc::new(TcpPeerConnector),
-        Arc::new(|| Box::new(NoEntropy) as Box<dyn EnrollmentEntropy>),
+        Arc::new(|| {
+            Box::new(NoEntropy) as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
+        }),
     );
     let (code, id) = invite(&fixture, ConsentClass::PeerRead).await;
     let owner = PrincipalId::new("owner").unwrap();

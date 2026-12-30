@@ -112,7 +112,12 @@ export default story(
       const heard = replyText(shorter.turn)
       assert.ok(heard.includes("Make it shorter."), heard)
       assert.ok(heard.includes(shown.viewId), heard)
-      await card.getByText("Ten late, sorry!").waitFor({ timeout: STEP_MS })
+      await waitFor(
+        () => card.getByRole("textbox").inputValue({ timeout: STEP_MS }),
+        (text) => text === "Ten late, sorry!",
+        abort,
+        "the card to show the shorter message",
+      )
 
       await kiro.queueTurn({
         steps: [

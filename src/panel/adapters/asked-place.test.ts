@@ -2,7 +2,13 @@ import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
 import type { TurnEnd } from "../application/screen-card"
 import type { HeldTurn } from "../model/card"
-import { askedPlace, type ScreenClient, type ScreenHost } from "./asked-place"
+import {
+  askedPlace,
+  type ClickAnswer,
+  type ClickEnd,
+  type ScreenClient,
+  type ScreenHost,
+} from "./asked-place"
 
 const field: ScreenField = {
   app: "Mail",
@@ -49,6 +55,9 @@ const session = {
   },
 }
 
+const clickedNow = { outcome: "clicked", by: "nessa" } as const
+const found = { name: "Send now", kind: "changes" } as const
+
 const host = () =>
   ({
     begin: vi.fn(async () => {}),
@@ -56,6 +65,8 @@ const host = () =>
     over: vi.fn(async () => {}),
     read: vi.fn(async () => ({ outcome: "read" as const, field })),
     type: vi.fn(async () => ({ outcome: "typed" as const, field })),
+    click: vi.fn(async (): Promise<ClickAnswer> => ({ ...clickedNow, found })),
+    clickEnded: vi.fn(async (): Promise<ClickEnd> => clickedNow),
   }) satisfies ScreenHost
 
 const held = { app: "Mail", near: { x: 4, y: 5 }, chat: "chat" }
@@ -64,6 +75,7 @@ const card = () => ({
   said: vi.fn(async () => {}),
   ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
   lost: vi.fn(),
+  clickOver: vi.fn(),
 })
 
 beforeEach(() => {
@@ -168,6 +180,22 @@ it("[ONSCREEN-010|test|shows-a-line] shows what the agent said for its own turn,
   expect(gateway.answers.at(-1)).toEqual({ commandId: 7, outcome: "unsure" })
 })
 
+it("[ONSCREEN-025|test|shows-the-board] hands the station sign on as it came", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  await askedPlace(session, host(), shown).begin(3, "turn", held)
+  const trips = {
+    title: "To Atlantic Av",
+    rows: [{ line: "2", color: "#ee352e", text: "Times Sq" }],
+    source: "mta.info",
+  }
+  gateway.ask("turn", { kind: "show", text: "Take the 2", trips })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  const from = { turn: "turn", near: held.near }
+  expect(shown.said).toHaveBeenCalledExactlyOnceWith(from, { text: "Take the 2", trips })
+})
+
 it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it go under its new name", async () => {
   const gateway = fakeClient()
   current = gateway.client
@@ -190,4 +218,89 @@ it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it
   expect(mac.over).not.toHaveBeenCalled()
   await place.over("answer")
   expect(mac.over).toHaveBeenCalledExactlyOnceWith("answer")
+})
+
+const click: ScreenAsk["action"] = {
+  kind: "click",
+  at: { x: 1, y: 2 },
+  name: "Send",
+  reason: "You asked me to send it.",
+  clickKind: "asked",
+}
+
+it("[ONSCREEN-031|test|clicks-at-once] tells the agent what was clicked, with no card", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const shown = card()
+  await askedPlace(session, mac, shown).begin(3, "turn", held)
+  gateway.ask("turn", click)
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  expect(mac.click).toHaveBeenCalledExactlyOnceWith("turn", {
+    near: held.near,
+    at: click.at,
+    name: "Send",
+    kind: "asked",
+  })
+  expect(gateway.answers).toEqual([
+    { commandId: 7, outcome: "clicked", click: { ...found, by: "nessa" } },
+  ])
+  expect(shown.said).not.toHaveBeenCalled()
+  mac.click.mockResolvedValue({ outcome: "refused", code: "nothing_there", found: null })
+  gateway.ask("turn", click)
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toEqual({
+    commandId: 7,
+    outcome: "refused",
+    code: "nothing_there",
+  })
+})
+
+it("[ONSCREEN-031|test|waits-for-the-person] shows the real name with the reason until the click is over", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  for (const [end, told] of [
+    [
+      { outcome: "clicked", by: "person" },
+      { outcome: "clicked", click: { ...found, by: "person" } },
+    ],
+    [
+      { outcome: "unsure", by: "time" },
+      { outcome: "unsure", click: { ...found, by: "time" } },
+    ],
+    [
+      { outcome: "refused", code: "stopped" },
+      { outcome: "refused", code: "stopped", click: found },
+    ],
+    [null, { outcome: "unsure" }],
+  ] satisfies [ClickEnd | null, object][]) {
+    const gateway = fakeClient()
+    current = gateway.client
+    const mac = host()
+    const shown = card()
+    let ended = (_: ClickEnd | null) => {}
+    mac.click.mockResolvedValue({ outcome: "waits", click: 4, found })
+    mac.clickEnded.mockReturnValue(
+      new Promise((done, failed) => {
+        ended = (how) => (how ? done(how) : failed(new Error("gone")))
+      }),
+    )
+    shown.said.mockRejectedValue(new Error("no window"))
+    await askedPlace(session, mac, shown).begin(3, "turn", held)
+    gateway.ask("turn", click)
+    await vi.waitFor(() => expect(shown.said).toHaveBeenCalledTimes(1))
+    expect(shown.said).toHaveBeenCalledWith(
+      { turn: "turn", near: held.near },
+      {
+        text: click.reason,
+        at: click.at,
+        click: { click: 4, app: "Mail", name: "Send now", counts: false },
+      },
+    )
+    expect(gateway.answers).toEqual([])
+    expect(shown.clickOver).not.toHaveBeenCalled()
+    ended(end)
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    expect(gateway.answers[0]).toEqual({ commandId: 7, ...told })
+    expect(shown.clickOver).toHaveBeenCalledExactlyOnceWith(4)
+  }
 })

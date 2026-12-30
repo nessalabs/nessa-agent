@@ -1735,7 +1735,7 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
     }
 }
 
-const DRIVE_COMMANDS: [&str; 9] = [
+const DRIVE_COMMANDS: [&str; 10] = [
     "sessions.send",
     "sessions.steer",
     "turns.stop",
@@ -1744,6 +1744,7 @@ const DRIVE_COMMANDS: [&str; 9] = [
     "questions.read",
     "questions.answer",
     "reviews.cancel",
+    "timers.press",
     "sessions.getReceipt",
 ];
 
@@ -1779,6 +1780,11 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
             params["permissionId"] = json!("permission");
             params["reviewId"] = json!("0123456789abcdef0123456789abcdef");
             params["reason"] = json!("no");
+        }
+        "timers.press" => {
+            params["viewId"] = json!("0123456789abcdef0123456789abcdef");
+            params["ifRevision"] = json!(1);
+            params["control"] = json!("pause");
         }
         "reviews.read" => {
             let _ = execution;

@@ -6,8 +6,9 @@ use nessa_conversation::application::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::agent_view::{
-    self, ViewKind, ViewRefusal, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
-    MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
+    self, ViewKind, ViewRefusal, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
+    MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
+    MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
@@ -25,7 +26,7 @@ pub(super) fn definition() -> Value {
         .collect();
     json!({
         "name": VIEW_TOOL,
-        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", ViewRecord::MAX_PER_TURN),
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. timer: a countdown the person asked for. It runs by itself, rings once and tells them, and they can pause it, cancel it or add time; you are not told when it rings, so use schedule_message instead when you have something to do then. A timer takes no actions, and its length cannot be changed: end it, which cancels it, and show a new one. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", ViewRecord::MAX_PER_TURN),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -42,6 +43,16 @@ pub(super) fn definition() -> Value {
                         "text": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_TEXT_CHARS, "description": "The message exactly as it will be sent."},
                     },
                     "required": ["to", "text"],
+                    "additionalProperties": false,
+                },
+                "timer": {
+                    "type": "object",
+                    "description": "For kind timer.",
+                    "properties": {
+                        "label": {"type": "string", "minLength": 1, "maxLength": MAX_TIMER_LABEL_CHARS, "description": "What it is for: Pasta, or 20 minute timer."},
+                        "seconds": {"type": "integer", "minimum": 1, "maximum": MAX_TIMER_SECONDS},
+                    },
+                    "required": ["label", "seconds"],
                     "additionalProperties": false,
                 },
                 "actions": {
@@ -126,6 +137,7 @@ pub(super) async fn run(
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
     let write = checked(arguments)?;
+    let ends = matches!(write, ViewWrite::End { .. });
     let command = super::conversation_tools::identity(&source, &call, VIEW_TOOL);
     let admitted = service
         .admit_agent_tool(
@@ -148,14 +160,14 @@ pub(super) async fn run(
             ViewWriteError::Changed(revision) => format!("view_changed:{revision}"),
             error => error.code().to_owned(),
         })?;
-    Ok(answer(&record))
+    Ok(answer(&record, ends))
 }
 
-fn answer(record: &ViewRecord) -> Value {
+fn answer(record: &ViewRecord, ends: bool) -> Value {
     json!({
         "viewId": record.view.to_string(),
         "revision": record.revision,
-        "state": if record.ended { "ended" } else { "shown" },
+        "state": if ends || record.ended { "ended" } else { "shown" },
     })
 }
 

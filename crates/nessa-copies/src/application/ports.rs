@@ -9,6 +9,7 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::Entropy;
 use nessa_sync::publishing::application::{Changed, Facts};
+use nessa_timer::WallClock;
 use std::sync::Arc;
 
 #[async_trait]
@@ -190,16 +191,12 @@ pub trait CopiesStore: Send + Sync {
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem>;
 }
 
-pub trait CopyClock: Send + Sync {
-    fn now_ms(&self) -> u64;
-}
-
 #[derive(Clone)]
 pub struct CopyPorts {
     pub sign_ins: Arc<dyn SignIns>,
     pub service: Arc<dyn CopyService>,
     pub source: Arc<dyn CopySource>,
     pub store: Arc<dyn CopiesStore>,
-    pub clock: Arc<dyn CopyClock>,
+    pub clock: Arc<dyn WallClock>,
     pub entropy: Arc<dyn Entropy>,
 }

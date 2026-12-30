@@ -285,6 +285,13 @@
     "pluginId": "phones",
     "view": "phone"
   },
+  "TimersPressParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "requestId": "timer-1",
+    "viewId": "0123456789abcdef0123456789abcdef",
+    "ifRevision": 1,
+    "control": "pause"
+  },
   "SessionsRenameParams": {
     "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "rename-1",

@@ -14,12 +14,17 @@ export function useOwnChatHere(sessionId: string): boolean {
   )
 }
 
-export function useKeysHere(sessionId: string): boolean {
-  const kept = useContext(SecretsContext) !== undefined
+export function useOwnFolderHere(sessionId: string): boolean {
   const isOwn = useOwnChatHere(sessionId)
   const worksHere = useWorkspaceSelector(
     (state) =>
       (selectTranscript(state, sessionId)?.lease?.environment ?? "here") === "here",
   )
-  return kept && isOwn && worksHere
+  return isOwn && worksHere
+}
+
+export function useKeysHere(sessionId: string): boolean {
+  const kept = useContext(SecretsContext) !== undefined
+  const isHere = useOwnFolderHere(sessionId)
+  return kept && isHere
 }

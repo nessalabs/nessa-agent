@@ -1,7 +1,8 @@
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::Repository,
     domain::{EntryName, Failure, Passphrase},
-    infrastructure::{EncryptedFileVault, OsEntropy},
+    infrastructure::EncryptedFileVault,
 };
 use std::sync::Arc;
 fn password() -> Passphrase {

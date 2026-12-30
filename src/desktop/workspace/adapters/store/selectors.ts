@@ -1,5 +1,10 @@
 import { baseChoiceOf, baseIsOpen } from "../../application/usecases/chat-base"
-import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
+import {
+  cardOpenOn,
+  isHidden,
+  workspaceKeysSuspended,
+  type HiddenCompanion,
+} from "../../model/chat-details"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
 import type { QuotedSelection } from "../../model/quoted-selections"
@@ -319,6 +324,10 @@ export const selectTurnAsked = (state: Root, sessionId: string) =>
   state.workspace.turnAsked?.sessionId === sessionId ? state.workspace.turnAsked : null
 
 const nothingSent: readonly TurnMessage[] = []
+
+export const selectTurnTaken = (state: Root, sessionId: string, turnId: string) =>
+  selectTranscript(state, sessionId)?.messages.some(({ id }) => id === turnId) === true ||
+  selectOutbox(state, sessionId).some(({ id, delivery }) => id === turnId && !delivery)
 
 export const selectOutbox = (state: Root, sessionId: string): readonly TurnMessage[] =>
   entry(state.workspace.outbox, sessionId) ?? nothingSent
@@ -682,6 +691,9 @@ export const selectChatDetailsCard = (state: Root, pane: number) =>
   cardOpenOn(state.workspace.chatDetails, pane)
 
 export const selectChatView = (state: Root) => state.workspace.chatDetails.view
+
+export const selectCompanionHidden = (state: Root, asked: HiddenCompanion) =>
+  isHidden(state.workspace.chatDetails, asked)
 
 export const selectWorkspaceKeysSuspended = (state: Root) =>
   workspaceKeysSuspended(state.workspace.chatDetails) ||

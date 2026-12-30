@@ -25,6 +25,7 @@ import {
   companionScreens,
   servicesScreens,
   keysScreens,
+  databaseScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -37,6 +38,7 @@ const sideChatSources = [
 
 const messageCardSources = [
   "src/conversation/ui/agent-view.",
+  "src/conversation/ui/timer-card.",
   "src/desktop/workspace/ui/transcript/agent-views.",
 ]
 
@@ -45,6 +47,14 @@ async function openMessageCards(page) {
   await page.locator(".workspace-switcher input").fill("Back up the NAS")
   await page.getByRole("option", { name: /Back up the NAS to B2/ }).click()
   await page.locator('[data-view-state="open"]').waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openTimers(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Essay: calm")
+  await page.getByRole("option", { name: /Essay: calm software/ }).click()
+  await page.locator('[data-timer="paused"]').waitFor()
   await page.waitForTimeout(400)
 }
 
@@ -272,6 +282,15 @@ export const screens = [
     sources: messageCardSources,
   },
   {
+    name: "timer-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openTimers,
+    sources: [...messageCardSources, "src/conversation/model/view-timer.ts"],
+  },
+  {
     name: "message-cards-narrow",
     page: "/desktop.html",
     ready: css.workspace,
@@ -379,6 +398,7 @@ export const screens = [
   ...companionScreens,
   ...servicesScreens,
   ...keysScreens,
+  ...databaseScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",
@@ -1157,8 +1177,53 @@ export const screens = [
     size: { width: 420, height: 760 },
     sources: [
       "src/panel/fixture/plan-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/plan-card.",
       "src/conversation/model/agent-plan.ts",
+    ],
+  })),
+  ...["written", "answered", "typed"].map((state) => ({
+    name: `panel-message-${state}`,
+    page: `/tray-preview.html?message=${state === "typed" ? "written" : state}`,
+    ready: "[data-view]",
+    size: { width: 420, height: 520 },
+    ...(state === "typed"
+      ? {
+          open: (page) =>
+            page.locator("[data-view] textarea").fill("Ten minutes late, sorry!"),
+        }
+      : {}),
+    sources: [
+      "src/panel/fixture/message-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/agent-view.",
+      "src/conversation/ui/message-edits.ts",
+      "src/conversation/model/message-edit.ts",
+    ],
+  })),
+  ...[
+    "running",
+    "running-long",
+    "hours",
+    "hours-long",
+    "day",
+    "day-long",
+    "paused",
+    "rang",
+    "rang-long",
+    "over",
+    "cancelled",
+    "cancelled-long",
+  ].map((state) => ({
+    name: `panel-timer-${state}`,
+    page: `/tray-preview.html?timer=${state}`,
+    ready: "[data-timer]",
+    size: { width: 420, height: 520 },
+    sources: [
+      "src/panel/fixture/timer-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/timer-card.",
+      "src/conversation/model/view-timer.ts",
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

@@ -4,7 +4,7 @@ use nessa_auth_pairing::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
 };
 use nessa_protocol::relay::wire::read_frame;
-use nessa_timer::{manual::ManualTimer, Moment};
+use nessa_timer::{manual::ManualTimer, EntropyError, Moment};
 use std::{
     sync::atomic::{AtomicU8, Ordering},
     time::Duration,
@@ -14,10 +14,11 @@ use zeroize::Zeroizing;
 
 #[derive(Default)]
 struct Counting(AtomicU8);
-impl RelayEntropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) {
+impl Entropy for Counting {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), EntropyError> {
         let next = self.0.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         bytes.fill(next);
+        Ok(())
     }
 }
 

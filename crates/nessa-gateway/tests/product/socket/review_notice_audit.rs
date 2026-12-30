@@ -1,11 +1,11 @@
 use super::*;
 use crate::conversation::application::{
     ConversationError, ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditRecord,
-    ReviewNoticeClock as AuditClock, ReviewNoticeSleep,
 };
 use crate::conversation_test_support::{ObservedPolicy, RecordingReviewNoticeAudit};
 use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_conversation_stores::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
+use nessa_timer::{Moment, Sleep, Timer as AuditClock, TokioTimer};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -146,10 +146,10 @@ impl ManualAuditClock {
 }
 
 impl AuditClock for ManualAuditClock {
-    fn now(&self) -> u64 {
-        self.elapsed.load(Ordering::SeqCst)
+    fn now(&self) -> Moment {
+        Moment::from_origin(Duration::from_millis(self.elapsed.load(Ordering::SeqCst)))
     }
-    fn sleep_until(&self, deadline: u64) -> ReviewNoticeSleep {
+    fn sleep_until(&self, deadline: Moment) -> Sleep {
         let elapsed = self.elapsed.clone();
         let changed = self.changed.clone();
         Box::pin(async move {
@@ -157,7 +157,7 @@ impl AuditClock for ManualAuditClock {
                 let notified = changed.notified();
                 tokio::pin!(notified);
                 notified.as_mut().enable();
-                if elapsed.load(Ordering::SeqCst) >= deadline {
+                if Duration::from_millis(elapsed.load(Ordering::SeqCst)) >= deadline.since_origin() {
                     return;
                 }
                 notified.await;
@@ -188,7 +188,7 @@ async fn review_notice_policy_decisions_preserve_audit_evidence() {
     ] {
         let audit = Arc::new(RecordingReviewNoticeAudit::default());
         let mut fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         fixture.state.reads.conversation_access = Some(Arc::new(Answer(decision.clone())));
         let expected = usize::from(matches!(decision, AccessDecision::Allow { .. }));
         let payload = notice_snapshot(
@@ -262,7 +262,7 @@ async fn review_notice_reselects_after_authority_changes_during_audit() {
     for demote in [false, true] {
         let (audit, acknowledge) = GatedAudit::one();
         let fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         let session = authenticate(&fixture.state).await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
@@ -315,7 +315,7 @@ async fn review_notice_reselects_after_authority_changes_during_audit() {
 #[tokio::test]
 async fn review_notice_disabled_recipient_closes_after_audit() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let session = authenticate(&fixture.state).await;
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
@@ -350,7 +350,7 @@ async fn review_notice_reselects_after_shared_changes_during_audit() {
     for clear_board in [false, true] {
         let (audit, acknowledge) = GatedAudit::one();
         let fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         let (task, mut frames, authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
         audit.captured().await;
         let next_acknowledgement = if clear_board {
@@ -417,7 +417,7 @@ async fn review_notice_reselects_after_shared_changes_during_audit() {
 #[tokio::test]
 async fn review_notice_mixed_authority_batch_is_reselected() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let other = "00000000-0000-4000-8000-00000000000b";
     let conversation = owned_conversation(other, "other");
     fixture
@@ -481,7 +481,7 @@ impl ReviewNoticeAudit for ChangingAudit {
 async fn review_notice_continuous_change_has_bounded_selection_attempts() {
     let mut fixture = ReviewFixture::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(TokioTimer::new()),
     );
     let audit = Arc::new(ChangingAudit {
         authority: fixture.authority.clone(),
@@ -491,7 +491,7 @@ async fn review_notice_continuous_change_has_bounded_selection_attempts() {
         .state
         .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
             audit.clone(),
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(TokioTimer::new()),
         )));
     let session = authenticate(&fixture.state).await;
     let (socket, mut peer) = test_socket(None);
@@ -520,7 +520,7 @@ async fn review_notice_continuous_change_has_bounded_selection_attempts() {
 async fn review_notice_exhaustion_names_the_check_behind_each_pass() {
     let mut fixture = ReviewFixture::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(TokioTimer::new()),
     );
     let audit = Arc::new(ChangingAudit {
         authority: fixture.authority.clone(),
@@ -530,7 +530,7 @@ async fn review_notice_exhaustion_names_the_check_behind_each_pass() {
         .state
         .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
             audit,
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(TokioTimer::new()),
         )));
     let session = authenticate(&fixture.state).await;
     let (_authority, updates) = watch::channel(session.auth_revision());
@@ -585,7 +585,7 @@ impl ReviewNoticeAudit for BoardChurnAudit {
 async fn review_notice_board_traffic_during_audit_is_published_without_closing() {
     let mut fixture = ReviewFixture::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(TokioTimer::new()),
     );
     let audit = Arc::new(BoardChurnAudit {
         board: fixture.board.clone(),
@@ -596,7 +596,7 @@ async fn review_notice_board_traffic_during_audit_is_published_without_closing()
         .state
         .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
             audit.clone(),
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(TokioTimer::new()),
         )));
     let (task, mut frames, authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
     let first = timeout(Duration::from_secs(2), frames.recv())
@@ -687,7 +687,7 @@ async fn review_notice_audit_survives_publisher_loss() {
         let (captured_log, _logging) = limit_log();
         let (audit, acknowledge) = GatedAudit::one();
         let fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         let session = authenticate(&fixture.state).await;
         let (socket, peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
@@ -723,7 +723,7 @@ async fn review_notice_audit_survives_publisher_loss() {
 #[tokio::test]
 async fn review_notice_audit_precedes_ui_backpressure() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let slots = Arc::new(Semaphore::new(1));
     let held = slots.clone().acquire_owned().await.unwrap();
     let (task, mut receive, authority) = fixture.publish(slots).await;
@@ -749,7 +749,7 @@ async fn review_notice_audit_survives_wire_failure() {
         let (captured_log, _logging) = limit_log();
         let (audit, acknowledge) = GatedAudit::one();
         let fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         let session = authenticate(&fixture.state).await;
         let (socket, peer) = test_socket(None);
         let TestPeer {
@@ -789,7 +789,7 @@ async fn review_notice_audit_survives_wire_failure() {
 async fn review_notice_missing_audit_refuses_before_policy() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
     let mut fixture =
-        ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+        ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let policy = Arc::new(ObservedPolicy::default());
     fixture.state.reads.conversation_access = Some(policy.clone());
     fixture.state.reads.review_auditor = None;
@@ -918,15 +918,15 @@ struct PanickingAuditClock {
     fail_on: u64,
 }
 impl AuditClock for PanickingAuditClock {
-    fn now(&self) -> u64 {
+    fn now(&self) -> Moment {
         assert_ne!(
             self.calls.fetch_add(1, Ordering::SeqCst),
             self.fail_on,
             "audit clock fault"
         );
-        0
+        Moment::from_origin(Duration::ZERO)
     }
-    fn sleep_until(&self, _: u64) -> ReviewNoticeSleep {
+    fn sleep_until(&self, _: Moment) -> Sleep {
         Box::pin(std::future::pending())
     }
 }
@@ -1010,7 +1010,7 @@ async fn review_notice_audit_sink_panic_closes_without_disclosure() {
     for invocation in [false, true] {
         let fixture = ReviewFixture::new(
             Arc::new(PanickingAudit(invocation)),
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(TokioTimer::new()),
         );
         let session = authenticate(&fixture.state).await;
         let (_authority, updates) = watch::channel(session.auth_revision());
@@ -1054,7 +1054,7 @@ async fn review_notice_refused_facts_do_not_fabricate_policy_audit() {
     for refusal in 0..4 {
         let audit = Arc::new(RecordingReviewNoticeAudit::default());
         let mut fixture =
-            ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+            ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
         let policy = Arc::new(ObservedPolicy::default());
         fixture.state.reads.conversation_access = Some(policy.clone());
         let session = authenticate(&fixture.state).await;
@@ -1221,7 +1221,7 @@ async fn review_notice_durable_audit_preserves_typed_decisions() {
             DurableReviewNoticeAudit::new(path.clone(), Arc::new(FixedClock), Uuid::from_u128(3))
                 .unwrap(),
         );
-        let mut fixture = ReviewFixture::new(audit, Arc::new(MonotonicReviewNoticeClock::new()));
+        let mut fixture = ReviewFixture::new(audit, Arc::new(TokioTimer::new()));
         fixture.state.reads.conversation_access = Some(Arc::new(Answer(decision)));
         notice_snapshot(
             fixture.board.clone(),
@@ -1368,7 +1368,7 @@ async fn review_notice_durable_audit_failure_prevents_publication_and_preserves_
         DurableReviewNoticeAudit::new(path.clone(), Arc::new(FixedClock), Uuid::from_u128(2))
             .unwrap(),
     );
-    let fixture = ReviewFixture::new(audit, Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit, Arc::new(TokioTimer::new()));
     let (first, mut frames, authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
     timeout(Duration::from_secs(2), frames.recv())
         .await
@@ -1419,7 +1419,7 @@ async fn review_notice_durable_audit_failure_prevents_publication_and_preserves_
 #[tokio::test]
 async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let session = authenticate(&fixture.state).await;
     let (release, gate) = oneshot::channel();
     let (socket, mut peer) = test_socket(Some(gate));
@@ -1491,7 +1491,7 @@ impl ConversationAccessPolicyEvaluator for PanickingReviewPolicy {
 async fn review_notice_publisher_panic_ends_connection() {
     let mut fixture = ReviewFixture::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(TokioTimer::new()),
     );
     fixture.state.reads.conversation_access = Some(Arc::new(PanickingReviewPolicy));
     let session = authenticate(&fixture.state).await;
@@ -1913,7 +1913,7 @@ fn review_count(queued: QueuedResponse) -> usize {
 #[tokio::test]
 async fn deletion_before_the_metadata_read_publishes_no_candidate() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     fixture
         .repository
         .record_deletion(
@@ -1941,7 +1941,7 @@ async fn deletion_before_the_metadata_read_publishes_no_candidate() {
 #[tokio::test]
 async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_admin() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     *fixture.authority.snapshot.lock().unwrap() =
         snapshot(MembershipRole::Member, MembershipStatus::Active);
     let (entered, waiting) = oneshot::channel();
@@ -1991,7 +1991,7 @@ async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_
 #[tokio::test]
 async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_decision() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let (task, mut receive, authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
     audit.captured().await;
     {
@@ -2033,7 +2033,7 @@ async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_dec
 #[tokio::test]
 async fn deletion_during_audit_acknowledgement_retries_once_and_does_not_publish() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let (task, mut receive, authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
     audit.captured().await;
     fixture
@@ -2059,7 +2059,7 @@ async fn deletion_during_audit_acknowledgement_retries_once_and_does_not_publish
 #[tokio::test]
 async fn deletion_after_admission_still_delivers_the_admitted_notice() {
     let (audit, acknowledge) = GatedAudit::one();
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let session = authenticate(&fixture.state).await;
     let (authority, updates) = watch::channel(session.auth_revision());
     let (send, mut receive) = mpsc::channel(1);
@@ -2130,7 +2130,7 @@ async fn deletion_after_admission_still_delivers_the_admitted_notice() {
 #[tokio::test]
 async fn visibility_change_during_token_validation_drops_the_in_flight_candidate() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let (entered, waiting) = oneshot::channel();
     let (release, released) = oneshot::channel();
     *fixture.repository.metadata_load_gate.lock().unwrap() = Some((entered, released));
@@ -2168,7 +2168,7 @@ async fn visibility_change_during_token_validation_drops_the_in_flight_candidate
 #[tokio::test]
 async fn replaced_incarnation_with_a_reused_revision_does_not_publish_deleted_metadata() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let (entered, waiting) = oneshot::channel();
     let (release, released) = oneshot::channel();
     *fixture.repository.metadata_load_gate.lock().unwrap() = Some((entered, released));
@@ -2212,7 +2212,7 @@ async fn replaced_incarnation_with_a_reused_revision_does_not_publish_deleted_me
 #[tokio::test]
 async fn review_notice_refuses_unknown_catalogue_before_disclosure_or_audit() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     fixture
         .repository
         .catalogue_incarnation
@@ -2236,7 +2236,7 @@ async fn review_notice_refuses_unknown_catalogue_before_disclosure_or_audit() {
 #[tokio::test]
 async fn a_summary_revision_during_audited_selection_does_not_force_another_answer() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
-    let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
+    let fixture = ReviewFixture::new(audit.clone(), Arc::new(TokioTimer::new()));
     let (entered, waiting) = oneshot::channel();
     let (release, released) = oneshot::channel();
     *fixture.repository.metadata_load_gate.lock().unwrap() = Some((entered, released));
@@ -2298,7 +2298,7 @@ async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_pu
         )
         .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
             audit.clone(),
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(TokioTimer::new()),
         )));
     let session = authenticate(&state).await;
     let entered = Arc::new(std::sync::Barrier::new(2));

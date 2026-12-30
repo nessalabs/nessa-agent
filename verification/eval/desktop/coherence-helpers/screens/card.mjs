@@ -8,6 +8,12 @@ const LOCK = new URL(
 )
 const lock = JSON.parse(readFileSync(LOCK, "utf8"))
 
+const SIGN = new URL(
+  "../../../../../crates/nessa-agent-tools/tests/conversation/station-sign.json",
+  import.meta.url,
+)
+const sign = JSON.parse(readFileSync(SIGN, "utf8"))
+
 const NEAR = { x: 200, y: 200 }
 
 const cardScreen = (name, face, { at = NEAR, marks = [], size = {}, after } = {}) => ({
@@ -73,6 +79,23 @@ const guessing = (more = {}, guess = GUESS) => ({
   step: 0,
   ...more,
 })
+const TRIPS = { size: { width: 640, height: 480 } }
+const LONGEST_TRIPS = {
+  title: "To Llanfairpwllgwyngyll-Gogerychwyrndrob",
+  rows: ["#000000", "#ff6319", "#ffffff", "#0039a6"].map((color, at) => ({
+    line: ["M15-S", "D", "京浜", "4X"][at],
+    color,
+    text: ["Christopher St-Sheridan Square W", "Delays"][at % 2],
+    time: "10:14 PM",
+    note: "11:36 PM",
+  })),
+  source: "transportnsw.info/trip and the operator's own page, timetable",
+}
+const BUSES = {
+  title: "Buses, Sunday",
+  rows: [{ line: "M15", color: "#00aeef", letters: "white", text: "South Ferry" }],
+  source: "mta.info",
+}
 const drags = (x, y) => async (page) => {
   const box = await page.getByRole("slider").boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -116,7 +139,30 @@ const writes = (words) => async (page) => {
   await page.getByRole("textbox").fill(words)
 }
 
+const clicks = (more = {}, count = {}) => ({
+  kind: "click",
+  click: 1,
+  app: "Mail",
+  name: "Send",
+  reason: "You asked me to answer Anna and send it.",
+  counts: false,
+  count: { seconds: null, keys: "taken", ...count },
+  ...more,
+})
+const LONGEST_CLICK = {
+  app: "Affinity Photo for Business",
+  name: "Continue with the changed delivery address and pay the whole amount later today",
+  reason:
+    "You asked me to finish the order, and this is the last step that still has to be done before the shop can send the parcel on its way to you.",
+}
+
 export const screens = [
+  cardScreen("click", clicks()),
+  cardScreen("click-count", clicks({ name: "Next" }, { seconds: 5 })),
+  cardScreen("click-no-keys", clicks({ name: "Next" }, { keys: "none" })),
+  cardScreen("click-soon", clicks({ name: "Next" }, { seconds: 6, keys: "soon" })),
+  cardScreen("click-longest", clicks(LONGEST_CLICK, { seconds: 6 })),
+  cardScreen("click-over", clicks(), { after: over("Don’t") }),
   cardScreen("reply", asksBack()),
   cardScreen("reply-waiting", asksBack({ phase: "waiting" })),
   cardScreen("reply-written", asksBack(), {
@@ -165,6 +211,13 @@ export const screens = [
     size: { width: 540, height: 470 },
     after: (page) => page.waitForTimeout(1_400),
   }),
+  cardScreen("trips", { ...line(sign.text), trips: sign.trips }, TRIPS),
+  cardScreen("trips-longest", { ...line(sign.text), trips: LONGEST_TRIPS }, TRIPS),
+  cardScreen(
+    "trips-edge",
+    { ...line("The M15 is the last bus."), trips: BUSES },
+    { ...TRIPS, at: { x: 930, y: 900 } },
+  ),
   cardScreen("marks", line("Five ways to point at something."), {
     at: spot(560, 700),
     marks: MARKS,

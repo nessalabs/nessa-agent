@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
 use nessa_contract_desk::shapes::{
-    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, ScreenReply, WindowAsk,
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenClickKind, ScreenEnded,
+    ScreenReply, WindowAsk,
 };
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_workspace_windows::{ScreenAction, ScreenEnd, ScreenTold, WindowCommand};
+use nessa_workspace_windows::{ClickKind, ScreenAction, ScreenEnd, ScreenTold, WindowCommand};
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
 use super::drawing::{drawing as drawing_to_wire, marks as marks_to_wire, spot};
+use super::trips::trips as trips_to_wire;
 
 pub(super) async fn tell_each(mut commands: mpsc::Receiver<WindowCommand>, tell: Arc<dyn Tell>) {
     while let Some(command) = commands.recv().await {
@@ -37,7 +39,7 @@ fn screen_event(told: ScreenTold) -> Event {
             serde_json::to_value(ScreenAsk {
                 command_id: id,
                 turn_id: execution,
-                action: screen_action(action),
+                action: screen_action(*action),
             }),
         ),
         ScreenTold::Ended { execution, end } => (
@@ -68,7 +70,11 @@ fn screen_action(action: ScreenAction) -> WireAction {
         copy: None,
         marks: None,
         drawing: None,
+        trips: None,
         reply: None,
+        name: None,
+        reason: None,
+        click_kind: None,
     };
     match action {
         ScreenAction::Read => bare(ScreenActionKind::Read),
@@ -88,17 +94,30 @@ fn screen_action(action: ScreenAction) -> WireAction {
             copy,
             marks,
             drawing,
+            trips,
             reply,
         } => WireAction {
             text: Some(text),
             at: at.map(spot),
             copy,
             marks: marks_to_wire(marks),
-            drawing: drawing.map(drawing_to_wire),
+            drawing: drawing.map(|drawing| drawing_to_wire(*drawing)),
+            trips: trips.map(|trips| trips_to_wire(&trips)),
             reply: reply.map(|reply| ScreenReply {
                 tried: reply.is_tried.then_some(true),
             }),
             ..bare(ScreenActionKind::Show)
+        },
+        ScreenAction::Click(click) => WireAction {
+            at: Some(spot(click.at())),
+            name: Some(click.name().into()),
+            reason: Some(click.reason().into()),
+            click_kind: Some(match click.kind() {
+                ClickKind::Asked => ScreenClickKind::Asked,
+                ClickKind::Unsure => ScreenClickKind::Unsure,
+                ClickKind::Changes => ScreenClickKind::Changes,
+            }),
+            ..bare(ScreenActionKind::Click)
         },
     }
 }

@@ -1,13 +1,15 @@
 use super::owner_ask::parse;
+use super::screen_clicks;
 use super::screen_drawing::{
     drawing, drawing_schema, marks, marks_schema, one_line, DrawingGiven, MarkGiven, Spot,
 };
+use super::screen_trips::{trips, trips_schema, TripsGiven};
 use nessa_conversation::application::{
-    AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
-    SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
+    AgentToolRequest, ConversationError, ConversationService, ScreenUseError, ScreenUsed,
+    CLICK_TOOL, READ_FIELD_TOOL, SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{drawing as limits, CardReply, ScreenAction, ScreenField};
+use nessa_workspace_windows::{limits, CardReply, ClickFound, ScreenAction};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -19,7 +21,7 @@ pub(super) fn is_screen_tool(tool: &str) -> bool {
     SCREEN_TOOLS.contains(&tool)
 }
 
-pub(super) fn definitions() -> [Value; 3] {
+pub(super) fn definitions() -> [Value; 4] {
     [
         json!({
             "name": READ_FIELD_TOOL,
@@ -44,7 +46,7 @@ pub(super) fn definitions() -> [Value; 3] {
         }),
         json!({
             "name": SHOW_CARD_TOOL,
-            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot. Give marks to circle, box, underline, bracket or point an arrow at things on their screen. Give drawing instead when something needs a picture that the screen does not have. When you teach, do not only tell: let them guess first with a drawing's guess, and then give reply to have them say it back in their own words.",
+            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot. Give marks to circle, box, underline, bracket or point an arrow at things on their screen. Give drawing instead when something needs a picture that the screen does not have. For a train, bus or ferry, give trips and they see a station sign in the lines' own colors. When you teach, do not only tell: let them guess first with a drawing's guess, and then give reply to have them say it back in their own words.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -62,9 +64,10 @@ pub(super) fn definitions() -> [Value; 3] {
                     "copy": {"type": "string", "minLength": 1, "maxLength": MAX_TYPED_CHARS, "description": "Words ready to use, which the person can copy."},
                     "marks": marks_schema(),
                     "drawing": drawing_schema(),
+                    "trips": trips_schema(),
                     "reply": {
                         "type": "object",
-                        "description": "Let the person answer in their own words, by typing on the card or by holding the keys and saying it. text asks the question. End your turn after it: the place to write opens then, and the answer is their next message. Judge what they meant, not how they put it. When they miss, show the question again with a hint and tried, not the answer. When they are right, say so on a plain card with one thing to add. There is no copy, marks or drawing with it.",
+                        "description": "Let the person answer in their own words, by typing on the card or by holding the keys and saying it. text asks the question. End your turn after it: the place to write opens then, and the answer is their next message. Judge what they meant, not how they put it. When they miss, show the question again with a hint and tried, not the answer. When they are right, say so on a plain card with one thing to add. There is no copy, marks, drawing or trips with it.",
                         "properties": {
                             "tried": {"type": "boolean", "description": "Set it once they have tried. They then also get a Show me button, which sends the words Show me."},
                         },
@@ -76,6 +79,7 @@ pub(super) fn definitions() -> [Value; 3] {
             },
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
         }),
+        screen_clicks::definition(),
     ]
 }
 
@@ -105,6 +109,8 @@ struct Shown {
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     drawing: Option<DrawingGiven>,
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    trips: Option<TripsGiven>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     reply: Option<ReplyGiven>,
 }
 
@@ -128,7 +134,7 @@ impl From<String> for Refusal {
 }
 
 impl Refusal {
-    fn because(why: impl Into<String>) -> Self {
+    pub(super) fn because(why: impl Into<String>) -> Self {
         Self {
             code: "invalid_request".into(),
             why: Some(why.into()),
@@ -147,6 +153,7 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         copy,
         marks: marked,
         drawing: drawn,
+        trips: board,
         reply,
     } = parse(arguments)?;
     let text = one_line(&text);
@@ -161,6 +168,12 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
     }
     if drawn.is_some() && (copy.is_some() || marked.is_some()) {
         return Err(Refusal::because("A drawing takes no copy and no marks."));
+    }
+    if board.is_some() && (copy.is_some() || marked.is_some() || drawn.is_some() || reply.is_some())
+    {
+        return Err(Refusal::because(
+            "Trips take no copy, no marks, no drawing and no reply.",
+        ));
     }
     if reply.is_some() && (copy.is_some() || marked.is_some() || drawn.is_some()) {
         return Err(Refusal::because(
@@ -178,7 +191,16 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         at: at.map(Into::into),
         copy,
         marks: marks(marked.unwrap_or_default()).map_err(Refusal::because)?,
-        drawing: drawn.map(drawing).transpose().map_err(Refusal::because)?,
+        drawing: drawn
+            .map(drawing)
+            .transpose()
+            .map_err(Refusal::because)?
+            .map(Box::new),
+        trips: board
+            .map(trips)
+            .transpose()
+            .map_err(|refused| Refusal::because(refused.meaning()))?
+            .map(Box::new),
         reply: reply.map(|ReplyGiven { tried }| CardReply { is_tried: tried }),
     })
 }
@@ -189,6 +211,9 @@ pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, Refu
     }
     if tool == SHOW_CARD_TOOL {
         return card(arguments);
+    }
+    if tool == CLICK_TOOL {
+        return screen_clicks::click(arguments).map(ScreenAction::Click);
     }
     let Typed {
         text,
@@ -235,9 +260,11 @@ fn meaning(code: &str) -> &'static str {
     }
 }
 
-fn answer(field: Option<ScreenField>) -> Value {
-    let Some(field) = field else {
-        return json!({"shown": true});
+fn answer(used: ScreenUsed) -> Value {
+    let field = match used {
+        ScreenUsed::Field(field) => field,
+        ScreenUsed::Shown => return json!({"shown": true}),
+        ScreenUsed::Clicked(found) => return screen_clicks::clicked(found),
     };
     json!({
         "app": field.app,
@@ -251,6 +278,20 @@ fn answer(field: Option<ScreenField>) -> Value {
     })
 }
 
+enum NotUsed {
+    Refused(Refusal),
+    NotClicked {
+        code: &'static str,
+        found: ClickFound,
+    },
+}
+
+impl From<Refusal> for NotUsed {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,
@@ -259,12 +300,20 @@ pub(super) async fn run(
     arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, Value> {
+    let means = if tool == CLICK_TOOL {
+        screen_clicks::meaning
+    } else {
+        meaning
+    };
     used(service, source, call, tool, arguments, stop)
         .await
         .map(answer)
-        .map_err(|Refusal { code, why }| {
-            let meaning = why.unwrap_or_else(|| meaning(&code).to_owned());
-            json!({"error": code, "meaning": meaning})
+        .map_err(|not_used| match not_used {
+            NotUsed::Refused(Refusal { code, why }) => {
+                let meaning = why.unwrap_or_else(|| means(&code).to_owned());
+                json!({"error": code, "meaning": meaning})
+            }
+            NotUsed::NotClicked { code, found } => screen_clicks::not_clicked(code, &found),
         })
 }
 
@@ -275,27 +324,32 @@ async fn used(
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
-) -> Result<Option<ScreenField>, Refusal> {
+) -> Result<ScreenUsed, NotUsed> {
     let action = checked(&tool, arguments)?;
     let command = super::conversation_tools::identity(&source, &call, &tool);
     let request = AgentToolRequest {
         logical: call.clone(),
         command,
     };
+    let refused = |code: String| NotUsed::from(Refusal::from(code));
     let admitted = service
         .admit_agent_tool(source, call.clone(), tool, None, request, stop)
         .await
-        .map_err(|error| match error {
-            ConversationError::NotFound => "not_asked_here".to_owned(),
-            error => super::conversation_tools::code(error),
+        .map_err(|error| {
+            refused(match error {
+                ConversationError::NotFound => "not_asked_here".to_owned(),
+                error => super::conversation_tools::code(error),
+            })
         })?;
     let answered = service.use_screen(&admitted, &call, action).await;
-    Ok(answered.map_err(|error| match error {
-        ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
-        ScreenUseError::Refused(code) => code.to_owned(),
-        ScreenUseError::Unsure => "typing_unsure".to_owned(),
-        ScreenUseError::NotSureShown => "not_shown".to_owned(),
-    })?)
+    answered.map_err(|error| match error {
+        ScreenUseError::Conversation(error) => refused(super::conversation_tools::code(error)),
+        ScreenUseError::Refused(code) => refused(code.to_owned()),
+        ScreenUseError::Unsure => refused("typing_unsure".to_owned()),
+        ScreenUseError::NotSureShown => refused("not_shown".to_owned()),
+        ScreenUseError::NotClicked { code, found } => NotUsed::NotClicked { code, found },
+        ScreenUseError::NotSureClicked => refused("click_unsure".to_owned()),
+    })
 }
 
 #[cfg(test)]

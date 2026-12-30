@@ -1,4 +1,4 @@
-use nessa_workspace_windows::{drawing as limits, ScreenSpot};
+use nessa_workspace_windows::{limits, ScreenSpot};
 use nessa_workspace_windows::{
     Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnHeight, DrawnKind, DrawnMove, DrawnPart,
     GuessWay, Mark, MarkKind,
@@ -175,7 +175,7 @@ pub(super) fn drawing(given: DrawingGiven) -> Result<Drawing, String> {
     }
 }
 
-fn spot(description: &str, width: u32, height: u32) -> Value {
+pub(super) fn spot(description: &str, width: u32, height: u32) -> Value {
     json!({
         "type": "object",
         "description": description,
@@ -188,15 +188,15 @@ fn spot(description: &str, width: u32, height: u32) -> Value {
     })
 }
 
-fn word(description: &str, most: usize) -> Value {
+pub(super) fn word(description: &str, most: usize) -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": most, "description": description})
 }
 
-fn list(items: &Value, most: usize, description: &str) -> Value {
+pub(super) fn list(items: &Value, most: usize, description: &str) -> Value {
     json!({"type": "array", "minItems": 1, "maxItems": most, "items": items, "description": description})
 }
 
-fn names<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> Vec<&'static str> {
+pub(super) fn names<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> Vec<&'static str> {
     all.iter().map(|each| name(*each)).collect()
 }
 
@@ -258,7 +258,7 @@ pub(super) fn drawing_schema() -> Value {
     });
     let guess = json!({
         "type": "object",
-        "description": format!("Let the person guess before they see, when you teach them something that ends up somewhere. The card shows the first step with a line in the middle, which they drag to where they think it ends up. Then it shows the second step, with a thin line at answer. So the card's text asks the question and says to drag the line, the first step must not give the answer away, and neither it nor the second step has a text: the second one's line is right, low or high. For water that rises until its top is at y 300: {{\"way\": \"height\", \"answer\": 300, \"within\": 40, \"right\": \"Yes, level with the river.\", \"low\": \"Higher than that.\", \"high\": \"Not that high.\"}}."),
+        "description": "Let the person guess before they see, when you teach them something that ends up somewhere. The card shows the first step with a line in the middle, which they drag to where they think it ends up. Then it shows the second step, with a thin line at answer. So the card's text asks the question and says to drag the line, the first step must not give the answer away, and neither it nor the second step has a text: the second one's line is right, low or high. For water that rises until its top is at y 300: {\"way\": \"height\", \"answer\": 300, \"within\": 40, \"right\": \"Yes, level with the river.\", \"low\": \"Higher than that.\", \"high\": \"Not that high.\"}.",
         "properties": {
             "way": {"type": "string", "enum": names(GuessWay::ALL, GuessWay::as_str), "description": "height for a level line dragged up and down, across for an upright line dragged sideways."},
             "answer": {"type": "integer", "minimum": 0, "maximum": width, "description": "Where the line belongs, as the same y (height) or x (across) that points use. So for a height 0 is the top and a larger number is lower. It must be further than within from the middle, where the line starts."},

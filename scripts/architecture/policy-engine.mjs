@@ -10,7 +10,7 @@ export { withoutTestItems }
 
 const ADAPTER = /(?:^|\/)cedar\//
 
-const ENGINE = /\bcedar_policy\b/
+const ENGINE = /\b(?:cedar_policy|nessa_cedar)\b/
 
 const IMPLEMENTS =
   /\bimpl\s*(?:<[^{;]*?>\s*)?(?:(?:\w+\s*)?::\s*)*\w*PolicyEvaluator(?:\s*<[^{;]*?>)?\s*\bfor\b/
@@ -114,12 +114,17 @@ export function testCodeFiles(sources, roots = [], { isTestCfg = hasTestCfg } = 
 export function policyEngineViolations(path, source, test = false) {
   const file = normalizedPath(path)
   if (ADAPTER.test(file)) return []
-  if (!source.includes("cedar_policy") && !source.includes("PolicyEvaluator")) return []
+  if (
+    !source.includes("cedar_policy") &&
+    !source.includes("nessa_cedar") &&
+    !source.includes("PolicyEvaluator")
+  )
+    return []
   const text = maskRustNonCode(source)
   const violations = []
   if (ENGINE.test(text))
     violations.push(
-      "the cedar_policy crate is named only inside a `cedar` adapter directory; the rest of the code asks its policy port (CODING_STANDARDS.md#policy-goes-through-cedar)",
+      "the cedar_policy and nessa_cedar crates are named only inside a `cedar` adapter directory; the rest of the code asks its policy port (CODING_STANDARDS.md#policy-goes-through-cedar)",
     )
   if (RENAMED.test(text))
     violations.push(
@@ -134,9 +139,13 @@ export function policyEngineViolations(path, source, test = false) {
 
 export function policyEngineDependencyViolations(dependencies) {
   return dependencies
-    .filter((dependency) => dependency.name === "cedar-policy" && dependency.rename)
+    .filter(
+      (dependency) =>
+        (dependency.name === "cedar-policy" || dependency.name === "nessa-cedar") &&
+        dependency.rename,
+    )
     .map(
       (dependency) =>
-        `the cedar-policy dependency is not renamed (here \`${dependency.rename}\`), so the engine is always named cedar_policy (CODING_STANDARDS.md#policy-goes-through-cedar)`,
+        `the ${dependency.name} dependency is not renamed (here \`${dependency.rename}\`), so the engine is always findable by name (CODING_STANDARDS.md#policy-goes-through-cedar)`,
     )
 }

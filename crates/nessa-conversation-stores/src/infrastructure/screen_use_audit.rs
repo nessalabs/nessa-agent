@@ -1,11 +1,13 @@
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::{
-    ConversationError, ConversationFuture, ScreenUseAudit, ScreenUseAuditRecord, ScreenUseOutcome,
+    ConversationError, ConversationFuture, ScreenClickRecord, ScreenUseAudit, ScreenUseAuditRecord,
+    ScreenUseOutcome,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::Fact;
+use nessa_workspace_windows::ClickBy;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 
@@ -30,6 +32,22 @@ fn told(outcome: &ScreenUseOutcome) -> (&'static str, &'static str, Option<&str>
     }
 }
 
+fn clicked(click: &ScreenClickRecord) -> Value {
+    let found = click.found.as_ref().map(|found| {
+        json!({
+            "name": found.name,
+            "kind": found.kind.as_str(),
+            "by": found.by.map(ClickBy::as_str),
+        })
+    });
+    json!({
+        "name": click.name,
+        "reason": click.reason,
+        "kind": click.kind.as_str(),
+        "found": found,
+    })
+}
+
 impl ScreenUseAudit for DurableScreenUseAudit {
     fn record(&self, record: ScreenUseAuditRecord) -> ConversationFuture<'_, ()> {
         let (phase, outcome, code) = told(&record.outcome);
@@ -43,6 +61,7 @@ impl ScreenUseAudit for DurableScreenUseAudit {
             "app": record.app,
             "action": record.action,
             "letters": record.letters,
+            "click": record.click.as_ref().map(clicked),
             "outcome": outcome,
             "code": code,
             "via": {

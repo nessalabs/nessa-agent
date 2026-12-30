@@ -1,4 +1,4 @@
-import type { ViewPress } from "../../../conversation"
+import type { TimerPress, ViewPress } from "../../../conversation"
 import type { OpenTab } from "../../browser/model/told-pages"
 import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
@@ -205,6 +205,7 @@ export interface WorkspaceSource {
     companion: CompanionToRemove,
     initiator: Initiator,
   ): Promise<void>
+  pressTimer(sessionId: string, press: TimerPress, initiator: Initiator): Promise<void>
   fork(sessionId: string, initiator: Initiator): Promise<string>
   startSideChat(sessionId: string, initiator: Initiator): Promise<string>
   delete(sessionId: string, initiator: Initiator): Promise<void>

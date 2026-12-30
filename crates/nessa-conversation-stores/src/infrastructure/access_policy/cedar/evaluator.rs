@@ -5,10 +5,7 @@ use crate::application::{
     SandboxEgressPolicyEvaluator, ShareTarget,
 };
 use crate::domain::Capabilities;
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, EntityUid, RestrictedExpression};
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth_ports::{
     application::{
@@ -22,11 +19,11 @@ use nessa_auth_ports::{
         PrincipalId,
     },
 };
+use nessa_cedar::{entity_uid, CedarBundle};
 use nessa_types::app_rights::PluginRight;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    str::FromStr,
     sync::Arc,
 };
 
@@ -41,10 +38,8 @@ pub const POLICIES: [&str; 6] = [
 ];
 
 pub struct CedarConversationAccessPolicy {
-    schema: Schema,
-    policies: PolicySet,
+    bundle: CedarBundle,
     built_from: String,
-    authorizer: Authorizer,
     groups: Option<Arc<dyn GroupClosureReader>>,
     apps: Option<Arc<dyn AppReaches>>,
     shares: Option<Arc<dyn ShareRows>>,
@@ -86,42 +81,11 @@ impl CedarConversationAccessPolicy {
             .chain_update(policies)
             .finalize();
         let built_from = format!("{built_from:x}");
-        let schema = Schema::from_json_str(schema).map_err(|error| {
-            format!("the conversation access policy schema does not parse: {error}")
-        })?;
-        let parsed = PolicySet::from_str(policies)
-            .map_err(|error| format!("the conversation access policies do not parse: {error}"))?;
-        let mut policies = PolicySet::new();
-        for policy in parsed.policies() {
-            let Some(id) = policy.annotation("id").filter(|id| !id.is_empty()) else {
-                return Err(format!(
-                    "a conversation access policy has no @id: {}",
-                    policy.id()
-                ));
-            };
-            policies
-                .add(policy.new_id(PolicyId::new(id)))
-                .map_err(|error| {
-                    format!("the conversation access policy @id {id:?} is not unique: {error}")
-                })?;
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            let found: Vec<String> = validation
-                .validation_errors()
-                .map(ToString::to_string)
-                .chain(validation.validation_warnings().map(ToString::to_string))
-                .collect();
-            return Err(format!(
-                "the conversation access policies do not validate: {}",
-                found.join("; ")
-            ));
-        }
+        let bundle = CedarBundle::from_json_schema(schema, policies)
+            .map_err(|error| format!("the conversation access policy bundle failed: {error}"))?;
         Ok(Self {
-            schema,
-            policies,
+            bundle,
             built_from,
-            authorizer: Authorizer::new(),
             groups: None,
             apps: None,
             shares: None,
@@ -402,34 +366,28 @@ impl CedarConversationAccessPolicy {
         resource: Entity,
         context: Context,
     ) -> Result<AccessDecision, Unavailable> {
-        let request = Request::new(
-            principal.uid(),
-            action,
-            resource.uid(),
-            context,
-            Some(&self.schema),
-        )
-        .map_err(|error| Unavailable::at("the request", error))?;
-        let entities = Entities::from_entities([principal, resource], Some(&self.schema))
+        let request = self
+            .bundle
+            .request(principal.uid(), action, resource.uid(), context)
+            .map_err(|error| Unavailable::at("the request", error))?;
+        let entities = self
+            .bundle
+            .entities([principal, resource])
             .map_err(|error| Unavailable::at("the entities", error))?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if let Some(error) = response.diagnostics().errors().next() {
-            return Err(Unavailable::at("evaluation", error));
-        }
-        let policies: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .filter_map(|id| self.policies.annotation(id, "id"))
-            .map(str::to_owned)
-            .collect();
-        Ok(match response.decision() {
-            Decision::Allow => AccessDecision::Allow { policies },
-            Decision::Deny if policies.is_empty() => {
-                AccessDecision::Deny(AccessDenial::NotPermitted)
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|error| Unavailable::at("evaluation", error))?;
+        Ok(if outcome.allowed {
+            AccessDecision::Allow {
+                policies: outcome.reasons,
             }
-            Decision::Deny => AccessDecision::Deny(AccessDenial::Forbidden { policies }),
+        } else if outcome.reasons.is_empty() {
+            AccessDecision::Deny(AccessDenial::NotPermitted)
+        } else {
+            AccessDecision::Deny(AccessDenial::Forbidden {
+                policies: outcome.reasons,
+            })
         })
     }
 }
@@ -466,12 +424,7 @@ impl SandboxEgressPolicyEvaluator for CedarConversationAccessPolicy {
 }
 
 fn uid(entity_type: &str, id: &str) -> Result<EntityUid, Unavailable> {
-    let entity_type = EntityTypeName::from_str(entity_type)
-        .map_err(|error| Unavailable::at("an entity type", error))?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
+    entity_uid(entity_type, id).map_err(|error| Unavailable::at("an entity type", error))
 }
 
 fn string(value: &str) -> RestrictedExpression {

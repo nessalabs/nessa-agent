@@ -302,6 +302,7 @@
         "PermissionRules",
         "AppsStore",
         "WorkflowStore",
+        "TimerStore",
         "BrowserSessionStore",
         "BackupCut",
         "AuditSink"

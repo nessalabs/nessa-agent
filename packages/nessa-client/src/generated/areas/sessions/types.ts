@@ -1140,6 +1140,8 @@ export interface SessionView {
   companions?: SessionCompanion[]
   /** Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed. */
   changedViews?: SessionAgentView[]
+  /** How timers stand whose views are on turns before the first one listed, the last changed first. A reader that holds those turns gives each view its clock. */
+  timerClocks?: SessionTimerClock[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -2266,6 +2268,19 @@ export interface SessionsRemoveCompanionParams {
   /** Take it away only while this is what it shows. Leave it out to take it away whatever it shows. */
   at?: string
 }
+/** Press a control of a timer an agent shows in a session. revision_moved when the timer is no longer the one that was shown. */
+export interface TimersPressParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The view, kept through every change. */
+  viewId: string
+  /** The revision of the timer the person saw. */
+  ifRevision: number
+  /** pause, resume and cancel act before its end. undo brings a cancelled one back while it is open. more gives one that rang five minutes, done puts it away, and restart runs it again for its whole length. */
+  control: "pause" | "resume" | "cancel" | "undo" | "more" | "done" | "restart"
+}
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
@@ -2852,7 +2867,7 @@ export interface SessionRow {
   /** The question an agent in the session asked its owner with ask_owner, waiting for an answer. A person's next message in the session is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
 }
-/** What an open session of the list is doing. */
+/** What a session of the list is doing: an open one, or one whose timer rang. */
 export interface SessionLive {
   sessionId: string
   /** The session is open on this gateway and an invocation is in progress. */
@@ -2863,6 +2878,8 @@ export interface SessionLive {
   plan?: SessionPlanProgress
   /** The questions the session's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with questions.read. Absent or empty while the session is not open on this gateway, and for a reader who is not its owner. */
   questions?: SessionQuestionEntry[]
+  /** Its timers that rang in the last hour, oldest first, until the person puts them away or the chat goes on. */
+  rings?: SessionRing[]
 }
 /** Every listed session that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these. */
 export interface SessionsLive {
@@ -2947,6 +2964,8 @@ export interface SessionViewPress {
   version: string
   /** The button's id. */
   action: string
+  /** For kind message: the text the card showed, when it was not the agent's. The turn read back leaves it out, since the view carries it. */
+  words?: string
 }
 /** One button of an agent's view. */
 export interface SessionViewAction {
@@ -2985,16 +3004,60 @@ export interface SessionAgentView {
   state: "open" | "answered" | "ended"
   /** The button pressed, while answered. */
   pressed?: string
-  /** What the card is. message carries message, and key carries key. */
-  kind: "message" | "key"
+  /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
+  words?: string
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key. */
+  kind: "message" | "timer" | "key"
   /** For kind message. */
   message?: SessionMessageDraft
+  /** For kind timer. */
+  timer?: SessionTimerFacts
+  /** For kind timer: how it stands. Absent when the gateway no longer keeps the timer. */
+  clock?: SessionViewClock
   /** For kind key. */
   key?: SessionKeyAsk
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
   fallback: string
+}
+/** The timer an agent was asked for. */
+export interface SessionTimerFacts {
+  /** What it is for. */
+  label: string
+  /** How long it runs. */
+  seconds: number
+}
+/** How a timer stands on the gateway's clock. Move its times onto the reader's clock with the view's `serverNowMs`. */
+export interface SessionViewClock {
+  /** Only the gateway says finished. A window that reaches zero shows zero until it is told. */
+  state: "running" | "paused" | "cancelled" | "finished"
+  /** Goes back as ifRevision with a press. */
+  revision: number
+  /** How long the timer runs in all. */
+  lengthMs: number
+  /** When a running timer ends, or a finished one was due, in Unix milliseconds on the gateway. */
+  endsAtMs?: number
+  /** What a paused or cancelled timer has left. */
+  leftMs?: number
+  /** Until when a cancelled timer can be brought back, or a finished one is up. Absent once the chat went on. */
+  openUntilMs?: number
+}
+/** One timer's clock, apart from the view that shows it. */
+export interface SessionTimerClock {
+  /** The view whose timer it is. */
+  viewId: string
+  /** How the timer stands. */
+  clock: SessionViewClock
+}
+/** A timer that rang and that the person has not put away. */
+export interface SessionRing {
+  /** The view, kept through every change. */
+  viewId: string
+  /** What it is for. */
+  label: string
+  /** When it was due, in Unix milliseconds on the gateway. The same timer rings again only for a later one. */
+  dueAtMs: number
 }
 /** One saved record this read could not apply. The transcript draws one line for it, after the turn named by afterTurnId, and that line is where a future report action attaches. */
 export interface SessionUnreadable {

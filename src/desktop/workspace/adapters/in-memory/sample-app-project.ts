@@ -28,6 +28,7 @@ const keyAsk: AgentView = {
 
 const beside: Readonly<Record<string, readonly Companion[]>> = {
   keys: [],
+  database: [],
   services: [
     {
       appId: null,

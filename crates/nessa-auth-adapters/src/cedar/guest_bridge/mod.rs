@@ -1,18 +1,12 @@
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, Schema, ValidationMode, Validator,
-};
 use nessa_auth::application::org_link::{LinkUseFacts, LinkUsePolicy};
 use nessa_auth::application::ports::AccessError;
-use std::str::FromStr;
+use nessa_cedar::{entity_uid, CedarBundle};
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
 pub struct CedarLinkUsePolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 impl CedarLinkUsePolicy {
@@ -21,34 +15,12 @@ impl CedarLinkUsePolicy {
     }
 
     fn from_sources(schema: &str, policies: &str) -> Result<Self, AccessError> {
-        let schema = Schema::from_json_str(schema).map_err(|_| AccessError::Unavailable)?;
-        let parsed = PolicySet::from_str(policies).map_err(|_| AccessError::Unavailable)?;
-        let mut policies = PolicySet::new();
-        for policy in parsed.policies() {
-            let id = policy
-                .annotation("id")
-                .filter(|id| !id.is_empty())
-                .ok_or(AccessError::Unavailable)?;
-            policies
-                .add(policy.new_id(PolicyId::new(id)))
-                .map_err(|_| AccessError::Unavailable)?;
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            tracing::warn!(?validation, "the link use policy did not validate");
-            return Err(AccessError::Unavailable);
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(schema, policies).map_err(|error| {
+            tracing::warn!(%error, "the link use policy did not validate");
+            AccessError::Unavailable
+        })?;
+        Ok(Self { bundle })
     }
-}
-
-fn uid(kind: &str, id: &str) -> Result<EntityUid, AccessError> {
-    let kind = EntityTypeName::from_str(kind).map_err(|_| AccessError::Unavailable)?;
-    Ok(EntityUid::from_type_name_and_id(kind, EntityId::new(id)))
 }
 
 impl LinkUsePolicy for CedarLinkUsePolicy {
@@ -74,47 +46,38 @@ impl LinkUsePolicy for CedarLinkUsePolicy {
             "attrs": {"linkedBy": {"__entity": {"type": "NessaLink::Person", "id": linked_by}}},
             "parents": []
         }));
-        let entities =
-            Entities::from_json_value(serde_json::Value::Array(entities), Some(&self.schema))
-                .map_err(|_| AccessError::Unavailable)?;
-        let action = uid("NessaLink::Action", "use")?;
-        let context =
-            Context::from_json_value(serde_json::json!({}), Some((&self.schema, &action)))
-                .map_err(|_| AccessError::Unavailable)?;
-        let request = Request::new(
-            uid("NessaLink::Person", caller)?,
-            action,
-            uid("NessaLink::Link", "link")?,
-            context,
-            Some(&self.schema),
-        )
-        .map_err(|_| AccessError::Unavailable)?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        let errors = response
-            .diagnostics()
-            .errors()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>();
-        if !errors.is_empty() {
-            tracing::error!(?errors, "link use policy failed");
-            return Err(AccessError::Unavailable);
-        }
-        let policies = response
-            .diagnostics()
-            .reason()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>();
-        let admitted = response.decision() == Decision::Allow;
-        if admitted {
+        let entities = self
+            .bundle
+            .entities_from_json(serde_json::Value::Array(entities))
+            .map_err(|_| AccessError::Unavailable)?;
+        let action =
+            entity_uid("NessaLink::Action", "use").map_err(|_| AccessError::Unavailable)?;
+        let context = self
+            .bundle
+            .context_from_json(serde_json::json!({}), &action)
+            .map_err(|_| AccessError::Unavailable)?;
+        let request = self
+            .bundle
+            .request(
+                entity_uid("NessaLink::Person", caller).map_err(|_| AccessError::Unavailable)?,
+                action,
+                entity_uid("NessaLink::Link", "link").map_err(|_| AccessError::Unavailable)?,
+                context,
+            )
+            .map_err(|_| AccessError::Unavailable)?;
+        let outcome = self.bundle.evaluate(&request, &entities).map_err(|error| {
+            tracing::error!(%error, "link use policy failed");
+            AccessError::Unavailable
+        })?;
+        let policies = &outcome.reasons;
+        if outcome.allowed {
             tracing::debug!(?policies, "link use allowed");
         } else if policies.is_empty() {
             tracing::info!(caller, "link use denied: no policy allows it");
         } else {
             tracing::info!(caller, ?policies, "link use denied");
         }
-        Ok(admitted)
+        Ok(outcome.allowed)
     }
 }
 

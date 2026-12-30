@@ -12,12 +12,13 @@ use nessa_gateway_frame::{Caller, ConnectionIds, OnConnection, UntilItEnds};
 use nessa_gateway_machines::local_vault::{
     KeptVault, Migration, MigrationSnapshot, OnVaultOpened, VaultArea,
 };
+use nessa_timer::OsEntropy;
 use nessa_vault::application::{Audit, AuditRecord, Clock, ObservationClock, Repository, Vault};
 use nessa_vault::contract::{COOLDOWN_SECONDS, FAILED_ATTEMPTS};
 use nessa_vault::domain::{
     ChangePublication, DeviceKey, EntryName, Failure, Passphrase, Secret, Status, VaultKey,
 };
-use nessa_vault::infrastructure::{EncryptedFileVault, OsEntropy};
+use nessa_vault::infrastructure::EncryptedFileVault;
 use nessa_vault::test_support::{KeyStoreMood, StandInDeviceKeys};
 use serde_json::{json, Value};
 

@@ -1,3 +1,4 @@
+use super::handovers::is_request;
 use crate::{application::DiskSharing, domain::AwayError};
 use async_trait::async_trait;
 use nessa_contract_machines::{
@@ -5,7 +6,7 @@ use nessa_contract_machines::{
         WorktreesGetSettings, WorktreesGetSettingsError, WorktreesSetSettings,
         WorktreesSetSettingsError,
     },
-    shapes::WorktreeSettings,
+    shapes::{WorktreeSettings, WorktreeSettingsChange},
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -58,14 +59,17 @@ impl Handle<WorktreesSetSettings> for WorktreeSettingsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: WorktreeSettings,
+        params: WorktreeSettingsChange,
     ) -> Result<WorktreeSettings, Refused<WorktreesSetSettingsError>> {
+        is_request(&params.request_id)?;
         let wanted = params.share_disk_space;
         let changed = self.sharing.change(wanted, caller.principal().as_str());
         changed.map_err(|error| match self.sharing.is_on() {
             Ok(is_on) if is_on != wanted => Refused::Shared(unavailable(&error)),
             _ => Refused::UnknownShared(unavailable(&error)),
         })?;
-        Ok(params)
+        Ok(WorktreeSettings {
+            share_disk_space: wanted,
+        })
     }
 }

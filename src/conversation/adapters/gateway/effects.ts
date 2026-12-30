@@ -36,6 +36,7 @@ import {
   type CommandFailure,
   type ConversationSelection,
   type ReadFailure,
+  viewsOnClient,
 } from "../../model"
 import { heldFileReader } from "./held-files"
 import { stageImage } from "./stage-image"
@@ -61,6 +62,7 @@ export function conversationView(
   questionDetails: readonly QuestionDetail[] = [],
 ): ConversationView {
   const features = value.capabilities.agentFeatures
+  const here = (at: number) => clientDueAtMs(at, serverNowMs, receivedAtMs)
   const read = new Map(details.map((detail) => [detail.entry.reviewId, detail]))
   const loaded = listed.flatMap((entry) => {
     const detail = read.get(entry.reviewId)
@@ -72,10 +74,11 @@ export function conversationView(
   return {
     ...value,
     messages: value.messages.map((message) => {
-      const limit = message.usageLimit
-      if (limit?.resetsAtMs === undefined) return message
+      const { usageLimit: limit, views } = message
+      const shown = views ? { ...message, views: viewsOnClient(views, here) } : message
+      if (limit?.resetsAtMs === undefined) return shown
       return {
-        ...message,
+        ...shown,
         usageLimit: usageLimitOnClientClock(limit, serverNowMs, receivedAtMs),
       }
     }),
@@ -683,6 +686,14 @@ export function gatewayEffects(
         await chat().cancelReview(target, "Dismissed from the conversation panel")
       } catch (error) {
         throw controlFailure(error, answerOutcome)
+      }
+    },
+    async pressTimer(conversationId, press) {
+      try {
+        await sessions().pressTimer({ sessionId: conversationId, ...press })
+      } catch (error) {
+        if (codeOf(error) === "revision_moved") return
+        throw controlFailure(error)
       }
     },
     async close(conversationId) {

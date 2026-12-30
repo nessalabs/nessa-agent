@@ -1,12 +1,9 @@
 use crate::application::EnterprisePolicyEvaluator;
 use crate::domain::{Action, Actor, Change, EnterpriseRecord};
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, EntityUid, RestrictedExpression};
 use nessa_auth::domain::OrganizationId;
+use nessa_cedar::{entity_uid, CedarBundle};
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
@@ -17,9 +14,7 @@ const VIEW: &str = "view";
 const LIST_PEOPLE: &str = "listPeople";
 
 pub struct CedarEnterprisePolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 struct Unavailable(String);
@@ -56,33 +51,9 @@ impl CedarEnterprisePolicy {
     }
 
     pub fn from_sources(schema: &str, policies: &str) -> Result<Self, String> {
-        let schema = Schema::from_json_str(schema)
-            .map_err(|error| format!("the enterprise policy schema does not parse: {error}"))?;
-        let policies = PolicySet::from_str(policies)
-            .map_err(|error| format!("the enterprise policies do not parse: {error}"))?;
-        if let Some(unnamed) = policies
-            .policies()
-            .find(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(format!("an enterprise policy has no @id: {}", unnamed.id()));
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            let found: Vec<String> = validation
-                .validation_errors()
-                .map(ToString::to_string)
-                .chain(validation.validation_warnings().map(ToString::to_string))
-                .collect();
-            return Err(format!(
-                "the enterprise policies do not validate: {}",
-                found.join("; ")
-            ));
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(schema, policies)
+            .map_err(|error| format!("the enterprise policy bundle failed: {error}"))?;
+        Ok(Self { bundle })
     }
 
     fn organization(
@@ -171,14 +142,15 @@ impl CedarEnterprisePolicy {
         action: &str,
         resource: Entity,
     ) -> Result<bool, Unavailable> {
-        let request = Request::new(
-            principal.uid(),
-            uid("NessaEnterprise::Action", action)?,
-            resource.uid(),
-            Context::empty(),
-            Some(&self.schema),
-        )
-        .map_err(|error| Unavailable::at("the request", error))?;
+        let request = self
+            .bundle
+            .request(
+                principal.uid(),
+                uid("NessaEnterprise::Action", action)?,
+                resource.uid(),
+                Context::empty(),
+            )
+            .map_err(|error| Unavailable::at("the request", error))?;
         let mut entities = vec![resource];
         if !entities
             .iter()
@@ -186,24 +158,19 @@ impl CedarEnterprisePolicy {
         {
             entities.push(principal);
         }
-        let entities = Entities::from_entities(entities, Some(&self.schema))
+        let entities = self
+            .bundle
+            .entities(entities)
             .map_err(|error| Unavailable::at("the entities", error))?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if let Some(error) = response.diagnostics().errors().next() {
-            return Err(Unavailable::at("evaluation", error));
-        }
-        let policies: Vec<&str> = response
-            .diagnostics()
-            .reason()
-            .filter_map(|id| self.policies.annotation(id, "id"))
-            .collect();
-        let allowed = response.decision() == Decision::Allow;
-        if !allowed {
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|error| Unavailable::at("evaluation", error))?;
+        if !outcome.allowed {
+            let policies = &outcome.reasons;
             tracing::info!(action, ?policies, "an enterprise call was not permitted");
         }
-        Ok(allowed)
+        Ok(outcome.allowed)
     }
 
     fn decide_view_invite_list(
@@ -303,12 +270,7 @@ impl EnterprisePolicyEvaluator for CedarEnterprisePolicy {
 }
 
 fn uid(entity_type: &str, id: &str) -> Result<EntityUid, Unavailable> {
-    let entity_type = EntityTypeName::from_str(entity_type)
-        .map_err(|error| Unavailable::at("an entity type", error))?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
+    entity_uid(entity_type, id).map_err(|error| Unavailable::at("an entity type", error))
 }
 
 #[cfg(test)]

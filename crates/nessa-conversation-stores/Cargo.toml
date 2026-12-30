@@ -34,6 +34,7 @@ nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-cedar = { path = "../nessa-cedar" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }

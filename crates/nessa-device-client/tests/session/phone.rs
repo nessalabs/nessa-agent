@@ -342,7 +342,7 @@ impl RngCore for StampEntropy {
 impl CryptoRng for StampEntropy {}
 struct StampFactory([u8; 16]);
 impl EnrollmentEntropyFactory for StampFactory {
-    fn create(&self) -> Box<dyn EnrollmentEntropy> {
+    fn create(&self) -> Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy> {
         Box::new(StampEntropy(self.0))
     }
 }
@@ -366,7 +366,7 @@ impl RngCore for DryEntropy {
 impl CryptoRng for DryEntropy {}
 struct DryFactory;
 impl EnrollmentEntropyFactory for DryFactory {
-    fn create(&self) -> Box<dyn EnrollmentEntropy> {
+    fn create(&self) -> Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy> {
         Box::new(DryEntropy)
     }
 }

@@ -434,11 +434,22 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     let on = json!({ "shareDiskSpace": true });
     let off = json!({ "shareDiskSpace": false });
     let reads = || ask::<WorktreesGetSettings>(&area, &ada, json!({}));
-    let sets = |to: &serde_json::Value| ask::<WorktreesSetSettings>(&area, &ada, to.clone());
+    let change = |request: &str, to: &serde_json::Value| {
+        let mut change = to.clone();
+        change["requestId"] = json!(request);
+        change
+    };
+    let sets =
+        |to: &serde_json::Value| ask::<WorktreesSetSettings>(&area, &ada, change("change-1", to));
     assert_eq!(reads().await, Ok(on.clone()));
     assert_eq!(sets(&off).await, Ok(off.clone()));
     assert_eq!(reads().await, Ok(off.clone()));
     assert_eq!(notes.0.lock().unwrap()[0].initiator, "ada");
+    for odd in ["", &"r".repeat(257)] {
+        let refused = ask::<WorktreesSetSettings>(&area, &ada, change(odd, &on)).await;
+        assert_eq!(refused.unwrap_err().1, "invalid_request");
+        assert_eq!(reads().await, Ok(off.clone()));
+    }
 
     *notes.1.lock().unwrap() = Some("disk_sharing_changed");
     let refused = sets(&on).await.unwrap_err();
@@ -465,7 +476,7 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     };
     let unread = ask::<WorktreesGetSettings>(&area, &ada, json!({})).await;
     assert_eq!(unread.unwrap_err().1, "unavailable");
-    let unsure = ask::<WorktreesSetSettings>(&area, &ada, on)
+    let unsure = ask::<WorktreesSetSettings>(&area, &ada, change("change-2", &on))
         .await
         .unwrap_err();
     assert_eq!((unsure.0, unsure.1), (Happened::Unknown, "unavailable"));

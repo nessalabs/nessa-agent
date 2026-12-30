@@ -1,4 +1,6 @@
+use crate::clicks::{Click, ClickFound};
 use crate::drawing::{Drawing, Mark};
+use crate::trips::Trips;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenAction {
@@ -13,9 +15,11 @@ pub enum ScreenAction {
         at: Option<ScreenSpot>,
         copy: Option<String>,
         marks: Vec<Mark>,
-        drawing: Option<Drawing>,
+        drawing: Option<Box<Drawing>>,
+        trips: Option<Box<Trips>>,
         reply: Option<CardReply>,
     },
+    Click(Click),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,17 +45,20 @@ impl ScreenAction {
         match self {
             Self::Read => 0,
             Self::Type { text, .. } => text.chars().count(),
+            Self::Click(click) => click.reason().chars().count(),
             Self::Show {
                 text,
                 copy,
                 marks,
                 drawing,
+                trips,
                 ..
             } => {
                 text.chars().count()
                     + copy.as_deref().map_or(0, |copy| copy.chars().count())
                     + marks.iter().map(Mark::letters).sum::<usize>()
-                    + drawing.as_ref().map_or(0, Drawing::letters)
+                    + drawing.as_ref().map_or(0, |drawing| drawing.letters())
+                    + trips.as_ref().map_or(0, |trips| trips.letters())
             }
         }
     }
@@ -61,6 +68,7 @@ impl ScreenAction {
             Self::Read => "read",
             Self::Type { .. } => "type",
             Self::Show { .. } => "show",
+            Self::Click(_) => "click",
         }
     }
 }
@@ -70,7 +78,7 @@ pub enum ScreenTold {
     Asked {
         id: u64,
         execution: String,
-        action: ScreenAction,
+        action: Box<ScreenAction>,
     },
     Ended {
         execution: String,
@@ -94,6 +102,22 @@ pub enum ScreenAnswer {
     Read(ScreenField),
     Typed(ScreenField),
     Shown,
-    Refused { code: &'static str },
-    Unsure,
+    Clicked(ClickFound),
+    Refused {
+        code: &'static str,
+        found: Option<ClickFound>,
+    },
+    Unsure {
+        found: Option<ClickFound>,
+    },
+}
+
+impl ScreenAnswer {
+    pub fn found(&self) -> Option<&ClickFound> {
+        match self {
+            Self::Clicked(found) => Some(found),
+            Self::Refused { found, .. } | Self::Unsure { found } => found.as_ref(),
+            Self::Read(_) | Self::Typed(_) | Self::Shown => None,
+        }
+    }
 }

@@ -13,8 +13,9 @@ Sources:
 - Agreed with Saurav on 2026-12-29 and 2026-12-30: the
   [mock](https://claude.ai/artifact/Cu8FnTsotWertUu35ApHXp) and the
   [plan](https://claude.ai/artifact/Udk77dQyxZnACCEPW5SsoK).
-- State pages: [a view and its presses](../../../docs/state/services/gateway/agent-view.md)
-  and [a timer](../../../docs/state/services/gateway/view-timer.md).
+- State pages: [a view and its presses](../../../docs/state/services/gateway/agent-view.md),
+  [a timer](../../../docs/state/services/gateway/view-timer.md) and
+  [editing a message](../../../docs/state/services/desktop/chat/edit-a-message-in-its-card.md).
 
 ## Observations and assumptions
 
@@ -48,9 +49,9 @@ Sources:
   Model rules: gateway-agent-view#AnsweredNamesItsLiveTurn, gateway-agent-view#AnsweredCanOpenAgain, gateway-agent-view#EndedStaysEnded
 - **CHATVIEW-004** [model]: Deleting the chat ends its views, its unsent presses and its timers.
   Model rules: gateway-agent-view#NothingRunsInADeletedChat, gateway-view-timer#DeletedChatHasNoTimer
-- **CHATVIEW-005** [model]: A timer rings once and never early. One that ended while the gateway was off rings when the gateway is back.
+- **CHATVIEW-005** [model]: A timer rings once in each run and never early. One that ended while the gateway was off rings when the gateway is back.
   Model rules: gateway-view-timer#NeverRingsEarly, gateway-view-timer#RingsAtMostOnce, gateway-view-timer#AlarmIsForTheRunningTimer
-- **CHATVIEW-006** [model]: Pause, Resume, Cancel and Undo act only on the timer the person saw. A stopped timer keeps its time left, and Undo works only for a short while.
+- **CHATVIEW-006** [model]: Pause, Resume, Cancel and Undo act only on the timer the person saw. A stopped timer keeps its time left, and Undo works only for a short while. One that rang can be put away, given five more minutes or started again.
   Model rules: gateway-view-timer#AppliedToWhatWasSeen, gateway-view-timer#StoppedTimerKeepsItsTime, gateway-view-timer#UndoOnlyInItsWindow, gateway-view-timer#RunsForItsWholeLength
 - **CHATVIEW-007** [test]: A view stays with the turn that first showed it, in the main window and in the panel, and the call that made it is no step of its own. Once answered or ended it is a small card without buttons. A call that was refused stays a step, so the person sees that something failed.
 - **CHATVIEW-008**: A press is the person's own message: the words the button carries, saved with the view, its version and the button. It always waits its turn, and the agent is told which button it was. The same press sent again is the same message, and one message never stands for two buttons.
@@ -63,6 +64,18 @@ Sources:
   Required scenarios: plan-shows-in-the-panel
   Tier: merge
 - **CHATVIEW-013** [test]: The panel asks an agent's question on one card with a row for each answer. The recommended one is marked and says why, and pressing a row answers the question once.
+- **CHATVIEW-014** [test]: The agent sets a timer with a name and a length of up to a day. It cannot change one afterwards, only end it, which cancels it. A timer the turn has no room for never runs.
+- **CHATVIEW-015** [test]: A timer is one bar with the time left, Pause and Cancel, the same in the main window and in the panel. When it ends, the same bar says so in the same place, and once put away it is a small card. A press that did not arrive says so and can be tried again.
+- **CHATVIEW-016**: When a timer in a chat that is not archived rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
+  Required scenarios: timer-rings-once
+  Tier: merge
+- **CHATVIEW-017** [model]: A person can change a message in its card before pressing a button. The press carries exactly the words the card showed, and the card shows them afterwards in both windows, also when it opens again.
+  Model rules: desktop-chat-edit-a-message-in-its-card#SentIsWhatWasShown
+- **CHATVIEW-018** [model]: What a person typed into a card stays until they send it, take it back or the card ends, and it never comes back once sent. When the agent changes the message meanwhile, the card keeps the typing and says that the message changed.
+  Model rules: desktop-chat-edit-a-message-in-its-card#TypingIsKept, desktop-chat-edit-a-message-in-its-card#SentWordsDoNotReturn
+- **CHATVIEW-019**: The gateway takes changed words only on a press of a message card and within that card's limits, saves them with the press, and gives them to the agent beside the button's answer.
+  Required scenarios: edited-message-reaches-the-agent
+  Tier: merge
 
 ## Plan
 
@@ -74,8 +87,8 @@ request that builds it.
 - [x] `components` One component set in Nessa UI, for our views and for agents' pages.
 - [x] `record` The view in the journal and on the wire, `show_view`, the press, and the first kind drawn in both windows: a message to approve.
 - [x] `drawing` The new look for plans and questions in the panel. The main window keeps the plan list and the Decide pill that Saurav picked for it.
-- [ ] `timer` The timer record, its alarm and its notice.
-- [ ] `draft` Editing the message before it is sent.
+- [x] `timer` The timer record, its alarm and its notice.
+- [x] `draft` Editing the message before it is sent.
 - [ ] `own-pages` The agent's own pages in the panel.
 - [ ] `keep` Keep, which gives a view its own dot in the panel.
 - [ ] `more-views` PR checks, weather and flight, with shaders.
@@ -98,3 +111,5 @@ request that builds it.
   told once more. That is accepted.
 - Pause at the exact end of a timer is refused, so a paused timer always has
   time left and the ring is never lost.
+- A timer that rang while the app was closed still gives its notice when the
+  app opens, for an hour. After that only the card says it ended.

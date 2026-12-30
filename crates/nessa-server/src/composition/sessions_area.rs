@@ -12,6 +12,7 @@ use nessa_gateway_chat_work::{ChatWorkArea, OpensChats, ServiceChatWork};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
+use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_sdk::executions::AdmissionNotice;
 use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
@@ -54,6 +55,10 @@ pub(super) fn sessions(
             conversation.service.as_deref().cloned(),
         )),
     };
+    let timers = TimersArea {
+        door: door.clone(),
+        timers: Arc::new(ServiceTimers(conversation.service.as_deref().cloned())),
+    };
     let chat_work = ChatWorkArea {
         door: door.clone(),
         work: Arc::new(ServiceChatWork(conversation.service.as_deref().cloned())),
@@ -68,7 +73,10 @@ pub(super) fn sessions(
         focus: product.follow_focus.clone(),
         event_readers: product.event_readers.clone(),
     };
-    let routes = routes.join(project_files.routes()).join(chat_work.routes());
+    let routes = routes
+        .join(project_files.routes())
+        .join(timers.routes())
+        .join(chat_work.routes());
     (routes, follows)
 }
 
@@ -91,6 +99,19 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
+    }
+}
+
+#[async_trait]
+impl TimerDoor for Door {
+    async fn open(
+        &self,
+        method: &'static str,
+        caller: &Caller,
+        chat: &ConversationId,
+        request_id: String,
+    ) -> Result<ConversationCaller, &'static str> {
+        self.0.open(method, caller, chat, request_id).await
     }
 }
 

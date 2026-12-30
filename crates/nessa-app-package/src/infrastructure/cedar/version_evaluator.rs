@@ -1,12 +1,8 @@
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
-
+use cedar_policy::{Context, Entity, RestrictedExpression};
 use nessa_apps_core::shipped::{is_shipped, ShippedVersion, SHIPPED};
+use nessa_cedar::{entity_uid, CedarBundle};
 
 use crate::application::version_policy::{
     AppVersionPolicyEvaluator, VersionAction, VersionDecision, VersionFacts,
@@ -17,9 +13,7 @@ const POLICIES: &str = include_str!("versions.cedar");
 
 pub struct CedarAppVersionPolicy {
     shipped: &'static [ShippedVersion<&'static str>],
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 impl CedarAppVersionPolicy {
@@ -32,31 +26,9 @@ impl CedarAppVersionPolicy {
         policies: &str,
         shipped: &'static [ShippedVersion<&'static str>],
     ) -> Result<Self, String> {
-        let schema = Schema::from_json_str(schema).map_err(|error| error.to_string())?;
-        let policies = PolicySet::from_str(policies).map_err(|error| error.to_string())?;
-        if let Some(unnamed) = policies
-            .policies()
-            .find(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(format!("policy {} has no @id", unnamed.id()));
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            return Err("the app version policies do not validate".into());
-        }
-        Ok(Self {
-            shipped,
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
-    }
-
-    fn uid(kind: &str, id: &str) -> Option<EntityUid> {
-        Some(EntityUid::from_type_name_and_id(
-            EntityTypeName::from_str(kind).ok()?,
-            EntityId::new(id),
-        ))
+        let bundle =
+            CedarBundle::from_json_schema(schema, policies).map_err(|error| error.to_string())?;
+        Ok(Self { shipped, bundle })
     }
 
     fn strings<'a>(values: impl Iterator<Item = &'a str>) -> RestrictedExpression {
@@ -66,8 +38,8 @@ impl CedarAppVersionPolicy {
     }
 
     fn ask(&self, facts: &VersionFacts<'_>, action: VersionAction) -> Option<VersionDecision> {
-        let team = Self::uid("NessaAppVersion::Team", "team")?;
-        let version = Self::uid("NessaAppVersion::Version", facts.digest)?;
+        let team = entity_uid("NessaAppVersion::Team", "team").ok()?;
+        let version = entity_uid("NessaAppVersion::Version", facts.digest).ok()?;
         let approved = facts
             .team
             .approved()
@@ -127,36 +99,31 @@ impl CedarAppVersionPolicy {
             HashSet::new(),
         )
         .ok()?;
-        let entities =
-            Entities::from_entities([team_entity, version_entity], Some(&self.schema)).ok()?;
+        let entities = self.bundle.entities([team_entity, version_entity]).ok()?;
         let name = action.as_str();
-        let action = Self::uid("NessaAppVersion::Action", name)?;
-        let request =
-            Request::new(team, action, version, Context::empty(), Some(&self.schema)).ok()?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if let Some(error) = response.diagnostics().errors().next() {
-            tracing::error!(app = facts.app.as_str(), asked = name, %error, "an app version policy could not be evaluated; refused");
-            return None;
-        }
-        Some(match response.decision() {
-            Decision::Allow => VersionDecision::Allow,
-            Decision::Deny => {
-                let reasons: Vec<String> = response
-                    .diagnostics()
-                    .reason()
-                    .filter_map(|id| self.policies.policy(id))
-                    .filter_map(|policy| policy.annotation("id").map(str::to_owned))
-                    .collect();
-                tracing::debug!(
-                    app = facts.app.as_str(),
-                    asked = name,
-                    ?reasons,
-                    "no app version policy permits this; refused"
-                );
-                VersionDecision::Deny
+        let action = entity_uid("NessaAppVersion::Action", name).ok()?;
+        let request = self
+            .bundle
+            .request(team, action, version, Context::empty())
+            .ok()?;
+        let outcome = match self.bundle.evaluate(&request, &entities) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                tracing::error!(app = facts.app.as_str(), asked = name, %error, "an app version policy could not be evaluated; refused");
+                return None;
             }
+        };
+        Some(if outcome.allowed {
+            VersionDecision::Allow
+        } else {
+            let reasons = outcome.reasons;
+            tracing::debug!(
+                app = facts.app.as_str(),
+                asked = name,
+                ?reasons,
+                "no app version policy permits this; refused"
+            );
+            VersionDecision::Deny
         })
     }
 }

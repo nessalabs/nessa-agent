@@ -39,10 +39,10 @@ async fn spec_onscreen_008_only_the_connection_that_sent_the_turn_is_asked_and_m
     let (id, execution) = asked(told.try_recv().unwrap());
     assert_eq!(execution, "turn");
     assert!(other_told.try_recv().is_err());
-    assert!(!other.answer(id, ScreenAnswer::Unsure));
-    assert!(panel.answer(id, ScreenAnswer::Unsure));
-    assert!(!panel.answer(id, ScreenAnswer::Unsure));
-    assert_eq!(answered.await, Ok(ScreenAnswer::Unsure));
+    assert!(!other.answer(id, ScreenAnswer::Unsure { found: None }));
+    assert!(panel.answer(id, ScreenAnswer::Unsure { found: None }));
+    assert!(!panel.answer(id, ScreenAnswer::Unsure { found: None }));
+    assert_eq!(answered.await, Ok(ScreenAnswer::Unsure { found: None }));
 }
 
 #[tokio::test]

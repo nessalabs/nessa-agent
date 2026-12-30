@@ -18,11 +18,13 @@ import { selectTranscript } from "../../adapters/store/selectors"
 import {
   companionKey,
   companionLabel,
+  isDatabase,
   isKeys,
   isServices,
   opensFrom,
   type Companion,
 } from "../../model/companion"
+import { useDatabaseBeside } from "./use-database-beside"
 import { useKeysBeside } from "./use-keys-beside"
 import { sharedHere } from "../share-people"
 
@@ -30,6 +32,7 @@ function CompanionFace({ companion }: { companion: Companion }) {
   const { appId } = companion
   if (appId !== null) return <AppIcon appId={appId} name={appName(appId)} size={14} />
   if (isKeys(companion)) return <DesktopIcon name="key" />
+  if (isDatabase(companion)) return <DesktopIcon name="database" />
   return <DesktopIcon name={isServices(companion) ? "server" : "phone"} />
 }
 
@@ -42,12 +45,14 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
     (state) => selectTranscript(state, sessionId)?.companions,
   )
   const keys = useKeysBeside(sessionId)
+  const database = useDatabaseBeside(sessionId)
   const [first, ...others] = [
     ...opensFrom(all ?? [], {
       services,
       isHere: sharedHere(sessionId) !== undefined,
     }),
     ...(keys ? [keys] : []),
+    ...(database ? [database] : []),
   ]
   if (!first) return null
   const open = ({ appId, view }: Companion) =>

@@ -4,7 +4,7 @@ mod file_tries;
 mod layout;
 mod recovery_key;
 pub use device_key::{load_or_make, NoDeviceKeys};
-pub use encrypted_file::{EncryptedFileVault, FilePublication, NativeFilePublication, OsEntropy};
+pub use encrypted_file::{EncryptedFileVault, FilePublication, NativeFilePublication};
 pub use recovery_key::RecoveryKey;
 
 mod audit;

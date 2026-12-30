@@ -112,7 +112,7 @@ mod review_notice_audit;
 pub(crate) mod turn_telemetry;
 pub use review_notice_audit::{
     ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
-    ReviewNoticeAuditor, ReviewNoticeClock, ReviewNoticeSleep,
+    ReviewNoticeAuditor,
 };
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
@@ -129,7 +129,9 @@ pub use screen_asks::{
     MAX_SCREEN_TURNS,
 };
 mod screen_use_audit;
-pub use screen_use_audit::{ScreenUseAudit, ScreenUseAuditRecord, ScreenUseOutcome};
+pub use screen_use_audit::{
+    ScreenClickRecord, ScreenUseAudit, ScreenUseAuditRecord, ScreenUseOutcome,
+};
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -302,13 +304,13 @@ pub use service::{
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, ProjectThread, ProjectThreads, ProjectThreadsAsked,
     ThreadStart, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL,
-    CHANGE_BOOKMARKS_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACTS_TOOL,
-    LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS,
-    MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL,
-    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_TOOLS,
-    SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
-    WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
+    CHANGE_BOOKMARKS_TOOL, CLICK_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX,
+    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, MAX_EARLIER_TURNS,
+    MAX_PROJECT_THREADS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED,
+    POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
+    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL,
+    TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL, WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
@@ -333,8 +335,8 @@ pub use service::{
     MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, ViewWrite, ViewWriteError,
-    MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,
+    ViewWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
@@ -355,7 +357,9 @@ pub use service::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
-pub use service::{ScreenUseError, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT};
+pub use service::{
+    ScreenUseError, ScreenUsed, SCREEN_CLICK_TIMEOUT, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT,
+};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]

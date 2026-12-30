@@ -8,6 +8,7 @@ use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::application::{Event, Events, Inspected, MergeProblem};
 use nessa_sync::shared_log::domain::Growth;
+use nessa_timer::WallClock;
 use std::any::Any;
 use std::sync::Arc;
 
@@ -232,10 +233,6 @@ pub trait DocAccess: Send + Sync {
     async fn may(&self, doc: &DocId, caller: &Caller, ask: AccessAsk) -> Option<bool>;
 }
 
-pub trait DocClock: Send + Sync {
-    fn now_ms(&self) -> u64;
-}
-
 #[async_trait]
 pub trait DocLeases: Send + Sync {
     async fn acquire(
@@ -305,6 +302,6 @@ pub struct DocPorts {
     pub log: Arc<dyn DocLog>,
     pub versions: Arc<dyn DocVersions>,
     pub access: Arc<dyn DocAccess>,
-    pub clock: Arc<dyn DocClock>,
+    pub clock: Arc<dyn WallClock>,
     pub document_bytes: usize,
 }

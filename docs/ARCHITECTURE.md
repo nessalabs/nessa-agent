@@ -348,7 +348,9 @@ A chat's panel goes with the chat.
   subscription (`focus.ts`, [frame lifetime](design/ui-workspace-load.md#focus-frame-lifetime-730)), the page's measure of the
   panes' room (`measure.ts`, injected into the commands), the arrival of a
   first message. `src/clock/` owns the shared published clock ticks used by
-  conversation and workspace readers. `adapters/storage/` keeps the Agents overview's
+  conversation and workspace readers. `src/contrast/` owns the contrast of a color
+  with black and white, for the browser's toolbar and the station sign on the card.
+  `adapters/storage/` keeps the Agents overview's
   filter between launches (`remembered-filter.ts`).
 - `ui/` holds each component once — source list (two variants of one
   component), session list, pane grid, pane, pane header, transcript, message,

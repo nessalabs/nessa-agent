@@ -12,7 +12,7 @@ pub(super) fn prepare_terminal_runtime(
         Ok(engine) => {
             let hub = crate::terminal::TerminalHub::with_resume(
                 Some(engine),
-                Arc::new(crate::terminal::SystemTerminalClock),
+                Arc::new(nessa_timer::SystemWallClock),
                 Some(crate::terminal::ResumeParts {
                     store: Arc::new(crate::terminal::FileResumeStore::new(
                         namespace.join("terminals"),

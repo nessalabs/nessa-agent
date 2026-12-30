@@ -1,7 +1,8 @@
+use nessa_timer::{Entropy, EntropyError, OsEntropy};
 use nessa_vault::{
     application::{
-        Audit, AuditRecord, Caller, Clock, Entropy, Lease, ObservationClock, Repository, Session,
-        Tries, TriesChange, Vault,
+        Audit, AuditRecord, Caller, Clock, Lease, ObservationClock, Repository, Session, Tries,
+        TriesChange, Vault,
     },
     domain::{
         ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, Secret, Status,
@@ -9,7 +10,7 @@ use nessa_vault::{
     },
     infrastructure::{
         load_or_make, EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication,
-        OsEntropy, RecoveryKey,
+        RecoveryKey,
     },
     test_support::{keeps_one_device_key, KeyStoreMood, StandInDeviceKeys},
 };
@@ -1212,8 +1213,8 @@ fn spec_vaultshort_012_no_code_is_shown_without_a_record() {
 
 struct NoEntropy;
 impl Entropy for NoEntropy {
-    fn fill(&self, _: &mut [u8]) -> Result<(), Failure> {
-        Err(Failure::Unavailable)
+    fn fill(&self, _: &mut [u8]) -> Result<(), EntropyError> {
+        Err(EntropyError)
     }
 }
 #[test]

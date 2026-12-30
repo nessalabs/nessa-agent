@@ -249,6 +249,52 @@ html:has(.screen-card-page) body {
   padding-left: 4px;
 }
 
+.screen-card:has(.screen-card-click) {
+  width: 316px;
+}
+
+.screen-card-asks {
+  display: grid;
+  gap: 3px;
+}
+
+.screen-card-asks > p:first-child {
+  font-weight: 500;
+}
+
+.screen-card-click {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 -4px -1px;
+}
+
+.screen-card-click button {
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  transition:
+    opacity 160ms ease,
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms var(--screen-card-ease);
+}
+
+.screen-card-click [data-slot="kbd"] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  opacity: 0.8;
+  transition: opacity 160ms ease;
+}
+
+.screen-card-click [data-slot="kbd"][data-soon] {
+  opacity: 0;
+}
+
 .screen-card-choices + .screen-card-quiet {
   margin-top: 5px;
 }
@@ -623,6 +669,117 @@ html:has(.screen-card-page) body {
 
 .screen-card-steps button:last-child {
   min-width: 112px;
+}
+
+.screen-card:has(.screen-card-sign) {
+  width: 400px;
+  max-width: 400px;
+}
+
+.screen-card-sign {
+  overflow: hidden;
+  padding: 11px 0 6px;
+  border-radius: 14px;
+  background: #000;
+  color: #fff;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+}
+
+.screen-card-sign h2 {
+  margin: 0;
+  padding: 9px 16px 6px;
+  border-top: 2px solid #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.screen-card-sign ul {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  column-gap: 11px;
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.screen-card-sign li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.screen-card-sign li span {
+  overflow-wrap: anywhere;
+}
+
+.screen-card-sign li div {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 3 / -1;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.screen-card-sign li div span + span {
+  color: #ffffffad;
+}
+
+.screen-card-sign ul[data-stacked] {
+  grid-template-columns: auto 1fr auto;
+}
+
+.screen-card-sign ul[data-stacked] div {
+  grid-template-columns: auto;
+}
+
+.screen-card-sign b {
+  display: grid;
+  place-items: center;
+  justify-self: start;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 14px;
+  background: var(--line);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.screen-card-sign b span {
+  display: block;
+  text-box: trim-both cap alphabetic;
+}
+
+.screen-card-sign b[data-ink="dark"] {
+  color: #000;
+}
+
+.screen-card-sign b[data-ring] {
+  box-shadow: inset 0 0 0 1.5px #ffffff8c;
+}
+
+.screen-card-sign b[data-letters="2"] {
+  font-size: 15px;
+}
+
+.screen-card-sign b[data-letters="3"] {
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {

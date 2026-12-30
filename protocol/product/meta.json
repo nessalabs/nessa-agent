@@ -170,7 +170,8 @@
       "work": ["artifacts", "issues", "plugins", "records", "workflows"],
       "cloud": ["cloud"],
       "desk": ["window", "connection"],
-      "services": ["services"]
+      "services": ["services"],
+      "databases": ["databases"]
     },
     "verbs": {
       "accept": "Agree to what changed.",
@@ -594,6 +595,7 @@
         "questions.read",
         "questions.answer",
         "reviews.cancel",
+        "timers.press",
         "sessions.getReceipt",
         "sessions.addNote",
         "sessions.getNote"

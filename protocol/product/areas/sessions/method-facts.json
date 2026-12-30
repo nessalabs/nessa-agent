@@ -284,6 +284,18 @@
         "share_comment_only"
       ]
     },
+    "timers.press": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-view-timers-store/tests/timers.rs::spec_chatview_006_a_press_sent_again_is_one_change"
+      ],
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
     "sessions.close": {
       "changes": true,
       "repeat": "once",

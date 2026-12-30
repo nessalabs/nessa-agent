@@ -1,7 +1,8 @@
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Audit, AuditRecord, Caller, Clock, Repository, Vault},
     domain::{EntryName, Failure, Passphrase, Status},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},

@@ -71,22 +71,12 @@ impl SessionSnapshot {
     pub fn view_standings(&self) -> HashMap<ViewId, ViewStanding> {
         let mut presses: HashMap<ViewId, (u32, Option<&ExecutionId>)> = HashMap::new();
         let mut settled = None;
-        for (index, invocation) in self.invocations.iter().enumerate() {
-            let press = invocation.request.user_message.press();
-            let Some(press) = press.filter(|_| invocation.resumed_from.is_none()) else {
-                continue;
-            };
-            let current = self
-                .view(press.view())
-                .is_some_and(|held| held.revision == press.version().revision());
-            if !current {
-                continue;
-            }
+        for (index, press) in self.presses_at(|held| held.revision) {
             let (count, waiting) = presses.entry(press.view()).or_default();
             if settled.get_or_insert_with(|| over(self))[index] {
                 *count = count.saturating_add(1);
             } else {
-                *waiting = Some(&invocation.request.execution_id);
+                *waiting = Some(&self.invocations[index].request.execution_id);
             }
         }
         self.views
@@ -103,6 +93,34 @@ impl SessionSnapshot {
                 (record.view, standing)
             })
             .collect()
+    }
+
+    /// The words each view shows in place of its agent's: those of the last
+    /// press on what its agent last made of it, also once the agent ended it. A
+    /// view that is not here shows its agent's own. Linear in the
+    /// conversation's turns.
+    pub fn view_words(&self) -> HashMap<ViewId, &str> {
+        let last: HashMap<ViewId, Option<&str>> = self
+            .presses_at(ViewRecord::written_at)
+            .map(|(_, press)| (press.view(), press.words()))
+            .collect();
+        last.into_iter()
+            .filter_map(|(view, words)| Some((view, words?)))
+            .collect()
+    }
+
+    fn presses_at(
+        &self,
+        revision: impl Fn(&ViewRecord) -> u32,
+    ) -> impl Iterator<Item = (usize, &ViewPress)> {
+        let turns = self.invocations.iter().enumerate();
+        turns
+            .filter(|(_, invocation)| invocation.resumed_from.is_none())
+            .filter_map(move |(index, invocation)| {
+                let press = invocation.request.user_message.press()?;
+                let held = self.view(press.view())?;
+                (revision(held) == press.version().revision()).then_some((index, press))
+            })
     }
 
     /// Checks a press against the views and turns held: its view is open at

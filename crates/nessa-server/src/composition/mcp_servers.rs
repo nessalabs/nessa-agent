@@ -23,7 +23,7 @@ use nessa_deployment::SlotId;
 use nessa_gateway_work::mcp_servers::list_fits;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
-    FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
+    FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback,
 };
 use nessa_sdk::mcp_servers::NoAuthorization;
 use nessa_sdk::search_path::LaunchSearchPath;
@@ -34,6 +34,7 @@ use nessa_sdk::{
     mcp::McpServers,
 };
 use nessa_telemetry::Runs;
+use nessa_timer::{OsEntropy, SystemWallClock};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -534,7 +535,7 @@ fn manage_over(
         )),
         http,
         Arc::new(LoopbackCallback),
-        Arc::new(SystemAuthClock),
+        Arc::new(SystemWallClock),
         Arc::new(OsEntropy),
         Arc::new(NamedDrain(mcp.servers.clone())),
         Arc::new(ConfiguredResources(mcp.servers.clone())),

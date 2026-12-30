@@ -11,6 +11,7 @@ import { entry, type ComposerSelection } from "../../application/workspace-state
 import { WorkspaceSendRecovery } from "../send-failure"
 import { commentOnlyShareSentence } from "../failure-copy"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useHasRoom } from "../../adapters/dom/width"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
 import { Composer } from "../../../ui/composer"
 import { PendingModelSwitch } from "./pending-model-switch"
@@ -35,6 +36,7 @@ import { offers, type Viewer } from "../../model/viewer"
 import { useAway, useOwnerName, useViewer } from "./use-viewer"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
+import { ChatCorner, cornerRoom } from "../chat-views/chat-corner"
 import { Transcript } from "../transcript/transcript"
 import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
@@ -188,6 +190,8 @@ export const Conversation = memo(function Conversation({
   const keptClear = useKeptClear()
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
+  const [cornerHigh, setCornerHigh] = useState(0)
+  const hasRoom = useHasRoom(conversationRef, cornerRoom)
   const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const conversation = conversationRef.current
@@ -208,8 +212,17 @@ export const Conversation = memo(function Conversation({
           onHeadingVisible={onHeadingVisible}
           jumpSlot={jumpSlot}
           own={given.own}
+          footRoom={cornerHigh}
         />
         <div ref={keptClear} className="workspace-dock" data-split-keeps="foot">
+          {given.own && hasRoom ? (
+            <ChatCorner
+              sessionId={sessionId}
+              chat={conversationRef}
+              scroller={scrollRef}
+              onHeight={setCornerHigh}
+            />
+          ) : null}
           {given.own ? (
             <>
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />

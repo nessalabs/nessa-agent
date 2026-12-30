@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-use super::domain::{place, Marked, Place, Point, Rect, Screen, Size};
+use super::domain::{place, spot_on, Marked, Place, Point, Rect, Screen, Size};
+use crate::clicking::application::{Count, OnShow, Shows};
 
 pub const LEAVING_TICKS: u8 = 5;
 pub const KEYS_TICKS: u32 = 15_000;
@@ -24,6 +25,7 @@ pub enum Face {
         text: String,
         copy: Option<String>,
         drawing: Option<serde_json::Value>,
+        trips: Option<serde_json::Value>,
         step: u32,
         guess: Option<u32>,
         reply: Option<Reply>,
@@ -33,6 +35,15 @@ pub enum Face {
         choices: Vec<Choice>,
         picked: Option<String>,
         is_failed: bool,
+    },
+    Click {
+        click: u64,
+        app: String,
+        name: String,
+        reason: String,
+        counts: bool,
+        #[serde(default, skip_deserializing)]
+        count: Count,
     },
 }
 
@@ -190,6 +201,15 @@ impl Cards {
             .card
             .as_ref()
             .is_some_and(|shown| shown.number == card.number);
+        if let Face::Click { counts, count, .. } = &mut card.face {
+            *count = match &desk.card {
+                Some(Card {
+                    face: Face::Click { count, .. },
+                    ..
+                }) if is_same => *count,
+                _ => Count::first(*counts),
+            };
+        }
         if !is_same {
             self.off(&mut desk);
             desk.place = None;
@@ -241,6 +261,22 @@ impl Cards {
             self.surface.show();
         }
         Some(place)
+    }
+
+    pub fn spot(&self, near: Point, at: Point) -> Option<Point> {
+        spot_on(&self.surface.screens(), near, at)
+    }
+
+    pub fn click_on(&self, number: u64) -> Option<u64> {
+        let desk = self.desk();
+        match desk.card.as_ref()? {
+            Card {
+                number: shown,
+                face: Face::Click { click, .. },
+                ..
+            } if *shown == number => Some(*click),
+            _ => None,
+        }
     }
 
     pub fn hide(&self) {
@@ -413,6 +449,33 @@ impl Cards {
             desk.is_over = is_over;
             if desk.takes_clicks {
                 self.surface.take_clicks(is_over);
+            }
+        }
+    }
+}
+
+impl Shows for Cards {
+    fn on_show(&self) -> Option<OnShow> {
+        let desk = self.desk();
+        let Face::Click { click, .. } = desk.card.as_ref()?.face else {
+            return None;
+        };
+        desk.place.as_ref()?;
+        Some(OnShow {
+            click,
+            is_attended: desk.is_attended || desk.is_asking,
+        })
+    }
+
+    fn count(&self, for_click: u64, now: Count) {
+        let mut desk = self.desk();
+        let Some(card) = &mut desk.card else {
+            return;
+        };
+        if let Face::Click { click, count, .. } = &mut card.face {
+            if *click == for_click {
+                *count = now;
+                self.surface.draw(Some(card));
             }
         }
     }

@@ -9,15 +9,16 @@ use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
 use nessa_account_sign_in::infrastructure::os::OsEntropy;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
-use nessa_copies::application::{CopyClock, CopyPorts, Turn};
+use nessa_copies::application::{CopyPorts, Turn};
 use nessa_copies::infrastructure::{CloudCopies, SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::StandInCloud;
 use nessa_data::{Epoch, SqlStore};
+use nessa_timer::{OsEntropy as VaultEntropy, WallClock};
 use nessa_vault::application::{
     Caller as VaultCaller, Clock as VaultClock, ObservationClock, Session as VaultSession, Vault,
 };
 use nessa_vault::domain::{Failure, Passphrase};
-use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit, OsEntropy as VaultEntropy};
+use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit};
 use nessa_vault::test_support::StandInDeviceKeys;
 
 use nessa_cloud_client::stand_in::StandInCloud as StandInDevices;
@@ -208,7 +209,7 @@ impl Clouds {
 
 struct CopyTime(Arc<Time>);
 
-impl CopyClock for CopyTime {
+impl WallClock for CopyTime {
     fn now_ms(&self) -> u64 {
         self.0 .0.load(Ordering::SeqCst)
     }

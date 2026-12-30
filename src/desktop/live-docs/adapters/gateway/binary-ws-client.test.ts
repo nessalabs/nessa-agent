@@ -84,7 +84,16 @@ describe("binary-ws-client", () => {
       ok: true,
       frame: {
         docId: "doc-1",
-        message: { kind: "update", payload: new Uint8Array([1, 2, 3]) },
+        message: { kind: "update", seq: 0n, payload: new Uint8Array([1, 2, 3]) },
+      },
+    })
+
+    client.leave("doc-1")
+    expect(decodeSyncFrame(socket.sent[3] as Uint8Array)).toEqual({
+      ok: true,
+      frame: {
+        docId: "doc-1",
+        message: { kind: "leave" },
       },
     })
 

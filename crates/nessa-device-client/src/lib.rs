@@ -32,8 +32,8 @@ pub use saved::{
 #[cfg(feature = "joined-record-pilot")]
 pub use session::JoinedRetainedRoute;
 pub use session::{
-    EnrollmentConnector, EnrollmentEntropy, EnrollmentEntropyFactory, FollowedConversation,
-    LocalEnrollment, LocalIssuedEnrollment, NativeSession, SessionArtifact,
-    SessionCloseObservation, SessionFailure, SessionFollow, SessionPreparationFailure,
-    SessionProduct, SessionRead, SessionRefresh, SessionStatus, ViewPlace,
+    EnrollmentConnector, EnrollmentEntropyFactory, FollowedConversation, LocalEnrollment,
+    LocalIssuedEnrollment, NativeSession, SessionArtifact, SessionCloseObservation, SessionFailure,
+    SessionFollow, SessionPreparationFailure, SessionProduct, SessionRead, SessionRefresh,
+    SessionStatus, ViewPlace,
 };

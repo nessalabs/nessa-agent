@@ -282,6 +282,11 @@ fn put_card(spot: Point, marks: &[Rect], size: Size, free: Rect) -> Rect {
     best
 }
 
+pub fn spot_on(screens: &[Screen], near: Point, at: Point) -> Option<Point> {
+    let screen = screens.iter().find(|screen| screen.all.holds(near))?;
+    Some(screen.all.spot(at))
+}
+
 pub fn place(
     screens: &[Screen],
     near: Point,

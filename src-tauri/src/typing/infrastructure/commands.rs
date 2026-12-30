@@ -5,7 +5,7 @@ use tauri::{State, WebviewWindow};
 
 use crate::ask::infrastructure::AskDeps;
 use crate::typing::application::{Fields, Reading, Request, Typed};
-use crate::typing::domain::{around, Cannot, Lines, MOST_READ};
+use crate::typing::domain::{around, Cannot, Lines};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,7 +21,7 @@ pub struct ReadingWire {
 
 impl From<Reading> for ReadingWire {
     fn from(reading: Reading) -> Self {
-        let near = around(&reading.look, MOST_READ);
+        let near = around(&reading.look, crate::screen_limits::MAX_READ_CHARS);
         Self {
             reading: reading.number,
             before: near.before.into(),

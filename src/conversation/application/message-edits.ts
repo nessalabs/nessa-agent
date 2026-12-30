@@ -1,0 +1,50 @@
+import type { AgentView } from "../model/agent-view"
+import {
+  afterView,
+  arrived,
+  pressed,
+  typed,
+  type MessageEdit,
+} from "../model/message-edit"
+
+export type MessageEdits = {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly of: (viewId: string) => MessageEdit | undefined
+  readonly type: (view: AgentView, text: string) => void
+  readonly putBack: (view: AgentView) => void
+  readonly press: (view: AgentView) => string
+  readonly arrived: (turnId: string) => void
+  readonly see: (view: AgentView) => void
+}
+
+export function createMessageEdits(
+  newId: () => string = () => crypto.randomUUID(),
+): MessageEdits {
+  const edits = new Map<string, MessageEdit>()
+  const listeners = new Set<() => void>()
+  const put = (viewId: string, edit: MessageEdit | undefined) => {
+    if (edits.get(viewId) === edit) return
+    if (edit) edits.set(viewId, edit)
+    else edits.delete(viewId)
+    listeners.forEach((listener) => listener())
+  }
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    of: (viewId) => edits.get(viewId),
+    type: (view, text) => put(view.viewId, typed(view, edits.get(view.viewId), text)),
+    putBack: (view) => put(view.viewId, undefined),
+    press: (view) => {
+      const turnId = newId()
+      const edit = edits.get(view.viewId)
+      if (edit) put(view.viewId, pressed(view, edit, turnId))
+      return turnId
+    },
+    arrived: (turnId) => {
+      for (const [viewId, edit] of [...edits]) put(viewId, arrived(edit, turnId))
+    },
+    see: (view) => put(view.viewId, afterView(view, edits.get(view.viewId))),
+  }
+}

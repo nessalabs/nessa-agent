@@ -277,12 +277,14 @@ const DOMAIN_CRATES = loadDomainCrates()
 const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
 const DOMAIN_SERDE_EXEMPTIONS = new Set([
   "nessa-contract-cloud",
+  "nessa-contract-databases",
   "nessa-contract-desk",
   "nessa-contract-machines",
   "nessa-contract-people",
   "nessa-contract-services",
   "nessa-contract-sessions",
   "nessa-contract-work",
+  "nessa-databases-talk",
   "nessa-host-release",
   "nessa-mcp-protocol",
   "nessa-product-values",

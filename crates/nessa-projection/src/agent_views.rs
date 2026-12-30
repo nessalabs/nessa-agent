@@ -8,7 +8,7 @@ use nessa_session_view::view::ConversationMessage;
 use std::collections::{HashMap, HashSet};
 
 const MAX_CHANGED_VIEWS: usize = 8;
-pub(crate) const MAX_CHANGED_VIEW_BYTES: usize = 8 * 1024;
+const MAX_CHANGED_VIEW_BYTES: usize = 8 * 1024;
 
 pub(crate) fn pressed(record: &InvocationRecord) -> Option<ConversationViewPress> {
     record
@@ -26,6 +26,7 @@ pub(crate) fn turn_views(
     snapshot: &SessionSnapshot,
 ) -> HashMap<String, Vec<ConversationAgentView>> {
     let mut standings = snapshot.view_standings();
+    let words = snapshot.view_words();
     let mut shown: HashMap<String, Vec<ConversationAgentView>> = HashMap::new();
     for record in &snapshot.views {
         let content = serde_json::from_str(record.body.as_str())
@@ -56,6 +57,8 @@ pub(crate) fn turn_views(
                 version,
                 state,
                 pressed,
+                words: words.get(&record.view).map(|words| (*words).to_owned()),
+                clock: None,
                 content,
             });
     }
@@ -96,24 +99,44 @@ pub(crate) fn changed_views(
     changed.into_iter().map(|(_, view)| view.clone()).collect()
 }
 
+pub(crate) fn unlisted<'a>(
+    changed: &'a [ConversationAgentView],
+    messages: &[ConversationMessage],
+) -> impl Iterator<Item = &'a ConversationAgentView> {
+    let listed: HashSet<String> = messages
+        .iter()
+        .flat_map(|message| &message.views)
+        .map(|view| view.view_id.clone())
+        .collect();
+    changed
+        .iter()
+        .filter(move |view| !listed.contains(&view.view_id))
+        .take(MAX_CHANGED_VIEWS)
+}
+
+pub(crate) fn room_for_changed<'a>(
+    unlisted: impl Iterator<Item = &'a ConversationAgentView>,
+) -> usize {
+    let (all, longest) = unlisted
+        .map(|view| encoded_len(view) + 1)
+        .fold((0, 0), |(all, longest), size| {
+            (all + size, longest.max(size))
+        });
+    all.min(longest + MAX_CHANGED_VIEW_BYTES)
+}
+
 pub(crate) fn unlisted_views(
-    changed: Vec<ConversationAgentView>,
+    changed: &[ConversationAgentView],
     messages: &[ConversationMessage],
     room: usize,
 ) -> Vec<ConversationAgentView> {
-    let listed: HashSet<&str> = messages
-        .iter()
-        .flat_map(|message| &message.views)
-        .map(|view| view.view_id.as_str())
-        .collect();
-    let mut left = room.min(MAX_CHANGED_VIEW_BYTES);
-    changed
-        .into_iter()
-        .filter(|view| !listed.contains(view.view_id.as_str()))
-        .take(MAX_CHANGED_VIEWS)
-        .map_while(|view| {
-            left = left.checked_sub(encoded_len(&view) + 1)?;
-            Some(view)
+    let mut left = room;
+    unlisted(changed, messages)
+        .filter(|view| {
+            let rest = left.checked_sub(encoded_len(view) + 1);
+            left = rest.unwrap_or(left);
+            rest.is_some()
         })
+        .cloned()
         .collect()
 }

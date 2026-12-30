@@ -605,7 +605,8 @@ impl Apple for Xcrun {
         let told = |part: &'static str| async move {
             let asked = ["ui", id.as_str(), part];
             let ended = self.simctl(&asked, READ_TIME).await?.well()?;
-            Ok::<_, SimulatorError>(String::from_utf8_lossy(&ended.stdout).trim().to_owned())
+            let words = String::from_utf8_lossy(&ended.stdout);
+            Ok::<_, SimulatorError>(words.trim().to_ascii_lowercase())
         };
         Ok(Look {
             appearance: Appearance::parse(&told(APPEARANCE).await?),

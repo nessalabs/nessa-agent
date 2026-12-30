@@ -143,10 +143,10 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
+  type NoticeSources,
   openReview,
   waitingReviewNotices,
   type HostNotices,
-  type WaitingReview,
 } from "./workspace/adapters/gateway/review-notices"
 import {
   HeldFileReadError,
@@ -157,6 +157,7 @@ import {
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
 import type { ServicesSource } from "./services/application/ports"
+import type { DatabasesSource } from "./databases/application/ports"
 import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
 import type { SimulatorsHere } from "./simulators/ui/simulators-context"
 import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
@@ -308,6 +309,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly machineFolders?: MachineFoldersSource
   readonly simulators?: SimulatorsHere
   readonly services?: ServicesSource
+  readonly databases?: DatabasesSource
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
@@ -1150,6 +1152,14 @@ export function createDesktopDependencies(
           ),
         )
       : samples?.services,
+    databases: source
+      ? lazyAsyncGateway<DatabasesSource>(async () =>
+          (await import("./databases/adapters/databases-gateway")).gatewayDatabases(
+            callsAt,
+            chats,
+          ),
+        )
+      : samples?.databases,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
@@ -1591,10 +1601,7 @@ function onListChanged(
   }
 }
 
-function reviewWaiting(host: HostNotices | undefined): {
-  reviews: (reviews: readonly WaitingReview[]) => void
-  asks: (asks: readonly WaitingReview[]) => void
-} {
+function reviewWaiting(host: HostNotices | undefined): NoticeSources {
   const notices = host
     ? hostReviewNotices(host)
     : waitingReviewNotices(
@@ -1616,6 +1623,7 @@ function gatewayWorkspace(
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
   const onAsksWaiting = waiting.asks
+  const onTimersRang = waiting.rings
   const imageBytes: ImageBytes = {
     bytes: async (url) => (await fetch(url)).blob(),
     digest: sha256Digest,
@@ -1626,6 +1634,7 @@ function gatewayWorkspace(
       clock,
       onReviewWaiting,
       onAsksWaiting,
+      onTimersRang,
       imageBytes,
     })
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
@@ -1633,6 +1642,7 @@ function gatewayWorkspace(
     clock,
     onReviewWaiting,
     onAsksWaiting,
+    onTimersRang,
     imageBytes,
     apps: gatewayApps({
       registry,

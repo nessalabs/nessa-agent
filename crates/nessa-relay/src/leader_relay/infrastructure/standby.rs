@@ -100,7 +100,7 @@ impl Standby {
             tracing::info!("no leader to relay to; closing the socket");
             return;
         };
-        let dialed = super::within(self.timing.handshake, self.dial(&leader)).await;
+        let dialed = nessa_timer::clock::timeout(self.timing.handshake, self.dial(&leader)).await;
         let mut upstream = match dialed {
             Ok(Ok(Some(upstream))) => upstream,
             Ok(Ok(None)) => {
@@ -125,7 +125,7 @@ impl Standby {
     }
 
     async fn leader(&self) -> Option<Route> {
-        super::within(self.timing.route_wait, self.poll_leader())
+        nessa_timer::clock::timeout(self.timing.route_wait, self.poll_leader())
             .await
             .ok()
     }

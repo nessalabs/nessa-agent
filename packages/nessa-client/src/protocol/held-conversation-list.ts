@@ -7,12 +7,14 @@ import type {
   SessionSummary,
 } from "../generated/product.js"
 
+export type HeldSession = SessionSummary & Pick<SessionLive, "rings">
+
 export interface HeldConversationList {
   take(step: {
     readonly start: boolean
     readonly changes: readonly SessionsListFollowed[]
   }): void
-  rows(): readonly SessionSummary[]
+  rows(): readonly HeldSession[]
 }
 
 export function heldConversationList(): HeldConversationList {
@@ -48,7 +50,7 @@ export function heldConversationList(): HeldConversationList {
       }
     },
     rows() {
-      const rows: SessionSummary[] = [...own.values()].map((row) => ({
+      const rows: HeldSession[] = [...own.values()].map((row) => ({
         ...row,
         ...(live.get(row.sessionId) ?? { running: false }),
       }))

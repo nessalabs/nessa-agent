@@ -1,0 +1,37 @@
+[package]
+name = "nessa-gateway-databases"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's calls and agent tools for looking at a project's databases, each question answered by a program of its own"
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-contract-databases = { path = "../nessa-contract-databases" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-databases = { path = "../nessa-databases" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+rusqlite = "0.44"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

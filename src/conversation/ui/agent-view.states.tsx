@@ -1,6 +1,11 @@
 import { matrix, type Feature } from "@nessalabs/lightbox"
+import { useState } from "react"
+import { useClock } from "../../clock"
+import { createMessageEdits } from "../application/message-edits"
 import type { AgentView } from "../model/agent-view"
+import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
+import { MessageEditsProvider } from "./message-edits"
 
 export default {
   title: "Conversation/Agent view",
@@ -43,7 +48,20 @@ const states = {
   open: { state: "open" },
   pressing: { state: "open", pressing: "send" },
   "gateway away": { state: "open", disabled: true },
+  edited: { state: "open", typing: "Ten minutes late.\nStart without me!" },
+  emptied: { state: "open", typing: "" },
+  "too long": { state: "open", typing: "Every line counts. ".repeat(220) },
+  "changed while typing": {
+    state: "open",
+    typing: "Ten minutes late, sorry!",
+    over: "Running late!",
+  },
   answered: { state: "answered", pressed: "send" },
+  "answered with a change": {
+    state: "answered",
+    pressed: "send",
+    words: "Ten minutes late. Start without me!",
+  },
   ended: { state: "ended" },
 } as const
 
@@ -58,23 +76,101 @@ export const MessageDraft = matrix(
       pressed?: string
       pressing?: string
       disabled?: boolean
+      words?: string
+      typing?: string
+      over?: string
     } = states[state]
+    const view: AgentView = {
+      viewId: "0123456789abcdef0123456789abcdef",
+      version: "1.0",
+      state: shown.state,
+      pressed: shown.pressed,
+      words: shown.words,
+      kind: "message",
+      message: drafts[draft],
+      actions: draft === "Long buttons" ? longActions : actions,
+      fallback: "A message is ready.",
+    }
+    const [edits] = useState(() => {
+      const made = createMessageEdits()
+      const { typing, over = drafts[draft].text } = shown
+      const message = { ...drafts[draft], text: over }
+      if (typing !== undefined) made.type({ ...view, message }, typing)
+      return made
+    })
+    return (
+      <MessageEditsProvider value={edits}>
+        <div style={{ padding: 16 }}>
+          <AgentViewCard
+            view={view}
+            pressing={shown.pressing}
+            disabled={shown.disabled}
+            onPress={() => {}}
+            onTimer={async () => {}}
+          />
+        </div>
+      </MessageEditsProvider>
+    )
+  },
+  { widths: [320] },
+)
+
+const minute = 60_000
+
+const clocks = {
+  running: { state: "running", endsAtMs: 19 * minute + 42_000 },
+  "last hour": { state: "running", lengthMs: 90 * minute, endsAtMs: 62 * minute + 5_000 },
+  paused: { state: "paused", leftMs: 12 * minute + 4_000 },
+  "just rang": { state: "finished", endsAtMs: 0, openUntilMs: 60 * minute },
+  "put away": { state: "finished", endsAtMs: 0 },
+  "just cancelled": {
+    state: "cancelled",
+    leftMs: 12 * minute + 4_000,
+    openUntilMs: 10 * minute,
+  },
+  cancelled: { state: "cancelled", leftMs: 12 * minute + 4_000 },
+  "not kept": undefined,
+} as const satisfies Record<string, Partial<ViewClock> | undefined>
+
+const labels = {
+  short: "Pasta",
+  usual: "20 minute timer",
+  long: "Take the sourdough out of the oven and turn it",
+} as const
+
+export const Timer = matrix(
+  {
+    clock: Object.keys(clocks) as (keyof typeof clocks)[],
+    label: Object.keys(labels) as (keyof typeof labels)[],
+    disabled: [false, true],
+  },
+  ({ clock, label, disabled }) => {
+    const shown: Partial<ViewClock> | undefined = clocks[clock]
+    const from = useClock()
+    const [opened] = useState(from)
+    const later = (at: number | undefined) => (at === undefined ? at : opened + at)
     return (
       <div style={{ padding: 16 }}>
         <AgentViewCard
           view={{
             viewId: "0123456789abcdef0123456789abcdef",
             version: "1.0",
-            state: shown.state,
-            pressed: shown.pressed,
-            kind: "message",
-            message: drafts[draft],
-            actions: draft === "Long buttons" ? longActions : actions,
-            fallback: "A message is ready.",
+            state: "open",
+            kind: "timer",
+            timer: { label: labels[label], seconds: 1200 },
+            clock: shown && {
+              state: "running",
+              revision: 1,
+              lengthMs: 20 * minute,
+              ...shown,
+              endsAtMs: later(shown.endsAtMs),
+              openUntilMs: later(shown.openUntilMs),
+            },
+            fallback: "A 20 minute timer is running.",
           }}
-          pressing={shown.pressing}
-          disabled={shown.disabled}
+          disabled={disabled}
           onPress={() => {}}
+          onTimer={async () => {}}
         />
       </div>
     )

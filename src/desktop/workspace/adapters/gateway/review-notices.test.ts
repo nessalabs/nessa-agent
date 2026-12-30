@@ -8,6 +8,7 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
+  rangTimer,
   openReview,
   reviewWaitsIn,
   waitingAsk,
@@ -285,5 +286,37 @@ describe("an agent's ask as a notice", () => {
     ])
     notices.asks([])
     expect(told.at(-1)).toEqual([])
+  })
+})
+
+describe("a timer that rang as a notice", () => {
+  const ring = { viewId: "0123456789abcdef0123456789abcdef", label: "Tea", dueAtMs: 5 }
+
+  it("says which timer is up, once for each run, and stays apart from asks (CHATVIEW-016)", async () => {
+    const shown: string[] = []
+    let known = new Set<string>()
+    const host: HostNotices = {
+      sync: (notices) => {
+        const key = (one: (typeof notices)[number]) =>
+          `${one.executionId} ${one.permissionId}`
+        for (const notice of notices)
+          if (!known.has(key(notice))) shown.push(`${notice.title} / ${notice.body}`)
+        known = new Set(notices.map(key))
+        return Promise.resolve()
+      },
+    }
+    const notices = mergedNotices(hostReviewNotices(host).apply)
+    const rang = rangTimer("c-1", ring, " Dinner ")
+    notices.rings([rang])
+    notices.asks([])
+    notices.reviews([])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(shown).toEqual(["Time’s up: Tea / Dinner"])
+    expect(reviewWaitsIn("c-1")).toBe(true)
+    notices.rings([rangTimer("c-1", { ...ring, dueAtMs: 9 }, "Dinner")])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(shown).toHaveLength(2)
+    notices.rings([])
+    expect(reviewWaitsIn("c-1")).toBe(false)
   })
 })

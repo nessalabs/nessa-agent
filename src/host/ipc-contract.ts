@@ -1,8 +1,11 @@
 import type {
+  ScreenClicked,
+  ScreenClickKind,
   ScreenField,
   ScreenRefusal,
   ShortcutsDocument,
   ScreenDrawing,
+  ScreenTrips,
   ScreenMarkKind,
 } from "@nessa/client/internal"
 import type { ApiKeyAgent } from "../onboarding/application/ports"
@@ -272,7 +275,17 @@ export interface HostCommands {
     result: HostScreenAnswer
     role: "panel"
   }
-  card_draw: { args: { card: HostCard | null }; result: void; role: "panel" }
+  screen_click: {
+    args: {
+      turn: string
+      ask: { near: HostPoint; at: HostPoint; name: string; kind: ScreenClickKind }
+    }
+    result: HostClickAnswer
+    role: "panel"
+  }
+  screen_click_ended: { args: { click: number }; result: HostClickEnd; role: "panel" }
+  card_click: { args: { number: number; isYes: boolean }; result: void; role: "panel" }
+  card_draw: { args: { card: HostCardGiven | null }; result: void; role: "panel" }
   card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
   card_now: { args: undefined; result: HostCard | null; role: "panel" }
   card_sized: {
@@ -365,6 +378,18 @@ export type HostScreenAnswer =
   | { readonly outcome: "refused"; readonly code: ScreenRefusal }
   | { readonly outcome: "unsure" }
 
+type HostClickBy = NonNullable<ScreenClicked["by"]>
+
+export type HostClickEnd =
+  | { readonly outcome: "clicked" | "unsure"; readonly by: HostClickBy }
+  | { readonly outcome: "refused"; readonly code: ScreenRefusal }
+
+export type HostClickAnswer = (
+  HostClickEnd | { readonly outcome: "waits"; readonly click: number }
+) & {
+  readonly found: { readonly name: string; readonly kind: ScreenClickKind } | null
+}
+
 export interface HostPoint {
   readonly x: number
   readonly y: number
@@ -385,19 +410,39 @@ export interface HostMark {
 type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
 
 export type HostDrawing = Fixed<ScreenDrawing>
+export type HostTrips = Fixed<ScreenTrips>
 
-export interface HostCard {
+export interface HostClickFace {
+  readonly kind: "click"
+  readonly click: number
+  readonly app: string
+  readonly name: string
+  readonly reason: string
+  readonly counts: boolean
+}
+
+export interface HostClickCount {
+  readonly seconds: number | null
+  readonly keys: "soon" | "taken" | "none"
+}
+
+export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }>
+export type HostCardGiven = CardWith<HostClickFace>
+
+interface CardWith<Click> {
   readonly number: number
   readonly turn: string
   readonly near: HostPoint
   readonly at: HostPoint | null
   readonly marks: readonly HostMark[]
   readonly face:
+    | Click
     | {
         readonly kind: "line"
         readonly text: string
         readonly copy: string | null
         readonly drawing: HostDrawing | null
+        readonly trips: HostTrips | null
         readonly step: number
         readonly guess: number | null
         readonly reply: {

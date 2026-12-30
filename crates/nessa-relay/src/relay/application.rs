@@ -3,7 +3,7 @@ use nessa_protocol::relay::{
     key_id, Credential, GatewayKey, JoinToken, PublishedOrigin, RelayFrame, JOIN_DEADLINE,
     MISSED_PINGS, PING_INTERVAL, PREAMBLE_DEADLINE,
 };
-use nessa_timer::{within, Moment, Timer};
+use nessa_timer::{within, Entropy, Moment, Timer};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -12,10 +12,6 @@ use tokio::{
     io::{split, AsyncRead, AsyncWrite},
     sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore},
 };
-
-pub trait RelayEntropy: Send + Sync {
-    fn fill(&self, bytes: &mut [u8]);
-}
 
 pub trait RelayProofs: Send + Sync {
     fn verify(&self, key: &GatewayKey, challenge: &[u8; 32], signature: &[u8; 64]) -> bool;
@@ -91,7 +87,7 @@ struct Table<S> {
 pub struct Relay<S> {
     table: Mutex<Table<S>>,
     timer: Arc<dyn Timer>,
-    entropy: Arc<dyn RelayEntropy>,
+    entropy: Arc<dyn Entropy>,
     proofs: Arc<dyn RelayProofs>,
     org: Option<Arc<dyn OrgAdmission>>,
     limits: RelayLimits,
@@ -105,7 +101,7 @@ where
 {
     pub fn new(
         timer: Arc<dyn Timer>,
-        entropy: Arc<dyn RelayEntropy>,
+        entropy: Arc<dyn Entropy>,
         proofs: Arc<dyn RelayProofs>,
         limits: RelayLimits,
     ) -> Arc<Self> {
@@ -114,7 +110,7 @@ where
 
     pub fn for_org(
         timer: Arc<dyn Timer>,
-        entropy: Arc<dyn RelayEntropy>,
+        entropy: Arc<dyn Entropy>,
         proofs: Arc<dyn RelayProofs>,
         org: Arc<dyn OrgAdmission>,
         limits: RelayLimits,
@@ -124,7 +120,7 @@ where
 
     fn build(
         timer: Arc<dyn Timer>,
-        entropy: Arc<dyn RelayEntropy>,
+        entropy: Arc<dyn Entropy>,
         proofs: Arc<dyn RelayProofs>,
         org: Option<Arc<dyn OrgAdmission>>,
         limits: RelayLimits,
@@ -168,7 +164,9 @@ where
 
     async fn serve(&self, mut stream: S, key: GatewayKey, deadline: Moment) {
         let mut nonce = [0; 32];
-        self.entropy.fill(&mut nonce);
+        self.entropy
+            .fill(&mut nonce)
+            .expect("entropy source failed");
         if !self
             .send_by(&mut stream, RelayFrame::Challenge { nonce }, deadline)
             .await
@@ -300,7 +298,9 @@ where
     ) -> Option<GuestSlot<'_, S>> {
         let org = self.org.as_ref()?;
         let mut nonce = [0; 32];
-        self.entropy.fill(&mut nonce);
+        self.entropy
+            .fill(&mut nonce)
+            .expect("entropy source failed");
         if !self
             .send_by(stream, RelayFrame::Challenge { nonce }, deadline)
             .await
@@ -351,10 +351,14 @@ where
                     Prepared::Full
                 } else {
                     let mut nonce = [0; 32];
-                    self.entropy.fill(&mut nonce);
+                    self.entropy
+                        .fill(&mut nonce)
+                        .expect("entropy source failed");
                     let token = loop {
                         let mut token = [0; 16];
-                        self.entropy.fill(&mut token);
+                        self.entropy
+                            .fill(&mut token)
+                            .expect("entropy source failed");
                         if !table.lookups.contains_key(&token) {
                             break token;
                         }
@@ -527,7 +531,9 @@ where
         }
         let token = loop {
             let mut token = [0; 16];
-            self.entropy.fill(&mut token);
+            self.entropy
+                .fill(&mut token)
+                .expect("entropy source failed");
             if !table.waiting.contains_key(&token) {
                 break token;
             }
