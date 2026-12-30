@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::records::shown;
 use async_trait::async_trait;
 use nessa_app_package::{AppRecord, RecordPage, RecordPrefix};
 use nessa_auth_ports::application::session::AuthenticatedSession;
@@ -10,7 +11,6 @@ use nessa_installed_apps::{
     record::Cursor,
     records::RecordsError,
 };
-use crate::records::shown;
 use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 use tokio::sync::watch;
