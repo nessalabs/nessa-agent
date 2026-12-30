@@ -11,6 +11,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
 sourceRevision: "be2431b5e997ee4cdcf8c33b1338b1e01131b384"
 sources:
   - design/features/desktop/chat-quotes.md
+  - design/features/desktop/page-element.md
   - src/desktop/workspace/model/quoted-selections.ts
   - src/desktop/workspace/model/quoted-selections.test.ts
   - src/desktop/workspace/application/usecases/sessions.ts
@@ -20,7 +21,13 @@ sources:
   - src/desktop/workspace/ui/transcript/quote-selection.tsx
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
+  - src/desktop/ui/quote-card.tsx
+  - src/desktop/browser/element-target.ts
+  - src/desktop/browser/model/pointing.ts
+  - src/desktop/browser/use-pointing.tsx
+  - src/desktop/workspace/ui/panes/element-target.ts
   - verification/eval/desktop/stories/chat-quotes.ts
+  - verification/eval/desktop/stories/page-element-to-chat.ts
   - crates/nessa-session-view/src/domain/quoted_message.rs
   - crates/nessa-session-view/src/domain/conversation_summary.rs
   - crates/nessa-session-view/tests/quoted-message.json
@@ -80,6 +87,27 @@ it carries its images, and a new chat's home composer shows and sends them as a
 conversation's composer does. A message sent again (a retry) is sent as its
 own text; only the composer's selection is written through the format.
 
+## An element of a page
+
+A page opened from a chat, with that chat at its side, offers Select element.
+The picked element joins the same composer as a quote of kind `element`, with a
+picture of the page when one was read in time. The quote and its picture come
+and go together. The pop-up decides whether picking is offered; the browser only
+adds, edits and removes through the target it is handed.
+
+```mermaid card=picking title="Picking on a page"
+stateDiagram-v2
+    [*] --> Off
+    Off --> Pointing: Select element
+    Pointing --> Commenting: Element picked and held by the composer
+    Pointing --> Pointing: No room on the message / say so, add nothing
+    Commenting --> Pointing: Return, Escape, click away, removed, or the page moved
+    Commenting --> Off: Chat hidden or pop-up closed / keep what the message holds
+    Pointing --> Off: Escape, Stop selecting, chat hidden or pop-up closed
+    class Off start
+    class Commenting waiting
+```
+
 ## The message text
 
 Each quote is a block ahead of the words:
@@ -94,6 +122,9 @@ the comment
 
 the words
 ```
+
+An element is written the same way between `<page-element>` and
+`</page-element>`. Its first line is its name.
 
 A comment line that would close the block, or words that would open one, gets
 a backslash, so every message reads back as exactly what was written. The pill
@@ -117,6 +148,9 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 - The eval story `chat-quotes.ts` (QUOTE-002) selects a passage in a real
   window on the mock agent, comments, edits through the card, sends, and
   checks the exact text the agent received and the chip on the sent bubble.
+- `pointing.test.ts` searches every state of picking. The eval story
+  `page-element-to-chat.ts` (PAGEPOINT-001) picks on a real page, removes one,
+  sends from the chat, and checks the exact text the agent received.
 - The Lightbox flow `quote-selection.states.tsx` shoots each step.
 
 Source review scope: the composer-quote paths above at the recorded revision.

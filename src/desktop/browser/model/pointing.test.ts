@@ -45,8 +45,7 @@ it("[PAGEPOINT-003|test|pointing-states] a box is open only for a pick, one at a
       },
       {
         name: "stopping forgets",
-        check: (state, path) =>
-          path.at(-1)?.kind !== "stopped" || state === notPointing,
+        check: (state, path) => path.at(-1)?.kind !== "stopped" || state === notPointing,
       },
       {
         name: "a page that moved has no box",

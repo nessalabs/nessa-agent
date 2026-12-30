@@ -15,7 +15,8 @@ export function LinkPreviewHost({ landing }: { landing: LinkLanding }) {
   const dispatch = useWorkspaceDispatch()
   const [home, setHome] = useState<HTMLElement | null>(null)
   const marker = useCallback((element: HTMLSpanElement | null) => {
-    setHome(element?.closest<HTMLElement>("[data-surface]") ?? null)
+    const pane = element?.closest<HTMLElement>("[data-surface]") ?? null
+    setHome(pane?.parentElement?.closest<HTMLElement>("[data-surface]") ?? pane)
   }, [])
   if (!preview) return <span ref={marker} hidden />
   const { id } = preview

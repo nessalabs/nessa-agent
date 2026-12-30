@@ -6,6 +6,7 @@ import {
   lastPointAsk,
   pageClicks,
   pointedPage,
+  pointsKept,
 } from "../pointed-pages.ts"
 
 const SHOP = "http://localhost:4173/settings"
@@ -33,9 +34,9 @@ export default story(
       await projectChatInWindow(page, owner, agent, reply, abort)
       await installPointedPages(page)
       const preview = page.locator("[data-link-preview]")
-      const composer = page.locator(".project-tab-body .desktop-composer-quote")
+      const side = preview.locator("[data-chat-views-side]")
+      const chips = side.locator(".desktop-composer-quote")
       const card = preview.getByRole("dialog", { name: "Page element" })
-      const line = preview.locator(".workspace-browser-pick-bar [role=status]")
       const mark = page.locator("nessa-point")
 
       await page.getByRole("link", { name: "the shop" }).click()
@@ -45,9 +46,9 @@ export default story(
       await save.click()
       assert.equal(await pageClicks(page), 1, "the page has its clicks before picking")
 
+      await side.waitFor()
       const select = preview.getByRole("button", { name: "Select element" })
       await select.click()
-      await line.getByText("Click what you want changed").waitFor()
       await shop.locator("nessa-point").waitFor({ state: "attached" })
       await save.hover({ force: true })
       await save.click({ force: true })
@@ -66,14 +67,19 @@ export default story(
       await page.keyboard.type("Make this the brand blue")
       await page.keyboard.press("Enter")
       await card.waitFor({ state: "detached" })
-      await line.getByText("1 element on your message").waitFor()
+      await chips.getByRole("button", { name: /^Make this the brand blue/ }).waitFor()
 
-      await shownPage(page, SHOP, abort)
+      await waitFor(
+        () => pointsKept(page),
+        (kept) => kept === 1,
+        abort,
+        `${engine}: the page to be told its first element stays`,
+      )
       await shop.locator("h1").click({ force: true })
       await comment.waitFor()
       await card.getByRole("button", { name: "Remove element" }).click()
       await card.waitFor({ state: "detached" })
-      await line.getByText("1 element on your message").waitFor()
+      assert.equal(await chips.count(), 1, "a removed element leaves the message")
 
       await shownPage(page, SHOP, abort)
       await shop.locator("#orders").hover({ force: true })
@@ -85,30 +91,54 @@ export default story(
         `${engine}: a list on the page to scroll while picking`,
       )
 
-      const chats = (await owner.sessions.list()).items.map(({ id }) => id)
+      const chats = (await owner.sessions.list()).items.map(({ sessionId }) => sessionId)
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["got: ${prompt.text}"] }, { do: "end" }],
       })
-      await preview.getByRole("button", { name: "Send", exact: true }).click()
-      await line.getByText("Sent", { exact: true }).waitFor()
-      assert.ok(await preview.isVisible(), "the page stays open after Send")
+      const words = side.getByRole("textbox", { name: "Message" })
+      await words.click()
+      await page.keyboard.type("Keep the spacing")
+      await page.keyboard.press("Enter")
+      await chips.waitFor({ state: "detached" })
+      await waitFor(
+        () => mark.count(),
+        (count) => count === 0,
+        abort,
+        `${engine}: nothing of the picker in the window itself`,
+      )
 
-      await page.keyboard.press("Escape")
-      await line.waitFor({ state: "detached" })
-      assert.equal(await lastPointAsk(page), false, "the page is told picking is over")
-      assert.equal(await shop.locator("nessa-point").count(), 0)
-      assert.equal(await mark.count(), 0)
-      assert.ok(await preview.isVisible(), "Escape ends picking before the pop-up")
+      await preview.getByRole("button", { name: "Stop selecting" }).click()
+      await waitFor(
+        () => lastPointAsk(page),
+        (on) => on === false,
+        abort,
+        `${engine}: the page to be told picking is over`,
+      )
+      await shop.locator("nessa-point").waitFor({ state: "detached" })
       await save.click()
       assert.equal(await pageClicks(page), 2, "the page has its clicks back")
-      await page.keyboard.press("Escape")
-      await preview.waitFor({ state: "detached" })
-      assert.equal(await composer.count(), 0, "Send took the element off the message")
+
+      await select.click()
+      await shop.locator("nessa-point").waitFor({ state: "attached" })
+      await preview.getByRole("button", { name: "Hide chat" }).first().click()
+      await select.waitFor({ state: "detached" })
+      await shop.locator("nessa-point").waitFor({ state: "detached" })
+      await preview.getByRole("button", { name: "Show chat" }).click()
+      await select.waitFor()
 
       const bubble = page
-        .locator('.project-tab-body .workspace-message[data-role="user"]')
+        .locator('[data-chat-views-side] .workspace-message[data-role="user"]')
         .filter({ hasText: "Make this the brand blue" })
       await bubble.locator(".desktop-sent-quotes .desktop-quote-chip").waitFor()
+      assert.equal(await bubble.getByText("Keep the spacing", { exact: true }).count(), 1)
+      await preview.getByRole("button", { name: "Open as a tab" }).click()
+      await preview.waitFor({ state: "detached" })
+      await shownPage(page, SHOP, abort)
+      assert.equal(
+        await page.getByRole("button", { name: "Select element" }).count(),
+        0,
+        "a browser tab offers no picking",
+      )
       const heard = await waitFor(
         async () => {
           for (const sessionId of chats) {
@@ -132,8 +162,8 @@ export default story(
         "> React component: SettingsForm in App (/src/settings-form.tsx:42)",
         "> Selector: #save",
         "background-color: rgb(28, 124, 84)",
-        '> HTML: <button id="save" class="primary"',
-        "\nMake this the brand blue\n</page-element>",
+        '> HTML: <button id="save" type="button" class="primary"',
+        "\nMake this the brand blue\n</page-element>\n\nKeep the spacing",
       ])
         assert.ok(text.includes(part), `${engine}: ${part} in ${text}`)
       assert.equal(text.includes("typed by the person"), false)

@@ -17,37 +17,50 @@ const APP = `<!doctype html><title>Shop settings</title>
 </style>
 <main>
   <h1>Shop settings</h1>
-  <form onsubmit="return false">
+  <form>
     <input aria-label="Shop name" value="typed by the person">
-    <button id="save" class="primary" onclick="parent.__pageClicks += 1">Save changes</button>
+    <button id="save" type="button" class="primary">Save changes</button>
   </form>
   <section id="orders">${Array.from({ length: 30 }, (_, at) => `<p>Order ${at + 1}</p>`).join("")}</section>
-</main>
-<script>
+</main>`
+
+const START = `(() => {
+  const save = document.querySelector("#save")
+  save.addEventListener("click", () => { parent.__pageClicks += 1 })
   const component = (name, above) => ({ type: Object.assign(() => null, { displayName: name }), return: above })
   const form = component("SettingsForm", component("App", null))
-  document.querySelector("#save")["__reactFiber$eval"] = {
+  save["__reactFiber$eval"] = {
     type: "button",
     _debugSource: { fileName: "/src/settings-form.tsx", lineNumber: 42 },
     return: form,
   }
-</script>`
+})()`
 
 export async function installPointedPages(page: Page): Promise<void> {
+  const inPage = async (key: string, code: string): Promise<unknown> => {
+    const drawn = await page.locator(`[data-pointed-page="${key}"]`).elementHandle()
+    const frame = await drawn?.contentFrame()
+    if (!frame) throw new Error("the page is not drawn")
+    return frame.evaluate(code)
+  }
+  await page.exposeFunction("__inPage", inPage)
   await page.evaluate(
-    ({ app, point, component }) => {
+    ({ app, start, point, component }) => {
       type Action = { kind: string; on?: boolean; keep?: readonly string[] }
       type Answer = Record<string, unknown> | null
       const win = window as unknown as {
         __fakeBrowser: (key: string, action: Action) => Promise<Answer>
         __fakeHostEmit: (event: string, data: unknown) => void
+        __inPage: typeof inPage
         __pageClicks: number
+        __pointsKept: number
         __pointAsks: { key: string; on: boolean }[]
         __livePages: { live: Record<string, LivePage> }
       }
       win.__pageClicks = 0
       win.__pointAsks = []
       const frames = new Map<string, { frame: HTMLIFrameElement; url: string }>()
+      let lastAsk: Promise<unknown> = Promise.resolve()
       const isPage = (each: Element | null) =>
         each?.matches("[data-pointed-page]") === true
       const nativeAt = document.elementFromPoint.bind(document)
@@ -76,16 +89,13 @@ export async function installPointedPages(page: Page): Promise<void> {
         const loaded = new Promise((done) => frame.addEventListener("load", done))
         document.body.append(frame)
         await loaded
-        const inner = frame.contentWindow as unknown as {
-          eval: (code: string) => unknown
-          addEventListener: Window["addEventListener"]
-        }
-        inner.addEventListener(
+        frame.contentWindow?.addEventListener(
           "pointerdown",
           () => win.__fakeHostEmit("nessa://browser-input", { key, press: null }),
           true,
         )
-        inner.eval(point.replace("window.top !== window", "false"))
+        await win.__inPage(key, start)
+        await win.__inPage(key, point.replace("window.top !== window", "false"))
       }
       const picture = () => {
         const canvas = document.createElement("canvas")
@@ -112,14 +122,17 @@ export async function installPointedPages(page: Page): Promise<void> {
         await show(key, String(answer.url))
         if (action.kind !== "point") return answer
         win.__pointAsks.push({ key, on: action.on === true })
-        const inner = frames.get(key)?.frame.contentWindow as unknown as {
-          eval: (code: string) => unknown
-        } | null
-        if (!inner) return answer
-        const made = action.on ? inner.eval(component) : null
-        const element = inner.eval(
-          `globalThis.nessaPoint?.(${action.on}, ${JSON.stringify(action.keep)}) ?? null`,
-        )
+        if (!frames.has(key)) return answer
+        const asked = lastAsk.then(async () => ({
+          component: action.on ? await win.__inPage(key, component) : null,
+          element: await win.__inPage(
+            key,
+            `globalThis.nessaPoint?.(${action.on}, ${JSON.stringify(action.keep)}) ?? null`,
+          ),
+        }))
+        lastAsk = asked.catch(() => null)
+        const { component: made, element } = await asked
+        win.__pointsKept = action.keep?.length ?? 0
         return element
           ? { ...answer, pointed: { element: { ...element }, component: made } }
           : answer
@@ -127,6 +140,7 @@ export async function installPointedPages(page: Page): Promise<void> {
     },
     {
       app: APP,
+      start: START,
       point: script("browser-point.js"),
       component: script("browser-component.js"),
     },
@@ -144,3 +158,6 @@ export const lastPointAsk = (page: Page): Promise<boolean | undefined> =>
     () =>
       (window as unknown as { __pointAsks: { on: boolean }[] }).__pointAsks.at(-1)?.on,
   )
+
+export const pointsKept = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as { __pointsKept: number }).__pointsKept)
