@@ -14,12 +14,21 @@ import {
   isReadWhereItRuns,
   sessionOf,
   type WorkspaceState,
+  type ReturnedDraft,
 } from "../../application/workspace-state"
 import { fromSource, knownToSource } from "../../model/revision"
 import { workspaceActions } from "./slice"
 import { shownWindow } from "../../application/usecases/window"
 import {
+  draftsToAskFor,
+  draftsToName,
+  keptDraftsMayHaveChanged,
+  keptDraftsOf,
+} from "../../application/usecases/kept-drafts"
+import {
   imageNamesMayHaveChanged,
+  keptImageUrls,
+  namedImageUrls,
   releasedImageUrls,
 } from "../../application/usecases/draft-images"
 
@@ -242,6 +251,81 @@ export function workspaceEffects(
           api.dispatch(sendWaitingMessage(sessionId))
     },
   })
+  listener.startListening({
+    predicate: (_action, current, previous) =>
+      keptDraftsMayHaveChanged(previous.workspace, current.workspace),
+    effect: (_action, api) => {
+      const { unnamed, emptied } = draftsToName(api.getState().workspace)
+      if (unnamed.length > 0 || emptied.length > 0)
+        api.dispatch(
+          workspaceActions.draftsNamed({
+            ids: Object.fromEntries(unnamed.map((id) => [id, dependencies.newId()])),
+          }),
+        )
+      dependencies.draftKeeper?.keep()
+    },
+  })
+
+  let isReadingDrafts = false
+  listener.startListening({
+    actionCreator: workspaceActions.indexRequested,
+    effect: (_action, api) => {
+      const keeper = dependencies.draftKeeper
+      if (!keeper || isReadingDrafts) return
+      isReadingDrafts = true
+      const state = () => api.getState().workspace
+      keeper.open({
+        held: () => keptDraftsOf(state()),
+        returned: (drafts) => {
+          api.dispatch(workspaceActions.keptDraftsReturned({ drafts }))
+          const named = namedImageUrls(state())
+          for (const url of keptImageUrls(drafts))
+            if (url && !named.has(url)) URL.revokeObjectURL(url)
+        },
+        rehomed: (change) => void api.dispatch(workspaceActions.draftsRehomed(change)),
+      })
+    },
+  })
+
+  const fatesAsked = new WeakSet<ReturnedDraft>()
+  const unanswered = new WeakSet<ReturnedDraft>()
+  listener.startListening({
+    predicate: (action, current, previous) =>
+      workspaceActions.indexLoaded.match(action) ||
+      current.workspace.returnedDrafts !== previous.workspace.returnedDrafts,
+    effect: (action, api) => {
+      const returnedNow = (sessionId: string) =>
+        entry(api.getState().workspace.returnedDrafts, sessionId)
+      const asksAgain = workspaceActions.indexLoaded.match(action)
+      for (const sessionId of draftsToAskFor(api.getState().workspace)) {
+        const returned = returnedNow(sessionId)
+        if (
+          !returned ||
+          (fatesAsked.has(returned) && !(asksAgain && unanswered.has(returned)))
+        )
+          continue
+        fatesAsked.add(returned)
+        unanswered.delete(returned)
+        Promise.resolve()
+          .then(() => dependencies.workspace.chatFate?.(sessionId))
+          .then(
+            (fate) => {
+              if (fate && returnedNow(sessionId) === returned)
+                api.dispatch(workspaceActions.draftFateLearned({ sessionId, fate }))
+            },
+            (error: unknown) => {
+              unanswered.add(returned)
+              console.warn(
+                "Could not learn whether a kept draft's chat is still there",
+                sessionId,
+                failureReason(error),
+              )
+            },
+          )
+      }
+    },
+  })
+
   listener.startListening({
     predicate: (_action, current, previous) =>
       imageNamesMayHaveChanged(previous.workspace, current.workspace),

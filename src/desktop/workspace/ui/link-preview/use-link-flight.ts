@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { durationToken } from "../../../adapters/motion"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useBrowserRuntime } from "../../../browser/browser-runtime"
 import {
@@ -9,8 +10,6 @@ import {
 } from "../../../browser/model/link-flight"
 import { flyFromLink, flyToLink } from "../../adapters/dom/link-flight"
 import { originBox, originOf } from "../../adapters/dom/link-origin"
-
-export const coverWaitMs = 300
 
 export function useLinkFlight({
   id,
@@ -66,7 +65,10 @@ export function useLinkFlight({
   const askClose = useCallback(() => {
     if (send({ kind: "closeAsked", flies: !held.current && flies() }).kind !== "leaving")
       return
-    wait.current = setTimeout(() => send({ kind: "uncovered" }), coverWaitMs)
+    wait.current = setTimeout(
+      () => send({ kind: "uncovered" }),
+      (panel && durationToken(panel, "--link-flight-wait")) ?? 0,
+    )
     void coverPage().then((covered) => {
       if (panel?.isConnected) send({ kind: covered ? "covered" : "uncovered" })
     })

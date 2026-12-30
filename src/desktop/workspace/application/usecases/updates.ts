@@ -23,7 +23,6 @@ import type { WorkspaceUpdate } from "../ports"
 import {
   channelOf,
   entry,
-  forgetSession,
   gatewayRuntimes,
   listedSessions,
   modelForNextTurn,
@@ -41,6 +40,7 @@ import {
   withTranscript,
   type WorkspaceState,
 } from "../workspace-state"
+import { chatUnlisted, draftFateUnknown } from "./kept-drafts"
 import { createDraft } from "./panes"
 
 function holdsConversation(state: WorkspaceState, transcript: Transcript): boolean {
@@ -200,8 +200,8 @@ function removeSession(
   draftId: string,
 ): WorkspaceState {
   const session = sessionOf(state, sessionId)
-  if (!session) return state
-  const removed = forgetSession(state, sessionId)
+  if (!session) return draftFateUnknown(state, sessionId)
+  const removed = chatUnlisted(state, sessionId)
   const panes = state.panes
   const showing = panes && paneShowingSession(panes, sessionId)
   if (!panes || !showing) return removed

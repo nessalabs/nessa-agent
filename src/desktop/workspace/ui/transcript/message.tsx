@@ -268,6 +268,7 @@ function MessageRow({
   }
   const groups = visibleGroups(message.parts, view)
   const widgetOccurrences = new Map<string, number>()
+  let filesGroups = 0
   if (
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
@@ -330,7 +331,7 @@ function MessageRow({
             const shown = sessionId ? group.files.filter(isArtifact) : []
             const rest = group.files.filter((file) => !shown.includes(file))
             return (
-              <Fragment key={index}>
+              <Fragment key={`files-${filesGroups++}`}>
                 {sessionId && shown.length > 0 ? (
                   <ArtifactChips sessionId={sessionId} files={shown} />
                 ) : null}
@@ -549,8 +550,9 @@ function LocalImages({
           title={image.name}
           className="inline-flex"
           data-kind={image.kind}
+          data-lost={image.lost ? "" : undefined}
         >
-          {image.kind === "image" ? (
+          {image.kind === "image" && !image.lost ? (
             <ChatAttachmentTile
               label={image.name}
               imageSrc={image.url}

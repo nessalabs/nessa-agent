@@ -66,6 +66,7 @@ import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
+import type { JoinedDraft } from "../model/kept-draft"
 import type { QuotedSelection } from "../model/quoted-selections"
 import {
   defaultAccess,
@@ -121,6 +122,35 @@ export type ComposerSelection = Readonly<{
   imageIds?: readonly string[]
   quoteIds?: readonly string[]
 }>
+
+export type ReturnedDraft = Readonly<{ sideOf?: string; isHere: boolean }>
+export type ComposerContents = Readonly<{
+  text: ComposerDraft | undefined
+  images: readonly DraftImage[] | undefined
+  quotes: readonly QuotedSelection[] | undefined
+}>
+export type ComposerMessage = Readonly<{
+  id: string
+  returned?: ComposerContents
+  joined?: JoinedDraft
+}>
+
+export function composerContents(
+  state: Pick<WorkspaceState, "composerText" | "composerImages" | "composerQuotes">,
+  sessionId: string,
+): ComposerContents | undefined {
+  const text = entry(state.composerText, sessionId)
+  const images = entry(state.composerImages, sessionId)
+  const quotes = entry(state.composerQuotes, sessionId)
+  return text || images || quotes ? { text, images, quotes } : undefined
+}
+
+export function sameContents(
+  a: ComposerContents,
+  b: ComposerContents | undefined,
+): boolean {
+  return a.text === b?.text && a.images === b?.images && a.quotes === b?.quotes
+}
 
 export function holdsOutboxEntry(
   state: WorkspaceState,
@@ -205,6 +235,8 @@ export interface WorkspaceState {
   readonly composerRevision: number
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
   readonly composerQuotes: Readonly<Record<string, readonly QuotedSelection[]>>
+  readonly composerMessages: Readonly<Record<string, ComposerMessage>>
+  readonly returnedDrafts: Readonly<Record<string, ReturnedDraft>>
   readonly panes: PaneLayout | null
   readonly panels: Readonly<Record<string, ChatPanel>>
   readonly panelled: readonly string[]
@@ -372,6 +404,8 @@ export const initialWorkspace: WorkspaceState = {
   composerRevision: 0,
   composerImages: {},
   composerQuotes: {},
+  composerMessages: {},
+  returnedDrafts: {},
   panes: null,
   panels: {},
   panelled: [],
@@ -683,6 +717,7 @@ export function withTranscript(
     recentlyShown,
     conversationRevisions: { ...state.conversationRevisions, [id]: transcript.revision },
     transcriptFailures: without(state.transcriptFailures, id),
+    ...composerSettled(state, transcript),
     outbox:
       waiting === sent
         ? state.outbox
@@ -696,6 +731,49 @@ export function withTranscript(
         : access
           ? { ...state.accessChoices, [id]: access }
           : without(state.accessChoices, id),
+  }
+}
+
+function composerSettled(
+  state: WorkspaceState,
+  { sessionId, messages }: Transcript,
+): Partial<WorkspaceState> {
+  const named = entry(state.composerMessages, sessionId)
+  if (!named?.returned && !named?.joined) return {}
+  const hasArrived = (id: string) => messages.some((message) => message.id === id)
+  if (hasArrived(named.id))
+    return {
+      composerText: without(state.composerText, sessionId),
+      composerImages: without(state.composerImages, sessionId),
+      composerQuotes: without(state.composerQuotes, sessionId),
+      composerMessages: without(state.composerMessages, sessionId),
+    }
+  const { joined, ...rest } = named
+  if (!joined || !hasArrived(joined.id)) return {}
+  const held = entry(state.composerText, sessionId)
+  const typed =
+    joined.text !== "" && held?.text.startsWith(`${joined.text}\n`)
+      ? held.text.slice(joined.text.length + 1)
+      : held?.text
+  const revision = state.composerRevision + 1
+  const images = entry(state.composerImages, sessionId)?.filter(
+    (image) => !joined.imageIds.includes(image.id),
+  )
+  const quotes = entry(state.composerQuotes, sessionId)?.filter(
+    (quote) => !joined.quoteIds.includes(quote.id),
+  )
+  return {
+    composerRevision: revision,
+    composerText: typed
+      ? { ...state.composerText, [sessionId]: { text: typed, revision } }
+      : without(state.composerText, sessionId),
+    composerImages: images?.length
+      ? { ...state.composerImages, [sessionId]: images }
+      : without(state.composerImages, sessionId),
+    composerQuotes: quotes?.length
+      ? { ...state.composerQuotes, [sessionId]: quotes }
+      : without(state.composerQuotes, sessionId),
+    composerMessages: { ...state.composerMessages, [sessionId]: rest },
   }
 }
 
@@ -849,6 +927,7 @@ export function letGoOfDrafts(
     composerText: gone.reduce(without, state.composerText),
     composerImages: gone.reduce(without, state.composerImages),
     composerQuotes: gone.reduce(without, state.composerQuotes),
+    composerMessages: gone.reduce(without, state.composerMessages),
     accessChoices: gone.reduce(without, state.accessChoices),
     ...withoutPanels(state, gone),
   }
@@ -859,10 +938,15 @@ export function keptDraftIn(
   channelId: string,
 ): string | undefined {
   const shown = new Set(state.panes ? paneIds(state.panes) : [])
+  const { gatewayId } = parseQualifiedId(channelId)
+  const takesHomeless = channelId === qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID)
+  const isHomeless = (draft: Draft) =>
+    parseQualifiedId(draft.channelId).gatewayId === gatewayId &&
+    channelOf(state, draft.channelId) === undefined
   return Object.values(state.drafts)
     .filter(
       (draft) =>
-        draft.channelId === channelId &&
+        (draft.channelId === channelId || (takesHomeless && isHomeless(draft))) &&
         !shown.has(draft.id) &&
         (Object.hasOwn(state.composerText, draft.id) ||
           Object.hasOwn(state.composerImages, draft.id) ||
@@ -956,6 +1040,8 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     composerText: without(state.composerText, sessionId),
     composerImages: without(state.composerImages, sessionId),
     composerQuotes: without(state.composerQuotes, sessionId),
+    composerMessages: without(state.composerMessages, sessionId),
+    returnedDrafts: without(state.returnedDrafts, sessionId),
     overview:
       state.overview.selected === sessionId
         ? { ...state.overview, selected: null }
@@ -1085,6 +1171,7 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
     composerText: moved(state.composerText),
     composerImages: moved(state.composerImages),
     composerQuotes: moved(state.composerQuotes),
+    composerMessages: moved(state.composerMessages),
     overview:
       state.overview.selected === from
         ? { ...state.overview, selected: to }

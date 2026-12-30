@@ -1,3 +1,4 @@
+import { FILE_NOT_KEPT } from "../model/kept-draft"
 import { UNNAMED_PERSON } from "../../../conversation"
 import {
   startupRefusalSentence,
@@ -75,6 +76,7 @@ export function resendable(delivery: Extract<Delivery, { state: "failed" }>): bo
     !delivery.answerUnconfirmed &&
     delivery.reason !== "not-waiting" &&
     code !== "stale_permission" &&
+    code !== FILE_NOT_KEPT &&
     code !== "steering_unconfirmed" &&
     code !== "share_comment_only"
   )
@@ -108,6 +110,10 @@ export function unsentLabel(
       return "Model change unconfirmed"
     case "steering_unconfirmed":
       return "May not have reached the agent"
+    case FILE_NOT_KEPT:
+      return "A file was not kept. Dismiss to edit."
+    case "send_unconfirmed":
+      return "May not have been sent"
     case "agent_sign_in_required":
       return "Not signed in"
     case "environment_not_configured":

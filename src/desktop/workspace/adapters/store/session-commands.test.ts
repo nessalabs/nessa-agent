@@ -1465,7 +1465,9 @@ describe("composer selection", () => {
       )
       expect(await pending).toBe("not-asked")
       expect(store.getState().workspace.sessions.a.revision).toBe(3)
-      expect(outboxOf(store, "a")).toEqual([])
+      expect(outboxOf(store, "a")).toMatchObject([
+        { delivery: { state: "failed", diagnostic: { code: "send_unconfirmed" } } },
+      ])
       expect(source.calls.some(([command]) => command === "send")).toBe(false)
     },
   )

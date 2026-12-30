@@ -88,6 +88,8 @@ export {
 } from "./adapters/gateway/artifact-changes"
 export { createArtifactDrafts } from "./application/artifact-drafts"
 export { draftStoreHere } from "./adapters/storage/artifact-draft-store"
+export { createDraftKeeper } from "./application/draft-keeper"
+export { keptDraftStoreHere } from "./adapters/storage/kept-draft-store"
 export * from "./adapters/store/commands"
 export { useWorkspaceDispatch, useWorkspaceSelector } from "./adapters/store/hooks"
 export { selectSessionListChosen, selectSessionListing } from "./adapters/store/selectors"
