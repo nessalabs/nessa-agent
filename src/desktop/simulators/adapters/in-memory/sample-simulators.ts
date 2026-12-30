@@ -55,13 +55,15 @@ export interface SampleMac extends Partial<PhonesListed> {
   readonly isTouchOff?: boolean
 }
 
-const oneOn = samplePhones.map((phone) =>
-  phone.phoneId === "17" ? { ...phone, power: "on" as const } : phone,
-)
+const withOn = (phoneId: string) =>
+  samplePhones.map((phone) =>
+    phone.phoneId === phoneId ? { ...phone, power: "on" as const } : phone,
+  )
 
 const macs: Readonly<Record<string, SampleMac>> = {
+  duo: { phones: withOn("duo") },
   "touch-off": { isTouchOff: true },
-  "no-helper": { phones: oneOn, missing: "helper" },
+  "no-helper": { phones: withOn("17"), missing: "helper" },
   "no-system": { phones: [], missing: "system", freeMegabytes: 98_000 },
 }
 

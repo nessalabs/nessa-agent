@@ -697,6 +697,21 @@ async function touchRepairing(page) {
   await page.getByText("Repairing touch").waitFor()
 }
 
+async function duoAt(page, name) {
+  await simulatorOff(page)
+  await page.locator("[data-picture=shown]").first().waitFor()
+  await page.getByRole("button", { name, exact: true }).click()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(1_200)
+}
+
+async function lookMenu(page) {
+  await simulatorOn(page)
+  await page.getByRole("button", { name: "Light, dark and text size" }).click()
+  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).waitFor()
+  await page.waitForTimeout(300)
+}
+
 async function agentAccess(page) {
   await simulatorOn(page)
   await page.locator("[data-agent-may]").click()
@@ -709,6 +724,19 @@ const simulatorScreens = [
   ["on", "", simulatorOn, { width: 1280, height: 860 }],
   ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
   ["agent-access", "", agentAccess, { width: 1280, height: 860 }],
+  ["look", "", lookMenu, { width: 1280, height: 860 }],
+  ...["Closed", "Book", "Open"].map((name) => [
+    `duo-${name.toLowerCase()}`,
+    "?simulatorsOn=duo",
+    (page) => duoAt(page, name),
+    { width: 1280, height: 860 },
+  ]),
+  [
+    "duo-narrow",
+    "?simulatorsOn=duo",
+    (page) => duoAt(page, "Book"),
+    { width: 800, height: 760 },
+  ],
   ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
   ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
   ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
