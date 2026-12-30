@@ -14,6 +14,7 @@ use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles};
 
 const PART: &str = "part-";
 const PACKED: &str = "packed";
+const PLACING: &str = ".placing";
 const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(60 * 60);
 
 pub type Archives = Box<dyn Fn() -> Result<Arc<dyn ArchiveSource>, NotFetched> + Send + Sync>;
@@ -25,6 +26,7 @@ pub struct FolderShelf {
 }
 
 struct Folder {
+    root: PathBuf,
     part: PathBuf,
     placed: PathBuf,
     files: SpeechFiles,
@@ -36,6 +38,16 @@ fn holds_all(folder: &Path, files: &SpeechFiles) -> bool {
         fs::metadata(folder.join(file.name))
             .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
     })
+}
+
+fn place_alone(root: &Path) -> io::Result<File> {
+    let turn = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(PLACING))?;
+    turn.lock()?;
+    Ok(turn)
 }
 
 fn being_filled(entry: &fs::DirEntry) -> bool {
@@ -110,6 +122,7 @@ impl PartFolder for Folder {
     }
 
     fn place(&self) -> Result<(), NotFetched> {
+        let _turn = place_alone(&self.root).map_err(not_written)?;
         if holds_all(&self.placed, &self.files) {
             self.remove();
             return Ok(());
@@ -117,13 +130,7 @@ impl PartFolder for Folder {
         if self.placed.exists() {
             fs::remove_dir_all(&self.placed).map_err(not_written)?;
         }
-        match fs::rename(&self.part, &self.placed) {
-            Err(_) if holds_all(&self.placed, &self.files) => {
-                self.remove();
-                Ok(())
-            }
-            moved => moved.map_err(not_written),
-        }
+        fs::rename(&self.part, &self.placed).map_err(not_written)
     }
 
     fn remove(&self) {
@@ -155,7 +162,8 @@ impl ModelShelf for FolderShelf {
         let Some(root) = &self.root else { return };
         let kept = self.files.folder();
         for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-            if entry.file_name() != kept.as_str() && !being_filled(&entry) {
+            let name = entry.file_name();
+            if name != kept.as_str() && name != PLACING && !being_filled(&entry) {
                 let _ = fs::remove_dir_all(entry.path());
             }
         }
@@ -173,6 +181,7 @@ impl ModelShelf for FolderShelf {
         fs::create_dir_all(root).map_err(not_written)?;
         fs::create_dir(&part).map_err(not_written)?;
         Ok(Box::new(Folder {
+            root: root.clone(),
             part,
             placed,
             files: self.files.clone(),
@@ -181,8 +190,10 @@ impl ModelShelf for FolderShelf {
     }
 
     fn discard(&self) {
-        if let Some(folder) = self.folder() {
-            let _ = fs::remove_dir_all(folder);
-        }
+        let (Some(root), Some(folder)) = (&self.root, self.folder()) else {
+            return;
+        };
+        let _turn = place_alone(root);
+        let _ = fs::remove_dir_all(folder);
     }
 }

@@ -42,7 +42,7 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
     handedOver: () => Promise<void>,
   ): Promise<boolean> => {
     await connected()
-    const { serverId, isSent } = await store
+    return store
       .dispatch(
         sendAsk({
           serverId: storage.getItem(KEY),
@@ -54,11 +54,10 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
           },
           isShown: !ask.isPanelOpen,
           isConnected,
+          chose: (serverId) => storage.setItem(KEY, serverId),
           handedOver,
         }),
       )
       .unwrap()
-    storage.setItem(KEY, serverId)
-    return isSent
   }
 }

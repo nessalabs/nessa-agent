@@ -28,19 +28,15 @@ export interface SendAskArg {
   readonly picture: AskPicture | null
   readonly isShown: boolean
   isConnected(): boolean
+  chose(serverId: string): void
   handedOver(): Promise<void>
-}
-
-export interface AskSent {
-  readonly serverId: string
-  readonly isSent: boolean
 }
 
 const isGone = (error: unknown) =>
   error instanceof SubmissionRefusedError &&
   (error.reason === "conversation-deleted" || error.reason === "conversation-not-found")
 
-export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
+export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
   "conversation/sendAsk",
   async (ask, { dispatch, getState, extra, signal }) => {
     const tabs = () => getState().conversation
@@ -77,8 +73,9 @@ export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
       return id
     }
 
-    const keep = async (): Promise<AskSent> => {
+    const keep = async (): Promise<boolean> => {
       const id = open()
+      ask.chose(serverId)
       activate(id)
       dispatch(wordsKept({ id, words: ask.words }))
       if (ask.picture) {
@@ -89,7 +86,7 @@ export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
         }
       }
       await ask.handedOver()
-      return { serverId, isSent: false }
+      return false
     }
 
     const make = async () => {
@@ -110,6 +107,7 @@ export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
         await make()
       })
       isMade = true
+      ask.chose(serverId)
       const id = open()
       if (ask.isShown) activate(id)
       if (ask.picture) {
@@ -146,12 +144,12 @@ export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
         connected: ask.isConnected(),
       }),
     )
-    if (!sendDraft.rejected.match(finished)) return { serverId, isSent: true }
+    if (!sendDraft.rejected.match(finished)) return true
     if (finished.payload !== undefined) return keep()
     const failed = chat(id)?.turns.find((turn) => turn.id === chat(id)?.errorTurn)
     if (failed?.from !== "user" || failed.receipt !== "failed" || failed.restored) {
       activate(id)
-      return { serverId, isSent: false }
+      return false
     }
     dispatch(failedTurnDiscarded({ id, turnId: failed.id }))
     return keep()

@@ -148,6 +148,7 @@ impl Bench {
             .into_iter()
             .flatten()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name != ".placing")
             .collect();
         names.sort();
         names
@@ -314,6 +315,40 @@ fn two_apps_that_fetch_at_once_keep_the_model_the_first_one_placed() {
     assert_eq!(other.told().state, SpeechModelState::Ready);
     assert!(mark.exists());
     assert_eq!(bench.folders(), [bench.files.folder()]);
+}
+
+#[test]
+fn a_model_is_not_placed_while_the_other_app_places_one() {
+    let bench = Bench::whole();
+    std::fs::create_dir_all(&bench.root).unwrap();
+    let turn = std::fs::File::create(bench.root.join(".placing")).unwrap();
+    turn.lock().unwrap();
+    let placed = bench.root.join(bench.files.folder());
+    let model = bench.model.clone();
+    let (_, download) = model.begin();
+    let fetching = std::thread::spawn(move || model.fetch(download.unwrap()));
+    let full = |folder: &std::path::Path| {
+        [("recognizer", 14), ("voice", 9)]
+            .iter()
+            .all(|(name, bytes)| {
+                std::fs::metadata(folder.join(name)).is_ok_and(|found| found.len() == *bytes)
+            })
+    };
+    while !bench
+        .folders()
+        .iter()
+        .any(|part| full(&bench.root.join(part)))
+    {
+        std::thread::yield_now();
+    }
+    assert!(!placed.exists());
+    std::fs::create_dir(&placed).unwrap();
+    std::fs::write(placed.join("recognizer"), [0; 14]).unwrap();
+    std::fs::write(placed.join("voice"), [0; 9]).unwrap();
+    drop(turn);
+    fetching.join().unwrap();
+    assert_eq!(bench.model.told().state, SpeechModelState::Ready);
+    assert_eq!(std::fs::read(placed.join("voice")).unwrap(), [0; 9]);
 }
 
 #[test]

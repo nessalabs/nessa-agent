@@ -181,6 +181,9 @@ it("HOLDASK-005 hands an ask over only when it is about to be sent", async () =>
       return effects.submit(prepared)
     },
   }))
-  await opened()("one", picture(), async () => void steps.push("taken"))
+  await opened()("one", picture(), async () => {
+    expect(localStorage.length).toBe(1)
+    steps.push("taken")
+  })
   expect(steps).toEqual(["stored", "taken", "submitted"])
 })

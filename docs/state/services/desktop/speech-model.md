@@ -72,7 +72,7 @@ stateDiagram-v2
   each run this page and use one folder. An app looks again before it
   downloads, so a file the other placed is used. If both download at once, the
   one that finishes second keeps the file that is there and removes its own
-  part. A part younger than an hour may be the other app's running download, so
+  part. They take turns to place or remove it, held by a lock on `.placing`. A part younger than an hour may be the other app's running download, so
   it is left alone. A file that is missing is fetched again; only a file that
   can't be read is removed.
 
