@@ -885,15 +885,20 @@ it("[SIMVIEW-022|test|added,refused] records the phone until it is stopped and p
   expect(onPhoto).not.toHaveBeenCalled()
 })
 
-it("[SIMVIEW-022|test|ends-by-itself] ends after three minutes, and keeps what it has when the phone goes away", async () => {
+it("[SIMVIEW-022|test|ends-by-itself] ends after three minutes, also while the window is hidden, and keeps what it has when the phone goes away", async () => {
   const { source, readers } = phones(on("17"))
   const onPhoto = vi.fn((_: File) => "Added to your message")
   await show(source, "17", true, onPhoto)
   await act(async () => readers[0]?.reader.draw(still))
   await press("Record a video for the message")
-  now = 180_000
-  await pass(100)
+  const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+  document.dispatchEvent(new Event("visibilitychange"))
+  await pass(179_000)
+  expect(films[0]?.isEnded).toBe(false)
+  await pass(1_000)
   expect(films[0]?.isEnded).toBe(true)
+  visible.mockRestore()
+  document.dispatchEvent(new Event("visibilitychange"))
   expect(onPhoto).toHaveBeenCalledTimes(1)
   await press("Record a video for the message")
   await act(async () => root.render(null))

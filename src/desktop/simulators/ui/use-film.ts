@@ -34,16 +34,20 @@ export function useFilm({
     void film?.end().then((video) => told.current(video))
   }, [])
   useEffect(() => end, [end])
+  const isRolling = ms !== undefined
+  useEffect(() => {
+    if (!isRolling) return
+    const timer = window.setTimeout(end, mostFilmMs)
+    return () => window.clearTimeout(timer)
+  }, [isRolling, end])
   useVisibilityPoll({
-    enabled: ms !== undefined,
+    enabled: isRolling,
     intervalMs: filmFrameMs,
     onPoll: () => {
       if (!rolling.current) return
       const { film, since } = rolling.current
       film.draw(roll)
-      const passed = elapsed() - since
-      if (passed >= mostFilmMs) end()
-      else setMs(1_000 * Math.floor(passed / 1_000))
+      setMs(1_000 * Math.floor((elapsed() - since) / 1_000))
     },
   })
   const toggle = () => {
