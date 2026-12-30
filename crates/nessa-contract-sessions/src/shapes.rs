@@ -3356,6 +3356,8 @@ pub enum SessionWorkOutcome {
     WorktreeUnfinished,
     #[serde(rename = "worktree_unreadable")]
     WorktreeUnreadable,
+    #[serde(rename = "worktree_on_other_branch")]
+    WorktreeOnOtherBranch,
     #[serde(rename = "conflict")]
     Conflict,
     #[serde(rename = "open_edits")]
@@ -3379,6 +3381,7 @@ impl SessionWorkOutcome {
             Self::OtherRepository => "other_repository",
             Self::WorktreeUnfinished => "worktree_unfinished",
             Self::WorktreeUnreadable => "worktree_unreadable",
+            Self::WorktreeOnOtherBranch => "worktree_on_other_branch",
             Self::Conflict => "conflict",
             Self::OpenEdits => "open_edits",
             Self::BranchGone => "branch_gone",
@@ -3394,6 +3397,7 @@ pub struct SessionsWorkResult {
     pub request_id: String,
     pub outcome: SessionWorkOutcome,
     pub files: Vec<String>,
+    pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -92,13 +92,14 @@ impl WorkingCopies for ChatWorkingCopies {
                         WorkOutcome::WorktreeUnreadable
                     }
                 },
+                Err(NotDone::OnOtherBranch) => WorkOutcome::WorktreeOnOtherBranch,
                 Err(NotDone::Conflict(files)) => WorkOutcome::Conflict(files),
                 Err(NotDone::InTheWay(files)) => WorkOutcome::OpenEdits(files),
                 Err(NotDone::TargetGone) => WorkOutcome::BranchGone,
                 Err(NotDone::TargetElsewhere) => WorkOutcome::BranchInUse,
                 Err(NotDone::TargetMoves) => WorkOutcome::BranchMoving,
                 Err(NotDone::TargetAtWork) => WorkOutcome::ProjectUnfinished,
-                Err(NotDone::Failed(error)) => {
+                Err(NotDone::Failed(error) | NotDone::Unrecorded(error)) => {
                     tracing::warn!(%error, chat, "a chat's work was not carried through");
                     return Err(ConversationError::Unavailable);
                 }

@@ -7,16 +7,26 @@ use nessa_contract_sessions::shapes::{
     SessionWorkOutcome as Wire, SessionWorkStanding, SessionsAddWorkParams, SessionsGetWorkParams,
     SessionsGetWorkResult, SessionsUndoWorkParams, SessionsWorkResult,
 };
-use nessa_conversation::application::{WorkChange, WorkOutcome};
+use nessa_conversation::application::{ConversationCaller, WorkChange, WorkOutcome};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{Method, ReadBack};
+use nessa_product_values::{Applied, Method, ReadBack, Reason, SharedRefusal};
+use nessa_session_view::domain::ConversationId;
 
-use super::{ChatWorkArea, MOST_FILES};
-use crate::door::{open, NotOpened, Opened};
-use crate::failed::{told, Failed};
+use crate::{ChatWorkArea, Failed, MOST_FILES};
 
-fn refused<E: ReadBack>(failed: Failed) -> Refused<E> {
-    told(failed.code.as_str(), None, failed.applied)
+fn reason<E: ReadBack>(code: &str) -> Reason<E> {
+    E::from_wire(code, None).map_or_else(
+        || Reason::Shared(SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable)),
+        Reason::Own,
+    )
+}
+
+fn refused<E: ReadBack>(Failed { code, applied }: Failed) -> Refused<E> {
+    let reason = reason(code.as_str());
+    match applied {
+        Applied::No => Refused::nothing_done(reason),
+        Applied::Unknown => Refused::maybe_done(reason),
+    }
 }
 
 fn answer(request_id: String, outcome: WorkOutcome) -> SessionsWorkResult {
@@ -30,16 +40,19 @@ fn answer(request_id: String, outcome: WorkOutcome) -> SessionsWorkResult {
         WorkOutcome::OtherRepository => (Wire::OtherRepository, Vec::new()),
         WorkOutcome::WorktreeUnfinished => (Wire::WorktreeUnfinished, Vec::new()),
         WorkOutcome::WorktreeUnreadable => (Wire::WorktreeUnreadable, Vec::new()),
+        WorkOutcome::WorktreeOnOtherBranch => (Wire::WorktreeOnOtherBranch, Vec::new()),
         WorkOutcome::BranchGone => (Wire::BranchGone, Vec::new()),
         WorkOutcome::BranchInUse => (Wire::BranchInUse, Vec::new()),
         WorkOutcome::BranchMoving => (Wire::BranchMoving, Vec::new()),
         WorkOutcome::ProjectUnfinished => (Wire::ProjectUnfinished, Vec::new()),
     };
+    let truncated = files.len() > MOST_FILES;
     files.truncate(MOST_FILES);
     SessionsWorkResult {
         request_id,
         outcome,
         files,
+        truncated,
     }
 }
 
@@ -49,13 +62,18 @@ impl ChatWorkArea {
         caller: &Caller,
         chat: &str,
         request: &str,
-    ) -> Result<Opened, Refused<M::Error>>
+    ) -> Result<(ConversationId, ConversationCaller), Refused<M::Error>>
     where
         M::Error: ReadBack,
     {
-        open::<M>(self.door.as_ref(), caller, chat, request)
-            .await
-            .map_err(NotOpened::told)
+        let chat = ConversationId::new(chat)
+            .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
+        let by = self.door.open(M::NAME, caller, &chat, request.to_owned());
+        let by = by.await;
+        Ok((
+            chat,
+            by.map_err(|code| Refused::nothing_done(reason(code)))?,
+        ))
     }
 }
 
@@ -66,10 +84,10 @@ impl Handle<SessionsGetWork> for ChatWorkArea {
         caller: &Caller,
         params: SessionsGetWorkParams,
     ) -> Result<SessionsGetWorkResult, Refused<SessionsGetWorkError>> {
-        let chat = self
+        let (chat, by) = self
             .opened::<SessionsGetWork>(caller, &params.session_id, caller.frame())
             .await?;
-        let work = self.work.standing(chat).await.map_err(refused)?;
+        let work = self.work.standing(chat, by).await.map_err(refused)?;
         Ok(SessionsGetWorkResult {
             work: work.map(|work| SessionWorkStanding {
                 into: work.into,
@@ -88,10 +106,10 @@ impl Handle<SessionsAddWork> for ChatWorkArea {
         params: SessionsAddWorkParams,
     ) -> Result<SessionsWorkResult, Refused<SessionsAddWorkError>> {
         let (chat, request) = (&params.session_id, params.request_id);
-        let chat = self
+        let (chat, by) = self
             .opened::<SessionsAddWork>(caller, chat, &request)
             .await?;
-        let outcome = self.work.change(chat, WorkChange::Add).await;
+        let outcome = self.work.change(chat, by, WorkChange::Add).await;
         Ok(answer(request, outcome.map_err(refused)?))
     }
 }
@@ -104,10 +122,10 @@ impl Handle<SessionsUndoWork> for ChatWorkArea {
         params: SessionsUndoWorkParams,
     ) -> Result<SessionsWorkResult, Refused<SessionsUndoWorkError>> {
         let (chat, request) = (&params.session_id, params.request_id);
-        let chat = self
+        let (chat, by) = self
             .opened::<SessionsUndoWork>(caller, chat, &request)
             .await?;
-        let outcome = self.work.change(chat, WorkChange::Undo).await;
+        let outcome = self.work.change(chat, by, WorkChange::Undo).await;
         Ok(answer(request, outcome.map_err(refused)?))
     }
 }

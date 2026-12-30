@@ -2,17 +2,34 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{SessionsAddWork, SessionsGetWork, SessionsUndoWork};
-use nessa_conversation::application::{WorkChange, WorkOutcome, WorkStanding};
+use nessa_conversation::application::{ConversationCaller, WorkChange, WorkOutcome, WorkStanding};
+use nessa_gateway_chat_work::{ChatWork, ChatWorkArea, Failed, OpensChats, ServiceChatWork};
 use nessa_gateway_frame::testing::{owner, person};
-use nessa_gateway_frame::{Handle, Refused};
-use nessa_gateway_sessions::stand_ins::StandInDoor;
-use nessa_gateway_sessions::{ChatWork, ChatWorkArea, Failed, NoConversations, Opened, Shut};
+use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::{Applied, ErrorCode, Method};
+use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 const METHODS: [&str; 3] = ["sessions.getWork", "sessions.addWork", "sessions.undoWork"];
+
+#[derive(Default)]
+struct Door(Option<&'static str>);
+
+#[async_trait]
+impl OpensChats for Door {
+    async fn open(
+        &self,
+        _: &'static str,
+        caller: &Caller,
+        _: &ConversationId,
+        request_id: String,
+    ) -> Result<ConversationCaller, &'static str> {
+        let by = ConversationCaller::signed_in(caller.session(), request_id);
+        self.0.map_or(Ok(by), Err)
+    }
+}
 
 struct Kept {
     stands: Result<Option<WorkStanding>, Failed>,
@@ -32,18 +49,27 @@ impl Kept {
 
 #[async_trait]
 impl ChatWork for Kept {
-    async fn standing(&self, _: Opened) -> Result<Option<WorkStanding>, Failed> {
+    async fn standing(
+        &self,
+        _: ConversationId,
+        _: ConversationCaller,
+    ) -> Result<Option<WorkStanding>, Failed> {
         self.stands.clone()
     }
 
-    async fn change(&self, chat: Opened, change: WorkChange) -> Result<WorkOutcome, Failed> {
-        let by = chat.acting.principal_id.as_str().to_owned();
+    async fn change(
+        &self,
+        _: ConversationId,
+        by: ConversationCaller,
+        change: WorkChange,
+    ) -> Result<WorkOutcome, Failed> {
+        let by = by.principal_id.as_str().to_owned();
         self.asked.lock().unwrap().push((by, change));
         self.outcome.clone()
     }
 }
 
-fn area(door: StandInDoor, work: Arc<dyn ChatWork>) -> ChatWorkArea {
+fn area(door: Door, work: Arc<dyn ChatWork>) -> ChatWorkArea {
     ChatWorkArea {
         door: Arc::new(door),
         work,
@@ -89,6 +115,11 @@ async fn spec_chatwork_009_each_outcome_is_told() {
         (WorkOutcome::OtherRepository, "other_repository", 0),
         (WorkOutcome::WorktreeUnfinished, "worktree_unfinished", 0),
         (WorkOutcome::WorktreeUnreadable, "worktree_unreadable", 0),
+        (
+            WorkOutcome::WorktreeOnOtherBranch,
+            "worktree_on_other_branch",
+            0,
+        ),
         (WorkOutcome::Conflict(vec!["a".into()]), "conflict", 1),
         (WorkOutcome::OpenEdits(many), "open_edits", 100),
         (WorkOutcome::BranchGone, "branch_gone", 0),
@@ -97,12 +128,13 @@ async fn spec_chatwork_009_each_outcome_is_told() {
         (WorkOutcome::ProjectUnfinished, "project_unfinished", 0),
     ] {
         let kept = Arc::new(Kept::with(Ok(outcome)));
-        let area = area(StandInDoor::default(), kept.clone());
+        let area = area(Door::default(), kept.clone());
         for method in ["sessions.addWork", "sessions.undoWork"] {
             let answer = call(&area, method).await.unwrap();
             assert_eq!(answer["requestId"], "request");
             assert_eq!(answer["outcome"], wire);
             assert_eq!(answer["files"].as_array().unwrap().len(), files, "{wire}");
+            assert_eq!(answer["truncated"], files == 100, "{wire}");
         }
         let asked = |change| ("person".to_owned(), change);
         assert_eq!(
@@ -115,17 +147,14 @@ async fn spec_chatwork_009_each_outcome_is_told() {
 #[tokio::test]
 async fn spec_chatwork_009_where_the_work_stands_is_told() {
     let mut kept = Kept::with(Ok(WorkOutcome::Done));
-    let none = area(
-        StandInDoor::default(),
-        Arc::new(Kept::with(Ok(WorkOutcome::Done))),
-    );
+    let none = area(Door::default(), Arc::new(Kept::with(Ok(WorkOutcome::Done))));
     assert_eq!(call(&none, "sessions.getWork").await, Ok(json!({})));
     kept.stands = Ok(Some(WorkStanding {
         into: "main".into(),
         can_add: true,
         can_undo: false,
     }));
-    let some = area(StandInDoor::default(), Arc::new(kept));
+    let some = area(Door::default(), Arc::new(kept));
     let work = json!({ "into": "main", "canAdd": true, "canUndo": false });
     assert_eq!(
         call(&some, "sessions.getWork").await,
@@ -141,7 +170,7 @@ async fn spec_chatwork_009_a_refusal_says_whether_it_may_have_happened() {
     ] {
         for applied in [Applied::No, Applied::Unknown] {
             let kept = Kept::with(Err(Failed { code, applied }));
-            let area = area(StandInDoor::default(), Arc::new(kept));
+            let area = area(Door::default(), Arc::new(kept));
             for method in METHODS {
                 assert_eq!(call(&area, method).await, Err((wire.to_owned(), applied)));
             }
@@ -151,7 +180,7 @@ async fn spec_chatwork_009_a_refusal_says_whether_it_may_have_happened() {
         code: Code::TurnRunning,
         applied: Applied::No,
     };
-    let running = area(StandInDoor::default(), Arc::new(Kept::with(Err(failed))));
+    let running = area(Door::default(), Arc::new(Kept::with(Err(failed))));
     let refused = Err(("turn_running".to_owned(), Applied::No));
     assert_eq!(call(&running, "sessions.addWork").await, refused);
     assert_eq!(call(&running, "sessions.undoWork").await, refused);
@@ -161,11 +190,17 @@ async fn spec_chatwork_009_a_refusal_says_whether_it_may_have_happened() {
 async fn spec_chatwork_009_a_shut_door_changes_nothing() {
     for method in METHODS {
         let kept = Arc::new(Kept::with(Ok(WorkOutcome::Done)));
-        let shut = area(StandInDoor::shut(Shut::NotAllowed), kept.clone());
-        let refused = Err(("not_allowed".to_owned(), Applied::No));
-        assert_eq!(call(&shut, method).await, refused);
+        for (code, wire) in [
+            ("not_allowed", "not_allowed"),
+            ("session_not_found", "session_not_found"),
+            ("not_a_code", "unavailable"),
+        ] {
+            let shut = area(Door(Some(code)), kept.clone());
+            let refused = Err((wire.to_owned(), Applied::No));
+            assert_eq!(call(&shut, method).await, refused);
+        }
         assert!(kept.asked.lock().unwrap().is_empty());
-        let none = area(StandInDoor::default(), Arc::new(NoConversations));
+        let none = area(Door::default(), Arc::new(ServiceChatWork(None)));
         let refused = Err(("not_supported".to_owned(), Applied::No));
         assert_eq!(call(&none, method).await, refused);
     }

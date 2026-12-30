@@ -2,12 +2,13 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names, shapes::*};
 use nessa_conversation::application::{
-    ConversationError, ConversationService, GrantedConversationRead, PermissionRuleCatalog,
-    ReadOpening,
+    ConversationCaller, ConversationError, ConversationService, GrantedConversationRead,
+    PermissionRuleCatalog, ReadOpening,
 };
 use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
 };
+use nessa_gateway_chat_work::{ChatWorkArea, OpensChats, ServiceChatWork};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
@@ -53,6 +54,10 @@ pub(super) fn sessions(
             conversation.service.as_deref().cloned(),
         )),
     };
+    let chat_work = ChatWorkArea {
+        door: door.clone(),
+        work: Arc::new(ServiceChatWork(conversation.service.as_deref().cloned())),
+    };
     let follows = SessionFollows {
         door,
         service: conversation.service.clone(),
@@ -63,7 +68,8 @@ pub(super) fn sessions(
         focus: product.follow_focus.clone(),
         event_readers: product.event_readers.clone(),
     };
-    (routes.join(project_files.routes()), follows)
+    let routes = routes.join(project_files.routes()).join(chat_work.routes());
+    (routes, follows)
 }
 
 struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);
@@ -85,6 +91,19 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
+    }
+}
+
+#[async_trait]
+impl OpensChats for Door {
+    async fn open(
+        &self,
+        method: &'static str,
+        caller: &Caller,
+        chat: &ConversationId,
+        request_id: String,
+    ) -> Result<ConversationCaller, &'static str> {
+        self.0.open(method, caller, chat, request_id).await
     }
 }
 

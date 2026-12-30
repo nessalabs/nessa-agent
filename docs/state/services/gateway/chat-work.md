@@ -12,7 +12,7 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/work.rs
   - crates/nessa-away/src/infrastructure/working_copies.rs
   - crates/nessa-conversation/src/application/service/creating/chat_work.rs
-  - crates/nessa-gateway-sessions/src/chat_work/handlers.rs
+  - crates/nessa-gateway-chat-work/src/handlers.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWork.tla
@@ -27,18 +27,22 @@ the last add back.
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
+    Idle --> Idle: a step that landed has no audit event yet, it is written first
     Idle --> Saved: add, open changes become a commit on the chat's branch
     Saved --> Planned: the combined result is made, nobody sees it yet
     Saved --> Idle: nothing is new, or it can't be combined
     Idle --> Planned: undo, the result without the last add is made
     Planned --> Written: the step is written down
-    Written --> Idle: the target moves to the result
+    Written --> Idle: the target moves to the result, and the audit event is written
     Written --> Idle: an open edit is in the way, the step is struck out
     Written --> Saved: somebody else moved the target, at most three tries
 ```
 
-The chat does not add while a turn runs in it or in a thread that shares its copy. One
-chat adds at a time in a repository.
+The chat does not add while a turn runs in it or in a thread that shares its copy, and
+no turn starts in any of them until it is done. One chat adds at a time in a repository.
+
+Saving is a step of its own on the chat's branch: it is written down, the branch moves
+from the commit the save was made for, and the audit event is written.
 
 Git makes the combined result without a folder, so nothing a person sees changes until
 the target moves. The target moves in one step, and only from the commit the result was
@@ -48,7 +52,10 @@ made for.
 
 Git alone knows whether a step landed: it did when the target's history has the step's
 commit. Nessa writes down each step's commit before the target moves, and never writes
-that it landed. So after a stop halfway there is nothing to repair.
+that it landed. So after a stop halfway there is nothing to repair but the audit log.
+
+Nessa knows which steps have their audit event. One that landed without it gets it
+before the next step, or the next time Nessa looks at its copies.
 
 ## Adding again after an undo
 
@@ -65,12 +72,14 @@ the chat's newer work with that.
 | `AddBringsAll` | After an add, all of the chat's saved work is on the target, also after an undo. |
 | `UndoTakesOnlyTheAdd` | An undo takes away what the last add brought, and nothing else. |
 | `KnowsWhatLanded` | Every step that landed was written down before. |
+| `NoTurnMeanwhile` | The agent writes nothing in the copy while its work is added. |
+| `OneAtMostIsUnnoted` | At most the last step that landed is without its audit event. |
 
 ## Scenario
 
 One chat with two pieces of work, one target and three steps. Somebody else, or another
 chat, commits to the target at any moment. A person can have an edit open in a file the
-work also changes. Nessa can stop after it wrote a step down. The model leaves out
+work also changes. Nessa can stop after it wrote a step down, or fail to write a step's audit event. The model leaves out
 conflicts between two changes of the same lines: Git finds those before anything is
 written down, and the tests cover them.
 
@@ -83,3 +92,5 @@ written down, and the tests cover them.
 | Add again after an undo with a plain merge | `AddBringsAll` |
 | Undo by going back to what was there before | `CommitsStay` or `UndoTakesOnlyTheAdd` |
 | Write a step down only after it landed | `KnowsWhatLanded` |
+| Let a turn start during an add | `NoTurnMeanwhile` |
+| Go on while an earlier step has no audit event | `OneAtMostIsUnnoted` |

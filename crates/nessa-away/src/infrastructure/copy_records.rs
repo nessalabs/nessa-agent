@@ -24,6 +24,7 @@ struct Stored {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredKind {
+    Save,
     Add,
     Undo,
 }
@@ -34,6 +35,8 @@ struct StoredStep {
     kind: StoredKind,
     before: String,
     after: String,
+    who: String,
+    is_noted: bool,
 }
 
 impl From<WorkStep> for StoredStep {
@@ -42,14 +45,19 @@ impl From<WorkStep> for StoredStep {
             kind,
             before,
             after,
+            who,
+            is_noted,
         } = step;
         Self {
             kind: match kind {
+                StepKind::Save => StoredKind::Save,
                 StepKind::Add => StoredKind::Add,
                 StepKind::Undo => StoredKind::Undo,
             },
             before,
             after,
+            who,
+            is_noted,
         }
     }
 }
@@ -58,11 +66,14 @@ impl From<StoredStep> for WorkStep {
     fn from(stored: StoredStep) -> Self {
         Self {
             kind: match stored.kind {
+                StoredKind::Save => StepKind::Save,
                 StoredKind::Add => StepKind::Add,
                 StoredKind::Undo => StepKind::Undo,
             },
             before: stored.before,
             after: stored.after,
+            who: stored.who,
+            is_noted: stored.is_noted,
         }
     }
 }

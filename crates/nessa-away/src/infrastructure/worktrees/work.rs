@@ -1,10 +1,10 @@
-use super::{git_failed, has_repository_inside, refused, words, GitWorktrees};
+use super::{git_failed, refused, unless_absent, words, GitWorktrees};
 use crate::{
     application::{CarriesWork, Combined, HeldWork, Merge, Moved, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const NESSA_MADE_IT: [&str; 4] = ["-c", "user.name=Nessa", "-c", "user.email=nessa@localhost"];
 
@@ -15,6 +15,16 @@ const QUIETLY: [&str; 6] = [
     "maintenance.auto=false",
     "-c",
     "protocol.version=2",
+];
+
+const NOT_FINISHED: [&str; 7] = [
+    "BISECT_LOG",
+    "CHERRY_PICK_HEAD",
+    "MERGE_HEAD",
+    "REVERT_HEAD",
+    "rebase-apply",
+    "rebase-merge",
+    "sequencer",
 ];
 
 const AT_WORK_THERE: [&str; 4] = [
@@ -34,14 +44,53 @@ impl GitWorktrees {
         Ok(Vec::new())
     }
 
-    async fn moves(&self, project: &Path, args: &[&str]) -> Result<Option<String>, AwayError> {
-        let ran = self.git(project).args(QUIETLY).args(args).output().await;
-        let ran = ran.map_err(git_failed)?;
-        let said = String::from_utf8_lossy(&ran.stderr).into_owned();
-        Ok((!ran.status.success()).then_some(said))
+    async fn moves(
+        &self,
+        project: &Path,
+        branch: &str,
+        args: &[&str],
+    ) -> Result<String, AwayError> {
+        let ran = self
+            .git(project)
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", format!("branch.{branch}.mergeoptions"))
+            .env("GIT_CONFIG_VALUE_0", "")
+            .args(QUIETLY)
+            .args(args)
+            .output()
+            .await
+            .map_err(git_failed)?;
+        Ok(String::from_utf8_lossy(&ran.stderr).into_owned())
     }
 
-    async fn why_it_stays(
+    async fn is_at_work(&self, project: &Path) -> Result<bool, AwayError> {
+        let own = words(["rev-parse", "--absolute-git-dir"]);
+        let own = PathBuf::from(self.run(project, None, own).await?);
+        for sign in NOT_FINISHED {
+            if unless_absent(own.join(sign).symlink_metadata())?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    async fn is_out_elsewhere(&self, project: &Path, branch: &str) -> Result<bool, AwayError> {
+        let here = project.canonicalize().map_err(git_failed)?;
+        let listed = words(["worktree", "list", "--porcelain", "-z"]);
+        let listed = self.run(project, None, listed).await?;
+        let on_it = format!("branch refs/heads/{branch}");
+        let mut folder = None;
+        for line in listed.split('\0') {
+            if let Some(path) = line.strip_prefix("worktree ") {
+                folder = Path::new(path).canonicalize().ok();
+            } else if line == on_it && folder.as_ref().is_some_and(|folder| *folder != here) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    async fn what_became(
         &self,
         project: &Path,
         branch: &str,
@@ -78,17 +127,17 @@ impl CarriesWork for GitWorktrees {
         if let Some(work) = self.git_at_work(folder).await? {
             return Ok(Some(work));
         }
-        let place = folder.to_owned();
-        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
-            .await
-            .map_err(git_failed)?;
-        match looked {
-            Ok(false) => {}
-            Ok(true) => return Ok(Some(HeldWork::OtherRepository)),
-            Err(error) => {
-                tracing::warn!(%error, "a part of a chat's own copy can't be read");
-                return Ok(Some(HeldWork::NotWhole));
-            }
+        let unknown = [
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ":/",
+        ];
+        let unknown = self.run(folder, None, words(unknown)).await?;
+        if unknown.split('\0').any(|path| path.ends_with('/')) {
+            return Ok(Some(HeldWork::OtherRepository));
         }
         let listed = self.listed(folder).await?;
         Ok(if listed.fills_a_submodule {
@@ -103,32 +152,31 @@ impl CarriesWork for GitWorktrees {
         Ok(!self.run(folder, None, open).await?.is_empty())
     }
 
-    async fn save_open_changes(&self, folder: &Path, message: &str) -> Result<(), AwayError> {
+    async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError> {
         self.run(folder, None, words(["add", "--all", "--", ":/"]))
             .await?;
-        let is_the_same = ["diff", "--cached", "--quiet", "HEAD"];
-        if self.answers(folder, &is_the_same).await?.is_some() {
-            return Ok(());
-        }
-        let commit = ["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m"];
-        let ran = self
-            .git(folder)
-            .args(QUIETLY)
-            .args(self.signed(folder).await?)
-            .args(commit)
-            .arg(message)
-            .output()
-            .await
-            .map_err(git_failed)?;
-        if !ran.status.success() {
-            return Err(refused(&ran.stderr));
-        }
-        Ok(())
+        let open = self.run(folder, None, words(["write-tree"])).await?;
+        let saved = words(["rev-parse", "--verify", "HEAD^{tree}"]);
+        let saved = self.run(folder, None, saved).await?;
+        Ok((open != saved).then_some(open))
     }
 
-    async fn head(&self, folder: &Path) -> Result<String, AwayError> {
-        self.run(folder, None, words(["rev-parse", "--verify", "HEAD"]))
-            .await
+    async fn swap_branch(
+        &self,
+        project: &Path,
+        branch: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<bool, AwayError> {
+        let own = format!("refs/heads/{branch}");
+        let why = "commit: Nessa saved the chat's work";
+        let swap = words(["update-ref", "-m", why, &own, to, from]);
+        let swapped = self.run(project, None, swap).await;
+        match self.tip(project, branch).await?.as_deref() {
+            Some(tip) if tip == from => swapped.map(|_| false),
+            Some(tip) => self.has_commit(project, tip, to).await,
+            _ => Ok(false),
+        }
     }
 
     async fn tip(&self, project: &Path, branch: &str) -> Result<Option<String>, AwayError> {
@@ -191,7 +239,13 @@ impl CarriesWork for GitWorktrees {
         if self.tip(project, branch).await?.as_deref() != Some(from) {
             return Ok(Moved::NoLongerFrom);
         }
-        let stays = if is_out_here {
+        if self.is_at_work(project).await? {
+            return Ok(Moved::GitAtWork);
+        }
+        if self.is_out_elsewhere(project, branch).await? {
+            return Ok(Moved::OutElsewhere);
+        }
+        let said = if is_out_here {
             let forward = [
                 "merge",
                 "--quiet",
@@ -202,7 +256,7 @@ impl CarriesWork for GitWorktrees {
                 "--no-overwrite-ignore",
                 to,
             ];
-            self.moves(project, &forward).await?
+            self.moves(project, branch, &forward).await?
         } else {
             let to_branch = format!("{to}:refs/heads/{branch}");
             let forward = [
@@ -215,11 +269,8 @@ impl CarriesWork for GitWorktrees {
                 ".",
                 &to_branch,
             ];
-            self.moves(project, &forward).await?
+            self.moves(project, branch, &forward).await?
         };
-        match stays {
-            None => Ok(Moved::There),
-            Some(said) => self.why_it_stays(project, branch, (from, to), &said).await,
-        }
+        self.what_became(project, branch, (from, to), &said).await
     }
 }

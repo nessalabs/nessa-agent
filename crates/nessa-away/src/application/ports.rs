@@ -172,8 +172,14 @@ pub enum Moved {
 pub trait CarriesWork: Send + Sync {
     async fn is_not_whole(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
     async fn has_open_changes(&self, folder: &Path) -> Result<bool, AwayError>;
-    async fn save_open_changes(&self, folder: &Path, message: &str) -> Result<(), AwayError>;
-    async fn head(&self, folder: &Path) -> Result<String, AwayError>;
+    async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError>;
+    async fn swap_branch(
+        &self,
+        project: &Path,
+        branch: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<bool, AwayError>;
     async fn tip(&self, project: &Path, branch: &str) -> Result<Option<String>, AwayError>;
     async fn has_commit(&self, project: &Path, tip: &str, commit: &str) -> Result<bool, AwayError>;
     async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError>;

@@ -2,7 +2,7 @@
 mod work;
 
 use crate::{
-    application::{CarriesWork, Cleared, DroppedBranch, HeldWork, Project, Worktrees},
+    application::{Cleared, DroppedBranch, HeldWork, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -124,6 +124,7 @@ impl GitWorktrees {
         }
         command
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .env("LC_ALL", "C")
             .args([
                 "-c",
@@ -456,8 +457,27 @@ impl Worktrees for GitWorktrees {
         if !is_folder(folder)? {
             return Ok(Cleared::Gone);
         }
-        if let Some(work) = self.is_not_whole(folder).await? {
+        if folder.join(".git").symlink_metadata().is_err() {
+            return Ok(Cleared::Stays(HeldWork::NotWhole));
+        }
+        if let Some(work) = self.git_at_work(folder).await? {
             return Ok(Cleared::Stays(work));
+        }
+        let place = folder.to_owned();
+        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
+            .await
+            .map_err(git_failed)?;
+        match looked {
+            Ok(false) => {}
+            Ok(true) => return Ok(Cleared::Stays(HeldWork::OtherRepository)),
+            Err(error) => {
+                tracing::warn!(%error, "a part of a chat's own copy can't be read");
+                return Ok(Cleared::Stays(HeldWork::NotWhole));
+            }
+        }
+        let listed = self.listed(folder).await?;
+        if listed.fills_a_submodule {
+            return Ok(Cleared::Stays(HeldWork::OtherRepository));
         }
         let open = self
             .run(
@@ -474,7 +494,7 @@ impl Worktrees for GitWorktrees {
             "refs/tags",
             "refs/remotes",
         ]);
-        if !open.is_empty() {
+        if listed.hides_changes || !open.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoCommit));
         }
         if self.run(folder, None, named).await?.is_empty() {

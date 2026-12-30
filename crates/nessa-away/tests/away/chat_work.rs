@@ -390,7 +390,7 @@ async fn spec_chatwork_005_somebody_commits_meanwhile() {
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let project = Project::with(git_that(dir.path(), "commit-tree", &does));
+        let project = Project::with(git_that(dir.path(), "merge-tree", &does));
         let copy = project.chat(ONE, from).await;
         write(&copy, "made.txt", "made\n");
         let done = project.own.add_work(ONE, "owner").await;
@@ -448,20 +448,71 @@ async fn spec_chatwork_006_the_target_was_reset() {
     project.adds(ONE).await;
     project.git(&["reset", "-q", "--hard", &before]);
     assert_eq!(project.stands(ONE).await, (true, false));
+    project.adds(ONE).await;
+    assert_eq!(project.stands(ONE).await, (false, true));
+}
+
+#[tokio::test]
+async fn spec_chatwork_006_steps_that_never_landed_push_nothing_out() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    let before = project.tip("main");
+    project.adds(ONE).await;
     let records = project.records();
     let mut kept = records.read(ONE).unwrap().unwrap();
+    assert_eq!(kept.steps.len(), 1);
     for _ in 0..30 {
         kept.writes_down(WorkStep {
             kind: StepKind::Add,
             before: before.clone(),
             after: "0123456789012345678901234567890123456789".into(),
+            who: "owner".into(),
+            is_noted: false,
         });
     }
     assert_eq!(kept.steps.len(), 20);
     records.save(&kept).unwrap();
-    assert_eq!(project.stands(ONE).await, (true, false));
-    project.adds(ONE).await;
     assert_eq!(project.stands(ONE).await, (false, true));
+    project.undoes(ONE).await;
+    assert_eq!(project.reads("made.txt"), None);
+}
+
+#[tokio::test]
+async fn spec_chatwork_006_a_locked_branch_can_be_tried_again() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    let lock = project.at(".git/refs/heads/main.lock");
+    std::fs::write(&lock, "").unwrap();
+    let before = project.tip("main");
+    let failed = project.own.add_work(ONE, "owner").await;
+    assert!(matches!(failed, Err(NotDone::Failed(AwayError::Git(_)))));
+    assert_eq!(project.tip("main"), before);
+    std::fs::remove_file(&lock).unwrap();
+    project.adds(ONE).await;
+    assert_eq!(project.reads("made.txt").as_deref(), Some("made\n"));
+    assert_eq!(project.git(&["status", "--porcelain"]), "");
+}
+
+#[tokio::test]
+async fn spec_chatwork_001_merge_settings_do_not_change_it() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    for (name, value) in [
+        ("branch.main.mergeoptions", "-s ours --no-ff"),
+        ("merge.ff", "false"),
+        ("diff.external", "true"),
+        ("commit.gpgSign", "true"),
+    ] {
+        project.git(&["config", name, value]);
+    }
+    project.adds(ONE).await;
+    assert_eq!(project.reads("made.txt").as_deref(), Some("made\n"));
+    assert_eq!(project.git(&["status", "--porcelain"]), "");
+    let own = project.git(&["log", "-1", "--format=%s", &format!("nessa/chat-{ONE}")]);
+    assert_eq!(own, "Save the work of a Nessa chat");
 }
 
 #[tokio::test]
@@ -487,6 +538,22 @@ async fn spec_chatwork_007_a_copy_that_is_not_whole() {
     let done = project.own.add_work(ONE, "owner").await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
     std::fs::remove_dir_all(copy.join("inside")).unwrap();
+    git(&copy, &["init", "-q", "deep/inside"]);
+    write(&copy, "deep/inside/a.txt", "theirs\n");
+    git(&copy.join("deep/inside"), &["add", "."]);
+    let commit = [
+        "-c",
+        "user.name=n",
+        "-c",
+        "user.email=e",
+        "commit",
+        "-qm",
+        "Theirs",
+    ];
+    git(&copy.join("deep/inside"), &commit);
+    let done = project.own.add_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
+    std::fs::remove_dir_all(copy.join("deep")).unwrap();
     git(&copy, &["bisect", "start"]);
     let done = project.own.add_work(ONE, "owner").await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::GitAtWork)));
@@ -497,6 +564,55 @@ async fn spec_chatwork_007_a_copy_that_is_not_whole() {
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::NoCommit)));
     assert_eq!(project.tip("main"), before);
     assert_eq!(git(&copy, &["status", "--porcelain"]), "?? made.txt");
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_a_repository_git_ignores_stays_behind() {
+    let project = Project::new();
+    project.commits(".gitignore", "build/\n");
+    let copy = project.chat(ONE, "main").await;
+    git(&copy, &["init", "-q", "build/checkout"]);
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    assert_eq!(project.reads("made.txt").as_deref(), Some("made\n"));
+    assert!(!project.at("build").exists());
+    assert!(copy.join("build/checkout/.git").exists());
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_a_copy_on_another_branch() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    let before = project.tip("main");
+    for args in [
+        &["checkout", "-q", "-b", "agents-own"][..],
+        &["checkout", "-q", "--detach"],
+        &["checkout", "-q", "--ignore-other-worktrees", "main"],
+    ] {
+        git(&copy, args);
+        let done = project.own.add_work(ONE, "owner").await;
+        assert_eq!(done, Err(NotDone::OnOtherBranch));
+        assert_eq!(project.tip("main"), before);
+        assert_eq!(git(&copy, &["status", "--porcelain"]), "?? made.txt");
+    }
+    git(&copy, &["checkout", "-q", &format!("nessa/chat-{ONE}")]);
+    project.adds(ONE).await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_the_copys_folder_is_gone() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    std::fs::remove_dir_all(&copy).unwrap();
+    assert_eq!(project.stands(ONE).await, (false, true));
+    let done = project.own.add_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::NotWhole(HeldWork::NotWhole)));
+    project.undoes(ONE).await;
+    assert_eq!(project.reads("made.txt"), None);
+    assert_eq!(project.stands(ONE).await, (false, false));
 }
 
 #[tokio::test]
@@ -522,10 +638,16 @@ async fn spec_chatwork_007_another_folder_has_the_target() {
     assert_eq!(done, Err(NotDone::TargetElsewhere));
     assert_eq!(project.tip("later"), before);
     assert!(!other.join("made.txt").exists());
+    let both = ["checkout", "-q", "--ignore-other-worktrees", "later"];
+    project.git(&both);
+    let done = project.own.add_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::TargetElsewhere));
+    assert_eq!(project.tip("later"), before);
+    assert_eq!(project.reads("made.txt"), None);
 }
 
 #[tokio::test]
-async fn spec_chatwork_007_the_projects_folder_is_in_the_middle_of_a_merge() {
+async fn spec_chatwork_007_git_has_not_finished_in_the_projects_folder() {
     let project = Project::new();
     let copy = project.chat(ONE, "main").await;
     write(&copy, "made.txt", "made\n");
@@ -533,15 +655,34 @@ async fn spec_chatwork_007_the_projects_folder_is_in_the_middle_of_a_merge() {
     project.commits("lines.txt", "later's\n");
     project.git(&["checkout", "-q", "main"]);
     project.commits("lines.txt", "main's\n");
-    let merge = std::process::Command::new("git")
-        .args(["merge", "later"])
-        .current_dir(&project.world.project)
-        .output();
-    assert!(merge.is_ok_and(|ran| !ran.status.success()));
-    let before = project.tip("main");
+    let before = project.commits("lines.txt", "main's, again\n");
+    let patch = project.root.join("patch");
+    let theirs = project.git(&["format-patch", "-1", "--stdout", "later"]);
+    std::fs::write(&patch, theirs + "\n").unwrap();
+    let patch = patch.to_str().unwrap();
+    for (starts, ends) in [
+        (&["merge", "later"][..], "merge"),
+        (&["rebase", "later"], "rebase"),
+        (&["cherry-pick", "later"], "cherry-pick"),
+        (&["revert", "HEAD~1"], "revert"),
+        (&["am", "-q", patch], "am"),
+    ] {
+        let ran = std::process::Command::new("git")
+            .args(["-c", "user.name=n", "-c", "user.email=e"])
+            .args(starts)
+            .current_dir(&project.world.project)
+            .output();
+        assert!(ran.is_ok_and(|ran| !ran.status.success()), "{ends}");
+        let done = project.own.add_work(ONE, "owner").await;
+        assert_eq!(done, Err(NotDone::TargetAtWork), "{ends}");
+        assert_eq!(project.tip("main"), before, "{ends}");
+        project.git(&[ends, "--abort"]);
+    }
+    project.git(&["bisect", "start"]);
     let done = project.own.add_work(ONE, "owner").await;
     assert_eq!(done, Err(NotDone::TargetAtWork));
-    assert_eq!(project.tip("main"), before);
+    project.git(&["bisect", "reset"]);
+    project.adds(ONE).await;
 }
 
 #[tokio::test]
@@ -580,4 +721,58 @@ async fn spec_chatwork_008_each_step_is_audited() {
     );
     assert_eq!(refused.initiator, "other");
     assert!(refused.failure.as_ref().unwrap().contains("lines.txt"));
+}
+
+#[tokio::test]
+async fn spec_chatwork_008_a_step_that_was_not_audited_is_audited_later() {
+    let said = |action: &str, failed| (action.to_owned(), failed);
+    for (action, noted_before) in [("work_saved", 0), ("work_added", 1)] {
+        let project = Project::new();
+        let copy = project.chat(ONE, "main").await;
+        write(&copy, "made.txt", "made\n");
+        *project.notes.1.lock().unwrap() = Some(action);
+        let own = format!("nessa/chat-{ONE}");
+        let start = project.tip(&own);
+        for _ in 0..2 {
+            let done = project.own.add_work(ONE, "owner").await;
+            assert!(
+                matches!(
+                    done,
+                    Err(NotDone::Unrecorded(_) | NotDone::Failed(AwayError::Unrecorded(_)))
+                ),
+                "{done:?}"
+            );
+            let noted = project.noted();
+            let landed = noted.iter().filter(|(_, is_refused)| !is_refused);
+            assert_eq!(landed.count(), noted_before);
+        }
+        assert_ne!(project.tip(&own), start);
+        *project.notes.1.lock().unwrap() = None;
+        project.own.look().await;
+        assert_eq!(project.noted().last(), Some(&said(action, false)));
+        let count = project.noted().len();
+        project.own.look().await;
+        assert_eq!(project.noted().len(), count);
+        let notes = project.notes.0.lock().unwrap().clone();
+        let saved = notes.iter().find(|event| event.action == "work_saved");
+        let saved = saved.unwrap();
+        let at = |commit: &str| format!("branch={own}; commit={commit}");
+        assert_eq!(saved.before, at(&start));
+        assert_eq!(saved.after, at(&project.tip(&own)));
+        assert_eq!(saved.initiator, "owner");
+    }
+}
+
+#[tokio::test]
+async fn spec_chatwork_008_a_refusal_that_can_not_be_audited_changes_nothing() {
+    let project = Project::new();
+    project.chat(ONE, "main").await;
+    let before = project.tip("main");
+    *project.notes.1.lock().unwrap() = Some("work_undone");
+    let done = project.own.undo_work(ONE, "owner").await;
+    assert!(matches!(
+        done,
+        Err(NotDone::Failed(AwayError::Unrecorded(_)))
+    ));
+    assert_eq!(project.tip("main"), before);
 }

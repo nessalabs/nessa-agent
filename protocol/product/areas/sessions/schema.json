@@ -9250,7 +9250,7 @@
         "no_worktree",
         "other_repository",
         "worktree_unfinished",
-        "worktree_unreadable",
+        "worktree_unreadable", "worktree_on_other_branch",
         "conflict",
         "open_edits",
         "branch_gone",
@@ -9258,7 +9258,7 @@
         "branch_moving",
         "project_unfinished"
       ],
-      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept committing to it."
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept committing to it."
     },
     "SessionsWorkResult": {
       "type": "object",
@@ -9285,9 +9285,14 @@
             "maxLength": 4096
           },
           "description": "The first files that are in the way, for conflict and open_edits. Paths from the top of the repository."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "files",
+          "description": "True when more files are in the way."
         }
       },
-      "required": ["requestId", "outcome", "files"]
+      "required": ["requestId", "outcome", "files", "truncated"]
     },
     "SessionsSetAgentParams": {
       "type": "object",

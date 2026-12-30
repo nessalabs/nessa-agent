@@ -722,29 +722,40 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     retire(service, storage, metadata).await;
 }
 
-struct OneCopy(ConversationId, PathBuf, Mutex<Vec<AskForWork>>);
+type Held = (oneshot::Sender<()>, oneshot::Receiver<()>);
+struct OneCopy {
+    chat: ConversationId,
+    folder: PathBuf,
+    asked: Mutex<Vec<AskForWork>>,
+    held: Mutex<Option<Held>>,
+}
 impl WorkingCopies for OneCopy {
     fn start(&self, _: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
         Box::pin(async { Ok(()) })
     }
     fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError> {
-        Ok(*chat == self.0)
+        Ok(*chat == self.chat)
     }
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
-        Ok((*chat == self.0).then(|| self.1.clone()))
+        Ok((*chat == self.chat).then(|| self.folder.clone()))
     }
     fn work(
         &self,
         chat: ConversationId,
     ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
-        Box::pin(async move { Ok((chat == self.0).then(new_work)) })
+        Box::pin(async move { Ok((chat == self.chat).then(new_work)) })
     }
     fn change_work(
         &self,
         ask: AskForWork,
     ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
         Box::pin(async move {
-            self.2.lock().unwrap().push(ask);
+            self.asked.lock().unwrap().push(ask);
+            let held = self.held.lock().unwrap().take();
+            if let Some((began, goes_on)) = held {
+                began.send(()).unwrap();
+                goes_on.await.unwrap();
+            }
             Ok(WorkOutcome::Done)
         })
     }
@@ -803,7 +814,12 @@ impl Family {
         let parent = id();
         let copy = directory.path().join("copy");
         std::fs::create_dir(&copy).unwrap();
-        let copies = Arc::new(OneCopy(parent.clone(), copy.clone(), Mutex::default()));
+        let copies = Arc::new(OneCopy {
+            chat: parent.clone(),
+            folder: copy.clone(),
+            asked: Mutex::default(),
+            held: Mutex::default(),
+        });
         let agents = only(Arc::new(Provider::new(provider.clone())));
         let (ownership, _built) = ownership_wiring(&root, true, 32, None);
         let (service, storage, metadata) = fixture_in_with_agents_and_wiring(
@@ -920,13 +936,44 @@ async fn spec_chatwork_007_while_a_turn_runs() {
     }
     work.send(()).unwrap();
     family.adds_when_all_are_idle(&child).await;
-    let asked = family.copies.2.lock().unwrap().clone();
+    let asked = family.copies.asked.lock().unwrap().clone();
     let added = AskForWork {
         chat: parent.clone(),
         change: WorkChange::Add,
         initiator: "person".into(),
     };
     assert_eq!(asked, [added.clone(), added]);
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_a_turn_that_starts_meanwhile_waits() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, &family.parent);
+    let work = hold_turn(service, &family.provider, parent, "parent").await;
+    let child = id();
+    family.starts("child", child.clone(), None).await;
+    work.send(()).unwrap();
+    family.adds_when_all_are_idle(parent).await;
+    for (adding, other) in [(parent, &child), (&child, parent)] {
+        let (began, has_begun) = oneshot::channel();
+        let (goes_on, waits) = oneshot::channel();
+        *family.copies.held.lock().unwrap() = Some((began, waits));
+        let (adds, chat) = (service.clone(), adding.clone());
+        let add =
+            tokio::spawn(
+                async move { adds.change_work(chat, caller("add"), WorkChange::Add).await },
+            );
+        has_begun.await.unwrap();
+        let turn = format!("late-{other}");
+        let mut turn = std::pin::pin!(hold_turn(service, &family.provider, other, &turn));
+        let early = tokio::time::timeout(Duration::from_millis(300), &mut turn).await;
+        assert!(early.is_err());
+        goes_on.send(()).unwrap();
+        assert_eq!(add.await.unwrap().unwrap(), WorkOutcome::Done);
+        turn.await.send(()).unwrap();
+        family.adds_when_all_are_idle(parent).await;
+    }
     family.end().await;
 }
 
@@ -939,7 +986,7 @@ async fn spec_chatwork_009_only_the_owner_asks() {
     assert!(service.work(parent, &other).await.is_err());
     let refused = service.change_work(parent.clone(), other, WorkChange::Undo);
     assert!(refused.await.is_err());
-    assert!(family.copies.2.lock().unwrap().is_empty());
+    assert!(family.copies.asked.lock().unwrap().is_empty());
     let mine = service.work(parent, &caller("look")).await.unwrap();
     assert_eq!(mine, Some(new_work()));
     family.end().await;
@@ -953,6 +1000,6 @@ async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
     assert_eq!(done, WorkOutcome::NoWorktree);
     let stands = family.service.work(&family.parent, &caller("look")).await;
     assert_eq!(stands.unwrap(), None);
-    assert!(family.copies.2.lock().unwrap().is_empty());
+    assert!(family.copies.asked.lock().unwrap().is_empty());
     family.end().await;
 }

@@ -23,6 +23,7 @@ pub enum WorkDone {
 pub enum NotDone {
     NoCopy,
     NotWhole(HeldWork),
+    OnOtherBranch,
     Conflict(Vec<String>),
     InTheWay(Vec<String>),
     TargetGone,
@@ -31,6 +32,7 @@ pub enum NotDone {
     TargetMoves,
     NothingToUndo,
     Failed(AwayError),
+    Unrecorded(AwayError),
 }
 
 impl From<AwayError> for NotDone {
@@ -44,6 +46,7 @@ impl NotDone {
         match self {
             Self::NoCopy => "the chat has no copy of its own".into(),
             Self::NotWhole(held) => held.why().into(),
+            Self::OnOtherBranch => "its folder is not on the chat's own branch".into(),
             Self::Conflict(files) => format!("it can't be combined: {}", files.join(", ")),
             Self::InTheWay(files) => format!("open edits are in the way: {}", files.join(", ")),
             Self::TargetGone => "the branch is gone".into(),
@@ -51,7 +54,7 @@ impl NotDone {
             Self::TargetAtWork => "Git had not finished something in the project's folder".into(),
             Self::TargetMoves => "the branch kept moving".into(),
             Self::NothingToUndo => "nothing was added".into(),
-            Self::Failed(error) => error.to_string(),
+            Self::Failed(error) | Self::Unrecorded(error) => error.to_string(),
         }
     }
 }
@@ -71,7 +74,8 @@ impl OwnCopies {
         };
         let last = self.last_landed(&copy, &tip).await?.map(|step| step.kind);
         stands.can_undo = last == Some(StepKind::Add);
-        stands.can_add = last == Some(StepKind::Undo) || self.has_new(&copy, &tip).await?;
+        stands.can_add = self.worktrees.is_there(&copy.folder).await?
+            && (last == Some(StepKind::Undo) || self.has_new(&copy, &tip).await?);
         Ok(Some(stands))
     }
 
@@ -80,7 +84,7 @@ impl OwnCopies {
         let _held = lock.lock().await;
         let mut copy = self.made(chat)?.ok_or(NotDone::NoCopy)?;
         let _alone = self.alone_in_the_repository(&copy).await;
-        let done = match self.save_work(&copy, who).await {
+        let done = match self.save_work(&mut copy, who).await {
             Ok(()) => self.carry(&mut copy, StepKind::Add, who).await,
             Err(why) => Err(why),
         };
@@ -93,7 +97,10 @@ impl OwnCopies {
         let _held = lock.lock().await;
         let mut copy = self.made(chat)?.ok_or(NotDone::NoCopy)?;
         let _alone = self.alone_in_the_repository(&copy).await;
-        let done = self.carry(&mut copy, StepKind::Undo, who).await;
+        let done = match self.settle(&mut copy).await {
+            Ok(()) => self.carry(&mut copy, StepKind::Undo, who).await,
+            Err(why) => Err(why.into()),
+        };
         self.note_refused(&copy, "work_undone", &done, who).await?;
         done
     }
@@ -113,7 +120,8 @@ impl OwnCopies {
         copy: &'a OwnCopy,
         tip: &str,
     ) -> Result<Option<&'a WorkStep>, AwayError> {
-        for step in copy.steps.iter().rev() {
+        let carried = copy.steps.iter().filter(|step| step.kind != StepKind::Save);
+        for step in carried.rev() {
             let trees = &self.worktrees;
             if trees.has_commit(&copy.project, tip, &step.after).await? {
                 return Ok(Some(step));
@@ -123,25 +131,108 @@ impl OwnCopies {
     }
 
     async fn has_new(&self, copy: &OwnCopy, tip: &str) -> Result<bool, AwayError> {
-        let work = self.worktrees.head(&copy.folder).await?;
-        Ok(!self.worktrees.has_commit(&copy.project, tip, &work).await?
-            || self.worktrees.has_open_changes(&copy.folder).await?)
+        let trees = &self.worktrees;
+        let Some(work) = trees.tip(&copy.project, &copy.branch).await? else {
+            return Ok(false);
+        };
+        Ok(!trees.has_commit(&copy.project, tip, &work).await?
+            || trees.has_open_changes(&copy.folder).await?)
     }
 
-    async fn save_work(&self, copy: &OwnCopy, who: &str) -> Result<(), NotDone> {
+    async fn save_work(&self, copy: &mut OwnCopy, who: &str) -> Result<(), NotDone> {
+        self.settle(copy).await?;
         let trees = &self.worktrees;
         if let Some(held) = trees.is_not_whole(&copy.folder).await? {
             return Err(NotDone::NotWhole(held));
         }
-        let before = trees.head(&copy.folder).await?;
+        if trees.branch_there(&copy.folder).await?.as_ref() != Some(&copy.branch) {
+            return Err(NotDone::OnOtherBranch);
+        }
+        let before = trees.tip(&copy.project, &copy.branch).await?;
+        let before = before.ok_or(NotDone::OnOtherBranch)?;
+        let Some(tree) = trees.tree_with_open_changes(&copy.folder).await? else {
+            return Ok(());
+        };
         let message = format!("Save the work of a Nessa chat\n\nBranch: {}", copy.branch);
-        trees.save_open_changes(&copy.folder, &message).await?;
-        let after = trees.head(&copy.folder).await?;
-        if after != before {
-            let moved = (before.as_str(), after.as_str());
-            self.note(copy, "work_saved", moved, "it is added", None, who)?;
+        let after = trees
+            .commit(&copy.folder, &tree, &[&before], &message)
+            .await?;
+        let known = self.writes_down(copy, StepKind::Save, (&before, &after), who)?;
+        let is_saved = trees
+            .swap_branch(&copy.project, &copy.branch, &before, &after)
+            .await?;
+        if !is_saved {
+            self.strikes_out(copy, known)?;
+            return Err(NotDone::NotWhole(HeldWork::GitAtWork));
+        }
+        self.notes_down(copy, &after).map_err(NotDone::Unrecorded)
+    }
+
+    pub(super) async fn settle(&self, copy: &mut OwnCopy) -> Result<(), AwayError> {
+        let waiting = copy.steps.iter().filter(|step| !step.is_noted);
+        for step in waiting.cloned().collect::<Vec<_>>() {
+            let (project, branch) = (&copy.project, copy.branch_of(step.kind));
+            let Some(tip) = self.worktrees.tip(project, branch).await? else {
+                continue;
+            };
+            let trees = &self.worktrees;
+            if trees.has_commit(project, &tip, &step.after).await? {
+                self.notes_down(copy, &step.after)?;
+            }
         }
         Ok(())
+    }
+
+    pub(super) async fn settle_later(&self, chat: &str) -> Result<(), AwayError> {
+        let Some(mut copy) = self.made(chat)? else {
+            return Ok(());
+        };
+        if copy.steps.iter().all(|step| step.is_noted) {
+            return Ok(());
+        }
+        let _alone = self.alone_in_the_repository(&copy).await;
+        self.settle(&mut copy).await
+    }
+
+    fn writes_down(
+        &self,
+        copy: &mut OwnCopy,
+        kind: StepKind,
+        (before, after): (&str, &str),
+        who: &str,
+    ) -> Result<Vec<WorkStep>, AwayError> {
+        let known = copy.steps.clone();
+        copy.writes_down(WorkStep {
+            kind,
+            before: before.to_owned(),
+            after: after.to_owned(),
+            who: who.to_owned(),
+            is_noted: false,
+        });
+        self.records.save(copy)?;
+        Ok(known)
+    }
+
+    fn strikes_out(&self, copy: &mut OwnCopy, known: Vec<WorkStep>) -> Result<(), AwayError> {
+        copy.steps = known;
+        self.records.save(copy)
+    }
+
+    fn notes_down(&self, copy: &mut OwnCopy, after: &str) -> Result<(), AwayError> {
+        let step = copy.steps.iter().find(|step| step.after == after);
+        let Some(step) = step.cloned() else {
+            return Ok(());
+        };
+        let (action, cause) = match step.kind {
+            StepKind::Save => ("work_saved", "it is added"),
+            StepKind::Add => ("work_added", "asked"),
+            StepKind::Undo => ("work_undone", "asked"),
+        };
+        let branch = copy.branch_of(step.kind);
+        let moved = (at(branch, &step.before), at(branch, &step.after));
+        self.note(copy, action, (&moved.0, &moved.1), cause, None, &step.who)?;
+        copy.marks_noted(after);
+        self.records.save(copy)
     }
 
     async fn carry(
@@ -153,9 +244,10 @@ impl OwnCopies {
         for _ in 0..MOST_TRIES {
             let tip = self.worktrees.tip(&copy.project, &copy.from).await?;
             let tip = tip.ok_or(NotDone::TargetGone)?;
-            let planned = match kind {
-                StepKind::Add => self.plan_add(copy, &tip).await?,
-                StepKind::Undo => Some(self.plan_undo(copy, &tip).await?),
+            let planned = if kind == StepKind::Undo {
+                Some(self.plan_undo(copy, &tip).await?)
+            } else {
+                self.plan_add(copy, &tip).await?
             };
             let Some(after) = planned else {
                 return Ok(WorkDone::NothingNew);
@@ -169,7 +261,8 @@ impl OwnCopies {
 
     async fn plan_add(&self, copy: &OwnCopy, tip: &str) -> Result<Option<String>, NotDone> {
         let (trees, project) = (&self.worktrees, &copy.project);
-        let work = trees.head(&copy.folder).await?;
+        let work = trees.tip(project, &copy.branch).await?;
+        let work = work.ok_or(NotDone::OnOtherBranch)?;
         let last = self.last_landed(copy, tip).await?;
         let undone = last.filter(|step| step.kind == StepKind::Undo);
         let brought_back = match undone {
@@ -229,28 +322,16 @@ impl OwnCopies {
         after: &str,
         who: &str,
     ) -> Result<bool, NotDone> {
-        let known = copy.steps.clone();
-        copy.writes_down(WorkStep {
-            kind,
-            before: tip.to_owned(),
-            after: after.to_owned(),
-        });
-        self.records.save(copy)?;
+        let known = self.writes_down(copy, kind, (tip, after), who)?;
         let moved = self
             .worktrees
             .move_branch(&copy.project, &copy.from, tip, after)
             .await?;
         if moved == Moved::There {
-            let action = match kind {
-                StepKind::Add => "work_added",
-                StepKind::Undo => "work_undone",
-            };
-            let moved = (at(copy, tip), at(copy, after));
-            self.note(copy, action, (&moved.0, &moved.1), "asked", None, who)?;
+            self.notes_down(copy, after).map_err(NotDone::Unrecorded)?;
             return Ok(true);
         }
-        copy.steps = known;
-        self.records.save(copy)?;
+        self.strikes_out(copy, known)?;
         match moved {
             Moved::There | Moved::NoLongerFrom => Ok(false),
             Moved::InTheWay(files) => Err(NotDone::InTheWay(files)),
@@ -266,12 +347,13 @@ impl OwnCopies {
         done: &Result<WorkDone, NotDone>,
         who: &str,
     ) -> Result<(), AwayError> {
-        let Err(why) = done else {
-            return Ok(());
+        let why = match done {
+            Ok(_) | Err(NotDone::Unrecorded(_)) => return Ok(()),
+            Err(why) => why,
         };
         let tip = self.worktrees.tip(&copy.project, &copy.from).await;
         let tip = tip.ok().flatten().unwrap_or_else(|| "none".into());
-        let stays = at(copy, &tip);
+        let stays = at(&copy.from, &tip);
         self.note(
             copy,
             action,
@@ -290,6 +372,6 @@ fn tree_of(combined: Combined) -> Result<String, NotDone> {
     }
 }
 
-fn at(copy: &OwnCopy, commit: &str) -> String {
-    format!("branch={}; commit={commit}", copy.from)
+fn at(branch: &str, commit: &str) -> String {
+    format!("branch={branch}; commit={commit}")
 }

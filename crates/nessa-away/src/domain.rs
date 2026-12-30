@@ -142,13 +142,33 @@ const MOST_STEPS: usize = 20;
 impl OwnCopy {
     pub fn writes_down(&mut self, step: WorkStep) {
         self.steps.push(step);
-        let over = self.steps.len().saturating_sub(MOST_STEPS);
-        self.steps.drain(..over);
+        if self.steps.len() > MOST_STEPS {
+            let unlanded = self.steps.iter().position(|step| !step.is_noted);
+            let last = self.steps.len() - 1;
+            self.steps
+                .remove(unlanded.filter(|at| *at < last).unwrap_or(0));
+        }
+    }
+
+    pub fn marks_noted(&mut self, after: &str) {
+        self.steps
+            .retain(|step| step.kind != StepKind::Save || step.after != after);
+        for step in &mut self.steps {
+            step.is_noted |= step.after == after;
+        }
+    }
+
+    pub fn branch_of(&self, kind: StepKind) -> &str {
+        match kind {
+            StepKind::Save => &self.branch,
+            StepKind::Add | StepKind::Undo => &self.from,
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
+    Save,
     Add,
     Undo,
 }
@@ -158,6 +178,8 @@ pub struct WorkStep {
     pub kind: StepKind,
     pub before: String,
     pub after: String,
+    pub who: String,
+    pub is_noted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -353,6 +353,9 @@ impl OwnCopies {
         let Ok(_held) = lock.try_lock() else {
             return Ok(());
         };
+        if let Err(error) = self.settle_later(chat).await {
+            tracing::warn!(%error, chat, "whether a chat's work was carried through is looked at again later");
+        }
         let (Some(copy), Some(chats)) = (self.records.read(chat)?, self.chats.get()) else {
             return Ok(());
         };

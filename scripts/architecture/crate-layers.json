@@ -620,6 +620,10 @@
       "layer": "adapters",
       "area": "people"
     },
+    "nessa-gateway-chat-work": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
     "nessa-gateway-project-files": {
       "layer": "adapters",
       "area": "sessions"

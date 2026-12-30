@@ -43,4 +43,16 @@ export const probes = [
     `/\\ steps' = Append(steps, Step)\n  /\\ op' = [op EXCEPT !.is = "written"]`,
     `/\\ op' = [op EXCEPT !.is = "written"]\n  /\\ UNCHANGED steps`,
   ),
+  control(
+    "Let a turn start during an add",
+    ["NoTurnMeanwhile"],
+    `AgentWrites(piece) ==\n  /\\ op = Idle\n`,
+    `AgentWrites(piece) ==\n`,
+  ),
+  control(
+    "Go on while an earlier step has no audit event",
+    ["OneAtMostIsUnnoted"],
+    `IsSettled == owed = 0`,
+    `IsSettled == TRUE`,
+  ),
 ]

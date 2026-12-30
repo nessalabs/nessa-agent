@@ -54,6 +54,7 @@ pub enum WorkOutcome {
     OtherRepository,
     WorktreeUnfinished,
     WorktreeUnreadable,
+    WorktreeOnOtherBranch,
     Conflict(Vec<String>),
     OpenEdits(Vec<String>),
     BranchGone,

@@ -3212,7 +3212,7 @@ export interface SessionsGetWorkResult {
   /** Absent when the session has no worktree of its own on this machine. */
   work?: SessionWorkStanding
 }
-/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept committing to it. */
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept committing to it. */
 export const SessionWorkOutcome = {
   Done: "done",
   NothingNew: "nothing_new",
@@ -3221,6 +3221,7 @@ export const SessionWorkOutcome = {
   OtherRepository: "other_repository",
   WorktreeUnfinished: "worktree_unfinished",
   WorktreeUnreadable: "worktree_unreadable",
+  WorktreeOnOtherBranch: "worktree_on_other_branch",
   Conflict: "conflict",
   OpenEdits: "open_edits",
   BranchGone: "branch_gone",
@@ -3237,6 +3238,8 @@ export interface SessionsWorkResult {
   outcome: SessionWorkOutcome
   /** The first files that are in the way, for conflict and open_edits. Paths from the top of the repository. */
   files: string[]
+  /** True when more files are in the way. */
+  truncated: boolean
 }
 /** Carry the session on under another agent, in a new agent session of it that is given the session's earlier turns as text with its next message; the transcript shows a handoff line where it happened. Refused busy while a turn runs or waits; refused invalid_request for the agent the session already runs on (use sessions.setModel). applied is false when the switch was not made, and the session stays on its agent. */
 export interface SessionsSetAgentParams {
