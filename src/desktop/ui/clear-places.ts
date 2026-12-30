@@ -1,35 +1,31 @@
-import { createContext, useCallback, useContext } from "react"
+import { createContext, useCallback, useContext, useLayoutEffect } from "react"
+import type { RefObject } from "react"
 
 export class ClearPlaces {
-  private readonly places = new Set<HTMLElement>()
-  private readonly listeners = new Set<() => void>()
+  private readonly places = new Set<Element>()
 
-  keep(place: HTMLElement): () => void {
+  keep(place: Element): () => void {
     this.places.add(place)
-    this.changed()
-    return () => {
-      this.places.delete(place)
-      this.changed()
-    }
+    return () => void this.places.delete(place)
   }
 
-  all(): readonly HTMLElement[] {
+  all(): readonly Element[] {
     return [...this.places]
-  }
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => void this.listeners.delete(listener)
-  }
-
-  private changed(): void {
-    for (const listener of this.listeners) listener()
   }
 }
 
 export const ClearPlacesContext = createContext<ClearPlaces | null>(null)
 
-export function useKeptClear(): (place: HTMLElement | null) => (() => void) | undefined {
+export function useKeptClear(): (place: Element | null) => (() => void) | undefined {
   const places = useContext(ClearPlacesContext)
   return useCallback((place) => (place ? places?.keep(place) : undefined), [places])
+}
+
+export function useFieldKeptClear(field: RefObject<Element | null>): void {
+  const places = useContext(ClearPlacesContext)
+  useLayoutEffect(() => {
+    const box = field.current
+    const around = box?.closest("form") ?? box?.parentElement
+    return around ? places?.keep(around) : undefined
+  })
 }

@@ -1,4 +1,4 @@
-import { useKeptClear } from "../../../ui/clear-places"
+import { DecisionDock } from "./decision-dock"
 import { forProjectWords } from "../../model/project-words"
 import { useEffect, useRef } from "react"
 import { Button } from "@nessa-ui/react/button"
@@ -83,7 +83,6 @@ export function ReasonDock({
   const helper = read.insights ? helperFor(read.insights) : undefined
   const { step, shown } = progress
   const setStep = (next: ReasonStep) => onProgress((was) => ({ ...was, step: next }))
-  const keptClear = useKeptClear()
   const field = useRef<HTMLInputElement>(null)
   const kind = step.kind
   const spoken = useSpokenBox({
@@ -168,9 +167,8 @@ export function ReasonDock({
   }
 
   return (
-    <div
-      ref={keptClear}
-      className="decision-pill-dock decisions-reason-dock"
+    <DecisionDock
+      className="decisions-reason-dock"
       data-decisions-reason-step={step.kind}
     >
       {"failed" in step && step.failed ? (
@@ -276,6 +274,6 @@ export function ReasonDock({
           </span>
         </div>
       )}
-    </div>
+    </DecisionDock>
   )
 }

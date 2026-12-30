@@ -1,3 +1,4 @@
+import { DecisionDock } from "./decision-dock"
 import {
   Fragment,
   useCallback,
@@ -997,7 +998,7 @@ function DecisionPage({
       )}
       {(held ? undefined : reasonDock) ??
         (talkView ? (
-          <div className="decision-pill-dock">
+          <DecisionDock>
             <AnswerStatus decision={decision} />
             <TalkPill
               view={talkView}
@@ -1007,7 +1008,7 @@ function DecisionPage({
               onUndo={() => unhold(decision.item)}
               onTranscript={onTranscript}
             />
-          </div>
+          </DecisionDock>
         ) : (
           <DecisionPill
             decision={decision}

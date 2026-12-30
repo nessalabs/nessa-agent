@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { giveMicrophone, microphoneIn, refuseSpeech, say } from "../pages/dictation.ts"
+import {
+  giveMicrophone,
+  heardIn,
+  microphoneIn,
+  refuseSpeech,
+  say,
+} from "../pages/dictation.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 export default story(
@@ -48,6 +54,7 @@ export default story(
     await isAbove("the card to stand right above the composer")
     await microphoneIn(dock).click()
     await say(page, "again")
+    await heardIn(dock).filter({ hasText: "again" }).waitFor()
     await page.keyboard.press("Enter")
 
     await field.click()

@@ -1,4 +1,3 @@
-import { useKeptClear } from "../../../ui/clear-places"
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client/internal"
@@ -104,7 +103,6 @@ export function CommentsRail({
   useEffect(() => {
     onUnsent(unsent)
   }, [unsent, onUnsent])
-  const keptClear = useKeptClear()
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const [width, setWidth] = artifactCommentsWidth.usePreference()
@@ -323,7 +321,6 @@ export function CommentsRail({
         </div>
         {offered ? (
           <form
-            ref={keptClear}
             className="artifact-comment-composer"
             onSubmit={(event) => {
               event.preventDefault()

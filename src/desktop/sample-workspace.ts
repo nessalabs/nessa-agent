@@ -126,11 +126,13 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const appProject = sampleAppProjectScene(search)
   const handed = sampleHandovers(search)
   const mac = sampleMacFor(search)
-  const says = new URLSearchParams(search).get("says")
+  const asked = new URLSearchParams(search)
+  const says = asked.get("says")
+  const isDeaf = asked.has("deaf")
   return (timers) => ({
     ...sampleParts(timers, scene, docs, moves, appProject, mac),
     ...(handed ? { handovers: handed(timers) } : {}),
-    ...(says === null ? {} : { hearing: sampleHearing({ says }) }),
+    ...(says === null ? {} : { hearing: sampleHearing({ says, isDeaf }) }),
   })
 }
 

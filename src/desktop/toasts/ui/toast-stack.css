@@ -28,6 +28,12 @@
     opacity 240ms var(--toast-ease, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
+.desktop-toast.desktop-popover {
+  box-shadow:
+    var(--desktop-material-rim),
+    0 4px 14px -6px rgb(0 0 0 / 40%);
+}
+
 .desktop-toast.desktop-popover[data-state],
 .desktop-toast.desktop-popover {
   animation: none;
@@ -37,7 +43,7 @@
 @starting-style {
   .desktop-toast {
     opacity: 0;
-    transform: translateY(100%);
+    transform: translateY(var(--desktop-gutter));
   }
 }
 

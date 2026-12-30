@@ -1,54 +1,42 @@
-import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useContext, useLayoutEffect, type RefObject } from "react"
+import { underCover } from "../../ui/cover"
 import { ClearPlacesContext } from "../../ui/clear-places"
-import { liftOver } from "../model/lift"
+import { liftOver, liftWithin } from "../model/lift"
 
 const GAP = 8
 
-export function useLift(stack: RefObject<HTMLElement | null>, isHeld: boolean): number {
+const isHidden = (place: Element) =>
+  underCover(place) || place.closest('[aria-hidden="true"]') !== null
+
+export function useLift(stack: RefObject<HTMLElement | null>, isHeld: boolean): void {
   const places = useContext(ClearPlacesContext)
-  const [lift, setLift] = useState(0)
-  const lifted = useRef(0)
   useLayoutEffect(() => {
     const element = stack.current
-    if (!places || !element || isHeld) return
-    const place = () => {
+    if (!places || !element) return
+    let frame = 0
+    const follow = () => {
+      const lift = Number(element.dataset.lift ?? 0)
       const { left, right, top, bottom } = element.getBoundingClientRect()
-      const by = lifted.current
-      const areas = places
-        .all()
-        .filter((kept) => !kept.closest("[inert]"))
-        .map((kept) => kept.getBoundingClientRect())
-        .filter((area) => area.width > 0 && area.height > 0)
-      const next = liftOver({ left, right, top: top + by, bottom: bottom + by }, areas, {
-        ceiling: GAP,
-        gap: GAP,
-      })
-      lifted.current = next
-      setLift(next)
-    }
-    const sizes = new ResizeObserver(place)
-    const watch = () => {
-      sizes.disconnect()
-      sizes.observe(element)
-      for (const kept of places.all()) {
-        sizes.observe(kept)
-        if (kept.parentElement) sizes.observe(kept.parentElement)
+      const rest = { left, right, top: top + lift, bottom: bottom + lift }
+      const room = { ceiling: GAP, gap: GAP }
+      const next = isHeld
+        ? liftWithin(rest, lift, room)
+        : liftOver(
+            rest,
+            places
+              .all()
+              .filter((place) => !isHidden(place))
+              .map((place) => place.getBoundingClientRect())
+              .filter((area) => area.width > 0 && area.height > 0),
+            room,
+          )
+      if (next !== lift) {
+        element.dataset.lift = `${next}`
+        element.style.setProperty("--toast-lift", `${next}px`)
       }
-      place()
+      frame = requestAnimationFrame(follow)
     }
-    watch()
-    const stop = places.subscribe(watch)
-    const covers = new MutationObserver(place)
-    covers.observe(document.body, { subtree: true, attributeFilter: ["inert"] })
-    window.addEventListener("resize", place)
-    window.addEventListener("transitionend", place, true)
-    return () => {
-      stop()
-      sizes.disconnect()
-      covers.disconnect()
-      window.removeEventListener("resize", place)
-      window.removeEventListener("transitionend", place, true)
-    }
+    follow()
+    return () => cancelAnimationFrame(frame)
   }, [places, stack, isHeld])
-  return lift
 }

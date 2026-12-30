@@ -42,9 +42,9 @@ Sources:
 - The position is bottom-right for now. Making it configurable is later work.
 - The bottom-right corner is also where a person writes: a chat's composer and
   its microphone reach into it. So the cards stand above the composer there,
-  and in the corner where nothing is in the way. Places that a person writes in
-  say so themselves (`useKeptClear` in `src/desktop/ui/clear-places.ts`), so
-  the cards need no list of them.
+  and in the corner where nothing is in the way. A chat's dock and a decision's
+  dock say so themselves, and a box that can be spoken into says so through its
+  field, so no box with a microphone can be forgotten.
 - A failure inside a dialog that stays open for its answer (a confirm whose
   question is still being asked) is not a failure of the window: only the
   failures that used to be printed under rows, in a notice dialog, or under a
@@ -62,7 +62,7 @@ Sources:
   Required scenarios: terminal-does-not-open, terminal-opens-later, output-open-window-fails, output-install-fails, output-delete-fails, output-delete-succeeds
 - **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
   Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
-- **TOAST-006**: The cards never cover the composer of a chat, the comment box of an artifact, or the answer pill of a decision: they stand right above it, and rise as it grows. Under a window that covers those, or when there is no room above, the cards rest in the corner. A card does not move while the pointer or focus is on it.
+- **TOAST-006**: The cards never cover the composer of a chat, a box that can be spoken into, or the answer pill of a decision: they stand right above it, and rise as it grows. Under a window that covers those, or when there is no room above, the cards rest in the corner. A card does not move while the pointer or focus is on it.
   Required scenarios: stands-above-the-composer, microphone-stays-in-reach
 
 ## Plan

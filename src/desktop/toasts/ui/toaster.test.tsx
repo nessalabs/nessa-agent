@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { ClipboardProvider } from "../../../conversation"
 import { useKeptClear } from "../../ui/clear-places"
 import { createToasts } from "../application/toasts"
@@ -137,6 +137,8 @@ function rectOf(element: Element, top: number, bottom: number) {
   element.getBoundingClientRect = () => new DOMRect(100, top, 400, bottom - top)
 }
 
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
+
 function Writes() {
   return (
     <div>
@@ -165,10 +167,17 @@ it("[TOAST-006|test|stands-above-the-composer] stands above where a person write
     await act(async () => toasts.raise({ key: "k", title: "Nessa stopped listening" }))
     expect(lift()).toBe("58px")
     rectOf(form, 640, 760)
-    await act(async () => window.dispatchEvent(new Event("resize")))
+    await vi.waitFor(() => expect(lift()).toBe("118px"))
+    form.parentElement?.setAttribute("inert", "")
+    await vi.waitFor(() => expect(lift()).toBe("0px"))
+    form.parentElement?.removeAttribute("inert")
+    await vi.waitFor(() => expect(lift()).toBe("118px"))
+    await act(async () => toasts.hold("pointer"))
+    rectOf(form, 500, 760)
+    await nextFrame()
     expect(lift()).toBe("118px")
-    await act(async () => form.parentElement?.setAttribute("inert", ""))
-    expect(lift()).toBe("0px")
+    await act(async () => toasts.release("pointer"))
+    await vi.waitFor(() => expect(lift()).toBe("258px"))
   } finally {
     Element.prototype.getBoundingClientRect = original
   }

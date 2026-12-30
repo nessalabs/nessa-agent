@@ -33,7 +33,7 @@ export function ToastStack({
   onDismiss: (id: string) => void
 }) {
   const stack = useRef<HTMLElement>(null)
-  const lift = useLift(stack, expanded)
+  useLift(stack, expanded)
   const list = useRef<HTMLOListElement>(null)
   const front = toasts.at(-1)?.id
   useLayoutEffect(() => {
@@ -53,7 +53,6 @@ export function ToastStack({
       aria-label="Notifications"
       data-toasts=""
       data-expanded={expanded ? "" : undefined}
-      style={{ "--toast-lift": `${lift}px` } as React.CSSProperties}
       onPointerEnter={() => onPointer(true)}
       onPointerLeave={() => onPointer(false)}
       onFocus={() => onFocusWithin(true)}
