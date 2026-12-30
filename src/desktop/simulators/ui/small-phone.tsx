@@ -85,7 +85,7 @@ function PhonePicture({
     picture: (
       <div
         className="small-phone"
-        data-folds={phone.model?.folds || undefined}
+        data-glides={!phone.model?.folds || seen.isAtRest || undefined}
         style={style}
       >
         <LivePhone

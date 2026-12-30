@@ -17,9 +17,10 @@ export interface SmallSize {
 function upright(phone: Phone, degrees: number): SmallSize {
   const { model } = phone
   if (model?.folds) {
-    const leaf = foldHigh * leafOf(model).shape
+    const { shape } = leafOf(model)
+    const leaf = Math.round(foldHigh * shape)
     const width = leaf * bentAt(degrees).wide
-    return { width, height: foldHigh, across: leaf, round: leaf * 0.13 }
+    return { width, height: leaf / shape, across: leaf, round: leaf * 0.13 }
   }
   const isWide = isTablet(phone)
   const width = isWide ? tabletWide : phoneWide
