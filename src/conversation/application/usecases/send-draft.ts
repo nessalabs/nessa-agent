@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_TEXT_BYTES, messageTextFits } from "@nessa/client/internal"
 import type { SubmissionDiagnostic } from "../../model"
 import {
   contentText,
@@ -5,7 +6,6 @@ import {
   messageImages,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
-  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   type CommandFailure,
   type Conversation,
@@ -302,10 +302,11 @@ export function declineReason(
   const text = contentText(content)
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
-  if (new TextEncoder().encode(text).length > MAX_SEND_TEXT_BYTES)
+  const paths = messageFiles(content).map(({ path }) => path)
+  if (!messageTextFits(text, paths))
     return {
       kind: "message-too-large",
-      message: `This gateway accepts up to ${MAX_SEND_TEXT_BYTES / 1024} KiB of text per message. Your draft has been kept.`,
+      message: `A message holds up to ${MAX_MESSAGE_TEXT_BYTES / 1024} KB of text, a little less when it is full of quotes and line breaks. Shorten it to send; your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
   const imageInput = conv.remote?.capabilities.imageInput

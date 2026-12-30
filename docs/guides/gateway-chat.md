@@ -598,7 +598,7 @@ ADRs 0009/0011 remain separate future work.
 The host reserves the effective input window minus the configured output allowance
 for each submission, consistently across retries. This is a pessimistic admission
 reservation, not token billing or a claim to measure opaque provider history. The
-provider owns its context management; input text has a separate 8 KiB UTF-8 limit,
+provider owns its context management; input text has a separate 48 KiB UTF-8 limit,
 and may be blank only when the message carries an image.
 
 The initial gateway retains up to 32 conversation owners per server instance,

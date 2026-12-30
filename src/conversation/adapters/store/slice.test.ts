@@ -142,7 +142,7 @@ describe("gateway conversation projection", () => {
     expect(sendDraft.rejected.match(taken)).toBe(false)
 
     const tooLarge = await store.dispatch(
-      sendDraft({ content: textContent("x".repeat(8193)) }),
+      sendDraft({ content: textContent("x".repeat(48 * 1024 + 1)) }),
     )
     expect(sendDraft.rejected.match(tooLarge)).toBe(true)
     expect(tooLarge.payload).toEqual({ kind: "message-too-large" })

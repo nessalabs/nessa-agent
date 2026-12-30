@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
 import { AttachmentResource } from "../../model"
 import { describe, expect, it } from "vitest"
 import {
@@ -733,7 +734,23 @@ describe("why a draft is declined before anything is sent", () => {
       "the text is over what one message carries",
       [
         emptyLocalTabs().conversations[0]!,
-        { content: [{ type: "text" as const, text: "x".repeat(8193) }] },
+        {
+          content: [
+            { type: "text" as const, text: "x".repeat(MAX_MESSAGE_TEXT_BYTES + 1) },
+          ],
+        },
+      ],
+      "message-too-large",
+    ],
+    [
+      "the text is over what one message carries once its line breaks are written out",
+      [
+        emptyLocalTabs().conversations[0]!,
+        {
+          content: [
+            { type: "text" as const, text: "a\n".repeat(MAX_MESSAGE_TEXT_BYTES / 2) },
+          ],
+        },
       ],
       "message-too-large",
     ],

@@ -414,7 +414,7 @@
         },
         "text": {
           "type": "string",
-          "maxLength": 8192,
+          "maxLength": 49152,
           "description": "The person's words. Shortened only where the turn says it is clipped."
         }
       },
@@ -2253,8 +2253,8 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
           "description": "Waiting user input; empty for a message of images alone."
         },
         "attachments": {
@@ -5775,9 +5775,10 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
-          "description": "User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present."
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "x-jsonMaxBytes": 55296,
+          "description": "User message, at most 48 KiB UTF-8, and at most 55296 bytes once written as JSON strings together with what it carries (file paths, upload names and media types, a quoted passage), so a view can show it whole; gateway enforces both. May be blank only when attachments are present."
         },
         "attachments": {
           "type": "array",
@@ -6007,8 +6008,8 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
           "description": "Original submit or steer text. Required for those operations, omitted for create and stop."
         },
         "attachments": {
