@@ -7070,6 +7070,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-services-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-session-records"
 version = "0.1.0"
 dependencies = [

@@ -150,6 +150,10 @@
     "nessa-sandbox-core": {
       "layer": "domain"
     },
+    "nessa-services-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-session-view": {
       "layer": "domain",
       "only": ["nessa-auth-core", "nessa-conversation-core", "nessa-types"]
