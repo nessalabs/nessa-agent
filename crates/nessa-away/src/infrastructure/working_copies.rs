@@ -1,12 +1,17 @@
+use super::setup_runner::SetupRunner;
 use crate::application::{
-    AskForStart, HeldWork, NotDone, NotStarted, OwnCopies, StartsFrom, WorkDone,
+    AskForStart, HeldWork, NotAnswered, NotDone, NotStarted, OwnCopies, SetupView, Setups,
+    StartsFrom, WorkDone,
 };
+use crate::domain::{AwayError, OwnCopy, SetupCause, SetupStands};
 use nessa_conversation::application::{
-    AskForBase, AskForWork, Base, BaseRefused, ConversationError, EnvironmentFuture, WorkChange,
-    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
+    background_tasks::BackgroundRunner, AskForBase, AskForWork, Base, BaseRefused, ChatSetups,
+    ConversationError, EnvironmentFuture, SetupAnswerAsk, SetupOutcome, WorkChange, WorkOutcome,
+    WorkStanding, WorkStart, WorkingCopies,
 };
+use nessa_conversation::domain::{ChatSetup, SetupStands as Stands, SetupTrouble};
 use nessa_conversation_core::ConversationId;
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 pub struct ChatWorkingCopies(pub Arc<OwnCopies>);
 
@@ -114,6 +119,7 @@ impl WorkingCopies for ChatWorkingCopies {
                 Err(NotDone::InTheWay(files)) => WorkOutcome::OpenEdits(files),
                 Err(NotDone::TargetGone) => WorkOutcome::BranchGone,
                 Err(NotDone::TargetElsewhere) => WorkOutcome::BranchInUse,
+                Err(NotDone::SetupRuns) => WorkOutcome::BeingSetUp,
                 Err(NotDone::TargetMoves) => WorkOutcome::BranchMoving,
                 Err(NotDone::TargetAtWork) => WorkOutcome::ProjectUnfinished,
                 Err(NotDone::Failed(error) | NotDone::Unrecorded(error)) => {
@@ -121,6 +127,153 @@ impl WorkingCopies for ChatWorkingCopies {
                     return Err(ConversationError::Unavailable);
                 }
             })
+        })
+    }
+
+    fn setups(&self) -> Option<&dyn ChatSetups> {
+        self.0.setups().map(|_| self as &dyn ChatSetups)
+    }
+
+    fn runs_with(&self, runner: Arc<dyn BackgroundRunner>) {
+        if let Some(setups) = self.0.setups() {
+            setups.bind_runner(Arc::new(SetupRunner(runner)));
+        }
+    }
+}
+
+fn unreadable(error: &AwayError, chat: &ConversationId) -> ConversationError {
+    tracing::warn!(%error, %chat, "a chat's setup can't be read or changed");
+    ConversationError::Unavailable
+}
+
+fn trouble(cause: SetupCause) -> SetupTrouble {
+    match cause {
+        SetupCause::ToolMissing => SetupTrouble::ToolMissing,
+        SetupCause::LockFileOld => SetupTrouble::LockFileOld,
+        SetupCause::NoNetwork => SetupTrouble::NoNetwork,
+        SetupCause::DiskFull => SetupTrouble::DiskFull,
+        SetupCause::TookTooLong => SetupTrouble::TookTooLong,
+        SetupCause::NessaStopped => SetupTrouble::NessaStopped,
+        SetupCause::Unknown => SetupTrouble::Unknown,
+    }
+}
+
+fn seen(view: SetupView) -> ChatSetup {
+    let setup = match view {
+        SetupView::Asks(commands) => {
+            return ChatSetup {
+                commands,
+                folder: None,
+                is_closed: false,
+                stands: Stands::Asks,
+            }
+        }
+        SetupView::Stands(setup) => setup,
+    };
+    let stands = match setup.stands {
+        SetupStands::Running { at } => Stands::Running { at },
+        SetupStands::Done => Stands::Done,
+        SetupStands::Failed(failure) => Stands::Failed {
+            at: failure.at,
+            trouble: trouble(failure.cause),
+            said: failure.said,
+        },
+    };
+    ChatSetup {
+        commands: setup.commands,
+        is_closed: setup.is_closed,
+        folder: Some(setup.folder.to_string_lossy().into_owned()),
+        stands,
+    }
+}
+
+fn changed(
+    result: Result<(), NotAnswered>,
+    chat: &ConversationId,
+) -> Result<SetupOutcome, ConversationError> {
+    match result {
+        Ok(()) => Ok(SetupOutcome::Done),
+        Err(NotAnswered::NothingToAsk) => Ok(SetupOutcome::NothingToAsk),
+        Err(NotAnswered::OtherCommands | NotAnswered::NotCommands) => {
+            Ok(SetupOutcome::OtherCommands)
+        }
+        Err(NotAnswered::NotFailed) => Ok(SetupOutcome::NotFailed),
+        Err(NotAnswered::TurnedOff) => Ok(SetupOutcome::TurnedOff),
+        Err(NotAnswered::Failed(error)) => Err(unreadable(&error, chat)),
+    }
+}
+
+impl ChatWorkingCopies {
+    fn setup_of(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<Option<(&Arc<Setups>, OwnCopy)>, ConversationError> {
+        let copy = self.0.of(&chat.to_string());
+        let copy = copy.map_err(|error| unreadable(&error, chat))?;
+        Ok(self.0.setups().zip(copy))
+    }
+}
+
+impl ChatSetups for ChatWorkingCopies {
+    fn stands(&self, chat: &ConversationId) -> Result<Option<ChatSetup>, ConversationError> {
+        let Some((setups, copy)) = self.setup_of(chat)? else {
+            return Ok(None);
+        };
+        let view = setups.view(&copy);
+        Ok(view.map_err(|error| unreadable(&error, chat))?.map(seen))
+    }
+
+    fn wait(
+        &self,
+        chat: ConversationId,
+        longest: Duration,
+    ) -> EnvironmentFuture<'_, Result<Option<ChatSetup>, ConversationError>> {
+        Box::pin(async move {
+            let Some((setups, copy)) = self.setup_of(&chat)? else {
+                return Ok(None);
+            };
+            let stands = setups.wait(&copy.chat, longest).await;
+            let stands = stands.map_err(|error| unreadable(&error, &chat))?;
+            Ok(stands.map(|setup| seen(SetupView::Stands(setup))))
+        })
+    }
+
+    fn answer(
+        &self,
+        ask: SetupAnswerAsk,
+    ) -> EnvironmentFuture<'_, Result<SetupOutcome, ConversationError>> {
+        Box::pin(async move {
+            let Some((setups, copy)) = self.setup_of(&ask.chat)? else {
+                return Ok(SetupOutcome::NothingToAsk);
+            };
+            let answered = setups.answer(&copy, &ask.commands, ask.allows, &ask.initiator);
+            changed(answered.await, &ask.chat)
+        })
+    }
+
+    fn try_again(
+        &self,
+        chat: ConversationId,
+        initiator: String,
+    ) -> EnvironmentFuture<'_, Result<SetupOutcome, ConversationError>> {
+        Box::pin(async move {
+            let Some((setups, copy)) = self.setup_of(&chat)? else {
+                return Ok(SetupOutcome::NotFailed);
+            };
+            changed(setups.try_again(&copy, &initiator).await, &chat)
+        })
+    }
+
+    fn close(
+        &self,
+        chat: ConversationId,
+        initiator: String,
+    ) -> EnvironmentFuture<'_, Result<SetupOutcome, ConversationError>> {
+        Box::pin(async move {
+            let Some((setups, copy)) = self.setup_of(&chat)? else {
+                return Ok(SetupOutcome::NotFailed);
+            };
+            changed(setups.close(&copy.chat, &initiator).await, &chat)
         })
     }
 }

@@ -171,6 +171,15 @@ export const inventory: Inventory = {
     "App tool",
     "App message",
   ],
+  "Transcript/Setup card": [
+    "Asks",
+    "Asks for several",
+    "Changed meanwhile",
+    "Running",
+    "Failed",
+    "Failed with its log",
+    "Failed for a long command",
+  ],
   "Transcript/Work card": [
     "Not added",
     "Added",

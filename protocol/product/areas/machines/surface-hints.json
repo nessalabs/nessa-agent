@@ -311,6 +311,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "worktrees.listSetups": {
+    "readOnly": true,
+    "destructive": false
+  },
   "machineFolders.listPlaces": {
     "readOnly": true,
     "destructive": false

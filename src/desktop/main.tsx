@@ -586,6 +586,7 @@ function startWindow(
                                                 >
                                                   <WorkProvider
                                                     source={dependencies.work}
+                                                    setups={dependencies.setups}
                                                   >
                                                     <ChangesProvider
                                                       source={dependencies.changes}

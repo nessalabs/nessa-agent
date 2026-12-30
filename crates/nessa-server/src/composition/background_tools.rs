@@ -6,15 +6,20 @@ use crate::conversation::{
         },
         AgentToolRequest, ConversationService,
     },
-    domain::{BackgroundCommand, BackgroundTaskId},
+    domain::{BackgroundCommand, BackgroundTaskId, ChatSetup, SetupStands, WAIT_FOR_SETUP},
 };
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::{Arc, OnceLock};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 use tokio::sync::watch;
+
+const LONGEST_WAIT_FOR_SETUP: Duration = Duration::from_secs(45);
 
 pub(super) struct BackgroundTools {
     service: OnceLock<ConversationService>,
@@ -119,7 +124,8 @@ description: Start, inspect, and cancel long-running background shell tasks whos
 # Managing background shell tasks\n\n\
 1. Use `start` with a stable `taskId` when a command should run asynchronously without blocking the current turn. Reuse the same `taskId`, command, and timeout only to recover from a lost reply.\n\
 2. Do not poll `status` in a loop: task completion automatically continues the session with the outcome.\n\
-3. Call `status` only when you need to inspect retained output mid-run, and `cancel` to stop an active task cleanly.\n",
+3. When Nessa says it is getting this worktree ready, call `wait_for_setup` before you build or test, and call it again while it says `running`.\n\
+4. Call `status` only when you need to inspect retained output mid-run, and `cancel` to stop an active task cleanly.\n",
                 )],
             }])
             .expect("built-in nessa-background skill catalog is valid")
@@ -131,6 +137,7 @@ description: Start, inspect, and cancel long-running background shell tasks whos
             json!({"name":BACKGROUND_START, "description":"Run a shell command in this conversation's workspace without waiting for it to finish. Returns the task identity; completion automatically continues this session with the outcome. The existing tool row tracks the command until it ends. Use ordinary shell execution when you want the current call to wait for the result. A background task survives this agent's idle parking, but does not restart after gateway interruption. Cloud commands run in the thread’s VM under Shepherd; other remote workspaces are unsupported.", "inputSchema":{"type":"object", "properties":{"taskId":id, "command":{"type":"string", "minLength":1, "maxLength":BackgroundCommand::MAX_BYTES}, "timeoutSeconds":{"type":"integer", "minimum":1, "maximum":BackgroundCommand::MAX_TIMEOUT_SECONDS, "default":BackgroundCommand::DEFAULT_TIMEOUT_SECONDS}}, "required":["taskId","command"], "additionalProperties":false}, "annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":true}}),
             json!({"name":"status", "description":"Read a background task's current state and retained terminal output. Completion arrives automatically; this operation does not arrange another notification.", "inputSchema":{"type":"object", "properties":{"taskId":id}, "required":["taskId"], "additionalProperties":false}, "annotations":{"readOnlyHint":true,"openWorldHint":false}}),
             json!({"name":"cancel", "description":"Request cancellation of this conversation's background task. The same original tool row settles when process cleanup finishes. Cancelling a terminal task preserves its outcome.", "inputSchema":{"type":"object", "properties":{"taskId":id}, "required":["taskId"], "additionalProperties":false}, "annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":false}}),
+            json!({"name":WAIT_FOR_SETUP, "description":"Wait until Nessa has got this conversation's own worktree ready, such as its packages installed. Returns within a minute; call it again while the state is running. The state is none when nothing is being set up.", "inputSchema":{"type":"object", "properties":{}, "additionalProperties":false}, "annotations":{"readOnlyHint":true,"openWorldHint":false}}),
         ]
     }
     fn call(
@@ -143,6 +150,20 @@ description: Start, inspect, and cancel long-running background shell tasks whos
     ) -> BuiltInFuture {
         let service = self.service.get().cloned();
         let conversation = ConversationId::new(session.as_str());
+        if tool == WAIT_FOR_SETUP {
+            return Box::pin(async move {
+                let waited = match (service, conversation) {
+                    (Some(service), Ok(conversation)) => {
+                        wait_for_setup(&service, conversation, call, &arguments, stop).await
+                    }
+                    _ => Err(SETUP_UNAVAILABLE),
+                };
+                match waited {
+                    Ok(result) => json!({"isError":false,"content":[{"type":"text","text":result.to_string()}],"structuredContent":result}).into(),
+                    Err(why) => json!({"isError":true,"content":[{"type":"text","text":why}]}).into(),
+                }
+            });
+        }
         Box::pin(async move {
             let result = async {
                 let service = service.ok_or(BackgroundTaskError::Unavailable)?;
@@ -195,6 +216,44 @@ description: Start, inspect, and cancel long-running background shell tasks whos
             }
         })
     }
+}
+const SETUP_UNAVAILABLE: &str = "How far the setup of this worktree is can't be read now.";
+
+async fn wait_for_setup(
+    service: &ConversationService,
+    conversation: ConversationId,
+    call: String,
+    arguments: &Value,
+    mut stop: watch::Receiver<bool>,
+) -> Result<Value, &'static str> {
+    if arguments.as_object().is_none_or(|given| !given.is_empty()) {
+        return Err("This tool takes no arguments.");
+    }
+    let asked = AgentToolRequest {
+        logical: WAIT_FOR_SETUP.into(),
+        command: format!("background-{WAIT_FOR_SETUP}"),
+    };
+    let kind = format!("background.{WAIT_FOR_SETUP}");
+    let admitted =
+        service.admit_agent_tool(conversation.clone(), call, kind, None, asked, stop.clone());
+    admitted.await.map_err(|_| SETUP_UNAVAILABLE)?;
+    let waits = service.wait_for_setup(&conversation, LONGEST_WAIT_FOR_SETUP);
+    tokio::select! {
+        setup = waits => Ok(render_setup(setup.map_err(|_| SETUP_UNAVAILABLE)?.as_ref())),
+        true = async { stop.wait_for(|stop| *stop).await.is_ok() } => Err("Stopped waiting."),
+    }
+}
+fn render_setup(setup: Option<&ChatSetup>) -> Value {
+    let Some(setup) = setup else {
+        return json!({"state":"none"});
+    };
+    let state = match setup.stands {
+        SetupStands::Asks => "none",
+        SetupStands::Running { .. } => "running",
+        SetupStands::Done => "done",
+        SetupStands::Failed { .. } => "failed",
+    };
+    json!({"state":state,"commands":setup.commands,"about":setup.told()})
 }
 fn render(record: &BackgroundRecord) -> Value {
     let outcome = record.lifecycle.outcome();

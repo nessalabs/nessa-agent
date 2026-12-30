@@ -18,6 +18,7 @@ const words: Record<WorkObstacle, (into: string) => string> = {
   "branch-in-use": (into) => `${into} is taken by another worktree`,
   "branch-moving": (into) => `${into} keeps changing. Try again`,
   "project-unfinished": () => `${unfinished} your project folder`,
+  "being-set-up": () => "The project is still being set up",
   "at-work": () => "An agent is still working here",
   "not-taken": () => "This didn’t work. Nothing changed",
   unread: () => "Couldn’t check where this stands",

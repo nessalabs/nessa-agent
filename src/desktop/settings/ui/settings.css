@@ -1639,6 +1639,18 @@ html
   line-height: 1.55;
 }
 
+.settings-worktree-setup-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-commands-field {
+  min-block-size: 6rem;
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-body);
+}
+
 .settings-style-writer-field::placeholder {
   color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }

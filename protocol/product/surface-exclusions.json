@@ -1,4 +1,8 @@
 {
+  "sessions.answerSetup": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it.",
+  "sessions.retrySetup": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup.",
+  "sessions.closeSetup": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup.",
+  "worktrees.setSetup": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it.",
   "secrets.set": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
   "secrets.lend": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one.",
   "secrets.replace": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",

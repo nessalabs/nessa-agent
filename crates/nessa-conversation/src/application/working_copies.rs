@@ -1,6 +1,6 @@
-use super::{ConversationError, EnvironmentFuture};
+use super::{background_tasks::BackgroundRunner, ChatSetups, ConversationError, EnvironmentFuture};
 use nessa_conversation_core::ConversationId;
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Base {
@@ -67,6 +67,7 @@ pub enum WorkOutcome {
     BranchInUse,
     BranchMoving,
     ProjectUnfinished,
+    BeingSetUp,
 }
 
 pub trait WorkingCopies: Send + Sync {
@@ -85,4 +86,8 @@ pub trait WorkingCopies: Send + Sync {
         &self,
         ask: AskForWork,
     ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>>;
+    fn setups(&self) -> Option<&dyn ChatSetups> {
+        None
+    }
+    fn runs_with(&self, _: Arc<dyn BackgroundRunner>) {}
 }

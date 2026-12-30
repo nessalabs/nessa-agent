@@ -1,4 +1,6 @@
-use crate::domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy};
+use crate::domain::{
+    AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, Setup, SetupAnswer,
+};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
@@ -8,6 +10,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+use tokio::sync::watch;
 use workspace_sdk::moving::IFolder;
 
 #[async_trait]
@@ -281,6 +284,47 @@ pub trait CopyRecords: Send + Sync {
 pub trait SharingChoice: Send + Sync {
     fn read(&self) -> Result<Option<bool>, AwayError>;
     fn save(&self, is_on: bool) -> Result<(), AwayError>;
+}
+
+pub trait SetupRecords: Send + Sync {
+    fn read(&self, chat: &str) -> Result<Option<Setup>, AwayError>;
+    fn save(&self, setup: &Setup) -> Result<(), AwayError>;
+    fn remove(&self, chat: &str) -> Result<(), AwayError>;
+    fn mark(&self, chat: &str) -> PathBuf;
+    fn answer(&self, folder: &Path) -> Result<Option<SetupAnswer>, AwayError>;
+    fn save_answer(&self, answer: &SetupAnswer) -> Result<(), AwayError>;
+    fn answers(&self) -> Result<(Vec<SetupAnswer>, Vec<String>), AwayError>;
+}
+
+pub trait SetupFiles: Send + Sync {
+    fn there<'a>(&self, folder: &Path, names: &[&'a str]) -> Result<Vec<&'a str>, AwayError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RanTo {
+    GoodEnd,
+    BadEnd(Option<i32>),
+    TimeLimit,
+    NessaStop,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ran {
+    pub to: RanTo,
+    pub is_gone: bool,
+    pub said: String,
+}
+
+#[async_trait]
+pub trait RunsCommands: Send + Sync {
+    async fn run(
+        &self,
+        command: &str,
+        folder: &Path,
+        mark: &Path,
+        stop: watch::Receiver<bool>,
+    ) -> Ran;
+    async fn clear(&self, mark: &Path) -> Result<(), AwayError>;
 }
 
 pub trait AwayAudit: Send + Sync {

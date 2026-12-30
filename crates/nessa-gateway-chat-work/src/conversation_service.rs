@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
     error_code, refusal_causes, ConversationCaller, ConversationError, ConversationService,
-    WorkChange, WorkOutcome, WorkStanding,
+    SetupChange, SetupOutcome, WorkChange, WorkOutcome, WorkStanding,
 };
+use nessa_conversation::domain::ChatSetup;
 use nessa_conversation::refused_command::{applied, ChatCommand};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
@@ -55,6 +56,30 @@ impl ChatWork for ServiceChatWork {
             WorkChange::Undo => names::SESSIONS_UNDO_WORK,
         };
         let changed = self.service()?.change_work(chat, by, change).await;
+        changed.map_err(|error| failed(method, &error, applied(ChatCommand::Other, &error)))
+    }
+
+    async fn setup(
+        &self,
+        chat: ConversationId,
+        by: ConversationCaller,
+    ) -> Result<Option<ChatSetup>, Failed> {
+        let setup = self.service()?.setup(&chat, &by).await;
+        setup.map_err(|error| failed(names::SESSIONS_GET_SETUP, &error, Applied::No))
+    }
+
+    async fn change_setup(
+        &self,
+        chat: ConversationId,
+        by: ConversationCaller,
+        step: SetupChange,
+    ) -> Result<SetupOutcome, Failed> {
+        let method = match &step {
+            SetupChange::Answer { .. } => names::SESSIONS_ANSWER_SETUP,
+            SetupChange::TryAgain => names::SESSIONS_RETRY_SETUP,
+            SetupChange::Close => names::SESSIONS_CLOSE_SETUP,
+        };
+        let changed = self.service()?.change_setup(chat, by, step).await;
         changed.map_err(|error| failed(method, &error, applied(ChatCommand::Other, &error)))
     }
 }

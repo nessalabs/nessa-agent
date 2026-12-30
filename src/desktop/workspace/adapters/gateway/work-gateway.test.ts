@@ -68,6 +68,7 @@ it("[WORKCARD-003|test|every-outcome-is-named] names each outcome that changed n
     ["branch_in_use", "branch-in-use"],
     ["branch_moving", "branch-moving"],
     ["project_unfinished", "project-unfinished"],
+    ["being_set_up", "being-set-up"],
   ]
   for (const [told, why] of named)
     expect(await outcome(told, ["a.txt"], true).source.change(chat, "add")).toEqual(
