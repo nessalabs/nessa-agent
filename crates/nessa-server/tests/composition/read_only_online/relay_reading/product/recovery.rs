@@ -1,4 +1,7 @@
-use super::super::{forward_when, transport::Stream};
+use super::super::{
+    forward_when,
+    transport::{said, Stream},
+};
 use super::{check, open, pair};
 use nessa_device_client::{
     NativeCallError, NativeConnectionOutcome, NativeDeviceSession, NativeProductCallError,
@@ -181,6 +184,10 @@ fn recover(outage: Outage) {
         (native, product)
     };
 
+    said(&format!(
+        "direct={direct} remote={remote_address} gateway={gateway} relay={}",
+        relay.as_str()
+    ));
     let first = Tap::start(&local, gateway);
     let through_relay = Tap::start(&remote, relay.as_str().parse().unwrap());
     let (native, product) = dial();
@@ -228,6 +235,7 @@ fn recover(outage: Outage) {
         assert_eq!(await_reconnect(native, product), None);
     }
     let detected = os::now();
+    said("loss noticed");
     first.worker.join().unwrap();
     let stalled = matches!(outage, Outage::StalledTls).then(|| TcpListener::bind(direct).unwrap());
 

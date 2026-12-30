@@ -29,3 +29,10 @@ pub mod tunnel;
 pub use composition::error::CommandError;
 
 pub mod local_product;
+
+pub(crate) fn diag(what: &str) {
+    let at = nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |at| at.as_millis());
+    eprintln!("DIAG {at} {what}");
+}

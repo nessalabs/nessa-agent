@@ -167,7 +167,12 @@ impl LocalProductConnector {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()?;
-        let credential = self.secrets.as_ref()?.load_credential().ok()??;
+        let loaded = self.secrets.as_ref()?.load_credential();
+        match &loaded {
+            Ok(found) => crate::diag(&format!("credential present={}", found.is_some())),
+            Err(error) => crate::diag(&format!("credential error {error:?}")),
+        }
+        let credential = loaded.ok()??;
         let key = nessa_auth_pairing::adapters::pairing::relay_key(credential.gateway_pin())?;
         Some(RelayRoute { address, key })
     }
@@ -308,8 +313,14 @@ impl ProductConnector for LocalProductConnector {
         address: Option<SocketAddr>,
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
+        crate::diag(&format!("connect direct={address:?} within {timeout:?}"));
         let secret = self.secret();
         let relay = self.relay_route();
+        crate::diag(&format!(
+            "relay route={} secret={}",
+            relay.is_some(),
+            secret.is_some()
+        ));
         let has_fallback = relay.is_some() || (self.tunnel.is_some() && secret.is_some());
         let (socket, candidate) = match relay {
             Some(route) => {

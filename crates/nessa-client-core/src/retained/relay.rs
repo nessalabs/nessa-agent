@@ -198,7 +198,10 @@ fn spawn<T: Send + 'static>(
     thread::Builder::new()
         .name("nessa-reader-dial".into())
         .spawn(move || {
-            let _ = results.send((leg, dial(timeout)));
+            crate::diag(&format!("leg {leg:?} starts"));
+            let dialed = dial(timeout);
+            crate::diag(&format!("leg {leg:?} ends {:?}", dialed.as_ref().err()));
+            let _ = results.send((leg, dialed));
         })
         .map(drop)
 }
@@ -219,6 +222,11 @@ pub(crate) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpSt
     };
     let mut stream = connect_any(route.address.as_str(), deadline)?;
     stream.set_nodelay(true)?;
+    crate::diag(&format!(
+        "relay leg connected {:?} to {:?}",
+        stream.local_addr(),
+        stream.peer_addr()
+    ));
     let left = left()?;
     stream.set_write_timeout(Some(left))?;
     stream.set_read_timeout(Some(left))?;

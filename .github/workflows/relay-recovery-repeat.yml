@@ -1,0 +1,57 @@
+name: Relay recovery on Windows, repeated
+on:
+  push:
+    branches: [claude/relay-recovery-windows]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    name: Repeat the relay recovery tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/native-crypto
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: local-auth
+          save-if: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Repeat them
+        shell: bash
+        env:
+          RUST_TEST_THREADS: "2"
+        run: |
+          cargo test --locked -p nessa-server --lib --no-run --message-format=json > build.json
+          cat > pick.mjs <<'JS'
+          import { readFileSync } from "node:fs"
+          for (const line of readFileSync("build.json", "utf8").split(/\r?\n/)) {
+            let m
+            try { m = JSON.parse(line) } catch { continue }
+            if (m.reason === "compiler-artifact" && m.executable && m.profile.test && m.target.name === "nessa_server")
+              console.log(m.executable.replaceAll("\\", "/"))
+          }
+          JS
+          exe="$(node pick.mjs)"
+          echo "test binary: $exe"
+          cd crates/nessa-server
+          failed=0
+          for load in 0 3; do
+            for n in $(seq 1 "$load"); do (while :; do :; done) & done
+            for i in $(seq 1 25); do
+              if "$exe" relay_reading::product::recovery --nocapture > "$RUNNER_TEMP/out.txt" 2>&1; then
+                grep recovery_ms "$RUNNER_TEMP/out.txt" | sed "s/^/load $load round $i /"
+              else
+                failed=$((failed + 1))
+                echo "=== load $load round $i FAILED"
+                cat "$RUNNER_TEMP/out.txt"
+              fi
+            done
+          done
+          echo "failed rounds: $failed"
+          kill $(jobs -p) || true

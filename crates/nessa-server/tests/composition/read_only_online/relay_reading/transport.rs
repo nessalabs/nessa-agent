@@ -12,6 +12,12 @@ fn left(deadline: Instant) -> io::Result<Duration> {
         .filter(|left| !left.is_zero())
         .ok_or_else(|| io::ErrorKind::TimedOut.into())
 }
+pub(super) fn said(what: &str) {
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |at| at.as_millis());
+    eprintln!("DIAG {at} tap {what}");
+}
 impl Stream {
     pub(super) fn accept(listener: &TcpListener, deadline: Instant) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
@@ -20,6 +26,11 @@ impl Stream {
             let remaining = left(deadline)?;
             match listener.accept() {
                 Ok((socket, _)) => {
+                    said(&format!(
+                        "{:?} accepted {:?}",
+                        listener.local_addr(),
+                        socket.peer_addr()
+                    ));
                     socket.set_nonblocking(true)?;
                     silent.push(socket);
                 }
@@ -29,15 +40,16 @@ impl Stream {
             let mut still_silent = Vec::new();
             for socket in silent {
                 match socket.peek(&mut [0; 1]) {
-                    Ok(0) => {}
+                    Ok(0) => said("accepted then closed"),
                     Ok(_) => {
+                        said("spoke");
                         socket.set_nonblocking(false)?;
                         return Ok(Self { socket, deadline });
                     }
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                         still_silent.push(socket);
                     }
-                    Err(_) => {}
+                    Err(error) => said(&format!("peek failed {error:?}")),
                 }
             }
             silent = still_silent;

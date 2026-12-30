@@ -168,6 +168,7 @@ pub(crate) fn select_native(
             stream.begin_direct_tls(direct_until);
         }
         let failure = stream.failure_owner();
+        crate::diag(&format!("tls starts target={target:?} fallback={fallback}"));
         let result = NativeTransport::connect_observed(
             stream,
             device.identity,
@@ -179,6 +180,11 @@ pub(crate) fn select_native(
                 }
             },
         );
+        crate::diag(&format!(
+            "tls ends ok={} failure={:?}",
+            result.is_ok(),
+            failure.get()
+        ));
         match result {
             Ok(mut transport) => {
                 transport.stream_mut().begin_operation(deadline);
