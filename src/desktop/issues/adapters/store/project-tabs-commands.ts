@@ -106,22 +106,29 @@ export function showArtifactChat(
   project: string,
   tab: string,
 ): WorkspaceCommand<Promise<ChatStart>> {
-  return (dispatch, getState, { newId }) =>
-    dispatch(
-      onceListed(project, () => {
-        const { places } = (getState() as unknown as PlacesRoot).issues
-        const at = places.projects[project]?.tabs.find((each) => each.id === tab)
-        if (at?.kind !== "artifact") return
-        dispatch(
-          placesActions.artifactChatShown({
-            project,
-            tab,
-            held: holdsChat(getState().workspace, at.chat.sessionId),
-            draftId: qualifyEntityId(at.gatewayId, newId()),
-          }),
-        )
-      }),
-    )
+  return async (dispatch, getState, { newId }) => {
+    const artifact = () => {
+      const { places } = (getState() as unknown as PlacesRoot).issues
+      const at = places.projects[project]?.tabs.find((each) => each.id === tab)
+      return at?.kind === "artifact" ? at : undefined
+    }
+    const held = () => holdsChat(getState().workspace, artifact()?.chat.sessionId ?? null)
+    const show = () => {
+      const at = artifact()
+      if (!at) return
+      dispatch(
+        placesActions.artifactChatShown({
+          project,
+          tab,
+          held: held(),
+          draftId: qualifyEntityId(at.gatewayId, newId()),
+        }),
+      )
+    }
+    if (!held()) return dispatch(onceListed(project, show))
+    show()
+    return "started"
+  }
 }
 
 export function hideArtifactChat(project: string, tab: string): WorkspaceCommand {

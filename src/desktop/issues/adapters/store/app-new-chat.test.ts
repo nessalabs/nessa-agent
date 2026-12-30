@@ -209,6 +209,18 @@ describe("[SPACE-008|property] a new chat in an app whose project was not read y
     },
   )
 
+  it("shows a chat it holds beside an artifact without waiting for the project", async () => {
+    const { store, reads, places } = await inChats()
+    const sessionId = Object.keys(store.getState().workspace.sessions)[0] ?? ""
+    const file = { kind: "file", artifactId: "a1", name: "Plan" } as unknown as FilePart
+    store.dispatch(openArtifactTab(space, { gatewayId: "local", sessionId, file }))
+    const tab = tabsOf(places(), space).front
+    expect(await store.dispatch(showArtifactChat(space, tab))).toBe("started")
+    expect(reads).toHaveLength(0)
+    const at = tabsOf(places(), space).tabs.find(({ id }) => id === tab)
+    expect(at).toMatchObject({ chat: { shown: true, sessionId } })
+  })
+
   it("waits when the app itself asks, and gives up when the wait ends", async () => {
     for (const comes of [true, false]) {
       const { store, chatsIn, places } = await inChats()
