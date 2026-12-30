@@ -33,7 +33,7 @@ test("packaged desktop content policy permits required local capabilities", () =
     "script-src": ["'self'", "'wasm-unsafe-eval'"],
     "style-src": ["'self'", "'unsafe-inline'"],
     "font-src": ["'self'", "data:"],
-    "media-src": ["'self'", "data:"],
+    "media-src": ["'self'", "blob:", "data:"],
     "img-src": ["'self'", "blob:", "data:", "https:"],
     "connect-src": [
       "'self'",
