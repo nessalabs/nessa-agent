@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_changes::application::{
-    BaseFacts, BlobRead, BranchFacts, Branches, ChangesFuture, ChangesService, FilePart,
-    FolderFuture, FolderRefusal, Found, FoundEntry, FoundFolder, FoundLine, GuideStore,
+    BaseFacts, BlobRead, BranchFacts, Branches, ChangesFuture, ChangesService, ComparedWith,
+    FilePart, FolderFuture, FolderRefusal, Found, FoundEntry, FoundFolder, FoundLine, GuideStore,
     ListedEntry, Opened, ProjectBranch, ProjectFiles, ProjectFolderReader, RepositoryReader,
     RepositoryRoot, SearchHit, SourceError, StoreFuture, StoredGuide, Tracked, Untracked,
     WorktreeRead,
@@ -34,7 +34,11 @@ impl RepositoryReader for NoRepository {
         no_repository()
     }
 
-    fn base<'a>(&'a self, _: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+    fn base<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts> {
         no_repository()
     }
 

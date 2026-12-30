@@ -156,6 +156,7 @@ flowchart TB
 - [Save a draft](artifact-draft-save.md)
 - [Keep composer drafts after a restart](composer-draft-keep.md)
 - [Choose where a new chat works](chat-base-choice.md)
+- [Add a chat's work from the window](chat-work-card.md)
 - [Go back and forward in the window](window-trail.md)
 - [Follow a change and its files](change-versions.md)
 - [Follow the guide for a change](change-guide-view.md)

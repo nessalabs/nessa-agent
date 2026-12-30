@@ -146,7 +146,7 @@ pub use sending::turn_origins::{
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
-pub use sending::view_timers::{TimerPressError, TimerRang};
+pub use sending::view_timers::TimerPressError;
 pub use sending::views::{ViewWrite, ViewWriteError};
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};

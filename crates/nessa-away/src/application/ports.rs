@@ -182,6 +182,12 @@ pub trait CarriesWork: Send + Sync {
     ) -> Result<bool, AwayError>;
     async fn tip(&self, project: &Path, branch: &str) -> Result<Option<String>, AwayError>;
     async fn has_commit(&self, project: &Path, tip: &str, commit: &str) -> Result<bool, AwayError>;
+    async fn shared(
+        &self,
+        project: &Path,
+        one: &str,
+        other: &str,
+    ) -> Result<Option<String>, AwayError>;
     async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError>;
     async fn commit(
         &self,

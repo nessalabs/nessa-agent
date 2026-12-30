@@ -3,7 +3,7 @@ use crate::application::{
     AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationFolder, ConversationPlaces,
     Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError, WorkChange,
-    WorkOutcome, WorkStanding, WorkingCopies,
+    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -11,6 +11,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, SessionStorage,
     SessionStorageLease, StorageFuture,
 };
+use nessa_changes::{application::ComparedWith, domain::ObjectId};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::agents::AgentId;
 use std::sync::atomic::AtomicUsize;
@@ -739,6 +740,17 @@ impl WorkingCopies for OneCopy {
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         Ok((*chat == self.chat).then(|| self.folder.clone()))
     }
+    fn start_of_work(
+        &self,
+        chat: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStart>, ConversationError>> {
+        Box::pin(async move {
+            Ok((chat == self.chat).then(|| WorkStart {
+                branch: "main".into(),
+                base: "a".repeat(40),
+            }))
+        })
+    }
     fn work(
         &self,
         chat: ConversationId,
@@ -1033,6 +1045,30 @@ async fn spec_chatwork_007_a_chat_that_moves_away_meanwhile() {
     drop(gate);
     assert_eq!(add.await.unwrap(), WorkOutcome::NoWorktree);
     assert!(family.copies.asked.lock().unwrap().is_empty());
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_a_chats_changes_name_its_start() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, &family.parent);
+    let work = hold_turn(service, &family.provider, parent, "parent").await;
+    let child = id();
+    family.starts("child", child.clone(), None).await;
+    let start = ComparedWith {
+        branch: "main".into(),
+        base: ObjectId::parse(&"a".repeat(40)).unwrap(),
+    };
+    for chat in [parent, &child] {
+        let with = service.compared_with(chat, &family.copy).await.unwrap();
+        assert_eq!(with, Some(start.clone()));
+    }
+    let elsewhere = service.compared_with(parent, Path::new("/returned"));
+    assert_eq!(elsewhere.await.unwrap(), None);
+    let (stranger, copy) = (id(), &family.copy);
+    let with = service.compared_with(&stranger, copy).await.unwrap();
+    assert_eq!(with, None);
+    work.send(()).unwrap();
     family.end().await;
 }
 

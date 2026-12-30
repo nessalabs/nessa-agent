@@ -63,6 +63,8 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
   Model rules: gateway-chat-work#OneAtMostIsUnnoted
 - **CHATWORK-009**: `sessions.getWork`, `sessions.addWork` and `sessions.undoWork` answer only the chat's owner. What became of the work is an outcome with at most the first 100 files, and says when there are more. A refusal says whether it may have happened.
   Required scenarios: only-the-owner-asks, where-the-work-stands-is-told, each-outcome-is-told, a-refusal-says-whether-it-may-have-happened, a-shut-door-changes-nothing
+- **CHATWORK-010**: The changed files of a chat with its own copy are those that are not on the target yet, also when the target is ahead of what the remote has. When all of its work is there, they are the files the last add brought. New edits after an add are listed alone, and after an undo the files that adding again would bring back are listed, as long as the copy still holds them. A listing shows what is in the copy, so when the chat took the undo into its own branch, nothing is listed although the work can still be added again. Files other people committed to the target are not among them. When the target is gone, they are counted from the project's main branch.
+  Required scenarios: counts-from-the-target, counts-the-last-add, counts-again-after-an-undo, the-copy-took-the-undo-in, counts-what-landed, the-target-is-gone, a-chats-changes-name-its-start, lists-against-the-start-it-is-told
 
 ## Plan
 

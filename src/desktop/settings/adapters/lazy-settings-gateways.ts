@@ -8,6 +8,7 @@ export { decisionInsightsGateway } from "../../workspace/adapters/gateway/decisi
 export { linkedFoldersGateway } from "../../workspace/adapters/gateway/linked-folders-gateway"
 export { outputsGateway } from "../../workspace/adapters/gateway/outputs-gateway"
 export { sharingGateway } from "../../workspace/adapters/gateway/sharing-gateway"
+export { workGateway } from "../../workspace/adapters/gateway/work-gateway"
 export { agentRuntimesGateway } from "./agent-runtimes-gateway"
 export { agent37Gateway } from "./agent37-gateway"
 export { awayKeysGateway } from "./away-keys-gateway"

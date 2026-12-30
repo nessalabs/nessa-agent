@@ -2,6 +2,7 @@ import type { TimerPress, ViewPress } from "../../../conversation"
 import type { OpenTab } from "../../browser/model/told-pages"
 import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
+import type { ChatWork, WorkAnswer, WorkChange } from "../model/chat-work"
 import type { QualifiedEntityId } from "../model/gateway-id"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
@@ -313,6 +314,11 @@ export interface ChangesSource {
     side: Side,
   ): Promise<SideAnswer>
   guide(sessionId: string): Promise<GuideAnswer | null>
+}
+
+export interface WorkSource {
+  read(sessionId: string): Promise<ChatWork | null>
+  change(sessionId: string, change: WorkChange): Promise<WorkAnswer>
 }
 
 export interface SharingSource {

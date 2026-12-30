@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
     comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, Base, BaseRefused,
-    ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkingCopies,
+    ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -45,6 +45,12 @@ impl WorkingCopies for Copies {
         Ok(base.filter(|base| base.own_copy).map(|_| COPY.into()))
     }
 
+    fn start_of_work(
+        &self,
+        _: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStart>, ConversationError>> {
+        Box::pin(async { Ok(None) })
+    }
     fn work(
         &self,
         _: ConversationId,

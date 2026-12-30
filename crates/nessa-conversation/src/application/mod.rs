@@ -330,8 +330,8 @@ pub use service::{
     SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, TimerRang,
-    ViewWrite, ViewWriteError, MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,
+    ViewWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
@@ -368,7 +368,8 @@ pub use share_grants::{
 };
 pub use stop_fault::{StopCause, StopFault};
 pub use working_copies::{
-    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkingCopies,
+    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkStart,
+    WorkingCopies,
 };
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,

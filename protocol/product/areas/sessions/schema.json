@@ -860,14 +860,14 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "description": "The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn."
+          "description": "The ref the base was found from (for a chat with its own worktree the branch its work goes to, else refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn."
         },
         "baseCommit": {
           "type": ["string", "null"],
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "The merge base of HEAD and baseRef, or null when the change is compared with the empty tree."
+          "description": "What the change is compared with: the merge base of HEAD and baseRef, or for a chat with its own worktree where its work starts, a commit or a tree. Null when the change is compared with the empty tree."
         },
         "github": {
           "type": ["string", "null"],

@@ -5,8 +5,9 @@ use crate::application::{
 };
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesFuture, ChangesService, GuideStore, Opened, RepositoryReader,
-    RepositoryRoot, SourceError, StoreFuture, StoredGuide, Tracked, Untracked, WorktreeRead,
+    BaseFacts, BlobRead, ChangesFuture, ChangesService, ComparedWith, GuideStore, Opened,
+    RepositoryReader, RepositoryRoot, SourceError, StoreFuture, StoredGuide, Tracked, Untracked,
+    WorktreeRead,
 };
 use nessa_changes::domain::{ObjectFormat, ObjectId, Push, PushCommand, PushedCommit, RepoPath};
 use serde_json::{json, Value};
@@ -86,7 +87,11 @@ impl RepositoryReader for Repository {
         })
     }
 
-    fn base<'a>(&'a self, _: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+    fn base<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts> {
         not_asked()
     }
 

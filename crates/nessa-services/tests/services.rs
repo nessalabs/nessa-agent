@@ -616,6 +616,39 @@ async fn spec_services_006_refusal_on_record() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_services_006_a_name_used_again_is_another_service() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let old = started(&services, web()).await;
+    comes_to(&services, &old.id, State::Running).await;
+    services.stop(&old.id, person()).await.unwrap();
+    services.remove(&old.id, person()).await.unwrap();
+    world.answering.lock().unwrap().insert(5173);
+    let _ = services.start(web(), agent()).await;
+    world.answering.lock().unwrap().clear();
+    let new = started(&services, web()).await;
+    assert_eq!(new.run.number(), old.run.number());
+    comes_to(&services, &new.id, State::Running).await;
+    let other = asked("chat-1", "web", "another", None);
+    let refused = services.start(other, agent()).await;
+    assert_eq!(refused, Err(NotDone::AnotherCommandRuns));
+    let entries = world.entries.lock().unwrap();
+    let refused = |entry: &Entry| matches!(entry.what, What::Refused { .. });
+    let (refusals, done): (Vec<_>, Vec<_>) = entries.iter().partition(|entry| refused(entry));
+    let refusals: Vec<_> = refusals.iter().map(|entry| entry.service.clone()).collect();
+    assert_eq!(refusals, [None, Some(new.id.clone())]);
+    let removed = done.iter().position(|entry| entry.what == What::Removed);
+    let (of_old, of_new) = done.split_at(removed.unwrap() + 1);
+    assert_eq!((of_old.len(), of_new.len()), (5, 2));
+    assert!(of_old
+        .iter()
+        .all(|entry| entry.service == Some(old.id.clone())));
+    assert!(of_new
+        .iter()
+        .all(|entry| entry.service == Some(new.id.clone())));
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_services_007_others_go_on() {
     let world = Arc::new(World::default());
     let services = gateway(&world).await;

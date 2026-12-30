@@ -18,7 +18,7 @@ use nessa_contract_sessions::shapes::{
 use nessa_conversation::application::{
     Catalogue, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
     ConversationCaller, ConversationError, ConversationService, ListChange, ListScope, Reader,
-    TimerRang, WatchCatalogue, WatchRecords,
+    WatchCatalogue, WatchRecords,
 };
 use nessa_conversation::asks_wire::{told_ask, wire_plan, wire_questions};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
@@ -565,27 +565,18 @@ fn wire_row(entry: ConversationListEntry) -> SessionRow {
 
 fn wire_live(
     entry: ConversationListEntry,
-    rings: &mut HashMap<String, Vec<TimerRang>>,
+    rings: &mut HashMap<String, Vec<SessionRing>>,
 ) -> Option<SessionLive> {
-    let rang = rings.remove(&entry.conversation_id);
     let live = SessionLive {
+        rings: rings.remove(&entry.conversation_id),
         session_id: entry.conversation_id,
         running: entry.running,
         running_since_ms: entry.running_since_ms,
         plan: entry.plan.map(wire_plan),
         questions: wire_questions(entry.questions),
-        rings: rang.map(|rang| rang.into_iter().map(wire_ring).collect()),
     };
     let shows = live.plan.is_some() || live.questions.is_some() || live.rings.is_some();
     (live.running || shows).then_some(live)
-}
-
-fn wire_ring(rang: TimerRang) -> SessionRing {
-    SessionRing {
-        view_id: rang.view,
-        label: rang.label,
-        due_at_ms: rang.due_ms,
-    }
 }
 
 fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<ConversationListEntry>) {

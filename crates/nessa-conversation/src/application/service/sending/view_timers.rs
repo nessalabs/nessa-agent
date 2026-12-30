@@ -3,6 +3,7 @@ use super::views::ViewWriteError;
 use crate::application::{AgentToolSource, ConversationError};
 use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_contract_sessions::shapes::SessionRing;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
 use nessa_session_view::agent_view::{
@@ -75,12 +76,6 @@ const _: () = assert!(
     "a timer an agent may ask for is one that can be kept"
 );
 
-pub struct TimerRang {
-    pub view: String,
-    pub label: String,
-    pub due_ms: u64,
-}
-
 impl ConversationService {
     pub fn view_timers(&self) -> Option<&Arc<ViewTimers>> {
         self.inner.sending.view_timers.as_ref()
@@ -90,8 +85,8 @@ impl ConversationService {
         Some(self.view_timers()?.changes())
     }
 
-    pub async fn timers_that_rang(&self) -> HashMap<String, Vec<TimerRang>> {
-        let mut rang: HashMap<String, Vec<TimerRang>> = HashMap::new();
+    pub async fn timers_that_rang(&self) -> HashMap<String, Vec<SessionRing>> {
+        let mut rang: HashMap<String, Vec<SessionRing>> = HashMap::new();
         let Some(timers) = self.view_timers() else {
             return rang;
         };
@@ -101,10 +96,10 @@ impl ConversationService {
             };
             let of_chat = rang.entry(kept.id.chat).or_default();
             if of_chat.len() < MOST_RINGS_OF_A_CHAT {
-                of_chat.push(TimerRang {
-                    view: kept.id.view,
+                of_chat.push(SessionRing {
+                    view_id: kept.id.view,
                     label: kept.label,
-                    due_ms: due,
+                    due_at_ms: due,
                 });
             }
         }
