@@ -69,6 +69,7 @@ answered_by_areas! {
     ReviewsAnswer
     QuestionsAnswer
     ReviewsCancel
+    TimersPress
     ReviewsRead
     QuestionsRead
     SessionsGetWebhookCursor

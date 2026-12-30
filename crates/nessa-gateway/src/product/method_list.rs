@@ -260,6 +260,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "questions.read",
     "questions.answer",
     "reviews.cancel",
+    "timers.press",
     "sessions.close",
     "sessions.archive",
     "sessions.unarchive",
@@ -814,6 +815,7 @@ pub enum ProductMethod {
     QuestionsRead,
     QuestionsAnswer,
     ReviewsCancel,
+    TimersPress,
     SessionsClose,
     SessionsArchive,
     SessionsUnarchive,
@@ -1366,6 +1368,7 @@ impl ProductMethod {
         ProductMethod::QuestionsRead,
         ProductMethod::QuestionsAnswer,
         ProductMethod::ReviewsCancel,
+        ProductMethod::TimersPress,
         ProductMethod::SessionsClose,
         ProductMethod::SessionsArchive,
         ProductMethod::SessionsUnarchive,
@@ -1920,6 +1923,7 @@ impl ProductMethod {
             "questions.read" => Some(ProductMethod::QuestionsRead),
             "questions.answer" => Some(ProductMethod::QuestionsAnswer),
             "reviews.cancel" => Some(ProductMethod::ReviewsCancel),
+            "timers.press" => Some(ProductMethod::TimersPress),
             "sessions.close" => Some(ProductMethod::SessionsClose),
             "sessions.archive" => Some(ProductMethod::SessionsArchive),
             "sessions.unarchive" => Some(ProductMethod::SessionsUnarchive),
@@ -2474,6 +2478,7 @@ impl ProductMethod {
             ProductMethod::QuestionsRead => "questions.read",
             ProductMethod::QuestionsAnswer => "questions.answer",
             ProductMethod::ReviewsCancel => "reviews.cancel",
+            ProductMethod::TimersPress => "timers.press",
             ProductMethod::SessionsClose => "sessions.close",
             ProductMethod::SessionsArchive => "sessions.archive",
             ProductMethod::SessionsUnarchive => "sessions.unarchive",
@@ -3027,6 +3032,7 @@ impl ProductMethod {
             ProductMethod::QuestionsRead => Some("sessions.read"),
             ProductMethod::QuestionsAnswer => Some("sessions.change"),
             ProductMethod::ReviewsCancel => Some("sessions.change"),
+            ProductMethod::TimersPress => Some("sessions.change"),
             ProductMethod::SessionsClose => Some("sessions.change"),
             ProductMethod::SessionsArchive => Some("sessions.change"),
             ProductMethod::SessionsUnarchive => Some("sessions.change"),
@@ -3856,6 +3862,7 @@ impl ProductMethod {
             ProductMethod::QuestionsRead => None,
             ProductMethod::QuestionsAnswer => None,
             ProductMethod::ReviewsCancel => None,
+            ProductMethod::TimersPress => None,
             ProductMethod::SessionsClose => None,
             ProductMethod::SessionsArchive => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
@@ -4766,6 +4773,7 @@ impl ProductMethod {
                 | Self::ReviewsAnswer
                 | Self::QuestionsAnswer
                 | Self::ReviewsCancel
+                | Self::TimersPress
                 | Self::SessionsClose
                 | Self::SessionsArchive
                 | Self::SessionsUnarchive
@@ -5023,6 +5031,7 @@ impl ProductMethod {
                 | Self::ReviewsAnswer
                 | Self::QuestionsAnswer
                 | Self::ReviewsCancel
+                | Self::TimersPress
                 | Self::SessionsClose
                 | Self::SessionsArchive
                 | Self::SessionsUnarchive
@@ -5379,6 +5388,7 @@ impl ProductMethod {
             ProductMethod::QuestionsRead => ProductLane::Controls,
             ProductMethod::QuestionsAnswer => ProductLane::Controls,
             ProductMethod::ReviewsCancel => ProductLane::Controls,
+            ProductMethod::TimersPress => ProductLane::Controls,
             ProductMethod::SessionsClose => ProductLane::Controls,
             ProductMethod::SessionsArchive => ProductLane::Controls,
             ProductMethod::SessionsUnarchive => ProductLane::Controls,
@@ -6861,6 +6871,9 @@ impl ProductMethod {
             }
             ProductMethod::ReviewsCancel => {
                 decodes::<nessa_contract_sessions::methods::ReviewsCancel>(params)
+            }
+            ProductMethod::TimersPress => {
+                decodes::<nessa_contract_sessions::methods::TimersPress>(params)
             }
             ProductMethod::SessionsClose => {
                 decodes::<nessa_contract_sessions::methods::SessionsClose>(params)

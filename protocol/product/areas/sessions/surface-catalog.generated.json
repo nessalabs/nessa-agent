@@ -149,6 +149,13 @@
       "destructive": false
     },
     {
+      "name": "timers.press",
+      "params": "TimersPressParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "sessions.close",
       "params": "SessionsCloseParams",
       "grant": "sessions.change",

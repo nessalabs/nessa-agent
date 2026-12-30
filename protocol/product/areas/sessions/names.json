@@ -24,6 +24,12 @@
       "area": "sessions",
       "client": "sessions"
     },
+    "timers": {
+      "one": "timer",
+      "many": "timers",
+      "area": "sessions",
+      "client": "sessions"
+    },
     "decisions": {
       "one": "decision",
       "many": "decisions",
@@ -658,6 +664,12 @@
       "client": "voice.startCall",
       "permission": "voice.change",
       "right": "voice.change.everywhere"
+    },
+    "timers.press": {
+      "area": "sessions",
+      "client": "sessions.pressTimer",
+      "permission": "sessions.change",
+      "right": null
     }
   },
   "events": {

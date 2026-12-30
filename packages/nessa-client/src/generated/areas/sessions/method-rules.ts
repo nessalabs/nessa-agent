@@ -572,6 +572,19 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "share_comment_only",
     ],
   },
+  "timers.press": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "session_not_found",
+      "session_deleted",
+      "capabilities_refused",
+      "session_unreadable",
+      "deferred_source_unavailable",
+      "deferred_source_changed",
+    ],
+  },
   "sessions.close": {
     changes: true,
     repeat: "once",

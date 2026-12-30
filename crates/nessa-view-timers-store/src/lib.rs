@@ -1,11 +1,14 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod alarms;
 mod rows;
 
 use std::{
     path::Path,
     sync::{Arc, Mutex, PoisonError},
 };
+
+pub use alarms::GatewayAlarms;
 
 use async_trait::async_trait;
 use nessa_data::local::{
@@ -14,7 +17,7 @@ use nessa_data::local::{
     OpenError, Schema,
 };
 use nessa_view_timers::application::{
-    By, Cause, ChangeProblem, Decides, Kept, NewTimer, Owner, StoreProblem, TimerId, TimerStore,
+    By, Cause, ChangeProblem, Decides, Kept, NewTimer, StoreProblem, TimerId, TimerStore,
 };
 use nessa_view_timers::domain::{Control, Timer};
 
@@ -101,7 +104,6 @@ impl TimerStore for SqlViewTimers {
             let kept = Kept {
                 timer: Timer::start(new.length, now),
                 id: new.id,
-                owner: new.owner,
                 label: new.label,
             };
             rows::add(transaction, &kept)?;
@@ -135,6 +137,9 @@ impl TimerStore for SqlViewTimers {
                 };
             }
             let timer = decides(&kept.timer)?;
+            if timer == kept.timer {
+                return Ok(kept);
+            }
             let change = Change {
                 by: Some(&by),
                 ..Change::by_itself(cause, now)
@@ -164,7 +169,7 @@ impl TimerStore for SqlViewTimers {
         self.write(move |transaction| {
             let mut any = false;
             for kept in rows::of_chat(transaction, &chat)? {
-                let timer = kept.timer.chat_went_on();
+                let timer = kept.timer.close();
                 if timer != kept.timer {
                     let change = Change::by_itself(Cause::ChatWentOn, now);
                     moved(transaction, kept, timer, &change)?;
@@ -214,9 +219,8 @@ impl TimerStore for SqlViewTimers {
         self.read(rows::running).await
     }
 
-    async fn rung(&self, owner: &Owner, since: u64) -> Result<Vec<Kept>, StoreProblem> {
-        let owner = owner.clone();
-        self.read(move |connection| rows::rung(connection, &owner, since))
+    async fn rung(&self, since: u64) -> Result<Vec<Kept>, StoreProblem> {
+        self.read(move |connection| rows::rung(connection, since))
             .await
     }
 }

@@ -1,11 +1,11 @@
 use std::fmt::Display;
 
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Params, Row};
-use nessa_view_timers::application::{By, Cause, Kept, Owner, StoreProblem, TimerId};
-use nessa_view_timers::domain::{Control, Length, Standing, Timer};
+use nessa_view_timers::application::{By, Cause, Kept, StoreProblem, TimerId};
+use nessa_view_timers::domain::{Length, Standing, Timer};
 
-const FIELDS: &str = "SELECT chat, view, organization, person, label, length_ms, revision,
-    standing, ends_ms, left_ms, at_ms, chat_went_on FROM timers";
+const FIELDS: &str = "SELECT chat, view, label, length_ms, revision,
+    standing, ends_ms, left_ms, at_ms, closed FROM timers";
 
 pub fn unavailable(problem: impl Display) -> StoreProblem {
     StoreProblem(problem.to_string())
@@ -34,10 +34,7 @@ impl Change<'_> {
 pub fn named(cause: Cause) -> &'static str {
     match cause {
         Cause::Started => "started",
-        Cause::Pressed(Control::Pause) => "pause",
-        Cause::Pressed(Control::Resume) => "resume",
-        Cause::Pressed(Control::Cancel) => "cancel",
-        Cause::Pressed(Control::Undo) => "undo",
+        Cause::Pressed(control) => control.name(),
         Cause::CameDue => "came_due",
         Cause::ChatWentOn => "chat_went_on",
         Cause::ViewRefused => "view_refused",
@@ -69,7 +66,6 @@ fn columns(standing: Standing) -> Result<Columns, StoreProblem> {
 
 struct Raw {
     id: TimerId,
-    owner: Owner,
     label: String,
     length: i64,
     revision: i64,
@@ -77,7 +73,7 @@ struct Raw {
     ends: Option<i64>,
     left: Option<i64>,
     at: Option<i64>,
-    chat_went_on: bool,
+    closed: bool,
 }
 
 fn raw(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Raw> {
@@ -86,18 +82,14 @@ fn raw(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Raw> {
             chat: row.get(0)?,
             view: row.get(1)?,
         },
-        owner: Owner {
-            organization: row.get(2)?,
-            person: row.get(3)?,
-        },
-        label: row.get(4)?,
-        length: row.get(5)?,
-        revision: row.get(6)?,
-        standing: row.get(7)?,
-        ends: row.get(8)?,
-        left: row.get(9)?,
-        at: row.get(10)?,
-        chat_went_on: row.get(11)?,
+        label: row.get(2)?,
+        length: row.get(3)?,
+        revision: row.get(4)?,
+        standing: row.get(5)?,
+        ends: row.get(6)?,
+        left: row.get(7)?,
+        at: row.get(8)?,
+        closed: row.get(9)?,
     })
 }
 
@@ -125,11 +117,10 @@ impl Raw {
             Length::new(ms(Some(self.length))?)?,
             u32::try_from(self.revision).ok()?,
             standing,
-            self.chat_went_on,
+            self.closed,
         )?;
         Some(Kept {
             id: self.id,
-            owner: self.owner,
             label: self.label,
             timer,
         })
@@ -173,12 +164,11 @@ pub fn running(connection: &Connection) -> Result<Vec<Kept>, StoreProblem> {
     )
 }
 
-pub fn rung(connection: &Connection, owner: &Owner, since: u64) -> Result<Vec<Kept>, StoreProblem> {
+pub fn rung(connection: &Connection, since: u64) -> Result<Vec<Kept>, StoreProblem> {
     listed(
         connection,
-        "WHERE standing = 'finished' AND organization = ?1 AND person = ?2 AND at_ms >= ?3
-         ORDER BY at_ms",
-        params![owner.organization, owner.person, whole(since)?],
+        "WHERE standing = 'finished' AND at_ms >= ?1 ORDER BY at_ms",
+        params![whole(since)?],
     )
 }
 
@@ -186,14 +176,12 @@ pub fn add(connection: &Connection, kept: &Kept) -> Result<(), StoreProblem> {
     let columns = columns(kept.timer.standing())?;
     connection
         .execute(
-            "INSERT INTO timers (chat, view, organization, person, label, length_ms, revision,
-                standing, ends_ms, left_ms, at_ms, chat_went_on)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO timers (chat, view, label, length_ms, revision,
+                standing, ends_ms, left_ms, at_ms, closed)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 kept.id.chat,
                 kept.id.view,
-                kept.owner.organization,
-                kept.owner.person,
                 kept.label,
                 whole(kept.timer.length().ms())?,
                 kept.timer.revision(),
@@ -201,7 +189,7 @@ pub fn add(connection: &Connection, kept: &Kept) -> Result<(), StoreProblem> {
                 columns.ends,
                 columns.left,
                 columns.at,
-                kept.timer.has_chat_gone_on(),
+                kept.timer.is_closed(),
             ],
         )
         .map_err(unavailable)?;
@@ -213,7 +201,7 @@ pub fn set(connection: &Connection, id: &TimerId, timer: &Timer) -> Result<(), S
     connection
         .execute(
             "UPDATE timers SET revision = ?3, standing = ?4, ends_ms = ?5, left_ms = ?6,
-                at_ms = ?7, chat_went_on = ?8 WHERE chat = ?1 AND view = ?2",
+                at_ms = ?7, closed = ?8 WHERE chat = ?1 AND view = ?2",
             params![
                 id.chat,
                 id.view,
@@ -222,7 +210,7 @@ pub fn set(connection: &Connection, id: &TimerId, timer: &Timer) -> Result<(), S
                 columns.ends,
                 columns.left,
                 columns.at,
-                timer.has_chat_gone_on(),
+                timer.is_closed(),
             ],
         )
         .map_err(unavailable)?;
@@ -285,13 +273,11 @@ pub fn noted(
 ) -> Result<(), StoreProblem> {
     connection
         .execute(
-            "INSERT INTO changes (chat, view, organization, person, cause, who, request, before,
-                after, at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO changes (chat, view, cause, who, request, before,
+                after, at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 kept.id.chat,
                 kept.id.view,
-                kept.owner.organization,
-                kept.owner.person,
                 named(change.cause),
                 change.by.map(|by| by.who.as_str()),
                 change.by.map(|by| by.request.as_str()),

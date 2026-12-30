@@ -4331,6 +4331,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-alarms"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "keel-rt",
+ "keel-rt-schedule",
+ "nessa-timer",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-app"
 version = "0.2.3"
 dependencies = [
@@ -5194,6 +5205,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-view-timers",
  "nessa-workspace-windows",
  "regex",
  "serde",
@@ -6060,6 +6072,7 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-view-timers",
  "nessa-workspace-windows",
  "reqwest 0.13.4",
  "serde",
@@ -7052,6 +7065,8 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-view-timers",
+ "nessa-view-timers-store",
  "nessa-webhook-delivery",
  "nessa-webhooks",
  "nessa-workflows",
@@ -7376,6 +7391,7 @@ name = "nessa-view-timers-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-alarms",
  "nessa-data",
  "nessa-local-storage",
  "nessa-telemetry",
@@ -7473,6 +7489,7 @@ dependencies = [
  "futures-util",
  "keel-rt",
  "keel-rt-schedule",
+ "nessa-alarms",
  "nessa-data",
  "nessa-telemetry",
  "nessa-timer",

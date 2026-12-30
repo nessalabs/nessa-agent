@@ -6516,6 +6516,46 @@
       },
       "required": ["sessionId", "requestId", "view"]
     },
+    "TimersPressParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Press a control of a timer an agent shows in a session. revision_moved when the timer is no longer the one that was shown.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The view, kept through every change."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The revision of the timer the person saw."
+        },
+        "control": {
+          "type": "string",
+          "enum": ["pause", "resume", "cancel", "undo", "more", "done", "restart"],
+          "description": "pause, resume and cancel act before its end. undo brings a cancelled one back while it is open. more gives one that rang five minutes, done puts it away, and restart runs it again for its whole length."
+        }
+      },
+      "required": ["sessionId", "requestId", "viewId", "ifRevision", "control"]
+    },
     "SessionsRenameParams": {
       "type": "object",
       "additionalProperties": false,
@@ -8066,9 +8106,17 @@
             "$ref": "#/$defs/SessionQuestionEntry"
           },
           "description": "The questions the session's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with questions.read. Absent or empty while the session is not open on this gateway, and for a reader who is not its owner."
+        },
+        "rings": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionRing"
+          },
+          "description": "Its timers that rang in the last hour, oldest first, until the person puts them away or the chat goes on."
         }
       },
-      "description": "What an open session of the list is doing."
+      "description": "What a session of the list is doing: an open one, or one whose timer rang."
     },
     "SessionsLive": {
       "type": "object",
@@ -8362,12 +8410,20 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message"],
-          "description": "What the card is. message carries message."
+          "enum": ["message", "timer"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
           "description": "For kind message."
+        },
+        "timer": {
+          "$ref": "#/$defs/SessionTimerFacts",
+          "description": "For kind timer."
+        },
+        "clock": {
+          "$ref": "#/$defs/SessionViewClock",
+          "description": "For kind timer: how it stands. Absent when the gateway no longer keeps the timer."
         },
         "actions": {
           "type": "array",
@@ -8386,6 +8442,98 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionTimerFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The timer an agent was asked for.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What it is for."
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "How long it runs."
+        }
+      },
+      "required": ["label", "seconds"]
+    },
+    "SessionViewClock": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a timer stands on the gateway's clock. Move its times onto the reader's clock with the view's `serverNowMs`.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["running", "paused", "cancelled", "finished"],
+          "description": "Only the gateway says finished. A window that reaches zero shows zero until it is told."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Goes back as ifRevision with a press."
+        },
+        "lengthMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 9007199254740991,
+          "description": "How long the timer runs in all."
+        },
+        "endsAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When a running timer ends, or a finished one was due, in Unix milliseconds on the gateway."
+        },
+        "leftMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "What a paused or cancelled timer has left."
+        },
+        "openUntilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Until when a cancelled timer can be brought back, or a finished one is up. Absent once the chat went on."
+        }
+      },
+      "required": ["state", "revision", "lengthMs"]
+    },
+    "SessionRing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A timer that rang and that the person has not put away.",
+      "properties": {
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The view, kept through every change."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What it is for."
+        },
+        "dueAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was due, in Unix milliseconds on the gateway. The same timer rings again only for a later one."
+        }
+      },
+      "required": ["viewId", "label", "dueAtMs"]
     },
     "SessionUnreadable": {
       "type": "object",

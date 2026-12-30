@@ -75,6 +75,7 @@ impl ProductLane {
             | "questions.read"
             | "questions.answer"
             | "reviews.cancel"
+            | "timers.press"
             | "sessions.close"
             | "sessions.archive"
             | "sessions.unarchive"

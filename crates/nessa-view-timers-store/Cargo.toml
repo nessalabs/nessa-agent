@@ -10,6 +10,7 @@ description = "Keeps the timers shown in chats, and the record of who changed wh
 adapter = true
 
 [dependencies]
+nessa-alarms = { path = "../nessa-alarms" }
 nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-view-timers = { path = "../nessa-view-timers" }

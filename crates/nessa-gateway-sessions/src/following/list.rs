@@ -13,7 +13,7 @@ use nessa_auth_ports::{
     domain::Owner,
 };
 use nessa_contract_sessions::shapes::{
-    SessionLive, SessionRow, SessionsListFollowed, SessionsLive, SessionsShared,
+    SessionLive, SessionRing, SessionRow, SessionsListFollowed, SessionsLive, SessionsShared,
 };
 use nessa_conversation::application::{
     Catalogue, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
@@ -25,6 +25,7 @@ use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
+use nessa_view_timers::domain::Standing;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -41,6 +42,7 @@ const SHARED_RETRY: Duration = Duration::from_secs(5);
 const READ_AT_ONCE: usize = 256;
 const START_TRIES: usize = 3;
 const MOST_WAKES_AT_ONCE: usize = 64;
+const MOST_RINGS: usize = 16;
 
 pub struct ConversationList {
     door: Arc<dyn FollowDoor>,
@@ -71,6 +73,7 @@ struct Watched {
     catalogues: Vec<CatalogueChangeWatch>,
     records: CommittedChangeWatch,
     shared: Option<watch::Receiver<u64>>,
+    timers: Option<watch::Receiver<u64>>,
 }
 
 struct Reading<'a> {
@@ -137,6 +140,10 @@ impl ConversationList {
             catalogues: catalogues(self.catalogue_watches.as_ref(), owners)?,
             records: records.watch_any().map_err(|_| unavailable())?,
             shared: self.door.shared_chat_changes(),
+            timers: self.service.as_ref().and_then(|service| {
+                let timers = service.view_timers()?;
+                Some(timers.changes())
+            }),
             owners: owners.to_vec(),
         });
         self.owes_a_look = true;
@@ -220,6 +227,12 @@ impl Followed for ConversationList {
                 None => pending().await,
             }
         };
+        let timers = async {
+            match &mut watched.timers {
+                Some(timers) => timers.changed().await,
+                None => pending().await,
+            }
+        };
         let goes_on = tokio::select! {
             state = watched.records.changed() => matches!(state, ChangeWatchState::Dirty),
             (state, ..) = catalogue => matches!(state, CatalogueWatchState::Dirty),
@@ -227,6 +240,7 @@ impl Followed for ConversationList {
                 self.shared_is_old = true;
                 state.is_ok()
             }
+            state = timers => state.is_ok(),
         };
         if goes_on {
             Woken::Changed
@@ -497,13 +511,49 @@ impl Reading<'_> {
     }
 
     async fn live(&self) -> Result<Vec<SessionLive>, ConversationError> {
+        let mut rings = self.rings().await;
         let mut open = self.service.open_conversations().await;
+        open.extend(rings.keys().filter_map(|id| ConversationId::new(id).ok()));
         open.sort_by_key(ToString::to_string);
+        open.dedup();
         let (who, scope) = (self.who.clone(), self.scope());
         let listed = self.service.listed_rows(who, self.archived, &scope, &open);
-        let mut live: Vec<_> = listed.await?.into_iter().filter_map(wire_live).collect();
+        let mut live: Vec<_> = listed
+            .await?
+            .into_iter()
+            .filter_map(|entry| {
+                let rings = rings.remove(&entry.conversation_id);
+                wire_live(entry, rings)
+            })
+            .collect();
         live.sort_by(|left, right| left.session_id.cmp(&right.session_id));
         Ok(live)
+    }
+
+    async fn rings(&self) -> HashMap<String, Vec<SessionRing>> {
+        let mut rings: HashMap<String, Vec<SessionRing>> = HashMap::new();
+        let Some(timers) = self.service.view_timers() else {
+            return rings;
+        };
+        match timers.rings_up().await {
+            Ok(kept) => {
+                for kept in kept {
+                    let Standing::Finished { due, .. } = kept.timer.standing() else {
+                        continue;
+                    };
+                    let of_chat = rings.entry(kept.id.chat).or_default();
+                    if of_chat.len() < MOST_RINGS {
+                        of_chat.push(SessionRing {
+                            view_id: kept.id.view,
+                            label: kept.label,
+                            due_at_ms: due,
+                        });
+                    }
+                }
+            }
+            Err(problem) => tracing::warn!(?problem, "timers that rang could not be read"),
+        }
+        rings
     }
 
     async fn sees_shared(&self) -> Result<bool, NotRead> {
@@ -554,15 +604,18 @@ fn wire_row(entry: ConversationListEntry) -> SessionRow {
     }
 }
 
-fn wire_live(entry: ConversationListEntry) -> Option<SessionLive> {
+fn wire_live(entry: ConversationListEntry, rings: Option<Vec<SessionRing>>) -> Option<SessionLive> {
     let live = SessionLive {
         session_id: entry.conversation_id,
         running: entry.running,
         running_since_ms: entry.running_since_ms,
         plan: entry.plan.map(wire_plan),
         questions: wire_questions(entry.questions),
+        rings,
     };
-    (live.running || live.plan.is_some() || live.questions.is_some()).then_some(live)
+    let tells =
+        live.running || live.plan.is_some() || live.questions.is_some() || live.rings.is_some();
+    tells.then_some(live)
 }
 
 fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<ConversationListEntry>) {

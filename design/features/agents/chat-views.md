@@ -48,9 +48,9 @@ Sources:
   Model rules: gateway-agent-view#AnsweredNamesItsLiveTurn, gateway-agent-view#AnsweredCanOpenAgain, gateway-agent-view#EndedStaysEnded
 - **CHATVIEW-004** [model]: Deleting the chat ends its views, its unsent presses and its timers.
   Model rules: gateway-agent-view#NothingRunsInADeletedChat, gateway-view-timer#DeletedChatHasNoTimer
-- **CHATVIEW-005** [model]: A timer rings once and never early. One that ended while the gateway was off rings when the gateway is back.
+- **CHATVIEW-005** [model]: A timer rings once in each run and never early. One that ended while the gateway was off rings when the gateway is back.
   Model rules: gateway-view-timer#NeverRingsEarly, gateway-view-timer#RingsAtMostOnce, gateway-view-timer#AlarmIsForTheRunningTimer
-- **CHATVIEW-006** [model]: Pause, Resume, Cancel and Undo act only on the timer the person saw. A stopped timer keeps its time left, and Undo works only for a short while.
+- **CHATVIEW-006** [model]: Pause, Resume, Cancel and Undo act only on the timer the person saw. A stopped timer keeps its time left, and Undo works only for a short while. One that rang can be put away, given five more minutes or started again.
   Model rules: gateway-view-timer#AppliedToWhatWasSeen, gateway-view-timer#StoppedTimerKeepsItsTime, gateway-view-timer#UndoOnlyInItsWindow, gateway-view-timer#RunsForItsWholeLength
 - **CHATVIEW-007** [test]: A view stays with the turn that first showed it, in the main window and in the panel, and the call that made it is no step of its own. Once answered or ended it is a small card without buttons. A call that was refused stays a step, so the person sees that something failed.
 - **CHATVIEW-008**: A press is the person's own message: the words the button carries, saved with the view, its version and the button. It always waits its turn, and the agent is told which button it was. The same press sent again is the same message, and one message never stands for two buttons.

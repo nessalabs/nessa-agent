@@ -1,10 +1,11 @@
 use async_trait::async_trait;
+use nessa_alarms::now_ms;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use super::{
-    database::{now_ms, unavailable, WorkflowDatabase},
+    database::{unavailable, WorkflowDatabase},
     rows::{
         body, end_name, event_kind, event_name, keep, keep_name, off_name, run_head, run_id,
         run_row, schedule_row, signed, standing_name, step_id, unsigned, workflow, workflow_id,

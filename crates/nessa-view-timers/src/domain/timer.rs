@@ -1,5 +1,6 @@
 pub const UNDO_WINDOW_MS: u64 = 10 * 60 * 1_000;
 pub const RING_UP_MS: u64 = 60 * 60 * 1_000;
+pub const MORE_MS: u64 = 5 * 60 * 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Length(u64);
@@ -33,6 +34,37 @@ pub enum Control {
     Resume,
     Cancel,
     Undo,
+    More,
+    Done,
+    Restart,
+}
+
+impl Control {
+    pub const ALL: [Self; 7] = [
+        Self::Pause,
+        Self::Resume,
+        Self::Cancel,
+        Self::Undo,
+        Self::More,
+        Self::Done,
+        Self::Restart,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::Cancel => "cancel",
+            Self::Undo => "undo",
+            Self::More => "more",
+            Self::Done => "done",
+            Self::Restart => "restart",
+        }
+    }
+
+    pub fn read(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|control| control.name() == name)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +83,7 @@ pub struct Timer {
     length: Length,
     revision: u32,
     standing: Standing,
-    chat_went_on: bool,
+    closed: bool,
 }
 
 impl Timer {
@@ -62,20 +94,15 @@ impl Timer {
             standing: Standing::Running {
                 ends_at: now.saturating_add(length.ms()),
             },
-            chat_went_on: false,
+            closed: false,
         }
     }
 
-    pub fn read(
-        length: Length,
-        revision: u32,
-        standing: Standing,
-        chat_went_on: bool,
-    ) -> Option<Self> {
+    pub fn read(length: Length, revision: u32, standing: Standing, closed: bool) -> Option<Self> {
         let whole = match standing {
             Standing::Running { .. } => true,
             Standing::Paused { left } | Standing::Cancelled { left, .. } => {
-                (1..=length.ms()).contains(&left)
+                (1..=length.ms().max(MORE_MS)).contains(&left)
             }
             Standing::Finished { due, rang_at } => rang_at >= due,
         };
@@ -83,7 +110,7 @@ impl Timer {
             length,
             revision,
             standing,
-            chat_went_on,
+            closed,
         })
     }
 
@@ -108,7 +135,7 @@ impl Timer {
 
     pub fn undo_until(&self) -> Option<u64> {
         match self.standing {
-            Standing::Cancelled { at, .. } if !self.chat_went_on => {
+            Standing::Cancelled { at, .. } if !self.closed => {
                 Some(at.saturating_add(UNDO_WINDOW_MS))
             }
             _ => None,
@@ -117,15 +144,15 @@ impl Timer {
 
     pub fn ring_until(&self) -> Option<u64> {
         match self.standing {
-            Standing::Finished { rang_at, .. } if !self.chat_went_on => {
+            Standing::Finished { rang_at, .. } if !self.closed => {
                 Some(rang_at.saturating_add(RING_UP_MS))
             }
             _ => None,
         }
     }
 
-    pub fn has_chat_gone_on(&self) -> bool {
-        self.chat_went_on
+    pub fn is_closed(&self) -> bool {
+        self.closed
     }
 
     pub fn pressed(&self, control: Control, seen: u32, now: u64) -> Result<Self, Changed> {
@@ -135,6 +162,7 @@ impl Timer {
         if seen != self.revision {
             return Err(refused);
         }
+        let rang = matches!(self.standing, Standing::Finished { .. }) && !self.closed;
         let standing = match (control, self.standing) {
             (Control::Pause, Standing::Running { ends_at }) if now < ends_at => Standing::Paused {
                 left: self.left_until(ends_at, now),
@@ -156,6 +184,15 @@ impl Timer {
                     ends_at: now.saturating_add(left),
                 }
             }
+            (Control::Done, standing) if rang => {
+                return Ok(self.moved_to(standing).close());
+            }
+            (Control::More, _) if rang => Standing::Running {
+                ends_at: now.saturating_add(MORE_MS),
+            },
+            (Control::Restart, Standing::Finished { .. }) => Standing::Running {
+                ends_at: now.saturating_add(self.length.ms()),
+            },
             _ => return Err(refused),
         };
         Ok(self.moved_to(standing))
@@ -167,19 +204,21 @@ impl Timer {
         Some((finished, Rung { due, at: now }))
     }
 
-    pub fn chat_went_on(&self) -> Self {
+    pub fn close(&self) -> Self {
         let closes = matches!(
             self.standing,
             Standing::Cancelled { .. } | Standing::Finished { .. }
         );
         Self {
-            chat_went_on: self.chat_went_on || closes,
+            closed: self.closed || closes,
             ..*self
         }
     }
 
     fn left_until(&self, ends_at: u64, now: u64) -> u64 {
-        ends_at.saturating_sub(now).min(self.length.ms())
+        ends_at
+            .saturating_sub(now)
+            .min(self.length.ms().max(MORE_MS))
     }
 
     fn moved_to(&self, standing: Standing) -> Self {
@@ -187,7 +226,7 @@ impl Timer {
             length: self.length,
             revision: self.revision.saturating_add(1),
             standing,
-            chat_went_on: false,
+            closed: false,
         }
     }
 }

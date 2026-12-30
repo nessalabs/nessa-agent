@@ -611,6 +611,13 @@ impl CompositionRoot {
             "compute_sweep",
             Box::pin(async move { compute.run_sweep().await }),
         );
+        let timers = conversations.as_ref().and_then(|chats| chats.view_timers());
+        if let Some(timers) = timers.cloned() {
+            scheduler.spawn(
+                "view_timers",
+                Box::pin(async move { timers.keep_time().await }),
+            );
+        }
         if let Some(workflows) = workflows {
             let due = workflows.clone();
             scheduler.spawn(

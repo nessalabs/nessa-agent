@@ -10,6 +10,8 @@ pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
 pub const MAX_VIEW_FALLBACK_CHARS: usize = 400;
 pub const MAX_VIEW_LABEL_CHARS: usize = 24;
 pub const MAX_VIEW_ACTIONS: usize = 3;
+pub const MAX_TIMER_LABEL_CHARS: usize = 60;
+pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
 
 fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -40,18 +42,50 @@ pub struct MessageDraft {
     pub text: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TimerFacts {
+    pub label: String,
+    pub seconds: u64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockState {
+    Running,
+    Paused,
+    Cancelled,
+    Finished,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewClock {
+    pub state: ClockState,
+    pub revision: u32,
+    pub length_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ends_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_until_ms: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
     Message,
+    Timer,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 1] = [Self::Message];
+    pub const ALL: [Self; 2] = [Self::Message, Self::Timer];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Message => "message",
+            Self::Timer => "timer",
         }
     }
 }
@@ -66,6 +100,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub message: Option<MessageDraft>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timer: Option<TimerFacts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -93,6 +133,8 @@ pub struct ConversationAgentView {
     pub state: ViewState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pressed: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock: Option<ViewClock>,
     #[serde(flatten)]
     pub content: ViewContent,
 }
@@ -153,6 +195,16 @@ fn draft(draft: MessageDraft) -> Option<MessageDraft> {
     })
 }
 
+fn length(timer: TimerFacts) -> Option<TimerFacts> {
+    (1..=MAX_TIMER_SECONDS)
+        .contains(&timer.seconds)
+        .then_some(())?;
+    Some(TimerFacts {
+        label: line(&timer.label, MAX_TIMER_LABEL_CHARS)?,
+        ..timer
+    })
+}
+
 pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let named = content
         .get("kind")
@@ -163,10 +215,18 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     }
     let content: ViewContent =
         serde_json::from_value(content).map_err(|_| ViewRefusal::InvalidRequest)?;
-    let message = match (content.kind, content.message) {
-        (ViewKind::Message, Some(message)) => Some(draft(message).ok_or(ViewRefusal::Text)?),
-        (ViewKind::Message, None) => return Err(ViewRefusal::InvalidRequest),
+    let (message, timer) = match (content.kind, content.message, content.timer) {
+        (ViewKind::Message, Some(message), None) => {
+            (Some(draft(message).ok_or(ViewRefusal::Text)?), None)
+        }
+        (ViewKind::Timer, None, Some(timer)) => {
+            (None, Some(length(timer).ok_or(ViewRefusal::Text)?))
+        }
+        _ => return Err(ViewRefusal::InvalidRequest),
     };
+    if timer.is_some() && !content.actions.is_empty() {
+        return Err(ViewRefusal::Action);
+    }
     if content.actions.len() > MAX_VIEW_ACTIONS {
         return Err(ViewRefusal::Action);
     }
@@ -187,6 +247,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     Ok(ViewContent {
         kind: content.kind,
         message,
+        timer,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

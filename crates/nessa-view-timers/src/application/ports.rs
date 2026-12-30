@@ -2,13 +2,7 @@ use async_trait::async_trait;
 
 use crate::domain::{Control, Length, Timer};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Owner {
-    pub organization: String,
-    pub person: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TimerId {
     pub chat: String,
     pub view: String,
@@ -17,7 +11,6 @@ pub struct TimerId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     pub id: TimerId,
-    pub owner: Owner,
     pub label: String,
     pub timer: Timer,
 }
@@ -25,7 +18,6 @@ pub struct Kept {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewTimer {
     pub id: TimerId,
-    pub owner: Owner,
     pub label: String,
     pub length: Length,
 }
@@ -92,7 +84,7 @@ pub trait TimerStore: Send + Sync {
 
     async fn running(&self) -> Result<Vec<Kept>, StoreProblem>;
 
-    async fn rung(&self, owner: &Owner, since: u64) -> Result<Vec<Kept>, StoreProblem>;
+    async fn rung(&self, since: u64) -> Result<Vec<Kept>, StoreProblem>;
 }
 
 #[async_trait]

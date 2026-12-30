@@ -1,11 +1,12 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use tokio::sync::{watch, Mutex};
 
-use super::ports::{
-    Alarms, By, ChangeProblem, Kept, NewTimer, Owner, StoreProblem, TimerId, TimerStore,
-};
-use crate::domain::{Changed, Control, RING_UP_MS};
+use super::ports::{Alarms, By, ChangeProblem, Kept, NewTimer, StoreProblem, TimerId, TimerStore};
+use crate::domain::{Changed, Control, Timer, RING_UP_MS};
 
 const ASK_AGAIN: Duration = Duration::from_secs(5);
 
@@ -14,24 +15,26 @@ pub type ChatChanged = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct ViewTimers {
     store: Arc<dyn TimerStore>,
     alarms: Arc<dyn Alarms>,
-    chat_changed: ChatChanged,
+    chat_changed: OnceLock<ChatChanged>,
     changes: watch::Sender<u64>,
     arming: Mutex<()>,
 }
 
 impl ViewTimers {
-    pub fn new(
-        store: Arc<dyn TimerStore>,
-        alarms: Arc<dyn Alarms>,
-        chat_changed: ChatChanged,
-    ) -> Arc<Self> {
+    pub fn new(store: Arc<dyn TimerStore>, alarms: Arc<dyn Alarms>) -> Arc<Self> {
         Arc::new(Self {
             store,
             alarms,
-            chat_changed,
+            chat_changed: OnceLock::new(),
             changes: watch::Sender::new(0),
             arming: Mutex::new(()),
         })
+    }
+
+    pub fn when_a_chat_changes(&self, told: ChatChanged) {
+        if self.chat_changed.set(told).is_err() {
+            tracing::warn!("the timers already tell somebody about changed chats");
+        }
     }
 
     pub fn changes(&self) -> watch::Receiver<u64> {
@@ -53,12 +56,27 @@ impl ViewTimers {
         by: By,
     ) -> Result<Kept, ChangeProblem> {
         let now = self.alarms.now();
-        let decides = Box::new(move |timer: &crate::domain::Timer| {
+        let decides = Box::new(move |timer: &Timer| {
             timer
                 .pressed(control, seen, now)
                 .map_err(|Changed { revision }| ChangeProblem::Changed { revision })
         });
         let kept = self.store.press(id, control, by, now, decides).await?;
+        self.arm(id).await;
+        self.told(&id.chat);
+        Ok(kept)
+    }
+
+    pub async fn cancel_now(&self, id: &TimerId, by: By) -> Result<Kept, ChangeProblem> {
+        let now = self.alarms.now();
+        let decides = Box::new(move |timer: &Timer| {
+            let seen = timer.revision();
+            Ok(timer.pressed(Control::Cancel, seen, now).unwrap_or(*timer))
+        });
+        let kept = self
+            .store
+            .press(id, Control::Cancel, by, now, decides)
+            .await?;
         self.arm(id).await;
         self.told(&id.chat);
         Ok(kept)
@@ -90,12 +108,9 @@ impl ViewTimers {
         self.store.of_chat(chat).await
     }
 
-    pub async fn rings_up(&self, owner: &Owner) -> Result<Vec<Kept>, StoreProblem> {
+    pub async fn rings_up(&self) -> Result<Vec<Kept>, StoreProblem> {
         let now = self.alarms.now();
-        let rung = self
-            .store
-            .rung(owner, now.saturating_sub(RING_UP_MS))
-            .await?;
+        let rung = self.store.rung(now.saturating_sub(RING_UP_MS)).await?;
         let up = |kept: &Kept| kept.timer.ring_until().is_some_and(|until| now <= until);
         Ok(rung.into_iter().filter(up).collect())
     }
@@ -151,6 +166,8 @@ impl ViewTimers {
     fn told(&self, chat: &str) {
         self.changes
             .send_modify(|count| *count = count.wrapping_add(1));
-        (self.chat_changed)(chat);
+        if let Some(told) = self.chat_changed.get() {
+            told(chat);
+        }
     }
 }

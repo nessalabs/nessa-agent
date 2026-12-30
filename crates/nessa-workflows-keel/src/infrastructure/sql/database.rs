@@ -1,7 +1,6 @@
 use std::{
     path::Path,
     sync::{Arc, Mutex, PoisonError},
-    time::UNIX_EPOCH,
 };
 
 use nessa_data::local::{
@@ -9,7 +8,6 @@ use nessa_data::local::{
     rusqlite::{Connection, Transaction, TransactionBehavior},
     OpenError, Schema,
 };
-use nessa_timer::clock;
 use tokio::sync::watch;
 
 use nessa_workflows::application::StoreProblem;
@@ -25,13 +23,6 @@ pub struct WorkflowDatabase {
 
 pub fn unavailable(problem: impl std::fmt::Display) -> StoreProblem {
     StoreProblem::Unavailable(problem.to_string())
-}
-
-pub fn now_ms() -> u64 {
-    let since = clock::wall_now().duration_since(UNIX_EPOCH);
-    since.map_or(0, |since| {
-        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-    })
 }
 
 impl WorkflowDatabase {

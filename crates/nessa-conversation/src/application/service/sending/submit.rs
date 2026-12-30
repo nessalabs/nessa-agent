@@ -1150,6 +1150,7 @@ impl ConversationService {
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
             if !known && !writer.is_internal() && shows {
+                service.chat_goes_on(&id);
                 let said_at = service
                     .summarize_message(
                         &id,

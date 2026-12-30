@@ -2810,6 +2810,7 @@ async fn conversations(
     let built_chat_sink = built_chat_out.clone();
     let pages_directory = directory.to_path_buf();
     let folder_files_for_artifacts = folder_files.clone();
+    let view_timers = super::view_timers::open(&root);
     let service = ConversationService::with_wiring(
         dependencies,
         limits,
@@ -2855,6 +2856,7 @@ async fn conversations(
                 backoff: crate::conversation::application::FailureBackoff::default(),
             }),
             named_file_nudges: Some(named_file_nudges),
+            view_timers,
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
             browser_reads: Some(browser_reads),

@@ -7,7 +7,7 @@ use std::{
 
 use async_trait::async_trait;
 use nessa_view_timers::{
-    application::{Alarms, By, ChangeProblem, NewTimer, Owner, TimerId, ViewTimers},
+    application::{Alarms, By, ChangeProblem, NewTimer, TimerId, ViewTimers},
     domain::{Control, Length, Standing},
 };
 use nessa_view_timers_store::SqlViewTimers;
@@ -82,19 +82,12 @@ fn gateway(folder: &Path, now: u64) -> Gateway {
     let store = SqlViewTimers::open(&home.join("view-timers.sqlite3")).unwrap();
     let clock = Arc::new(HandClock::default());
     clock.at(now);
-    let timers = ViewTimers::new(Arc::new(store), clock.clone(), Arc::new(|_| {}));
+    let timers = ViewTimers::new(Arc::new(store), clock.clone());
     let keeps = timers.clone();
     Gateway {
         clock,
         timers,
         keeping: tokio::spawn(async move { keeps.keep_time().await }),
-    }
-}
-
-fn owner() -> Owner {
-    Owner {
-        organization: "acme".into(),
-        person: "dana".into(),
     }
 }
 
@@ -115,7 +108,6 @@ fn by(request: &str) -> By {
 async fn start(gateway: &Gateway) {
     let new = NewTimer {
         id: tea(),
-        owner: owner(),
         label: "Tea".into(),
         length: Length::new(20 * MINUTE).unwrap(),
     };
@@ -129,7 +121,7 @@ async fn standing(gateway: &Gateway) -> Standing {
 }
 
 async fn rings(gateway: &Gateway) -> usize {
-    gateway.timers.rings_up(&owner()).await.unwrap().len()
+    gateway.timers.rings_up().await.unwrap().len()
 }
 
 async fn until_it_rang(gateway: &Gateway) {
@@ -217,7 +209,6 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
             view: "eggs".into(),
             ..tea()
         },
-        owner: owner(),
         label: "Eggs".into(),
         length: Length::new(MINUTE).unwrap(),
     };

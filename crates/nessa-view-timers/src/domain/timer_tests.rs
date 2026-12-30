@@ -3,18 +3,14 @@ use std::collections::{HashSet, VecDeque};
 
 const STEP: u64 = 5 * 60 * 1_000;
 const LENGTH: u64 = 2 * STEP;
-const LAST: u64 = 8 * STEP;
-const CONTROLS: [Control; 4] = [
-    Control::Pause,
-    Control::Resume,
-    Control::Cancel,
-    Control::Undo,
-];
+const LAST: u64 = 7 * STEP;
+const CONTROLS: [Control; 7] = Control::ALL;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct World {
     now: u64,
     timer: Timer,
+    whole: u64,
     stopped: u64,
     rings: u8,
     closed_at: Option<u64>,
@@ -25,6 +21,7 @@ fn started() -> World {
     World {
         now: 0,
         timer: Timer::start(Length::new(LENGTH).unwrap(), 0),
+        whole: LENGTH,
         stopped: 0,
         rings: 0,
         closed_at: None,
@@ -35,7 +32,11 @@ fn started() -> World {
 fn holds(world: &World) {
     match world.timer.standing() {
         Standing::Running { ends_at } => {
-            assert_eq!(ends_at, LENGTH + world.stopped, "whole length: {world:?}");
+            assert_eq!(
+                ends_at,
+                world.whole + world.stopped,
+                "whole length: {world:?}"
+            );
             assert_eq!(world.timer.alarm(), Some(ends_at));
             assert_eq!(world.rings, 0);
         }
@@ -46,7 +47,7 @@ fn holds(world: &World) {
         }
         Standing::Finished { due, rang_at } => {
             assert!(rang_at >= due, "never early: {world:?}");
-            assert_eq!(due, LENGTH + world.stopped, "whole length: {world:?}");
+            assert_eq!(due, world.whole + world.stopped, "whole length: {world:?}");
             assert_eq!(world.timer.alarm(), None);
             assert_eq!(world.rings, 1, "rings once: {world:?}");
         }
@@ -55,7 +56,7 @@ fn holds(world: &World) {
         world.timer.length(),
         world.timer.revision(),
         world.timer.standing(),
-        world.timer.has_chat_gone_on(),
+        world.timer.is_closed(),
     );
     assert_eq!(read, Some(world.timer), "what is saved can be read");
 }
@@ -74,7 +75,7 @@ fn next(world: World) -> Vec<World> {
         });
     }
     all.push(World {
-        timer: world.timer.chat_went_on(),
+        timer: world.timer.close(),
         message_since: true,
         ..world
     });
@@ -82,6 +83,7 @@ fn next(world: World) -> Vec<World> {
         assert_eq!(rung.at, world.now);
         all.push(World {
             timer,
+            message_since: false,
             rings: world.rings + 1,
             ..world
         });
@@ -113,11 +115,30 @@ fn next(world: World) -> Vec<World> {
                 "undo too late: {world:?}"
             );
         }
+        if control == Control::More || control == Control::Restart {
+            let runs = if control == Control::More {
+                assert!(!world.message_since, "more after a message: {world:?}");
+                MORE_MS
+            } else {
+                LENGTH
+            };
+            all.push(World {
+                timer,
+                whole: world.now + runs,
+                stopped: 0,
+                rings: 0,
+                closed_at: None,
+                message_since: false,
+                ..world
+            });
+            continue;
+        }
         let cancels = control == Control::Cancel;
+        let done = control == Control::Done;
         all.push(World {
             timer,
             closed_at: cancels.then_some(world.now).or(world.closed_at),
-            message_since: world.message_since && !cancels,
+            message_since: done || (world.message_since && !cancels),
             ..world
         });
     }
@@ -167,8 +188,8 @@ fn spec_chatview_006_a_press_at_the_end_is_refused_and_the_timer_rings() {
     );
     assert_eq!(finished.came_due(LENGTH + 8), None);
     assert_eq!(finished.ring_until(), Some(LENGTH + 7 + RING_UP_MS));
-    assert_eq!(finished.chat_went_on().ring_until(), None);
-    assert_eq!(timer.chat_went_on(), timer);
+    assert_eq!(finished.close().ring_until(), None);
+    assert_eq!(timer.close(), timer);
 }
 
 #[test]
@@ -178,7 +199,7 @@ fn spec_chatview_006_undo_ends_with_its_window() {
     assert_eq!(cancelled.undo_until(), Some(last));
     assert!(cancelled.pressed(Control::Undo, 2, last).is_ok());
     assert!(cancelled.pressed(Control::Undo, 2, last + 1).is_err());
-    let went_on = cancelled.chat_went_on();
+    let went_on = cancelled.close();
     assert_eq!(went_on.undo_until(), None);
     assert!(went_on.pressed(Control::Undo, 2, 1_001).is_err());
 }
@@ -205,4 +226,25 @@ fn a_saved_timer_that_breaks_its_rules_is_not_read() {
     assert_eq!(Timer::read(length, 0, paused, false), None);
     assert_eq!(Length::new(999), None);
     assert_eq!(Length::new(Length::MOST_MS + 1), None);
+}
+
+#[test]
+fn spec_chatview_006_done_takes_the_ring_down_and_more_starts_a_new_run() {
+    let (finished, _) = started().timer.came_due(LENGTH).unwrap();
+    let seen = finished.revision();
+    let done = finished.pressed(Control::Done, seen, LENGTH).unwrap();
+    assert_eq!(done.ring_until(), None);
+    assert_eq!(done.standing(), finished.standing());
+    assert!(done.pressed(Control::Done, seen + 1, LENGTH).is_err());
+    assert!(done.pressed(Control::More, seen + 1, LENGTH).is_err());
+
+    let more = finished.pressed(Control::More, seen, LENGTH + 9).unwrap();
+    assert_eq!(more.revision(), seen + 1);
+    assert_eq!(more.length(), finished.length());
+    let again = done.pressed(Control::Restart, seen + 1, LENGTH).unwrap();
+    assert_eq!(again.alarm(), Some(2 * LENGTH));
+    assert_eq!(more.alarm(), Some(LENGTH + 9 + MORE_MS));
+    let (again, rung) = more.came_due(LENGTH + 9 + MORE_MS).unwrap();
+    assert_eq!(rung.due, LENGTH + 9 + MORE_MS);
+    assert!(again.ring_until().is_some());
 }

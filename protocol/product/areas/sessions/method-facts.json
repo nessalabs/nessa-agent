@@ -284,6 +284,15 @@
         "share_comment_only"
       ]
     },
+    "timers.press": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
     "sessions.close": {
       "changes": true,
       "repeat": "once",

@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/ViewTimer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T02:48:29.964Z
+  date: 2026-12-30T10:47:24.345Z
   config: tla/services/gateway/ViewTimer.cfg
-  modelDigest: d0577ed10d0e1827dd1a17a29b7fc0c5be093f9b795cb3bcceecc1003eeeb01e
-  states: 1370
+  modelDigest: fd1a03d13a88f289ccb4963a1e302960eb8731b053212f315335707827bef2c1
+  states: 1122
   held:
     - TypeOK
     - NeverRingsEarly
@@ -51,6 +51,8 @@ stateDiagram-v2
     Paused --> Cancelled: Cancel / keep the time left
     Cancelled --> Running: Undo in time / new end, set the alarm
     Running --> Finished: the alarm goes off at or after the end / ring once
+    Finished --> Finished: Done, or the next message / take the notice down
+    Finished --> Running: 5 more min or Restart / new end, set the alarm
     Running --> Gone: chat deleted / drop the alarm
     Paused --> Gone: chat deleted
     Cancelled --> Gone: chat deleted
@@ -74,12 +76,16 @@ stateDiagram-v2
 | Pause or Cancel at or after the end | the same | Refused as changed. The timer rings |
 | Resume, or Undo in time | the version the person saw | A new end from the time left, and a new alarm |
 | A message in the chat | a cancelled timer | Undo closes |
+| Done | the version the person saw, while the ring is up | The notice goes and the card turns small |
+| 5 more min, while the ring is up, or Restart | the version the person saw | A new run with its own end, alarm and one ring |
+| A message in the chat | a finished timer | The notice goes and the card turns small |
 | Undo too late | the time since Cancel, and whether a message came since | Refused as changed |
 | Alarm | that it was set for this version, and that the end has come | Finished, and one ring that says when it was due |
 | Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now |
 | Chat deleted | | The timer and its alarm go |
 
-A ring starts no agent turn. Undo closes with the next message in the chat or
+A ring starts no agent turn. It is up for an hour at most, so a gateway that
+was off for a day does not tell the person about a timer they have forgotten. Undo closes with the next message in the chat or
 after ten minutes, whichever comes first.
 
 ## Rules the model checks
@@ -88,7 +94,7 @@ after ten minutes, whichever comes first.
 | --- | --- |
 | `TypeOK` | Every variable stays in its declared domain. |
 | `NeverRingsEarly` | A ring comes at the end or later. |
-| `RingsAtMostOnce` | A timer rings at most once. |
+| `RingsAtMostOnce` | A timer rings at most once in each run. |
 | `RingsOnlyWhenFinished` | A paused or cancelled timer has not rung. |
 | `StoppedTimerKeepsItsTime` | A paused or cancelled timer has time left and no alarm. |
 | `AlarmIsForTheRunningTimer` | While the gateway runs, a running timer has the alarm for its own version, and nothing else has one. |
@@ -100,6 +106,8 @@ after ten minutes, whichever comes first.
 
 The model has one timer, presses one after another on the current or the last version, and
 any number of gateway restarts. It
-leaves out a press sent twice ([a view](agent-view.md) covers that), who may press, how the notice reaches the person, and changes to the
+runs a timer again for its whole length, where 5 more min is a length of its own, and a message puts a
+finished timer away just as Done does. It
+leaves out how long a ring stays up, a press sent twice ([a view](agent-view.md) covers that), who may press, how the notice reaches the person, and changes to the
 computer's own clock. The negative controls are in
 [view-timer.mjs](../../../../scripts/state-docs/probes/view-timer.mjs).

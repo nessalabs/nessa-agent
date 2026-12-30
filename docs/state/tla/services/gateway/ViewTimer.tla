@@ -25,7 +25,7 @@ vars == <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, 
 
 None == "none"
 NoPress == [control |-> None, revision |-> 0]
-Controls == {"pause", "resume", "cancel", "undo"}
+Controls == {"pause", "resume", "cancel", "undo", "done", "again"}
 
 Init ==
   /\ now = 0
@@ -51,6 +51,7 @@ Tick ==
   /\ UNCHANGED <<state, revision, endsAt, remaining, closedAt, messaged, undoneLate, alarm, rings, press, applied, chat, gateway>>
 
 PersonPresses(control) ==
+  /\ gateway = "up"
   /\ chat = "live"
   /\ press = NoPress
   /\ \E seen \in {revision, IF revision = 1 THEN 1 ELSE revision - 1} :
@@ -63,6 +64,8 @@ Allowed(control) ==
     [] control = "resume" -> state = "paused"
     [] control = "cancel" -> state = "paused" \/ (state = "running" /\ now < endsAt)
     [] control = "undo" -> state = "cancelled" /\ ~messaged /\ now - closedAt <= UndoWindow
+    [] control = "done" -> state = "finished" /\ ~messaged
+    [] control = "again" -> state = "finished"
 
 Applies ==
   /\ press.revision = revision
@@ -105,7 +108,18 @@ Apply ==
             /\ undoneLate' = (undoneLate \/ messaged \/ now - closedAt > UndoWindow)
             /\ messaged' = FALSE
             /\ alarm' = revision + 1
-  /\ UNCHANGED <<now, stopped, rings, chat, gateway>>
+       [] press.control = "done" ->
+            /\ messaged' = TRUE
+            /\ UNCHANGED <<state, endsAt, remaining, closedAt, undoneLate, alarm>>
+       [] press.control = "again" ->
+            /\ state' = "running"
+            /\ endsAt' = now + Length
+            /\ messaged' = FALSE
+            /\ alarm' = revision + 1
+            /\ UNCHANGED <<remaining, closedAt, undoneLate>>
+  /\ stopped' = IF press.control = "again" THEN now ELSE stopped
+  /\ rings' = IF press.control = "again" THEN {} ELSE rings
+  /\ UNCHANGED <<now, chat, gateway>>
 
 Refuse ==
   /\ gateway = "up"
@@ -125,8 +139,9 @@ AlarmFires ==
   /\ revision' = revision + 1
   /\ endsAt' = 0
   /\ alarm' = 0
+  /\ messaged' = FALSE
   /\ rings' = rings \cup {[revision |-> revision, due |-> endsAt, at |-> now]}
-  /\ UNCHANGED <<now, remaining, closedAt, stopped, messaged, undoneLate, press, applied, chat, gateway>>
+  /\ UNCHANGED <<now, remaining, closedAt, stopped, undoneLate, press, applied, chat, gateway>>
 
 NextMessage ==
   /\ gateway = "up"
@@ -153,8 +168,9 @@ GatewayStops ==
   /\ gateway = "up"
   /\ gateway' = "down"
   /\ alarm' = 0
+  /\ press' = NoPress
   /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, rings,
-                 press, applied, chat>>
+                 applied, chat>>
 
 GatewayStarts ==
   /\ gateway = "down"

@@ -82,6 +82,12 @@ const breaks = [
     expectedRules: ["RunsForItsWholeLength"],
     mutate: (spec) => spec.replace("endsAt' = now + remaining", "endsAt' = now + Length"),
   },
+  {
+    document: page,
+    name: "Start a finished timer again with the time it had before",
+    expectedRules: ["RunsForItsWholeLength", "NeverRingsEarly"],
+    mutate: (spec) => spec.replace("endsAt' = now + Length", "endsAt' = now"),
+  },
 ]
 
 export const probes = breaks.map((probe) => ({
