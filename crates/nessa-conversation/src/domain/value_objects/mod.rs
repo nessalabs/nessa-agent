@@ -6,6 +6,7 @@ mod conversation_deletion;
 mod lent_tools;
 mod project_icon;
 mod reply_style;
+mod rule_reach;
 mod setting_level;
 mod settings_scope;
 mod share_access;
@@ -24,6 +25,10 @@ pub use conversation_deletion::{
     ConversationDeletion, DeletionContradiction, ProviderSessionErasure, ProviderSessionLink,
 };
 pub use lent_tools::{told_lent_tools, MAX_LENT_TOOLS_TOLD, NOTHING_LENT};
+pub use rule_reach::{
+    one_name, own_server, runs_on_its_own, said_by_one_name, server_and_tool, CallFacts, CallKind,
+    CallReach, RuleReach, MAX_TARGET_BYTES, MAX_TOOL_BYTES, WEB_SEARCH,
+};
 pub use share_access::{
     Capabilities, Capability, ShareAccess, ShareAccessError, ToolChoice, ToolPolicy,
     ToolPolicyError, ToolPreset, ToolRules,

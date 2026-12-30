@@ -221,7 +221,6 @@ export function ApprovalActions({
   onAnswer,
   tips = {},
   compact = false,
-  alwaysNamed = false,
   names = answerNames,
 }: {
   options: readonly ApprovalOption[]
@@ -229,7 +228,6 @@ export function ApprovalActions({
   disabled: boolean
   onAnswer: (option: ApprovalOption, at: number) => void
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
-  alwaysNamed?: boolean
   names?: Readonly<Record<ApprovalChoice, string>>
 }) {
   const denies = options.filter((option) => option.choice === "deny")
@@ -263,7 +261,7 @@ export function ApprovalActions({
                 data-answer={option.choice}
                 onSelect={answer(option)}
               >
-                {option.label}
+                {shownName(option.label)}
               </MenuItem>
             ))}
           </DropdownMenuContent>
@@ -285,7 +283,7 @@ export function ApprovalActions({
               data-answer={refuse.choice}
               data-option={refuse.id}
               disabled={disabled}
-              title={refuse.label}
+              title={shownName(refuse.label)}
               {...tips.deny}
               onClick={answer(refuse)}
             >
@@ -301,11 +299,15 @@ export function ApprovalActions({
                 data-option={allow.id}
                 data-primary
                 disabled={disabled}
-                title={allow.label}
+                title={shownName(allow.label)}
                 {...tips[allow.choice]}
                 onClick={answer(allow)}
               >
-                <span>{names[allow.choice]}</span>
+                <span>
+                  {allow.choice === "always"
+                    ? shownName(allow.label)
+                    : names[allow.choice]}
+                </span>
               </button>
               {more}
             </div>
@@ -338,7 +340,7 @@ export function ApprovalActions({
               data-answer={refuse.choice}
               data-option={refuse.id}
               disabled={disabled}
-              title={refuse.label}
+              title={shownName(refuse.label)}
               {...tips.deny}
               onClick={answer(refuse)}
             >
@@ -365,7 +367,7 @@ export function ApprovalActions({
                     data-answer={option.choice}
                     onSelect={answer(option)}
                   >
-                    {option.label}
+                    {shownName(option.label)}
                   </MenuItem>
                 ))}
               </DropdownMenuContent>
@@ -378,8 +380,8 @@ export function ApprovalActions({
               <button
                 type="button"
                 className="workspace-button workspace-approval-always"
-                aria-label={alwaysNamed ? allowAlways.label : names.always}
-                title={allowAlways.label}
+                aria-label={shownName(allowAlways.label)}
+                title={shownName(allowAlways.label)}
                 data-answer={allowAlways.choice}
                 data-option={allowAlways.id}
                 disabled={disabled}
@@ -387,7 +389,7 @@ export function ApprovalActions({
                 onClick={answer(allowAlways)}
               >
                 <span className="workspace-approval-long" aria-hidden="true">
-                  {alwaysNamed ? allowAlways.label : names.always}
+                  {shownName(allowAlways.label)}
                 </span>
                 <span className="workspace-approval-short" aria-hidden="true">
                   {shortOf(names.always)}
@@ -402,7 +404,7 @@ export function ApprovalActions({
                 data-option={allowOnce.id}
                 data-primary
                 disabled={disabled}
-                title={allowOnce.label}
+                title={shownName(allowOnce.label)}
                 {...tips.once}
                 onClick={answer(allowOnce)}
               >

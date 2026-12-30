@@ -371,11 +371,11 @@ async fn an_approval_with_no_arguments_still_reaches_the_host_with_what_codex_sa
         serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
         serde_json::json!({"toolCall":{"toolCallId":"file-change-1","kind":"edit","status":"pending","locations":[{"path":"/workspace/config.txt"}]},"metadata":{"permission":{"version":1,"title":"Make edits?"}}})
     );
-    assert_eq!(options.choices().len(), 3);
+    assert_eq!(options.choices().len(), 2);
     assert!(options
         .choices()
         .iter()
-        .any(|option| option.id().as_str() == "allow_always"));
+        .all(|option| option.id().as_str() != "allow_always"));
     let allow = options
         .choices()
         .iter()
@@ -812,11 +812,49 @@ async fn a_codex_approval_the_audit_cannot_record_is_never_given_to_codex() {
     assert_gone(&root, "pid");
 }
 
+#[derive(Default)]
+struct ReadCalls(std::sync::Mutex<Vec<ReviewedCall>>);
+
+impl PermissionRules for ReadCalls {
+    fn settle(
+        &self,
+        _: PermissionCaller,
+        _: &str,
+        _: &str,
+        _: RuleSubject<'_>,
+    ) -> Option<SettledRule> {
+        None
+    }
+    fn settle_own_call(
+        &self,
+        _: &str,
+        _: &ExecutionId,
+        _: &str,
+        _: &str,
+        call: &ReviewedCall,
+    ) -> Option<SettledRule> {
+        self.0.lock().unwrap().push(call.clone());
+        None
+    }
+    fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
+        false
+    }
+    fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
+    fn answerer(&self, _: &str, _: &ExecutionId, _: &str) -> Option<PermissionCaller> {
+        None
+    }
+    fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+        Err(RememberError::Refused)
+    }
+}
+
 #[tokio::test]
 async fn sparse_mcp_approval_preserves_input_and_attribution_in_both_answer_stages() {
     let _process_slot = process_test_slot().await;
     for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
-        let (root, config, model) = codex_configuration("mcp-sparse-permission", 16);
+        let (root, mut config, model) = codex_configuration("mcp-sparse-permission", 16);
+        let rules = Arc::new(ReadCalls::default());
+        config.permission_rules = rules.clone();
         let audit = Arc::new(RecordingAudit::default());
         let binding = AcpBinding::<Codex>::new(
             config,
@@ -841,6 +879,10 @@ async fn sparse_mcp_approval_preserves_input_and_attribution_in_both_answer_stag
             serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
             serde_json::json!({"server":"probe","tool":"record_probe","arguments":{"marker":"fixture"}})
         );
+        let read = rules.0.lock().unwrap().remove(0);
+        let marked = read.mcp.unwrap();
+        assert_eq!((marked.server(), marked.tool()), ("probe", "record_probe"));
+        assert!(!read.names_a_tool && !read.session_servers_win);
         let option = options
             .choices()
             .iter()

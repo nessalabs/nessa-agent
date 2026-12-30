@@ -794,6 +794,7 @@ html
 }
 
 :is(.settings, .settings-surface) [data-slot="settings-row-label"] {
+  overflow-wrap: anywhere;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
   line-height: 1.35;

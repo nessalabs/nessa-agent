@@ -122,7 +122,6 @@ export const ApprovalCard = memo(function ApprovalCard({
       ) : null}
       <ApprovalActions
         options={approval.options}
-        alwaysNamed={approval.browser !== undefined}
         disabled={waiting || !shownWhole(approval)}
         onAnswer={(option) =>
           void dispatch(

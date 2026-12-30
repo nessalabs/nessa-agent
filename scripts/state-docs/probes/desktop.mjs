@@ -822,8 +822,8 @@ export const probes = [
     expectedRules: ["PersonAuditHeld"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ audit\' = IF title = "owed" THEN audit ELSE IF pending = "person" THEN "person" ELSE "helper"',
-        '/\\ audit\' = IF title = "owed" THEN audit ELSE "helper"',
+        '/\\ audit\' = IF pending = "person" THEN "person" ELSE "helper"',
+        '/\\ audit\' = "helper"',
       ),
   },
   {

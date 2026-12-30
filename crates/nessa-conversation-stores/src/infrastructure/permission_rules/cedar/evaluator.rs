@@ -4,13 +4,15 @@ use cedar_policy::{
 };
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
     standing_principal, OwnCall, PermissionRulePolicyEvaluator, PermissionRuleUnavailable,
-    RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    RuleChange, RuleDraft, RulePrincipal, RuleSettlement, StoredPermissionRule,
 };
+use crate::domain::{one_name, own_server, server_and_tool, CallReach, RuleReach};
 use crate::infrastructure::validated::Validated;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_domain::agent_execution::permissions::TurnStanding;
@@ -23,6 +25,7 @@ const PREFIX: &str = "permission.rule.";
 const OWNER: &str = "Nessa::Owner";
 const GRANT: &str = "Nessa::Grant";
 const TOOL: &str = "Nessa::Tool";
+const RULE: &str = "Nessa::Rule";
 const OWN_CALL: &str = "Nessa::OwnCall";
 const SESSION: &str = "Nessa::Session";
 const ACTION: &str = "Nessa::Action";
@@ -104,7 +107,6 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         call: &OwnCall<'_>,
     ) -> Result<Option<String>, PermissionRuleUnavailable> {
         let bundle = &self.loaded.bundle;
-        let text = |text: &str| RestrictedExpression::new_string(text.to_owned());
         let names = call.arguments.iter().flatten().map(|name| text(name));
         let attributes = [
             ("server", text(call.server)),
@@ -162,8 +164,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         principal_kind: RulePrincipal,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        call: &CallReach,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable> {
         if rules.is_empty() {
@@ -173,7 +174,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         let policies = self.loaded.rule_sets.get(&(), rules, || {
             let mut policies = bundle.policies.clone();
             for rule in rules {
-                if !grantable(bundle, rule)? {
+                if rule.effect == PermissionEffect::Allow && !grantable(bundle, rule)? {
                     continue;
                 }
                 policies
@@ -188,7 +189,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             &policies,
             principal(principal_kind)?,
             "rule.settle",
-            tool_entity(tool, source, site)?,
+            call_entity(call, source)?,
             context(workspace)?,
         )?;
         let decision = response.decision();
@@ -221,7 +222,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         &self,
         who: RulePrincipal,
         change: RuleChange,
-        grant: Option<RuleSubject<'_>>,
+        grant: Option<RuleDraft<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable> {
         let bundle = &self.loaded.bundle;
         let action = match change {
@@ -229,34 +230,24 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             RuleChange::Revoke => "rule.revoke",
             RuleChange::List => "rule.list",
         };
-        let Some((tool, site)) = grant_target(change, grant) else {
-            return Ok(false);
+        let draft = match (change, grant) {
+            (RuleChange::Grant, None) => return Ok(false),
+            (RuleChange::Grant, Some(draft)) => draft,
+            (RuleChange::Revoke | RuleChange::List, _) => RuleDraft {
+                tool: "rule",
+                reach: &RuleReach::Tool,
+                effect: PermissionEffect::Deny,
+            },
         };
         let response = authorized(
             bundle,
             &bundle.policies,
             principal(who)?,
             action,
-            tool_entity(
-                tool,
-                crate::domain::ToolSource::any_agent()
-                    .ok_or(PermissionRuleUnavailable)?
-                    .name(),
-                site,
-            )?,
+            rule_entity(&draft)?,
             Context::empty(),
         )?;
         Ok(response.decision() == Decision::Allow)
-    }
-}
-
-fn grant_target<'a>(
-    change: RuleChange,
-    grant: Option<RuleSubject<'a>>,
-) -> Option<(&'a str, Option<&'a str>)> {
-    match change {
-        RuleChange::Grant => grant.map(|grant| (grant.tool, grant.site)),
-        RuleChange::Revoke | RuleChange::List => Some(("rule", None)),
     }
 }
 
@@ -264,12 +255,17 @@ fn grantable(
     bundle: &Bundle,
     rule: &StoredPermissionRule,
 ) -> Result<bool, PermissionRuleUnavailable> {
+    let draft = RuleDraft {
+        tool: &rule.tool,
+        reach: &rule.reach,
+        effect: rule.effect,
+    };
     let response = authorized(
         bundle,
         &bundle.policies,
         principal(RulePrincipal::Owner)?,
         "rule.grant",
-        tool_entity(&rule.tool, &rule.source, rule.site.as_deref())?,
+        rule_entity(&draft)?,
         Context::empty(),
     )?;
     Ok(response.decision() == Decision::Allow)
@@ -316,13 +312,10 @@ fn rule_policy(rule: &StoredPermissionRule) -> Result<Policy, PermissionRuleUnav
         "conditions": [{
             "kind": "when",
             "body": and(
-                equals(attr("resource", "name"), value(&rule.tool)),
+                equals(attr("resource", "source"), value(&rule.source)),
                 and(
-                    equals(attr("resource", "source"), value(&rule.source)),
-                    and(
-                        equals(attr("context", "workspace"), value(&rule.workspace)),
-                        site_matches(rule.site.as_deref()),
-                    ),
+                    equals(attr("context", "workspace"), value(&rule.workspace)),
+                    covers(rule),
                 ),
             )
         }]
@@ -332,6 +325,10 @@ fn rule_policy(rule: &StoredPermissionRule) -> Result<Policy, PermissionRuleUnav
 
 fn and(left: Value, right: Value) -> Value {
     json!({ "&&": { "left": left, "right": right } })
+}
+
+fn or(left: Value, right: Value) -> Value {
+    json!({ "||": { "left": left, "right": right } })
 }
 
 fn equals(left: Value, right: Value) -> Value {
@@ -346,12 +343,48 @@ fn value(text: &str) -> Value {
     json!({ "Value": text })
 }
 
-fn site_matches(site: Option<&str>) -> Value {
-    let has_site = json!({ "has": { "left": { "Var": "resource" }, "attr": "site" } });
-    match site {
-        Some(site) => and(has_site, equals(attr("resource", "site"), value(site))),
-        None => json!({ "!": { "arg": has_site } }),
+fn covers(rule: &StoredPermissionRule) -> Value {
+    let allows = rule.effect == PermissionEffect::Allow;
+    let (server, tool) = server_and_tool(&rule.tool);
+    let named = equals(attr("resource", "name"), value(&one_name(server, tool)));
+    let kind = |kind| equals(attr("resource", "kind"), value(kind));
+    let has = |name: &str, target: &str| {
+        let present = json!({ "has": { "left": { "Var": "resource" }, "attr": name } });
+        and(present, equals(attr("resource", name), value(target)))
+    };
+    let below = |folder| {
+        let folders = if allows { "folders" } else { "under" };
+        contains(attr("resource", folders), value(folder))
+    };
+    match &rule.reach {
+        RuleReach::Tool if allows => and(and(named, kind("tool")), attr("resource", "plain")),
+        RuleReach::Tool => named,
+        RuleReach::Command(command) if allows => {
+            and(has("command", command), attr("resource", "plain"))
+        }
+        RuleReach::Command(command) => has("command", command),
+        RuleReach::Reading(folder) if allows => and(kind("read"), below(folder)),
+        RuleReach::Reading(folder) => {
+            let reads = or(or(kind("read"), kind("search")), kind("files"));
+            and(reads, below(folder))
+        }
+        RuleReach::Changes(folder) if allows => and(kind("change"), below(folder)),
+        RuleReach::Changes(folder) => {
+            let changes = or(kind("change"), kind("files"));
+            and(changes, or(below(folder), touches_above(folder)))
+        }
+        RuleReach::Site(site) => and(named, has(if allows { "site" } else { "host" }, site)),
     }
+}
+
+fn contains(set: Value, member: Value) -> Value {
+    json!({ "contains": { "left": set, "right": member } })
+}
+
+fn touches_above(folder: &str) -> Value {
+    let above = Path::new(folder).ancestors().filter_map(Path::to_str);
+    let above: Vec<Value> = above.map(value).collect();
+    json!({ "containsAny": { "left": attr("resource", "touched"), "right": { "Set": above } } })
 }
 
 fn context(workspace: &str) -> Result<Context, PermissionRuleUnavailable> {
@@ -370,22 +403,44 @@ fn principal(who: RulePrincipal) -> Result<Entity, PermissionRuleUnavailable> {
     entity(kind, id, [])
 }
 
-fn tool_entity(
-    name: &str,
-    source: &str,
-    site: Option<&str>,
-) -> Result<Entity, PermissionRuleUnavailable> {
+fn text(value: &str) -> RestrictedExpression {
+    RestrictedExpression::new_string(value.to_owned())
+}
+
+fn texts(values: &[String]) -> RestrictedExpression {
+    RestrictedExpression::new_set(values.iter().map(|value| text(value)))
+}
+
+fn call_entity(call: &CallReach, source: &str) -> Result<Entity, PermissionRuleUnavailable> {
     let mut attributes = vec![
-        ("name", RestrictedExpression::new_string(name.to_owned())),
-        (
-            "source",
-            RestrictedExpression::new_string(source.to_owned()),
-        ),
+        ("name", text(call.tool())),
+        ("source", text(source)),
+        ("kind", text(call.kind().name())),
+        ("plain", RestrictedExpression::new_bool(call.plain())),
+        ("folders", texts(call.folders())),
+        ("under", texts(call.under())),
+        ("touched", texts(call.touched())),
     ];
-    if let Some(site) = site.filter(|site| !site.is_empty()) {
-        attributes.push(("site", RestrictedExpression::new_string(site.to_owned())));
-    }
-    entity(TOOL, &format!("{source}/{name}"), attributes)
+    attributes.extend(call.command().map(|command| ("command", text(command))));
+    attributes.extend(call.site().map(|site| ("site", text(site))));
+    attributes.extend(call.host().map(|host| ("host", text(host))));
+    entity(TOOL, &format!("{source}/{}", call.tool()), attributes)
+}
+
+fn rule_entity(draft: &RuleDraft<'_>) -> Result<Entity, PermissionRuleUnavailable> {
+    let (server, tool) = server_and_tool(draft.tool);
+    let allows = draft.effect == PermissionEffect::Allow;
+    let flag = RestrictedExpression::new_bool;
+    let attributes = [
+        ("tool", text(tool)),
+        ("served", flag(server.is_some())),
+        ("own", flag(server.is_some_and(own_server))),
+        ("kind", text(draft.reach.kind_on(draft.tool).name())),
+        ("reach", text(draft.reach.name())),
+        ("allows", flag(allows)),
+        ("pushes", flag(draft.reach.pushes())),
+    ];
+    entity(RULE, "rule", attributes)
 }
 
 fn entity(

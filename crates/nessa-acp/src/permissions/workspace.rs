@@ -4,14 +4,15 @@
 //! climbs out with `..`, or that follows a symlink outside the workspace is
 //! the deny class. The bytes a read returns are sent to the model provider;
 //! staying inside the workspace is not a claim that they stay on the machine.
+use super::named_files::NamedFiles;
 use crate::workspace_paths::WorkspacePaths;
 use nessa_agent_domain::agent_execution::{
-    permissions::PermissionToolClass,
-    tools::{FileLocation, ToolKind},
+    permissions::{CallPlaces, PermissionToolClass},
+    tools::ToolKind,
 };
 use nessa_agent_ports::clock::{within, Clock};
 use std::{
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -23,51 +24,103 @@ use tokio::sync::Semaphore;
 /// (`a_stuck_filesystem_is_the_deny_class_and_does_not_hold_classification`).
 pub(crate) const PATH_RESOLUTION_BOUND: Duration = Duration::from_millis(250);
 
-/// The deadline class for a review of `kind` touching `locations` in `workspace`.
-///
-/// Read and search are read-only only when every target path canonicalizes to
-/// a path inside `workspace`. No path, a missing file, a symlink that leaves,
-/// or any other kind is [`PermissionToolClass::Other`]. The worker classifies
-/// through [`bounded_review_class`]; this wrapper is what the tests call.
-#[cfg(test)]
-pub(crate) fn review_class(
-    kind: Option<ToolKind>,
-    locations: &Option<Vec<FileLocation>>,
-    workspace: &Path,
-) -> PermissionToolClass {
-    use crate::workspace_paths::{FilesystemPaths, WorkspacePaths};
-    review_class_with(kind, locations, workspace, &mut |path| {
-        FilesystemPaths.resolve(path)
-    })
+/// What the disk says about a review: its deadline class, and where the files
+/// it names really are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReviewReading {
+    pub(crate) class: PermissionToolClass,
+    /// Absent when a place could not be read in time, or at all.
+    pub(crate) places: Option<CallPlaces>,
 }
 
-/// Classify `kind` and `locations` by resolving paths through `canonicalize`.
-///
-/// `canonicalize` is the filesystem read. The worker passes one that runs off
-/// its task and gives up at [`PATH_RESOLUTION_BOUND`]. A path that does not
-/// resolve is outside the read-only class.
-pub(crate) fn review_class_with(
-    kind: Option<ToolKind>,
-    locations: &Option<Vec<FileLocation>>,
-    workspace: &Path,
-    canonicalize: &mut dyn FnMut(&Path) -> Option<PathBuf>,
-) -> PermissionToolClass {
-    if !matches!(kind, Some(ToolKind::Read | ToolKind::Search)) {
-        return PermissionToolClass::Other;
+impl ReviewReading {
+    const UNREAD: Self = Self {
+        class: PermissionToolClass::Other,
+        places: None,
+    };
+}
+
+/// What of a review is read from the disk.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ReviewSubject {
+    pub(crate) kind: Option<ToolKind>,
+    /// Whether the agent reported a place itself.
+    pub(crate) located: bool,
+    /// Whether a person's saved rules can apply to the agent. A "never" may
+    /// then cover what was not understood, so silence must not allow it.
+    pub(crate) saves_rules: bool,
+    pub(crate) named: NamedFiles,
+}
+
+/// A path another program may read differently than Nessa does.
+fn unsure(file: &str) -> bool {
+    file.is_empty() || file.trim() != file || file.starts_with('~')
+}
+
+/// `path` with each `..` taken away before any link is followed, which is how
+/// some agents read one. The disk takes it away after.
+fn by_its_text(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
     }
-    let Some(locations) = locations.as_ref().filter(|paths| !paths.is_empty()) else {
-        return PermissionToolClass::Other;
+    plain
+}
+
+/// Where `file` is. Both places, when a `..` past a link leads to two.
+fn places_of(file: &str, workspace: &Path, paths: &dyn WorkspacePaths) -> (Vec<PathBuf>, bool) {
+    if unsure(file) {
+        return (Vec::new(), false);
+    }
+    let written = workspace.join(file);
+    let on_disk = paths.place(&written);
+    let climbs = written
+        .components()
+        .any(|part| matches!(part, Component::ParentDir));
+    let by_text = if climbs {
+        paths.place(&by_its_text(&written))
+    } else {
+        on_disk.clone()
     };
-    let Some(workspace) = canonicalize(workspace) else {
-        return PermissionToolClass::Other;
+    let sure = on_disk.is_some() && on_disk == by_text;
+    let mut places: Vec<PathBuf> = on_disk.into_iter().chain(by_text).collect();
+    places.dedup();
+    (places, sure)
+}
+
+/// Reads `subject` once, for the rules and for the deadline.
+///
+/// A read or search is read-only when the agent reported a place and every
+/// place the call names is there already, inside `workspace`, and leads to one
+/// file however it is read. Everything else is [`PermissionToolClass::Other`].
+fn read(subject: &ReviewSubject, workspace: &Path, paths: &dyn WorkspacePaths) -> ReviewReading {
+    let Some(project) = paths.resolve(workspace) else {
+        return ReviewReading::UNREAD;
     };
-    if locations
-        .iter()
-        .all(|location| path_inside(location.path().as_str(), &workspace, canonicalize))
-    {
+    let mut known = Vec::new();
+    let mut certain = true;
+    for file in &subject.named.files {
+        let (places, sure) = places_of(file, workspace, paths);
+        known.extend(places);
+        certain &= sure;
+    }
+    let reads = matches!(subject.kind, Some(ToolKind::Read | ToolKind::Search));
+    let understood = certain && (subject.named.whole || !subject.saves_rules);
+    let inside = |place: &PathBuf| place.starts_with(&project) && paths.resolve(place).is_some();
+    let class = if reads && subject.located && understood && known.iter().all(inside) {
         PermissionToolClass::ReadOnly
     } else {
         PermissionToolClass::Other
+    };
+    let whole = subject.named.whole && certain;
+    ReviewReading {
+        class,
+        places: Some(CallPlaces::new(project, known, whole)),
     }
 }
 
@@ -80,20 +133,18 @@ pub(crate) fn review_class_with(
 /// read until the read returns, including after the wait has given up, so a
 /// later review does not start another
 /// (`a_classification_still_running_is_not_started_again`).
-pub(crate) async fn bounded_review_class(
+pub(crate) async fn bounded_review(
     clock: &dyn Clock,
     in_flight: &Arc<Semaphore>,
-    kind: Option<ToolKind>,
-    locations: Option<Vec<FileLocation>>,
+    subject: ReviewSubject,
     workspace: PathBuf,
     paths: Arc<dyn WorkspacePaths>,
-) -> PermissionToolClass {
-    review_class_on(
+) -> ReviewReading {
+    review_on(
         &RESOLVER_THREADS,
         clock,
         in_flight,
-        kind,
-        locations,
+        subject,
         workspace,
         paths,
     )
@@ -107,27 +158,24 @@ pub(crate) async fn bounded_review_class(
 const MAX_RESOLVER_THREADS: usize = 16;
 static RESOLVER_THREADS: Semaphore = Semaphore::const_new(MAX_RESOLVER_THREADS);
 
-/// [`bounded_review_class`] with `threads` as the process's read bound.
-async fn review_class_on(
+/// [`bounded_review`] with `threads` as the process's read bound.
+async fn review_on(
     threads: &'static Semaphore,
     clock: &dyn Clock,
     in_flight: &Arc<Semaphore>,
-    kind: Option<ToolKind>,
-    locations: Option<Vec<FileLocation>>,
+    subject: ReviewSubject,
     workspace: PathBuf,
     paths: Arc<dyn WorkspacePaths>,
-) -> PermissionToolClass {
+) -> ReviewReading {
     let Ok(permit) = Arc::clone(in_flight).try_acquire_owned() else {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     };
     let Ok(thread) = threads.try_acquire() else {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     };
     let work = move || {
         let _permits = (permit, thread);
-        review_class_with(kind, &locations, &workspace, &mut |path| {
-            paths.resolve(path)
-        })
+        read(&subject, &workspace, &*paths)
     };
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
@@ -136,435 +184,15 @@ async fn review_class_on(
             let _ = sender.send(work());
         });
     if spawned.is_err() {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     }
     let deadline = clock.now() + PATH_RESOLUTION_BOUND;
     match within(clock, deadline, receiver).await {
-        Some(Ok(class)) => class,
-        _ => PermissionToolClass::Other,
+        Some(Ok(reading)) => reading,
+        _ => ReviewReading::UNREAD,
     }
-}
-
-fn path_inside(
-    raw: &str,
-    workspace: &Path,
-    canonicalize: &mut dyn FnMut(&Path) -> Option<PathBuf>,
-) -> bool {
-    let path = Path::new(raw);
-    let joined = if path.is_absolute() {
-        PathBuf::from(path)
-    } else {
-        workspace.join(path)
-    };
-    let Some(canonical) = canonicalize(&joined) else {
-        return false;
-    };
-    canonical.starts_with(workspace)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use nessa_agent_domain::agent_execution::tools::FilePath;
-    use nessa_agent_ports::clock::RuntimeClock;
-    use std::fs;
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
-    use tokio::time::timeout;
-
-    fn location(path: &Path) -> FileLocation {
-        FileLocation::new(FilePath::new(path.to_str().unwrap()).unwrap(), None)
-    }
-
-    fn link_outside(target: &Path, link: &Path) {
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(target, link).unwrap();
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_file(target, link).unwrap();
-    }
-
-    fn at(root: &Path, name: &str) -> std::path::PathBuf {
-        let path = root.join(name);
-        fs::write(&path, "contents").unwrap();
-        path
-    }
-
-    #[test]
-    fn only_an_in_workspace_read_or_search_is_read_only() {
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let outside_dir = root.path().join("home");
-        fs::create_dir(&outside_dir).unwrap();
-        let ssh = at(&outside_dir, ".ssh");
-        let locations = Some(vec![location(&inside)]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &locations, &workspace),
-            PermissionToolClass::ReadOnly
-        );
-        assert_eq!(
-            review_class(Some(ToolKind::Search), &locations, &workspace),
-            PermissionToolClass::ReadOnly
-        );
-        let relative = Some(vec![FileLocation::new(
-            FilePath::new("notes.txt").unwrap(),
-            None,
-        )]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &relative, &workspace),
-            PermissionToolClass::ReadOnly
-        );
-        let climbed = workspace.join("sub");
-        fs::create_dir(&climbed).unwrap();
-        let stayed = Some(vec![FileLocation::new(
-            FilePath::new("sub/../notes.txt").unwrap(),
-            None,
-        )]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &stayed, &workspace),
-            PermissionToolClass::ReadOnly
-        );
-
-        let ssh_locations = Some(vec![location(&ssh)]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &ssh_locations, &workspace),
-            PermissionToolClass::Other,
-            "~/.ssh-style path"
-        );
-        let climbed_out = Some(vec![FileLocation::new(
-            FilePath::new("../home/.ssh").unwrap(),
-            None,
-        )]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &climbed_out, &workspace),
-            PermissionToolClass::Other,
-            ".."
-        );
-        link_outside(&ssh, &workspace.join("looks-inside"));
-        let escaped = Some(vec![location(&workspace.join("looks-inside"))]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &escaped, &workspace),
-            PermissionToolClass::Other,
-            "symlink escape"
-        );
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &None, &workspace),
-            PermissionToolClass::Other,
-            "no path"
-        );
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &Some(vec![]), &workspace),
-            PermissionToolClass::Other
-        );
-        let mixed = Some(vec![location(&inside), location(&ssh)]);
-        assert_eq!(
-            review_class(Some(ToolKind::Search), &mixed, &workspace),
-            PermissionToolClass::Other
-        );
-        let missing = Some(vec![FileLocation::new(
-            FilePath::new(workspace.join("missing.txt").to_str().unwrap()).unwrap(),
-            None,
-        )]);
-        assert_eq!(
-            review_class(Some(ToolKind::Read), &missing, &workspace),
-            PermissionToolClass::Other
-        );
-    }
-
-    #[tokio::test]
-    async fn classification_reads_paths_only_through_the_injected_resolver() {
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("absent-workspace");
-        let elsewhere = root.path().join("elsewhere");
-        let budget = Arc::new(Semaphore::new(1));
-        let clock = RuntimeClock::new();
-        let read = |name: &str| {
-            let elsewhere = elsewhere.clone();
-            super::bounded_review_class(
-                &clock,
-                &budget,
-                Some(ToolKind::Read),
-                Some(vec![location(&workspace.join(name))]),
-                workspace.clone(),
-                Arc::new(move |path: &Path| {
-                    Some(if path.ends_with("link") {
-                        elsewhere.join("secret")
-                    } else {
-                        path.to_path_buf()
-                    })
-                }),
-            )
-        };
-        assert!(!workspace.exists());
-        assert_eq!(read("notes.txt").await, PermissionToolClass::ReadOnly);
-        assert_eq!(read("link").await, PermissionToolClass::Other);
-    }
-
-    #[tokio::test]
-    async fn a_stuck_filesystem_is_the_deny_class_and_does_not_hold_classification() {
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let locations = Some(vec![location(&inside)]);
-        let budget = Arc::new(Semaphore::new(1));
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_read = Arc::clone(&stop);
-        let started = std::time::Instant::now();
-        let class = super::bounded_review_class(
-            &RuntimeClock::new(),
-            &budget,
-            Some(ToolKind::Read),
-            locations,
-            workspace,
-            Arc::new(move |_: &Path| {
-                let began = std::time::Instant::now();
-                while began.elapsed() < Duration::from_secs(5) {
-                    if stop_for_read.load(Ordering::Relaxed) {
-                        return None;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                None
-            }),
-        )
-        .await;
-        assert_eq!(class, PermissionToolClass::Other);
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "classification waited on the filesystem for {:?}",
-            started.elapsed()
-        );
-        stop.store(true, Ordering::Relaxed);
-    }
-
-    #[tokio::test]
-    async fn a_classification_still_running_is_not_started_again() {
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let budget = Arc::new(Semaphore::new(1));
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_read = Arc::clone(&stop);
-        let first = {
-            let budget = Arc::clone(&budget);
-            let locations = Some(vec![location(&inside)]);
-            let workspace = workspace.clone();
-            tokio::spawn(async move {
-                super::bounded_review_class(
-                    &RuntimeClock::new(),
-                    &budget,
-                    Some(ToolKind::Read),
-                    locations,
-                    workspace,
-                    Arc::new(move |_: &Path| {
-                        while !stop_for_read.load(Ordering::Relaxed) {
-                            std::thread::sleep(Duration::from_millis(20));
-                        }
-                        None
-                    }),
-                )
-                .await
-            })
-        };
-        timeout(Duration::from_secs(1), async {
-            loop {
-                if budget.available_permits() == 0 {
-                    return;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the first classification never took its permit");
-        let started = std::time::Instant::now();
-        let second = super::bounded_review_class(
-            &RuntimeClock::new(),
-            &budget,
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
-            workspace,
-            Arc::new(|_: &Path| Some(std::path::PathBuf::from("/"))),
-        )
-        .await;
-        assert_eq!(second, PermissionToolClass::Other);
-        assert!(
-            started.elapsed() < Duration::from_millis(100),
-            "a second classification waited {:?}",
-            started.elapsed()
-        );
-        stop.store(true, Ordering::Relaxed);
-        assert_eq!(
-            timeout(Duration::from_secs(2), first)
-                .await
-                .expect("the first classification did not finish")
-                .expect("the first classification panicked"),
-            PermissionToolClass::Other
-        );
-    }
-
-    #[tokio::test]
-    async fn stuck_reads_across_workers_share_one_bound() {
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let threads: &'static Semaphore = Box::leak(Box::new(Semaphore::new(1)));
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_read = Arc::clone(&stop);
-        struct Release(Arc<AtomicBool>);
-        impl Drop for Release {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
-        let _release = Release(Arc::clone(&stop));
-        let stuck = {
-            let locations = Some(vec![location(&inside)]);
-            let workspace = workspace.clone();
-            tokio::spawn(async move {
-                super::review_class_on(
-                    threads,
-                    &RuntimeClock::new(),
-                    &Arc::new(Semaphore::new(1)),
-                    Some(ToolKind::Read),
-                    locations,
-                    workspace,
-                    Arc::new(move |_: &Path| {
-                        while !stop_for_read.load(Ordering::Relaxed) {
-                            std::thread::sleep(Duration::from_millis(20));
-                        }
-                        None
-                    }),
-                )
-                .await
-            })
-        };
-        timeout(Duration::from_secs(1), async {
-            while threads.available_permits() != 0 {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the stuck read never took its thread");
-        let read = Arc::new(AtomicBool::new(false));
-        let read_for_resolver = Arc::clone(&read);
-        let other = super::review_class_on(
-            threads,
-            &RuntimeClock::new(),
-            &Arc::new(Semaphore::new(1)),
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
-            workspace,
-            Arc::new(move |_: &Path| {
-                read_for_resolver.store(true, Ordering::Relaxed);
-                Some(std::path::PathBuf::from("/"))
-            }),
-        )
-        .await;
-        assert_eq!(other, PermissionToolClass::Other);
-        assert!(
-            !read.load(Ordering::Relaxed),
-            "a second read thread started"
-        );
-        assert_eq!(stuck.await.unwrap(), PermissionToolClass::Other);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_stuck_read_does_not_hold_runtime_shutdown() {
-        use nessa_agent_ports::clock::manual::ManualClock;
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_read = Arc::clone(&stop);
-        let (dropped_sender, dropped) = std::sync::mpsc::channel();
-        let shutdown = std::thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            let class = runtime.block_on(async {
-                let clock = ManualClock::default();
-                let budget = Arc::new(Semaphore::new(1));
-                let classification = super::bounded_review_class(
-                    &clock,
-                    &budget,
-                    Some(ToolKind::Read),
-                    Some(vec![location(&inside)]),
-                    workspace,
-                    Arc::new(move |_: &Path| {
-                        while !stop_for_read.load(Ordering::Relaxed) {
-                            std::thread::sleep(Duration::from_millis(20));
-                        }
-                        None
-                    }),
-                );
-                tokio::join!(classification, clock.run_out(|_| true)).0
-            });
-            drop(runtime);
-            let _ = dropped_sender.send(class);
-        });
-        let class = dropped.recv_timeout(Duration::from_secs(5));
-        stop.store(true, Ordering::Relaxed);
-        shutdown.join().unwrap();
-        assert_eq!(
-            class.expect("dropping the runtime waited for the stuck read"),
-            PermissionToolClass::Other
-        );
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_stuck_filesystem_gives_up_on_the_injected_clock() {
-        use nessa_agent_ports::clock::manual::ManualClock;
-        let root = tempfile::tempdir().unwrap();
-        let workspace = root.path().join("workspace");
-        fs::create_dir(&workspace).unwrap();
-        let inside = at(&workspace, "notes.txt");
-        let budget = Arc::new(Semaphore::new(1));
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_read = Arc::clone(&stop);
-        struct Release(Arc<AtomicBool>);
-        impl Drop for Release {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
-        let _release = Release(stop);
-        let clock = ManualClock::default();
-        let mut classifying = Box::pin(super::bounded_review_class(
-            &clock,
-            &budget,
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
-            workspace,
-            Arc::new(move |_: &Path| {
-                while !stop_for_read.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                None
-            }),
-        ));
-        assert!(
-            timeout(PATH_RESOLUTION_BOUND * 4, &mut classifying)
-                .await
-                .is_err(),
-            "classification gave up before the injected clock moved"
-        );
-        let wait = clock.run_out(|_| true).await;
-        assert_eq!(wait.limit(), PATH_RESOLUTION_BOUND);
-        assert_eq!(
-            timeout(Duration::from_secs(1), classifying)
-                .await
-                .expect("classification outlived the injected bound"),
-            PermissionToolClass::Other
-        );
-    }
-}
+#[path = "../../tests/acp/permissions/workspace.rs"]
+mod tests;

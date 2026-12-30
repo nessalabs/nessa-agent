@@ -80,13 +80,14 @@ ApplyExit ==
   /\ bound
   /\ noted' = "applied"
   /\ life' = "ended"
-  /\ audit' = IF title = "owed" THEN audit ELSE IF pending = "person" THEN "person" ELSE "helper"
+  /\ title' = "same"
+  /\ audit' = IF pending = "person" THEN "person" ELSE "helper"
   /\ pending' = "none"
   /\ stop' = "exit"
   /\ file' = "absent"
   /\ savedTitle' = "absent"
   /\ resume' = resume
-  /\ UNCHANGED <<step, bound, title, person, shown, asked, accepted>>
+  /\ UNCHANGED <<step, bound, person, shown, asked, accepted>>
 
 \* The close already removed the record. The later exit is consumed and
 \* does not rewrite the audit that close wrote.
@@ -199,8 +200,10 @@ WriteTitle ==
   /\ title' = "owed"
   /\ audit' = "person"
   /\ savedTitle' = "new"
+  /\ shown' = "new"
+  /\ accepted' = TRUE
   /\ pending' = "title"
-  /\ UNCHANGED <<step, bound, life, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED <<step, bound, life, noted, person, file, stop, asked>>
 
 \* RenameAck Ok, stored. The helper now holds the committed title.
 \* The audit is not rewritten.
@@ -295,7 +298,7 @@ SaveReport ==
   /\ resume = "on"
   /\ life = "running"
   /\ file' = "kept"
-  /\ savedTitle' = IF title = "owed" THEN "new" ELSE shown
+  /\ savedTitle' = shown
   /\ pending' = IF pending = "person" THEN "person" ELSE IF pending = "title" THEN "title" ELSE "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>

@@ -16,6 +16,7 @@ mod permission;
 pub(crate) mod review_content;
 mod review_decline;
 mod review_limits;
+mod reviewed_call;
 mod standing;
 #[doc(hidden)]
 pub use deadline::checked_deadline_reason;
@@ -41,4 +42,5 @@ pub use review_decline::{
 pub use review_limits::{
     MAX_OPEN_REVIEWS, MAX_REVIEW_OPTIONS, MAX_REVIEW_OPTION_LABEL_BYTES, MAX_REVIEW_TOOL_NAME_BYTES,
 };
+pub use reviewed_call::{CallPlaces, LastingChoices, ReviewedCall, RuleSubject};
 pub use standing::TurnStanding;
