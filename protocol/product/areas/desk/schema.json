@@ -2425,7 +2425,7 @@
     "ServicesStopParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Stop a service (services.stop) and wait until its program is gone, at most 10 seconds. One that is over stays as it is.",
+      "description": "Stop a service (services.stop) and wait until its program is gone, at most 20 seconds. One that is over stays as it is.",
       "properties": {
         "requestId": {
           "type": "string",

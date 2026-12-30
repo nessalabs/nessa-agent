@@ -82,8 +82,11 @@ shows all of them. Issue: [#3292](https://github.com/nessalabs/nessa-agent/issue
 
 - **A chat with a running service doesn't move.** Its folder and its servers are here, so
   the move is refused until they are stopped, as it is while the chat is at work. What is
-  over stays listed here and is not started again while the chat is away.
-- **A stop is answered within 30 seconds.** When nothing can be learned of the program by
+  over stays listed here and is not started again while the chat is away. Whether a chat
+  is here is asked at the start itself, in the order of starts. A chat that was handed over
+  and is taken back can't refuse to go, so its services here are ended, and asked again
+  until they are.
+- **A stop is answered within 20 seconds.** When nothing can be learned of the program by
   then, the answer is that it still runs. The wish stays, and is carried out when Shepherd
   can be asked again.
 
@@ -154,8 +157,9 @@ list when a person or its agent removes it, or with its chat. The model is on th
 | Two gateways overlap in an update | The next one waits for the name and tries again. It never says ended meanwhile |
 | An older run reports late | Dropped |
 | The chat is moved while one runs | The move is refused, and says why |
+| A chat handed to this computer is taken back while one runs | It is ended here |
 | One is started while the chat is moving | Refused |
-| Shepherd can't be asked while a stop waits | After 30 seconds: it still runs. The stop is carried out later |
+| Shepherd can't be asked while a stop waits | After 20 seconds: it still runs. The stop is carried out later |
 | The start can't be written down | Refused, and nothing starts |
 
 ## Requirements
@@ -183,7 +187,7 @@ list when a person or its agent removes it, or with its chat. The model is on th
   Required scenarios: seen-opened-stopped
 
 - **SERVICES-012**: A chat leaves this machine only when none of its services runs, and none starts for it while it leaves or is away.
-  Required scenarios: a-chat-stays-while-its-server-runs, nothing-starts-while-its-chat-moves, none-starts-again-for-a-chat-that-left
+  Required scenarios: a-chat-stays-while-its-server-runs, nothing-starts-while-its-chat-moves, none-starts-again-for-a-chat-that-left, what-ran-for-a-chat-that-left-ends, a-chat-that-was-taken-back-ends-its-servers
 
 ## Who owns what
 

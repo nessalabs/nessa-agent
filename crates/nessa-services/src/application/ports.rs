@@ -1,5 +1,7 @@
 use async_trait::async_trait;
 
+use nessa_conversation_core::ConversationId;
+
 use crate::domain::{Entry, Port, Service, ServiceId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,11 @@ pub trait ServiceStore: Send + Sync {
     async fn remove(&self, service: &ServiceId, entry: Entry) -> Result<(), StoreProblem>;
 
     async fn note(&self, entry: Entry) -> Result<(), StoreProblem>;
+}
+
+#[async_trait]
+pub trait Places: Send + Sync {
+    async fn works_here(&self, chat: &ConversationId) -> Option<bool>;
 }
 
 #[async_trait]

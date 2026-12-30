@@ -1,6 +1,13 @@
 #![cfg(unix)]
 
-use std::{ffi::OsString, sync::Arc, time::Duration};
+use std::{
+    ffi::OsString,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
@@ -12,7 +19,7 @@ use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_product_values::Method;
-use nessa_services::application::{Services, StartRequest, Started};
+use nessa_services::application::{Places, Services, StartRequest, Started};
 use nessa_services::domain::{Actor, ServiceCommand, ServiceName, State};
 use nessa_services_host::{LogFiles, LoopbackPorts, ShepherdKeeper, SqlServices};
 use serde_json::{json, Value};
@@ -33,9 +40,14 @@ impl MayOpenTerminals for HerChats {
             false => Err(MayNot::NoSuchChat),
         }
     }
+}
 
-    async fn works_here(&self, chat: &ConversationId) -> Result<bool, MayNot> {
-        Ok(chat.to_string() != ANOTHER_OF_HERS)
+struct OneIsAway(AtomicBool);
+
+#[async_trait]
+impl Places for OneIsAway {
+    async fn works_here(&self, chat: &ConversationId) -> Option<bool> {
+        Some(!self.0.load(Ordering::SeqCst) || chat.to_string() != ANOTHER_OF_HERS)
     }
 }
 
@@ -51,6 +63,7 @@ impl LaunchSearchPath for ThisPath {
 struct Desk {
     folder: tempfile::TempDir,
     services: Services,
+    away: Arc<OneIsAway>,
     area: Arc<ServicesArea>,
 }
 
@@ -70,7 +83,10 @@ async fn desk() -> Desk {
     )
     .await
     .unwrap();
+    let away = Arc::new(OneIsAway(AtomicBool::new(false)));
+    services.attach(away.clone());
     Desk {
+        away,
         area: ServicesArea::new(Some(services.clone()), Arc::new(HerChats)),
         folder,
         services,
@@ -220,6 +236,7 @@ async fn spec_services_012_none_starts_again_for_a_chat_that_left() {
     let ask = || one(ANOTHER_OF_HERS, &web);
     let stopped = desk.ask::<ServicesStop>("ada", ask()).await;
     assert_eq!(stopped.unwrap()["service"]["state"], "stopped");
+    desk.away.0.store(true, Ordering::SeqCst);
     let again = desk.ask::<ServicesStart>("ada", ask()).await;
     assert_eq!(refusal(again).1, "service_cannot_run_here");
     desk.ask::<ServicesRemove>("ada", ask()).await.unwrap();

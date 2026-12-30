@@ -26,6 +26,7 @@ pub enum Actor {
         credential: String,
     },
     ChatDeleted,
+    ChatLeft,
     Itself,
     GatewayCameBack,
 }

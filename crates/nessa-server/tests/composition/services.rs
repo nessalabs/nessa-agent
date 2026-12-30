@@ -11,6 +11,15 @@ impl LaunchSearchPath for ThisPath {
     }
 }
 
+struct AllHere;
+
+#[async_trait::async_trait]
+impl Places for AllHere {
+    async fn works_here(&self, _: &ConversationId) -> Option<bool> {
+        Some(true)
+    }
+}
+
 const ADA: u8 = 1;
 const BEN: u8 = 2;
 
@@ -27,12 +36,10 @@ async fn desk() -> Desk {
     let folder = tempfile::tempdir().unwrap();
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    Desk {
-        services: compose(&private, Vec::new(), Arc::new(ThisPath))
-            .await
-            .unwrap(),
-        folder,
-    }
+    let services = compose(&private, Vec::new(), Arc::new(ThisPath)).await;
+    let services = services.unwrap();
+    services.attach(Arc::new(AllHere));
+    Desk { services, folder }
 }
 
 impl Desk {

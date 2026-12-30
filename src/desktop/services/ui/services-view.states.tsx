@@ -89,6 +89,14 @@ export const Longest = opened(
   showing([long, shop], {}, `${"https://localhost:65535/".repeat(20)}\n`.repeat(30)),
 )
 export const EmptyLog = opened(showing([worker], {}, ""))
+export const CutLog = opened(
+  showing([shop], {
+    log: async () => ({
+      ok: true,
+      value: { run: 2, text: "GET / 200 in 41ms", cut: true },
+    }),
+  }),
+)
 export const LogNotRead = opened(
   showing([shop], { log: async () => ({ ok: false, why: "unanswered" }) }),
 )

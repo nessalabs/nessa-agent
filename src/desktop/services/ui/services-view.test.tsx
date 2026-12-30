@@ -125,3 +125,25 @@ it("[SERVICES-010|test|each-state] says that there are none", async () => {
   await show(sampleServices([]))
   expect(place.textContent).toContain("No services")
 })
+
+it("says when older lines are left out, and never shows an old run's log for a new one", async () => {
+  let services: readonly Service[] = [shop]
+  let isReadable = true
+  const source: ServicesSource = {
+    ...sampleServices(),
+    list: async () => ({ ok: true, value: services }),
+    log: async () =>
+      isReadable
+        ? { ok: true, value: { run: shop.run, text: "the old run", cut: true } }
+        : { ok: false, why: "unanswered" },
+  }
+  await show(source)
+  await press(row("Shop")?.querySelector<HTMLElement>(".service-open"))
+  expect(place.querySelector("pre")?.textContent).toBe(
+    "Older lines aren’t shown.\nthe old run",
+  )
+  isReadable = false
+  services = [{ ...shop, run: shop.run + 1 }]
+  await show(source, "2")
+  expect(place.querySelector("pre")?.textContent).toBe("The log can’t be read right now.")
+})

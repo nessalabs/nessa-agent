@@ -119,7 +119,7 @@ fn not_done(why: &NotDone) -> String {
         NotDone::TooMany => {
             return format!("This chat runs {MOST_RUNNING} services already, or lists too many. Stop or remove one first.")
         }
-        NotDone::ChatIsGoing => "This chat is being deleted or moved.",
+        NotDone::ChatIsGoing => "This chat is being deleted.",
         NotDone::NoSuchService => "This chat has no service with that name.",
         NotDone::StillRuns => "It still runs. Stop it, or ask for that again.",
         NotDone::NotRecorded => "Nothing was done, because it could not be written down.",

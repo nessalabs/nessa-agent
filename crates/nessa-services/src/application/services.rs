@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     future::Future,
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 
@@ -12,13 +12,13 @@ use nessa_timer::clock;
 use tokio::sync::watch;
 
 use super::keeping::{self, Slot};
-use super::{Keeper, LogPart, Logs, Ports, ServiceStore, StoreProblem};
+use super::{Keeper, LogPart, Logs, Places, Ports, ServiceStore, StoreProblem};
 use crate::domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, What};
 
 pub const MOST_RUNNING: usize = 8;
 pub const MOST_KEPT: usize = 32;
 pub const LONGEST_LOG: usize = 28 * 1024;
-pub const LONGEST_STOP: Duration = Duration::from_secs(30);
+pub const LONGEST_STOP: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunLog {
@@ -80,6 +80,7 @@ pub(super) struct Parts {
     pub(super) store: Arc<dyn ServiceStore>,
     pub(super) ports: Arc<dyn Ports>,
     pub(super) logs: Arc<dyn Logs>,
+    places: OnceLock<Arc<dyn Places>>,
     pub(super) changes: watch::Sender<u64>,
     slots: Mutex<HashMap<ServiceId, Arc<Slot>>>,
     going: Mutex<HashSet<ConversationId>>,
@@ -122,6 +123,7 @@ impl Services {
             store,
             ports,
             logs,
+            places: OnceLock::new(),
             changes: watch::Sender::new(0),
             slots: Mutex::default(),
             going: Mutex::default(),
@@ -136,6 +138,10 @@ impl Services {
             }
         }
         Ok(Self { parts })
+    }
+
+    pub fn attach(&self, places: Arc<dyn Places>) {
+        assert!(self.parts.places.set(places).is_ok(), "places wired once");
     }
 
     pub fn changes(&self) -> watch::Receiver<u64> {
@@ -196,7 +202,14 @@ impl Services {
     pub async fn stop(&self, id: &ServiceId, by: Actor) -> Result<Service, NotDone> {
         let slot = self.parts.slot(id).ok_or(NotDone::NoSuchService)?;
         let parts = self.parts.clone();
-        finish(async move { parts.stop(&slot, by).await }).await
+        finish(async move {
+            let answer = parts.stop(&slot, by.clone()).await;
+            if let Err(why) = &answer {
+                parts.refused_of(&slot, by, why).await;
+            }
+            answer
+        })
+        .await
     }
 
     pub async fn remove(&self, id: &ServiceId, by: Actor) -> Result<(), NotDone> {
@@ -206,10 +219,7 @@ impl Services {
             let _alone = parts.starts.lock().await;
             let answer = parts.remove(&slot, by.clone()).await;
             if let Err(why) = &answer {
-                let Service {
-                    chat, name, run, ..
-                } = slot.now();
-                parts.refused(chat, name, by, Some(run.number()), why).await;
+                parts.refused_of(&slot, by, why).await;
             }
             answer
         })
@@ -257,37 +267,30 @@ impl Services {
         slots.iter().all(is_over).then_some(still)
     }
 
+    pub async fn chat_left(&self, chat: &ConversationId) -> Result<(), NotDone> {
+        let (parts, chat) = (self.parts.clone(), chat.clone());
+        finish(async move {
+            drop(parts.starts.lock().await);
+            parts.stop_all(&chat, Actor::ChatLeft).await
+        })
+        .await
+    }
+
     pub async fn chat_goes(&self, chat: &ConversationId) -> Result<(), NotDone> {
         let (parts, chat) = (self.parts.clone(), chat.clone());
         finish(async move {
             parts.going().insert(chat.clone());
             drop(parts.starts.lock().await);
-            let slots = parts.of_chat(&chat);
-            let stops = slots.iter().map(|slot| {
-                let (parts, slot) = (parts.clone(), slot.clone());
-                tokio::spawn(async move { parts.stop(&slot, Actor::ChatDeleted).await })
-            });
-            let stops: Vec<_> = stops.collect();
-            let mut held_back = None;
-            for stop in stops {
-                match stop.await {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(why)) => held_back = Some(why),
-                    Err(_) => held_back = Some(NotDone::Unavailable),
-                }
-            }
-            if let Some(why) = held_back {
-                return Err(why);
-            }
-            for slot in &slots {
-                parts.remove(slot, Actor::ChatDeleted).await?;
+            parts.stop_all(&chat, Actor::ChatDeleted).await?;
+            let _alone = parts.starts.lock().await;
+            for slot in parts.of_chat(&chat) {
+                parts.remove(&slot, Actor::ChatDeleted).await?;
             }
             Ok(())
         })
         .await
     }
 }
-
 async fn finish<T: Send + 'static>(
     work: impl Future<Output = Result<T, NotDone>> + Send + 'static,
 ) -> Result<T, NotDone> {
@@ -351,11 +354,45 @@ impl Parts {
         }
     }
 
+    async fn refused_of(&self, slot: &Slot, by: Actor, why: &NotDone) {
+        let Service {
+            chat, name, run, ..
+        } = slot.now();
+        let run = Some(run.number());
+        self.refused(chat, name, by, run, why).await;
+    }
+
+    async fn stop_all(self: &Arc<Self>, chat: &ConversationId, by: Actor) -> Result<(), NotDone> {
+        let stops = self.of_chat(chat).into_iter().map(|slot| {
+            let (parts, by) = (self.clone(), by.clone());
+            tokio::spawn(async move { parts.stop(&slot, by).await })
+        });
+        let stops: Vec<_> = stops.collect();
+        let mut held_back = None;
+        for stop in stops {
+            match stop.await {
+                Ok(Ok(_)) => {}
+                Ok(Err(why)) => held_back = Some(why),
+                Err(_) => held_back = Some(NotDone::Unavailable),
+            }
+        }
+        held_back.map_or(Ok(()), Err)
+    }
+
     async fn start(self: &Arc<Self>, asked: StartRequest, by: Actor) -> Result<Started, NotDone> {
         if !self.keeper.can_keep() {
             return Err(NotDone::CannotKeepHere);
         }
         let _alone = self.starts.lock().await;
+        if self.leaving().contains_key(&asked.chat) {
+            return Err(NotDone::ChatIsElsewhere);
+        }
+        let places = self.places.get().ok_or(NotDone::Unavailable)?;
+        match places.works_here(&asked.chat).await {
+            Some(true) => {}
+            Some(false) => return Err(NotDone::ChatIsElsewhere),
+            None => return Err(NotDone::Unavailable),
+        }
         let of_chat = self.of_chat(&asked.chat);
         let before = of_chat.iter().find(|slot| slot.now().name == asked.name);
         let running = of_chat
@@ -370,8 +407,7 @@ impl Parts {
             now: now.as_ref().map(|now| now.run.state()),
             same_command: same,
             others_running: running,
-            chat_is_going: self.going().contains(&asked.chat)
-                || self.leaving().contains_key(&asked.chat),
+            chat_is_going: self.going().contains(&asked.chat),
         };
         match may_start(question, MOST_RUNNING) {
             StartAnswer::Start => {}
@@ -462,6 +498,9 @@ impl Parts {
 
     async fn remove(&self, slot: &Slot, by: Actor) -> Result<(), NotDone> {
         let service = slot.now();
+        if self.slot(&service.id).is_none() {
+            return Err(NotDone::NoSuchService);
+        }
         if !service.run.state().is_over() {
             return Err(NotDone::StillRuns);
         }

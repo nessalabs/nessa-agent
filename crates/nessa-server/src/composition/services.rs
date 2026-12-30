@@ -14,7 +14,7 @@ use nessa_gateway_services::agent_tools::{self, answer, unavailable, AgentAsk, A
 use nessa_sdk::search_path::LaunchSearchPath;
 use nessa_sdk::sessions::SessionId;
 use nessa_services::{
-    application::Services,
+    application::{Places, Services},
     domain::{Actor, Service, State},
 };
 use nessa_services_host::{LogFiles, LoopbackPorts, ShepherdKeeper, SqlServices};
@@ -121,6 +121,15 @@ impl ChatServices for BesideChats {
         })
     }
 
+    fn chat_left<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()> {
+        Box::pin(async move {
+            self.0.chat_left(chat).await.map_err(|why| {
+                tracing::warn!(%chat, ?why, "the services of a chat that left could not be ended");
+                ConversationError::Unavailable
+            })
+        })
+    }
+
     fn chat_goes<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()> {
         Box::pin(async move {
             self.0.chat_goes(chat).await.map_err(|why| {
@@ -128,6 +137,15 @@ impl ChatServices for BesideChats {
                 ConversationError::Unavailable
             })
         })
+    }
+}
+
+struct ChatPlaces(ConversationService);
+
+#[async_trait::async_trait]
+impl Places for ChatPlaces {
+    async fn works_here(&self, chat: &ConversationId) -> Option<bool> {
+        self.0.runs_programs_here(chat).await.ok()
     }
 }
 
@@ -184,6 +202,7 @@ impl ServiceTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService) {
+        self.services.attach(Arc::new(ChatPlaces(service.clone())));
         assert!(self.chats.set(service).is_ok(), "service wired once");
     }
 }

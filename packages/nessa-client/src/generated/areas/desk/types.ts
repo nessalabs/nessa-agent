@@ -1012,7 +1012,7 @@ export interface ServicesStartResult {
   /** As it is now. */
   service: Service
 }
-/** Stop a service (services.stop) and wait until its program is gone, at most 10 seconds. One that is over stays as it is. */
+/** Stop a service (services.stop) and wait until its program is gone, at most 20 seconds. One that is over stays as it is. */
 export interface ServicesStopParams {
   /** Names this request in the record of what was done. */
   requestId: string

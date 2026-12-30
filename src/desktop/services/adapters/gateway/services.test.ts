@@ -1,3 +1,4 @@
+import { refusing } from "@nessa/client/testing"
 import { expect, it, vi } from "vitest"
 import { gatewayServices, type ServicesClient } from "./services"
 
@@ -39,4 +40,11 @@ it("answers that nothing came when the gateway can't be reached", async () => {
   )
   expect(await source.list(chat)).toEqual({ ok: false, why: "unanswered" })
   expect(await source.log(chat, "shop")).toEqual({ ok: false, why: "unanswered" })
+})
+
+it("tells a gateway without services from one that refuses the person", async () => {
+  const asked = (code: string) =>
+    over({ listServices: () => Promise.reject(refusing(code)) }).source.list(chat)
+  expect(await asked("not_supported")).toEqual({ ok: false, why: "not_offered" })
+  expect(await asked("not_allowed")).toEqual({ ok: false, why: "denied" })
 })

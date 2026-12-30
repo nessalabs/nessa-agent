@@ -3,7 +3,7 @@ mod ports;
 mod services;
 
 pub use ports::{
-    Ending, Keeper, Kept, KeptFailure, LogPart, Logs, Ports, ServiceStore, StoreProblem,
+    Ending, Keeper, Kept, KeptFailure, LogPart, Logs, Places, Ports, ServiceStore, StoreProblem,
 };
 pub use services::{
     NotDone, RunLog, Services, StartRequest, Started, StaysStill, LONGEST_LOG, LONGEST_STOP,

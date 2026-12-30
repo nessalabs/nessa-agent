@@ -61,3 +61,10 @@ export function withCompanion(
     ? all.map((each) => (companionKey(each) === key ? companion : each))
     : [...all, companion]
 }
+
+export function opensFrom(
+  companions: readonly Companion[],
+  { services, isHere }: { services: boolean; isHere: boolean },
+): readonly Companion[] {
+  return companions.filter((each) => (isServices(each) ? services : isHere))
+}

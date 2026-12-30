@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use nessa_conversation_core::ConversationId;
 use nessa_services::{
     application::{
-        Ending, Keeper, Kept, KeptFailure, LogPart, Logs, NotDone, Ports, ServiceStore, Services,
-        StartRequest, Started, StoreProblem, MOST_RUNNING,
+        Ending, Keeper, Kept, KeptFailure, LogPart, Logs, NotDone, Places, Ports, ServiceStore,
+        Services, StartRequest, Started, StoreProblem, MOST_RUNNING,
     },
     domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, State, What},
 };
@@ -32,6 +32,7 @@ struct World {
     leaves_over: Mutex<bool>,
     busy: Mutex<u32>,
     unreachable: Mutex<bool>,
+    is_away: Mutex<bool>,
     answering: Mutex<HashSet<u16>>,
     rows: Mutex<HashMap<ServiceId, Service>>,
     entries: Mutex<Vec<Entry>>,
@@ -172,6 +173,13 @@ impl ServiceStore for Host {
 }
 
 #[async_trait]
+impl Places for Host {
+    async fn works_here(&self, _: &ConversationId) -> Option<bool> {
+        Some(!*self.0.is_away.lock().unwrap())
+    }
+}
+
+#[async_trait]
 impl Ports for Host {
     async fn answers(&self, port: Port) -> bool {
         self.0.answering.lock().unwrap().contains(&port.number())
@@ -200,9 +208,10 @@ impl Logs for Host {
 
 async fn gateway(world: &Arc<World>) -> Services {
     let host = Arc::new(Host(world.clone()));
-    Services::open(host.clone(), host.clone(), host.clone(), host)
-        .await
-        .expect("the saved services are read")
+    let opened = Services::open(host.clone(), host.clone(), host.clone(), host.clone()).await;
+    let services = opened.expect("the saved services are read");
+    services.attach(host);
+    services
 }
 
 fn chat(name: &str) -> ConversationId {
@@ -642,8 +651,12 @@ async fn spec_services_012_nothing_starts_while_its_chat_moves() {
     services.stop(&web.id, person()).await.unwrap();
     let still = services.stays_still(&of).await.expect("nothing runs");
     let again = services.start_again(&web.id, person()).await;
-    assert_eq!(again, Err(NotDone::ChatIsGoing));
+    assert_eq!(again, Err(NotDone::ChatIsElsewhere));
+    let late = services.start_again(&web.id, person());
+    *world.is_away.lock().unwrap() = true;
     drop(still);
+    assert_eq!(late.await, Err(NotDone::ChatIsElsewhere));
+    *world.is_away.lock().unwrap() = false;
     let again = services.start_again(&web.id, person()).await;
     assert!(matches!(again, Ok(Started::Now(_))), "{again:?}");
 }
@@ -659,4 +672,41 @@ async fn spec_services_006_a_refused_removal_is_on_record() {
     let last = entries.last().unwrap();
     assert_eq!(last.what, What::Refused { why: "still-runs" });
     assert_eq!((last.run, &last.by), (Some(1), &person()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_012_what_ran_for_a_chat_that_left_ends() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(web.id.clone());
+    let of = chat("chat-1");
+    assert_eq!(services.chat_left(&of).await, Err(NotDone::StillRuns));
+    world.will_not_end.lock().unwrap().clear();
+    services.chat_left(&of).await.unwrap();
+    assert_eq!(world.running(), 0);
+    assert_eq!(services.of_chat(&of).len(), 1, "it stays listed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_a_removal_and_a_late_stop_are_written_once() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(web.id.clone());
+    let late = services.stop(&web.id, person()).await;
+    assert_eq!(late, Err(NotDone::StillRuns));
+    let refused = What::Refused { why: "still-runs" };
+    assert!(world.whats().contains(&refused));
+    world.will_not_end.lock().unwrap().clear();
+    let of = chat("chat-1");
+    let (one, two) = tokio::join!(services.chat_goes(&of), services.chat_goes(&of));
+    assert_eq!((one, two), (Ok(()), Ok(())));
+    let removed = world
+        .whats()
+        .into_iter()
+        .filter(|what| *what == What::Removed);
+    assert_eq!(removed.count(), 1);
 }

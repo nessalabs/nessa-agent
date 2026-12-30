@@ -30,6 +30,13 @@ impl ChatServices for OneServer {
         Box::pin(async move { still.then(|| Box::new(()) as Still) })
     }
 
+    fn chat_left<'a>(&'a self, _: &'a ConversationId) -> ConversationFuture<'a, ()> {
+        Box::pin(async {
+            self.is_over.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
     fn chat_goes<'a>(&'a self, _: &'a ConversationId) -> ConversationFuture<'a, ()> {
         Box::pin(async {
             self.asked.fetch_add(1, Ordering::SeqCst);
@@ -147,5 +154,17 @@ async fn spec_services_012_a_chat_stays_while_its_server_runs() {
     service.may_leave(&target).await.unwrap();
     leave().await.unwrap();
     assert!(saved.load(Ordering::SeqCst));
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn spec_services_012_a_chat_that_was_taken_back_ends_its_servers() {
+    let directory = tempfile::tempdir().unwrap();
+    let services = Arc::new(OneServer::default());
+    let (service, storage, metadata) = beside(&directory.path().join("data"), services.clone());
+    let target = id();
+    create(&service, &target).await;
+    service.halt(&target, &caller("halt")).await.unwrap();
+    assert!(services.is_over.load(Ordering::SeqCst));
     retire(service, storage, metadata).await;
 }

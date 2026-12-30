@@ -19,6 +19,7 @@ import {
   companionKey,
   companionLabel,
   isServices,
+  opensFrom,
   type Companion,
 } from "../../model/companion"
 import { sharedHere } from "../share-people"
@@ -37,9 +38,10 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
-  const [first, ...others] = (all ?? []).filter((each) =>
-    isServices(each) ? services : sharedHere(sessionId) !== undefined,
-  )
+  const [first, ...others] = opensFrom(all ?? [], {
+    services,
+    isHere: sharedHere(sessionId) !== undefined,
+  })
   if (!first) return null
   const open = ({ appId, view }: Companion) =>
     dispatch(openView({ kind: "companion", sessionId, companion: { appId, view } }))

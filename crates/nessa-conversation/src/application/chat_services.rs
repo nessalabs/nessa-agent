@@ -14,6 +14,8 @@ pub trait ChatServices: Send + Sync {
 
     fn stays_still<'a>(&'a self, chat: &'a ConversationId) -> StillFuture<'a>;
 
+    fn chat_left<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()>;
+
     fn chat_goes<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()>;
 }
 

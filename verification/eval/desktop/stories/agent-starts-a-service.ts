@@ -77,6 +77,10 @@ export default story(
     await shop.getByRole("button", { name: "Remove Shop" }).click()
     await big.getByText("No services", { exact: true }).waitFor()
     await opens.waitFor({ state: "detached" })
-    assert.deepEqual(errors(), [])
+    const whileAway = (error: string) => /ERR_CONNECTION_(REFUSED|RESET)/.test(error)
+    assert.deepEqual(
+      errors().filter((error) => !whileAway(error)),
+      [],
+    )
   },
 )

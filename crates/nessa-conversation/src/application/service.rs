@@ -1796,7 +1796,9 @@ fn waiting_for(failures: &DeletionFailures) -> Option<Waiting> {
         return Some(Waiting::ForSlot);
     }
     let still_stopping = matches!(failures.stop, Some(StopFailure::OverBudget));
-    (still_stopping || failures.history_leased_elsewhere).then_some(Waiting::ForRelease)
+    let still_runs = failures.services.is_some();
+    (still_stopping || still_runs || failures.history_leased_elsewhere)
+        .then_some(Waiting::ForRelease)
 }
 
 fn deleter(record: &Conversation) -> McpAppInitiator {

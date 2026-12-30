@@ -83,6 +83,7 @@ fn by(actor: &Actor) -> Value {
             credential,
         } => json!({ "kind": "person", "principal": principal, "credential": credential }),
         Actor::ChatDeleted => json!({ "kind": "chatDeleted" }),
+        Actor::ChatLeft => json!({ "kind": "chatLeft" }),
         Actor::Itself => json!({ "kind": "itself" }),
         Actor::GatewayCameBack => json!({ "kind": "gatewayCameBack" }),
     }

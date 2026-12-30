@@ -55,7 +55,6 @@
 
 .services-all {
   font-size: var(--desktop-text-body);
-  margin-inline-end: -2px;
 }
 
 .services-stale {
@@ -162,8 +161,10 @@
   color: var(--destructive);
 }
 
-.service-port {
+.service-port.service-port {
   flex: none;
+  font-size: var(--desktop-text-body);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -196,7 +197,7 @@
 }
 
 .service-log-cut {
-  color: var(--desktop-faint);
+  color: var(--desktop-muted);
 }
 
 .service-log-acts {
