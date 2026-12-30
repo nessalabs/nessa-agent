@@ -11,15 +11,15 @@ sources:
   - src/desktop/workspace/application/usecases/chat-base.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
-sourceRevision: 8db2482323a6d72f6ffd33ba5edf99a22a601791
+sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatBaseChoice.tla
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
 modelCheck:
-  sourceRevision: "8db2482323a6d72f6ffd33ba5edf99a22a601791"
+  sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
   checker: tlc-1.7.4
-  date: 2026-12-30T07:51:14.951Z
+  date: 2026-12-30T14:47:35.155Z
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
   modelDigest: 0d98b998873735f44b66269631e5df936d01def3a7ca4161468813fd411cc6a0
   states: 656
