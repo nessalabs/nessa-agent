@@ -438,6 +438,8 @@ export interface ChangesRepository {
   baseRef: string | null
   /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
   baseCommit: string | null
+  /** Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there. */
+  github: string | null
 }
 /** One file of the change. A path appears at most once in a listing: when git deletes a path from the index and the same path is untracked on disk, the two are one modified row, its old side from the base and its new side from disk. */
 export interface ChangedFile {
@@ -752,6 +754,8 @@ export interface SessionMessage {
   files: LinkedFile[]
   /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message pressed. */
+  press?: SessionViewPress
   /** What the person wrote in the sending agent's chat, attached to this message by the agent that wrote it. Absent when it attached nothing. */
   personWords?: SessionPersonWords[]
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
@@ -784,6 +788,8 @@ export interface SessionMessage {
   startsAt?: SessionPartPosition
   /** This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it. */
   plan?: SessionAgentPlan
+  /** The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is. */
+  views?: SessionAgentView[]
 }
 /** A waiting input that may be removed before dispatch. */
 export interface SessionPending {
@@ -1130,8 +1136,10 @@ export interface SessionView {
   runtime?: SessionRuntime
   /** Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine. */
   setup?: SessionSetup[]
-  /** What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none. */
+  /** What stands beside this session now, the one put there first first, and its services last. Views that were put there are held in memory only, so they are gone after a restart. Absent while there is none. */
   companions?: SessionCompanion[]
+  /** Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed. */
+  changedViews?: SessionAgentView[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -1977,6 +1985,8 @@ export interface SessionsListAllResult {
 export interface SessionSendParams {
   /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message presses. The text is that button's answer and the message carries nothing else. */
+  press?: SessionViewPress
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
@@ -2089,6 +2099,8 @@ export interface SessionsGetReceiptParams {
   files?: LinkedFile[]
   /** The original submit or steer artifact reference. Omitted means the send named none. */
   artifact?: SessionArtifactReference
+  /** The button of a view this message presses. The text is that button's answer and the message carries nothing else. */
+  press?: SessionViewPress
   /** Creation hint. Omitted when the original creation named no agent. */
   agent?: string
   /** Creation hint. Omitted when the original creation named no model. */
@@ -2919,6 +2931,52 @@ export interface SessionPlanStep {
   status: "pending" | "in_progress" | "done" | "failed" | "skipped"
   /** Why the step failed or was skipped, one line. */
   note?: string
+}
+/** A button of an agent's view that a message presses: stored with the turn and named to the agent beside the message, whose text is the button's answer. Taken only while the view is open at this version, else view_changed. */
+export interface SessionViewPress {
+  /** The view, kept through every change. */
+  viewId: string
+  /** The version the person had on screen. */
+  version: string
+  /** The button's id. */
+  action: string
+}
+/** One button of an agent's view. */
+export interface SessionViewAction {
+  /** The button's id. */
+  id: string
+  /** What the button says. */
+  label: string
+  /** The text of the message that pressing it sends. */
+  answer: string
+}
+/** A message the agent wrote for somebody, for the person to approve. */
+export interface SessionMessageDraft {
+  /** Who it is for. */
+  to: string
+  /** Its subject, for an email. */
+  subject?: string
+  /** The message as it will be sent. */
+  text: string
+}
+/** A small card an agent shows in the chat, on the turn that first showed it. */
+export interface SessionAgentView {
+  /** The view, kept through every change. */
+  viewId: string
+  /** Which showing of the view this is. It moves when the agent changes the view and when the turn a press started ends. */
+  version: string
+  /** open: a button can be pressed. answered: one was, and the turn it started is not over. ended: the agent settled it, and it never opens again. */
+  state: "open" | "answered" | "ended"
+  /** The button pressed, while answered. */
+  pressed?: string
+  /** What the card is. message carries message. */
+  kind: "message"
+  /** For kind message. */
+  message?: SessionMessageDraft
+  /** Its buttons, the main one first. Absent when it has none. */
+  actions?: SessionViewAction[]
+  /** What the card shows in one sentence, for a place that cannot draw it. */
+  fallback: string
 }
 /** One saved record this read could not apply. The transcript draws one line for it, after the turn named by afterTurnId, and that line is where a future report action attaches. */
 export interface SessionUnreadable {

@@ -169,7 +169,8 @@
       "sessions": ["sessions", "projects", "voice"],
       "work": ["artifacts", "issues", "plugins", "records", "workflows"],
       "cloud": ["cloud"],
-      "desk": ["window", "connection"]
+      "desk": ["window", "connection"],
+      "services": ["services"]
     },
     "verbs": {
       "accept": "Agree to what changed.",

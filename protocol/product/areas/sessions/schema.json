@@ -868,9 +868,15 @@
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
           "description": "The merge base of HEAD and baseRef, or null when the change is compared with the empty tree."
+        },
+        "github": {
+          "type": ["string", "null"],
+          "minLength": 3,
+          "maxLength": 256,
+          "description": "Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there."
         }
       },
-      "required": ["name", "branch", "baseRef", "baseCommit"]
+      "required": ["name", "branch", "baseRef", "baseCommit", "github"]
     },
     "ChangedFile": {
       "type": "object",
@@ -2123,6 +2129,10 @@
           "$ref": "#/$defs/SessionArtifactReference",
           "description": "The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none."
         },
+        "press": {
+          "$ref": "#/$defs/SessionViewPress",
+          "description": "The button of a view this message pressed."
+        },
         "personWords": {
           "type": "array",
           "items": {
@@ -2207,6 +2217,15 @@
         "plan": {
           "$ref": "#/$defs/SessionAgentPlan",
           "description": "This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it."
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionAgentView"
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is."
         }
       },
       "required": [
@@ -2624,7 +2643,9 @@
         "commits": {
           "type": "array",
           "maxItems": 20,
-          "items": { "$ref": "#/$defs/SessionPushedCommit" },
+          "items": {
+            "$ref": "#/$defs/SessionPushedCommit"
+          },
           "description": "The commits that branch does not have yet, newest first. For a branch the remote is not known to have, those no branch of the remote has."
         },
         "more": {
@@ -3008,13 +3029,17 @@
         "sent": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/SessionCompanionUseNumber" },
+          "items": {
+            "$ref": "#/$defs/SessionCompanionUseNumber"
+          },
           "description": "The whole numbers the agent sent. What it sent as text is left out."
         },
         "answered": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/SessionCompanionUseNumber" },
+          "items": {
+            "$ref": "#/$defs/SessionCompanionUseNumber"
+          },
           "description": "The whole numbers the tool answered, such as where it touched, as many as fit with those sent in 16. Absent until it has answered, and when there are none."
         }
       },
@@ -3171,7 +3196,7 @@
           "description": "Something no read gives back was omitted to bound this response: a gap between the turns listed, notes, artifacts, or whole interactions; interactionViewError explains omitted actionable units. Older turns that only come before the first one listed are earlier instead."
         },
         "earlier": {
-          "x-continues": "messages tools",
+          "x-continues": "messages tools changedViews",
           "type": "boolean",
           "description": "Turns, or the start of the first turn listed, came before what this view lists. They are read with sessions.getEarlier, before the first message's start."
         },
@@ -3213,13 +3238,22 @@
           "description": "Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine."
         },
         "companions": {
-          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MAX_COMPANIONS",
+          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MOST_BESIDE",
           "type": "array",
-          "maxItems": 8,
+          "maxItems": 9,
           "items": {
             "$ref": "#/$defs/SessionCompanion"
           },
-          "description": "What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none."
+          "description": "What stands beside this session now, the one put there first first, and its services last. Views that were put there are held in memory only, so they are gone after a restart. Absent while there is none."
+        },
+        "changedViews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionAgentView"
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed."
         },
         "lease": {
           "$ref": "#/$defs/SessionLease",
@@ -5713,6 +5747,10 @@
           "$ref": "#/$defs/SessionArtifactReference",
           "description": "The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed."
         },
+        "press": {
+          "$ref": "#/$defs/SessionViewPress",
+          "description": "The button of a view this message presses. The text is that button's answer and the message carries nothing else."
+        },
         "sessionId": {
           "type": "string",
           "minLength": 36,
@@ -6001,6 +6039,10 @@
         "artifact": {
           "$ref": "#/$defs/SessionArtifactReference",
           "description": "The original submit or steer artifact reference. Omitted means the send named none."
+        },
+        "press": {
+          "$ref": "#/$defs/SessionViewPress",
+          "description": "The button of a view this message presses. The text is that button's answer and the message carries nothing else."
         },
         "agent": {
           "type": "string",
@@ -8199,6 +8241,151 @@
         }
       },
       "required": ["text", "status"]
+    },
+    "SessionViewPress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A button of an agent's view that a message presses: stored with the turn and named to the agent beside the message, whose text is the button's answer. Taken only while the view is open at this version, else view_changed.",
+      "properties": {
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The view, kept through every change."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 21,
+          "pattern": "^[1-9][0-9]{0,9}\\.(0|[1-9][0-9]{0,9})$",
+          "description": "The version the person had on screen."
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_-]{1,32}$",
+          "description": "The button's id."
+        }
+      },
+      "required": ["viewId", "version", "action"]
+    },
+    "SessionViewAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One button of an agent's view.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_-]{1,32}$",
+          "description": "The button's id."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "x-utf8MaxBytes": 96,
+          "description": "What the button says."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "x-utf8MaxBytes": 1600,
+          "description": "The text of the message that pressing it sends."
+        }
+      },
+      "required": ["id", "label", "answer"]
+    },
+    "SessionMessageDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A message the agent wrote for somebody, for the person to approve.",
+      "properties": {
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "Who it is for."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "Its subject, for an email."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "The message as it will be sent."
+        }
+      },
+      "required": ["to", "text"]
+    },
+    "SessionAgentView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A small card an agent shows in the chat, on the turn that first showed it.",
+      "properties": {
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The view, kept through every change."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 21,
+          "pattern": "^[1-9][0-9]{0,9}\\.(0|[1-9][0-9]{0,9})$",
+          "description": "Which showing of the view this is. It moves when the agent changes the view and when the turn a press started ends."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "answered", "ended"],
+          "description": "open: a button can be pressed. answered: one was, and the turn it started is not over. ended: the agent settled it, and it never opens again."
+        },
+        "pressed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_-]{1,32}$",
+          "description": "The button pressed, while answered."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["message"],
+          "description": "What the card is. message carries message."
+        },
+        "message": {
+          "$ref": "#/$defs/SessionMessageDraft",
+          "description": "For kind message."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionViewAction"
+          },
+          "maxItems": 3,
+          "description": "Its buttons, the main one first. Absent when it has none."
+        },
+        "fallback": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "x-utf8MaxBytes": 1600,
+          "description": "What the card shows in one sentence, for a place that cannot draw it."
+        }
+      },
+      "required": ["viewId", "version", "state", "kind", "fallback"]
     },
     "SessionUnreadable": {
       "type": "object",

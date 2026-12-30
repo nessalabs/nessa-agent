@@ -2,7 +2,7 @@ mod call;
 mod commands;
 mod lent_tool;
 mod skills;
-mod surface;
+pub(super) mod surface;
 mod web_link;
 pub use call::{invoke, refusal_body, CallFailure};
 pub use commands::{

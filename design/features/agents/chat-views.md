@@ -52,6 +52,13 @@ Sources:
   Model rules: gateway-view-timer#NeverRingsEarly, gateway-view-timer#RingsAtMostOnce, gateway-view-timer#AlarmIsForTheRunningTimer
 - **CHATVIEW-006** [model]: Pause, Resume, Cancel and Undo act only on the timer the person saw. A stopped timer keeps its time left, and Undo works only for a short while.
   Model rules: gateway-view-timer#AppliedToWhatWasSeen, gateway-view-timer#StoppedTimerKeepsItsTime, gateway-view-timer#UndoOnlyInItsWindow, gateway-view-timer#RunsForItsWholeLength
+- **CHATVIEW-007** [test]: A view stays with the turn that first showed it, in the main window and in the panel, and the call that made it is no step of its own. Once answered or ended it is a small card without buttons. A call that was refused stays a step, so the person sees that something failed.
+- **CHATVIEW-008**: A press is the person's own message: the words the button carries, saved with the view, its version and the button. It always waits its turn, and the agent is told which button it was. The same press sent again is the same message, and one message never stands for two buttons.
+  Required scenarios: press-goes-to-the-agent
+  Tier: merge
+- **CHATVIEW-009** [test]: A press the gateway refuses sends nothing: in the panel its message is taken back and the person reads why; in the main window it stays as an unsent message that says why and offers to send it again or dismiss it. What they were typing is left alone in both.
+- **CHATVIEW-010** [test]: The gateway saves a view and the press on it with the chat, and refuses a saved one that breaks its limits instead of drawing it.
+- **CHATVIEW-011** [test]: Only the chat's own agent shows, changes or ends its views, by the `view.show` policy, at most four in one turn. Each view offers only a kind that both windows can draw.
 
 ## Plan
 
@@ -61,10 +68,10 @@ request that builds it.
 - [x] `late-answers` An answer pressed in the panel names its question ([DSET-011](decision-settlement.md#requirements)).
 - [x] `models` This file, the two state pages and their models.
 - [x] `components` One component set in Nessa UI, for our views and for agents' pages.
-- [ ] `record` The view in the journal and on the wire, `show_view`, and the press.
-- [ ] `drawing` Views in both windows, and the new look for plans and questions.
+- [x] `record` The view in the journal and on the wire, `show_view`, the press, and the first kind drawn in both windows: a message to approve.
+- [ ] `drawing` The new look for plans and questions.
 - [ ] `timer` The timer record, its alarm and its notice.
-- [ ] `draft` The message draft.
+- [ ] `draft` Editing the message before it is sent.
 - [ ] `own-pages` The agent's own pages in the panel.
 - [ ] `keep` Keep, which gives a view its own dot in the panel.
 - [ ] `more-views` PR checks, weather and flight, with shaders.
@@ -77,5 +84,13 @@ request that builds it.
 - Writing the model showed that an answered view must open again under a new
   version. Under the same version, a second click held up on the way counts as
   a new answer.
+- A press was first planned as its own command. It is a message with one more
+  field instead: the chat's queue already owns order, retries and receipts, so
+  a second command would have been a second owner of all three.
+- A press looked like typing to the panel, so it turned down a waiting
+  permission. A press now never answers or interrupts anything else.
+- An away chat tells a card in words when it is new or changed. The far view
+  carries at most eight changed cards, so an old one that was left out may be
+  told once more. That is accepted.
 - Pause at the exact end of a timer is refused, so a paused timer always has
   time left and the ring is never lost.

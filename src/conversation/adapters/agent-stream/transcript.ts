@@ -8,6 +8,7 @@ import { TranscriptBuilder, type Transcript } from "@nessalabs/agent-stream/tran
 import {
   answerRuns,
   contentText,
+  isViewCall,
   joinedByTurn,
   type Turn,
   type UserTurn,
@@ -122,6 +123,7 @@ export function agentTranscript(
   )
   const toolsByExecution = new Map<string, Map<string, ToolEntry>>()
   for (const tool of tools) {
+    if (isViewCall(tool)) continue
     let byToolId = toolsByExecution.get(tool.turnId)
     if (!byToolId) {
       byToolId = new Map()

@@ -1,0 +1,158 @@
+use super::owner_ask::supplied;
+use nessa_agent_domain::agent_execution::prompts::ViewId;
+use nessa_agent_domain::agent_execution::sessions::{ViewBody, ViewRecord};
+use nessa_conversation::application::{
+    AgentToolRequest, ConversationService, ViewWrite, ViewWriteError,
+};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::agent_view::{
+    self, ViewKind, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
+    MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
+};
+use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::sync::watch;
+
+pub(super) fn is_view_tool(tool: &str) -> bool {
+    tool == VIEW_TOOL
+}
+
+pub(super) fn definition() -> Value {
+    let kinds: Vec<_> = ViewKind::ALL.iter().map(|kind| kind.name()).collect();
+    json!({
+        "name": VIEW_TOOL,
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", ViewRecord::MAX_PER_TURN),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "viewId": {"type": "string", "description": "The view to change or end. Leave it out to show a new one."},
+                "ifRevision": {"type": "integer", "minimum": 1, "description": "The revision you were last given for viewId."},
+                "end": {"type": "boolean", "description": "End the view viewId names. Send no other field with it."},
+                "kind": {"type": "string", "enum": kinds},
+                "message": {
+                    "type": "object",
+                    "description": "For kind message.",
+                    "properties": {
+                        "to": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "Who it is for, and where if that is not clear: Mia, or #launch in Slack."},
+                        "subject": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "For an email."},
+                        "text": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_TEXT_CHARS, "description": "The message exactly as it will be sent."},
+                    },
+                    "required": ["to", "text"],
+                    "additionalProperties": false,
+                },
+                "actions": {
+                    "type": "array",
+                    "maxItems": MAX_VIEW_ACTIONS,
+                    "description": "The first is the main button.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "pattern": VIEW_ACTION_ID_PATTERN},
+                            "label": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LABEL_CHARS, "description": "One or two words."},
+                            "answer": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_ANSWER_CHARS, "description": "What the person says to you by pressing it, one line."},
+                        },
+                        "required": ["id", "label", "answer"],
+                        "additionalProperties": false,
+                    },
+                },
+                "fallback": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_FALLBACK_CHARS},
+            },
+            "additionalProperties": false,
+        },
+        "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Target {
+    #[serde(default, deserialize_with = "supplied")]
+    view_id: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    if_revision: Option<u32>,
+    #[serde(default)]
+    end: bool,
+}
+
+pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
+    let refused = || "invalid_request".to_owned();
+    let Value::Object(mut fields) = arguments else {
+        return Err(refused());
+    };
+    let named: serde_json::Map<_, _> = ["viewId", "ifRevision", "end"]
+        .into_iter()
+        .filter_map(|name| fields.remove_entry(name))
+        .collect();
+    let target: Target = serde_json::from_value(Value::Object(named)).map_err(|_| refused())?;
+    let view = match (target.view_id, target.if_revision) {
+        (None, None) if !target.end => None,
+        (Some(view), Some(if_revision)) => {
+            let view = ViewId::read(&view).ok_or_else(|| "view_not_found".to_owned())?;
+            Some((view, if_revision))
+        }
+        _ => return Err(refused()),
+    };
+    if let (Some((view, if_revision)), true) = (view, target.end) {
+        return fields
+            .is_empty()
+            .then_some(ViewWrite::End { view, if_revision })
+            .ok_or_else(refused);
+    }
+    let content = agent_view::checked(Value::Object(fields)).map_err(|error| error.code())?;
+    let encoded = serde_json::to_string(&content).map_err(|_| refused())?;
+    let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
+    Ok(match view {
+        Some((view, if_revision)) => ViewWrite::Change {
+            view,
+            if_revision,
+            body,
+        },
+        None => ViewWrite::Show(body),
+    })
+}
+
+pub(super) async fn run(
+    service: ConversationService,
+    source: ConversationId,
+    call: String,
+    arguments: Value,
+    stop: watch::Receiver<bool>,
+) -> Result<Value, String> {
+    let write = checked(arguments)?;
+    let command = super::conversation_tools::identity(&source, &call, VIEW_TOOL);
+    let admitted = service
+        .admit_agent_tool(
+            source,
+            call.clone(),
+            VIEW_TOOL.to_owned(),
+            None,
+            AgentToolRequest {
+                logical: call.clone(),
+                command,
+            },
+            stop,
+        )
+        .await
+        .map_err(super::conversation_tools::code)?;
+    let record = service
+        .agent_record_view(&admitted, &call, write)
+        .await
+        .map_err(|error| match error {
+            ViewWriteError::Changed(revision) => format!("view_changed:{revision}"),
+            error => error.code().to_owned(),
+        })?;
+    Ok(answer(&record))
+}
+
+fn answer(record: &ViewRecord) -> Value {
+    json!({
+        "viewId": record.view.to_string(),
+        "revision": record.revision,
+        "state": if record.ended { "ended" } else { "shown" },
+    })
+}
+
+#[cfg(test)]
+#[path = "../tests/conversation/view_tool.rs"]
+mod tests;

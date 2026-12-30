@@ -592,6 +592,15 @@ const ROWS: &[Row] = &[
         today: true,
         ..kai(
             "turn-tools-follow-the-share",
+            AccessAction::ViewShow,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        today: true,
+        ..kai(
+            "turn-tools-follow-the-share",
             AccessAction::Post,
             ShareRole::Use,
         )

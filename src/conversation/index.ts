@@ -23,6 +23,15 @@ export {
   agentMarkdownElements,
 } from "./ui/agent-markdown"
 export { UsageLimitCard } from "./ui/usage-limit-card"
+export { AgentViewCard } from "./ui/agent-view"
+export {
+  isViewCall,
+  pressOn,
+  pressOnItsWay,
+  type AgentView,
+  type AgentViewAction,
+  type ViewPress,
+} from "./model"
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,

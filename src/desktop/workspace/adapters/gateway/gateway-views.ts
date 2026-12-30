@@ -2,6 +2,7 @@ import {
   type BrowserAsk,
   type PublishAsk,
   answerRuns,
+  isViewCall,
   joinedByTurn,
   referencedContent,
   type AgentSource,
@@ -772,6 +773,7 @@ export function transcriptFrom(
           }
         : {}),
     }
+    const views = chain.flatMap((attempt) => attempt.views ?? [])
     let parts: Part[] = []
     const runs: AnswerPiece[] = [{ id: replyId(first.turnId), joined: [], parts }]
     let lastTool: SessionTool | undefined
@@ -813,7 +815,7 @@ export function transcriptFrom(
           } else if (part.kind === "tool") {
             const tool = tools.get(JSON.stringify([attempt.turnId, part.toolId]))
             if (!tool) continue
-            if (isPlanCall(tool)) continue
+            if (isPlanCall(tool) || isViewCall(tool)) continue
             lastTool = tool
             parts.push(
               toolStep(tool, {
@@ -849,7 +851,10 @@ export function transcriptFrom(
             ...(usageLimit ? { usageLimit } : {}),
           }
         : undefined
-    const answered = planned !== undefined || runs.some((run) => run.parts.length > 0)
+    const answered =
+      planned !== undefined ||
+      views.length > 0 ||
+      runs.some((run) => run.parts.length > 0)
     if (user.parts.length > 0)
       messages.push(marked && !answered ? { ...user, ...marked } : user)
     else if (marked && !answered)
@@ -869,7 +874,9 @@ export function transcriptFrom(
     for (const run of runs) {
       run.joined.forEach(pushTurn)
       const last = run === runs.at(-1)
-      const ends = last && (planned !== undefined || (answered && marked !== undefined))
+      const ends =
+        last &&
+        (planned !== undefined || views.length > 0 || (answered && marked !== undefined))
       if (run.parts.length === 0 && !ends) continue
       messages.push({
         id: run.id,
@@ -886,6 +893,7 @@ export function transcriptFrom(
           ? { splitAnswer: { turnId: first.turnId, ended: !working } }
           : {}),
         ...(last && planned !== undefined ? { plan: planned } : {}),
+        ...(last && views.length > 0 ? { views } : {}),
         ...(last ? marked : {}),
       })
       ready = undefined

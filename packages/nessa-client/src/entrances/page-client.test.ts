@@ -5,6 +5,7 @@ import sessionsManifest from "../../../../protocol/product/areas/sessions/manife
 import workManifest from "../../../../protocol/product/areas/work/manifest.json"
 import cloudManifest from "../../../../protocol/product/areas/cloud/manifest.json"
 import deskManifest from "../../../../protocol/product/areas/desk/manifest.json"
+import servicesManifest from "../../../../protocol/product/areas/services/manifest.json"
 import type { NessaPage } from "../presentation/nessa-page.js"
 
 const manifest = {
@@ -15,6 +16,7 @@ const manifest = {
     ...workManifest.methods,
     ...cloudManifest.methods,
     ...deskManifest.methods,
+    ...servicesManifest.methods,
   },
 }
 import { PageLink } from "../application/page-link.js"

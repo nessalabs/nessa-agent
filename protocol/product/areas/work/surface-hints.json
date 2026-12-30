@@ -175,6 +175,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "github.findPull": {
+    "readOnly": true,
+    "destructive": false
+  },
   "github.getPull": {
     "readOnly": true,
     "destructive": false

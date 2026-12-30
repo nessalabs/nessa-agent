@@ -126,6 +126,7 @@ async fn audit_maps_attachment_and_admission_evidence_without_losing_correlation
     assert!(admission["effortLevel"].is_null());
     assert!(admission["admissionGeneration"].is_null());
     assert_eq!(admission.get("model"), Some(&Value::Null));
+    assert_eq!(admission.get("press"), Some(&Value::Null));
     assert_eq!(admission["before"], "unowned");
     assert_eq!(admission["after"], "owned");
     assert_eq!(admission["cause"], "submitted");

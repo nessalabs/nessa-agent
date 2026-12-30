@@ -21,8 +21,8 @@ use crate::application::sign_in_reports::AgentSignInReports;
 use crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator;
 use crate::application::{
     AgentPages, AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator,
-    BrowserReadBridge, ChangesAudit, CompanionViews, ConnectorUseAudit, DirectoryAccess,
-    DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
+    BrowserReadBridge, ChangesAudit, ChatServices, CompanionViews, ConnectorUseAudit,
+    DirectoryAccess, DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
     NamedFileNudgeAudit, OrgLinkStore, ResourceShares, SettingsAudit, SetupSteps, ShareGrants,
     UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
 };
@@ -147,6 +147,7 @@ pub struct ConversationWiring {
     pub permission_rules: Option<Arc<dyn PermissionRules>>,
     pub companion_views: Option<Arc<dyn CompanionViews>>,
     pub lent_tools: Option<Arc<dyn LentToolNames>>,
+    pub chat_services: Option<Arc<dyn ChatServices>>,
     pub before_open: Option<Arc<dyn OpenPreparation>>,
     pub reply_styles: Option<Arc<dyn ReplyStyleStore>>,
     pub step_agents: Option<Arc<dyn StepAgentStore>>,

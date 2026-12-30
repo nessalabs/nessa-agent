@@ -685,6 +685,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_opening() 
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),
