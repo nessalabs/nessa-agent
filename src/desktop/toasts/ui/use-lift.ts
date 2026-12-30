@@ -5,9 +5,6 @@ import { liftOver, liftWithin } from "../model/lift"
 
 const GAP = 8
 
-const isHidden = (place: Element) =>
-  underCover(place) || place.closest('[aria-hidden="true"]') !== null
-
 export function useLift(stack: RefObject<HTMLElement | null>, isHeld: boolean): void {
   const places = useContext(ClearPlacesContext)
   useLayoutEffect(() => {
@@ -25,7 +22,7 @@ export function useLift(stack: RefObject<HTMLElement | null>, isHeld: boolean): 
             rest,
             places
               .all()
-              .filter((place) => !isHidden(place))
+              .filter((place) => !underCover(place))
               .map((place) => place.getBoundingClientRect())
               .filter((area) => area.width > 0 && area.height > 0),
             room,

@@ -62,7 +62,7 @@ Sources:
   Required scenarios: terminal-does-not-open, terminal-opens-later, output-open-window-fails, output-install-fails, output-delete-fails, output-delete-succeeds
 - **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
   Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
-- **TOAST-006**: The cards never cover the composer of a chat, a box that can be spoken into, or the answer pill of a decision: they stand right above it, and rise as it grows. Under a window that covers those, or when there is no room above, the cards rest in the corner. A card does not move while the pointer or focus is on it.
+- **TOAST-006**: The cards never cover the composer of a chat, a box that can be spoken into, or the answer pill of a decision: they stand right above it, and rise as it grows. An open menu leaves them there. Under Settings or another view that covers those, or when there is no room above, the cards rest in the corner. While the pointer or focus is on them they stay where they are, and come down only when fanned out they would leave the window.
   Required scenarios: stands-above-the-composer, microphone-stays-in-reach
 
 ## Plan

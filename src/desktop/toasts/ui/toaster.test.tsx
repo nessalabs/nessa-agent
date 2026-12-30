@@ -147,7 +147,7 @@ function Writes() {
   )
 }
 
-it("[TOAST-006|test|stands-above-the-composer] stands above where a person writes, and back in the corner once that is covered", async () => {
+it("[TOAST-006|test|stands-above-the-composer] stands above where a person writes, and in the corner once that is covered, and not for an open menu", async () => {
   const { toasts, host } = await mount(<Writes />)
   const form = host.querySelector("form")
   if (!form) throw new Error("nothing to write in")
@@ -168,6 +168,9 @@ it("[TOAST-006|test|stands-above-the-composer] stands above where a person write
     expect(lift()).toBe("58px")
     rectOf(form, 640, 760)
     await vi.waitFor(() => expect(lift()).toBe("118px"))
+    form.parentElement?.setAttribute("aria-hidden", "true")
+    await nextFrame()
+    expect(lift()).toBe("118px")
     form.parentElement?.setAttribute("inert", "")
     await vi.waitFor(() => expect(lift()).toBe("0px"))
     form.parentElement?.removeAttribute("inert")
