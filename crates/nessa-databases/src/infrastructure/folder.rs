@@ -1,11 +1,10 @@
-use crate::{Database, Engine};
+use crate::{Database, Engine, Found, MOST_DATABASES};
 use nessa_databases_core::{addresses, Address};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 const MOST_NAMES: usize = 2_000;
-const MOST_DATABASES: usize = 50;
 const MOST_ENV_BYTES: u64 = 64 * 1024;
 const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
@@ -17,7 +16,7 @@ pub(crate) enum Source {
     Sqlite(PathBuf),
 }
 
-pub(crate) fn find(folder: &Path) -> Vec<Database> {
+pub(crate) fn find(folder: &Path) -> Found {
     let mut left = MOST_NAMES;
     let top = names(folder, &mut left);
     let mut places: Vec<(String, bool)> = Vec::new();
@@ -53,12 +52,16 @@ pub(crate) fn find(folder: &Path) -> Vec<Database> {
         } else if is_sqlite(folder, &path) {
             found.push(of_file(&path));
         }
-        if found.len() >= MOST_DATABASES {
-            found.truncate(MOST_DATABASES);
+        if found.len() > MOST_DATABASES {
             break;
         }
     }
-    found
+    let has_more = found.len() > MOST_DATABASES;
+    found.truncate(MOST_DATABASES);
+    Found {
+        databases: found,
+        has_more,
+    }
 }
 
 pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {

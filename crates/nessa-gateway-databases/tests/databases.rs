@@ -1,0 +1,475 @@
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use nessa_auth_ports::application::ports::Clock;
+use nessa_contract_databases::methods::{DatabasesList, DatabasesListRows, DatabasesListTables};
+use nessa_conversation_core::ConversationId;
+use nessa_databases::answer;
+use nessa_databases_talk::{Answer, Question};
+use nessa_gateway_databases::agent_tools::{AgentAsk, AgentTurn};
+use nessa_gateway_databases::infrastructure::RecordFiles;
+use nessa_gateway_databases::reading::{
+    Asking, Entry, NoAnswer, NotKept, Reader, Reading, Record, Stop, Who, MOST_READERS,
+};
+use nessa_gateway_databases::{DatabasesArea, FoldersOfChats, NoFolder};
+use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
+use nessa_gateway_frame::Caller;
+use nessa_product_values::Method;
+use serde_json::{json, Value};
+use tokio::sync::{watch, Notify};
+
+const HERS: &str = "00000000-0000-4000-8000-000000000001";
+const AWAY: &str = "00000000-0000-4000-8000-000000000002";
+const HIS: &str = "00000000-0000-4000-8000-000000000003";
+const VIEW: &str = "00000000-0000-4000-8000-00000000000a";
+const ANOTHER_VIEW: &str = "00000000-0000-4000-8000-00000000000b";
+
+struct HerChats(PathBuf);
+
+#[async_trait]
+impl FoldersOfChats for HerChats {
+    async fn folder_for_terminals(
+        &self,
+        caller: &Caller,
+        _: &str,
+        chat: &ConversationId,
+    ) -> Result<PathBuf, NoFolder> {
+        match (caller.principal().as_str(), chat.to_string().as_str()) {
+            ("ada", HERS) => Ok(self.0.clone()),
+            ("ada", AWAY) => Err(NoFolder::ChatIsElsewhere),
+            _ => Err(NoFolder::NoSuchChat),
+        }
+    }
+}
+
+#[derive(Default)]
+struct InThisProgram {
+    reads: AtomicUsize,
+    holds: AtomicBool,
+    goes_on: Notify,
+}
+
+#[async_trait]
+impl Reader for InThisProgram {
+    async fn read(&self, question: &Question, mut stop: Stop) -> Result<Answer, NoAnswer> {
+        if *stop.borrow() {
+            return Err(NoAnswer::Stopped);
+        }
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.holds.load(Ordering::SeqCst) {
+            let stopped = async { stop.wait_for(|stop| *stop).await.is_ok() };
+            tokio::select! {
+                true = stopped => return Err(NoAnswer::Stopped),
+                () = self.goes_on.notified() => {}
+            }
+        }
+        let question = question.clone();
+        let answered = tokio::task::spawn_blocking(move || answer(&question)).await;
+        answered.map_err(|_| NoAnswer::Broken)
+    }
+}
+
+struct Noon;
+
+impl Clock for Noon {
+    fn unix_milliseconds(&self) -> u64 {
+        1_798_632_000_000
+    }
+}
+
+struct FailsAfter(Arc<dyn Record>, AtomicUsize);
+
+#[async_trait]
+impl Record for FailsAfter {
+    async fn keep(&self, entry: &Entry) -> Result<(), NotKept> {
+        let left = self.1.load(Ordering::SeqCst);
+        if left == 0 {
+            return Err(NotKept);
+        }
+        self.1.store(left - 1, Ordering::SeqCst);
+        self.0.keep(entry).await
+    }
+}
+
+struct Desk {
+    folder: tempfile::TempDir,
+    reader: Arc<InThisProgram>,
+    reading: Arc<Reading>,
+    area: Arc<DatabasesArea>,
+}
+
+fn desk_that_keeps(most: usize) -> Desk {
+    let folder = tempfile::tempdir().expect("folder");
+    let project = folder.path().join("project");
+    std::fs::create_dir(&project).expect("folder");
+    std::fs::write(
+        project.join(".env"),
+        "LIVE=postgres://ada:hunter2@db.example.com/shop",
+    )
+    .expect("written");
+    rusqlite::Connection::open(project.join("dev.db"))
+        .and_then(|made| {
+            made.execute_batch(
+                "CREATE TABLE t (id integer PRIMARY KEY, a text);
+                 INSERT INTO t VALUES (1, 'secret-value'), (2, NULL);",
+            )
+        })
+        .expect("made");
+    let files = RecordFiles::new(folder.path().join("audit"), Arc::new(Noon));
+    let record = FailsAfter(Arc::new(files), AtomicUsize::new(most));
+    let reader = Arc::new(InThisProgram::default());
+    let reading = Reading::new(reader.clone(), Arc::new(record));
+    Desk {
+        area: DatabasesArea::new(Some(reading.clone()), Arc::new(HerChats(project))),
+        folder,
+        reader,
+        reading,
+    }
+}
+
+fn desk() -> Desk {
+    desk_that_keeps(usize::MAX)
+}
+
+fn lite() -> Value {
+    json!({"source": "dev.db", "engine": "sqlite", "name": "dev.db", "isHere": true})
+}
+
+fn rows_of(chat: &str, view: &str, more: Value) -> Value {
+    let mut asked = json!({"sessionId": chat, "viewId": view, "database": lite(), "from": 0});
+    let more = more.as_object().expect("an object").clone();
+    asked.as_object_mut().expect("an object").extend(more);
+    asked
+}
+
+fn code(said: Result<Value, Said>) -> &'static str {
+    let (happened, code, _) = said.expect_err("refused");
+    assert_eq!(happened, Happened::Nothing);
+    code
+}
+
+impl Desk {
+    async fn ask<M: Method>(&self, who: &str, params: Value) -> Result<Value, Said>
+    where
+        DatabasesArea: nessa_gateway_frame::Handle<M>,
+    {
+        ask::<M>(&*self.area, &owner(person(who, "acme")), params).await
+    }
+
+    fn records(&self) -> Vec<Value> {
+        let Ok(files) = std::fs::read_dir(self.folder.path().join("audit")) else {
+            return Vec::new();
+        };
+        let mut records: Vec<Value> = files
+            .map(|file| std::fs::read(file.expect("file").path()).expect("read"))
+            .map(|text| serde_json::from_slice(&text).expect("json"))
+            .collect();
+        records.sort_by_key(|one| one["progress"] != "asked");
+        records
+    }
+
+    fn reads(&self) -> usize {
+        self.reader.reads.load(Ordering::SeqCst)
+    }
+
+    async fn agent(&self, tool: &str, input: Value) -> Result<Value, String> {
+        self.agent_in(Some(self.folder.path().join("project")), tool, input)
+            .await
+    }
+
+    async fn agent_in(
+        &self,
+        folder: Option<PathBuf>,
+        tool: &str,
+        input: Value,
+    ) -> Result<Value, String> {
+        let (_going, stop) = watch::channel(false);
+        let asking = Asking {
+            request: "call-1".into(),
+            who: Who::Agent {
+                turn: "turn-1".into(),
+            },
+            chat: ConversationId::new(HERS).expect("a chat"),
+        };
+        let turn = AgentTurn {
+            asking,
+            folder,
+            stop,
+        };
+        AgentAsk::read(tool, input)?.done(&self.reading, turn).await
+    }
+}
+
+#[tokio::test]
+async fn spec_database_005_person_in_a_project() {
+    let desk = desk();
+    let found = desk.ask::<DatabasesList>("ada", json!({"sessionId": HERS}));
+    let found = found.await.expect("found")["items"].clone();
+    assert_eq!(found[1], lite());
+    assert_eq!(found[0]["isHere"], false);
+    assert_eq!(found[0]["host"], "db.example.com");
+    let asked = json!({"sessionId": HERS, "viewId": VIEW, "database": lite()});
+    let tables = desk.ask::<DatabasesListTables>("ada", asked).await;
+    assert_eq!(
+        tables.expect("tables"),
+        json!({"items": [{"name": "t"}], "hasMore": false})
+    );
+    let asked = rows_of(
+        HERS,
+        VIEW,
+        json!({"table": {"name": "t"}, "order": {"column": "id", "isDown": true}}),
+    );
+    let rows = desk.ask::<DatabasesListRows>("ada", asked).await;
+    assert_eq!(
+        rows.expect("rows"),
+        json!({
+            "columns": [
+                {"name": "id", "kind": "integer", "isKey": true},
+                {"name": "a", "kind": "text", "isKey": false},
+            ],
+            "items": [[{"text": "2"}, {}], [{"text": "1"}, {"text": "secret-value"}]],
+            "hasMore": false,
+            "canGoOn": true,
+            "sql": "SELECT * FROM \"t\"\nORDER BY \"id\" DESC",
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_database_005_another_chat_refused_and_elsewhere_refused() {
+    let desk = desk();
+    for (who, chat, wanted) in [
+        ("bob", HERS, "session_not_found"),
+        ("ada", HIS, "session_not_found"),
+        ("ada", AWAY, "session_works_elsewhere"),
+    ] {
+        let found = desk.ask::<DatabasesList>(who, json!({"sessionId": chat}));
+        assert_eq!(code(found.await), wanted);
+        let rows = rows_of(chat, VIEW, json!({"sql": "SELECT 1"}));
+        assert_eq!(code(desk.ask::<DatabasesListRows>(who, rows).await), wanted);
+    }
+    assert_eq!(desk.reads(), 0);
+    let refused: Vec<_> = desk
+        .records()
+        .iter()
+        .map(|one| one["progress"].clone())
+        .collect();
+    assert_eq!(refused, ["refused", "refused", "refused"]);
+
+    let live = json!({"source": ".env#LIVE", "engine": "postgres", "name": "shop", "host": "db.example.com", "port": 5432, "isHere": false});
+    for is_here in [true, false] {
+        let mut live = live.clone();
+        live["isHere"] = json!(is_here);
+        let asked = json!({"sessionId": HERS, "viewId": VIEW, "database": live});
+        let told = desk.ask::<DatabasesListTables>("ada", asked).await;
+        assert_eq!(code(told), "database_elsewhere");
+    }
+}
+
+#[tokio::test]
+async fn what_can_not_be_meant_is_invalid() {
+    let desk = desk();
+    let table = json!({"name": "t"});
+    for more in [
+        json!({}),
+        json!({"table": table, "sql": "SELECT 1"}),
+        json!({"sql": "SELECT 1", "from": 1}),
+        json!({"sql": "SELECT 1", "filters": []}),
+        json!({"table": table, "viewId": "x"}),
+        json!({"table": table, "sessionId": "x"}),
+        json!({"table": table, "filters": [{"column": "a", "test": "is"}]}),
+        json!({"sql": " ; "}),
+    ] {
+        let asked = rows_of(HERS, VIEW, more.clone());
+        let told = desk.ask::<DatabasesListRows>("ada", asked).await;
+        assert_eq!(code(told), "invalid_request", "{more}");
+    }
+}
+
+#[tokio::test]
+async fn a_database_s_own_words_come_with_its_refusal() {
+    let desk = desk();
+    let asked = rows_of(HERS, VIEW, json!({"sql": "SELECT gone FROM t"}));
+    let told = desk.ask::<DatabasesListRows>("ada", asked).await;
+    let (_, code, details) = told.expect_err("refused");
+    assert_eq!(code, "database_query_refused");
+    assert_eq!(details, Some(json!({"message": "no such column: gone"})));
+}
+
+#[tokio::test]
+async fn spec_database_006_on_record_and_nothing_secret_said() {
+    let desk = desk();
+    let found = desk.ask::<DatabasesList>("ada", json!({"sessionId": HERS}));
+    let found = found.await.expect("found").to_string();
+    let sql = json!({"sql": "SELECT a FROM t WHERE a = 'secret-value'"});
+    let read = desk.ask::<DatabasesListRows>("ada", rows_of(HERS, VIEW, sql));
+    read.await.expect("rows");
+    let records = desk.records();
+    let said: Vec<_> = records.iter().map(|one| &one["progress"]).collect();
+    assert_eq!(said, ["asked", "done"]);
+    for one in &records {
+        assert_eq!(one["initiator"]["principalId"], "ada");
+        assert_eq!(one["sessionId"], HERS);
+        assert_eq!(one["database"]["source"], "dev.db");
+        assert_eq!(one["about"], json!({"kind": "sql"}));
+    }
+    let gone = json!({"table": {"name": "gone"}});
+    let read = desk.ask::<DatabasesListRows>("ada", rows_of(HERS, VIEW, gone));
+    assert_eq!(code(read.await), "database_table_not_found");
+    let records = desk.records();
+    let refused = records.iter().find(|one| one["progress"] == "refused");
+    let refused = refused.expect("on record");
+    assert_eq!(refused["refusal"], "no_table");
+    assert_eq!(refused["about"]["table"], "gone");
+    let all = format!("{found}{}", json!(records));
+    for secret in ["hunter2", "ada:", "secret-value"] {
+        assert!(!all.contains(secret), "{secret}");
+    }
+}
+
+#[tokio::test]
+async fn spec_database_006_no_record_no_read() {
+    let sql = || rows_of(HERS, VIEW, json!({"sql": "SELECT 1"}));
+    let desk = desk_that_keeps(0);
+    let told = desk.ask::<DatabasesListRows>("ada", sql()).await;
+    assert_eq!(code(told), "unavailable");
+    assert_eq!(desk.reads(), 0);
+    let desk = desk_that_keeps(1);
+    let told = desk.ask::<DatabasesListRows>("ada", sql()).await;
+    assert_eq!(code(told), "unavailable");
+}
+
+async fn until(desk: &Desk, reads: usize) {
+    let all = async {
+        while desk.reads() < reads {
+            tokio::task::yield_now().await;
+        }
+    };
+    let all = tokio::time::timeout(Duration::from_secs(20), all).await;
+    all.expect("they read");
+}
+
+#[tokio::test]
+async fn spec_database_004_newer_ends_older() {
+    let desk = desk();
+    desk.reader.holds.store(true, Ordering::SeqCst);
+    let asks = |view: &'static str, sql: &str| {
+        desk.ask::<DatabasesListRows>("ada", rows_of(HERS, view, json!({"sql": sql})))
+    };
+    let newest = async {
+        until(&desk, 2).await;
+        let (second, third, ()) =
+            tokio::join!(asks(VIEW, "SELECT 2"), asks(VIEW, "SELECT 3"), async {
+                until(&desk, 3).await;
+                desk.reader.goes_on.notify_waiters();
+            });
+        assert_eq!(code(second), "database_question_replaced");
+        third
+    };
+    let (first, other, third) = tokio::join!(
+        asks(VIEW, "SELECT 1"),
+        asks(ANOTHER_VIEW, "SELECT 9"),
+        newest
+    );
+    assert_eq!(code(first), "database_question_replaced");
+    let shown = |told: Result<Value, Said>| told.expect("rows")["items"][0][0]["text"].clone();
+    assert_eq!(shown(third), "3");
+    assert_eq!(shown(other), "9");
+}
+
+#[tokio::test]
+async fn spec_database_004_too_many_at_once() {
+    let desk = desk();
+    desk.reader.holds.store(true, Ordering::SeqCst);
+    let finds = || desk.ask::<DatabasesList>("ada", json!({"sessionId": HERS}));
+    let one_more = async {
+        until(&desk, MOST_READERS).await;
+        let refused = finds().await;
+        desk.reader.goes_on.notify_waiters();
+        refused
+    };
+    let (a, b, c, d, e, refused) =
+        tokio::join!(finds(), finds(), finds(), finds(), finds(), one_more);
+    assert_eq!(code(refused), "databases_busy");
+    assert!([a, b, c, d, e].iter().all(Result::is_ok));
+    desk.reader.holds.store(false, Ordering::SeqCst);
+    finds().await.expect("there is room again");
+}
+
+#[tokio::test]
+async fn spec_database_005_agent_in_its_chat() {
+    let desk = desk();
+    let listed = desk.agent("list_databases", json!({})).await.expect("list");
+    assert_eq!(listed["databases"][1]["database"], "dev.db");
+    assert!(!listed.to_string().contains("hunter2"));
+    let tables = desk.agent("list_tables", json!({})).await.expect("tables");
+    assert_eq!(tables["tables"], json!([{"table": "t"}]));
+    let rows = desk.agent("read_rows", json!({"table": "t"})).await;
+    let rows = rows.expect("rows");
+    assert_eq!(rows["rows"], json!([["1", "secret-value"], ["2", null]]));
+    assert_eq!(
+        rows["columns"][0],
+        json!({"name": "id", "kind": "integer", "isKey": true})
+    );
+    let counted = desk.agent("read_rows", json!({"sql": "SELECT count(*) FROM t"}));
+    assert_eq!(counted.await.expect("rows")["rows"], json!([["2"]]));
+    let records = desk.records();
+    assert!(records
+        .iter()
+        .all(|one| one["initiator"]
+            == json!({"kind": "agent", "sessionId": HERS, "turnId": "turn-1"})));
+
+    let refused = desk
+        .agent("read_rows", json!({"sql": "DELETE FROM t"}))
+        .await;
+    assert!(refused
+        .expect_err("refused")
+        .starts_with("The database refused it"));
+    let live = desk
+        .agent("list_tables", json!({"database": ".env#LIVE"}))
+        .await;
+    assert!(live.expect_err("refused").contains("another computer"));
+    let none = desk.agent("list_tables", json!({"database": "x"})).await;
+    assert!(none.expect_err("refused").contains("dev.db"));
+    let away = desk.agent_in(None, "list_databases", json!({})).await;
+    assert!(away
+        .expect_err("refused")
+        .contains("no folder on this computer"));
+    for unreadable in [
+        json!({}),
+        json!({"table": "t", "sql": "SELECT 1"}),
+        json!({"sql": "SELECT 1", "from": 5}),
+        json!({"tabel": "t"}),
+    ] {
+        assert!(desk.agent("read_rows", unreadable).await.is_err());
+    }
+}
+
+#[tokio::test]
+async fn an_agent_goes_on_where_a_part_ended() {
+    let desk = desk();
+    rusqlite::Connection::open(desk.folder.path().join("project/dev.db"))
+        .and_then(|made| {
+            made.execute_batch(
+                "WITH RECURSIVE n(i) AS (SELECT 3 UNION ALL SELECT i + 1 FROM n WHERE i < 250)
+                 INSERT INTO t SELECT i, 'x' FROM n",
+            )
+        })
+        .expect("more");
+    let first = desk.agent("read_rows", json!({"table": "t"})).await;
+    let first = first.expect("rows");
+    assert_eq!(
+        (&first["hasMore"], &first["goOnFrom"]),
+        (&json!(true), &json!(200))
+    );
+    let rest = desk.agent("read_rows", json!({"table": "t", "from": 200}));
+    let rest = rest.await.expect("rows");
+    assert_eq!(rest["rows"][0][0], "201");
+    assert_eq!(
+        (&rest["hasMore"], rest.get("goOnFrom")),
+        (&json!(false), None)
+    );
+}

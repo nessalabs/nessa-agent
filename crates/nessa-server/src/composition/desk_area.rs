@@ -13,6 +13,7 @@ use nessa_conversation::domain::ChannelId;
 use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
+use nessa_gateway_databases::{DatabasesArea, ServiceFolders};
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
@@ -25,10 +26,10 @@ use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
-use nessa_services::application::Services;
 use nessa_session_view::domain::ConversationId;
 
 use super::auto_continue::ChatsAutoContinue;
+use super::project_tools::ProjectTools;
 use super::references::ReadableChats;
 use super::windows::ChatWindows;
 use crate::webhooks::infrastructure::WebhookRuntime;
@@ -54,7 +55,7 @@ pub(super) fn desk(
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
     bookmarks: Option<Arc<PeoplesBookmarks>>,
-    services: Option<Services>,
+    project_tools: ProjectTools,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
@@ -77,6 +78,11 @@ pub(super) fn desk(
     let references = ReferencesArea::new(Arc::new(ReadableChats(chats.clone())));
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats.clone())));
     let browser_pages = BrowserPagesArea::new(Arc::new(Projects(chats.clone())));
+    let ProjectTools {
+        services,
+        databases,
+    } = project_tools;
+    let databases = DatabasesArea::new(databases, Arc::new(ServiceFolders(chats.clone())));
     let folders = Arc::new(ChatFolders(chats));
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
     let local_pages = LocalPagesArea::new(pages, folders.clone());
@@ -92,6 +98,7 @@ pub(super) fn desk(
             .join(local_pages.routes())
             .join(browser_pages.routes())
             .join(services.routes())
+            .join(databases.routes())
             .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },

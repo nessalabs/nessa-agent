@@ -1,0 +1,163 @@
+/* eslint-disable */
+/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Why nothing was read from a database. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. */
+export const DatabaseErrorCode = {
+  SessionNotFound: "session_not_found",
+  SessionWorksElsewhere: "session_works_elsewhere",
+  DatabaseGone: "database_gone",
+  DatabaseIsAnother: "database_is_another",
+  DatabaseElsewhere: "database_elsewhere",
+  DatabaseTableNotFound: "database_table_not_found",
+  DatabaseQueryRefused: "database_query_refused",
+  DatabaseTooSlow: "database_too_slow",
+  DatabaseUnreachable: "database_unreachable",
+  DatabaseSignInRefused: "database_sign_in_refused",
+  DatabaseNotAnswered: "database_not_answered",
+  DatabaseQuestionReplaced: "database_question_replaced",
+  DatabasesBusy: "databases_busy",
+} as const
+export type DatabaseErrorCode = (typeof DatabaseErrorCode)[keyof typeof DatabaseErrorCode]
+/** Why a database refused a query. */
+export interface DatabaseQueryRefusedDetails {
+  /** The database's own words, cut to 500 letters. They can name tables, columns and values. */
+  message: string
+}
+/** What kind of database it is. */
+export const DatabaseEngine = { Postgres: "postgres", Sqlite: "sqlite" } as const
+export type DatabaseEngine = (typeof DatabaseEngine)[keyof typeof DatabaseEngine]
+/** A database that a project names in its files, or has as a file. Never its address, user or password. */
+export interface Database {
+  /** Where it was found, from the session's folder: a .env file and the name in it, as .env#DATABASE_URL, or a SQLite file. */
+  source: string
+  /** Its kind. */
+  engine: DatabaseEngine
+  /** What it is called. */
+  name: string
+  /** The host its address names. Left out for a file. */
+  host?: string
+  /** The port its address names. Left out for a file. */
+  port?: number
+  /** Whether it is on this computer. Only then can it be read. */
+  isHere: boolean
+}
+/** A table or a view. */
+export interface DatabaseTable {
+  /** The schema it is in. Left out for SQLite. */
+  schema?: string
+  /** Its name. */
+  name: string
+}
+/** The column of another table that a column refers to. */
+export interface DatabaseColumnTarget {
+  /** The schema of that table. Left out for SQLite. */
+  schema?: string
+  /** That table. */
+  table: string
+  /** That table's column. */
+  column: string
+}
+/** A column of an answer. */
+export interface DatabaseColumn {
+  /** Its name. */
+  name: string
+  /** The kind the database gives it, such as integer. */
+  kind?: string
+  /** Whether it is part of the table's primary key. Always false for typed SQL. */
+  isKey: boolean
+  /** What it refers to, when it is a foreign key by itself. */
+  pointsTo?: DatabaseColumnTarget
+}
+/** One value, as text. */
+export interface DatabaseCell {
+  /** The value as the database writes it. Left out for null. */
+  text?: string
+  /** There is more of it than shown. Left out when it is whole. */
+  isCut?: boolean
+}
+/** How a filter compares. is, is_not and contains go by the text of a value; more and less go by the column's kind; null and not_null take no value. */
+export const DatabaseTest = {
+  Is: "is",
+  IsNot: "is_not",
+  Contains: "contains",
+  More: "more",
+  Less: "less",
+  Null: "null",
+  NotNull: "not_null",
+} as const
+export type DatabaseTest = (typeof DatabaseTest)[keyof typeof DatabaseTest]
+/** Keep the rows whose column passes a test. */
+export interface DatabaseFilter {
+  /** The column. */
+  column: string
+  /** How it compares. */
+  test: DatabaseTest
+  /** What it compares with. Left out for null and not_null. */
+  value?: string
+}
+/** Order the rows by a column. */
+export interface DatabaseOrder {
+  /** The column. */
+  column: string
+  /** Largest first. */
+  isDown: boolean
+}
+/** Find the databases of a session's project (databases.list): the ones that .env files in its folder name, and SQLite files. Admitted as opening a terminal in its project is. */
+export interface DatabasesListParams {
+  /** The session whose folder has the database. */
+  sessionId: string
+}
+/** The databases that were found (databases.list). */
+export interface DatabasesListResult {
+  /** In a steady order, each once. */
+  items: Database[]
+  /** There are more than an answer holds. */
+  hasMore: boolean
+}
+/** List the tables of a database (databases.listTables). Admitted as opening a terminal in the session's project is. */
+export interface DatabasesListTablesParams {
+  /** The session whose folder has the database. */
+  sessionId: string
+  /** Names the view that asks, a UUID it picks. A newer question of the same view ends the older one. */
+  viewId: string
+  /** The database, as databases.list gave it. */
+  database: Database
+}
+/** The tables and views the project's sign-in may read (databases.listTables). */
+export interface DatabasesListTablesResult {
+  /** By schema and name, the usual schema first. */
+  items: DatabaseTable[]
+  /** There are more than an answer holds. */
+  hasMore: boolean
+}
+/** Read rows of a table, or of a query that only reads (databases.listRows). Names either a table or sql. Admitted as opening a terminal in the session's project is. */
+export interface DatabasesListRowsParams {
+  /** The session whose folder has the database. */
+  sessionId: string
+  /** Names the view that asks, a UUID it picks. A newer question of the same view ends the older one. */
+  viewId: string
+  /** The database, as databases.list gave it. */
+  database: Database
+  /** The table to read. Left out when sql is there. */
+  table?: DatabaseTable
+  /** All of them must hold. Only with a table. */
+  filters?: DatabaseFilter[]
+  /** Only with a table. Its primary key is always added, so that parts fit together. */
+  order?: DatabaseOrder
+  /** One query that only reads. */
+  sql?: string
+  /** How many rows to pass over: 0, or how many the parts before had. Only with a table. */
+  from: number
+}
+/** One part of the rows (databases.listRows): at most 200 rows and 48 KiB. */
+export interface DatabasesListRowsResult {
+  /** The columns, in order. */
+  columns: DatabaseColumn[]
+  /** The rows, each with one value for each column. */
+  items: DatabaseCell[][]
+  /** There are more rows. */
+  hasMore: boolean
+  /** The next part can be asked for. False for a table without a primary key, and for sql. */
+  canGoOn: boolean
+  /** The query that was read, without what Nessa puts around it. */
+  sql: string
+}

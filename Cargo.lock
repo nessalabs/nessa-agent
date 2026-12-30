@@ -5091,6 +5091,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-contract-databases"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-contract-desk"
 version = "0.1.0"
 dependencies = [
@@ -5365,9 +5374,9 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "nessa-databases-core",
+ "nessa-databases-talk",
  "nessa-timer",
  "rusqlite",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5377,6 +5386,14 @@ dependencies = [
 [[package]]
 name = "nessa-databases-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-databases-talk"
+version = "0.1.0"
+dependencies = [
+ "nessa-databases-core",
+ "serde",
+]
 
 [[package]]
 name = "nessa-deployment"
@@ -5589,6 +5606,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-cloud-box-core",
  "nessa-contract-cloud",
+ "nessa-contract-databases",
  "nessa-contract-desk",
  "nessa-contract-machines",
  "nessa-contract-people",
@@ -5728,6 +5746,33 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-gateway-databases"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-domain",
+ "nessa-auth-ports",
+ "nessa-contract-databases",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-databases",
+ "nessa-databases-talk",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-mcp-servers",
+ "nessa-product-values",
+ "nessa-telemetry",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shepherd",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -6046,11 +6091,14 @@ name = "nessa-gateway-services"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-contract-services",
+ "nessa-conversation",
  "nessa-conversation-core",
  "nessa-gateway-frame",
  "nessa-local-storage",
+ "nessa-mcp-servers",
  "nessa-product-values",
  "nessa-services",
  "nessa-services-host",
@@ -6058,6 +6106,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7022,6 +7071,8 @@ dependencies = [
  "nessa-conversation-stores",
  "nessa-copies",
  "nessa-data",
+ "nessa-databases",
+ "nessa-databases-talk",
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
@@ -7032,6 +7083,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-chat-work",
  "nessa-gateway-cloud",
+ "nessa-gateway-databases",
  "nessa-gateway-desk",
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",

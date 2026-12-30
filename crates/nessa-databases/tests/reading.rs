@@ -1,6 +1,7 @@
-use nessa_databases::{
-    answer, answer_within, Answer, Asked, Database, Engine, Filter, Order, Question, Refusal, Rows,
-    Sort, Table, Test,
+use nessa_databases::{answer, answer_within};
+use nessa_databases_talk::{
+    Answer, Asked, Database, Engine, Filter, Found, Order, Question, Refusal, Rows, Sort,
+    TableName, Test, MAX_ANSWER_BYTES, MOST_FOR_THE_PROGRAM, QUESTION_VARIABLE,
 };
 use std::fs;
 use std::path::Path;
@@ -23,7 +24,7 @@ fn find(folder: &Path) -> Vec<Database> {
     match answer(&Question::Find {
         folder: folder.display().to_string(),
     }) {
-        Answer::Found { databases } => databases,
+        Answer::Found { found } => found.databases,
         other => panic!("{other:?}"),
     }
 }
@@ -71,12 +72,12 @@ impl Place {
         self.ask(Asked::Sql { sql: sql.into() }, 0)
     }
 
-    fn tables(&self) -> Vec<Table> {
+    fn tables(&self) -> Vec<TableName> {
         match answer(&Question::Tables {
             folder: self.folder.path().display().to_string(),
             database: self.database.clone(),
         }) {
-            Answer::Tables { tables } => tables,
+            Answer::Tables { tables } => tables.tables,
             other => panic!("{other:?}"),
         }
     }
@@ -121,6 +122,15 @@ fn whole(order: Option<(&str, Sort)>) -> Asked {
             column: column.into(),
             sort,
         }),
+    }
+}
+
+fn asked(table: &str) -> Asked {
+    Asked::Table {
+        schema: None,
+        table: table.into(),
+        filters: Vec::new(),
+        order: None,
     }
 }
 
@@ -439,7 +449,7 @@ fn wide_and_cut(place: &Place) {
         "{}",
         part.rows.len()
     );
-    assert!(told <= nessa_databases::MAX_ANSWER_BYTES, "{told}");
+    assert!(told <= MAX_ANSWER_BYTES, "{told}");
     assert!(part.rows[0][1].is_cut);
     assert_eq!(
         part.rows[0][1]
@@ -476,6 +486,90 @@ fn spec_database_004_wide_rows_cut_and_null() {
     if let Some(place) = Place::postgres("wide", &made("repeat('\"é', 2500)")) {
         wide_and_cut(&place);
     }
+}
+
+#[test]
+fn spec_database_004_one_row_too_large() {
+    let columns: String = (0..60).map(|at| format!(", c{at} text")).collect();
+    let values = ", replace(hex(zeroblob(2500)), '00', '\"é')".repeat(60);
+    let place = Place::sqlite(&format!(
+        "CREATE TABLE t (id integer PRIMARY KEY{columns});
+         INSERT INTO t SELECT i {values} FROM (SELECT 1 AS i UNION SELECT 2) AS n;"
+    ));
+    let part = rows(place.ask(whole(None), 0));
+    let told = serde_json::to_string(&part).expect("json").len();
+    assert!(told <= MAX_ANSWER_BYTES, "{told}");
+    assert_eq!(part.rows.len(), 1);
+    assert!(part.has_more && part.rows[0][60].is_cut);
+    assert!(part.rows[0][60]
+        .text
+        .as_ref()
+        .is_some_and(|text| text.len() > 100));
+    assert_eq!(
+        rows(place.ask(whole(None), 1)).rows[0][0].text.as_deref(),
+        Some("2")
+    );
+}
+
+#[test]
+fn spec_database_004_too_many_tables() {
+    let made: String = (0..1_100)
+        .map(|at| format!("CREATE TABLE \"{at:04}{}\" (id);", "n".repeat(at % 60)))
+        .collect();
+    let place = Place::sqlite(&made);
+    let told = answer(&Question::Tables {
+        folder: place.folder.path().display().to_string(),
+        database: place.database.clone(),
+    });
+    let size = serde_json::to_string(&told).expect("json").len();
+    assert!(size <= MAX_ANSWER_BYTES, "{size}");
+    let Answer::Tables { tables } = told else {
+        panic!("tables");
+    };
+    assert!(tables.has_more && tables.tables.len() > 500);
+}
+
+#[test]
+fn spec_database_004_ends_by_itself() {
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = silent.local_addr().expect("a port").port();
+    let folder = tempfile::tempdir().expect("folder");
+    let url = format!("DATABASE_URL=postgres://localhost:{port}/shop");
+    put(folder.path(), ".env", &url);
+    let program = |question: Option<&Question>| {
+        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_nessa-read-database"));
+        program.env_clear();
+        if let Some(question) = question {
+            let question = serde_json::to_string(question).expect("json");
+            program.env(QUESTION_VARIABLE, question);
+        }
+        program.output().expect("it runs")
+    };
+    let found = program(Some(&Question::Find {
+        folder: folder.path().display().to_string(),
+    }));
+    assert!(found.status.success());
+    let Answer::Found {
+        found: Found { databases, .. },
+    } = serde_json::from_slice(&found.stdout).expect("json")
+    else {
+        panic!("found");
+    };
+    let unasked: Answer = serde_json::from_slice(&program(None).stdout).expect("json");
+    let not_understood = Refusal::NotUnderstood;
+    assert_eq!(
+        unasked,
+        Answer::Refused {
+            refusal: not_understood
+        }
+    );
+    let started = std::time::Instant::now();
+    let ended = program(Some(&Question::Tables {
+        folder: folder.path().display().to_string(),
+        database: databases[0].clone(),
+    }));
+    assert!(!ended.status.success() && ended.stdout.is_empty());
+    assert!(started.elapsed() < MOST_FOR_THE_PROGRAM + Duration::from_secs(5));
 }
 
 #[test]
@@ -590,9 +684,9 @@ fn tables_say_their_keys_and_what_they_point_to() {
         let tables = place.tables();
         let names: Vec<_> = tables.iter().map(|table| table.name.as_str()).collect();
         assert_eq!(names, ["a", "b", "c"]);
-        let columns = &tables[1].columns;
+        let columns = rows(place.ask(asked("b"), 0)).columns;
         assert!(columns[0].is_key && !columns[1].is_key);
-        assert_eq!(columns[1].kind, "integer");
+        assert_eq!(columns[1].kind.as_deref(), Some("integer"));
         let to = columns[1].points_to.as_ref().expect("points");
         assert_eq!((to.table.as_str(), to.column.as_str()), ("a", "id"));
         assert_eq!(columns[2].points_to, None);

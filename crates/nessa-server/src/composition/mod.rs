@@ -75,6 +75,7 @@ mod pages;
 mod peer_discovery;
 #[cfg(unix)]
 mod phone_alerts;
+mod project_tools;
 mod record_tools;
 mod relay_command;
 mod remote_gateways;

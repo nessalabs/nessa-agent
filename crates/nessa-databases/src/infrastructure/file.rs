@@ -1,7 +1,7 @@
-use crate::part::{field, Part};
-use crate::talk::written;
-use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, Table};
+use crate::part::{field, listed, Part, MOST_TABLES};
+use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, TableName};
 use nessa_databases_core::{Kind, MAX_CELL_CHARS};
+use nessa_databases_talk::{written, Table};
 use nessa_timer::clock;
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -11,15 +11,26 @@ use rusqlite::{Connection, Error, ErrorCode, OpenFlags};
 use std::path::Path;
 use std::time::Duration;
 
-const MOST_TABLES: i64 = 500;
 const STEPS_BETWEEN_LOOKS: i32 = 10_000;
 const MOST_BYTES_IN_A_VALUE: i32 = 64 * 1024 * 1024;
 const WAITS_FOR_A_WRITER: Duration = Duration::from_secs(2);
 
 pub(crate) fn tables(file: &Path, most: Duration) -> Result<Answer, Refusal> {
     let connection = opened(file, most)?;
-    let tables = catalogue(&connection, None).map_err(refused)?;
-    Ok(Answer::Tables { tables })
+    let mut names = connection
+        .prepare(&format!("{NAMES} ORDER BY name LIMIT ?1"))
+        .map_err(refused)?;
+    let names = names
+        .query_map([MOST_TABLES as i64 + 1], |row| row.get(0))
+        .map_err(refused)?
+        .map(|name| {
+            Ok(TableName {
+                schema: None,
+                name: name?,
+            })
+        });
+    let names: Result<Vec<_>, Error> = names.collect();
+    Ok(listed(names.map_err(refused)?))
 }
 
 pub(crate) fn rows(
@@ -30,10 +41,7 @@ pub(crate) fn rows(
 ) -> Result<Answer, Refusal> {
     let mut connection = opened(file, most)?;
     let table = match asked {
-        Asked::Table { table, .. } => catalogue(&connection, Some(table))
-            .map_err(refused)?
-            .into_iter()
-            .next(),
+        Asked::Table { table, .. } => described(&connection, table).map_err(refused)?,
         Asked::Sql { .. } => None,
     };
     let (written, goes_on) = written(asked, Kind::Sqlite, table.as_ref(), from)?;
@@ -42,9 +50,12 @@ pub(crate) fn rows(
     if !statement.readonly() || statement.column_count() == 0 {
         return Err(Refusal::query("Only a query that reads can run here."));
     }
-    let columns: Vec<String> = statement.column_names().map(String::from).collect();
-    let width = columns.len();
-    let mut part = Part::new(columns, written.shown, goes_on);
+    let width = statement.column_count();
+    let columns = match table {
+        Some(table) => table.columns,
+        None => statement.column_names().map(Column::named).collect(),
+    };
+    let mut part = Part::new(columns, written.shown, goes_on)?;
     let mut rows = statement.query([]).map_err(refused)?;
     while let Some(row) = rows.next().map_err(refused)? {
         let fields: Result<Vec<Field>, Error> =
@@ -84,13 +95,14 @@ fn reads_alone(asked: AuthContext<'_>) -> Authorization {
     }
 }
 
-fn catalogue(connection: &Connection, only: Option<&str>) -> Result<Vec<Table>, Error> {
-    let mut names = connection.prepare(
-        "SELECT name FROM sqlite_schema
-         WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-           AND (?1 IS NULL OR name = ?1)
-         ORDER BY name LIMIT ?2",
-    )?;
+const NAMES: &str = "SELECT name FROM sqlite_schema
+     WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+
+fn described(connection: &Connection, table: &str) -> Result<Option<Table>, Error> {
+    let mut names = connection.prepare(&format!("{NAMES} AND name = ?1"))?;
+    if !names.exists([table])? {
+        return Ok(None);
+    }
     let mut columns = connection.prepare(
         "SELECT c.name, c.type, c.pk, f.\"table\", coalesce(f.\"to\", (
              SELECT p.name FROM pragma_table_info(f.\"table\") p WHERE p.pk = 1))
@@ -100,35 +112,30 @@ fn catalogue(connection: &Connection, only: Option<&str>) -> Result<Vec<Table>, 
          WHERE c.hidden <> 1
          GROUP BY c.cid ORDER BY c.cid",
     )?;
-    let names: Result<Vec<String>, Error> = names
-        .query_map((only, MOST_TABLES), |row| row.get(0))?
-        .collect();
-    names?
-        .into_iter()
-        .map(|name| {
-            let columns: Result<Vec<Column>, Error> = columns
-                .query_map([&name], |row| {
-                    let table: Option<String> = row.get(3)?;
-                    let column: Option<String> = row.get(4)?;
-                    Ok(Column {
-                        name: row.get(0)?,
-                        kind: row.get::<_, String>(1)?.to_lowercase(),
-                        is_key: row.get::<_, i64>(2)? > 0,
-                        points_to: table.zip(column).map(|(table, column)| PointsTo {
-                            schema: None,
-                            table,
-                            column,
-                        }),
-                    })
-                })?
-                .collect();
-            Ok(Table {
-                schema: None,
-                name,
-                columns: columns?,
+    let columns: Result<Vec<Column>, Error> = columns
+        .query_map([table], |row| {
+            let points: Option<String> = row.get(3)?;
+            let column: Option<String> = row.get(4)?;
+            let kind: String = row.get(1)?;
+            Ok(Column {
+                name: row.get(0)?,
+                kind: (!kind.is_empty()).then(|| kind.to_lowercase()),
+                is_key: row.get::<_, i64>(2)? > 0,
+                points_to: points.zip(column).map(|(table, column)| PointsTo {
+                    schema: None,
+                    table,
+                    column,
+                }),
             })
-        })
-        .collect()
+        })?
+        .collect();
+    Ok(Some(Table {
+        name: TableName {
+            schema: None,
+            name: table.into(),
+        },
+        columns: columns?,
+    }))
 }
 
 fn shown(value: ValueRef<'_>) -> Field {

@@ -1,6 +1,9 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod agent_tools;
+mod conversation_service;
+
+pub use conversation_service::ServiceTools;
 
 use std::sync::Arc;
 

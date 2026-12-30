@@ -24,6 +24,7 @@ nessa-contract-cloud = { path = "../nessa-contract-cloud" }
 nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-databases = { path = "../nessa-contract-databases" }
 nessa-contract-services = { path = "../nessa-contract-services" }
 nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }

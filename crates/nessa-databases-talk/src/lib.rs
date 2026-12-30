@@ -1,7 +1,15 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
-pub const MAX_ANSWER_BYTES: usize = 1024 * 1024;
+pub const MAX_ANSWER_BYTES: usize = 48 * 1024;
+pub const PROGRAM_WORD: &str = "read-database";
+pub const QUESTION_VARIABLE: &str = "NESSA_DATABASE_QUESTION";
+pub const MOST_FOR_THE_PROGRAM: Duration = Duration::from_secs(15);
+pub const MOST_DATABASES: usize = 50;
+pub const MOST_COLUMNS: usize = 250;
 pub const MAX_MESSAGE_CHARS: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,10 +106,12 @@ pub enum Sort {
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum Answer {
     Found {
-        databases: Vec<Database>,
+        #[serde(flatten)]
+        found: Found,
     },
     Tables {
-        tables: Vec<Table>,
+        #[serde(flatten)]
+        tables: Tables,
     },
     Rows {
         rows: Rows,
@@ -114,10 +124,27 @@ pub enum Answer {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Table {
+pub struct Found {
+    pub databases: Vec<Database>,
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tables {
+    pub tables: Vec<TableName>,
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableName {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<String>,
     pub name: String,
+}
+
+pub struct Table {
+    pub name: TableName,
     pub columns: Vec<Column>,
 }
 
@@ -125,10 +152,22 @@ pub struct Table {
 #[serde(rename_all = "camelCase")]
 pub struct Column {
     pub name: String,
-    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     pub is_key: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points_to: Option<PointsTo>,
+}
+
+impl Column {
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            kind: None,
+            is_key: false,
+            points_to: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +181,7 @@ pub struct PointsTo {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rows {
-    pub columns: Vec<String>,
+    pub columns: Vec<Column>,
     pub rows: Vec<Vec<Field>>,
     pub has_more: bool,
     pub can_go_on: bool,
@@ -152,6 +191,7 @@ pub struct Rows {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Field {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_cut: bool,
@@ -173,12 +213,12 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    pub(crate) fn query(message: &str) -> Self {
+    pub fn query(message: &str) -> Self {
         Self::Query(message.chars().take(MAX_MESSAGE_CHARS).collect())
     }
 }
 
-pub(crate) fn written(
+pub fn written(
     asked: &Asked,
     kind: core::Kind,
     table: Option<&Table>,
@@ -193,8 +233,8 @@ pub(crate) fn written(
         (Asked::Table { filters, order, .. }, Some(table)) => {
             let filters: Option<Vec<_>> = filters.iter().map(filter).collect();
             let query = core::TableQuery {
-                schema: table.schema.clone(),
-                table: table.name.clone(),
+                schema: table.name.schema.clone(),
+                table: table.name.name.clone(),
                 columns: table.columns.iter().map(|one| one.name.clone()).collect(),
                 key: table
                     .columns

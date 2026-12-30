@@ -88,8 +88,12 @@ impl TableQuery {
                 false => format!("\nORDER BY {}", all.join(", ")),
             })
         };
+        let shown = format!("SELECT * FROM {table}{}{}", wheres("")?, orders("", false)?);
+        if shown.len() > MAX_SQL_BYTES {
+            return None;
+        }
         Some(Written {
-            shown: format!("SELECT * FROM {table}{}{}", wheres("")?, orders("", false)?),
+            shown,
             run: format!(
                 "SELECT {} FROM {table} AS t{}{}\nLIMIT {} OFFSET {from}",
                 cells?.join(", "),

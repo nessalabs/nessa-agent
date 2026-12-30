@@ -1,0 +1,108 @@
+#![cfg(unix)]
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use nessa_databases_talk::{Answer, Found, Question};
+use nessa_gateway_databases::infrastructure::ProgramReader;
+use nessa_gateway_databases::reading::{NoAnswer, Reader};
+use tokio::sync::watch;
+use tokio::time::timeout;
+
+fn shell(script: &str) -> ProgramReader {
+    ProgramReader::new("/bin/sh".into(), vec!["-c".into(), script.into()])
+}
+
+fn question() -> Question {
+    Question::Find {
+        folder: "/project".into(),
+    }
+}
+
+async fn told(reader: ProgramReader) -> Result<Answer, NoAnswer> {
+    let (_going, stop) = watch::channel(false);
+    reader.read(&question(), stop).await
+}
+
+const NONE: &str = r#"{"answer":"found","databases":[],"hasMore":false}"#;
+
+#[tokio::test]
+async fn a_program_gets_the_question_and_nothing_else() {
+    let script = format!(
+        r#"case "$NESSA_DATABASE_QUESTION" in *'"folder":"/project"'*) ;; *) exit 1;; esac
+           test -z "$HOME$USER$CARGO" || exit 1
+           printf '%s' '{NONE}'; echo noise >&2"#
+    );
+    let found = Found {
+        databases: Vec::new(),
+        has_more: false,
+    };
+    assert_eq!(told(shell(&script)).await, Ok(Answer::Found { found }));
+}
+
+#[tokio::test]
+async fn spec_database_004_crash_flood_and_nonsense() {
+    for script in [
+        "kill -SEGV $$",
+        &format!("printf '%s' '{NONE}'; exit 3"),
+        "head -c 3000000 /dev/zero",
+        &format!("head -c 3000000 /dev/zero | tr '\\0' ' '; printf '%s' '{NONE}'"),
+        "echo hello",
+        "true",
+    ] {
+        assert_eq!(told(shell(script)).await, Err(NoAnswer::Broken), "{script}");
+    }
+    let nowhere = ProgramReader::new("/nowhere/nessa".into(), Vec::new());
+    assert_eq!(told(nowhere).await, Err(NoAnswer::Broken));
+}
+
+fn endless(folder: &Path) -> ProgramReader {
+    let started = folder.join("started").display().to_string();
+    let after = folder.join("after").display().to_string();
+    shell(&format!(
+        "trap '' TERM; (sleep 3; touch {after}) & touch {started}; wait; sleep 60"
+    ))
+}
+
+async fn is_there(file: &Path) {
+    let appears = async {
+        while !file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(20), appears)
+        .await
+        .expect("it appears");
+}
+
+#[tokio::test]
+async fn spec_database_004_late_and_stopped_programs_are_gone() {
+    let folder = tempfile::tempdir().expect("folder");
+    let late = endless(folder.path()).within(Duration::from_millis(500));
+    assert_eq!(told(late).await, Err(NoAnswer::Late));
+
+    let stopped = tempfile::tempdir().expect("folder");
+    let (stop, stops) = watch::channel(false);
+    let reader = endless(stopped.path());
+    let reads = tokio::spawn(async move { reader.read(&question(), stops).await });
+    is_there(&stopped.path().join("started")).await;
+    stop.send_replace(true);
+    let ended = timeout(Duration::from_secs(5), reads).await;
+    assert_eq!(
+        ended.expect("at once").expect("whole"),
+        Err(NoAnswer::Stopped)
+    );
+
+    let left = tempfile::tempdir().expect("folder");
+    let reader = Arc::new(endless(left.path()));
+    let (_going, stop) = watch::channel(false);
+    let reads = tokio::spawn(async move { reader.read(&question(), stop).await });
+    is_there(&left.path().join("started")).await;
+    reads.abort();
+
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    for folder in [&folder, &stopped, &left] {
+        assert!(!folder.path().join("after").exists());
+    }
+}

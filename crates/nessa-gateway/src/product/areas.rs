@@ -200,6 +200,9 @@ answered_by_areas! {
     ServicesStop
     ServicesRemove
     ServicesGetLog
+    DatabasesList
+    DatabasesListTables
+    DatabasesListRows
     WindowPublishBrowserPages
     BrowserPagesList
     GatewayGetHealth

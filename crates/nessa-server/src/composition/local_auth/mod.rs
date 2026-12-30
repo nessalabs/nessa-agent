@@ -748,7 +748,7 @@ pub(super) async fn product_state(
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     let bookmarks = super::bookmark_tools::compose(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut services: Option<nessa_services::application::Services> = None;
+    let mut project_tools = super::project_tools::ProjectTools::default();
     let bookmark_tools = super::bookmark_tools::BookmarkTools::new(bookmarks.clone());
     nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
@@ -890,7 +890,11 @@ pub(super) async fn product_state(
             });
             #[cfg(unix)]
             if !config.thread_machine() {
-                services = super::services::compose(namespace, host_environment.clone()).await;
+                project_tools = super::project_tools::ProjectTools::compose(
+                    namespace,
+                    host_environment.clone(),
+                )
+                .await;
             }
             let mut built = conversations(
                 agents,
@@ -945,7 +949,7 @@ pub(super) async fn product_state(
                     workflow_tools: workflow_tools.clone(),
                     bookmark_tools: bookmark_tools.clone(),
                     #[cfg(unix)]
-                    services: services.clone(),
+                    project_tools: project_tools.clone(),
                     sandboxes: sandboxes.clone(),
                     #[cfg(unix)]
                     local_team: local_team.clone(),
@@ -1804,7 +1808,7 @@ pub(super) async fn product_state(
         terminal_host,
         webhooks.clone(),
         bookmarks.clone(),
-        services,
+        project_tools,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     let connected = Arc::new(nessa_gateway_machines::phone_alerts::Connected::default());
@@ -1968,7 +1972,7 @@ struct ConversationSettings {
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     bookmark_tools: Arc<super::bookmark_tools::BookmarkTools>,
     #[cfg(unix)]
-    services: Option<nessa_services::application::Services>,
+    project_tools: super::project_tools::ProjectTools,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     #[cfg(unix)]
     local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
@@ -2078,7 +2082,7 @@ async fn conversations(
         thread_machine,
         workflow_tools,
         bookmark_tools,
-        services,
+        project_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2129,8 +2133,8 @@ async fn conversations(
     built_in.push(secret_tools.clone());
     built_in.push(workflow_tools);
     built_in.push(bookmark_tools);
-    let service_tools = services.clone().map(super::services::ServiceTools::new);
-    built_in.extend(service_tools.clone().map(|tools| tools as _));
+    let agents_project_tools = project_tools.for_agents();
+    built_in.extend(agents_project_tools.built_in());
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });
@@ -2824,9 +2828,7 @@ async fn conversations(
             permission_rules: Some(permission_memory.clone()),
             companion_views,
             lent_tools: lent_tools_names,
-            chat_services: services
-                .clone()
-                .map(|services| Arc::new(super::services::BesideChats(services)) as _),
+            chat_services: project_tools.beside_chats(),
             before_open,
             reply_styles: Some(channel_file.clone()),
             step_agents: Some(channel_file.clone()),
@@ -3021,13 +3023,7 @@ async fn conversations(
     conversation_tools.attach(service.clone());
     conversation_tools.attach_artifacts(chat_artifacts.clone());
     background_tools.attach(service.clone());
-    if let Some((tools, services)) = service_tools.zip(services) {
-        tools.attach(service.clone());
-        leader.scheduler().spawn(
-            "services",
-            Box::pin(super::services::keep_told(services, service.clone())),
-        );
-    }
+    agents_project_tools.attach(&service, leader);
     secret_tools.attach(
         service.clone(),
         Box::new(move |secrets| {

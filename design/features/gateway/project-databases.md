@@ -77,8 +77,8 @@ Read in the code and in documents:
   gateway was killed. Rejected: a connection kept in the gateway, where a driver's mistake
   is Nessa's; and one long-lived program, which needs its own rules for when it is stuck.
 - **All of it stands in crates of its own**: `nessa-databases-core` for what may be asked and
-  how it is written as SQL, `nessa-databases` for the reader, `nessa-gateway-databases` for
-  the calls. The rest of the gateway knows one port.
+  how it is written as SQL, `nessa-databases-talk` for what the gateway and the reader say to each
+  other, `nessa-databases` for the reader, `nessa-gateway-databases` for the calls. The rest of the gateway knows one port.
 - **Only databases on this computer.** That is a SQLite file in the chat's folder, or a Postgres
   whose one host is a socket, `localhost` or a loopback number. Another one is listed with
   its host and "on another computer", and can't be opened yet. Nothing is sent to it.
@@ -105,9 +105,12 @@ Read in the code and in documents:
 - **Rows come 200 at a time.** A table is always ordered by its primary key after what was
   picked, so parts fit together. Without a key, and for typed SQL, there is no "Show more":
   the page says that these are the first 200. No total is shown: counting reads the whole table.
-- **An answer ends before it is too large.** The reader adds rows until 1 MiB and says how
-  many it gave, and "Show more" goes on from there. A cell of a table is cut at 2,000 letters in the
-  database, and says so.
+- **An answer fits one message of the gateway, which holds 55 KB.** The reader adds rows until
+  48 KiB, and "Show more" goes on from there. A cell is cut at 2,000 letters, and says so. A row that is
+  too large by itself has all its cells cut to fit. Rejected: one answer in several messages,
+  which the gateway would have to keep between them.
+- **The list of tables has names only.** What the columns are comes with the rows, read at the same
+  moment. A database with 200 tables would not fit in an answer otherwise.
 - **Filters compare what is seen.** "Is" and "contains" go by a cell's text. "More than" and
   "less than" go by the column's kind.
 - **The SQL box shows the query, not what Nessa puts around it.** One `;` at the end is taken off.
@@ -195,11 +198,11 @@ Every question has a number. Only the answer to the newest one counts.
 - **DATABASE-002**: No question changes a table in its own transaction: not a statement that writes, one behind a `;` or a closed bracket, a function that writes, or one that tries to make the transaction writable, in Postgres and in SQLite. SQLite opens no file but the one asked for and those it keeps beside it.
   Required scenarios: postgres-writes, sqlite-writes, second-command, closed-bracket, writable-again, other-file
 - **DATABASE-003** [property]: For any names and values, the SQL written for a table, its filters and its order is one statement that names that table and compares with those values. A name or a value never ends its quotes, given that a backslash is an ordinary letter, which the reader sees to.
-- **DATABASE-004**: An answer has at most 200 rows and 1 MiB, says whether there are more, and marks each cell that was cut and each that is null. "Show more" goes on where the answer ended, with no row twice while nobody writes. A reader that is late, crashes, floods or prints nonsense is ended, that one question is refused, and the next one works. A newer question of a page ends the older one.
-  Required scenarios: rows-in-parts, equal-values-in-parts, wide-rows, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once
+- **DATABASE-004**: An answer has at most 200 rows and 48 KiB, says whether there are more, and marks each cell that was cut and each that is null. "Show more" goes on where the answer ended, with no row twice while nobody writes. A reader that is late, crashes, floods or prints nonsense is ended, that one question is refused, and the next one works. A newer question of a page ends the older one.
+  Required scenarios: equal-values-in-parts, wide-rows, one-row-too-large, too-many-tables, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once
 - **DATABASE-005**: A person reaches the databases of chats in projects whose terminals they may open, and an agent those of its own chat. Only one on this computer is read, decided from the very address that is connected to. A chat elsewhere, a visitor and a plugin reach none.
   Required scenarios: person-in-a-project, agent-in-its-chat, another-chat-refused, visitor-refused, plugin-refused, elsewhere-refused, two-hosts-refused, hostaddr-left-out, another-database-now
-- **DATABASE-006**: Nessa puts no address, user or password in an answer, an error of its own, a record or a log. What a database returns goes to who asked, and to no record or log. Each read is recorded before it is done and as it ended, and a refusal too: who, which chat, which database, and the table or that it was SQL. Without the record nothing is read.
+- **DATABASE-006**: Nessa puts no user or password in an answer, an error of its own, a record or a log. What a database returns goes to who asked, and to no record or log. Each reading of tables or rows is recorded before it is done and as it ended, and a refusal too: who, which chat, which database, and the table or that it was SQL. Without the record nothing is read.
   Required scenarios: nothing-secret-said, on-record, refusal-on-record, no-record-no-read
 - **DATABASE-007**: Filters find the rows whose cells show what was asked for, for text, numbers, dates, true and false, JSON and null, in Postgres and in SQLite. A column that is not there is an error, never a text.
   Required scenarios: postgres-kinds, sqlite-kinds, missing-column
@@ -228,7 +231,7 @@ Every question has a number. Only the answer to the newest one counts.
 - [x] `state` The page's state with its full exploration.
 - [x] `rules` The core: addresses, and what is asked as SQL.
 - [x] `reader` Finding, tables and rows, for SQLite and Postgres, against real ones.
-- [ ] `calls` The gateway's calls, the agent's tool, rights, limits and the record.
+- [x] `calls` The gateway's calls, the agent's tool, rights, limits and the record.
 - [ ] `page` The page beside the chat, held against the mock.
 - [ ] `story` The evaluation story.
 

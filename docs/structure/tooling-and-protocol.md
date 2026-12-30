@@ -453,7 +453,7 @@ Cloud auth is reserved but not implemented. See [local auth](../guides/local-aut
 
 ### Product wire generation
 
-`protocol/product/meta.json` and `protocol/product/areas/{shared,people,machines,sessions,work,cloud,desk,services}/{schema,manifest,names,method-facts,surface-hints}.json`
+`protocol/product/meta.json` and `protocol/product/areas/{shared,people,machines,sessions,work,cloud,desk,services,databases}/{schema,manifest,names,method-facts,surface-hints}.json`
 own product transport shapes, `x-passiveReadTiming` phase budgets, method/event declarations,
 names, method facts, and surface hints (with generated per-area `surface-catalog.generated.json`
 files alongside each product area). `scripts/product-protocol/load-product.mjs` is the single
@@ -546,11 +546,11 @@ Rules: [method contract](../../design/features/gateway/method-contract.md).
 
 ### The product contract by area
 
-The gateway's API is seven crates, one per area: `crates/nessa-contract-people`,
-`-machines`, `-sessions`, `-work`, `-cloud`, `-desk` and `-services`. Each holds that area's
+The gateway's API is eight crates, one per area: `crates/nessa-contract-people`,
+`-machines`, `-sessions`, `-work`, `-cloud`, `-desk`, `-services` and `-databases`. Each holds that area's
 shapes and errors (`shapes.rs`), methods and their names (`methods.rs`), event names
 (`events.rs`) and bounds (`limits.rs`). The TypeScript client mirrors the same
-area split under `packages/nessa-client/src/generated/areas/{shared,people,machines,sessions,work,cloud,desk,services}/`
+area split under `packages/nessa-client/src/generated/areas/{shared,people,machines,sessions,work,cloud,desk,services,databases}/`
 (`types.ts`, `shapes.ts`, `methods.ts`, `method-rules.ts`, and `groups.ts` per
 product area), aggregated by static top-level barrels (`product.ts`,
 `product-shapes.ts`, `product-methods.ts`, `product-method-rules.ts`, and

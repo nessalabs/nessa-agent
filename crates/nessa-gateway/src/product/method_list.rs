@@ -562,6 +562,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "services.stop",
     "services.remove",
     "services.getLog",
+    "databases.list",
+    "databases.listTables",
+    "databases.listRows",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -1131,6 +1134,9 @@ pub enum ProductMethod {
     ServicesStop,
     ServicesRemove,
     ServicesGetLog,
+    DatabasesList,
+    DatabasesListTables,
+    DatabasesListRows,
 }
 
 impl ProductMethod {
@@ -1697,6 +1703,9 @@ impl ProductMethod {
         ProductMethod::ServicesStop,
         ProductMethod::ServicesRemove,
         ProductMethod::ServicesGetLog,
+        ProductMethod::DatabasesList,
+        ProductMethod::DatabasesListTables,
+        ProductMethod::DatabasesListRows,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -2265,6 +2274,9 @@ impl ProductMethod {
             "services.stop" => Some(ProductMethod::ServicesStop),
             "services.remove" => Some(ProductMethod::ServicesRemove),
             "services.getLog" => Some(ProductMethod::ServicesGetLog),
+            "databases.list" => Some(ProductMethod::DatabasesList),
+            "databases.listTables" => Some(ProductMethod::DatabasesListTables),
+            "databases.listRows" => Some(ProductMethod::DatabasesListRows),
             _ => None,
         }
     }
@@ -2833,6 +2845,9 @@ impl ProductMethod {
             ProductMethod::ServicesStop => "services.stop",
             ProductMethod::ServicesRemove => "services.remove",
             ProductMethod::ServicesGetLog => "services.getLog",
+            ProductMethod::DatabasesList => "databases.list",
+            ProductMethod::DatabasesListTables => "databases.listTables",
+            ProductMethod::DatabasesListRows => "databases.listRows",
         }
     }
 
@@ -3400,6 +3415,9 @@ impl ProductMethod {
             ProductMethod::ServicesStop => Some("terminals.manage"),
             ProductMethod::ServicesRemove => Some("terminals.manage"),
             ProductMethod::ServicesGetLog => Some("terminals.manage"),
+            ProductMethod::DatabasesList => Some("terminals.manage"),
+            ProductMethod::DatabasesListTables => Some("terminals.manage"),
+            ProductMethod::DatabasesListRows => Some("terminals.manage"),
         }
     }
 
@@ -4677,6 +4695,9 @@ impl ProductMethod {
             ProductMethod::ServicesStop => None,
             ProductMethod::ServicesRemove => None,
             ProductMethod::ServicesGetLog => None,
+            ProductMethod::DatabasesList => None,
+            ProductMethod::DatabasesListTables => None,
+            ProductMethod::DatabasesListRows => None,
         }
     }
 
@@ -5833,6 +5854,9 @@ impl ProductMethod {
             ProductMethod::ServicesStop => ProductLane::Requests,
             ProductMethod::ServicesRemove => ProductLane::Requests,
             ProductMethod::ServicesGetLog => ProductLane::Requests,
+            ProductMethod::DatabasesList => ProductLane::Requests,
+            ProductMethod::DatabasesListTables => ProductLane::Requests,
+            ProductMethod::DatabasesListRows => ProductLane::Requests,
         }
     }
 
@@ -6266,6 +6290,15 @@ impl ProductMethod {
             }
             ProductMethod::LocalPagesRequest => {
                 within::<nessa_contract_desk::methods::LocalPagesRequest>()
+            }
+            ProductMethod::DatabasesList => {
+                within::<nessa_contract_databases::methods::DatabasesList>()
+            }
+            ProductMethod::DatabasesListTables => {
+                within::<nessa_contract_databases::methods::DatabasesListTables>()
+            }
+            ProductMethod::DatabasesListRows => {
+                within::<nessa_contract_databases::methods::DatabasesListRows>()
             }
             _ => TimeLimit::Ordinary,
         }
@@ -7941,6 +7974,15 @@ impl ProductMethod {
             }
             ProductMethod::ServicesGetLog => {
                 decodes::<nessa_contract_services::methods::ServicesGetLog>(params)
+            }
+            ProductMethod::DatabasesList => {
+                decodes::<nessa_contract_databases::methods::DatabasesList>(params)
+            }
+            ProductMethod::DatabasesListTables => {
+                decodes::<nessa_contract_databases::methods::DatabasesListTables>(params)
+            }
+            ProductMethod::DatabasesListRows => {
+                decodes::<nessa_contract_databases::methods::DatabasesListRows>(params)
             }
         }
     }

@@ -1,13 +1,17 @@
-use crate::{answer, Answer, Question, Refusal, QUESTION_VARIABLE};
+use crate::{answer, Answer, Question, Refusal, MOST_FOR_THE_PROGRAM, QUESTION_VARIABLE};
 use nessa_timer::clock::os;
 use std::io::{self, Write};
-use std::process::exit;
+use std::process::{exit, ExitCode};
 use std::thread;
-use std::time::Duration;
 
-pub const MOST_FOR_THE_PROGRAM: Duration = Duration::from_secs(15);
+pub fn read_database() -> ExitCode {
+    match answered() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
 
-pub fn run() -> io::Result<()> {
+fn answered() -> io::Result<()> {
     thread::spawn(|| {
         os::sleep(MOST_FOR_THE_PROGRAM);
         exit(1);

@@ -1,0 +1,32 @@
+{
+  "nouns": {
+    "databases": {
+      "one": "database",
+      "many": "databases",
+      "area": "databases",
+      "client": "databases",
+      "permission": "terminals"
+    }
+  },
+  "methods": {
+    "databases.list": {
+      "area": "databases",
+      "client": "databases.list",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "databases.listTables": {
+      "area": "databases",
+      "client": "databases.listTables",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "databases.listRows": {
+      "area": "databases",
+      "client": "databases.listRows",
+      "permission": "terminals.manage",
+      "right": null
+    }
+  },
+  "events": {}
+}

@@ -10,6 +10,7 @@ const CATALOG_JSONS: &[&str] = &[
     include_str!("../../../../../protocol/product/areas/cloud/surface-catalog.generated.json"),
     include_str!("../../../../../protocol/product/areas/desk/surface-catalog.generated.json"),
     include_str!("../../../../../protocol/product/areas/services/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/databases/surface-catalog.generated.json"),
 ];
 const SCHEMA_JSON: &str = nessa_product_values::schema::V1_JSON;
 

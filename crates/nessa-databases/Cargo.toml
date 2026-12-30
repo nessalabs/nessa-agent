@@ -6,12 +6,16 @@ rust-version = "1.89"
 publish = false
 description = "The program that finds a folder's databases and reads one: one question, one answer, and it ends"
 
+[[bin]]
+name = "nessa-read-database"
+path = "src/main.rs"
+
 [dependencies]
 nessa-databases-core = { path = "../nessa-databases-core" }
+nessa-databases-talk = { path = "../nessa-databases-talk" }
 nessa-timer = { path = "../nessa-timer" }
 futures-util = { version = "0.3", default-features = false }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "hooks", "limits"] }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "rt", "time"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }

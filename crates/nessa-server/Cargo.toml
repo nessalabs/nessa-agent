@@ -49,6 +49,9 @@ nessa-services-host = { path = "../nessa-services-host" }
 nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-databases = { path = "../nessa-databases" }
+nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-gateway-databases = { path = "../nessa-gateway-databases" }
 nessa-gateway-services = { path = "../nessa-gateway-services" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-chat-work = { path = "../nessa-gateway-chat-work" }
