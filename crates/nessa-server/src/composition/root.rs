@@ -510,12 +510,13 @@ impl CompositionRoot {
         });
         let shutdown_product = product.clone();
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
-        let binary_ws_auth = super::live_docs_ws::BinaryWsAuth::from_product(&product);
+        let binary_ws_auth = super::live_docs_ws::ws_auth(&product);
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(hub) = documents {
-            let tickets = std::sync::Arc::new(super::live_docs_ws::BinaryDocTickets::new());
-            router = router.merge(super::live_docs_ws::router(
+            let tickets =
+                std::sync::Arc::new(nessa_gateway_cloud::live_docs::BinaryDocTickets::new());
+            router = router.merge(nessa_gateway_cloud::live_docs::binary_ws_router(
                 hub,
                 tickets,
                 Some(binary_ws_auth),
