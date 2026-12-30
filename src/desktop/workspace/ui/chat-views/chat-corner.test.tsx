@@ -175,8 +175,10 @@ it("[SIMVIEW-019|test|own-shape] lies on its side with a picture that already do
   await open({ shows: { width: 1_311, height: 603 } })
   await appears()
   const box = document.querySelector<HTMLElement>(".small-phone")?.style
-  expect(parseFloat(box?.height ?? "")).toBeCloseTo(136, 0)
-  expect(parseFloat(box?.width ?? "")).toBeGreaterThan(270)
+  const long = (name: string) => parseFloat(box?.getPropertyValue(name) ?? "")
+  expect(long("--small-high")).toBeCloseTo(136, 0)
+  expect(long("--small-wide")).toBeGreaterThan(270)
+  expect(long("--phone-lying")).toBe(0)
 })
 
 it("[SIMVIEW-019|test|shown] shows the phone beside the chat live, and takes no touch itself", async () => {

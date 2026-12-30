@@ -1,4 +1,5 @@
 import { bentAt, leafOf } from "./fold"
+import { isLying } from "./held"
 import { hasHomeButton, isTablet, shapeOf, type Phone } from "./phones"
 
 const phoneWide = 136
@@ -56,7 +57,5 @@ export function smallSize(
   shown?: Shape,
 ): SmallSize {
   const size = upright(phone, degrees, shown)
-  return Math.abs(roll) % 180 === 90
-    ? { ...size, width: size.height, height: size.width }
-    : size
+  return isLying(roll) ? { ...size, width: size.height, height: size.width } : size
 }

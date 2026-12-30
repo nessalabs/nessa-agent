@@ -1,6 +1,7 @@
 import { useCallback, useState, type CSSProperties, type ReactNode } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
+import { isLying } from "../model/held"
 import { phoneToWatch, type Phone } from "../model/phones"
 import { smallSize, type SmallSize } from "../model/small-size"
 import { LivePhone } from "./live-phone"
@@ -13,7 +14,7 @@ import "./small-phone.css"
 const lookMs = 4_000
 const nothing = () => {}
 
-type Style = CSSProperties & Record<`--${string}`, string>
+type Style = CSSProperties & Record<`--${string}`, string | number>
 type Framed = (parts: {
   picture: ReactNode
   isShown: boolean
@@ -76,20 +77,18 @@ function PhonePicture({
   const { is } = picture.state
   if (is === "lost" || is === "denied") return null
   const size = smallSize(phone, roll, seen.degrees, picture.size)
+  const standing = smallSize(phone, 0, seen.degrees, picture.size)
   const style: Style = {
-    width: size.width,
-    height: size.height,
+    "--phone-lying": isLying(roll) ? 1 : 0,
+    "--small-wide": `${standing.width}px`,
+    "--small-high": `${standing.height}px`,
     "--small-across": `${size.across}px`,
   }
   return children({
     size,
     isShown: picture.size !== undefined,
     picture: (
-      <div
-        className="small-phone"
-        data-glides={!phone.model?.folds || seen.isAtRest || undefined}
-        style={style}
-      >
+      <div className="small-phone" style={style}>
         <LivePhone
           here={here}
           phone={phone}
