@@ -5,10 +5,9 @@ import type {
   SpeechEngine,
 } from "../../dictation/application/ports"
 import {
-  dictationNotice,
   modelProblem,
   nothingHeard,
-  type DictationNotice,
+  type DictationProblem,
   type HeardWords,
 } from "../../dictation/model/dictation"
 
@@ -16,6 +15,55 @@ export type Hold =
   | { readonly phase: "held"; readonly id: number; readonly seen: boolean }
   | { readonly phase: "let-go"; readonly id: number }
   | { readonly phase: "cancelled"; readonly id: number }
+
+export interface AskNotice {
+  readonly title: string
+  readonly body?: string
+}
+
+export function askNotice(problem: DictationProblem, wasSent: boolean): AskNotice {
+  switch (problem) {
+    case "microphone-busy":
+      return {
+        title: "The microphone is in use",
+        body: "Quit Nessa and open it again, then hold the keys.",
+      }
+    case "microphone-refused":
+      return {
+        title: "Nessa Panel can’t use the microphone",
+        body: "Allow it in System Settings › Privacy & Security › Microphone.",
+      }
+    case "microphone-unanswered":
+      return {
+        title: "The microphone didn’t answer",
+        body: "Allow Nessa Panel to use it, then hold the keys again.",
+      }
+    case "microphone-unreadable":
+      return { title: "Nessa can’t hear the microphone", body: "Hold the keys again." }
+    case "model-unreachable":
+      return {
+        title: "Couldn’t get speech ready",
+        body: "Check your connection, then hold the keys again.",
+      }
+    case "model-damaged":
+      return {
+        title: "Couldn’t get speech ready",
+        body: "The download was damaged. Hold the keys again.",
+      }
+    case "model-not-written":
+      return {
+        title: "Couldn’t get speech ready",
+        body: "There may not be enough space on this disk.",
+      }
+    case "microphone-stopped":
+    case "chat-gone":
+    case "not-heard":
+      return {
+        title: "Nessa stopped listening",
+        body: wasSent ? "What you said so far was sent." : "Hold the keys again.",
+      }
+  }
+}
 
 export interface AskBarHost {
   said(id: number, words: string): Promise<void>
@@ -26,7 +74,7 @@ export type AskBarShown =
   | { readonly kind: "gone" }
   | { readonly kind: "getting"; readonly progress: number }
   | { readonly kind: "hearing"; readonly heard: HeardWords; readonly seen: boolean }
-  | { readonly kind: "notice"; readonly notice: DictationNotice }
+  | { readonly kind: "notice"; readonly notice: AskNotice }
 
 export const FADE_MS = 160
 export const NOTICE_MS = 4_000
@@ -39,7 +87,7 @@ export interface AskBarDependencies {
   readonly timers: DictationTimers
   readonly dictation: (
     drafts: DictationDrafts,
-    tell: (notice: DictationNotice) => void,
+    tell: (notice: unknown, problem: DictationProblem) => void,
   ) => Pick<
     DictationController,
     "snapshot" | "subscribe" | "press" | "done" | "cancel" | "level"
@@ -71,7 +119,7 @@ export class AskBar {
         cancel: () => this.said(null),
         onChange: () => () => {},
       },
-      (notice) => this.failed(notice),
+      (_, problem) => this.failed(problem),
     )
     this.dictation.subscribe(() => this.followed())
   }
@@ -116,7 +164,7 @@ export class AskBar {
     this.show({ kind: "getting", progress: 0 })
     this.dependencies.speech.getModel().catch((error: unknown) => {
       console.warn("Ask: speech could not be made ready", error)
-      if (this.preparing) this.failed(dictationNotice("model-unreachable", false))
+      if (this.preparing) this.failed("model-unreachable")
     })
   }
 
@@ -128,7 +176,7 @@ export class AskBar {
         progress: model.received / Math.max(1, model.total),
       })
     if (this.preparing && model?.kind === "missing" && model.problem !== null)
-      return this.failed(dictationNotice(modelProblem(model.problem), false))
+      return this.failed(modelProblem(model.problem))
     if (this.preparing && model?.kind === "ready" && !this.held?.isDown) {
       this.preparing = false
       return this.tell({ title: "Ready", body: "Hold the keys and speak." })
@@ -163,27 +211,25 @@ export class AskBar {
     if (!this.preparing) this.leave()
   }
 
-  private failed(notice: DictationNotice): void {
+  private failed(problem: DictationProblem): void {
     this.preparing = false
     const { held } = this
     this.held = null
     if (held) this.answer(held.id, "")
-    this.tell({ title: notice.title, body: this.bodyOf(notice, held === null) })
-  }
-
-  private bodyOf(notice: DictationNotice, wasSent: boolean): string | undefined {
-    const isKept = notice.body === dictationNotice("not-heard", true).body
-    return isKept && wasSent ? "What you said so far was sent." : notice.body
+    this.tell(askNotice(problem, held === null))
   }
 
   private answer(id: number, words: string): void {
     this.dependencies.host.said(id, words).catch((error: unknown) => {
       console.warn("Ask: the words did not reach Nessa", error)
-      this.tell({ title: "Nessa couldn’t send that", body: "Hold the keys and try again." })
+      this.tell({
+        title: "Nessa couldn’t send that",
+        body: "Hold the keys and try again.",
+      })
     })
   }
 
-  private tell(notice: DictationNotice): void {
+  private tell(notice: AskNotice): void {
     this.show({ kind: "notice", notice })
     this.leaving = this.dependencies.timers.setTimeout(() => this.leave(), NOTICE_MS)
   }

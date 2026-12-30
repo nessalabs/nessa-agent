@@ -14,6 +14,7 @@ import { ClipboardProvider, HeldFilesProvider } from "./conversation"
 import { SessionLifecycle } from "./session"
 import { makeStore } from "./store"
 import { createDependencies } from "./composition/dependencies"
+import { startAsks } from "./composition/asks"
 import { BrowserApplication } from "./composition/browser"
 import {
   hasNativeHost,
@@ -91,6 +92,8 @@ const root = createRoot(container, {
   onUncaughtError: reportWithComponents,
   onCaughtError: reportWithComponents,
 })
+
+if (hasNativeHost() && windowSurface() === "panel") startAsks(store, dependencies)
 
 if (windowSurface() === "panel")
   void windowSize().then(publishWindowSize, () => undefined)

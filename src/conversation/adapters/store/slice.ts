@@ -52,6 +52,7 @@ import {
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
+import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
@@ -817,6 +818,9 @@ const conversationSlice = createSlice({
     setDraft(state, action: PayloadAction<{ draft: MessageContent; id?: string }>) {
       return gateway.setDraft(state, action.payload)
     },
+    wordsKept(state, action: PayloadAction<{ id: string; words: string }>) {
+      return addWordsToDraft(state, action.payload)
+    },
     setSelection(
       state,
       action: PayloadAction<{ id: string; selection: ConversationSelection }>,
@@ -1008,6 +1012,7 @@ export const {
   setActive,
   moveActive,
   setDraft,
+  wordsKept,
   setSelection,
   openConversation,
   chooseModel,

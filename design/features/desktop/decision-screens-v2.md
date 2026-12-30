@@ -70,7 +70,7 @@ Sources:
   Required scenarios: helper-rows
 - **DSCR-011**: On the page, the pill folds into a Decide button when the person scrolls down, and opens on scroll up, a click, or a decision key; only while nothing is being typed, held or decided.
   Required scenarios: pill-folds
-- **DSCR-012**: Rethink takes the person's spoken words into its field from a mic beside it.
+- **DSCR-012**: Rethink takes the person's spoken words into its field from a mic beside it, by the rules of [DICTATE-005](composer-dictation.md#requirements).
   Required scenarios: rethink-mic
 
 ## Checks

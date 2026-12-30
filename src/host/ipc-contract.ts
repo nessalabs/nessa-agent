@@ -250,13 +250,21 @@ export interface HostCommands {
   call_pill_read: { args: undefined; result: unknown; role: "nessa" }
   call_pill_press: { args: { press: CallPress }; result: void; role: "nessa" }
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
-  speech_model_read: { args: undefined; result: unknown; role: "nessa" }
-  speech_model_get: { args: undefined; result: unknown; role: "nessa" }
-  speech_model_cancel: { args: undefined; result: void; role: "nessa" }
-  speech_open: { args: { token: string }; result: void; role: "nessa" }
-  speech_hear: { args: Uint8Array; result: unknown; role: "nessa" }
-  speech_finish: { args: Uint8Array; result: unknown; role: "nessa" }
-  speech_stop: { args: { token: string }; result: void; role: "nessa" }
+  ask_keys: { args: undefined; result: string | null; role: "nessa" }
+  set_ask_keys: { args: { keys: string }; result: void; role: "nessa" }
+  ask_said: { args: { id: number; words: string }; result: void; role: "panel" }
+  ask_bar_done: { args: undefined; result: void; role: "panel" }
+  ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
+  ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
+  ask_taken: { args: { id: number }; result: void; role: "panel" }
+  ask_not_sent: { args: undefined; result: void; role: "panel" }
+  speech_model_read: { args: undefined; result: unknown; role: "both" }
+  speech_model_get: { args: undefined; result: unknown; role: "both" }
+  speech_model_cancel: { args: undefined; result: void; role: "both" }
+  speech_open: { args: { token: string }; result: void; role: "both" }
+  speech_hear: { args: Uint8Array; result: unknown; role: "both" }
+  speech_finish: { args: Uint8Array; result: unknown; role: "both" }
+  speech_stop: { args: { token: string }; result: void; role: "both" }
   installed_app_from_folder: {
     args: undefined
     result: HostAppPackage | null
@@ -314,6 +322,12 @@ export interface HostCommands {
   }
 }
 
+export interface HostAsk {
+  readonly id: number
+  readonly words: string
+  readonly seen: boolean
+}
+
 export type HostCommandName = keyof HostCommands
 export type HostCommandArgs<K extends HostCommandName> = HostCommands[K]["args"]
 export type HostCommandResult<K extends HostCommandName> = HostCommands[K]["result"]
@@ -344,6 +358,8 @@ export interface HostEvents {
   "nessa://call-pill-picture": unknown
   "nessa://call-pill-press": unknown
   "nessa://speech-model": unknown
+  "nessa://ask-hold": unknown
+  "nessa://asked": void
   "nessa://permission-grant-view": unknown
   "nessa://installed-apps-changed": void
   "nessa://browser-popup": unknown

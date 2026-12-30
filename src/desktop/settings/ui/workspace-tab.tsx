@@ -27,6 +27,7 @@ import {
 } from "../../workspace"
 import { setting } from "../model/settings-catalogue"
 import { DesktopIcon } from "../../ui/icons"
+import { AskKeysRow } from "./ask-keys-row"
 import { Choice, Group, ItemRow, Row, SettingsKeys, Toggle } from "./settings-controls"
 import { Section } from "./settings-section"
 
@@ -123,6 +124,7 @@ function ShortcutsPreview() {
   const shown = expanded ? all : all.slice(0, 3)
   return (
     <Group title="Shortcuts">
+      <AskKeysRow />
       {shown.map((item) => (
         <ItemRow
           key={item.key}

@@ -3,6 +3,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { GithubFeedComment } from "@nessa/client/internal"
+import { DictationProvider } from "../../dictation"
+import { sampleDictation } from "../../dictation/fixture/sample-dictation"
+import { settle } from "../../workspace/testing"
 import type { GithubFeedGateway } from "../adapters/github-feed-gateway"
 import type { GithubIssueItem } from "../model/github-issues-model"
 import { GithubActivity } from "./github-activity"
@@ -180,5 +183,38 @@ describe("GithubActivity", () => {
     })
 
     expect(host.textContent).not.toContain("Leaked comment from issue 1")
+  })
+
+  it("[DICTATE-005|unit|words-land-in-the-box] keeps spoken words past GitHub's limit, and says so instead of posting them", async () => {
+    const addComment = vi.fn<NonNullable<GithubFeedGateway["addComment"]>>()
+    const gateway: GithubFeedGateway = {
+      read: vi.fn(),
+      readComments: vi
+        .fn()
+        .mockResolvedValue({ ok: true, comments: [], truncated: false }),
+      addComment,
+    }
+    await act(async () => {
+      root.render(
+        <DictationProvider dictation={sampleDictation({ says: "x".repeat(8193) })}>
+          <GithubFeedProvider gateway={gateway} openUrl={vi.fn()}>
+            <GithubActivity item={makeIssue(1)} viewerLogin="maya" nowMs={NOW} />
+          </GithubFeedProvider>
+        </DictationProvider>,
+      )
+    })
+    const press = async () => {
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>("[data-speak]")?.click(),
+      )
+      await act(async () => settle(5))
+    }
+    await act(async () => settle(5))
+    await press()
+    await press()
+    expect(host.querySelector("input")?.value).toHaveLength(8193)
+    await act(async () => host.querySelector("form")?.requestSubmit())
+    expect(addComment).not.toHaveBeenCalled()
+    expect(host.textContent).toContain("This comment is 1 character too long.")
   })
 })

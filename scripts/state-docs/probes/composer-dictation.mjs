@@ -16,6 +16,34 @@ const freed =
 export const probes = [
   change(
     dictation,
+    "Write late words into a closed small box",
+    ["ClosedBoxIsLeftAlone"],
+    live,
+    'live == (current /\\ ready) \\/ s.box = "Closed"',
+  ),
+  change(
+    dictation,
+    "Keep listening after the small box closes",
+    ["ClosedBoxNeverListens"],
+    's\' = [Retire(s) EXCEPT !.box = "Closed"]',
+    's\' = [s EXCEPT !.box = "Closed"]',
+  ),
+  change(
+    dictation,
+    "Leave a permission answer able to open the microphone after the small box closes",
+    ["ClosedBoxNeverListens"],
+    's\' = [Retire(s) EXCEPT !.box = "Closed"]',
+    's\' = [Retire(s) EXCEPT !.box = "Closed", !.lease = s.lease]',
+  ),
+  change(
+    dictation,
+    "Start speaking into a closed small box",
+    ["ClosedBoxNeverListens"],
+    '/\\ s.lease = NoLease /\\ s.box = "Open"',
+    "/\\ s.lease = NoLease",
+  ),
+  change(
+    dictation,
     "Accept a final before Done",
     ["OnlyLiveStoppedFinal"],
     live,

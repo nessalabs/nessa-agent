@@ -28,9 +28,7 @@ export function addWordsToDraft(
   return replaceConversation(tabs, {
     ...current,
     draft: [
-      ...(pasted.length > 0
-        ? current.draft.filter((part) => part.type !== "file")
-        : []),
+      ...(pasted.length > 0 ? current.draft.filter((part) => part.type !== "file") : []),
       { type: "text", text },
       ...current.draft.filter((part) => part.type === "file"),
     ],

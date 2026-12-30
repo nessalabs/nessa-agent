@@ -482,6 +482,7 @@ mod tests {
                     width: 640.0,
                     height: Some(800.0),
                     min_width: 500.0,
+                    ask_keys: None,
                 },
                 service: Service::default(),
                 stop_agents_on_quit: true,

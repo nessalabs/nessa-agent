@@ -3,6 +3,13 @@ export interface SpokenMark {
   readonly revision: number | null
 }
 
+export function placeOfWords(
+  { at, revision }: SpokenMark,
+  now: { readonly text: string; readonly revision: number | null },
+): number {
+  return revision === now.revision ? at : now.text.length
+}
+
 export type ComposerSpeech =
   | { readonly phase: "speaking"; readonly mark: SpokenMark }
   | { readonly phase: "cancelled"; readonly mark: SpokenMark; readonly words: string }

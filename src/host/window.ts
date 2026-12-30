@@ -29,7 +29,7 @@ import {
   type Permission,
 } from "./permission-grant"
 import { invokeHost, invokeHostBinary, listenHost } from "./ipc"
-import type { PreviewPaneAction } from "./ipc-contract"
+import type { HostAsk, PreviewPaneAction } from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -73,6 +73,8 @@ const HOST_EVENTS = {
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
   speechModel: "nessa://speech-model",
+  askHold: "nessa://ask-hold",
+  asked: "nessa://asked",
   permissionGrantView: "nessa://permission-grant-view",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
@@ -672,6 +674,49 @@ export function finishSpeech(token: string, sound: Uint8Array): Promise<unknown>
 
 export function stopSpeech(token: string): Promise<void> {
   return invokeHost("speech_stop", { token })
+}
+
+export async function onAskHold(handler: (hold: unknown) => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.askHold, handler)
+}
+
+export function askSaid(id: number, words: string): Promise<void> {
+  return invokeHost("ask_said", { id, words })
+}
+
+export function askBarDone(): Promise<void> {
+  return invokeHost("ask_bar_done")
+}
+
+export async function onAsked(handler: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.asked, handler)
+}
+
+export function nextAsk(): Promise<HostAsk | null> {
+  return invokeHost("ask_next")
+}
+
+export function askPicture(id: number): Promise<ArrayBuffer> {
+  return invokeHost("ask_picture", { id })
+}
+
+export function askTaken(id: number): Promise<void> {
+  return invokeHost("ask_taken", { id })
+}
+
+export function askNotSent(): Promise<void> {
+  return invokeHost("ask_not_sent")
+}
+
+export async function readAskKeys(): Promise<string | null> {
+  if (!inTauri) return null
+  return invokeHost("ask_keys")
+}
+
+export function setAskKeys(keys: string): Promise<void> {
+  return invokeHost("set_ask_keys", { keys })
 }
 
 export async function onCallPillPress(

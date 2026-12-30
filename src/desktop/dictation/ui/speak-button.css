@@ -1,0 +1,10 @@
+:where(.desktop-speak) {
+  --nessa-button-plain-ink: var(--desktop-muted);
+
+  flex: none;
+  border-radius: var(--desktop-radius-pill);
+}
+
+.desktop-speak:disabled:has(.desktop-listening-bars) {
+  opacity: 1;
+}

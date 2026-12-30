@@ -37,6 +37,8 @@ import type { OwnerAsk } from "../../model/workspace-index"
 import type { MachineFoldersSource } from "../../../folder-picker/application/ports"
 import { sampleMachineFolders } from "../../../folder-picker/testing"
 import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
+import { DictationProvider } from "../../../dictation"
+import { sampleDictation } from "../../../dictation/fixture/sample-dictation"
 import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"
@@ -82,8 +84,6 @@ class FakeCall implements DecisionsCallSource {
   told: CallNotice[] = []
   private handler: ((act: CallAct) => CallActAnswer) | undefined
   private listeners = new Set<() => void>()
-  dictated = "It is Monday, not Friday."
-  heard: Promise<void> = Promise.resolve()
   start = vi.fn(() => {
     this.apply({ kind: "connecting" })
     this.apply({ kind: "live", atMs: 0 })
@@ -106,10 +106,6 @@ class FakeCall implements DecisionsCallSource {
   tell = (notice: CallNotice) => {
     this.told.push(notice)
   }
-  dictate = () => ({
-    stop: () => this.heard.then(() => this.dictated),
-    cancel: () => {},
-  })
   act(act: CallAct): CallActAnswer | undefined {
     return this.handler?.(act)
   }
@@ -175,6 +171,7 @@ async function open({
   customSessions,
   catalog,
   folders,
+  landed,
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
@@ -185,7 +182,9 @@ async function open({
   customSessions?: readonly ReturnType<typeof summary>[]
   catalog?: ModelCatalog
   folders?: MachineFoldersSource
+  landed?: Promise<void>
 } = {}) {
+  const dictation = sampleDictation({ landed })
   const index = testIndex()
   const sessions = customSessions ?? [
     ...index.sessions.map((session) =>
@@ -242,16 +241,18 @@ async function open({
               <DecisionsProvider source={records}>
                 <ChatBehind />
                 <DecisionPortsProvider insights={insights} call={call}>
-                  <DecisionAnswersProvider holdMs={holdMs}>
-                    <DecisionsHost
-                      host="browser"
-                      surface="browser"
-                      open={shown}
-                      on={{ sessionId: "a" }}
-                      onClose={() => {}}
-                      title="Decisions"
-                    />
-                  </DecisionAnswersProvider>
+                  <DictationProvider dictation={dictation}>
+                    <DecisionAnswersProvider holdMs={holdMs}>
+                      <DecisionsHost
+                        host="browser"
+                        surface="browser"
+                        open={shown}
+                        on={{ sessionId: "a" }}
+                        onClose={() => {}}
+                        title="Decisions"
+                      />
+                    </DecisionAnswersProvider>
+                  </DictationProvider>
                 </DecisionPortsProvider>
               </DecisionsProvider>
             </ClockProvider>
@@ -661,9 +662,8 @@ it("[DSCR-005|test|why-against-recommendation] picking another option and then u
 })
 
 it("[DSCR-005|test|why-against-recommendation] a spoken reason that lands late joins the typed one, and Save waits for it", async () => {
-  const call = new FakeCall()
   let land = () => {}
-  call.heard = new Promise((resolve) => {
+  const landed = new Promise<void>((resolve) => {
     land = resolve
   })
   const insights = insightsWithRule()
@@ -674,12 +674,12 @@ it("[DSCR-005|test|why-against-recommendation] a spoken reason that lands late j
         finish = resolve
       }),
   )
-  await open({ insights, call })
+  await open({ insights, landed })
   await click('[data-decisions-choice="No one"]')
   await click("[data-decisions-send]")
   await act(async () => settle(20))
   await type("[data-decisions-why]", "Stopping is cheaper.")
-  const reasonMic = "[data-decisions-reason-step] [data-decisions-mic]"
+  const reasonMic = "[data-decisions-reason-step] [data-speak]"
   const save = () => find<HTMLButtonElement>("[data-decisions-why-save]")
   await click(reasonMic)
   expect(save().disabled).toBe(true)
@@ -1209,12 +1209,11 @@ it("[DSCR-007|test|overview-filter] a held answer keeps its Undo while another d
 })
 
 it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its field", async () => {
-  const call = new FakeCall()
-  await open({ call })
+  await open()
   await click("[data-decisions-rethink]")
-  await click("[data-decisions-mic]")
-  expect(find("[data-decisions-mic]").getAttribute("aria-pressed")).toBe("true")
-  await click("[data-decisions-mic]")
+  await click("[data-speak]")
+  expect(find("[data-speak]").dataset.speak).toBe("listening")
+  await click("[data-speak]")
   await act(async () => settle(10))
   expect(find<HTMLInputElement>('[data-decisions-own="rethink"]').value).toBe(
     "It is Monday, not Friday.",
@@ -1222,20 +1221,23 @@ it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its
 })
 
 it("[DSCR-012|test|rethink-mic] spoken words that land after Rethink was left do not replace the answer picked since", async () => {
-  const call = new FakeCall()
   let land = () => {}
-  call.heard = new Promise((resolve) => {
+  const landed = new Promise<void>((resolve) => {
     land = resolve
   })
-  await open({ call })
+  await open({ landed })
   await click("[data-decisions-rethink]")
-  await click("[data-decisions-mic]")
-  await click("[data-decisions-mic]")
-  await act(async () => {
-    find('[data-decisions-own="rethink"]').dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    )
-  })
+  await click("[data-speak]")
+  await click("[data-speak]")
+  const escape = () =>
+    act(async () => {
+      find('[data-decisions-own="rethink"]').dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      )
+    })
+  await escape()
+  expect(find("[data-speak]").dataset.speak).toBe("idle")
+  await escape()
   await act(async () => settle(10))
   expect(document.querySelector('[data-decisions-own="rethink"]')).toBeNull()
   await click('[data-decisions-choice="No one"]')

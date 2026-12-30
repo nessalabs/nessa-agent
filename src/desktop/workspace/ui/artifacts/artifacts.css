@@ -765,6 +765,14 @@
   margin-inline-start: auto;
 }
 
+.artifact-composer-row .artifact-speak {
+  margin-inline: auto -8px;
+}
+
+.artifact-composer-row .artifact-speak + .artifact-send {
+  margin-inline-start: 0;
+}
+
 .artifact-markdown[data-comment-hover] .nessa-document-content {
   cursor: pointer;
 }

@@ -1,0 +1,84 @@
+html:has(.ask-bar),
+html:has(.ask-bar) body {
+  background: transparent;
+}
+
+.ask-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0 16px 14px;
+  transform-origin: 50% 100%;
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ask-bar[data-shown="true"] {
+  animation: ask-bar-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ask-bar[data-shown="false"] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}
+
+@keyframes ask-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.ask-bar-text {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  padding: 6px 4px 6px 10px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.ask-bar-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask-bar-words {
+  max-height: 131px;
+  overflow: hidden;
+}
+
+.ask-bar-open,
+.ask-bar-text .ask-bar-quiet {
+  color: var(--muted-foreground);
+}
+
+.ask-bar-text .ask-bar-quiet {
+  font-size: 13px;
+}
+
+.ask-bar-wave {
+  width: 56px;
+  height: 32px;
+  flex: none;
+  align-self: flex-end;
+  margin: 0 8px 0 4px;
+}
+
+.ask-bar-progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-bar,
+  .ask-bar[data-shown="true"] {
+    animation: none;
+    transition: none;
+  }
+}

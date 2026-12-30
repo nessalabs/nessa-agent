@@ -311,6 +311,7 @@ function DecisionsFocus({
     <DecisionPill
       decision={live}
       mode={draftMode(live.ask, draft)}
+      isSending={blocked}
       go={
         waiting ? (
           "Queued"
