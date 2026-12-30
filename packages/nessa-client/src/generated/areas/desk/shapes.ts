@@ -37,6 +37,7 @@ export type AreaShapeName =
   | "ScreenEnded"
   | "ScreenMark"
   | "ScreenMarkKind"
+  | "ScreenReply"
   | "ScreenSpot"
   | "ServerHealthResult"
   | "TabKind"
@@ -138,18 +139,20 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"}},"required":["kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"reply":{"$ref":"ScreenReply"}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
   ScreenDrawing:
     '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}},"guess":{"$ref":"DrawnGuess"}},"required":["parts","steps"]}',
   ScreenEnded:
-    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}},"required":["turnId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"isTaken":{"type":["boolean"]}},"required":["turnId"]}',
   ScreenMark:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenMarkKind"},"from":{"$ref":"ScreenSpot"},"to":{"$ref":"ScreenSpot"},"label":{"type":["string"],"minLength":1,"maxLength":24}},"required":["kind","from","to"]}',
   ScreenMarkKind:
     '{"type":["string"],"enum":["circle","box","underline","arrow","bracket"]}',
+  ScreenReply:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tried":{"type":["boolean"]}},"required":[]}',
   ScreenSpot:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ServerHealthResult:

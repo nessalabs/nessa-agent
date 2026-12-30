@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::application::{
-    Card, Cards, Choice, Face, Mark, MarkKind, Sizes, StepTo, Surface, Told, LEAVING_TICKS,
+    Card, Cards, Choice, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface, Told,
+    KEYS_TICKS, LEAVING_TICKS,
 };
 use super::domain::{place, Marked, Place, Point, Rect, Screen, Size, PARTS, REACH};
 
@@ -96,6 +97,7 @@ struct Fake {
     mouse: Mutex<Option<Point>>,
     front: Mutex<i32>,
     pressed: Mutex<bool>,
+    keys: Mutex<Option<bool>>,
 }
 
 impl Fake {
@@ -145,6 +147,15 @@ impl Surface for Fake {
     fn take_clicks(&self, takes: bool) {
         self.wrote(format!("clicks {takes}"));
     }
+    fn take_keys(&self) {
+        *self.keys.lock().unwrap() = Some(true);
+    }
+    fn has_keys(&self) -> bool {
+        *self.keys.lock().unwrap() == Some(true)
+    }
+    fn give_back_keys(&self) {
+        assert!(self.keys.lock().unwrap().take().is_some(), "given twice");
+    }
     fn mouse_at(&self, at: Option<Point>) {
         self.wrote(if at.is_some() { "mouse" } else { "no mouse" });
     }
@@ -170,6 +181,7 @@ fn line(number: u64, copy: Option<&str>) -> Card {
             drawing: None,
             step: 0,
             guess: None,
+            reply: None,
         },
     }
 }
@@ -237,7 +249,10 @@ fn spec_onscreen_011_the_window_goes_once_the_card_has_left_unless_another_came(
 #[test]
 fn spec_onscreen_013_only_the_card_under_the_mouse_takes_clicks() {
     let (fake, cards) = bench();
-    let over = |number, is_over| Told::Mouse { number, is_over };
+    let over = |number, is_attended| Told::Attended {
+        number,
+        is_attended,
+    };
     let mouse = |x, y| *fake.mouse.lock().unwrap() = Some(at(x, y));
     cards.tick();
     mouse(330.0, 330.0);
@@ -270,7 +285,10 @@ fn spec_onscreen_013_only_the_card_under_the_mouse_takes_clicks() {
 #[test]
 fn spec_onscreen_021_a_press_that_began_on_the_card_keeps_the_mouse_on_it() {
     let (fake, cards) = bench();
-    let over = |is_over| Told::Mouse { number: 1, is_over };
+    let over = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
     let tick = |is_inside: bool, is_pressed: bool| {
         let x = if is_inside { 330.0 } else { 900.0 };
         *fake.mouse.lock().unwrap() = Some(at(x, 330.0));
@@ -363,7 +381,10 @@ fn spec_onscreen_013_a_card_page_that_reloads_draws_the_same_card_again() {
     *fake.mouse.lock().unwrap() = Some(at(330.0, 330.0));
     cards.tick();
     cards.page_reloading();
-    let over = |is_over| Told::Mouse { number: 1, is_over };
+    let over = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
     assert_eq!(fake.told(), [over(true), over(false)]);
 }
 
@@ -629,4 +650,117 @@ fn spec_onscreen_017_a_label_goes_beside_its_mark_and_under_an_underline() {
     assert_eq!((start, below), (0.0, 6.0));
     let (_, _, (_, above)) = put(MarkKind::Underline, at(200.0, 860.0), at(400.0, 900.0));
     assert_eq!(above, 6.0);
+}
+
+fn asks(number: u64, phase: ReplyPhase) -> Card {
+    let mut card = line(number, None);
+    if let Face::Line { reply, .. } = &mut card.face {
+        *reply = Some(Reply {
+            is_tried: false,
+            longest: 9,
+            phase,
+            is_failed: false,
+        });
+    }
+    card
+}
+
+#[test]
+fn spec_onscreen_023_only_a_press_in_an_open_reply_gives_the_card_the_keyboard() {
+    type Act = fn(&Fake, &Cards);
+    let acts: [(&str, Act); 11] = [
+        ("opens", |_, cards| cards.show(asks(1, ReplyPhase::Open))),
+        ("waits", |_, cards| cards.show(asks(1, ReplyPhase::Waiting))),
+        ("sends", |_, cards| cards.show(asks(1, ReplyPhase::Sending))),
+        ("another", |_, cards| cards.show(asks(2, ReplyPhase::Open))),
+        ("press", |_, cards| _ = cards.take_keys(1)),
+        ("press another", |_, cards| _ = cards.take_keys(2)),
+        ("lost", |fake, _| {
+            let mut keys = fake.keys.lock().unwrap();
+            *keys = keys.map(|_| false);
+        }),
+        ("tick", |_, cards| cards.tick()),
+        ("sized", |_, cards| drop(cards.sized(1, SIZE))),
+        ("reload", |_, cards| cards.page_reloading()),
+        ("hide", |_, cards| cards.hide()),
+    ];
+    let mut had = 0;
+    for walk in 0..acts.len().pow(5) {
+        let (fake, cards) = bench();
+        let (mut left, mut names) = (walk, Vec::new());
+        for _ in 0..5 {
+            let (name, act) = &acts[left % acts.len()];
+            left /= acts.len();
+            names.push(*name);
+            let before = *fake.keys.lock().unwrap();
+            act(&fake, &cards);
+            let keys = *fake.keys.lock().unwrap();
+            if keys.is_none() {
+                continue;
+            }
+            had += 1;
+            let shown = cards.shown().map(|card| (card.number, card.face));
+            let is_open = matches!(
+                shown,
+                Some((
+                    _,
+                    Face::Line {
+                        reply: Some(Reply {
+                            phase: ReplyPhase::Open,
+                            ..
+                        }),
+                        ..
+                    }
+                ))
+            );
+            assert!(is_open, "{names:?}");
+            assert!(before.is_some() || name.starts_with("press"), "{names:?}");
+            assert!(*name != "tick" || keys == Some(true), "{names:?}");
+        }
+    }
+    assert!(had > 1_000);
+}
+
+#[test]
+fn spec_onscreen_023_a_card_left_with_the_keyboard_closes_after_ten_minutes() {
+    let (fake, cards) = bench();
+    let attended = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    cards.show(asks(1, ReplyPhase::Open));
+    cards.sized(1, SIZE);
+    assert!(!cards.take_keys(2) && cards.take_keys(1));
+    for _ in 1..KEYS_TICKS {
+        cards.tick();
+    }
+    assert!(cards.take_keys(1) && fake.has_keys());
+    assert_eq!(fake.told(), [attended(true)]);
+    cards.tick();
+    assert_eq!(fake.told(), [Told::Closed { number: 1 }, attended(false)]);
+    assert!(!fake.has_keys());
+    cards.reply(1, "Because".into());
+    let text = "Because".to_owned();
+    assert_eq!(fake.told(), [Told::Replied { number: 1, text }]);
+    let quiet = Cards::new(fake.clone());
+    quiet.show(asks(1, ReplyPhase::Open));
+    assert!(!quiet.take_keys(1), "this Mac's card takes no clicks");
+}
+
+#[test]
+fn spec_onscreen_011_a_card_is_attended_while_the_keys_are_held() {
+    let (fake, cards) = bench();
+    let attended = |is_attended| Told::Attended {
+        number: 1,
+        is_attended,
+    };
+    cards.show(line(1, None));
+    cards.sized(1, SIZE);
+    cards.asking(true);
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.told(), [attended(true)]);
+    cards.asking(false);
+    cards.tick();
+    assert_eq!(fake.told(), [attended(false)]);
 }

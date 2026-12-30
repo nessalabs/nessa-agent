@@ -12,6 +12,7 @@ import { CardChoices } from "./choices"
 import { CardDrawing } from "./drawing"
 import { Marks } from "./marks"
 import { Pointer } from "./pointer"
+import { CardReply } from "./reply"
 import "./screen-card.css"
 
 export function ScreenCard({ page }: { page: CardPage }) {
@@ -37,7 +38,7 @@ const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
 
 function Shown({
   card: { number, marks, face },
-  shown: { place, mouse, isLeaving, copied },
+  shown: { place, mouse, isLeaving, copied, holdKeys },
   page,
 }: {
   card: PageCard
@@ -80,10 +81,14 @@ function Shown({
           face={face}
           under={valueUnder(mouse)}
           copied={copied}
+          holdKeys={holdKeys}
           onPick={(label) => page.pick(number, label)}
           onCopy={() => page.copy(number)}
           onStep={(to) => page.step(number, to)}
           onGuess={(at) => page.guess(number, at)}
+          onTakeKeys={() => page.takeKeys(number)}
+          onReply={(words) => page.reply(number, words)}
+          onClose={() => page.close(number)}
         />
         <button
           type="button"
@@ -103,18 +108,26 @@ function Face({
   face,
   under,
   copied,
+  holdKeys,
   onPick,
   onCopy,
   onStep,
   onGuess,
+  onTakeKeys,
+  onReply,
+  onClose,
 }: {
   face: CardFace
   under: string | null
   copied: CardPageShown["copied"]
+  holdKeys: string
   onPick: (label: string) => void
   onCopy: () => void
   onStep: (to: "next" | "back") => void
   onGuess: (at: number) => void
+  onTakeKeys: () => Promise<boolean>
+  onReply: (words: string) => void
+  onClose: () => void
 }) {
   if (face.kind === "question") {
     const { question, choices, picked, isFailed } = face
@@ -136,7 +149,7 @@ function Face({
       </>
     )
   }
-  const { text, copy, drawing, step, guess } = face
+  const { text, copy, drawing, step, guess, reply } = face
   if (drawing)
     return (
       <CardDrawing
@@ -160,6 +173,15 @@ function Face({
           </MiniViewAction>
         </div>
       )}
+      {reply ? (
+        <CardReply
+          reply={reply}
+          holdKeys={holdKeys}
+          onTakeKeys={onTakeKeys}
+          onReply={onReply}
+          onClose={onClose}
+        />
+      ) : null}
     </>
   )
 }

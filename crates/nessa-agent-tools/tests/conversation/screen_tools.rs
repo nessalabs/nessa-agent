@@ -56,6 +56,7 @@ fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
         copy: Some("Hi".into()),
         marks: Vec::new(),
         drawing: None,
+        reply: None,
     };
     assert_eq!(checked(SHOW_CARD_TOOL, shown), Ok(action));
     let most = "é".repeat(MAX_LINE_CHARS);
@@ -73,4 +74,26 @@ fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
         let said = checked(SHOW_CARD_TOOL, wrong.clone());
         assert_eq!(said, Err("invalid_request".to_owned().into()), "{wrong}");
     }
+}
+
+#[test]
+fn spec_onscreen_022_a_card_asks_for_an_answer_with_nothing_else_on_it() {
+    let text = "Why does the boat go up?";
+    for (reply, is_tried) in [(json!({}), false), (json!({"tried": true}), true)] {
+        let shown = checked(SHOW_CARD_TOOL, json!({"text": text, "reply": reply}));
+        let Ok(ScreenAction::Show { reply, .. }) = shown else {
+            panic!("the question is taken");
+        };
+        assert_eq!(reply, Some(CardReply { is_tried }));
+    }
+    let at = |x: u32| json!({"x": x, "y": x});
+    let mark = json!({"kind": "box", "from": at(1), "to": at(2)});
+    for (part, value) in [("copy", json!("Hi")), ("marks", json!([mark]))] {
+        let mut card = json!({"text": text, "reply": {}});
+        card[part] = value;
+        let said = format!("{:?}", checked(SHOW_CARD_TOOL, card));
+        assert!(said.contains("A reply takes no copy"), "{said}");
+    }
+    let odd = json!({"text": text, "reply": {"hint": "a"}});
+    assert!(checked(SHOW_CARD_TOOL, odd).is_err());
 }

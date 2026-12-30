@@ -85,6 +85,8 @@ export {
   pickOnCard,
   copyFromCard,
   guessOnCard,
+  replyOnCard,
+  takeKeysOnCard,
   stepOnCard,
   screenRead,
   screenType,

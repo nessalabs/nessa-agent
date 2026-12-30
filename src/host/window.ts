@@ -770,6 +770,14 @@ export function pickOnCard(number: number, label: string): Promise<void> {
   return invokeHost("card_pick", { number, label })
 }
 
+export function takeKeysOnCard(number: number): Promise<boolean> {
+  return invokeHost("card_keys", { number })
+}
+
+export function replyOnCard(number: number, text: string): Promise<void> {
+  return invokeHost("card_reply", { number, text })
+}
+
 export function guessOnCard(number: number, at: number): Promise<void> {
   return invokeHost("card_guess", { number, at })
 }

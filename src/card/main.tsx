@@ -13,7 +13,10 @@ import {
   onCardMouse,
   pickOnCard,
   guessOnCard,
+  readAskKeys,
+  replyOnCard,
   stepOnCard,
+  takeKeysOnCard,
 } from "../host"
 import { cardPage } from "./application/card-page"
 import { ScreenCard } from "./ui/screen-card"
@@ -28,6 +31,9 @@ const page = cardPage({
   copy: copyFromCard,
   step: stepOnCard,
   guess: guessOnCard,
+  takeKeys: takeKeysOnCard,
+  reply: replyOnCard,
+  holdKeys: readAskKeys,
 })
 
 const container = document.getElementById("root")

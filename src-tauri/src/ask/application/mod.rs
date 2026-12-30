@@ -135,6 +135,10 @@ impl Asks {
         self.desk().keys
     }
 
+    pub fn is_open(&self) -> bool {
+        self.desk().open.is_some()
+    }
+
     pub fn down(&self, down: Modifiers, presses: u32) {
         let told = {
             let mut desk = self.desk();

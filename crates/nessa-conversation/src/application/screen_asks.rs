@@ -1,5 +1,5 @@
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenTold};
+use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenEnd, ScreenTold};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -43,7 +43,7 @@ struct Desk {
 struct Offered {
     turn: ScreenTurn,
     screen: SubmittedScreen,
-    ask: Option<String>,
+    end: ScreenEnd,
     ending: mpsc::OwnedPermit<ScreenTold>,
 }
 
@@ -60,7 +60,7 @@ impl Desk {
 
     fn take(&mut self, at: usize) {
         if let Some(turn) = self.turns.get_mut(at) {
-            turn.ask = None;
+            turn.end = ScreenEnd::Taken;
         }
         self.end(at);
     }
@@ -72,9 +72,9 @@ impl Desk {
         if let Some(panel) = self.panels.get_mut(&ended.screen.connection) {
             panel.owed.retain(|_, (turn, _)| *turn != ended.turn);
         }
-        let Offered { turn, ask, .. } = ended;
+        let Offered { turn, end, .. } = ended;
         let execution = turn.execution;
-        ended.ending.send(ScreenTold::Ended { execution, ask });
+        ended.ending.send(ScreenTold::Ended { execution, end });
     }
 }
 
@@ -115,7 +115,7 @@ impl ScreenAsks {
         desk.turns.push_back(Offered {
             turn: turn.clone(),
             screen,
-            ask: None,
+            end: ScreenEnd::Finished,
             ending,
         });
         true
@@ -128,7 +128,7 @@ impl ScreenAsks {
     pub fn asked_person(&self, asked: &ScreenTurn, ask: &str) {
         let mut desk = self.desk();
         if let Some(offered) = desk.turns.iter_mut().find(|each| each.turn == *asked) {
-            offered.ask = Some(ask.to_owned());
+            offered.end = ScreenEnd::Asked(ask.to_owned());
         }
     }
 

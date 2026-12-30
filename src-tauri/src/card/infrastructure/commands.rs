@@ -103,6 +103,28 @@ pub(crate) fn card_step(
 }
 
 #[tauri::command]
+pub(crate) fn card_keys(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+) -> Result<bool, String> {
+    only(&window, CARD_WINDOW)?;
+    Ok(deps.cards.take_keys(number))
+}
+
+#[tauri::command]
+pub(crate) fn card_reply(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+    text: String,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.reply(number, text);
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn card_guess(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,

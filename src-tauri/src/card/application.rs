@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::domain::{place, Marked, Place, Point, Rect, Screen, Size};
 
 pub const LEAVING_TICKS: u8 = 5;
+pub const KEYS_TICKS: u32 = 15_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
@@ -25,6 +26,7 @@ pub enum Face {
         drawing: Option<serde_json::Value>,
         step: u32,
         guess: Option<u32>,
+        reply: Option<Reply>,
     },
     Question {
         question: String,
@@ -32,6 +34,38 @@ pub enum Face {
         picked: Option<String>,
         is_failed: bool,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplyPhase {
+    Waiting,
+    Open,
+    Sending,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    pub is_tried: bool,
+    pub phase: ReplyPhase,
+    pub is_failed: bool,
+    pub longest: u32,
+}
+
+impl Card {
+    fn takes_words(&self) -> bool {
+        matches!(
+            self.face,
+            Face::Line {
+                reply: Some(Reply {
+                    phase: ReplyPhase::Open,
+                    ..
+                }),
+                ..
+            }
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +105,8 @@ pub struct Card {
 pub enum Told {
     Closed { number: u64 },
     Picked { number: u64, label: String },
-    Mouse { number: u64, is_over: bool },
+    Attended { number: u64, is_attended: bool },
+    Replied { number: u64, text: String },
     Stepped { number: u64, to: StepTo },
     Guessed { number: u64, at: u32 },
     MovedOn { number: u64 },
@@ -100,6 +135,9 @@ pub trait Surface: Send + Sync {
     fn show(&self);
     fn hide(&self);
     fn take_clicks(&self, takes: bool);
+    fn take_keys(&self);
+    fn has_keys(&self) -> bool;
+    fn give_back_keys(&self);
     fn mouse_at(&self, at: Option<Point>);
     fn tell_panel(&self, told: Told);
     fn copy(&self, words: &str) -> bool;
@@ -113,6 +151,9 @@ struct Desk {
     is_over: bool,
     is_pressed: bool,
     is_held: bool,
+    is_asking: bool,
+    is_attended: bool,
+    keys_for: Option<u32>,
     is_up: bool,
     takes_clicks: bool,
     leaving: u8,
@@ -153,6 +194,9 @@ impl Cards {
             self.off(&mut desk);
             desk.place = None;
             desk.app = self.surface.app_of(&card.turn);
+        }
+        if !card.takes_words() {
+            self.give_back_keys(&mut desk);
         }
         desk.leaving = 0;
         self.leave_the_app(&mut card, desk.app);
@@ -214,9 +258,12 @@ impl Cards {
 
     pub fn page_reloading(&self) {
         let mut desk = self.desk();
-        if let (Some(Card { number, .. }), true) = (&desk.card, desk.is_over) {
-            let (number, is_over) = (*number, false);
-            self.surface.tell_panel(Told::Mouse { number, is_over });
+        if let (Some(Card { number, .. }), true) = (&desk.card, desk.is_attended) {
+            let (number, is_attended) = (*number, false);
+            self.surface.tell_panel(Told::Attended {
+                number,
+                is_attended,
+            });
         }
         self.off(&mut desk);
         desk.place = None;
@@ -239,6 +286,50 @@ impl Cards {
         self.surface.tell_panel(Told::Guessed { number, at });
     }
 
+    pub fn reply(&self, number: u64, text: String) {
+        self.surface.tell_panel(Told::Replied { number, text });
+    }
+
+    pub fn asking(&self, is_asking: bool) {
+        self.desk().is_asking = is_asking;
+    }
+
+    pub fn take_keys(&self, number: u64) -> bool {
+        let mut desk = self.desk();
+        let takes = desk.takes_clicks
+            && desk.leaving == 0
+            && desk
+                .card
+                .as_ref()
+                .is_some_and(|card| card.number == number && card.takes_words());
+        if takes {
+            desk.keys_for.get_or_insert(0);
+            self.surface.take_keys();
+        }
+        takes
+    }
+
+    fn give_back_keys(&self, desk: &mut Desk) {
+        if desk.keys_for.take().is_some() {
+            self.surface.give_back_keys();
+        }
+    }
+
+    fn count_keys(&self, desk: &mut Desk) {
+        let Some(ticks) = &mut desk.keys_for else {
+            return;
+        };
+        *ticks += 1;
+        let is_up = *ticks >= KEYS_TICKS;
+        if is_up || !self.surface.has_keys() {
+            self.give_back_keys(desk);
+        }
+        if let (true, Some(Card { number, .. })) = (is_up, &desk.card) {
+            let number = *number;
+            self.surface.tell_panel(Told::Closed { number });
+        }
+    }
+
     pub fn copy(&self, number: u64) -> Result<(), String> {
         let words = match self.shown() {
             Some(Card {
@@ -258,7 +349,9 @@ impl Cards {
     }
 
     fn off(&self, desk: &mut Desk) {
+        self.give_back_keys(desk);
         desk.is_held = false;
+        desk.is_attended = false;
         if std::mem::take(&mut desk.is_over) {
             self.surface.take_clicks(false);
             self.surface.mouse_at(None);
@@ -286,6 +379,7 @@ impl Cards {
             }
             return;
         }
+        self.count_keys(&mut desk);
         let app = desk.app;
         if let Some(card) = &mut desk.card {
             if self.leave_the_app(card, app) {
@@ -307,12 +401,19 @@ impl Cards {
             self.surface.mouse_at(at);
         }
         (desk.is_pressed, desk.is_held) = (is_pressed, is_held);
+        let is_attended = is_over || desk.is_asking || desk.keys_for.is_some();
+        if is_attended != desk.is_attended {
+            desk.is_attended = is_attended;
+            self.surface.tell_panel(Told::Attended {
+                number,
+                is_attended,
+            });
+        }
         if is_over != desk.is_over {
             desk.is_over = is_over;
             if desk.takes_clicks {
                 self.surface.take_clicks(is_over);
             }
-            self.surface.tell_panel(Told::Mouse { number, is_over });
         }
     }
 }
