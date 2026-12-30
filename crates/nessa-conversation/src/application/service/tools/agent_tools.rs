@@ -25,27 +25,19 @@ use nessa_types::app_rights::PluginRight;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
 
-pub const READ_TURN_TOOL: &str = "read_turn";
-
-pub const ASK_OWNER_TOOL: &str = "ask_owner";
-
-pub const REQUEST_ACCESS_TOOL: &str = "request_access";
-pub const READ_BOOKMARKS_TOOL: &str = "bookmarks.read";
-pub const CHANGE_BOOKMARKS_TOOL: &str = "bookmarks.change";
-
-pub const READ_CHANGES_TOOL: &str = "read_changes";
-
-pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
+pub use super::tool_names::{
+    ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL, CLOSE_THREAD_TOOL, CREATE_THREAD_TOOL,
+    EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
+    POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
+    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
+    SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRequestOutcome {
     Asked,
     Held,
 }
-
-pub const CLOSE_THREAD_TOOL: &str = "close_thread";
-
-pub const CREATE_THREAD_TOOL: &str = "create_thread";
 
 const START_THREAD_ABOVE: &str = "owner.start_thread_above";
 const START_THREAD_ELSEWHERE: &str = "thread.start_elsewhere";
@@ -110,27 +102,6 @@ impl ToolRefused {
 
 pub const ACCESS_ABOVE_CALLER: &str = "access_above_caller";
 pub const PLACE_REFUSED: &str = "place_refused";
-
-pub const PUBLISH_FILE_TOOL: &str = "publish_file";
-
-pub const EDIT_ARTIFACT_TOOL: &str = "edit_artifact";
-
-pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
-
-pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
-
-pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
-
-pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
-
-pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
-pub const SHOW_VIEW_TOOL: &str = nessa_session_view::agent_view::VIEW_TOOL;
-
-pub const POST_MESSAGE_TOOL: &str = "post_message";
-
-pub const LIST_THREADS_TOOL: &str = "list_threads";
-
-pub const SEND_MESSAGE_TOOL: &str = "send_message";
 
 pub(in crate::application::service) enum AnswerState {
     Waiting,

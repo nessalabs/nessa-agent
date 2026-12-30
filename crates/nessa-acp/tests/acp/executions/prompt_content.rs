@@ -614,7 +614,11 @@ fn a_pressed_button_is_named_just_before_its_answer() {
     let blocks = content_blocks(&message, ImageBlocks::none()).unwrap();
     assert_eq!(blocks.len(), 2);
     let said = blocks[0]["text"].as_str().unwrap();
-    let entry: Value = serde_json::from_str(said.strip_prefix(PRESS_PREAMBLE).unwrap()).unwrap();
+    let entry: Value = serde_json::from_str(
+        said.strip_prefix(super::super::press_text::PRESS_PREAMBLE)
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(
         entry,
         json!({"viewId": "01".repeat(16), "revision": 3, "action": "send"})

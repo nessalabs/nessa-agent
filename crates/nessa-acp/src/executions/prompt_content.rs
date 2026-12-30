@@ -20,6 +20,7 @@
 //! Encoded image bytes travel in the command queue, so a session bounds how
 //! many of them may be waiting there at once; see [`encoded_image_bytes`] and
 //! `AcpConfig::images`.
+use super::press_text::{press_text, PRESS_TEXT_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
@@ -337,20 +338,6 @@ fn artifact_text(message: &UserMessage) -> Option<String> {
     Some(format!("{ARTIFACT_PREAMBLE}{entry}"))
 }
 
-const PRESS_ENTRY_SYNTAX: &str = r#"{"viewId":"","revision":4294967295,"action":""}"#;
-
-const PRESS_PREAMBLE: &str = "The person pressed this button of a view you showed with show_view; the message that follows is the answer you gave that button. Change the view, or end it once what it asked is settled:\n";
-
-fn press_text(message: &UserMessage) -> Option<String> {
-    let press = message.press()?;
-    let entry = json!({
-        "viewId": press.view().to_string(),
-        "revision": press.version().revision(),
-        "action": press.action(),
-    });
-    Some(format!("{PRESS_PREAMBLE}{entry}"))
-}
-
 const AGENT_ORIGIN_PREAMBLE: &str = "Agent-authored input (source identity, not owner authority): ";
 const PLUGIN_ORIGIN_PREAMBLE: &str =
     "Plugin-authored input (an installed plugin sent this; the person did not write it): ";
@@ -460,7 +447,7 @@ const NOTE_ENTRY_SYNTAX: &str =
 /// Length of `text` as a JSON string, quotes included, as `serde_json` writes
 /// it: `"` and `\` and the five short escapes take two bytes, every other
 /// control character six, and everything else is copied.
-const fn json_string_bytes(text: &str) -> u64 {
+pub(super) const fn json_string_bytes(text: &str) -> u64 {
     let bytes = text.as_bytes();
     let mut length = 2;
     let mut index = 0;
@@ -550,10 +537,7 @@ pub(crate) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
     + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
     + 2 * nessa_agent_domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
     + (TEXT_BLOCK_BYTES + 2)
-    + (json_string_bytes(PRESS_PREAMBLE) - 2)
-    + (json_string_bytes(PRESS_ENTRY_SYNTAX) - 2)
-    + nessa_agent_domain::agent_execution::prompts::ViewId::TEXT_BYTES as u64
-    + nessa_agent_domain::agent_execution::prompts::ViewPress::MAX_ACTION_BYTES as u64
+    + PRESS_TEXT_BYTES
     + (TEXT_BLOCK_BYTES + 2)
     + (json_string_bytes(PERSON_WORDS_PREAMBLE) - 2)
     + 2

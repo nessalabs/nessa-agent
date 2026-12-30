@@ -82,9 +82,9 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{
     ConversationAgentExit, ConversationAttachmentEvidenceFailure,
     ConversationAttachmentEvidenceFailureCode, ConversationDisposition, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationListEntry, ConversationObservationCursor,
-    ConversationQuestionEntry, ConversationReviewEntry, ConversationReviewKind,
-    ConversationStartupFailure, ConversationStartupFailureCode, ListedPlan, SubmissionReceipt,
+    ConversationLifecyclePhase, ConversationListEntry, ConversationQuestionEntry,
+    ConversationReviewEntry, ConversationReviewKind, ConversationStartupFailure,
+    ConversationStartupFailureCode, ListedPlan, SubmissionReceipt,
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
@@ -93,6 +93,7 @@ pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{
     AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow,
 };
+pub use reading::listing::ObservationPage;
 pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
@@ -2362,8 +2363,3 @@ mod nudge_id_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
-
-pub struct ObservationPage {
-    pub cursor: Option<ConversationObservationCursor>,
-    pub max_entries: usize,
-}

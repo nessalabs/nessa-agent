@@ -1,3 +1,6 @@
+use crate::agent_views::{
+    changed_views, pressed, turn_views, unlisted_views, MAX_CHANGED_VIEW_BYTES,
+};
 use crate::posts::PostedTurns;
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
@@ -10,7 +13,6 @@ use nessa_agent_domain::agent_execution::leases::{
     SandboxProfile,
 };
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
-use nessa_agent_domain::agent_execution::sessions::ViewStanding;
 use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
     executions::{
@@ -40,9 +42,7 @@ use nessa_agent_ports::agent_execution::{
         LeaseRecord, PlanRecord, SessionSnapshot,
     },
 };
-use nessa_session_view::agent_view::{
-    self, ConversationAgentView, ConversationViewPress, ViewState,
-};
+use nessa_session_view::agent_view::ConversationAgentView;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
 use nessa_session_view::nudge;
@@ -87,8 +87,6 @@ pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_B
 pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
 pub const MAX_QUESTION_ENTRY_BYTES: usize = 120;
 pub const MAX_QUESTION_LIST_BYTES: usize = MAX_OPEN_QUESTIONS * MAX_QUESTION_ENTRY_BYTES;
-const MAX_CHANGED_VIEWS: usize = 8;
-const MAX_CHANGED_VIEW_BYTES: usize = 8 * 1024;
 pub const MAX_INTERACTION_LIST_BYTES: usize = MAX_REVIEW_LIST_BYTES + MAX_QUESTION_LIST_BYTES;
 const _: () = assert!(MAX_INTERACTION_LIST_BYTES <= MAX_VIEW_BYTES * 2 / 5);
 const REQUIRED_WORK_FAILURE: &str = "The turn could not complete all required work.";
@@ -308,100 +306,6 @@ fn turn_plans(snapshot: &SessionSnapshot) -> HashMap<String, TurnPlan> {
                     steps,
                 },
             ))
-        })
-        .collect()
-}
-
-fn turn_views(snapshot: &SessionSnapshot) -> HashMap<String, Vec<ConversationAgentView>> {
-    let mut standings = snapshot.view_standings();
-    let mut shown: HashMap<String, Vec<ConversationAgentView>> = HashMap::new();
-    for record in &snapshot.views {
-        let content = serde_json::from_str(record.body.as_str())
-            .ok()
-            .and_then(|body| agent_view::checked(body).ok());
-        let (Some(standing), Some(content)) = (standings.remove(&record.view), content) else {
-            continue;
-        };
-        let version = standing.version().to_string();
-        let (state, pressed) = match standing {
-            ViewStanding::Open(_) => (ViewState::Open, None),
-            ViewStanding::Ended(_) => (ViewState::Ended, None),
-            ViewStanding::Answered(_, turn) => (
-                ViewState::Answered,
-                snapshot
-                    .invocations
-                    .iter()
-                    .find(|invocation| invocation.request.execution_id == turn)
-                    .and_then(|invocation| invocation.request.user_message.press())
-                    .map(|press| press.action().to_owned()),
-            ),
-        };
-        shown
-            .entry(record.turn.as_str().to_owned())
-            .or_default()
-            .push(ConversationAgentView {
-                view_id: record.view.to_string(),
-                version,
-                state,
-                pressed,
-                content,
-            });
-    }
-    shown
-}
-
-fn changed_views(
-    snapshot: &SessionSnapshot,
-    shown: &HashMap<String, Vec<ConversationAgentView>>,
-) -> Vec<ConversationAgentView> {
-    let places: HashMap<&str, usize> = snapshot
-        .invocations
-        .iter()
-        .enumerate()
-        .map(|(place, invocation)| (invocation.request.execution_id.as_str(), place))
-        .collect();
-    let mut latest: HashMap<String, usize> = snapshot
-        .views
-        .iter()
-        .filter(|record| record.revision > 1)
-        .filter_map(|record| {
-            let place = places.get(record.changed_by.as_str())?;
-            Some((record.view.to_string(), *place))
-        })
-        .collect();
-    for (place, invocation) in snapshot.invocations.iter().enumerate() {
-        if let Some(press) = invocation.request.user_message.press() {
-            let last = latest.entry(press.view().to_string()).or_default();
-            *last = place.max(*last);
-        }
-    }
-    let mut changed: Vec<_> = shown
-        .values()
-        .flatten()
-        .filter_map(|view| Some((*latest.get(&view.view_id)?, view)))
-        .collect();
-    changed.sort_by(|a, b| (b.0, &b.1.view_id).cmp(&(a.0, &a.1.view_id)));
-    changed.into_iter().map(|(_, view)| view.clone()).collect()
-}
-
-fn unlisted_views(
-    changed: Vec<ConversationAgentView>,
-    messages: &[ConversationMessage],
-    room: usize,
-) -> Vec<ConversationAgentView> {
-    let listed: HashSet<&str> = messages
-        .iter()
-        .flat_map(|message| &message.views)
-        .map(|view| view.view_id.as_str())
-        .collect();
-    let mut left = room.min(MAX_CHANGED_VIEW_BYTES);
-    changed
-        .into_iter()
-        .filter(|view| !listed.contains(view.view_id.as_str()))
-        .take(MAX_CHANGED_VIEWS)
-        .map_while(|view| {
-            left = left.checked_sub(encoded_len(&view) + 1)?;
-            Some(view)
         })
         .collect()
 }
@@ -2108,16 +2012,7 @@ impl Projection {
                 quote: ask.quote().map(str::to_owned),
                 comment_id: ask.comment(),
             });
-        self.view.messages[index].press = record
-            .request
-            .user_message
-            .press()
-            .filter(|_| !internal)
-            .map(|press| ConversationViewPress {
-                view_id: press.view().to_string(),
-                version: press.version().to_string(),
-                action: press.action().to_owned(),
-            });
+        self.view.messages[index].press = pressed(record).filter(|_| !internal);
         self.view.messages[index].person_words =
             records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
@@ -2828,7 +2723,7 @@ fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) ->
     size
 }
 
-fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+pub(crate) fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
 }
 

@@ -38,7 +38,7 @@ use nessa_agent_domain::agent_execution::{
     },
     permissions::PermissionRequest,
     prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
-    sessions::{next_view, SessionId, ViewIntent, ViewRecord, ViewStep},
+    sessions::SessionId,
 };
 use nessa_agent_ports::{
     agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
@@ -1858,120 +1858,6 @@ impl SessionManager {
             .map_err(super::PlanRecordError::Storage)?;
         Ok(record)
     }
-    /// Carry out what `turn`'s agent asked of a view: show one, change it or
-    /// end it, under the lock every other fact of the conversation is
-    /// recorded under. The host decides what a valid body is and passes only
-    /// bodies it accepted. Answers the view as it now is; the same intent
-    /// asked again answers what it left.
-    ///
-    /// A retained view is written at once, and a write that fails leaves it
-    /// retained for the next save: [`ViewRecordError::Storage`](super::ViewRecordError::Storage).
-    ///
-    /// # Errors
-    /// Any [`ViewRecordError`](super::ViewRecordError).
-    pub async fn record_view(
-        &self,
-        turn: ExecutionId,
-        intent: ViewIntent,
-    ) -> Result<ViewRecord, super::ViewRecordError> {
-        let mut evidence = self.evidence.lock().await;
-        let snapshot = evidence
-            .observed()
-            .ok_or(super::ViewRecordError::NotLoaded)?;
-        let step = next_view(
-            &snapshot.views,
-            |turn| evidence.invocation(turn).is_some(),
-            turn,
-            intent,
-        )
-        .map_err(super::ViewRecordError::Refused)?;
-        let record = match step {
-            ViewStep::New(record) => {
-                evidence
-                    .record(vec![SessionChange::View(record.clone())])
-                    .map_err(super::ViewRecordError::Storage)?;
-                record
-            }
-            ViewStep::Already(record) => record,
-        };
-        self.save_observed(&mut evidence)
-            .await
-            .map_err(super::ViewRecordError::Storage)?;
-        Ok(record)
-    }
-    /// From here on this conversation shows only what its agent posts, under
-    /// the same durable save as its events. Answers whether it does now:
-    /// `false` for one that had a turn already and shows everything.
-    ///
-    /// # Errors
-    /// [`PostRecordError::NotLoaded`](super::PostRecordError::NotLoaded) before the conversation is loaded;
-    /// [`PostRecordError::Storage`](super::PostRecordError::Storage) when retained but not saved.
-    pub async fn show_only_posts(&self) -> Result<bool, super::PostRecordError> {
-        let mut evidence = self.evidence.lock().await;
-        let snapshot = evidence
-            .observed()
-            .ok_or(super::PostRecordError::NotLoaded)?;
-        if snapshot.posts.is_none() {
-            if !super::posts::may_show_only_posts(snapshot) {
-                return Ok(false);
-            }
-            evidence
-                .record(vec![SessionChange::PostsOnly])
-                .map_err(super::PostRecordError::Storage)?;
-        }
-        self.save_observed(&mut evidence)
-            .await
-            .map_err(super::PostRecordError::Storage)?;
-        Ok(true)
-    }
-    /// Whether this conversation shows only what its agent posts.
-    pub async fn shows_only_posts(&self) -> bool {
-        self.evidence
-            .lock()
-            .await
-            .observed()
-            .is_some_and(|snapshot| snapshot.posts.is_some())
-    }
-    /// The newest saved post made since `message` was taken, in the turn it started
-    /// or was sent into.
-    pub async fn last_post_since(&self, message: &ExecutionId) -> Option<super::PostText> {
-        self.read_snapshot(|snapshot| {
-            super::posts::last_since(snapshot, message).map(|post| post.text.clone())
-        })
-        .await
-        .flatten()
-    }
-    /// Record that `turn`'s agent posted `text`, and save it. The same text
-    /// as the turn's last post is that post, saved again if it was not yet.
-    ///
-    /// # Errors
-    /// [`PostRecordError::NotLoaded`](super::PostRecordError::NotLoaded) before the conversation is loaded;
-    /// [`PostRecordError::ShowsEverything`](super::PostRecordError::ShowsEverything) unless [`Self::show_only_posts`] was recorded;
-    /// [`PostRecordError::UnknownTurn`](super::PostRecordError::UnknownTurn) for a turn it does not hold;
-    /// [`PostRecordError::TooMany`](super::PostRecordError::TooMany) past what one turn may post;
-    /// [`PostRecordError::Storage`](super::PostRecordError::Storage) when retained but not saved.
-    pub async fn record_post(
-        &self,
-        turn: ExecutionId,
-        text: super::PostText,
-    ) -> Result<(), super::PostRecordError> {
-        let mut evidence = self.evidence.lock().await;
-        let snapshot = evidence
-            .observed()
-            .ok_or(super::PostRecordError::NotLoaded)?;
-        if let Some(record) = super::posts::next(
-            snapshot,
-            evidence.invocation(&turn).map(|(_, record)| record),
-            text,
-        )? {
-            evidence
-                .record(vec![SessionChange::Post(record)])
-                .map_err(super::PostRecordError::Storage)?;
-        }
-        self.save_observed(&mut evidence)
-            .await
-            .map_err(super::PostRecordError::Storage)
-    }
     /// Record why `turn` ended, as the host found it, and save it. A turn
     /// keeps its first outcome: asking again with the same one returns it,
     /// and a different one is [`TurnOutcomeError::Recorded`](super::TurnOutcomeError::Recorded).
@@ -3118,7 +3004,9 @@ fn forks_into(snapshot: &SessionSnapshot, actor: &ActionContext) -> bool {
 }
 
 #[cfg(feature = "test-support")]
+mod posts;
 pub(super) mod probe;
+mod views;
 
 #[cfg(test)]
 #[path = "../../../tests/application/agent_execution/sessions/manager.rs"]

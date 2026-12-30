@@ -46,18 +46,8 @@ use std::{
 };
 use tokio::sync::{watch, MutexGuard};
 
-/// Result of replacing the complete pending dispatch order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueueReorder {
-    /// The requested order was applied and its evidence saved.
-    Applied,
-    /// It was already the current order; outstanding evidence was saved.
-    Unchanged,
-    /// Pending membership changed; refresh and propose a new complete order.
-    QueueChanged,
-    /// Steering inputs cannot be moved behind ordinary queued input.
-    PriorityConflict,
-}
+mod queue_changes;
+pub use queue_changes::{QueueRemoval, QueueReorder};
 
 /// Why mandatory queue-admission evidence was not acknowledged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,15 +152,6 @@ pub enum SteeringDelivery {
     },
     /// No turn consumed the input; it was admitted for the next invocation boundary.
     Queued(QueueAdmission),
-}
-
-/// Result of removing an input from the local pending queue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueueRemoval {
-    /// Removed before dispatch; its receipt resolves Closed and evidence remains.
-    Removed,
-    /// Unknown, already removed, dispatched, or injected. No effect was undone.
-    NotPending,
 }
 
 pub(super) struct Scheduler {
