@@ -251,13 +251,17 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
-  Nessa's own views there are the services, the keys and the simulator. The keys (CHATSECRET)
+  Nessa's own views there are the services, the keys, the databases and the simulator. The keys (CHATSECRET)
   are in `src/desktop/secrets/`: `model/chat-keys.ts` puts a chat's asks beside the saved keys,
   `application/give-key.ts` keeps a key before the ask is answered, and
   `workspace/ui/chat-views/chat-keys.tsx` puts the page beside the chat. The services (SERVICES)
   are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
   was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
   runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  The databases (DATABASE) are `src/desktop/databases/`: `model/page.ts` owns which question
+  the page is on and which answer still counts, `application/found-databases.ts` knows which
+  chats have one, `adapters/databases-gateway.ts` asks the gateway, and
+  `workspace/ui/chat-views/chat-database.tsx` puts the page beside the chat.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,

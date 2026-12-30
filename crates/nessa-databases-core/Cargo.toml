@@ -1,0 +1,10 @@
+[package]
+name = "nessa-databases-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions of a project's databases: what an address in an env file means, and what is asked of a table as SQL; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

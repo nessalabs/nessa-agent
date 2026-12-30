@@ -1,6 +1,15 @@
-use super::*;
-use nessa_services::domain::{Port, ServiceCommand, ServiceName};
-use serde_json::json;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
+use nessa_conversation::application::ChatServices;
+use nessa_conversation_core::ConversationId;
+use nessa_gateway_services::agent_tools::{AgentAsk, AgentTurn};
+use nessa_gateway_services::BesideChats;
+use nessa_services::application::{Places, Services};
+use nessa_services::domain::Actor;
+use serde_json::{json, Value};
 
 struct ThisPath;
 
@@ -36,7 +45,7 @@ async fn desk() -> Desk {
     let folder = tempfile::tempdir().unwrap();
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let services = compose_from(&private, Vec::new(), Arc::new(ThisPath)).await;
+    let services = nessa_services_host::open(&private, Vec::new(), Arc::new(ThisPath)).await;
     let services = services.unwrap();
     services.attach(Arc::new(AllHere));
     Desk { services, folder }
@@ -133,40 +142,4 @@ async fn spec_services_001_cloud_chat_refused() {
     let why = "This chat has no folder on this computer, so no service can run for it here.";
     assert_eq!(refused, Err(why.to_owned()));
     assert!(desk.services.of_chat(&chat(ADA)).is_empty());
-}
-
-fn service(name: &str, state: State) -> Service {
-    Service {
-        id: nessa_services::domain::ServiceId::read("00000000-0000-4000-8000-00000000000a")
-            .unwrap(),
-        chat: chat(ADA),
-        name: ServiceName::new(name).unwrap(),
-        command: ServiceCommand::new("pnpm dev").unwrap(),
-        folder: "/project".into(),
-        port: Some(Port::new(5173).unwrap()),
-        run: nessa_services::domain::Run::saved(1, state),
-    }
-}
-
-#[test]
-fn spec_services_010_there_after_a_restart() {
-    assert_eq!(beside(&[]), None);
-    let said = |states: &[State]| {
-        let services: Vec<_> = states.iter().map(|state| service("web", *state)).collect();
-        beside(&services).unwrap()
-    };
-    let stopped = State::Stopped { left_over: false };
-    let ended = State::Ended { left_over: false };
-    let status = |states: &[State]| said(states).status.unwrap();
-    assert_eq!(status(&[State::Answering, State::Running]), "2 running");
-    assert_eq!(
-        status(&[State::Answering, ended]),
-        "1 running, 1 not running"
-    );
-    assert_eq!(status(&[State::Failed]), "1 not running");
-    assert_eq!(status(&[stopped]), "Stopped");
-    let at = |state| said(&[state]).at.unwrap();
-    assert_eq!(at(State::Running), at(State::Running));
-    assert_ne!(at(State::Running), at(State::Answering));
-    assert_ne!(at(stopped), at(State::Stopped { left_over: true }));
 }

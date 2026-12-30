@@ -58,6 +58,17 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the databases of a chat's project, their tables and rows",
+    owners: {
+      "src/desktop/": "src/desktop/databases/adapters/databases-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      ...callsOf(["databases.list", "databases.listTables", "databases.listRows"]),
+    ],
+  },
+  {
     stream:
       "a session's artifact reads and writes, their versions and comments, and the Library's listing",
     owners: {

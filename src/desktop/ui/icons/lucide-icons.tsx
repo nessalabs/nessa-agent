@@ -176,6 +176,7 @@ export const lucideIcons: DesktopIconFamily = {
   cloudDevice: lucide(Cloud),
   server: lucide(Server),
   key: lucide(KeyRound),
+  database: lucide(Database),
   update: lucide(ArrowUpFromLine),
   openInBrowser: lucide(ExternalLink),
   sessionList: lucide(List),

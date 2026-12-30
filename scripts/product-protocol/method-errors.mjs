@@ -310,6 +310,7 @@ export const methodErrorEnums = {
   ProfileErrorCode: ["agentProfiles."],
   LocalPageErrorCode: ["localPages."],
   ServiceErrorCode: ["services."],
+  DatabaseErrorCode: ["databases."],
   BookmarkErrorCode: ["bookmarks.change"],
   BrowserPageErrorCode: ["browserPages."],
   PreviewErrorCode: ["previews."],

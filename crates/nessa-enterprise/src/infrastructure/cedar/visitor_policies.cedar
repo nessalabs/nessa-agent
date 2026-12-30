@@ -5,7 +5,7 @@ permit (
     resource is NessaEnterprise::Resource
 );
 
-@id("not_person_session")
+@id("visitor.vouch.not_person_session")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -13,7 +13,7 @@ forbid (
 )
 when { !context.isPersonSession };
 
-@id("grant_missing")
+@id("visitor.vouch.grant_missing")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -21,7 +21,7 @@ forbid (
 )
 when { context.isPersonSession && !context.hasGrant };
 
-@id("view_too_old")
+@id("visitor.vouch.view_too_old")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -29,7 +29,7 @@ forbid (
 )
 when { context.isPersonSession && context.hasGrant && !context.viewFresh };
 
-@id("target_not_joined")
+@id("visitor.vouch.target_not_joined")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -39,7 +39,7 @@ when {
     context.isPersonSession && context.hasGrant && context.viewFresh && !context.targetJoined
 };
 
-@id("not_active_member")
+@id("visitor.vouch.not_active_member")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -50,7 +50,7 @@ when {
     context.targetJoined && !context.activeMemberHere
 };
 
-@id("sharing_in_off")
+@id("visitor.vouch.sharing_in_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -61,7 +61,7 @@ when {
     context.targetJoined && context.activeMemberHere && !context.sharingInOn
 };
 
-@id("target_has_no_origin")
+@id("visitor.vouch.target_has_no_origin")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"vouch",
@@ -80,7 +80,7 @@ permit (
     resource is NessaEnterprise::Resource
 );
 
-@id("other_enterprise")
+@id("visitor.admit.other_enterprise")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -88,7 +88,7 @@ forbid (
 )
 when { !context.sameEnterprise };
 
-@id("not_sibling")
+@id("visitor.admit.not_sibling")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -96,7 +96,7 @@ forbid (
 )
 when { context.sameEnterprise && !context.signerJoined };
 
-@id("not_member_of_signer")
+@id("visitor.admit.not_member_of_signer")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -104,7 +104,7 @@ forbid (
 )
 when { context.sameEnterprise && context.signerJoined && !context.activeMemberOfSigner };
 
-@id("not_toward_here")
+@id("visitor.admit.not_toward_here")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -115,7 +115,7 @@ when {
     !context.towardHere
 };
 
-@id("expired")
+@id("visitor.admit.expired")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -126,7 +126,7 @@ when {
     context.towardHere && !context.current
 };
 
-@id("view_too_old")
+@id("visitor.admit.view_too_old")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -137,7 +137,7 @@ when {
     context.towardHere && context.current && !context.viewFresh
 };
 
-@id("signer_sharing_in_off")
+@id("visitor.admit.signer_sharing_in_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -148,7 +148,7 @@ when {
     context.towardHere && context.current && context.viewFresh && !context.signerSharingIn
 };
 
-@id("sharing_out_off")
+@id("visitor.admit.sharing_out_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -160,7 +160,7 @@ when {
     !context.sharingOut
 };
 
-@id("no_offer")
+@id("visitor.admit.no_offer")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -172,7 +172,7 @@ when {
     context.sharingOut && !context.offerLive
 };
 
-@id("withdrawn_since_dial")
+@id("visitor.admit.withdrawn_since_dial")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -184,7 +184,7 @@ when {
     context.sharingOut && context.offerLive && !context.notWithdrawnSinceDial
 };
 
-@id("dial_ahead")
+@id("visitor.admit.dial_ahead")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -197,7 +197,7 @@ when {
     !context.notDialAhead
 };
 
-@id("subject_not_reaching")
+@id("visitor.admit.subject_not_reaching")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -210,7 +210,7 @@ when {
     context.notDialAhead && !context.subjectReaches
 };
 
-@id("older_statement")
+@id("visitor.admit.older_statement")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -223,7 +223,7 @@ when {
     context.notDialAhead && context.subjectReaches && !context.notOlderStatement
 };
 
-@id("roster_warming")
+@id("visitor.admit.roster_warming")
 forbid (
     principal is NessaEnterprise::Visitor,
     action in [NessaEnterprise::Action::"admit", NessaEnterprise::Action::"refresh"],
@@ -237,7 +237,7 @@ when {
     !context.rosterReady
 };
 
-@id("other_key")
+@id("visitor.admit.other_key")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"refresh",
@@ -251,7 +251,7 @@ when {
     context.rosterReady && !context.sameKey
 };
 
-@id("other_person")
+@id("visitor.admit.other_person")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"refresh",
@@ -265,7 +265,7 @@ when {
     context.rosterReady && context.sameKey && !context.samePerson
 };
 
-@id("not_newer_in_window")
+@id("visitor.admit.not_newer_in_window")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"refresh",
@@ -286,7 +286,7 @@ permit (
     resource is NessaEnterprise::Resource
 );
 
-@id("other_enterprise")
+@id("visitor.call.other_enterprise")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -294,7 +294,7 @@ forbid (
 )
 when { !context.sameEnterprise };
 
-@id("not_sibling")
+@id("visitor.call.not_sibling")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -302,7 +302,7 @@ forbid (
 )
 when { context.sameEnterprise && !context.signerJoined };
 
-@id("not_member_of_signer")
+@id("visitor.call.not_member_of_signer")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -310,7 +310,7 @@ forbid (
 )
 when { context.sameEnterprise && context.signerJoined && !context.activeMemberOfSigner };
 
-@id("expired")
+@id("visitor.call.expired")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -321,7 +321,7 @@ when {
     !context.current
 };
 
-@id("view_too_old")
+@id("visitor.call.view_too_old")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -332,7 +332,7 @@ when {
     context.current && !context.viewFresh
 };
 
-@id("signer_sharing_in_off")
+@id("visitor.call.signer_sharing_in_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -343,7 +343,7 @@ when {
     context.current && context.viewFresh && !context.signerSharingIn
 };
 
-@id("sharing_out_off")
+@id("visitor.call.sharing_out_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -354,7 +354,7 @@ when {
     context.current && context.viewFresh && context.signerSharingIn && !context.sharingOut
 };
 
-@id("no_offer")
+@id("visitor.call.no_offer")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -366,7 +366,7 @@ when {
     !context.offerLive
 };
 
-@id("withdrawn_since_dial")
+@id("visitor.call.withdrawn_since_dial")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -378,7 +378,7 @@ when {
     context.offerLive && !context.notWithdrawnSinceDial
 };
 
-@id("subject_not_reaching")
+@id("visitor.call.subject_not_reaching")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"call",
@@ -397,7 +397,7 @@ permit (
     resource is NessaEnterprise::Resource
 );
 
-@id("view_too_old")
+@id("visitor.share_grant.view_too_old")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"share_grant",
@@ -405,7 +405,7 @@ forbid (
 )
 when { !context.viewFresh };
 
-@id("sharing_out_off")
+@id("visitor.share_grant.sharing_out_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"share_grant",
@@ -413,7 +413,7 @@ forbid (
 )
 when { context.viewFresh && !context.sharingOut };
 
-@id("sibling_not_joined")
+@id("visitor.share_grant.sibling_not_joined")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"share_grant",
@@ -421,7 +421,7 @@ forbid (
 )
 when { context.viewFresh && context.sharingOut && !context.siblingJoined };
 
-@id("sibling_sharing_in_off")
+@id("visitor.share_grant.sibling_sharing_in_off")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"share_grant",
@@ -432,7 +432,7 @@ when {
     !context.siblingSharingIn
 };
 
-@id("subject_not_present")
+@id("visitor.share_grant.subject_not_present")
 forbid (
     principal is NessaEnterprise::Visitor,
     action == NessaEnterprise::Action::"share_grant",

@@ -1,0 +1,491 @@
+.database-page {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  container: database / inline-size;
+}
+
+.database-main {
+  container: database-rows / inline-size;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.database-none {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.database-looking {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  animation: database-looking var(--desktop-base) var(--desktop-out) 400ms backwards;
+}
+
+@keyframes database-looking {
+  from {
+    opacity: 0;
+  }
+}
+
+.database-tables {
+  display: flex;
+  width: 184px;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 8px 12px;
+  border-inline-end: 1px solid var(--desktop-rim);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.database-tables > button {
+  height: 30px;
+  flex: none;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-tables > button[aria-current] {
+  background: var(--desktop-selected);
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .database-tables > button:not([aria-current]):hover {
+    background: var(--desktop-hover);
+    color: var(--foreground);
+  }
+}
+
+.database-tables > button:focus-visible,
+.database-page :is(.database-link, .database-follow):focus-visible,
+.database-refused > button:focus-visible,
+.database-filter > button:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.database-note {
+  margin: 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.database-bar {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+
+.database-gap {
+  flex: 1;
+}
+
+.database-gap ~ * {
+  flex: none;
+}
+
+.database-name {
+  min-width: 48px;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-size: var(--desktop-text-callout);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-bar .database-choice {
+  min-width: 48px;
+  flex: 0 1 auto;
+  color: var(--foreground);
+}
+
+.database-bar .database-table-choice {
+  display: none;
+  min-width: 64px;
+  flex: 0 100 auto;
+}
+
+.database-sql {
+  flex: none;
+  margin: 0 12px 8px;
+  border-radius: 10px;
+  background: var(--desktop-hover);
+}
+
+.database-sql:focus-within {
+  box-shadow: 0 0 0 1px var(--desktop-rim);
+}
+
+.database-sql > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 200px;
+  padding: 10px 12px 4px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+  resize: none;
+}
+
+.database-sql-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 6px 6px 12px;
+}
+
+.database-sql-acts > span {
+  min-width: 0;
+  flex: 1;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.database-refused {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin: 0 12px 8px;
+  color: var(--destructive);
+  font-size: var(--desktop-text-footnote);
+  line-height: 18px;
+}
+
+.database-refused > span {
+  min-width: 0;
+  max-height: 90px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.database-refused > button,
+.database-link {
+  flex: none;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.database-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+.database-filter {
+  display: inline-flex;
+  max-width: 100%;
+  height: 28px;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 10px 4px;
+  border-radius: 99px;
+  background: var(--desktop-selected);
+  font-size: var(--desktop-text-footnote);
+}
+
+.database-filter > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-filter > button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--desktop-muted);
+}
+
+.database-filter > button:hover {
+  color: var(--foreground);
+}
+
+.database-filter svg {
+  width: 12px;
+  height: 12px;
+}
+
+.database-add-filter svg {
+  width: 14px;
+  height: 14px;
+}
+
+.database-add-filter.database-add-filter:first-child {
+  margin-inline-start: -13px;
+}
+
+.database-filter-form {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.database-filter-form > input {
+  width: auto;
+  min-width: 120px;
+  height: 32px;
+  flex: 1 1 120px;
+}
+
+.database-filter-acts {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.database-main > [data-slot="table-scroll-frame"] {
+  flex: 1;
+  border-top: 1px solid var(--desktop-rim);
+}
+
+.database-scroll {
+  flex: 1;
+}
+
+.database-page [data-slot="table"] {
+  font-size: var(--desktop-text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.database-page [data-slot="table-head"] {
+  height: 32px;
+}
+
+.database-page [data-slot="table-header"] th {
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--desktop-rim);
+}
+
+.database-page [data-slot="table-cell"] {
+  height: 32px;
+  padding-block: 0;
+}
+
+.database-page [data-slot="table-body"] tr:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+}
+
+.database-page [data-number] {
+  text-align: end;
+}
+
+.database-page td[data-number] .database-cell {
+  justify-content: flex-end;
+}
+
+.database-cell {
+  display: flex;
+  max-width: 260px;
+  align-items: center;
+  gap: 2px;
+}
+
+.database-cell > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-null,
+.database-kind {
+  color: var(--desktop-muted);
+}
+
+.database-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+}
+
+.database-follow svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .database-follow:hover {
+    background: var(--desktop-hover-strong);
+    color: var(--foreground);
+  }
+}
+
+.database-foot {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border-top: 1px solid var(--desktop-rim);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.database-foot > [role="status"] {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.database-foot-place {
+  min-width: 0;
+  overflow: hidden;
+  margin-inline-start: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-row {
+  display: flex;
+  width: 280px;
+  flex: none;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--desktop-rim);
+}
+
+.database-row > header {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px 8px 16px;
+}
+
+.database-row h3 {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--desktop-text-callout);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.database-row > dl {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.database-row > dl > div {
+  padding-block: 8px;
+  border-top: 1px solid var(--desktop-rim);
+}
+
+.database-row dt {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.database-row dd {
+  margin: 0;
+  font-size: var(--desktop-text-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.database-row dd .database-follow {
+  margin: -3px 0 -3px -3px;
+  color: var(--foreground);
+}
+
+.database-row dd .database-note {
+  display: block;
+  margin: 4px 0 0;
+}
+
+@container database (max-width: 720px) {
+  .database-tables {
+    display: none;
+  }
+
+  .database-bar .database-table-choice {
+    display: inline-flex;
+  }
+
+  :is(.database-bar, .database-filters, .database-foot) {
+    padding-inline: 16px;
+  }
+
+  :is(.database-sql, .database-refused) {
+    margin-inline: 16px;
+  }
+
+  .database-page :is(th, td):first-child {
+    padding-inline-start: 16px;
+  }
+
+  .database-row {
+    position: absolute;
+    z-index: 30;
+    inset: 0 0 0 auto;
+    width: min(320px, 100%);
+    background: var(--card);
+    box-shadow: -18px 0 40px -18px rgb(0 0 0 / 35%);
+  }
+}
+
+@container database-rows (max-width: 460px) {
+  .database-foot-place {
+    display: none;
+  }
+}

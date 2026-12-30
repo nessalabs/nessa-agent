@@ -59,6 +59,13 @@ export const appFeatures = [
     advanced: true,
   },
   {
+    id: "database",
+    label: "Database",
+    detail: "Beside a chat, the tables of its project’s database.",
+    simple: false,
+    advanced: true,
+  },
+  {
     id: "own-worktree",
     label: "Where a chat works",
     detail: "Give a new chat its own Git worktree, away from your files.",
@@ -94,6 +101,7 @@ export const appPresets = [
       "step-agents",
       "services",
       "keys",
+      "database",
       "own-worktree",
       "branch-names",
     ],

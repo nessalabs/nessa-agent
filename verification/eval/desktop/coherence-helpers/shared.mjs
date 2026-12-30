@@ -699,6 +699,47 @@ const keysScreens = [
   ],
 }))
 
+async function databaseBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/database"]').click()
+  const big = page.locator('[data-companion-view="database"]')
+  await big.locator("tbody tr").first().waitFor()
+  await page.waitForTimeout(400)
+  return big
+}
+
+async function databaseRow(page) {
+  const big = await databaseBig(page)
+  await big
+    .getByRole("navigation", { name: "Tables" })
+    .getByRole("button", { name: "orders" })
+    .or(big.getByRole("button", { name: /^Table:/ }))
+    .click()
+  const choice = page.getByRole("menuitemradio", { name: "orders" })
+  if (await choice.isVisible()) await choice.click()
+  await big.getByText("1001").first().waitFor()
+  await big.getByRole("button", { name: "SQL", exact: true }).click()
+  await big.locator("tbody tr").first().click()
+  await big.locator("aside dl").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const databaseScreens = [
+  appChats("database", "few&beside=database", databaseBig),
+  appChats("database-row", "few&beside=database", databaseRow),
+  {
+    ...appChats("database-narrow", "few&beside=database", databaseRow),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/databases/",
+    "src/desktop/workspace/ui/chat-views/chat-database.",
+  ],
+}))
+
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
   appChats("services-log", "few&beside=services", servicesLog),
@@ -1218,6 +1259,7 @@ export {
   companionScreens,
   servicesScreens,
   keysScreens,
+  databaseScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

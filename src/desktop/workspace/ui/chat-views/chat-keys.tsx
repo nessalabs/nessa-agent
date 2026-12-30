@@ -9,7 +9,7 @@ import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import type { CompanionRef } from "../../model/companion"
 import { viewsShown } from "../../model/transcript"
 import { AgentViews } from "../transcript/agent-views"
-import type { ViewFrame } from "./view-frame"
+import { keepsEscape, type ViewFrame } from "./view-frame"
 
 const onThePage: ReadonlySet<string> = new Set()
 
@@ -47,11 +47,7 @@ export function ChatKeys({
         onOpenChange={(next) => {
           if (!next) frame.onClose()
         }}
-        onEscapeKeyDown={(event) => {
-          const at = event.target
-          if (at instanceof Element && at.closest("[data-escape-cancels]"))
-            event.preventDefault()
-        }}
+        onEscapeKeyDown={keepsEscape}
         title="Keys"
         description={chat}
         className="artifact-view"
