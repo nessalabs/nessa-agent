@@ -651,6 +651,54 @@ const companionScreens = [
   },
 ].map((screen) => ({ ...screen, sources: companionSources }))
 
+async function keysBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/keys"]').click()
+  const big = page.locator('[data-companion-view="keys"]')
+  await big.locator(".give-key input").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function keysHad(page) {
+  await keysBig(page)
+  const big = page.locator('[data-companion-view="keys"]')
+  await big.getByRole("button", { name: "Add a key" }).click()
+  const form = big.getByRole("form", { name: "New key" })
+  await form.getByLabel("Name for the key").fill("DATABASE_URL")
+  await form.getByLabel("Key", { exact: true }).fill("postgres-made-up-0123456789")
+  await form.getByRole("button", { name: "Use in this chat" }).click()
+  await big.locator("[data-chat-key]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function keyAsked(page) {
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator(".give-key input").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const keysScreens = [
+  appChats("key-asked", "few&beside=keys", keyAsked),
+  appChats("keys", "few&beside=keys", keysHad),
+  {
+    ...appChats("keys-narrow", "few&beside=keys", keysHad),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/conversation/ui/key-ask.",
+    "src/desktop/secrets/",
+    "src/desktop/workspace/ui/chat-views/chat-keys.",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
   appChats("services-log", "few&beside=services", servicesLog),
@@ -1132,6 +1180,7 @@ export {
   companionSources,
   companionScreens,
   servicesScreens,
+  keysScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

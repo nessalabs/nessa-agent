@@ -82,6 +82,14 @@ This is the second of the project tools, after
 - **The page's button is worked out in the window,** from the person's own keys and the
   chat's views, and only in their own chat on this computer. The gateway's list of what
   stands beside a chat goes to everybody who can read it, so it is not there.
+- **Asking needs no permission.** The call only shows a view, so it is one of the calls that
+  [go through with no question](../agents/unasked-calls.md) in the owner's own turn.
+- **Each ask is a view of its own.** The tool takes no earlier one, so asking again never
+  moves a card the person has scrolled past.
+- **A policy that can't answer counts as "this chat doesn't have it"** in the list. The
+  person can then give it again, and the command itself is still decided by Cedar.
+- **The page is called "Keys",** as in the rest of Nessa. A saved key is deleted in
+  Settings, not here.
 - **What the agent writes under "what for" is its own words.** It has no field for a value,
   but nothing stops it from writing one there, as in any message.
 
@@ -90,7 +98,7 @@ This is the second of the project tools, after
 | The chat or window | The ask | Giving, and the page |
 |---|---|---|
 | here, in the main window | shown | yes |
-| here, in the panel | shown | opens the chat in the main window, where the vault's dialog is |
+| here, in the panel | shown | opens Nessa's main window, where the vault's dialog is |
 | in a sandbox, or on another machine | refused, and the agent is told why | no |
 | a team's | there is no such tool | no |
 | shared with a guest | the guest reads it | only the person whose chat it is |
@@ -138,10 +146,10 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
   Model rules: gateway-chat-secrets#ToldOnlyAfterKept, gateway-chat-secrets#AnsweredOnce, gateway-chat-secrets#AskCanBeAnswered, gateway-chat-secrets#GivingEnds
 - **CHATSECRET-003** [test]: Giving a key in the view keeps it in the vault, or for a day in this chat only, and then answers the view. A refusal says why on the view, keeps what was typed and sends nothing. The value is held by the open view alone: it is in no draft, store, message, record or log.
 - **CHATSECRET-004** [test]: `secrets.replace` puts a new value under a listed name and leaves its place and its chats, and refuses a name that is not there. `secrets.revoke` takes a key back from one chat in every place that can be read. Both are recorded before they happen and as they ended, never with the key, and are refused when they can't be recorded.
-- **CHATSECRET-005** [test]: The page beside a chat shows what is asked for first, then the keys this chat has, then the person's other saved ones. It gives, changes and takes back one, adds a new one, and has a state for none, many, a locked vault, a refusal and a list that can't be read. Its button is there while the chat has or is asked for a key.
+- **CHATSECRET-005** [test]: The page beside a chat shows what is asked for first, then the keys this chat has, then the person's other saved ones. It gives, changes and takes back one, adds a new one, and has a state for none, many, a locked vault, a refusal and a list that can't be read. Its button is there while the chat has or is asked for a key, as far as the chat's messages are loaded.
 - **CHATSECRET-006** [eval]: An agent asks for a key it lacks. The person pastes it into the view, the agent runs a command with it, and the person takes it back beside the chat, after which the next command is refused.
   Required scenarios: asked-given-taken-back
-- **CHATSECRET-007** [test]: Where a key can't be given, the view shows what is asked for without a field: in the panel it opens the chat in the main window, elsewhere it is words only.
+- **CHATSECRET-007** [test]: Where a key can't be given, the view shows what is asked for without a field: in the panel it opens Nessa's main window, elsewhere it is words only.
 
 ## Who owns what
 
@@ -155,11 +163,11 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 
 ## Plan
 
-- [ ] `calls` `secrets.replace`, `secrets.revoke`, and which keys a chat has.
-- [ ] `ask` The tool and the view's kind.
-- [ ] `give` The view in the chat and in the panel.
-- [ ] `page` The page beside the chat.
-- [ ] `story` The evaluation story.
+- [x] `calls` `secrets.replace`, `secrets.revoke`, and which keys a chat has.
+- [x] `ask` The tool and the view's kind.
+- [x] `give` The view in the chat and in the panel.
+- [x] `page` The page beside the chat.
+- [x] `story` The evaluation story.
 
 ## Adversarial review
 

@@ -24,6 +24,7 @@ import {
   openTerminal,
   companionScreens,
   servicesScreens,
+  keysScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -313,6 +314,7 @@ export const screens = [
   ...handoverScreens,
   ...companionScreens,
   ...servicesScreens,
+  ...keysScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",

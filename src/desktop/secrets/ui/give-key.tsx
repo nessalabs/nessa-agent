@@ -41,7 +41,13 @@ export default function GiveKey({
       ),
     )
   const notNow = (
-    <MiniViewAction type="button" emphasis="quiet" disabled={busy} onClick={onNotNow}>
+    <MiniViewAction
+      size="small"
+      type="button"
+      emphasis="quiet"
+      disabled={busy}
+      onClick={onNotNow}
+    >
       Not now
     </MiniViewAction>
   )
@@ -65,6 +71,7 @@ export default function GiveKey({
         <footer ref={stackWhenCrowded} className="agent-view-actions">
           {one.inSession ? null : notNow}
           <MiniViewAction
+            size="small"
             type="button"
             emphasis="main"
             disabled={busy}
@@ -98,14 +105,15 @@ export default function GiveKey({
             <footer ref={stackWhenCrowded} className="agent-view-actions">
               {notNow}
               <MiniViewAction
+                size="small"
                 type="button"
                 disabled={busy}
                 onClick={() => submit("memory")}
               >
                 Use in this chat
               </MiniViewAction>
-              <MiniViewAction type="submit" emphasis="main" disabled={busy}>
-                Save to vault
+              <MiniViewAction size="small" type="submit" emphasis="main" disabled={busy}>
+                Save
               </MiniViewAction>
             </footer>
           </>
