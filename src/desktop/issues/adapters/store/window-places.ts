@@ -33,16 +33,29 @@ export const issuesPlace: PlaceInFront = (state) => {
       return simplePlace(
         `issue:${JSON.stringify([project, issueId])}`,
         () => placesActions.allPageShown({ project, issueId }),
-        (at) => (projectStands(at, project) ? "away" : "gone"),
+        (at) => (channelStands(at, project) ? "away" : "gone"),
       )
     }
     case "panes":
-      return panesPlace(state)
+      return loosePlace(panesPlace(state))
     case "project": {
       const front = shownTab(places)
       return front && tabPlace(front.project, front.tab)
     }
   }
+}
+
+function loosePlace(place: WindowPlace | null): WindowPlace | null {
+  return (
+    place && {
+      ...place,
+      standing: (state) => {
+        const standing = place.standing(state)
+        const behind = state.issues.places.shown.kind !== "panes"
+        return standing === "here" && behind ? "away" : standing
+      },
+    }
+  )
 }
 
 function simplePlace(
@@ -68,15 +81,17 @@ function projectStands(state: DesktopState, project: string): boolean {
     case "general":
     case "app":
       return Object.hasOwn(places.projects, project)
-    case "project": {
-      const channel = channelOf(state.workspace, project)
+    case "project":
       return (
-        channel !== undefined &&
-        selectInActiveWorkspace(state, channel.gatewayId) &&
+        channelStands(state, project) &&
         placeOfProject(project, places.appProjects) === project
       )
-    }
   }
+}
+
+function channelStands(state: DesktopState, project: string): boolean {
+  const channel = channelOf(state.workspace, project)
+  return channel !== undefined && selectInActiveWorkspace(state, channel.gatewayId)
 }
 
 type Opening = (dispatch: DesktopDispatch) => void
@@ -87,8 +102,9 @@ function tabPlace(project: string, tab: ProjectTab | null): WindowPlace {
   return {
     key: `tab:${JSON.stringify([project, id, issue])}`,
     standing: (state) =>
-      projectStands(state, project) &&
-      (isHeld(state, project, id) || (tab !== null && opensAgain(state, project, tab)))
+      conversationOpens(state, tab) ||
+      (projectStands(state, project) &&
+        (isHeld(state, project, id) || listOpens(state, project, tab)))
         ? "away"
         : "gone",
     show: (dispatch) => {
@@ -128,10 +144,18 @@ const taskOpening =
         : placesActions.taskOpened({ project, issueId }),
     )
 
-function opensAgain(state: DesktopState, project: string, tab: ProjectTab): boolean {
-  if (tab.kind === "chat") return chatOpens(state, tab.sessionId)
-  if (tab.kind === "terminal") return terminalOpens(state, tab.terminalId)
+function conversationOpens(state: DesktopState, tab: ProjectTab | null): boolean {
+  if (tab?.kind === "chat") return chatOpens(state, tab.sessionId)
+  return tab?.kind === "terminal" && terminalOpens(state, tab.terminalId)
+}
+
+function listOpens(
+  state: DesktopState,
+  project: string,
+  tab: ProjectTab | null,
+): boolean {
   return (
+    tab !== null &&
     (tab.kind === "tasks" || listOf(tab) !== null) &&
     selectMayOpen(state, project, tab.kind)
   )

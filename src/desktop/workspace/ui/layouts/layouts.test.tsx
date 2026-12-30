@@ -193,8 +193,8 @@ describe("both layouts are the one shell", () => {
       ].map((button) => button.getAttribute("aria-label")?.replace(/ \(.*\)$/, ""))
       expect(titlebar).toEqual(
         name === "three columns"
-          ? ["Hide Sidebar", "Hide Chat List", "Go back", "Go forward"]
-          : ["Hide Sidebar", "New chat", "Go back", "Go forward"],
+          ? ["Hide Sidebar", "Go back", "Go forward", "Hide Chat List"]
+          : ["Hide Sidebar", "Go back", "Go forward", "New chat"],
       )
       await act(async () => press("switcher"))
       expect(host.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(

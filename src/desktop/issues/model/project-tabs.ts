@@ -220,11 +220,9 @@ function chosenTab(
       }
     }
     case "chats":
-      return { kind: "chats", id: "chats", peek: null }
     case "artifacts":
-      return { kind: "artifacts", id: "artifacts" }
     case "handoffs":
-      return { kind: "handoffs", id: "handoffs" }
+      return tabOfList(choice.kind)
     case "chat":
       return {
         kind: "chat",
@@ -340,9 +338,8 @@ export function arrivingTab(tab: Exclude<ArrivingTab, { kind: "page" }>): Projec
         terminalId: tab.terminalId,
       }
     case "artifacts":
-      return { kind: "artifacts", id: "artifacts" }
     case "chats":
-      return { kind: "chats", id: "chats", peek: null }
+      return tabOfList(tab.kind)
   }
 }
 

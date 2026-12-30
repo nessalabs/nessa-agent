@@ -159,22 +159,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             onClick={onToggleSidebar}
                           />
                         )}
-                        {covered || onPage ? null : region.sessionList ? (
-                          <IconButton
-                            icon="sessionList"
-                            label={`${listOpen ? "Hide" : "Show"} Chat List`}
-                            shortcut={frame.shortcut("toggleSessionList")}
-                            aria-expanded={listOpen}
-                            onClick={onToggleSessionList}
-                          />
-                        ) : region.titlebarNewSession === false ? null : (
-                          <IconButton
-                            icon="newSession"
-                            label="New chat"
-                            shortcut={frame.shortcut("newSession")}
-                            onClick={onNewSession}
-                          />
-                        )}
                         {covered ? null : (
                           <>
                             <IconButton
@@ -192,6 +176,22 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                               onClick={() => trail.go("forward")}
                             />
                           </>
+                        )}
+                        {covered || onPage ? null : region.sessionList ? (
+                          <IconButton
+                            icon="sessionList"
+                            label={`${listOpen ? "Hide" : "Show"} Chat List`}
+                            shortcut={frame.shortcut("toggleSessionList")}
+                            aria-expanded={listOpen}
+                            onClick={onToggleSessionList}
+                          />
+                        ) : region.titlebarNewSession === false ? null : (
+                          <IconButton
+                            icon="newSession"
+                            label="New chat"
+                            shortcut={frame.shortcut("newSession")}
+                            onClick={onNewSession}
+                          />
                         )}
                       </div>
                       <div className="workspace-titlebar-space" />

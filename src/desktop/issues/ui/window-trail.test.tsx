@@ -4,9 +4,16 @@ import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
-import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import { DEFAULT_CHANNEL_ID } from "../../workspace/model/gateway-id"
+import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
 import { selectFocusedSessionId } from "../../workspace/adapters/store/selectors"
-import { fakeSource, settle, testIndex, testStore } from "../../workspace/testing"
+import {
+  fakeSource,
+  settle,
+  summary,
+  testIndex,
+  testStore,
+} from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
 import { issuesActions } from "../adapters/store/issues-store"
@@ -49,8 +56,17 @@ afterEach(() => host.remove())
 
 const timers = { now: () => 1_700_000_000_000, after: () => () => undefined }
 
-async function render() {
+async function render(looseIn?: string) {
   let index = testIndex()
+  if (looseIn !== undefined)
+    index = {
+      ...index,
+      channels: [
+        ...index.channels,
+        { id: looseIn, name: "No project", sectionId: "labs", private: false, topic: "" },
+      ],
+      sessions: [...index.sessions, summary("loose", looseIn, 50)],
+    }
   const store = testStore({ ...fakeSource(index), index: async () => index })
   await store.dispatch(loadWorkspace())
   await settle()
@@ -208,6 +224,66 @@ describe("back and forward in the Issues layout", () => {
     await back()
     expect(at()).toBe(`desktop/${chatTabId("a")}`)
     expect(shownTab(store.getState().issues.places)?.parked).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-001|test|chat-outside-projects] remembers a chat of no project, and notices a move that only the places know of", async () => {
+    const { store, root, run, at } = await render(DEFAULT_CHANNEL_ID)
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    await run(() => store.dispatch(openSession({ sessionId: "loose" })))
+    expect(at()).toBe("panes")
+    await run(() => store.dispatch(issuesActions.allShown()))
+    await back()
+    expect([at(), selectFocusedSessionId(store.getState())]).toEqual(["panes", "loose"])
+    expect(enabled()).toEqual([true, true])
+    await forward()
+    expect(at()).toBe("all")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|page-ahead-closed] disables Forward as soon as the web page ahead is closed", async () => {
+    const { store, root, run, open } = await render()
+    await run(() => store.dispatch(showProject("desktop")))
+    await open({ kind: "browser", url: "https://example.com" })
+    const page = tabsOf(store.getState().issues.places, "desktop").front
+    await back()
+    expect(enabled()).toEqual([true, true])
+    await run(() => store.dispatch(closeTab("desktop", page)))
+    expect(enabled()).toEqual([true, false])
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-004|test|task-of-an-app-project] returns to a task of a project that an app holds", async () => {
+    const { store, root, run, at } = await render()
+    await run(() =>
+      store.dispatch(
+        issuesActions.appsListed({
+          apps: [{ appId: "board", project: "desktop", keepsChats: true }],
+        }),
+      ),
+    )
+    await run(() =>
+      store.dispatch(issuesActions.allPageShown({ project: "desktop", issueId: "one" })),
+    )
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    await back()
+    expect(at()).toBe("page")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-004|test|chat-of-a-closed-space] opens a chat again whose space was closed", async () => {
+    const { store, root, run, at } = await render(DEFAULT_CHANNEL_ID)
+    const space = "~general/one"
+    await run(() => store.dispatch(showProject(space)))
+    await run(() => {
+      store.dispatch(issuesActions.newTabAdded({ project: space }))
+      const tab = tabsOf(store.getState().issues.places, space).front
+      store.dispatch(chooseInNewTab(space, tab, { kind: "chat", sessionId: "loose" }))
+    })
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    await run(() => store.dispatch(issuesActions.spaceClosed({ space })))
+    await back()
+    expect([at(), selectFocusedSessionId(store.getState())]).toEqual(["panes", "loose"])
     await act(async () => root.unmount())
   })
 })

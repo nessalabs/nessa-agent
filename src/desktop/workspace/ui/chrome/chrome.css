@@ -125,6 +125,10 @@
   gap: inherit;
 }
 
+.workspace-titlebar-navigation .desktop-icon-button:disabled {
+  opacity: 0.35;
+}
+
 .workspace-titlebar-extra {
   pointer-events: auto;
   display: flex;

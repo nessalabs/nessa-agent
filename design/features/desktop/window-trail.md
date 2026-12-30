@@ -37,18 +37,18 @@ Sources, each quoted where a rule below rests on it:
 ## Requirements
 
 - **WINDOWTRAIL-001**: The trail writes down each place once it is in front, whatever brought it there. A new place drops what was ahead, a split is one step, and the newest hundred steps are held.
-  Required scenarios: every-state, new-step-cuts-forward, nothing-in-front, bounded, places-in-order, every-agent, split-is-one-step
+  Required scenarios: every-state, new-step-cuts-forward, nothing-in-front, bounded, places-in-order, every-agent, split-is-one-step, chat-outside-projects
 
 - **WINDOWTRAIL-002**: Back and forward go to the nearest step that still exists and is not on screen already, and a button with no such step is disabled. A deleted chat, a new chat left empty, a closed web page, a project that went away and a chat of another workspace are passed over, and count again if they return.
-  Required scenarios: every-state, returns, gone-is-skipped, deleted-chat
+  Required scenarios: every-state, returns, gone-is-skipped, deleted-chat, page-ahead-closed
 
 - **WINDOWTRAIL-003**: The trail always ends on what is really in front. A step that brought up something else becomes that place, and a step the window refused is dropped, so a button never sticks.
   Required scenarios: refused-step, two-moves-before-settling
 
 - **WINDOWTRAIL-004**: Going back shows the place as the person left it: a tab with its panes, the Tasks tab on the same task, a chat with its unsent words. A closed chat, terminal or list that still exists opens again, and a parked tab comes to the front where it is parked.
-  Required scenarios: back-returns-to-the-chat, list-replaced-by-its-choice, closed-chat-tab, parked-tab
+  Required scenarios: back-returns-to-the-chat, list-replaced-by-its-choice, closed-chat-tab, parked-tab, task-of-an-app-project, chat-of-a-closed-space
 
-- **WINDOWTRAIL-005**: The buttons stand after the window's other buttons at the top left, in every layout and over a page, and `⌘[` and `⌘]` do the same. While a dialog, Settings or Decisions covers the window, the keys move nothing behind it.
+- **WINDOWTRAIL-005**: The buttons stand right after the sidebar button, at the same spot in every layout and over a page, and `⌘[` and `⌘]` do the same. While a dialog, Settings or Decisions covers the window, the keys move nothing behind it.
   Required scenarios: buttons-and-keys, over-a-page, under-a-dialog
 
 ## Plan
