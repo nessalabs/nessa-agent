@@ -14,6 +14,7 @@ use crate::{
     infrastructure::LocalConversationStore,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_engine::handles::{Applied, EvidenceFault, StopError};
 use nessa_agent_engine::handles::{HostTurn, NewTurn, SendError};
 use nessa_agent_ports::agent_execution::permissions::{
@@ -1929,9 +1930,212 @@ async fn an_owner_turn_offers_remember_only_when_the_membership_may() {
     retire(service, storage, metadata).await;
 }
 
+#[tokio::test]
+async fn spec_owncall_003_only_a_message_the_owner_sent_starts_an_attended_turn() {
+    use crate::application::service::{sending::submit::turn_standing, Writer};
+    use nessa_agent_domain::agent_execution::{
+        executions::{AgentSource, GrantInitiator, SharedInitiator},
+        prompts::McpAppSource,
+        tools::{McpTool, ToolCallId},
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let rules = Arc::new(RecordingRules::default());
+    let (service, storage, metadata) = fixture_with_wiring(
+        &root,
+        provider.clone(),
+        crate::application::ConversationWiring {
+            permission_rules: Some(rules.clone()),
+            ..Default::default()
+        },
+    );
+    let target = id();
+    let conversation = target.to_string();
+    opened(&service, &provider, &target).await;
+    let from = |surface: &str| crate::application::ConversationCaller {
+        surface_id: surface.to_owned(),
+        ..caller("send")
+    };
+    let desk = caller("send").surface_id;
+    let cases = [
+        (
+            "person",
+            desk.as_str(),
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerPresent,
+        ),
+        (
+            "no-rules",
+            desk.as_str(),
+            Initiation::owner(),
+            false,
+            TurnStanding::Other,
+        ),
+        (
+            "schedule",
+            "workflow:w1",
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerAway,
+        ),
+        (
+            "event",
+            "event:mail",
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerAway,
+        ),
+        (
+            "helper",
+            "decision-helper",
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerAway,
+        ),
+        (
+            "pick",
+            "auto-pick",
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerAway,
+        ),
+        (
+            "issues",
+            "nessa-issues",
+            Initiation::owner(),
+            true,
+            TurnStanding::OwnerAway,
+        ),
+    ];
+    for (turn, surface, initiation, offers, standing) in cases {
+        service
+            .submit_as(
+                target.clone(),
+                from(surface),
+                turn.into(),
+                message(turn),
+                SubmissionMode::Queue,
+                Writer::Person(initiation, offers),
+            )
+            .await
+            .map_err(|error| error.into_error())
+            .unwrap();
+        assert_eq!(
+            rules.standing(&conversation, turn),
+            Some(standing),
+            "{turn}"
+        );
+    }
+    let app = Writer::App {
+        sender: McpAppSource::new(
+            ExecutionId::new("person").unwrap(),
+            ToolCallId::new("tool").unwrap(),
+            McpTool::new("notes", "open").unwrap(),
+        )
+        .unwrap(),
+        apps: service.apps_of(&target),
+        epoch: 0,
+        mount: crate::application::McpAppRef {
+            execution_id: "person".into(),
+            tool_id: "tool".into(),
+            instance_id: "instance".into(),
+        },
+    };
+    let source = AgentSource::new(conversation.clone(), ExecutionId::new("person").unwrap());
+    let agent = Writer::Agent(source.unwrap());
+    let grant = Initiation::grant(GrantInitiator::new("phone", 1).unwrap());
+    let shared = Initiation::shared(SharedInitiator::new("kai").unwrap());
+    let others = [
+        ("app", app, Initiation::owner(), TurnStanding::OwnerAway),
+        ("agent", agent, Initiation::owner(), TurnStanding::Other),
+        (
+            "grant",
+            Writer::Person(grant.clone(), true),
+            grant,
+            TurnStanding::Other,
+        ),
+        (
+            "shared",
+            Writer::Person(shared.clone(), true),
+            shared,
+            TurnStanding::Other,
+        ),
+    ];
+    for (turn, writer, initiation, standing) in others {
+        let origin = service
+            .submission_origin(
+                &target,
+                turn,
+                &writer.sender(),
+                &desk,
+                initiation.initiator(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            turn_standing(&writer, &initiation, Some(&origin)),
+            standing,
+            "{turn}"
+        );
+    }
+    let live = service.live(&target).await.unwrap();
+    let kai = Initiation::shared(SharedInitiator::new("kai").unwrap());
+    let _shared = live
+        .agent
+        .acting_as(from(&desk).actor().unwrap().into())
+        .send(
+            NewTurn::new("kai-turn")
+                .id("kai-turn")
+                .host(HostTurn::new(kai)),
+        )
+        .await
+        .unwrap();
+    for (turn, standing) in [
+        ("schedule", TurnStanding::OwnerAway),
+        ("kai-turn", TurnStanding::Other),
+    ] {
+        let armed = rules.armed.lock().unwrap().len();
+        let resent = service
+            .submit_as(
+                target.clone(),
+                from(&desk),
+                turn.into(),
+                message(turn),
+                SubmissionMode::Queue,
+                Writer::Person(Initiation::owner(), true),
+            )
+            .await
+            .map_err(|error| error.into_error());
+        assert!(
+            matches!(resent, Err(ConversationError::IdTaken)),
+            "{resent:?}"
+        );
+        assert!(rules.armed.lock().unwrap().len() > armed);
+        assert_eq!(
+            rules.standing(&conversation, turn),
+            Some(standing),
+            "sending a saved message again keeps who first sent it"
+        );
+    }
+    retire(service, storage, metadata).await;
+}
+
 #[derive(Default)]
 struct RecordingRules {
-    armed: std::sync::Mutex<Vec<(String, String, bool)>>,
+    armed: std::sync::Mutex<Vec<(String, String, TurnStanding)>>,
+}
+
+impl RecordingRules {
+    fn standing(&self, conversation: &str, execution: &str) -> Option<TurnStanding> {
+        self.armed
+            .lock()
+            .unwrap()
+            .iter()
+            .rfind(|(armed, id, _)| armed == conversation && id == execution)
+            .map(|(_, _, standing)| *standing)
+    }
 }
 
 impl PermissionRules for RecordingRules {
@@ -1953,13 +2157,13 @@ impl PermissionRules for RecordingRules {
             .find(|(conversation, id, _)| {
                 conversation == conversation_id && id == execution.as_str()
             })
-            .is_some_and(|(_, _, offered)| *offered)
+            .is_some_and(|(_, _, standing)| standing.is_owner())
     }
-    fn arm(&self, conversation_id: &str, execution: &ExecutionId, owner: bool) {
+    fn arm(&self, conversation_id: &str, execution: &ExecutionId, standing: TurnStanding) {
         self.armed.lock().unwrap().push((
             conversation_id.to_owned(),
             execution.as_str().to_owned(),
-            owner,
+            standing,
         ));
     }
     fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {

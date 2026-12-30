@@ -4,6 +4,7 @@ import {
   type Transcript,
   type Turn,
 } from "@nessalabs/agent-stream/transcript"
+import type { SkippedAsk } from "../model/skipped-ask"
 
 export type AgentToolView = {
   callId: string
@@ -25,6 +26,7 @@ export type AgentTurnContentView = {
   work?: WorkStep[]
   running?: boolean
   notice?: string
+  skipped?: SkippedAsk
 }
 function rawText(raw: JsonValue, key: string): string {
   if (raw === null || Array.isArray(raw) || typeof raw !== "object") return ""
@@ -49,7 +51,7 @@ function noticeContentKey(kind: string, id: string): string {
 }
 function localNotice(
   raw: JsonValue,
-): { id: string; kind: string; text: string } | undefined {
+): { id: string; kind: string; text: string; skipped?: SkippedAsk } | undefined {
   if (raw === null || Array.isArray(raw) || typeof raw !== "object") return undefined
   const value = raw.localNotice
   if (value === null || Array.isArray(value) || typeof value !== "object")
@@ -60,7 +62,15 @@ function localNotice(
     Object.hasOwn(value, "kind") && (value.kind === "hook" || value.kind === "deadline")
       ? value.kind
       : "review"
-  return { id: value.id, kind, text: value.text }
+  const skipped = Object.hasOwn(value, "skipped")
+    ? skippedAskOf(value.skipped ?? null)
+    : undefined
+  return { id: value.id, kind, text: value.text, ...(skipped ? { skipped } : {}) }
+}
+function skippedAskOf(raw: JsonValue): SkippedAsk | undefined {
+  const toolId = rawText(raw, "toolId")
+  const toolName = rawText(raw, "toolName")
+  return toolId && toolName ? { toolId, toolName } : undefined
 }
 function executionMetadata(events: readonly AgentEvent[]): ExecutionMetadata | undefined {
   const productEvents = events.filter(
@@ -229,6 +239,7 @@ export function agentTurnView(
         content.push({
           key: noticeContentKey(notice.kind, notice.id),
           notice: notice.text,
+          ...(notice.skipped ? { skipped: notice.skipped } : {}),
         })
       }
     }

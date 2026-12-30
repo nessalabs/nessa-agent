@@ -52,16 +52,48 @@ permit (
   resource is Nessa::Tool
 );
 
-@id("history.read_own")
+@id("nessa.own-history")
 permit (
   principal,
-  action == Nessa::Action::"history.read_own",
-  resource is Nessa::HistoryRead
+  action == Nessa::Action::"call.own",
+  resource is Nessa::OwnCall
 )
 when {
   resource.server == "nessa-agents" &&
   ["read_transcript", "search_transcript", "read_attachment"].contains(resource.tool) &&
-  !resource.namesAChat
+  resource.readable &&
+  !(resource.arguments.contains("threadId"))
+};
+
+@id("nessa.harmless")
+permit (
+  principal is Nessa::Owner,
+  action == Nessa::Action::"call.own",
+  resource is Nessa::OwnCall
+)
+when {
+  context.ownerPresent &&
+  resource.readable &&
+  (
+    (
+      resource.server == "nessa-agents" &&
+      [
+        "read_window",
+        "arrange_window",
+        "show_panel_tab",
+        "open_thread",
+        "focus_pane",
+        "close_pane"
+      ].contains(resource.tool)
+    ) ||
+    (resource.server == "nessa-bookmarks" && resource.tool == "list_bookmarks") ||
+    (resource.server == "nessa-workflows" && resource.tool == "list_schedules") ||
+    (
+      resource.server == "nessa-workflows" &&
+      resource.tool == "schedule_message" &&
+      ["text", "inMinutes", "at", "name"].containsAll(resource.arguments)
+    )
+  )
 };
 
 @id("review.full_access")

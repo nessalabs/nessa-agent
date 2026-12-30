@@ -184,6 +184,7 @@ impl PostedTurns {
                 tool_id: String::new(),
                 notice_id: String::new(),
                 notice_kind: String::new(),
+                skipped: None,
             };
             parts.push(part);
         }

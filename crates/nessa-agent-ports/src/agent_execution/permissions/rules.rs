@@ -19,7 +19,7 @@ use crate::agent_execution::permissions::{ActionContext, ApprovalRuleReference};
 use crate::agent_execution::providers::ApprovalMode;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
-    PermissionEffect, PermissionId, PermissionOption, PermissionScope,
+    PermissionEffect, PermissionId, PermissionOption, PermissionScope, TurnStanding,
 };
 use nessa_agent_domain::agent_execution::tools::McpTool;
 
@@ -158,12 +158,14 @@ pub trait PermissionRules: Send + Sync {
         site: Option<&str>,
     ) -> Option<SettledRule>;
 
-    /// Nessa's own rule for an agent reading the history of the chat it runs
-    /// in, when `call` is such a read. It never allows a call that a person's
-    /// rule denies. The default is a host without that rule.
-    fn settle_own_history(
+    /// Nessa's own rule for a call on one of its own servers that needs no
+    /// question, when `call` is one in that turn. The turn is the one the host
+    /// armed. It never allows a call that a person's rule denies. The default
+    /// is a host without that rule.
+    fn settle_own_call(
         &self,
-        _caller: PermissionCaller,
+        _conversation_id: &str,
+        _execution: &ExecutionId,
         _workspace: &str,
         _source: &str,
         _call: &ReviewedMcpCall,
@@ -183,13 +185,10 @@ pub trait PermissionRules: Send + Sync {
     /// remember choices. The same execution id in another conversation is not.
     fn offers_remember(&self, conversation_id: &str, execution: &ExecutionId) -> bool;
 
-    /// Record whether `execution` in `conversation_id` may be offered
-    /// remember choices.
-    ///
-    /// `owner` is that offer. An owner turn whose membership cannot use a
-    /// remember choice is recorded as not offered. A later arm of another
-    /// conversation does not replace this one.
-    fn arm(&self, conversation_id: &str, execution: &ExecutionId, owner: bool);
+    /// Record whose turn `execution` in `conversation_id` is. A turn that is
+    /// not armed is somebody else's. A later arm of another conversation does
+    /// not replace this one.
+    fn arm(&self, conversation_id: &str, execution: &ExecutionId, standing: TurnStanding);
 
     /// Record that the answer identified by `conversation`, `execution`, and
     /// `request_id` is `caller`. The host sets this before that answer is
@@ -248,7 +247,7 @@ impl PermissionRules for IdlePermissionRules {
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
         false
     }
-    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
     fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
         Err(RememberError::Refused)
     }

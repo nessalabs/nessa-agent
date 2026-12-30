@@ -1,8 +1,10 @@
-use super::service::reading::transcript::OTHER_CHAT;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
+
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulePrincipal {
@@ -45,36 +47,33 @@ pub enum RuleSettlement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PermissionRuleUnavailable;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HistoryRead<'a> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnCall<'a> {
     pub server: &'a str,
     pub tool: &'a str,
-    pub names_a_chat: bool,
+    pub arguments: Option<BTreeSet<String>>,
 }
 
-impl<'a> HistoryRead<'a> {
+impl<'a> OwnCall<'a> {
     pub fn of(server: &'a str, tool: &'a str, arguments_json: &str) -> Self {
+        let arguments =
+            serde_json::from_str::<BTreeMap<String, serde::de::IgnoredAny>>(arguments_json)
+                .ok()
+                .map(|call| call.into_keys().collect());
         Self {
             server,
             tool,
-            names_a_chat: names_a_chat(arguments_json),
+            arguments,
         }
     }
 }
 
-fn names_a_chat(arguments_json: &str) -> bool {
-    let Ok(serde_json::Value::Object(call)) = serde_json::from_str(arguments_json) else {
-        return true;
-    };
-    call.contains_key(OTHER_CHAT)
-}
-
 pub trait PermissionRulePolicyEvaluator: Send + Sync {
-    fn may_read_own_history(
+    fn own_call_rule(
         &self,
-        principal: RulePrincipal,
-        read: HistoryRead<'_>,
-    ) -> Result<bool, PermissionRuleUnavailable>;
+        standing: TurnStanding,
+        call: &OwnCall<'_>,
+    ) -> Result<Option<String>, PermissionRuleUnavailable>;
 
     fn may_act_without_review(
         &self,
@@ -121,6 +120,14 @@ pub fn rule_principal(caller: PermissionCaller) -> RulePrincipal {
     match caller {
         PermissionCaller::Owner => RulePrincipal::Owner,
         PermissionCaller::Grant => RulePrincipal::Grant,
+    }
+}
+
+pub fn standing_principal(standing: TurnStanding) -> RulePrincipal {
+    if standing.is_owner() {
+        RulePrincipal::Owner
+    } else {
+        RulePrincipal::Grant
     }
 }
 

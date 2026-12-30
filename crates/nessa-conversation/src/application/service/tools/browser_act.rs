@@ -1376,6 +1376,7 @@ mod tests {
 
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
     use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, ApprovalRuleReference, IdlePermissionRules, PermissionCaller,
         PermissionRules, RememberError, RememberRequest, SettledRule,
@@ -1529,7 +1530,7 @@ mod tests {
         fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
             false
         }
-        fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+        fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
         fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
             Err(RememberError::Refused)
         }
@@ -1893,7 +1894,7 @@ mod tests {
         fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
             true
         }
-        fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+        fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
         fn remember(&self, ask: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
             self.kept.lock().unwrap().push((
                 ask.tool.to_owned(),

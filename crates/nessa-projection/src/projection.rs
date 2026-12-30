@@ -53,8 +53,8 @@ use nessa_session_view::view::{
     ConversationPermission, ConversationPermissionAsk, ConversationPermissionDeadline,
     ConversationPermissionOption, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
     ConversationPoint, ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
-    ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationTool,
-    ConversationToolChange, ConversationToolStep, ConversationTranscriptState,
+    ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationSkippedAsk,
+    ConversationTool, ConversationToolChange, ConversationToolStep, ConversationTranscriptState,
     ConversationUnreadable, ConversationUsageLimit, ConversationUsageLimitProvider,
     ConversationUsageLimitRecovery, ConversationView, NativeHooksChoice,
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
@@ -227,7 +227,7 @@ pub struct Projection {
     committed_position: Option<(String, u64, u64, u64)>,
     read_through: u64,
     resolved_permissions: HashSet<(String, String)>,
-    requested_permissions: HashMap<(String, String), Option<PermissionReviewDeadline>>,
+    requested_permissions: HashMap<(String, String), RequestedPermission>,
     cancelled_otherwise: HashSet<(String, String)>,
     terminal_executions: HashSet<String>,
     tool_parts: HashMap<String, HashSet<String>>,
@@ -418,6 +418,11 @@ fn permission_deadline(
         stops_turn: deadline.stops_turn(),
     })
 }
+struct RequestedPermission {
+    deadline: Option<PermissionReviewDeadline>,
+    asked: ConversationSkippedAsk,
+}
+
 fn deadline_notice(effect: PermissionEffect, reason: &str) -> String {
     let verb = match effect {
         PermissionEffect::Allow => "Allowed automatically",
@@ -1380,7 +1385,13 @@ impl Projection {
         let execution = event.execution_id().as_str();
         self.requested_permissions.insert(
             (execution.to_owned(), permission.as_str().to_owned()),
-            deadline.clone(),
+            RequestedPermission {
+                deadline: deadline.clone(),
+                asked: ConversationSkippedAsk {
+                    tool_id: clipped(tool_id.as_str(), 256),
+                    tool_name: clipped(&input.name, 256),
+                },
+            },
         );
         let key = (execution.to_owned(), permission.as_str().to_owned());
         if self.resolved_permissions.contains(&key) || self.terminal_executions.contains(execution)
@@ -1447,7 +1458,7 @@ impl Projection {
         let key = (execution.to_owned(), permission.to_owned());
         matches!(
             self.requested_permissions.get(&key),
-            Some(Some(published)) if settled_by(published)
+            Some(RequestedPermission { deadline: Some(published), .. }) if settled_by(published)
         ) && !self.cancelled_otherwise.contains(&key)
     }
 
@@ -1475,6 +1486,7 @@ impl Projection {
                 tool_id: String::new(),
                 notice_id,
                 notice_kind: HOOK_NOTICE.into(),
+                skipped: None,
             };
             self.push_part(index, part);
         }
@@ -1521,6 +1533,7 @@ impl Projection {
                 tool_id: String::new(),
                 notice_id: String::new(),
                 notice_kind: String::new(),
+                skipped: None,
             },
         );
     }
@@ -1575,6 +1588,7 @@ impl Projection {
                 tool_id: clipped(update.id().as_str(), 256),
                 notice_id: String::new(),
                 notice_kind: String::new(),
+                skipped: None,
             }),
             ExecutionUpdate::DeadlineAnswered {
                 id: permission,
@@ -1585,6 +1599,12 @@ impl Projection {
                     None
                 } else {
                     let text = deadline_notice(*effect, reason.as_str());
+                    let skipped = self
+                        .requested_permissions
+                        .get(&(id.to_owned(), permission.as_str().to_owned()))
+                        .filter(|_| *effect == PermissionEffect::Deny)
+                        .map(|requested| requested.asked.clone())
+                        .filter(|asked| !asked.tool_id.is_empty() && !asked.tool_name.is_empty());
                     Some(ConversationPart {
                         message_id: None,
                         offset,
@@ -1593,6 +1613,7 @@ impl Projection {
                         tool_id: String::new(),
                         notice_id: permission.as_str().into(),
                         notice_kind: DEADLINE_NOTICE.into(),
+                        skipped,
                     })
                 }
             }
@@ -1618,6 +1639,7 @@ impl Projection {
                         tool_id: String::new(),
                         notice_id: notice_id.into(),
                         notice_kind: REVIEW_NOTICE.into(),
+                        skipped: None,
                     })
                 }
             }
@@ -1646,6 +1668,7 @@ impl Projection {
                                 tool_id: String::new(),
                                 notice_id,
                                 notice_kind: HOOK_NOTICE.into(),
+                                skipped: None,
                             })
                         }
                     }
