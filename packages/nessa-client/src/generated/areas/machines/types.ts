@@ -3362,30 +3362,30 @@ export interface WorktreesRestoreResult {
 /** Whether a chat works in it, it stays because it has work and no chat, or it was removed and can come back. */
 export const WorktreeStands = { Used: "used", Kept: "kept", Removed: "removed" } as const
 export type WorktreeStands = (typeof WorktreeStands)[keyof typeof WorktreeStands]
-/** Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or a part of it can not be read. */
+/** Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or it would not come back as it is. */
 export const WorktreeHeldBy = {
   OtherRepository: "other_repository",
   GitAtWork: "git_at_work",
   HiddenChanges: "hidden_changes",
-  Unreadable: "unreadable",
+  NotWhole: "not_whole",
 } as const
 export type WorktreeHeldBy = (typeof WorktreeHeldBy)[keyof typeof WorktreeHeldBy]
-/** Done, or why it stays: a chat works in it or it is gone already, something changed in it meanwhile, or it can not be saved whole. */
+/** Done, or why it stays: a chat works in it or it is gone already, or it can not be saved whole. */
 export const WorktreeRemoval = {
   Done: "done",
   NotKept: "not_kept",
-  Changed: "changed",
   OtherRepository: "other_repository",
   GitAtWork: "git_at_work",
   HiddenChanges: "hidden_changes",
-  Unreadable: "unreadable",
+  NotWhole: "not_whole",
 } as const
 export type WorktreeRemoval = (typeof WorktreeRemoval)[keyof typeof WorktreeRemoval]
-/** Done, or why it did not come back: it is not removed, or its project's folder is gone or lost what was saved. */
+/** Done, or why it did not come back: it is not removed, its project's folder is gone or lost what was saved, or something else is in its place. */
 export const WorktreeRestoral = {
   Done: "done",
   NotRemoved: "not_removed",
   NoProject: "no_project",
+  FolderTaken: "folder_taken",
 } as const
 export type WorktreeRestoral = (typeof WorktreeRestoral)[keyof typeof WorktreeRestoral]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const

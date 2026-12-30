@@ -41,23 +41,17 @@ export function WorktreeListRows() {
   )
 }
 
-function useContents(here: ListHere<Worktrees>, all: readonly Worktree[]) {
+function useContents(here: ListHere<Worktrees>, { all }: Worktrees) {
   const [contents, setContents] = useState<Contents>(new Map())
   const gateway = useRef(here.gateways)
-  const wanted = all
-    .filter(({ stands }) => stands !== "removed")
-    .map(({ chat, stands }) => `${stands} ${chat}`)
-    .join("\n")
   useEffect(() => {
     gateway.current = here.gateways
   })
   useEffect(() => {
     let isOver = false
     const readAll = async () => {
-      for (const one of wanted.split("\n")) {
-        const chat = one.split(" ")[1]
-        if (isOver) return
-        if (!chat) continue
+      for (const { chat, stands } of all) {
+        if (stands === "removed") continue
         const next = await gateway.current.worktreeSettings
           .contents(chat)
           .catch(() => "unread" as const)
@@ -69,7 +63,7 @@ function useContents(here: ListHere<Worktrees>, all: readonly Worktree[]) {
     return () => {
       isOver = true
     }
-  }, [wanted])
+  }, [all])
   return contents
 }
 
@@ -114,8 +108,12 @@ function ReadyRows({
   list: Worktrees
   place: string | undefined
 }) {
-  const contents = useContents(here, list.all)
-  const { used, kept, removed, areMoreRemoved } = useMemo(() => grouped(list), [list])
+  const contents = useContents(here, list)
+  const [areAllShown, setAllShown] = useState(false)
+  const { used, kept, removed, areMoreRemoved } = useMemo(
+    () => grouped(list, areAllShown),
+    [list, areAllShown],
+  )
   const names = setupNames(
     [...new Set(list.all.map(({ project }) => project))].map((folder) => ({ folder })),
   )
@@ -149,7 +147,12 @@ function ReadyRows({
           place={place}
         />
       ))}
-      {list.areMore || areMoreRemoved ? (
+      {areMoreRemoved ? (
+        <ItemRow
+          label="Older removed ones"
+          control={<RowAction onClick={() => setAllShown(true)}>Show all</RowAction>}
+        />
+      ) : list.areMore ? (
         <ItemRow label="There are more than fit here" className="settings-row-quiet" />
       ) : null}
     </>

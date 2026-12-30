@@ -8372,26 +8372,25 @@
     },
     "WorktreeHeldBy": {
       "type": "string",
-      "enum": ["other_repository", "git_at_work", "hidden_changes", "unreadable"],
-      "description": "Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or a part of it can not be read."
+      "enum": ["other_repository", "git_at_work", "hidden_changes", "not_whole"],
+      "description": "Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or it would not come back as it is."
     },
     "WorktreeRemoval": {
       "type": "string",
       "enum": [
         "done",
         "not_kept",
-        "changed",
         "other_repository",
         "git_at_work",
         "hidden_changes",
-        "unreadable"
+        "not_whole"
       ],
-      "description": "Done, or why it stays: a chat works in it or it is gone already, something changed in it meanwhile, or it can not be saved whole."
+      "description": "Done, or why it stays: a chat works in it or it is gone already, or it can not be saved whole."
     },
     "WorktreeRestoral": {
       "type": "string",
-      "enum": ["done", "not_removed", "no_project"],
-      "description": "Done, or why it did not come back: it is not removed, or its project's folder is gone or lost what was saved."
+      "enum": ["done", "not_removed", "no_project", "folder_taken"],
+      "description": "Done, or why it did not come back: it is not removed, its project's folder is gone or lost what was saved, or something else is in its place."
     }
   }
 }

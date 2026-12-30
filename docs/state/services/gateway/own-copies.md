@@ -47,7 +47,7 @@ stateDiagram-v2
     Making --> [*]: it was never finished, so all of it is undone
     Made --> Kept: the chat is gone and the folder holds work
     Made --> [*]: the chat is gone and nothing would be lost
-    Kept --> [*]: a person removed the folder
+    Kept --> [*]: a person removed it
 ```
 
 The keeper looks every 30 seconds. "The chat is gone" means that it was deleted, or
@@ -69,8 +69,9 @@ A folder holds work when one of these is true:
 A commit that was replaced, by an amend for example, or that was left behind by going
 back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
-`Kept` is final for Nessa. A person can go on working in the folder, so it doesn't go
-when they commit. The record goes only once the folder has. A folder Nessa can't look at,
+Nessa never ends `Kept` by itself. A person can go on working in the folder, so it doesn't go
+when they commit. The record goes once the folder has, or when a person removes it in
+Settings. [Removed worktrees](removed-copies.md) says how that saves the work first. A folder Nessa can't look at,
 such as one without permission, counts as still there.
 
 The branch stays when the chat was deleted. When Nessa doesn't know the chat, the

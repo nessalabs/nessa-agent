@@ -1,4 +1,5 @@
 mod removed;
+mod same_files;
 mod shared_files;
 mod sizes;
 mod work;
@@ -59,6 +60,14 @@ fn unless_absent<T>(looked: std::io::Result<T>) -> Result<Option<T>, AwayError> 
         }
         Err(error) => Err(git_failed(error)),
     }
+}
+
+fn keeps_time(from: &Path, to: &Path) -> std::io::Result<()> {
+    let changed = from.metadata()?.modified()?;
+    std::fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(changed)
 }
 
 fn is_folder(place: &Path) -> Result<bool, AwayError> {
@@ -260,22 +269,31 @@ impl GitWorktrees {
     }
 
     async fn as_it_is(&self, project: &Path) -> Result<String, AwayError> {
+        let scratch = tempfile::tempdir().map_err(git_failed)?;
+        let index = self.index_in(project, scratch.path()).await?;
+        self.everything(project, &index).await
+    }
+
+    async fn everything(&self, project: &Path, index: &Path) -> Result<String, AwayError> {
+        self.run(project, Some(index), words(["add", "--all", "--", ":/"]))
+            .await?;
+        self.run(project, Some(index), words(["write-tree"])).await
+    }
+
+    async fn index_in(&self, project: &Path, scratch: &Path) -> Result<PathBuf, AwayError> {
         let own = self
             .run(project, None, words(["rev-parse", "--git-path", "index"]))
             .await?;
-        let scratch = tempfile::tempdir().map_err(git_failed)?;
-        let index = scratch.path().join("index");
-        match std::fs::copy(project.join(own), &index) {
-            Ok(_) => {}
+        let (own, index) = (project.join(own), scratch.join("index"));
+        match std::fs::copy(&own, &index) {
+            Ok(_) => keeps_time(&own, &index).map_err(git_failed)?,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.run(project, Some(&index), words(["read-tree", "HEAD"]))
                     .await?;
             }
             Err(error) => return Err(git_failed(error)),
         }
-        self.run(project, Some(&index), words(["add", "--all", "--", ":/"]))
-            .await?;
-        self.run(project, Some(&index), words(["write-tree"])).await
+        Ok(index)
     }
 
     async fn ignored_there(

@@ -225,7 +225,7 @@ impl OwnCopies {
             .worktrees
             .is_free(&copy.project, &copy.folder, &copy.branch);
         let is_free = in_time(ends(), looks).await?;
-        if !is_free {
+        if !is_free || self.records.read_removed(&copy.chat)?.is_some() {
             return Err(AwayError::Git(format!(
                 "there is already a folder {} or a branch {}",
                 copy.folder.display(),

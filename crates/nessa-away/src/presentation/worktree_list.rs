@@ -49,6 +49,15 @@ impl WorktreeListArea {
     }
 }
 
+fn held_by(work: HeldWork) -> WorktreeHeldBy {
+    match work {
+        HeldWork::OtherRepository => WorktreeHeldBy::OtherRepository,
+        HeldWork::GitAtWork => WorktreeHeldBy::GitAtWork,
+        HeldWork::NoCommit => WorktreeHeldBy::HiddenChanges,
+        HeldWork::NoBranch | HeldWork::NotWhole => WorktreeHeldBy::NotWhole,
+    }
+}
+
 fn listed(CopyListed { copy, stands }: CopyListed) -> Worktree {
     let (stands, removed_at_ms) = match stands {
         CopyStands::Used => (WorktreeStands::Used, None),
@@ -94,12 +103,7 @@ impl Handle<WorktreesGetContents> for WorktreeListArea {
         match self.copies.look_into(&chat).await {
             Ok(Some(look)) => Ok(WorktreeContents {
                 frees_bytes: Some(look.frees_bytes),
-                held_by: look.held_by.map(|held| match held {
-                    HeldWork::OtherRepository => WorktreeHeldBy::OtherRepository,
-                    HeldWork::GitAtWork => WorktreeHeldBy::GitAtWork,
-                    HeldWork::NoCommit => WorktreeHeldBy::HiddenChanges,
-                    HeldWork::NoBranch | HeldWork::NotWhole => WorktreeHeldBy::Unreadable,
-                }),
+                held_by: look.held_by.map(held_by),
             }),
             Ok(None) => Ok(WorktreeContents {
                 frees_bytes: None,
@@ -122,12 +126,11 @@ impl Handle<WorktreesRemove> for WorktreeListArea {
         let outcome = match self.copies.clear_kept(&chat, who).await {
             Ok(()) => WorktreeRemoval::Done,
             Err(NotCleared::NotKept) => WorktreeRemoval::NotKept,
-            Err(NotCleared::Changed) => WorktreeRemoval::Changed,
-            Err(NotCleared::Held(held)) => match held {
-                HeldWork::OtherRepository => WorktreeRemoval::OtherRepository,
-                HeldWork::GitAtWork => WorktreeRemoval::GitAtWork,
-                HeldWork::NoCommit => WorktreeRemoval::HiddenChanges,
-                HeldWork::NoBranch | HeldWork::NotWhole => WorktreeRemoval::Unreadable,
+            Err(NotCleared::Held(held)) => match held_by(held) {
+                WorktreeHeldBy::OtherRepository => WorktreeRemoval::OtherRepository,
+                WorktreeHeldBy::GitAtWork => WorktreeRemoval::GitAtWork,
+                WorktreeHeldBy::HiddenChanges => WorktreeRemoval::HiddenChanges,
+                WorktreeHeldBy::NotWhole => WorktreeRemoval::NotWhole,
             },
             Err(NotCleared::Failed(error)) => {
                 return Err(Refused::UnknownShared(unavailable(&error)))
@@ -150,6 +153,7 @@ impl Handle<WorktreesRestore> for WorktreeListArea {
             Ok(()) => WorktreeRestoral::Done,
             Err(NotBroughtBack::NotRemoved) => WorktreeRestoral::NotRemoved,
             Err(NotBroughtBack::NoProject) => WorktreeRestoral::NoProject,
+            Err(NotBroughtBack::FolderTaken) => WorktreeRestoral::FolderTaken,
             Err(NotBroughtBack::Failed(error)) => {
                 return Err(Refused::UnknownShared(unavailable(&error)))
             }

@@ -2,97 +2,124 @@
 EXTENDS Naturals
 
 None == 9
-VARIABLES folder, work, saved, kept, gone, step, canSave
-vars == <<folder, work, saved, kept, gone, step, canSave>>
+VARIABLES home, aside, work, saved, kept, gone, step, canSave
+vars == <<home, aside, work, saved, kept, gone, step, canSave>>
 
 Init ==
-  /\ folder = "whole" /\ work = 0 /\ saved = None /\ kept = TRUE
+  /\ home = "whole" /\ aside = "none" /\ work = 0 /\ saved = None /\ kept = TRUE
   /\ gone = "none" /\ step = "idle" /\ canSave \in BOOLEAN
 
+MoveAside ==
+  /\ step = "idle" /\ kept /\ gone = "none" /\ home = "whole" /\ aside = "none"
+  /\ home' = "none" /\ aside' = "whole" /\ step' = "aside"
+  /\ UNCHANGED <<work, saved, kept, gone, canSave>>
+Refuse ==
+  /\ step = "aside" /\ ~canSave
+  /\ step' = "home"
+  /\ UNCHANGED <<home, aside, work, saved, kept, gone, canSave>>
 Save ==
-  /\ step = "idle" /\ kept /\ folder = "whole" /\ gone = "none" /\ canSave
+  /\ step = "aside" /\ canSave
   /\ saved' = work /\ step' = "saved"
-  /\ UNCHANGED <<folder, work, kept, gone, canSave>>
+  /\ UNCHANGED <<home, aside, work, kept, gone, canSave>>
 WriteDown ==
   /\ step = "saved"
   /\ gone' = "clears" /\ step' = "written"
-  /\ UNCHANGED <<folder, work, saved, kept, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, canSave>>
 LetGo ==
-  /\ step = "written" /\ saved = work
+  /\ step = "written"
   /\ kept' = FALSE /\ step' = "clears"
-  /\ UNCHANGED <<folder, work, saved, gone, canSave>>
-Changed ==
-  /\ step = "written" /\ saved # work
-  /\ gone' = "none" /\ step' = "idle"
-  /\ UNCHANGED <<folder, work, saved, kept, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, gone, canSave>>
 ClearPart ==
-  /\ step = "clears" /\ folder = "whole"
-  /\ folder' = "part"
-  /\ UNCHANGED <<work, saved, kept, gone, step, canSave>>
+  /\ step = "clears" /\ aside = "whole"
+  /\ aside' = "part"
+  /\ UNCHANGED <<home, work, saved, kept, gone, step, canSave>>
 ClearWhole ==
-  /\ step = "clears" /\ folder = "part"
-  /\ folder' = "none" /\ step' = "cleared"
-  /\ UNCHANGED <<work, saved, kept, gone, canSave>>
+  /\ step = "clears" /\ aside = "part"
+  /\ aside' = "none" /\ step' = "cleared"
+  /\ UNCHANGED <<home, work, saved, kept, gone, canSave>>
 IsClear ==
   /\ step = "cleared"
   /\ gone' = "clear" /\ step' = "idle"
-  /\ UNCHANGED <<folder, work, saved, kept, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, canSave>>
 
 BringBack ==
-  /\ step = "idle" /\ ~kept /\ gone = "clear"
+  /\ step = "idle" /\ ~kept /\ gone = "clear" /\ home = "none"
   /\ gone' = "clears" /\ step' = "makes"
-  /\ UNCHANGED <<folder, work, saved, kept, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, canSave>>
 MakePart ==
-  /\ step = "makes" /\ folder = "none"
-  /\ folder' = "part"
-  /\ UNCHANGED <<work, saved, kept, gone, step, canSave>>
+  /\ step = "makes" /\ aside = "none"
+  /\ aside' = "part"
+  /\ UNCHANGED <<home, work, saved, kept, gone, step, canSave>>
 MakeWhole ==
-  /\ step = "makes" /\ folder = "part"
-  /\ folder' = "whole" /\ step' = "made"
-  /\ UNCHANGED <<work, saved, kept, gone, canSave>>
+  /\ step = "makes" /\ aside = "part"
+  /\ aside' = "whole" /\ step' = "made"
+  /\ UNCHANGED <<home, work, saved, kept, gone, canSave>>
 KeepAgain ==
   /\ step = "made"
-  /\ kept' = TRUE /\ step' = "kept"
-  /\ UNCHANGED <<folder, work, saved, gone, canSave>>
+  /\ kept' = TRUE /\ step' = "home"
+  /\ UNCHANGED <<home, aside, work, saved, gone, canSave>>
+GoHome ==
+  /\ step = "home" /\ home = "none"
+  /\ home' = "whole" /\ aside' = "none" /\ step' = "there"
+  /\ UNCHANGED <<work, saved, kept, gone, canSave>>
+TakenMeanwhile ==
+  /\ step = "home" /\ home = "other" /\ gone = "clears"
+  /\ kept' = FALSE /\ step' = "clears"
+  /\ UNCHANGED <<home, aside, work, saved, gone, canSave>>
 DropGone ==
-  /\ step = "kept"
+  /\ step = "there"
   /\ gone' = "none" /\ step' = "idle"
-  /\ UNCHANGED <<folder, work, saved, kept, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, canSave>>
 
 SomeoneWrites ==
-  /\ folder = "whole" /\ kept /\ work < 1
+  /\ home = "whole" /\ work < 1
   /\ work' = work + 1
-  /\ UNCHANGED <<folder, saved, kept, gone, step, canSave>>
+  /\ UNCHANGED <<home, aside, saved, kept, gone, step, canSave>>
+SomeoneTakesThePlace ==
+  /\ home = "none" /\ home' = "other"
+  /\ UNCHANGED <<aside, work, saved, kept, gone, step, canSave>>
+SomeoneLeavesThePlace ==
+  /\ home = "other" /\ home' = "none"
+  /\ UNCHANGED <<aside, work, saved, kept, gone, step, canSave>>
 Stops ==
   /\ step # "idle"
   /\ step' = "idle"
-  /\ UNCHANGED <<folder, work, saved, kept, gone, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, gone, canSave>>
 
-SettleKept ==
-  /\ step = "idle" /\ kept /\ gone # "none"
+SettleHome ==
+  /\ step = "idle" /\ kept /\ aside = "whole" /\ home = "none"
+  /\ home' = "whole" /\ aside' = "none"
+  /\ UNCHANGED <<work, saved, kept, gone, step, canSave>>
+SettleThere ==
+  /\ step = "idle" /\ kept /\ home = "whole" /\ gone # "none"
   /\ gone' = "none"
-  /\ UNCHANGED <<folder, work, saved, kept, step, canSave>>
+  /\ UNCHANGED <<home, aside, work, saved, kept, step, canSave>>
 SettleClears ==
   /\ step = "idle" /\ ~kept /\ gone = "clears"
-  /\ folder' = "none" /\ gone' = "clear"
-  /\ UNCHANGED <<work, saved, kept, step, canSave>>
+  /\ aside' = "none" /\ gone' = "clear"
+  /\ UNCHANGED <<home, work, saved, kept, step, canSave>>
 
 Goes ==
-  \/ WriteDown \/ LetGo \/ Changed \/ ClearPart \/ ClearWhole \/ IsClear
-  \/ MakePart \/ MakeWhole \/ KeepAgain \/ DropGone
-Settles == SettleKept \/ SettleClears
-Next == Save \/ BringBack \/ Goes \/ Settles \/ SomeoneWrites \/ Stops
+  \/ Refuse \/ Save \/ WriteDown \/ LetGo \/ ClearPart \/ ClearWhole \/ IsClear
+  \/ MakePart \/ MakeWhole \/ KeepAgain \/ GoHome \/ TakenMeanwhile \/ DropGone
+Settles == SettleHome \/ SettleThere \/ SettleClears
+Next ==
+  \/ MoveAside \/ BringBack \/ Goes \/ Settles \/ Stops
+  \/ SomeoneWrites \/ SomeoneTakesThePlace \/ SomeoneLeavesThePlace
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-  /\ folder \in {"none", "part", "whole"} /\ work \in 0..1
-  /\ saved \in {0, 1, None} /\ kept \in BOOLEAN /\ canSave \in BOOLEAN
+  /\ home \in {"none", "whole", "other"} /\ aside \in {"none", "part", "whole"}
+  /\ work \in 0..1 /\ saved \in {0, 1, None}
+  /\ kept \in BOOLEAN /\ canSave \in BOOLEAN
   /\ gone \in {"none", "clears", "clear"}
-  /\ step \in {"idle", "saved", "written", "clears", "cleared", "makes", "made", "kept"}
-NothingLost == IF kept THEN folder = "whole" ELSE saved = work
+  /\ step \in {"idle", "aside", "saved", "written", "clears", "cleared", "makes", "made", "home", "there"}
+NothingLost == IF kept THEN home = "whole" \/ aside = "whole" ELSE saved = work
+OnlyOneIsWhole == ~(home = "whole" /\ aside # "none")
 NeverForgotten == kept \/ gone # "none"
-OnlyWhatCanBeSavedGoes == ~canSave => folder = "whole"
-NothingIsLeftBehind == gone = "clear" => folder = "none"
+OnlyWhatCanBeSavedGoes == ~canSave => kept
+NothingIsLeftBehind == gone = "clear" => aside = "none"
 NeverStuck ==
-  (step # "idle" \/ (kept /\ gone # "none") \/ gone = "clears") => ENABLED (Goes \/ Settles)
+  (home # "other" /\ (step # "idle" \/ aside # "none" \/ gone = "clears"))
+    => ENABLED (Goes \/ Settles)
 =============================================================================

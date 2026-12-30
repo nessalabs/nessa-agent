@@ -14,36 +14,46 @@ work, and brings it back.
 
 - **WTLIST-001**: The list names each worktree Nessa made for a chat: used by a chat, kept because it has work and no chat, or removed. For one, Nessa says how much disk space comes free without it. A file that is also linked from elsewhere doesn't count. Space that files share with the project on some disks can count, so this is the most that comes free.
   Required scenarios: what-comes-free
-- **WTLIST-002**: Removing a kept worktree first saves each change in it, also files Git doesn't know yet, and its last commit. Bringing it back gives the same files, with their changes still open, on the same commit. It is on its branch again, unless that branch went on or is in use elsewhere: then it is on no branch. Files Git ignores are not saved, like when a chat is deleted.
+- **WTLIST-002**: Removing a kept worktree first saves each change in it, also files Git doesn't know yet, what was staged, and its last commit. Bringing it back gives the same files, byte for byte, with the same changes open and staged, on the same commit. It is on its branch again, unless that branch went on or is in use elsewhere: then it is on no branch. Files Git ignores are not saved, like when a chat is deleted, and neither are empty folders.
   Model rules: gateway-removed-copies#NothingLost
-  Required scenarios: what-was-there-comes-back, work-no-branch-has, a-branch-that-went-on
-- **WTLIST-003**: A worktree stays when it can't be saved whole: another repository is inside, Git hasn't finished something in it, Git was told to skip a change in it, or part of it can't be read. It also stays when something in it changed while it was saved. The person is told which. One that a chat uses is never removed here.
+  Required scenarios: what-was-there-comes-back, what-was-staged, a-change-git-has-not-noticed, work-no-branch-has, a-branch-that-went-on
+- **WTLIST-003**: A worktree stays when it can't be saved whole: another repository is inside, Git hasn't finished something in it, Git was told to skip a change in it, or a folder made from what was saved is not the same, file by file. That happens when Git changes files as it saves them, or shows only some of them. The person is told which. One that a chat uses is never removed here.
   Model rules: gateway-removed-copies#OnlyWhatCanBeSavedGoes, gateway-removed-copies#NothingLost
   Required scenarios: what-can-not-be-saved-whole-stays, a-chats-own-and-one-that-is-gone
-- **WTLIST-004**: When Nessa stops halfway, the worktree is afterwards either whole in its folder or whole among the removed ones, and never in neither. Removing and bringing back are written down with who asked before they take effect. What can't be written down isn't done. One whose project is gone can't come back, and stays in the list.
-  Model rules: gateway-removed-copies#NothingLost, gateway-removed-copies#NeverForgotten, gateway-removed-copies#NothingIsLeftBehind, gateway-removed-copies#NeverStuck
-  Required scenarios: nessa-stopped-before-the-folder-went, nessa-stopped-while-the-folder-went-or-came, both-are-known-and-the-folder-is-gone, what-can-not-be-written-down-is-not-done, a-project-that-is-gone, a-chat-that-has-the-folder
-- **WTLIST-005**: Settings, Chat has the list in Advanced mode, for each environment. Those in use are one line with their number and size. A kept one says why it stays and how big it is, with Remove when it can go. A removed one can be brought back; the ten removed last are shown. Only a person in Nessa's window removes one or brings it back.
+- **WTLIST-004**: Nessa saves, compares, clears and builds a worktree only in a place of its own, never where the worktree was. When it stops halfway, the worktree is afterwards either whole in its folder or whole among the removed ones. When something else took its folder meanwhile, that stays, and the worktree waits. Removing and bringing back are written down with who asked before they take effect, and also when they are refused or fail. What can't be written down isn't done. One whose project is gone can't come back, and stays in the list. A chat can't be made again under the same id while its worktree is among the removed ones.
+  Model rules: gateway-removed-copies#NothingLost, gateway-removed-copies#OnlyOneIsWhole, gateway-removed-copies#NeverForgotten, gateway-removed-copies#NothingIsLeftBehind, gateway-removed-copies#NeverStuck
+  Required scenarios: nessa-stopped-before-the-folder-went, nessa-stopped-while-the-folder-went-or-came, both-are-known-and-the-folder-is-gone, someone-elses-folder-in-its-place, what-can-not-be-written-down-is-not-done, a-project-that-is-gone, the-chat-is-made-again
+- **WTLIST-005**: Settings, Chat has the list in Advanced mode, for each environment. Those in use are one line with their number and size. A kept one says its size, or also why it can't go, with Remove when it can. A removed one can be brought back; the ten removed last are shown first. Only a person in Nessa's window removes one or brings it back.
   Required scenarios: over-the-gateway, no-agent-removes, the-newest-removed, sizes-as-they-come, why-it-stays, remove-and-bring-back, what-can-not-go, each-environment, in-the-window
 
 ## Plan
 
 `OwnCopies` keeps owning which worktrees there are. Beside the records of chats and of kept
 copies it gets one for each removed copy: where it was, its last commit, and one more commit
-with everything that was open. A Git ref, `refs/nessa/removed/<chat>`, keeps those commits from
-being cleaned up. It is no branch, so no branch list shows it.
+with everything that was open. That commit has what was staged as its second parent. A Git ref,
+`refs/nessa/removed/<chat>`, keeps them from being cleaned up. It is no branch, so no branch
+list shows it.
 
-A folder is only cleared once its kept record is gone, and that goes only after what was saved
-was compared with the folder again. So one question tells Nessa what to do after a stop: a copy
-with a kept record is in its folder, and one without is what was saved.
+To remove one, Nessa first moves the folder to a place of its own, `own-copies/moving/<chat>`.
+From then on nothing that uses the old path writes in it. It saves the work there, builds a
+second folder from what was saved in `own-copies/trying/<chat>`, and compares the two, each
+file Git doesn't ignore, byte for byte. Only when they are the same does the kept record go,
+and after that the folder. Otherwise the folder moves back.
 
-The comparison and the clearing are two steps. Something written in the folder in the moment
-between them is lost. No chat works there, so only a person or a program they started could.
+Bringing one back builds it in that same place and moves it to its folder at the end. A move
+never replaces a folder that has something in it. So what Nessa clears is always its own.
+
+After a stop two questions tell what to do. A kept record means the worktree is whole, in its
+folder or in the moving place, from where it goes home. Without one, what was saved counts and
+the moving place is cleared.
+
+A program that still has a file open in the folder can write to it after it moved. No chat
+works there, so only a program a person started could.
 
 Removed copies stay until they are brought back. They cost only what changed. Nothing is
 removed by itself.
 
-Listing reads one record for each copy, O(copies). Measuring one reads its whole folder,
+Listing reads one record for each copy, O(copies). Removing one needs the space of its files a second time for a moment. Measuring one reads its whole folder,
 O(files), and is asked for one at a time.
 
 ## Verification

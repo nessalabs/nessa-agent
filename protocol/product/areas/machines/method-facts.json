@@ -653,17 +653,20 @@
     "worktrees.getContents": {
       "changes": false,
       "repeat": "safe",
-      "errors": []
+      "errors": [],
+      "answeredWithin": 120
     },
     "worktrees.remove": {
       "changes": true,
       "repeat": "once",
-      "errors": []
+      "errors": [],
+      "answeredWithin": 240
     },
     "worktrees.restore": {
       "changes": true,
       "repeat": "once",
-      "errors": []
+      "errors": [],
+      "answeredWithin": 240
     },
     "machineFolders.listPlaces": {
       "changes": false,

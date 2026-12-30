@@ -79,6 +79,20 @@ impl Kept {
         matches!(self.stands()[..], [CopyStands::Removed { .. }]) && !self.folder.exists()
     }
 
+    fn aside(&self) -> PathBuf {
+        self.root.join("moving").join(CHAT)
+    }
+
+    async fn moves(&self, from: &Path, to: &Path) {
+        let trees = GitWorktrees::default();
+        let moved = trees.move_folder(&self.world.project, from, to);
+        moved.await.unwrap();
+    }
+
+    fn reads(&self, name: &str) -> String {
+        std::fs::read_to_string(self.folder.join(name)).unwrap()
+    }
+
     fn removed(&self) -> RemovedCopy {
         self.records().read_removed(CHAT).unwrap().unwrap()
     }
@@ -134,7 +148,7 @@ async fn spec_wtlist_002_what_was_there_comes_back() {
     assert_eq!(git(folder, &["branch", "--show-current"]), BRANCH);
     assert_eq!(
         status(folder),
-        " M app/a.txt\n?? link\n?? new.txt\n?? run.sh"
+        " M app/a.txt\nA  new.txt\n?? link\n?? run.sh"
     );
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
     assert_eq!(
@@ -212,6 +226,30 @@ async fn spec_wtlist_003_what_can_not_be_saved_whole_stays() {
         std::fs::write(folder.join("app/a.txt"), "hidden\n").unwrap();
         git(folder, &["update-index", "--assume-unchanged", "app/a.txt"]);
     };
+    let filtered: Work = |folder| {
+        git(folder, &["config", "filter.strip.clean", "grep -v secret"]);
+        std::fs::write(folder.join(".gitattributes"), "*.nb filter=strip\n").unwrap();
+        std::fs::write(folder.join("one.nb"), "kept\nsecret\n").unwrap();
+    };
+    let line_ends: Work = |folder| {
+        std::fs::write(folder.join(".gitattributes"), "* text=auto\n").unwrap();
+        std::fs::write(folder.join("dos.txt"), "one\r\ntwo\r\n").unwrap();
+    };
+    for work in [filtered, line_ends] {
+        let kept = Kept::with(work).await;
+        let refused = kept.own.clear_kept(CHAT, "ada").await;
+        assert_eq!(refused, Err(NotCleared::Held(HeldWork::NotWhole)));
+        assert_eq!(kept.stands(), [CopyStands::Kept]);
+        assert!(!kept.aside().exists() && !kept.root.join("trying").join(CHAT).exists());
+        assert!(status(&kept.folder).contains(".gitattributes"));
+        let project = &kept.world.project;
+        assert_eq!(git(project, &["for-each-ref", "refs/nessa"]), "");
+        assert_eq!(git(project, &["worktree", "list"]).lines().count(), 2);
+        let notes = kept.notes.0.lock().unwrap();
+        let last = notes.last().unwrap();
+        assert_eq!((&*last.action, &last.before), ("copy_removed", &last.after));
+        assert!(last.failure.is_some());
+    }
     for (work, held) in [
         (another, HeldWork::OtherRepository),
         (unfinished, HeldWork::GitAtWork),
@@ -246,8 +284,64 @@ async fn spec_wtlist_003_a_chats_own_and_one_that_is_gone() {
 }
 
 #[tokio::test]
+async fn spec_wtlist_002_what_was_staged() {
+    let kept = Kept::with(|folder| {
+        std::fs::write(folder.join("app/a.txt"), "staged\n").unwrap();
+        std::fs::write(folder.join("gone.txt"), "only staged\n").unwrap();
+        std::fs::write(folder.join(".env.local"), "forced\n").unwrap();
+        git(folder, &["add", "app/a.txt", "gone.txt"]);
+        git(folder, &["add", "--force", ".env.local"]);
+        std::fs::write(folder.join("app/a.txt"), "later\n").unwrap();
+        std::fs::remove_file(folder.join("gone.txt")).unwrap();
+    })
+    .await;
+    let before = status(&kept.folder);
+    assert_eq!(before, "A  .env.local\nMM app/a.txt\nAD gone.txt");
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    kept.own.bring_back(CHAT, "ada").await.unwrap();
+    assert_eq!(status(&kept.folder), before);
+    assert_eq!(kept.reads("app/a.txt"), "later\n");
+    let staged = |name: &str| git(&kept.folder, &["show", &format!(":{name}")]);
+    assert_eq!(
+        (staged("app/a.txt"), staged("gone.txt")),
+        ("staged".into(), "only staged".into())
+    );
+}
+
+#[tokio::test]
+async fn spec_wtlist_002_a_change_git_has_not_noticed() {
+    let kept = Kept::with(|folder| {
+        std::fs::write(folder.join("app/a.txt"), "aaaa\n").unwrap();
+        git(folder, &["commit", "-qam", "Four"]);
+        let file = std::fs::File::options()
+            .write(true)
+            .open(folder.join("app/a.txt"))
+            .unwrap();
+        let at = file.metadata().unwrap().modified().unwrap();
+        std::fs::write(folder.join("app/a.txt"), "bbbb\n").unwrap();
+        let index = git(
+            folder,
+            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+        );
+        file.set_modified(at).unwrap();
+        let index = std::fs::File::options().write(true).open(index).unwrap();
+        index.set_modified(at).unwrap();
+    })
+    .await;
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    kept.own.bring_back(CHAT, "ada").await.unwrap();
+    assert_eq!(kept.reads("app/a.txt"), "bbbb\n");
+}
+
+#[tokio::test]
 async fn spec_wtlist_004_nessa_stopped_before_the_folder_went() {
     let kept = Kept::with(edits).await;
+    kept.moves(&kept.folder, &kept.aside()).await;
+    kept.own.look().await;
+    assert_eq!(kept.stands(), [CopyStands::Kept]);
+    assert_eq!(kept.reads("app/a.txt"), "work\n");
+    assert!(status(&kept.folder).contains("new.txt"));
+
     let copy = kept.records().read_kept(CHAT).unwrap().unwrap();
     kept.own.clear_kept(CHAT, "ada").await.unwrap();
     let mut removed = kept.removed();
@@ -259,12 +353,23 @@ async fn spec_wtlist_004_nessa_stopped_before_the_folder_went() {
     removed.is_clear = false;
     kept.records().save_removed(&removed).unwrap();
     std::fs::write(kept.folder.join("app/a.txt"), "later\n").unwrap();
+    kept.moves(&kept.folder, &kept.aside()).await;
     kept.own.look().await;
     assert_eq!(kept.stands(), [CopyStands::Kept]);
-    let there = std::fs::read_to_string(kept.folder.join("app/a.txt")).unwrap();
-    assert_eq!(there, "later\n");
+    assert_eq!(kept.reads("app/a.txt"), "later\n");
+    assert!(!kept.aside().exists());
     assert_eq!(kept.records().read_removed(CHAT), Ok(None));
     assert_eq!(kept.records().read_kept(CHAT), Ok(Some(copy)));
+    assert_eq!(
+        git(&kept.world.project, &["for-each-ref", "refs/nessa"]),
+        ""
+    );
+    let notes = kept.notes.0.lock().unwrap();
+    let last = notes.last().unwrap();
+    assert_eq!(
+        (&*last.action, last.initiator.as_str()),
+        ("copy_brought_back", "nessa")
+    );
 }
 
 #[tokio::test]
@@ -276,11 +381,43 @@ async fn spec_wtlist_004_nessa_stopped_while_the_folder_went_or_came() {
     kept.records().save_removed(&removed).unwrap();
     let trees = GitWorktrees::default();
     let project = &kept.world.project;
-    let made = trees.make_saved(project, &kept.folder, BRANCH, &removed.saved);
+    let aside = kept.aside();
+    let made = trees.make_saved(project, &aside, BRANCH, &removed.saved);
     made.await.unwrap();
-    std::fs::remove_file(kept.folder.join("new.txt")).unwrap();
+    std::fs::remove_file(kept.aside().join("new.txt")).unwrap();
+    std::fs::remove_file(kept.aside().join(".git")).unwrap();
     kept.own.look().await;
     assert!(kept.is_removed() && kept.removed().is_clear);
+    assert!(!kept.aside().exists());
+    assert_eq!(git(project, &["worktree", "list"]).lines().count(), 1);
+    kept.own.bring_back(CHAT, "ada").await.unwrap();
+    assert!(kept.folder.join("new.txt").exists());
+}
+
+#[tokio::test]
+async fn spec_wtlist_004_someone_elses_folder_in_its_place() {
+    let kept = Kept::with(edits).await;
+    kept.moves(&kept.folder, &kept.aside()).await;
+    std::fs::create_dir(&kept.folder).unwrap();
+    std::fs::write(kept.folder.join("mine.txt"), "mine\n").unwrap();
+    kept.own.look().await;
+    let refused = kept.own.clear_kept(CHAT, "ada").await;
+    assert!(matches!(refused, Err(NotCleared::Failed(_))));
+    assert_eq!(kept.reads("mine.txt"), "mine\n");
+    assert!(kept.aside().join("new.txt").exists());
+    let theirs = kept.root.join("theirs");
+    std::fs::rename(&kept.folder, &theirs).unwrap();
+    kept.own.look().await;
+    assert!(kept.folder.join("new.txt").exists());
+
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    std::fs::rename(&theirs, &kept.folder).unwrap();
+    let refused = kept.own.bring_back(CHAT, "ada").await;
+    assert_eq!(refused, Err(NotBroughtBack::FolderTaken));
+    kept.own.look().await;
+    assert_eq!(kept.reads("mine.txt"), "mine\n");
+    assert!(matches!(kept.stands()[..], [CopyStands::Removed { .. }]));
+    std::fs::rename(&kept.folder, &theirs).unwrap();
     kept.own.bring_back(CHAT, "ada").await.unwrap();
     assert!(kept.folder.join("new.txt").exists());
 }
@@ -341,22 +478,17 @@ async fn spec_wtlist_004_a_project_that_is_gone() {
 }
 
 #[tokio::test]
-async fn spec_wtlist_004_a_chat_that_has_the_folder() {
+async fn spec_wtlist_004_the_chat_is_made_again() {
     let kept = Kept::with(edits).await;
     kept.own.clear_kept(CHAT, "ada").await.unwrap();
-    let mut removed = kept.removed();
-    removed.is_clear = false;
     let project = &kept.world.project;
-    let refused = kept.own.start(asks_for(project)).await;
-    assert!(matches!(refused, Err(NotStarted::Failed(_))));
-    kept.records().save_removed(&removed).unwrap();
     git(project, &["branch", "-q", "-D", BRANCH]);
     *kept.chat.0.lock().unwrap() = ThreadStands::Open;
-    kept.own.start(asks_for(project)).await.unwrap();
-    let refused = kept.own.bring_back(CHAT, "ada").await;
-    assert_eq!(refused, Err(NotBroughtBack::Failed(AwayError::AtWork)));
+    let refused = kept.own.start(asks_for(project)).await;
+    assert!(matches!(refused, Err(NotStarted::Failed(_))));
     kept.own.look().await;
-    assert!(kept.folder.join("app/a.txt").exists());
+    kept.own.bring_back(CHAT, "ada").await.unwrap();
+    assert!(kept.folder.join("new.txt").exists());
 }
 
 #[tokio::test]

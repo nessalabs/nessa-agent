@@ -596,10 +596,11 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   WorktreeContents:
     '{"type":["object"],"additionalProperties":false,"properties":{"freesBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"heldBy":{"$ref":"WorktreeHeldBy"}},"required":[]}',
   WorktreeHeldBy:
-    '{"type":["string"],"enum":["other_repository","git_at_work","hidden_changes","unreadable"]}',
+    '{"type":["string"],"enum":["other_repository","git_at_work","hidden_changes","not_whole"]}',
   WorktreeRemoval:
-    '{"type":["string"],"enum":["done","not_kept","changed","other_repository","git_at_work","hidden_changes","unreadable"]}',
-  WorktreeRestoral: '{"type":["string"],"enum":["done","not_removed","no_project"]}',
+    '{"type":["string"],"enum":["done","not_kept","other_repository","git_at_work","hidden_changes","not_whole"]}',
+  WorktreeRestoral:
+    '{"type":["string"],"enum":["done","not_removed","no_project","folder_taken"]}',
   WorktreeSettings:
     '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
   WorktreeSetup:

@@ -4426,8 +4426,8 @@ pub enum WorktreeHeldBy {
     GitAtWork,
     #[serde(rename = "hidden_changes")]
     HiddenChanges,
-    #[serde(rename = "unreadable")]
-    Unreadable,
+    #[serde(rename = "not_whole")]
+    NotWhole,
 }
 impl WorktreeHeldBy {
     pub fn as_str(self) -> &'static str {
@@ -4435,7 +4435,7 @@ impl WorktreeHeldBy {
             Self::OtherRepository => "other_repository",
             Self::GitAtWork => "git_at_work",
             Self::HiddenChanges => "hidden_changes",
-            Self::Unreadable => "unreadable",
+            Self::NotWhole => "not_whole",
         }
     }
 }
@@ -4445,27 +4445,24 @@ pub enum WorktreeRemoval {
     Done,
     #[serde(rename = "not_kept")]
     NotKept,
-    #[serde(rename = "changed")]
-    Changed,
     #[serde(rename = "other_repository")]
     OtherRepository,
     #[serde(rename = "git_at_work")]
     GitAtWork,
     #[serde(rename = "hidden_changes")]
     HiddenChanges,
-    #[serde(rename = "unreadable")]
-    Unreadable,
+    #[serde(rename = "not_whole")]
+    NotWhole,
 }
 impl WorktreeRemoval {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Done => "done",
             Self::NotKept => "not_kept",
-            Self::Changed => "changed",
             Self::OtherRepository => "other_repository",
             Self::GitAtWork => "git_at_work",
             Self::HiddenChanges => "hidden_changes",
-            Self::Unreadable => "unreadable",
+            Self::NotWhole => "not_whole",
         }
     }
 }
@@ -4477,6 +4474,8 @@ pub enum WorktreeRestoral {
     NotRemoved,
     #[serde(rename = "no_project")]
     NoProject,
+    #[serde(rename = "folder_taken")]
+    FolderTaken,
 }
 impl WorktreeRestoral {
     pub fn as_str(self) -> &'static str {
@@ -4484,6 +4483,7 @@ impl WorktreeRestoral {
             Self::Done => "done",
             Self::NotRemoved => "not_removed",
             Self::NoProject => "no_project",
+            Self::FolderTaken => "folder_taken",
         }
     }
 }

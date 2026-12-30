@@ -14,55 +14,69 @@ const control = (name, expectedRules, before, after) => ({
 
 export const probes = [
   control(
-    "Clear without comparing again",
+    "Save an older state than the folder has",
     ["NothingLost"],
-    `/\\ step = "written" /\\ saved = work`,
-    `/\\ step = "written"`,
+    `  /\\ step = "aside" /\\ canSave
+  /\\ saved' = work`,
+    `  /\\ step = "aside" /\\ canSave
+  /\\ saved' = 0`,
   ),
   control(
     "Clear before the kept record goes",
     ["NothingLost"],
     `  /\\ kept' = FALSE /\\ step' = "clears"
-  /\\ UNCHANGED <<folder, work, saved, gone, canSave>>`,
+  /\\ UNCHANGED <<home, aside, work, saved, gone, canSave>>
+ClearPart`,
     `  /\\ step' = "clears"
-  /\\ UNCHANGED <<folder, work, saved, kept, gone, canSave>>`,
+  /\\ UNCHANGED <<home, aside, work, saved, kept, gone, canSave>>
+ClearPart`,
   ),
   control(
     "Bring the kept record back before the folder is whole",
     ["NothingLost"],
-    `  /\\ folder' = "part"
-  /\\ UNCHANGED <<work, saved, kept, gone, step, canSave>>
+    `  /\\ aside' = "part"
+  /\\ UNCHANGED <<home, work, saved, kept, gone, step, canSave>>
 MakeWhole`,
-    `  /\\ folder' = "part" /\\ kept' = TRUE
-  /\\ UNCHANGED <<work, saved, gone, step, canSave>>
+    `  /\\ aside' = "part" /\\ kept' = TRUE
+  /\\ UNCHANGED <<home, work, saved, gone, step, canSave>>
 MakeWhole`,
+  ),
+  control(
+    "Go home and leave the other folder there",
+    ["OnlyOneIsWhole"],
+    `/\\ home' = "whole" /\\ aside' = "none" /\\ step' = "there"
+  /\\ UNCHANGED <<work,`,
+    `/\\ home' = "whole" /\\ step' = "there"
+  /\\ UNCHANGED <<aside, work,`,
   ),
   control(
     "Let go of the kept record without what was saved",
     ["NeverForgotten"],
     `  /\\ gone' = "clears" /\\ step' = "written"
-  /\\ UNCHANGED <<folder, work, saved, kept, canSave>>`,
+  /\\ UNCHANGED <<home, aside, work, saved, kept, canSave>>`,
     `  /\\ step' = "written"
-  /\\ UNCHANGED <<folder, work, saved, kept, gone, canSave>>`,
+  /\\ UNCHANGED <<home, aside, work, saved, kept, gone, canSave>>`,
   ),
   control(
     "Save what can't be saved whole",
     ["OnlyWhatCanBeSavedGoes"],
-    `/\\ gone = "none" /\\ canSave
+    `/\\ step = "aside" /\\ canSave
 `,
-    `/\\ gone = "none"
+    `/\\ step = "aside"
 `,
   ),
   control(
     "Say the folder is clear without clearing it",
     ["NothingIsLeftBehind"],
-    `/\\ folder' = "none" /\\ gone' = "clear"`,
-    `/\\ folder' = folder /\\ gone' = "clear"`,
+    `/\\ aside' = "none" /\\ gone' = "clear"
+  /\\ UNCHANGED <<home,`,
+    `/\\ gone' = "clear"
+  /\\ UNCHANGED <<aside, home,`,
   ),
   control(
-    "Leave a half folder alone after a stop",
+    "Leave the folder aside after a stop",
     ["NeverStuck"],
-    `Settles == SettleKept \\/ SettleClears`,
-    `Settles == SettleKept`,
+    `Settles == SettleHome \\/ SettleThere`,
+    `Settles == SettleThere`,
   ),
 ]

@@ -4450,7 +4450,7 @@ impl Method for WorktreesGetContents {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::WorktreesGetContentsParams;
     type Answer = shapes::WorktreeContents;
     type Error = WorktreesGetContentsError;
@@ -4461,7 +4461,7 @@ impl Method for WorktreesRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::WorktreesRemoveParams;
     type Answer = shapes::WorktreesRemoveResult;
     type Error = WorktreesRemoveError;
@@ -4472,7 +4472,7 @@ impl Method for WorktreesRestore {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::WorktreesRestoreParams;
     type Answer = shapes::WorktreesRestoreResult;
     type Error = WorktreesRestoreError;

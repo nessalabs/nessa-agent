@@ -29,9 +29,8 @@ export default story(
     const stands = (chat: string, wanted: string | undefined) =>
       waitFor(
         async () =>
-          (await client.machines.listWorktrees()).items.find(
-            (each) => each.chat === chat,
-          )?.stands,
+          (await client.machines.listWorktrees()).items.find((each) => each.chat === chat)
+            ?.stands,
         (now) => now === wanted,
         abort,
         `the worktree to be ${wanted}`,
@@ -60,7 +59,7 @@ export default story(
       const inUse = panel.locator("[data-worktrees-used]")
       await inUse.waitFor()
       const kept = panel.locator(`[data-worktree-kept="${deleted.sessionId}"]`)
-      await kept.getByText(/Has unsaved work · \d/).waitFor()
+      await kept.getByText(/Its chat was deleted · \d/).waitFor()
       await inUse.getByText(/^1 · \d/).waitFor()
 
       await kept.getByRole("button", { name: /^Remove / }).click()

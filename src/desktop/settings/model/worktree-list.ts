@@ -1,9 +1,9 @@
 import { bytes } from "../../devices/model/devices"
 
-export type HeldBy = "other_repository" | "git_at_work" | "hidden_changes" | "unreadable"
+export type HeldBy = "other_repository" | "git_at_work" | "hidden_changes" | "not_whole"
 
-export type Removal = "done" | "not_kept" | "changed" | HeldBy
-export type Restoral = "done" | "not_removed" | "no_project"
+export type Removal = "done" | "not_kept" | HeldBy
+export type Restoral = "done" | "not_removed" | "no_project" | "folder_taken"
 
 export interface Worktree {
   readonly chat: string
@@ -29,34 +29,36 @@ const heldWords: Record<HeldBy, string> = {
   other_repository: "Has another repository inside",
   git_at_work: "Git isn’t finished in it",
   hidden_changes: "Has changes Git was told to skip",
-  unreadable: "Can’t be read whole",
+  not_whole: "Can’t be saved whole",
 }
 
 export const removalWords = (outcome: Removal): string | undefined =>
-  outcome === "done" || outcome === "not_kept"
-    ? undefined
-    : outcome === "changed"
-      ? "It just changed. Try again."
-      : `${heldWords[outcome]}.`
+  outcome === "done" || outcome === "not_kept" ? undefined : `${heldWords[outcome]}.`
 
 export const restoralWords = (outcome: Restoral): string | undefined =>
-  outcome === "no_project" ? "Its project is gone." : undefined
+  outcome === "no_project"
+    ? "Its project is gone."
+    : outcome === "folder_taken"
+      ? "Another folder is in its place."
+      : undefined
 
-export function grouped({ all }: Worktrees) {
+export function grouped({ all }: Worktrees, areAllShown = false) {
   const removed = all
     .filter(({ stands }) => stands === "removed")
     .sort((one, other) => (other.removedAtMs ?? 0) - (one.removedAtMs ?? 0))
   return {
     used: all.filter(({ stands }) => stands === "used"),
     kept: all.filter(({ stands }) => stands === "kept"),
-    removed: removed.slice(0, MOST_REMOVED_SHOWN),
-    areMoreRemoved: removed.length > MOST_REMOVED_SHOWN,
+    removed: areAllShown ? removed : removed.slice(0, MOST_REMOVED_SHOWN),
+    areMoreRemoved: !areAllShown && removed.length > MOST_REMOVED_SHOWN,
   }
 }
 
+const keptWhy = "Its chat was deleted"
+
 export function keptWords(contents: WorktreeContents | "unread" | undefined): string {
-  if (contents === undefined || contents === "unread") return "Has unsaved work"
-  const why = contents.heldBy ? heldWords[contents.heldBy] : "Has unsaved work"
+  if (contents === undefined || contents === "unread") return keptWhy
+  const why = contents.heldBy ? heldWords[contents.heldBy] : keptWhy
   const size = contents.freesBytes === undefined ? undefined : bytes(contents.freesBytes)
   return [why, size].filter(Boolean).join(" · ")
 }
@@ -65,13 +67,12 @@ export function usedWords(
   used: readonly Worktree[],
   contents: ReadonlyMap<string, WorktreeContents | "unread">,
 ): string {
-  const known = used.map(({ chat }) => contents.get(chat))
-  if (known.some((each) => each === undefined)) return String(used.length)
-  const total = known.reduce<number>(
-    (sum, each) =>
-      sum + (each === undefined || each === "unread" ? 0 : (each.freesBytes ?? 0)),
-    0,
-  )
+  let total = 0
+  for (const { chat } of used) {
+    const known = contents.get(chat)
+    if (known === undefined || known === "unread") return String(used.length)
+    total += known.freesBytes ?? 0
+  }
   return `${used.length} · ${bytes(total)}`
 }
 

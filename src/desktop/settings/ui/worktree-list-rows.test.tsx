@@ -131,21 +131,21 @@ const press = (name: string) =>
 it("[WTLIST-005|test|remove-and-bring-back] removes one that no chat has, and brings it back", async () => {
   await draw("local")
   expect(host.textContent).toContain("In use by chats1 · 300 MB")
-  expect(row("b")?.textContent).toContain("webHas unsaved work · 40 MB")
+  expect(row("b")?.textContent).toContain("webIts chat was deleted · 40 MB")
   await press("Remove web")
   expect(row("b")?.textContent).toContain("Removed ")
   expect(button("Remove web")).toBeNull()
   await press("Bring back web")
-  expect(row("b")?.textContent).toContain("Has unsaved work · 40 MB")
+  expect(row("b")?.textContent).toContain("Its chat was deleted · 40 MB")
 })
 
 it("[WTLIST-005|test|what-can-not-go] offers no Remove for one that can not be saved, and says when it failed", async () => {
   await draw("local")
   expect(row("c")?.textContent).toContain("Has another repository inside · 7 MB")
   expect(button("Remove api")).toBeNull()
-  removal = "changed"
+  removal = "not_whole"
   await press("Remove web")
-  expect(row("b")?.textContent).toContain("It just changed. Try again.")
+  expect(row("b")?.textContent).toContain("Can’t be saved whole.")
   removal = "refused"
   await press("Remove web")
   expect(row("b")?.textContent).toContain("That didn’t work. Try again.")
@@ -154,10 +154,32 @@ it("[WTLIST-005|test|what-can-not-go] offers no Remove for one that can not be s
   expect(row("b")?.textContent).toContain("Removed ")
 })
 
+it("[WTLIST-005|test|sizes-as-they-come] looks again at what holds one when the person comes back", async () => {
+  await draw("local")
+  contents.c = { freesBytes: 6 * MB }
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(row("c")?.textContent).toContain("Its chat was deleted · 6 MB")
+  expect(button("Remove api")).not.toBeNull()
+})
+
+it("[WTLIST-005|test|the-newest-removed] shows the older ones when asked", async () => {
+  const gone = Array.from({ length: 12 }, (_, at) =>
+    one(`g${at}`, "/code/web", "removed"),
+  )
+  kept.set("local", gone)
+  await draw("local")
+  expect(document.querySelectorAll("[data-worktree-removed]")).toHaveLength(10)
+  const all = [...document.querySelectorAll("button")].find(
+    (each) => each.textContent === "Show all",
+  )
+  await act(async () => all?.click())
+  expect(document.querySelectorAll("[data-worktree-removed]")).toHaveLength(12)
+})
+
 it("[WTLIST-005|test|each-environment] names each environment, and says when there are none", async () => {
   kept.set("box", [one("d", "/srv/api", "removed")])
   await draw()
-  expect(row("b")?.textContent).toContain("This Mac · Has unsaved work")
+  expect(row("b")?.textContent).toContain("This Mac · Its chat was deleted")
   expect(row("d")?.textContent).toContain("Cloud box · Removed ")
   expect(host.textContent).toContain("Old boxOffline.")
   expect(host.textContent).not.toContain("Acme")

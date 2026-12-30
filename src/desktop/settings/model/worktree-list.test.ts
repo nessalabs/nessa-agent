@@ -11,6 +11,7 @@ import {
   type Removal,
   type Restoral,
   type Worktree,
+  type WorktreeContents,
 } from "./worktree-list"
 
 const one = (chat: string, stands: Worktree["stands"], removedAtMs?: number) => ({
@@ -33,21 +34,24 @@ it("[WTLIST-005|unit|the-newest-removed] shows the ones removed last, and says t
   expect(groups.removed[0]?.chat).toBe(`gone${MOST_REMOVED_SHOWN}`)
   expect(groups.removed).toHaveLength(MOST_REMOVED_SHOWN)
   expect(groups.areMoreRemoved).toBe(true)
+  const shown = grouped({ all, areMore: false }, true)
+  expect(shown.removed).toHaveLength(MOST_REMOVED_SHOWN + 1)
+  expect(shown.areMoreRemoved).toBe(false)
 })
 
 it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () => {
   const used = [one("a", "used"), one("b", "used")]
-  const first = new Map([["a", { freesBytes: 100 * MB }]])
+  const first = new Map<string, WorktreeContents | "unread">([
+    ["a", { freesBytes: 100 * MB }],
+  ])
   expect(usedWords(used, first)).toBe("2")
   expect(usedWords(used, new Map([...first, ["b", { freesBytes: 20 * MB }]]))).toBe(
     "2 · 120 MB",
   )
-  expect(usedWords(used, new Map([...first, ["b", "unread" as const]]))).toBe(
-    "2 · 100 MB",
-  )
-  expect(keptWords(undefined)).toBe("Has unsaved work")
-  expect(keptWords("unread")).toBe("Has unsaved work")
-  expect(keptWords({ freesBytes: 5 * MB })).toBe("Has unsaved work · 5 MB")
+  expect(usedWords(used, new Map([...first, ["b", "unread"]]))).toBe("2")
+  expect(keptWords(undefined)).toBe("Its chat was deleted")
+  expect(keptWords("unread")).toBe("Its chat was deleted")
+  expect(keptWords({ freesBytes: 5 * MB })).toBe("Its chat was deleted · 5 MB")
   expect(keptWords({ freesBytes: 5 * MB, heldBy: "git_at_work" })).toBe(
     "Git isn’t finished in it · 5 MB",
   )
