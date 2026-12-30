@@ -140,7 +140,9 @@ The workspace distinguishes a composer selection from who sent the message. Home
 The [desktop capture lease](../capture-lease.md) owns admission and exact
 release for Talk and dictation, and one [adapter](../../../../../src/desktop/capture/adapters/microphone.ts) asks for the microphone for both.
 The draft owner makes no microphone decision. At Done the
-adapter seals input. Cancel retires the result independently:
+adapter gives the microphone back at once and hands over the part of the sound
+it still holds, so the last word is not cut off. Final words are asked for
+after that part, or after half a second without it. Cancel retires the result independently:
 **Done → Cancel → Released → Final** frees the confirmed lease but requests
 no finalization and makes no draft write. A new owner need not wait for a
 former dictation's final result. If the microphone cannot be confirmed closed,

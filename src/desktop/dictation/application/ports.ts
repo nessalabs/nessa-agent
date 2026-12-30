@@ -21,7 +21,8 @@ export class MicrophoneClosed extends Error {
 }
 
 export interface OpenMicrophone {
-  close(): boolean
+  finish(): { readonly isReleased: boolean; readonly rest: Promise<void> }
+  close(): void
 }
 
 export interface DictationMicrophone {

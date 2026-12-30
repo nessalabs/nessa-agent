@@ -6,6 +6,7 @@ import soundWorklet from "./sound-worklet.js?url&no-inline"
 interface SoundPart {
   readonly part: Int16Array
   readonly level: number
+  readonly isLast: boolean
 }
 
 export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophone {
@@ -26,7 +27,7 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
           signal.removeEventListener("abort", close)
           void context?.close().catch(() => {})
         }
-        return captured.release()
+        captured.release()
       }
       signal.addEventListener("abort", close)
       let whenLost = () => {}
@@ -54,19 +55,30 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
           channelCount: 1,
           channelCountMode: "explicit",
         })
+        let wasLast = () => {}
+        const rest = new Promise<void>((resolve) => (wasLast = resolve))
         parts.port.onmessage = ({ data }: MessageEvent<SoundPart>) => {
-          if (!closed) sound(data.part, data.level)
+          if (closed) return
+          if (data.part.length > 0) sound(data.part, data.level)
+          if (data.isLast) wasLast()
         }
         context.createMediaStreamSource(captured.stream).connect(parts)
         parts.connect(context.destination)
+        whenLost = ended
+        return {
+          finish() {
+            whenLost = () => {}
+            parts.port.postMessage("rest")
+            return { isReleased: captured.release(), rest }
+          },
+          close,
+        }
       } catch (error) {
         close()
         if (error instanceof MicrophoneClosed) throw error
         console.warn("Speech: the microphone could not be read", error)
         throw new MicrophoneClosed("setup")
       }
-      whenLost = ended
-      return { close }
     },
   }
 }

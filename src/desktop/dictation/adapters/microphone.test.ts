@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createCaptureArbiter } from "../../capture"
+import type { OpenMicrophone } from "../application/ports"
 import { dictationMicrophone } from "./microphone"
 
 class Track extends EventTarget {
@@ -12,12 +13,15 @@ class Track extends EventTarget {
 let track: Track
 let contexts: { closed: boolean; sampleRate: number }[]
 let addModule: () => Promise<void>
-let port: { onmessage: ((event: { data: unknown }) => void) | null }
+let port: {
+  onmessage: ((event: { data: unknown }) => void) | null
+  postMessage: (message: unknown) => void
+}
 
 beforeEach(() => {
   track = new Track()
   contexts = []
-  port = { onmessage: null }
+  port = { onmessage: null, postMessage: vi.fn() }
   addModule = async () => {}
   vi.spyOn(console, "warn").mockImplementation(() => {})
   vi.stubGlobal("navigator", {
@@ -76,6 +80,24 @@ it("hears sound until it is closed, then gives the microphone back", async () =>
   expect(track.readyState).toBe("ended")
   expect(contexts[0]!.closed).toBe(true)
   expect(capture.tryReserve().kind).toBe("reserved")
+})
+
+it("gives the microphone back at once when it finishes, and hands over the sound still held", async () => {
+  const told = heard()
+  const open = await dictationMicrophone(createCaptureArbiter()).open(
+    new AbortController().signal,
+    told,
+  )
+  const { isReleased, rest } = open.finish()
+  expect(isReleased).toBe(true)
+  expect(track.readyState).toBe("ended")
+  expect(contexts[0]!.closed).toBe(false)
+  expect(port.postMessage).toHaveBeenCalledOnce()
+  port.onmessage?.({ data: { part: Int16Array.of(3), level: 0.5, isLast: true } })
+  await rest
+  expect(told.sound).toHaveBeenCalledExactlyOnceWith(Int16Array.of(3), 0.5)
+  open.close()
+  expect(contexts[0]!.closed).toBe(true)
 })
 
 it("tells when the microphone is taken away, but not when it was closed", async () => {
@@ -138,8 +160,10 @@ it.each(["with an event", "without one"])(
 it.each([
   [
     "while it listens",
-    async (open: Promise<{ close: () => boolean }>) => {
-      expect((await open).close()).toBe(false)
+    async (open: Promise<OpenMicrophone>) => {
+      const microphone = await open
+      expect(microphone.finish().isReleased).toBe(false)
+      microphone.close()
     },
   ],
   [

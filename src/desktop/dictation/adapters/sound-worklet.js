@@ -6,6 +6,15 @@ class SoundParts extends globalThis.AudioWorkletProcessor {
     this.part = new Int16Array(PART)
     this.filled = 0
     this.power = 0
+    this.port.onmessage = () => this.send(true)
+  }
+
+  send(isLast) {
+    const part = this.part.slice(0, this.filled)
+    const level = Math.sqrt(this.power / Math.max(this.filled, 1))
+    this.port.postMessage({ part, level, isLast }, [part.buffer])
+    this.filled = 0
+    this.power = 0
   }
 
   process([input]) {
@@ -16,12 +25,7 @@ class SoundParts extends globalThis.AudioWorkletProcessor {
       this.part[this.filled] = held < 0 ? held * 32_768 : held * 32_767
       this.power += held * held
       this.filled += 1
-      if (this.filled < PART) continue
-      const level = Math.sqrt(this.power / PART)
-      this.port.postMessage({ part: this.part, level }, [this.part.buffer])
-      this.part = new Int16Array(PART)
-      this.filled = 0
-      this.power = 0
+      if (this.filled === PART) this.send(false)
     }
     return true
   }

@@ -7,7 +7,12 @@ import type {
 } from "../model/dictation"
 import { SAMPLES_A_SECOND } from "../model/sound"
 import { DictationController } from "./dictation-controller"
-import { MicrophoneClosed, ModelGone, type SpokenDraft } from "./ports"
+import {
+  MicrophoneClosed,
+  ModelGone,
+  type OpenMicrophone,
+  type SpokenDraft,
+} from "./ports"
 
 const second = () => new Int16Array(SAMPLES_A_SECOND)
 const heard = (settled: string, open = ""): HeardWords => ({ settled, open })
@@ -41,12 +46,13 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
   const opens: ReturnType<typeof deferred<void>>[] = []
   const microphones: {
     readonly signal: AbortSignal
-    readonly granted: ReturnType<typeof deferred<{ close: () => boolean }>>
+    readonly granted: ReturnType<typeof deferred<OpenMicrophone>>
     readonly sound: (part: Int16Array, level: number) => void
     readonly ended: () => void
     open: boolean
     answered: boolean
     stuck: boolean
+    rest: Promise<void>
   }[] = []
   let modelHandler: (told: ToldModel) => void = () => {}
   let host: ToldModel = { order: 0, state: model }
@@ -92,7 +98,7 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
     speech,
     microphone: {
       open: (signal, { sound, ended }) => {
-        const granted = deferred<{ close: () => boolean }>()
+        const granted = deferred<OpenMicrophone>()
         const microphone = {
           signal,
           granted,
@@ -101,6 +107,7 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
           open: false,
           answered: false,
           stuck: false,
+          rest: Promise.resolve(),
         }
         microphones.push(microphone)
         signal.addEventListener("abort", () =>
@@ -145,9 +152,12 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
     microphone.answered = true
     microphone.open = true
     microphone.granted.resolve({
+      finish: () => {
+        if (!microphone.stuck) microphone.open = false
+        return { isReleased: !microphone.stuck, rest: microphone.rest }
+      },
       close: () => {
         if (!microphone.stuck) microphone.open = false
-        return !microphone.stuck
       },
     })
     await settle()
@@ -222,6 +232,52 @@ describe("dictation", () => {
     expect(here.kept).toEqual([{ sessionId: "a", words: "Check the totals." }])
     expect(here.controller.snapshot().phase).toBe("idle")
     expect(here.told).toEqual([])
+  })
+
+  it("[DICTATE-001|unit|last-words-before-done] hears the sound the microphone still held at Done, and none after it", async () => {
+    const here = world()
+    await here.settle()
+    await here.listening()
+    const microphone = here.microphones[0]!
+    const rest = deferred<void>()
+    microphone.rest = rest.promise
+    here.controller.done()
+    expect(isMicrophoneOpen(here)).toBe(false)
+    await here.settle()
+    expect(here.finishes).toEqual([])
+    microphone.sound(new Int16Array(1_536), 0.4)
+    expect(here.controller.level()).toBe(0)
+    rest.resolve()
+    await here.settle()
+    microphone.sound(new Int16Array(100), 0.4)
+    expect(here.finishes.map(({ samples }) => samples)).toEqual([1_536])
+  })
+
+  it("goes on without the held sound when it does not come", async () => {
+    const here = world()
+    await here.settle()
+    await here.listening()
+    here.microphones[0]!.rest = new Promise(() => {})
+    here.controller.done()
+    await vi.advanceTimersByTimeAsync(499)
+    expect(here.finishes).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(here.finishes).toHaveLength(1)
+  })
+
+  it("asks for nothing when it is cancelled while the held sound is on its way", async () => {
+    const here = world()
+    await here.settle()
+    await here.listening()
+    const rest = deferred<void>()
+    here.microphones[0]!.rest = rest.promise
+    here.controller.done()
+    here.controller.cancel()
+    rest.resolve()
+    await here.settle()
+    expect(here.finishes).toEqual([])
+    expect(here.kept).toEqual([])
+    expect(here.controller.snapshot().phase).toBe("idle")
   })
 
   it("asks for one answer at a time and hears everything said meanwhile", async () => {

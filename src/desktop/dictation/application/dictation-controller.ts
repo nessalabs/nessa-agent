@@ -34,6 +34,7 @@ const closedBecause: Record<MicrophoneClosed["reason"], DictationProblem> = {
 
 const ANSWER_TIMEOUT_MS = 20_000
 const SILENCE_MS = 120_000
+const REST_TIMEOUT_MS = 500
 
 export interface DictationSnapshot {
   readonly phase: DictationPhase
@@ -268,8 +269,9 @@ export class DictationController {
   }
 
   private sounded(attempt: Attempt, part: Int16Array, level: number): void {
-    if (!this.isLive(attempt) || this.phase === "finishing") return
-    this.loudness = level
+    if (!this.isLive(attempt)) return
+    if (this.phase === "finishing" && !attempt.microphone) return
+    if (this.phase !== "finishing") this.loudness = level
     attempt.queue = withSound(attempt.queue, part)
     this.listen(attempt)
   }
@@ -316,15 +318,20 @@ export class DictationController {
 
   private async finish(attempt: Attempt): Promise<void> {
     const { drafts, speech, timers } = this.dependencies
+    const { microphone } = attempt
+    if (!microphone) return
     timers.clearTimeout(this.silence)
     this.loudness = 0
-    const isReleased = attempt.microphone?.close() !== false
-    attempt.microphone = null
+    const { isReleased, rest: restOfSound } = microphone.finish()
     if (!isReleased) {
       this.endWithWordsSoFar(attempt)
       return
     }
     this.changed("finishing")
+    await this.soundEnds(restOfSound)
+    if (!this.isLive(attempt)) return
+    microphone.close()
+    attempt.microphone = null
     try {
       await attempt.answering
       while (this.isLive(attempt)) {
@@ -345,6 +352,17 @@ export class DictationController {
     } catch (error) {
       this.notHeard(attempt, error)
     }
+  }
+
+  private soundEnds(rest: Promise<void>): Promise<void> {
+    const { timers } = this.dependencies
+    return new Promise((resolve) => {
+      const timer = timers.setTimeout(resolve, REST_TIMEOUT_MS)
+      void rest.then(() => {
+        timers.clearTimeout(timer)
+        resolve()
+      })
+    })
   }
 
   private notHeard(attempt: Attempt, error: unknown): void {
