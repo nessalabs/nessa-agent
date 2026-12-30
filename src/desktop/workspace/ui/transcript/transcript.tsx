@@ -247,6 +247,7 @@ export const Transcript = memo(function Transcript({
   const onLayout = useCallback(() => layoutChanged.current?.(), [])
   const shownBefore = useRef<readonly MessageValue[]>(noMessages)
   const stayPut = useRef<ReadonlySet<string> | null>(null)
+  const arrived = useRef(new Map<string, number>())
   const [away, setAway] = useState(false)
   const jump = useRef<HTMLButtonElement>(null)
   const lastWheel = useRef<number | null>(null)
@@ -483,6 +484,28 @@ export const Transcript = memo(function Transcript({
     return found
   }, [messages, planExecution])
   keptRowsRef.current = keptRows
+  const sessionRef = useRef(sessionId)
+  const wanted = useRef(new Set<number>())
+  const nearRef = useRef(false)
+  const readingRef = useRef(false)
+  const stalledKeyRef = useRef<string | null>(null)
+  const attemptRef = useRef(0)
+  const earlierFrameRef = useRef<number | null>(null)
+  if (sessionRef.current !== sessionId) {
+    sessionRef.current = sessionId
+    shownBefore.current = noMessages
+    stayPut.current = null
+    arrived.current = new Map()
+    attemptRef.current += 1
+    if (earlierFrameRef.current !== null) {
+      cancelAnimationFrame(earlierFrameRef.current)
+      earlierFrameRef.current = null
+    }
+    nearRef.current = false
+    readingRef.current = false
+    stalledKeyRef.current = null
+    wanted.current = new Set()
+  }
   if (stayPut.current === null && transcript) {
     stayPut.current = new Set(
       [...shownBefore.current, ...messages].map((message) => message.id),
@@ -541,7 +564,6 @@ export const Transcript = memo(function Transcript({
     return `${edge}|${kind}|${headStart}|${state}`
   }, [edge, messages, unread])
 
-  const sessionRef = useRef(sessionId)
   const unreadRef = useRef(unread)
   unreadRef.current = unread
   const edgeRef = useRef(edge)
@@ -550,24 +572,6 @@ export const Transcript = memo(function Transcript({
   edgeKeyRef.current = edgeKey
   const rowsRef = useRef(rows)
   rowsRef.current = rows
-  const wanted = useRef(new Set<number>())
-  const nearRef = useRef(false)
-  const readingRef = useRef(false)
-  const stalledKeyRef = useRef<string | null>(null)
-  const attemptRef = useRef(0)
-  const earlierFrameRef = useRef<number | null>(null)
-  if (sessionRef.current !== sessionId) {
-    sessionRef.current = sessionId
-    attemptRef.current += 1
-    if (earlierFrameRef.current !== null) {
-      cancelAnimationFrame(earlierFrameRef.current)
-      earlierFrameRef.current = null
-    }
-    nearRef.current = false
-    readingRef.current = false
-    stalledKeyRef.current = null
-    wanted.current = new Set()
-  }
   const [earlierLoading, setEarlierLoading] = useState(false)
   const [growsUp, setGrowsUp] = useState<string | null>(null)
   const pumpRef = useRef<() => void>(() => {})
@@ -691,7 +695,6 @@ export const Transcript = memo(function Transcript({
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
     [scrollRef],
   )
-  const arrived = useRef(new Map<string, number>())
   const drawRow = useCallback(
     (message: TranscriptRow) => {
       let isNew = false

@@ -23,12 +23,12 @@ export function paintAmbientLight(
   boxPx: number,
   texturePx: number,
   color: string,
-): string | null {
+): boolean {
   const ctx = canvas.getContext("2d")
-  if (!ctx) return null
+  if (!ctx) return false
   const scale = ambientScale(boxPx, texturePx)
-  canvas.width = texturePx
-  canvas.height = texturePx
+  if (canvas.width !== texturePx) canvas.width = texturePx
+  if (canvas.height !== texturePx) canvas.height = texturePx
   ctx.clearRect(0, 0, texturePx, texturePx)
   ctx.filter = `blur(${ambientBlurPx / scale}px)`
   const center = texturePx / 2
@@ -41,7 +41,7 @@ export function paintAmbientLight(
   ctx.fillStyle = gradient
   ctx.fill()
   ctx.filter = "none"
-  return canvas.toDataURL("image/png")
+  return true
 }
 
 const lightColorProperties = [
@@ -60,21 +60,17 @@ export function isAmbientLightTransition(
   )
 }
 
-function circlePx(): number {
-  const probe = document.createElement("div")
-  probe.style.cssText =
-    "position:absolute;width:70vmax;height:0;visibility:hidden;pointer-events:none"
-  document.documentElement.appendChild(probe)
-  const box = probe.getBoundingClientRect().width
-  probe.remove()
-  return box
+export function ambientCirclePx(
+  width = window.innerWidth,
+  height = window.innerHeight,
+): number {
+  return Math.max(width, height) * 0.7
 }
 
 export function DesktopAmbient() {
   const host = useRef<HTMLDivElement>(null)
-  const high = useRef<HTMLSpanElement>(null)
-  const low = useRef<HTMLSpanElement>(null)
-  const canvas = useRef<HTMLCanvasElement | null>(null)
+  const high = useRef<HTMLCanvasElement>(null)
+  const low = useRef<HTMLCanvasElement>(null)
   const elapsed = useElapsed()
 
   useLayoutEffect(() => {
@@ -83,16 +79,12 @@ export function DesktopAmbient() {
     const lowLight = low.current
     if (!root || !highLight || !lowLight) return
     const surface = root.closest<HTMLElement>("[data-desktop-theme]")
-    const board = canvas.current ?? document.createElement("canvas")
-    canvas.current = board
-    let box = circlePx()
+    let box = ambientCirclePx()
     let painted = ""
     let stop = false
     const paint = () => {
-      const texture = parseFloat(
-        getComputedStyle(root).getPropertyValue("--ambient-texture"),
-      )
       const style = getComputedStyle(root)
+      const texture = parseFloat(style.getPropertyValue("--ambient-texture"))
       const highColor = style.getPropertyValue("--desktop-light-high").trim()
       const lowColor = style.getPropertyValue("--desktop-light-low").trim()
       if (!box || !texture || !highColor || !lowColor) return
@@ -100,21 +92,10 @@ export function DesktopAmbient() {
       if (key === painted) return
       painted = key
       root.style.setProperty("--ambient-scale", String(ambientScale(box, texture)))
-      const highUrl = paintAmbientLight(board, box, texture, highColor)
-      const lowUrl = paintAmbientLight(board, box, texture, lowColor)
-      if (highUrl) highLight.style.backgroundImage = `url("${highUrl}")`
-      if (lowUrl) lowLight.style.backgroundImage = `url("${lowUrl}")`
+      paintAmbientLight(highLight, box, texture, highColor)
+      paintAmbientLight(lowLight, box, texture, lowColor)
     }
     paint()
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            box = circlePx()
-            painted = ""
-            paint()
-          })
-    observer?.observe(document.documentElement)
     let until = 0
     let pending = false
     let frame = 0
@@ -129,6 +110,16 @@ export function DesktopAmbient() {
       pending = true
       frame = requestAnimationFrame(follow)
     }
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const nextBox = ambientCirclePx()
+            if (nextBox === box) return
+            box = nextBox
+            schedule()
+          })
+    observer?.observe(document.documentElement)
     const watch = () => {
       until = elapsed() + 900
       schedule()
@@ -160,8 +151,8 @@ export function DesktopAmbient() {
 
   return (
     <div className="desktop-ambient" ref={host} aria-hidden="true">
-      <span ref={high} className="desktop-ambient-light desktop-ambient-light-high" />
-      <span ref={low} className="desktop-ambient-light desktop-ambient-light-low" />
+      <canvas ref={high} className="desktop-ambient-light desktop-ambient-light-high" />
+      <canvas ref={low} className="desktop-ambient-light desktop-ambient-light-low" />
       <span className="desktop-grain" />
     </div>
   )
