@@ -69,6 +69,8 @@ it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightw
   const code = {
     request,
     loaded: () => loadedModule,
+    load: () =>
+      loadedModule ? ({ kind: "ready" } as const) : ({ kind: "idle" } as const),
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => {
@@ -148,6 +150,68 @@ it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightw
   await vi.waitFor(() => {
     expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()
   })
+})
+
+it("surfaces a local alert with a Reload recovery action when LazyModelLevelPicker fails to load", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  let failed = false
+  const listeners = new Set<() => void>()
+  const onReload = vi.fn()
+  const code = {
+    request: vi.fn(async () => {
+      failed = true
+      for (const listener of [...listeners]) listener()
+      throw new Error("chunk failed")
+    }),
+    loaded: () => undefined,
+    load: () => (failed ? ({ kind: "failed" } as const) : ({ kind: "idle" } as const)),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+
+  const host = document.createElement("div")
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+
+  await act(async () => {
+    root.render(
+      <LazyModelLevelPicker
+        code={code}
+        onReload={onReload}
+        groups={[
+          {
+            id: "anthropic",
+            label: "Anthropic",
+            models: [{ id: "claude-sonnet", label: "Claude Sonnet" }],
+          },
+        ]}
+        value={{ providerId: "anthropic", modelId: "claude-sonnet" }}
+      />,
+    )
+  })
+
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '[data-slot="model-level-picker-trigger"]',
+  )
+  await act(async () => {
+    trigger?.click()
+  })
+
+  const alert = host.querySelector<HTMLElement>('[data-slot="model-level-picker-error"]')
+  expect(alert).not.toBeNull()
+  expect(alert?.getAttribute("role")).toBe("alert")
+  expect(alert?.textContent).toContain("Couldn’t load models.")
+  const reloadBtn = alert?.querySelector<HTMLButtonElement>("button")
+  expect(reloadBtn?.textContent).toBe("Reload")
+  await act(async () => {
+    reloadBtn?.click()
+  })
+  expect(onReload).toHaveBeenCalledTimes(1)
 })
 
 it("[UILAYOUT-001|unit|closed-right-panel-parks-without-overflow] parks closed WorkspacePanel and clears offscreen displacement in CSS", async () => {

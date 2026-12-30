@@ -115,18 +115,25 @@ const pickerCode = lazyCode(
 
 export function LazyModelLevelPicker({
   code = pickerCode,
+  onReload = () => window.location.reload(),
   ...props
 }: ModelLevelPickerProps & {
   code?: Pick<
     ReturnType<typeof lazyCode<PickerModule>>,
-    "request" | "loaded" | "subscribe"
+    "request" | "loaded" | "subscribe" | "load"
   >
+  onReload?: () => void
 }) {
   const Loaded = useSyncExternalStore(
     code.subscribe,
     () => code.loaded()?.ModelLevelPicker,
   )
+  const loadFailed = useSyncExternalStore(
+    code.subscribe,
+    () => code.load().kind === "failed",
+  )
   const [wantedOpen, setWantedOpen] = useState(false)
+  const [showFailure, setShowFailure] = useState(false)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const restoreFocus = useRef(false)
   const {
@@ -154,8 +161,12 @@ export function LazyModelLevelPicker({
   )
 
   useEffect(() => {
-    if (open === true || defaultOpen === true) void code.request().catch(() => {})
-  }, [code, open, defaultOpen])
+    if (open !== true && defaultOpen !== true) return
+    void code.request().catch(() => {
+      setShowFailure(true)
+      if (open === true) onOpenChange?.(false)
+    })
+  }, [code, open, defaultOpen, onOpenChange])
 
   useLayoutEffect(() => {
     if (!Loaded || !restoreFocus.current) return
@@ -194,81 +205,108 @@ export function LazyModelLevelPicker({
     ? (selectedModel.shortLabel ?? selectedModel.label)
     : placeholder
 
+  const failureShown = showFailure && loadFailed
+
   return (
-    <button
-      ref={setTriggerRef}
-      type="button"
-      data-slot="model-level-picker-trigger"
-      data-state="closed"
-      aria-haspopup="dialog"
-      aria-expanded={false}
-      disabled={disabled}
-      aria-label={
-        triggerLabel ??
-        (selectedModel
-          ? `Change model, currently ${[selectedModel.label, selectedLevel?.label, fastOn ? "Fast" : undefined].filter(Boolean).join(", ")}`
-          : placeholder)
-      }
-      className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
-      onPointerEnter={() => {
-        if (!disabled) void code.request().catch(() => {})
-      }}
-      onFocus={() => {
-        restoreFocus.current = true
-        if (!disabled) void code.request().catch(() => {})
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget !== null) restoreFocus.current = false
-      }}
-      onClick={() => {
-        if (disabled) return
-        restoreFocus.current = false
-        if (open === undefined) setWantedOpen(true)
-        else onOpenChange?.(true)
-        void code.request().catch(() => {
-          if (open === undefined) setWantedOpen(false)
-          else onOpenChange?.(false)
-        })
-      }}
-    >
-      {selectedGroup ? (
-        <span
-          aria-hidden="true"
-          data-slot="model-level-picker-mark"
-          style={
-            selectedGroup.accent
-              ? ({ "--model-level-picker-accent": selectedGroup.accent } as CSSProperties)
-              : undefined
+    <>
+      <button
+        ref={setTriggerRef}
+        type="button"
+        data-slot="model-level-picker-trigger"
+        data-state="closed"
+        aria-haspopup="dialog"
+        aria-expanded={false}
+        disabled={disabled}
+        aria-label={
+          triggerLabel ??
+          (selectedModel
+            ? `Change model, currently ${[selectedModel.label, selectedLevel?.label, fastOn ? "Fast" : undefined].filter(Boolean).join(", ")}`
+            : placeholder)
+        }
+        className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
+        onPointerEnter={() => {
+          if (!disabled) void code.request().catch(() => {})
+        }}
+        onFocus={() => {
+          restoreFocus.current = true
+          if (!disabled) void code.request().catch(() => {})
+        }}
+        onBlur={(event) => {
+          if (event.relatedTarget !== null) restoreFocus.current = false
+        }}
+        onClick={() => {
+          if (disabled) return
+          restoreFocus.current = false
+          if (loadFailed) {
+            setShowFailure(true)
+            return
           }
-          className="flex size-4 shrink-0 items-center justify-center font-mono text-[0.6em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] [&_svg]:size-4"
-        >
-          {selectedGroup.icon ?? selectedGroup.label.slice(0, 2)}
+          if (open === undefined) setWantedOpen(true)
+          else onOpenChange?.(true)
+          void code.request().catch(() => {
+            setShowFailure(true)
+            if (open === undefined) setWantedOpen(false)
+            else onOpenChange?.(false)
+          })
+        }}
+      >
+        {selectedGroup ? (
+          <span
+            aria-hidden="true"
+            data-slot="model-level-picker-mark"
+            style={
+              selectedGroup.accent
+                ? ({
+                    "--model-level-picker-accent": selectedGroup.accent,
+                  } as CSSProperties)
+                : undefined
+            }
+            className="flex size-4 shrink-0 items-center justify-center font-mono text-[0.6em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] [&_svg]:size-4"
+          >
+            {selectedGroup.icon ?? selectedGroup.label.slice(0, 2)}
+          </span>
+        ) : null}
+        <span data-slot="model-level-picker-trigger-label" className="min-w-0 truncate">
+          {rowLabel}
         </span>
-      ) : null}
-      <span data-slot="model-level-picker-trigger-label" className="min-w-0 truncate">
-        {rowLabel}
-      </span>
-      {fastOn ? (
-        <Zap
+        {fastOn ? (
+          <Zap
+            aria-hidden="true"
+            data-slot="model-level-picker-trigger-fast"
+            className="-ml-0.5 size-3.5 shrink-0"
+            fill="currentColor"
+          />
+        ) : null}
+        {selectedLevel ? (
+          <span
+            data-slot="model-level-picker-trigger-level"
+            className="shrink-0 font-normal text-muted-foreground"
+          >
+            {selectedLevel.label}
+          </span>
+        ) : null}
+        <ChevronDown
           aria-hidden="true"
-          data-slot="model-level-picker-trigger-fast"
-          className="-ml-0.5 size-3.5 shrink-0"
-          fill="currentColor"
+          className="size-3.5 shrink-0 text-muted-foreground"
         />
-      ) : null}
-      {selectedLevel ? (
+      </button>
+      {failureShown ? (
         <span
-          data-slot="model-level-picker-trigger-level"
-          className="shrink-0 font-normal text-muted-foreground"
+          role="alert"
+          data-slot="model-level-picker-error"
+          className="inline-flex items-center gap-1.5 nessa-text-2 text-destructive"
         >
-          {selectedLevel.label}
+          <span>Couldn’t load models.</span>
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={onReload}
+          >
+            Reload
+          </button>
         </span>
       ) : null}
-      <ChevronDown
-        aria-hidden="true"
-        className="size-3.5 shrink-0 text-muted-foreground"
-      />
-    </button>
+    </>
   )
 }
 
