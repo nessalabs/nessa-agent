@@ -3,7 +3,7 @@ use crate::application::{
 };
 use nessa_conversation::application::{
     AskForBase, AskForWork, BaseRefused, ConversationError, EnvironmentFuture, WorkChange,
-    WorkOutcome, WorkStanding, WorkingCopies,
+    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 use nessa_conversation_core::ConversationId;
 use std::{path::PathBuf, sync::Arc};
@@ -50,6 +50,23 @@ impl WorkingCopies for ChatWorkingCopies {
         self.0.folder(&chat.to_string()).map_err(|error| {
             tracing::warn!(%error, %chat, "a chat's own copy can't be read");
             ConversationError::PlacementUnreadable
+        })
+    }
+
+    fn start_of_work(
+        &self,
+        chat: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStart>, ConversationError>> {
+        Box::pin(async move {
+            let start = self.0.start_of_work(&chat.to_string()).await;
+            let start = start.map_err(|error| {
+                tracing::warn!(%error, %chat, "where a chat's changes start can't be read");
+                ConversationError::Unavailable
+            })?;
+            Ok(start.map(|start| WorkStart {
+                branch: start.branch,
+                base: start.base,
+            }))
         })
     }
 

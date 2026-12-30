@@ -434,9 +434,9 @@ export interface ChangesRepository {
   name: string
   /** The checked-out branch, or null when HEAD is detached. */
   branch: string | null
-  /** The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
+  /** The ref the base was found from (for a chat with its own worktree the branch its work goes to, else refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
   baseRef: string | null
-  /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
+  /** What the change is compared with: the merge base of HEAD and baseRef, or for a chat with its own worktree where its work starts, a commit or a tree. Null when the change is compared with the empty tree. */
   baseCommit: string | null
   /** Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com, or null when none is there. */
   github: string | null

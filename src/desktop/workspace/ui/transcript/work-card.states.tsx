@@ -1,0 +1,155 @@
+import type { Feature, State } from "@nessalabs/lightbox"
+import { useEffect, useState } from "react"
+import { Provider } from "react-redux"
+import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import type { ChangesSource, WorkSource } from "../../application/ports"
+import type { ChangeListing } from "../../model/changes"
+import type { ChatWork, WorkRefusal } from "../../model/chat-work"
+import { fakeSource, settle, testStore } from "../../testing"
+import { ChangesProvider } from "../chrome/changes-source"
+import { WorkProvider } from "../chrome/work-source"
+import { WorkCard } from "./work-card"
+
+const sessionId = "c"
+
+function changesOf(files: number): ChangesSource {
+  const listing: ChangeListing = {
+    state: "ready",
+    version: "v1",
+    root: "/repo",
+    repository: {
+      name: "repo",
+      github: null,
+      branch: "work",
+      baseRef: "main",
+      baseCommit: "c".repeat(40),
+    },
+    files: Array.from({ length: files }, (_, index) => ({
+      path: `src/${index}.ts`,
+      oldPath: null,
+      status: "modified",
+      additions: 11,
+      deletions: 2,
+      binary: false,
+      oldBlob: "1".repeat(40),
+      newBlob: "2".repeat(40),
+      largeStamp: null,
+    })),
+    totals: { files, additions: files * 11, deletions: files * 2 },
+    truncated: false,
+  }
+  return {
+    glance: async () => listing,
+    read: async () => listing,
+    file: async () => ({ state: "binary" }),
+    guide: async () => null,
+  }
+}
+
+function Card({ files, source }: { files: number; source: WorkSource }) {
+  const [store, setStore] = useState<ReturnType<typeof testStore>>()
+  useEffect(() => {
+    let gone = false
+    void (async () => {
+      const made = testStore(fakeSource())
+      await made.dispatch(loadWorkspace())
+      made.dispatch(openSession({ sessionId }))
+      await settle()
+      if (!gone) setStore(made)
+    })()
+    return () => {
+      gone = true
+    }
+  }, [])
+  const [changes] = useState(() => changesOf(files))
+  if (!store) return null
+  return (
+    <Provider store={store}>
+      <ChangesProvider source={changes}>
+        <WorkProvider source={source}>
+          <WorkCard sessionId={sessionId} />
+        </WorkProvider>
+      </ChangesProvider>
+    </Provider>
+  )
+}
+
+async function shown(canvas: HTMLElement, selector: string): Promise<HTMLElement> {
+  for (let tries = 0; tries < 100; tries++) {
+    const found = canvas.querySelector<HTMLElement>(selector)
+    if (found) return found
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error(`${selector} never appeared`)
+}
+
+const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
+const lastButton = ".work-card-acts button:last-child"
+
+function state(
+  work: ChatWork,
+  {
+    files = 3,
+    refusal,
+    held = false,
+    until,
+  }: { files?: number; refusal?: WorkRefusal; held?: boolean; until?: string } = {},
+): State {
+  const source: WorkSource = {
+    read: async () => work,
+    change: () => (held ? new Promise(() => {}) : Promise.resolve(refusal ?? "settled")),
+  }
+  return {
+    render: () => <Card files={files} source={source} />,
+    play: async ({ canvas }) => {
+      const button = await shown(canvas, lastButton)
+      if (!until) return
+      button.click()
+      await shown(canvas, until)
+    },
+  }
+}
+
+export default {
+  title: "Transcript/Work card",
+  widths: [320, 480, 720],
+  tags: ["work"],
+} satisfies Feature
+
+export const NotAdded = state(notAdded)
+export const Added = state({ into: "main", canAdd: false, canUndo: true })
+export const MoreSinceTheLastAdd = state({ into: "main", canAdd: true, canUndo: true })
+export const WithoutACount = state(notAdded, { files: 0 })
+export const Adding = state(notAdded, {
+  held: true,
+  until: '[data-chat-work-doing="add"]',
+})
+export const FilesInTheWay = state(notAdded, {
+  refusal: {
+    why: "conflict",
+    files: [
+      "src/desktop/workspace/ui/panes/split-panes.tsx",
+      "src/desktop/workspace/model/a-very-long-folder-name/that-goes-on/pane-tree.ts",
+      "src/desktop/main.tsx",
+      "package.json",
+    ],
+    more: false,
+  },
+  until: "[data-chat-work-refused]",
+})
+export const AddedToALongBranch = state({
+  into: "feature/sign-in-after-a-long-sleep-of-the-laptop",
+  canAdd: false,
+  canUndo: true,
+})
+export const LongBranch = state(
+  {
+    into: "feature/sign-in-after-a-long-sleep-of-the-laptop",
+    canAdd: true,
+    canUndo: true,
+  },
+  {
+    refusal: { why: "branch-in-use", files: [], more: false },
+    until: "[data-chat-work-refused]",
+  },
+)

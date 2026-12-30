@@ -48,6 +48,24 @@ async function openMessageCards(page) {
   await page.waitForTimeout(400)
 }
 
+const workCardSources = [
+  "src/desktop/workspace/ui/transcript/work-card.",
+  "src/desktop/workspace/ui/transcript/work-words.",
+  "src/desktop/workspace/adapters/in-memory/sample-work.",
+]
+
+async function openWorkCard(page, title) {
+  await page.getByText(title).first().click()
+  await page.locator("[data-chat-work]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openRefusedWork(page) {
+  await openWorkCard(page, "Composer page mode threshold")
+  await page.getByRole("button", { name: "Add to project" }).click()
+  await page.locator("[data-chat-work-refused]").waitFor()
+}
+
 async function openSideChat(page) {
   await page.getByRole("button", { name: "Pane actions" }).first().click()
   await page.getByRole("menuitem", { name: "Start side chat" }).click()
@@ -240,6 +258,26 @@ export const screens = [
     },
     sources: messageCardSources,
   },
+  ...[1280, 850].flatMap((width) => [
+    {
+      name: `work-card-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: (page) => openWorkCard(page, "Tint the window from a picture"),
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-in-the-way-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: openRefusedWork,
+      sources: workCardSources,
+    },
+  ]),
   {
     name: "side-chat",
     page: "/desktop.html",

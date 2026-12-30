@@ -6,6 +6,22 @@ use nessa_agent_domain::agent_execution::subagents::{LifetimeState, MAX_READ_PAG
 use nessa_projection::transcript::{lineage, SessionChild, SessionIdentity};
 
 impl ConversationService {
+    pub(in crate::application::service) fn thread_family(
+        &self,
+        id: &ConversationId,
+    ) -> ConversationId {
+        self.inner
+            .ownership
+            .as_ref()
+            .map(|ownership| {
+                ownership
+                    .coordinator
+                    .root_session(&conversation_session(id))
+            })
+            .and_then(|root| ConversationId::new(root.as_str()).ok())
+            .unwrap_or_else(|| id.clone())
+    }
+
     pub async fn whoami(
         &self,
         id: &ConversationId,
