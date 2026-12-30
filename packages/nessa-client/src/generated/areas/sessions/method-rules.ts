@@ -574,7 +574,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   },
   "timers.press": {
     changes: true,
-    repeat: "once",
+    repeat: "remembered",
     requestId: true,
     errors: [
       "session_not_found",
