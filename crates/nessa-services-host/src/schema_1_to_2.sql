@@ -2,19 +2,21 @@ PRAGMA user_version = 2;
 
 ALTER TABLE journal ADD COLUMN service TEXT;
 
-UPDATE journal
-SET service = (
-    SELECT id FROM services
-    WHERE services.chat = journal.chat AND services.name = journal.name
+WITH removals AS MATERIALIZED (
+    SELECT chat, name, max(number) AS last FROM journal
+    WHERE json_extract(what, '$.kind') = 'removed'
+    GROUP BY chat, name
+),
+kept AS MATERIALIZED (
+    SELECT services.id, services.chat, services.name, COALESCE(removals.last, 0) AS after
+    FROM services
+    LEFT JOIN removals ON removals.chat = services.chat AND removals.name = services.name
 )
-WHERE run IS NOT NULL
-    AND json_extract(what, '$.kind') <> 'refused'
-    AND number > COALESCE(
-        (
-            SELECT max(gone.number) FROM journal AS gone
-            WHERE gone.chat = journal.chat
-                AND gone.name = journal.name
-                AND json_extract(gone.what, '$.kind') = 'removed'
-        ),
-        0
-    );
+UPDATE journal
+SET service = kept.id
+FROM kept
+WHERE journal.chat = kept.chat
+    AND journal.name = kept.name
+    AND journal.number > kept.after
+    AND journal.run IS NOT NULL
+    AND json_extract(journal.what, '$.kind') <> 'refused';
