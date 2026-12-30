@@ -476,6 +476,16 @@ impl ConversationService {
                 },
             )));
         }
+        if let Some(services) = &self.inner.chat_services {
+            if let Err(error) = services.chat_goes(&id).await {
+                return Err(ConversationError::DeletionIncomplete(Box::new(
+                    DeletionFailures {
+                        services: Some(error),
+                        ..DeletionFailures::default()
+                    },
+                )));
+            }
+        }
         let slot = self.inner.conversations.lock().await.get(&id).cloned();
         if let Some(slot) = slot {
             let stopped = tokio::select! {

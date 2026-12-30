@@ -26,7 +26,9 @@ A file on a message is an attachment, so this has another word.
 - The gateway keeps companions in memory. Each says that something runs or is open
   now, and a gateway that starts again knows of nothing that is. Whoever put it
   there puts it there again. Rejected: saving them, which would show a button for
-  a phone that is off.
+  a phone that is off. One is not kept there at all: a chat's
+  [running services](../gateway/running-services.md) are known after a restart, so
+  what stands beside the chat is made from them each time it is read.
 - A chat's companions are part of its view, so every window that shows the chat
   hears of a change as it hears of a message. Rejected: a stream of their own.
 - A plugin puts its own view beside a chat and never another plugin's or Nessa's.
@@ -65,17 +67,17 @@ set last is never left on a chat that is gone.
 | What the plugin holds can't be read just now | Its companion is left out until it can, and one more is refused `unavailable`. None loses its place |
 | The chat is archived, and comes back | Its companions are still there |
 | The chat moves to another machine | It has none there. A plugin on that machine puts its own beside it |
-| The gateway starts again | No chat has a companion |
+| The gateway starts again | No chat has a companion, but for the services that still stand |
 
 ## Requirements
 
-- **COMPANION-001**: `sessions.setCompanion` puts a view of the calling plugin beside a chat, with a title and, if given, a status and what the page should show (`at`). It needs `sessions.change` for that chat. The view must be declared by the plugin for the place `focus`, else `not_supported`. Setting it again replaces its words and moves nothing. A person puts only Nessa's own views there, today `simulator` with the simulator's id as `at`; another view of Nessa's is `not_supported`, and a plugin can't put one of Nessa's there.
+- **COMPANION-001**: `sessions.setCompanion` puts a view of the calling plugin beside a chat, with a title and, if given, a status and what the page should show (`at`). It needs `sessions.change` for that chat. The view must be declared by the plugin for the place `focus`, else `not_supported`. Setting it again replaces its words and moves nothing. A person puts only Nessa's own views there, today `simulator` with the simulator's id as `at`; another view of Nessa's is `not_supported`, and a plugin can't put one of Nessa's there. Nobody sets or takes away `services`: it stands there while the chat has services, after all others.
   Required scenarios: set, set-again, undeclared-view, other-chat, person-sets-nessas, plugin-cannot-set-nessas
 - **COMPANION-002**: `sessions.removeCompanion` takes one away, and answers whether there was one. A plugin takes away its own; a person takes away any in a chat they may change. With `at`, it is taken away only while it shows that.
   Required scenarios: plugin-removes-its-own, plugin-cannot-remove-anothers, person-lets-go, nothing-there, removed-while-set, only-what-is-named
 - **COMPANION-003**: A chat's view lists its companions, the one set first first. A change is told to everyone who follows the chat. One whose plugin is not installed, no longer declares the view, or may not change that chat is left out, and followers hear that too. So is one set for a person whose chat it no longer is, unless the chat is the plugin's own. What needs waiting for, such as the installed plugins, is looked up first. Then whose chat it is, who may read it and what stands beside it are decided from one read of the chat, and so is setting one.
   Required scenarios: listed-in-order, followers-told, plugin-removed, right-turned-off, chat-given-to-another, chat-given-to-the-readers-team
-- **COMPANION-004**: A chat has at most 8 companions. One more is refused `plugin_limit_reached` with nothing changed. Deleting a chat takes them along, also when one is being set at that moment. One that may no longer be shown gives its place to a new one. The most there can be fit the chat's view: older turns give way.
+- **COMPANION-004**: A chat has at most 8 companions. One more is refused `plugin_limit_reached` with nothing changed. Deleting a chat takes them along, also when one is being set at that moment. One that may no longer be shown gives its place to a new one. A chat's services come on top of the 8. The most there can be fit the chat's view: older turns give way.
   Required scenarios: ninth-refused, place-given-up, gone-with-the-chat, set-during-delete
 - **COMPANION-005**: A manifest's view may name the place `focus` ([APPPANE-001](../desktop/app-panes.md)). A view that names only `focus` is not offered for a pane, a sidebar row or a tab.
   Required scenarios: focus-declared, focus-is-not-a-pane
@@ -91,6 +93,7 @@ set last is never left on a chat that is gone.
 | Fact | Owner |
 |---|---|
 | What stands beside a chat | `Companions` in `nessa-conversation`, in memory |
+| Whether a chat has services, and how they are doing | `nessa-services`, asked when the chat is read |
 | Which views a plugin has, and where they may show | the installed package |
 | Whether a plugin may change a chat | Cedar, with the plugin's rights |
 | Whose companion it may set or take away | Cedar, asked after it let the caller change the chat |

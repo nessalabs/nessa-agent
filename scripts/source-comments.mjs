@@ -25,6 +25,7 @@ export const cleanRust = [
   "crates/nessa-gateway-endpoint/",
   "crates/nessa-gateway-live/",
   "crates/nessa-gateway-simulators/",
+  "crates/nessa-gateway-services/",
   "crates/nessa-acp/",
   "crates/nessa-device-pairing/",
   "crates/nessa-peer-gateways/",

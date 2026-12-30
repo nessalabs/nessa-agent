@@ -49,12 +49,15 @@ mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
+mod chat_services;
 mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+pub use chat_services::{ChatServices, SERVICES_VIEW};
 pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
     CompanionsFull, KeptCompanion, LentToolNames, PlacedCompanion, SetterSignIn, MAX_COMPANIONS,
+    MOST_BESIDE,
 };
 mod drive_tools;
 mod environment;

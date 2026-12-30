@@ -21,9 +21,12 @@ use nessa_gateway_desk::{
     TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
+use nessa_services::application::Services;
+use nessa_session_view::domain::ConversationId;
 
 use super::auto_continue::ChatsAutoContinue;
 use super::references::ReadableChats;
@@ -51,6 +54,7 @@ pub(super) fn desk(
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
     bookmarks: Option<Arc<PeoplesBookmarks>>,
+    services: Option<Services>,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
@@ -76,6 +80,7 @@ pub(super) fn desk(
     let folders = Arc::new(ChatFolders(chats));
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
     let local_pages = LocalPagesArea::new(pages, folders.clone());
+    let services = ServicesArea::new(services, folders.clone());
     let terminals = TerminalsArea::new(hub.clone(), host, folders);
     Desk {
         routes: terminals
@@ -86,6 +91,7 @@ pub(super) fn desk(
             .join(references.routes())
             .join(local_pages.routes())
             .join(browser_pages.routes())
+            .join(services.routes())
             .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
@@ -190,18 +196,40 @@ impl TerminalPlaces for ChatFolders {
             }
             StartsIn::Conversation(conversation) => TerminalOrigin::Conversation(conversation),
         };
-        let asks = ConversationCaller {
-            organization_id: caller.organization().clone(),
-            principal_id: caller.principal().clone(),
-            surface_id: caller.credential().as_str().to_owned(),
-            action_id: request_id.to_owned(),
-            person: None,
-        };
+        let asks = terminal_caller(caller, request_id);
         match chats.terminal_place(&asks, &origin).await {
             Ok(TerminalPlace::Here { folder }) => Ok(folder),
             Err(ConversationError::ChannelNotFound) => Err(NoPlace::ChannelNotFound),
             Err(ConversationError::NotFound) => Err(NoPlace::ConversationNotFound),
             Err(_) => Err(NoPlace::Unavailable),
+        }
+    }
+}
+
+fn terminal_caller(caller: &Caller, request_id: &str) -> ConversationCaller {
+    ConversationCaller {
+        organization_id: caller.organization().clone(),
+        principal_id: caller.principal().clone(),
+        surface_id: caller.credential().as_str().to_owned(),
+        action_id: request_id.to_owned(),
+        person: None,
+    }
+}
+
+#[async_trait]
+impl MayOpenTerminals for ChatFolders {
+    async fn in_chat(
+        &self,
+        caller: &Caller,
+        request_id: &str,
+        chat: &ConversationId,
+    ) -> Result<(), MayNot> {
+        let chats = self.0.as_ref().ok_or(MayNot::Unavailable)?;
+        let asks = terminal_caller(caller, request_id);
+        match chats.may_open_terminals_in(&asks, chat).await {
+            Ok(()) => Ok(()),
+            Err(ConversationError::NotFound) => Err(MayNot::NoSuchChat),
+            Err(_) => Err(MayNot::Unavailable),
         }
     }
 }

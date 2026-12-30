@@ -542,6 +542,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "bookmarks.list",
     "bookmarks.follow",
     "bookmarks.change",
+    "services.list",
+    "services.start",
+    "services.stop",
+    "services.remove",
+    "services.getLog",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -1091,6 +1096,11 @@ pub enum ProductMethod {
     BookmarksList,
     BookmarksFollow,
     BookmarksChange,
+    ServicesList,
+    ServicesStart,
+    ServicesStop,
+    ServicesRemove,
+    ServicesGetLog,
 }
 
 impl ProductMethod {
@@ -1637,6 +1647,11 @@ impl ProductMethod {
         ProductMethod::BookmarksList,
         ProductMethod::BookmarksFollow,
         ProductMethod::BookmarksChange,
+        ProductMethod::ServicesList,
+        ProductMethod::ServicesStart,
+        ProductMethod::ServicesStop,
+        ProductMethod::ServicesRemove,
+        ProductMethod::ServicesGetLog,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -2185,6 +2200,11 @@ impl ProductMethod {
             "bookmarks.list" => Some(ProductMethod::BookmarksList),
             "bookmarks.follow" => Some(ProductMethod::BookmarksFollow),
             "bookmarks.change" => Some(ProductMethod::BookmarksChange),
+            "services.list" => Some(ProductMethod::ServicesList),
+            "services.start" => Some(ProductMethod::ServicesStart),
+            "services.stop" => Some(ProductMethod::ServicesStop),
+            "services.remove" => Some(ProductMethod::ServicesRemove),
+            "services.getLog" => Some(ProductMethod::ServicesGetLog),
             _ => None,
         }
     }
@@ -2733,6 +2753,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => "bookmarks.list",
             ProductMethod::BookmarksFollow => "bookmarks.follow",
             ProductMethod::BookmarksChange => "bookmarks.change",
+            ProductMethod::ServicesList => "services.list",
+            ProductMethod::ServicesStart => "services.start",
+            ProductMethod::ServicesStop => "services.stop",
+            ProductMethod::ServicesRemove => "services.remove",
+            ProductMethod::ServicesGetLog => "services.getLog",
         }
     }
 
@@ -3280,6 +3305,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => Some("window.read"),
             ProductMethod::BookmarksFollow => Some("window.read"),
             ProductMethod::BookmarksChange => Some("window.change"),
+            ProductMethod::ServicesList => Some("terminals.manage"),
+            ProductMethod::ServicesStart => Some("terminals.manage"),
+            ProductMethod::ServicesStop => Some("terminals.manage"),
+            ProductMethod::ServicesRemove => Some("terminals.manage"),
+            ProductMethod::ServicesGetLog => Some("terminals.manage"),
         }
     }
 
@@ -4505,6 +4535,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => None,
             ProductMethod::BookmarksFollow => None,
             ProductMethod::BookmarksChange => None,
+            ProductMethod::ServicesList => None,
+            ProductMethod::ServicesStart => None,
+            ProductMethod::ServicesStop => None,
+            ProductMethod::ServicesRemove => None,
+            ProductMethod::ServicesGetLog => None,
         }
     }
 
@@ -5052,6 +5087,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => false,
             ProductMethod::BookmarksFollow => false,
             ProductMethod::BookmarksChange => false,
+            ProductMethod::ServicesList => false,
+            ProductMethod::ServicesStart => false,
+            ProductMethod::ServicesStop => false,
+            ProductMethod::ServicesRemove => false,
+            ProductMethod::ServicesGetLog => false,
         }
     }
 
@@ -5599,6 +5639,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => false,
             ProductMethod::BookmarksFollow => false,
             ProductMethod::BookmarksChange => false,
+            ProductMethod::ServicesList => false,
+            ProductMethod::ServicesStart => false,
+            ProductMethod::ServicesStop => false,
+            ProductMethod::ServicesRemove => false,
+            ProductMethod::ServicesGetLog => false,
         }
     }
 
@@ -6146,6 +6191,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => false,
             ProductMethod::BookmarksFollow => false,
             ProductMethod::BookmarksChange => true,
+            ProductMethod::ServicesList => false,
+            ProductMethod::ServicesStart => true,
+            ProductMethod::ServicesStop => true,
+            ProductMethod::ServicesRemove => true,
+            ProductMethod::ServicesGetLog => false,
         }
     }
 
@@ -6693,6 +6743,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => false,
             ProductMethod::BookmarksFollow => false,
             ProductMethod::BookmarksChange => true,
+            ProductMethod::ServicesList => false,
+            ProductMethod::ServicesStart => true,
+            ProductMethod::ServicesStop => true,
+            ProductMethod::ServicesRemove => true,
+            ProductMethod::ServicesGetLog => false,
         }
     }
 
@@ -7240,6 +7295,11 @@ impl ProductMethod {
             ProductMethod::BookmarksList => ProductLane::Requests,
             ProductMethod::BookmarksFollow => ProductLane::Requests,
             ProductMethod::BookmarksChange => ProductLane::Requests,
+            ProductMethod::ServicesList => ProductLane::Requests,
+            ProductMethod::ServicesStart => ProductLane::Requests,
+            ProductMethod::ServicesStop => ProductLane::Requests,
+            ProductMethod::ServicesRemove => ProductLane::Requests,
+            ProductMethod::ServicesGetLog => ProductLane::Requests,
         }
     }
 
@@ -9261,6 +9321,21 @@ impl ProductMethod {
             }
             ProductMethod::BookmarksChange => {
                 decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
+            }
+            ProductMethod::ServicesList => {
+                decodes::<nessa_contract_desk::methods::ServicesList>(params)
+            }
+            ProductMethod::ServicesStart => {
+                decodes::<nessa_contract_desk::methods::ServicesStart>(params)
+            }
+            ProductMethod::ServicesStop => {
+                decodes::<nessa_contract_desk::methods::ServicesStop>(params)
+            }
+            ProductMethod::ServicesRemove => {
+                decodes::<nessa_contract_desk::methods::ServicesRemove>(params)
+            }
+            ProductMethod::ServicesGetLog => {
+                decodes::<nessa_contract_desk::methods::ServicesGetLog>(params)
             }
         }
     }

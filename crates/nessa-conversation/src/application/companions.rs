@@ -16,6 +16,8 @@ use std::{
 };
 
 pub const MAX_COMPANIONS: usize = 8;
+pub const MOST_BESIDE: usize = 9;
+const _: () = assert!(MOST_BESIDE == MAX_COMPANIONS + 1);
 
 const NESSAS_VIEWS: [&str; 1] = ["simulator"];
 
@@ -124,7 +126,7 @@ impl KeptCompanion {
 }
 
 impl Companion {
-    fn view(self) -> ConversationCompanion {
+    pub(super) fn view(self) -> ConversationCompanion {
         ConversationCompanion {
             plugin_id: match self.key.owner {
                 CompanionOwner::Nessa => None,

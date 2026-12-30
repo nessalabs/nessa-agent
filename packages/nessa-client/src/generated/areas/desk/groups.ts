@@ -40,6 +40,11 @@ export const areaProductGroups = {
     listBrowserPages: "browserPages.list",
     listBookmarks: "bookmarks.list",
     changeBookmark: "bookmarks.change",
+    listServices: "services.list",
+    startService: "services.start",
+    stopService: "services.stop",
+    removeService: "services.remove",
+    getServiceLog: "services.getLog",
   },
 } as const
 export const areaPluginGroups = {

@@ -203,7 +203,7 @@ fn spec_services_007_log_cut_and_marked() {
     within(async {
         logs.keep_within_limit(&id, 1).await;
         let part = logs.tail(&id, 1).await.unwrap();
-        assert!(part.length <= 20_000);
+        assert!(part.text.len() <= 20_000);
         assert!(part.text.starts_with("[Nessa removed older lines"));
         assert!(part.text.ends_with("line 3998\nline 3999\n"));
         let second = part.text.lines().nth(1).unwrap();

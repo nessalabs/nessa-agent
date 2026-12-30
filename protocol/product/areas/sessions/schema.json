@@ -3209,13 +3209,13 @@
           "description": "Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine."
         },
         "companions": {
-          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MAX_COMPANIONS",
+          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MOST_BESIDE",
           "type": "array",
-          "maxItems": 8,
+          "maxItems": 9,
           "items": {
             "$ref": "#/$defs/SessionCompanion"
           },
-          "description": "What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none."
+          "description": "What stands beside this session now, the one put there first first, and its services last. Views that were put there are held in memory only, so they are gone after a restart. Absent while there is none."
         },
         "lease": {
           "$ref": "#/$defs/SessionLease",

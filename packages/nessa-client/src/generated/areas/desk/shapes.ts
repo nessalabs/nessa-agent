@@ -22,6 +22,12 @@ export type AreaShapeName =
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
   | "ServerHealthResult"
+  | "Service"
+  | "ServiceState"
+  | "ServicesGetLogResult"
+  | "ServicesListResult"
+  | "ServicesStartResult"
+  | "ServicesStopResult"
   | "TabKind"
   | "TerminalId"
   | "TerminalListed"
@@ -105,6 +111,18 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
+  Service:
+    '{"type":["object"],"additionalProperties":false,"properties":{"serviceId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"name":{"type":["string"],"minLength":1,"maxLength":40},"command":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192},"port":{"type":["integer"],"minimum":1,"maximum":65535},"run":{"type":["integer"],"minimum":1,"maximum":4294967295},"state":{"$ref":"ServiceState"},"leftOver":{"type":["boolean"]}},"required":["serviceId","name","command","run","state","leftOver"]}',
+  ServiceState:
+    '{"type":["string"],"enum":["starting","running","answering","stopping","still_running","stopped","ended","failed"]}',
+  ServicesGetLogResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"run":{"type":["integer"],"minimum":1,"maximum":4294967295},"text":{"type":["string"],"maxLength":28672,"x-utf8MaxBytes":28672},"cut":{"type":["boolean"]}},"required":["run","text","cut"]}',
+  ServicesListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":32,"items":{"$ref":"Service"}}},"required":["items"]}',
+  ServicesStartResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"service":{"$ref":"Service"}},"required":["service"]}',
+  ServicesStopResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"service":{"$ref":"Service"}},"required":["service"]}',
   TabKind:
     '{"type":["string"],"enum":["page","session","artifact","view","browser","terminal","artifacts","sessions","newSession"]}',
   TerminalId:
@@ -237,5 +255,10 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "bookmarks.list": ["BookmarksListResult"],
   "bookmarks.follow": ["EmptyResult"],
   "bookmarks.change": ["BookmarksChangeResult"],
+  "services.list": ["ServicesListResult"],
+  "services.start": ["ServicesStartResult"],
+  "services.stop": ["ServicesStopResult"],
+  "services.remove": ["EmptyResult"],
+  "services.getLog": ["ServicesGetLogResult"],
 }
 export const areaMethodChanges = { "bookmarks.follow": "BookmarksFollowed" } as const

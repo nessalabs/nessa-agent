@@ -80,6 +80,15 @@ shows all of them. Issue: [#3292](https://github.com/nessalabs/nessa-agent/issue
 - **Only on this computer.** A chat whose folder is elsewhere is refused, and so is
   Windows for now.
 
+## What reaches it
+
+| Who | How |
+|---|---|
+| The chat's agent | The `nessa-services` tools: `start` (name, command, port), `list`, `read_log`, `stop`, `remove` |
+| A person's window or phone | `services.list`, `services.start` (start one again), `services.stop`, `services.remove`, `services.getLog` |
+
+The calls are not offered to the CLI or to other apps' tools: a person there has a terminal.
+
 ## State and order
 
 ```mermaid
@@ -159,13 +168,13 @@ list when a person or its agent removes it, or with its chat. The model is on th
 | The folder of a chat, and when it goes | `nessa-conversation` and [chat base](chat-base.md) |
 | Whether a person may use a project's folder | `TerminalPlaces`, with Cedar |
 | Whether an agent may start one | the chat's tool admission, as for background commands |
-| What stands beside a chat | `Companions`, which takes `services` as a second view of Nessa's own. COMPANION-001 changes to let `nessa-services` set it |
+| What stands beside a chat | [companions](../agents/session-companions.md), which add `services` when the chat is read |
 
 ## Plan
 
 - [x] `rules` The states in `nessa-services-core`, the state page and its model with controls that break it.
 - [x] `keep` Running, adopting, stopping and the log, over Shepherd.
-- [ ] `calls` The gateway's calls and the agent's tools beside `nessa-background`, the rights and the record.
+- [x] `calls` The gateway's calls and the agent's tools beside `nessa-background`, the rights and the record.
 - [ ] `window` The list beside a chat, from Nessa's components, held against the mock.
 - [ ] `story` The evaluation story.
 

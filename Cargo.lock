@@ -5992,6 +5992,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-services"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-ports",
+ "nessa-contract-desk",
+ "nessa-conversation-core",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-services",
+ "nessa-services-host",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
@@ -6970,6 +6988,7 @@ dependencies = [
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-project-files",
+ "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
  "nessa-gateway-work",
@@ -7005,6 +7024,8 @@ dependencies = [
  "nessa-sdk",
  "nessa-secrets",
  "nessa-server-backup",
+ "nessa-services",
+ "nessa-services-host",
  "nessa-session-view",
  "nessa-shared-docs",
  "nessa-simulators",

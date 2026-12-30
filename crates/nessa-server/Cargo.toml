@@ -44,9 +44,12 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-away = { path = "../nessa-away" }
 nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-services = { path = "../nessa-services" }
+nessa-services-host = { path = "../nessa-services-host" }
 nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-gateway-services = { path = "../nessa-gateway-services" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }

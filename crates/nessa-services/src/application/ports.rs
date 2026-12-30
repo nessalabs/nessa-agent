@@ -53,8 +53,7 @@ pub trait Ports: Send + Sync {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LogPart {
     pub text: String,
-    pub starts_at: u64,
-    pub length: u64,
+    pub cut: bool,
 }
 
 #[async_trait]

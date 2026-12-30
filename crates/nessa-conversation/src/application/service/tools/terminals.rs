@@ -88,6 +88,17 @@ impl ConversationService {
         }
     }
 
+    pub async fn may_open_terminals_in(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.admit_terminal(caller, AccessResource::of(&record))
+    }
+
     pub async fn terminal_place(
         &self,
         caller: &ConversationCaller,

@@ -225,7 +225,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
-  Nessa's own view there is the simulator (SIMVIEW), `src/desktop/simulators/`:
+  Nessa's own views there are the services and the simulator. The services (SERVICES)
+  are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
+  was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
+  runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
   draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it

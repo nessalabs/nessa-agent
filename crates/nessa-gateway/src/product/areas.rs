@@ -202,6 +202,11 @@ answered_by_areas! {
     PreviewsOpen
     LocalPagesRequest
     LocalPagesRead
+    ServicesList
+    ServicesStart
+    ServicesStop
+    ServicesRemove
+    ServicesGetLog
     WindowPublishBrowserPages
     BrowserPagesList
     GatewayGetHealth

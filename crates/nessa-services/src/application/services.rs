@@ -6,7 +6,7 @@ use std::{
 };
 
 use nessa_conversation_core::ConversationId;
-use nessa_services_core::{may_start, Asked, Event, Run, StartAnswer};
+use nessa_services_core::{last_lines, may_start, plain, Asked, Event, Run, StartAnswer};
 use tokio::sync::watch;
 
 use super::keeping::{self, Slot};
@@ -14,7 +14,15 @@ use super::{Keeper, LogPart, Logs, Ports, ServiceStore, StoreProblem};
 use crate::domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, What};
 
 pub const MOST_RUNNING: usize = 8;
-const MOST_KEPT: usize = 32;
+pub const MOST_KEPT: usize = 32;
+pub const LONGEST_LOG: usize = 28 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunLog {
+    pub run: u32,
+    pub text: String,
+    pub cut: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct StartRequest {
@@ -166,10 +174,30 @@ impl Services {
         .await
     }
 
-    pub async fn log(&self, id: &ServiceId) -> Result<LogPart, NotDone> {
+    pub async fn log(&self, id: &ServiceId) -> Result<RunLog, NotDone> {
         let service = self.find(id).ok_or(NotDone::NoSuchService)?;
-        let read = self.parts.logs.tail(id, service.run.number()).await;
-        read.map_err(|_| NotDone::Unavailable)
+        let run = service.run.number();
+        let read = self.parts.logs.tail(id, run).await;
+        let LogPart { text, cut } = read.map_err(|_| NotDone::Unavailable)?;
+        let whole = plain(&text);
+        let text = last_lines(&whole, LONGEST_LOG);
+        Ok(RunLog {
+            run,
+            cut: cut || text.len() < whole.len(),
+            text: text.to_owned(),
+        })
+    }
+
+    pub fn standing(&self) -> HashMap<ConversationId, Vec<Service>> {
+        let mut chats: HashMap<_, Vec<_>> = HashMap::new();
+        for slot in self.parts.slots().values() {
+            let service = slot.now();
+            chats.entry(service.chat.clone()).or_default().push(service);
+        }
+        for services in chats.values_mut() {
+            services.sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()));
+        }
+        chats
     }
 
     pub async fn chat_goes(&self, chat: &ConversationId) -> Result<(), NotDone> {

@@ -103,6 +103,26 @@
     {
       "method": "bookmarks.follow",
       "reason": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "services.list",
+      "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "services.start",
+      "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "services.stop",
+      "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "services.remove",
+      "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "services.getLog",
+      "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
     }
   ],
   "methods": [

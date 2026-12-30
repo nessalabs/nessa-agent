@@ -250,6 +250,36 @@
       "grant": "window.change",
       "lane": "requests",
       "result": "BookmarksChangeResult"
+    },
+    "services.list": {
+      "params": "ServicesListParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ServicesListResult"
+    },
+    "services.start": {
+      "params": "ServicesStartParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ServicesStartResult"
+    },
+    "services.stop": {
+      "params": "ServicesStopParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ServicesStopResult"
+    },
+    "services.remove": {
+      "params": "ServicesRemoveParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "services.getLog": {
+      "params": "ServicesGetLogParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ServicesGetLogResult"
     }
   },
   "events": {

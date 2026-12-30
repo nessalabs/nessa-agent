@@ -44,6 +44,13 @@ export const appFeatures = [
     simple: false,
     advanced: true,
   },
+  {
+    id: "services",
+    label: "Services",
+    detail: "Beside a chat, the servers its agent started.",
+    simple: false,
+    advanced: true,
+  },
 ] as const satisfies readonly AppFeatureShape[]
 
 export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
@@ -59,7 +66,7 @@ export const appPresets = [
   {
     id: "everything",
     label: "Everything",
-    features: ["terminal-settings", "ssh-hosts", "teams", "step-agents"],
+    features: ["terminal-settings", "ssh-hosts", "teams", "step-agents", "services"],
   },
   { id: "agents", label: "Several agents", features: ["step-agents"] },
   { id: "team", label: "Working as a team", features: ["teams", "step-agents"] },

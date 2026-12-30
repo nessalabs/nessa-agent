@@ -268,6 +268,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
 fn deletion(out: &mut String, failures: &DeletionFailures) {
     let DeletionFailures {
         background_tasks,
+        services,
         stop,
         history,
         history_leased_elsewhere,
@@ -299,6 +300,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         ("attachments", attachments),
         ("summary", summary),
         ("schedule", schedule),
+        ("services", services),
         ("side-chats", side_chats),
         ("artifacts", artifacts),
         ("tombstone", tombstone),

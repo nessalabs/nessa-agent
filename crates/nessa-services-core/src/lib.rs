@@ -7,6 +7,6 @@ mod start;
 #[cfg(kani)]
 mod services_proofs;
 
-pub use log::cut;
+pub use log::{cut, last_lines, plain};
 pub use run::{Event, Run, State};
 pub use start::{may_start, Asked, StartAnswer};

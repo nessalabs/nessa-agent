@@ -250,6 +250,7 @@ pub enum StopFailure {
 #[derive(Clone, Debug, Default)]
 pub struct DeletionFailures {
     pub background_tasks: Option<super::background_tasks::BackgroundTaskError>,
+    pub services: Option<ConversationError>,
     pub stop: Option<StopFailure>,
     pub history: Option<ConversationError>,
     pub history_leased_elsewhere: bool,
@@ -269,6 +270,7 @@ impl DeletionFailures {
     pub fn is_empty(&self) -> bool {
         self.stop.is_none()
             && self.background_tasks.is_none()
+            && self.services.is_none()
             && self.history.is_none()
             && !self.history_leased_elsewhere
             && self.provider.is_none()

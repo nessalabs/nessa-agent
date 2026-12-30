@@ -31,6 +31,19 @@ const bytesOf = (text: string) => encoder.encode(text).length
 
 const lines = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n")
 
+export function quotableEnd(
+  text: string,
+  { quoteBytes }: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
+): string {
+  const all = lines(text).trimEnd().split("\n")
+  let room = quoteBytes + 1
+  const fits = all.reduceRight((kept, line) => {
+    room -= bytesOf(line) + 1
+    return room < 0 ? kept : kept + 1
+  }, 0)
+  return all.slice(-Math.max(fits, 1)).join("\n")
+}
+
 export function quotedPassageOf(
   quote: string,
   comment: string,

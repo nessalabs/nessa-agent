@@ -102,11 +102,9 @@ fn tail(path: &Path) -> io::Result<LogPart> {
     } else {
         after_a_line(&bytes)
     };
-    let starts_at = start + (bytes.len() - shown.len()) as u64;
     Ok(LogPart {
         text: String::from_utf8_lossy(shown).into_owned(),
-        starts_at,
-        length: starts_at + shown.len() as u64,
+        cut: start > 0,
     })
 }
 

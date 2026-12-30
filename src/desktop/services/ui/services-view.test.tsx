@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import type { ServicesSource } from "../application/ports"
+import type { Service } from "../model/service"
+import { sampleServices, sampleServicesList } from "../testing"
+import { ServicesView } from "./services-view"
+
+let root: Root
+let place: HTMLElement
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  place = document.body.appendChild(document.createElement("div"))
+  root = createRoot(place)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+const show = (source: ServicesSource, at = "1", onQuote = vi.fn()) =>
+  act(async () =>
+    root.render(
+      <ServicesView source={source} sessionId="chat" at={at} onQuote={onQuote} />,
+    ),
+  )
+
+const row = (name: string) => place.querySelector<HTMLElement>(`[data-service="${name}"]`)
+const named = (label: string) =>
+  place.querySelector<HTMLElement>(`[aria-label="${label}"]`)
+const press = (at: HTMLElement | null | undefined) => act(async () => at?.click())
+const button = (words: string) =>
+  [...place.querySelectorAll("button")].find((each) => each.textContent === words)
+
+const [api, shop] = sampleServicesList as readonly [Service, Service, Service]
+
+it("[SERVICES-010|test|opens-its-page] links to the page of what answers", async () => {
+  await show(sampleServices())
+  expect(row("Shop")?.querySelector("a")?.href).toBe("http://localhost:3000/")
+  expect(row("Worker")?.querySelector("a")).toBeNull()
+})
+
+it("[SERVICES-010|test|stops] stops one, says so, and offers to start it again", async () => {
+  await show(sampleServices())
+  await press(named("Stop Shop"))
+  expect(row("Shop")?.dataset.state).toBe("stopped")
+  expect(row("Shop")?.textContent).toContain("Stopped")
+  expect(place.textContent).toContain("2 running")
+  await press(named("Start Shop"))
+  expect(row("Shop")?.dataset.state).toBe("answering")
+})
+
+it("stops all, and starts all once nothing runs", async () => {
+  await show(sampleServices())
+  await press(button("Stop all"))
+  expect(place.textContent).toContain("Nothing running")
+  await press(button("Start all"))
+  expect(place.textContent).toContain("3 running")
+})
+
+it("offers no Stop all for one", async () => {
+  await show(sampleServices(sampleServicesList.slice(0, 1)))
+  expect(button("Stop all")).toBeUndefined()
+})
+
+it("[SERVICES-010|test|shows-its-log] opens one log at a time and gives it to the chat", async () => {
+  const onQuote = vi.fn()
+  await show(sampleServices(undefined, "ready\n"), "1", onQuote)
+  await press(row("Shop")?.querySelector<HTMLElement>(".service-open"))
+  expect(row("Shop")?.querySelector("pre")?.textContent).toBe("ready")
+  await press(button("Add to chat"))
+  expect(onQuote).toHaveBeenCalledExactlyOnceWith("ready")
+  await press(row("API")?.querySelector<HTMLElement>(".service-open"))
+  expect(place.querySelectorAll("pre")).toHaveLength(1)
+})
+
+it("removes only what is over", async () => {
+  const over: Service = { ...api, state: "ended" }
+  await show(sampleServices([over, shop]))
+  await press(row("Shop")?.querySelector<HTMLElement>(".service-open"))
+  expect(named("Remove Shop")).toBeNull()
+  await press(row("API")?.querySelector<HTMLElement>(".service-open"))
+  await press(named("Remove API"))
+  expect(row("API")).toBeNull()
+})
+
+it("says why an act was refused, and keeps the row", async () => {
+  const source: ServicesSource = {
+    ...sampleServices([{ ...shop, state: "stopped" }]),
+    act: async () => ({ ok: false, why: "port_taken" }),
+  }
+  await show(source)
+  await press(named("Start Shop"))
+  expect(row("Shop")?.textContent).toContain("Port 3000 is already in use.")
+})
+
+it("reads the list again when what stands beside the chat changes", async () => {
+  const list = vi.fn(sampleServices().list)
+  const source = { ...sampleServices(), list }
+  await show(source)
+  await show(source)
+  expect(list).toHaveBeenCalledTimes(1)
+  await show(source, "2")
+  expect(list).toHaveBeenCalledTimes(2)
+})
+
+it("[SERVICES-010|test|each-state] says that the list can't be read, and tries again", async () => {
+  let isDown = true
+  const well = sampleServices()
+  await show({
+    ...well,
+    list: async (chat) => (isDown ? { ok: false, why: "unanswered" } : well.list(chat)),
+  })
+  expect(place.textContent).toContain("Can’t show the services")
+  isDown = false
+  await press(button("Try again"))
+  expect(place.textContent).toContain("3 running")
+})
+
+it("[SERVICES-010|test|each-state] says that there are none", async () => {
+  await show(sampleServices([]))
+  expect(place.textContent).toContain("No services")
+})

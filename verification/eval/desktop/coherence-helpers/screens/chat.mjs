@@ -23,6 +23,7 @@ import {
   terminalSources,
   openTerminal,
   companionScreens,
+  servicesScreens,
   simulatorScreens,
   reloadedInTheme,
 } from "../shared.mjs"
@@ -179,6 +180,7 @@ export const screens = [
   },
   ...handoverScreens,
   ...companionScreens,
+  ...servicesScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",

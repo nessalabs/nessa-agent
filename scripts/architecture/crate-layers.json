@@ -633,6 +633,10 @@
       "layer": "adapters",
       "area": "machines"
     },
+    "nessa-gateway-services": {
+      "layer": "adapters",
+      "area": "desk"
+    },
     "nessa-gateway-people": {
       "layer": "adapters",
       "area": "people"

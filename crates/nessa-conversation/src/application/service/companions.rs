@@ -2,9 +2,9 @@ use std::{collections::HashMap, slice};
 
 use super::{load_conversation, to_its_end, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, CompanionError, CompanionKey,
-    CompanionOf, CompanionOwner, ConversationCaller, ConversationError, KeptCompanion,
-    PlacedCompanion,
+    chat_services, AccessAction, AccessAsk, AccessDecision, AccessDenial, CompanionError,
+    CompanionKey, CompanionOf, CompanionOwner, ConversationCaller, ConversationError,
+    KeptCompanion, PlacedCompanion,
 };
 use crate::domain::Conversation;
 use nessa_auth_ports::{
@@ -38,6 +38,15 @@ pub(in crate::application::service) fn with_companions(
 }
 
 impl ConversationService {
+    pub async fn is_gone(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id).await?;
+        Ok(record.is_none())
+    }
+
+    pub fn beside_chat_changed(&self, id: &ConversationId) {
+        self.inner.live_changes.publish(id);
+    }
+
     pub fn companion_views_changed(&self) {
         self.inner.companions.wake(&self.inner.live_changes);
     }
@@ -222,11 +231,12 @@ impl ConversationService {
                 .map(|one| one.companion.key.is_nessas_own())
                 .collect()
         });
-        kept.into_iter()
-            .zip(standing)
-            .filter(|(_, stands)| *stands)
-            .map(|(one, _)| one.view())
-            .collect()
+        let services = self.inner.chat_services.as_ref();
+        let services = services.and_then(|services| services.beside(record.id()));
+        let set = kept.into_iter().zip(standing);
+        let set = set.filter(|(_, stands)| *stands).map(|(one, _)| one.view());
+        let services = services.map(|words| chat_services::companion(words).view());
+        set.chain(services).collect()
     }
 
     pub async fn standing_companions(

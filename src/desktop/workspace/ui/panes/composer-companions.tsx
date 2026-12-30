@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useFeature } from "../../../app-mode"
 import { appName } from "../../../installed-apps/model/app-name"
 import { useClearsComposer } from "../../../ui/clears-composer"
 import { AppIcon } from "../../../ui/app-face/app-icon"
@@ -14,25 +15,29 @@ import { tooltip } from "../../../ui/tooltip"
 import { openView } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
-import { companionKey, companionLabel, type Companion } from "../../model/companion"
+import {
+  companionKey,
+  companionLabel,
+  isServices,
+  type Companion,
+} from "../../model/companion"
 import { sharedHere } from "../share-people"
 
-function CompanionFace({ appId }: Pick<Companion, "appId">) {
-  return appId === null ? (
-    <DesktopIcon name="phone" />
-  ) : (
-    <AppIcon appId={appId} name={appName(appId)} size={14} />
-  )
+function CompanionFace({ companion }: { companion: Companion }) {
+  const { appId } = companion
+  if (appId !== null) return <AppIcon appId={appId} name={appName(appId)} size={14} />
+  return <DesktopIcon name={isServices(companion) ? "server" : "phone"} />
 }
 
 export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
   const [isOpen, setIsOpen] = useState(false)
   const { trigger, side, sideOffset } = useClearsComposer(isOpen, "top")
-  const companions = useWorkspaceSelector(
+  const services = useFeature("services")
+  const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
-  const [first, ...others] = companions ?? []
+  const [first, ...others] = (all ?? []).filter((each) => services || !isServices(each))
   if (!first || sharedHere(sessionId) === undefined) return null
   const open = ({ appId, view }: Companion) =>
     dispatch(openView({ kind: "companion", sessionId, companion: { appId, view } }))
@@ -47,7 +52,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
         {...tooltip(label, { side: "above" })}
         onClick={() => open(first)}
       >
-        <CompanionFace appId={first.appId} />
+        <CompanionFace companion={first} />
       </button>
     )
   }
@@ -78,7 +83,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
             data-companion={companionKey(companion)}
             onSelect={() => open(companion)}
           >
-            <CompanionFace appId={companion.appId} />
+            <CompanionFace companion={companion} />
             <span className="desktop-composer-companion-title">{companion.title}</span>
             {companion.status ? <MenuShortcut>{companion.status}</MenuShortcut> : null}
           </MenuItem>

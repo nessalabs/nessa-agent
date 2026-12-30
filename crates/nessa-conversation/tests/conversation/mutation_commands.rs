@@ -2283,6 +2283,9 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
 #[path = "background_tasks.rs"]
 mod background_tasks;
 
+#[path = "chat_services.rs"]
+mod chat_services;
+
 #[tokio::test]
 async fn a_replacement_during_preparation_refuses_the_answer() {
     let directory = tempfile::tempdir().unwrap();

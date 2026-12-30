@@ -4,10 +4,17 @@ import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
-import { companionNamed, simulatorView, type CompanionRef } from "../../model/companion"
+import {
+  companionNamed,
+  isServices,
+  simulatorView,
+  type CompanionRef,
+} from "../../model/companion"
+import { ServicesContext } from "../../../services/ui/services-context"
 import { SimulatorsContext } from "../../../simulators/ui/simulators-context"
 import { useAppContent } from "../app-content"
 import { sharedHere } from "../share-people"
+import { ChatServices } from "./chat-services"
 import { ChatSimulator } from "./chat-simulator"
 import "../artifacts/artifacts.css"
 import "./chat-companion.css"
@@ -21,7 +28,10 @@ export function ChatCompanion(props: {
   frame: ViewFrame
 }) {
   const simulators = useContext(SimulatorsContext)
+  const services = useContext(ServicesContext)
   const { appId, view } = props.companion
+  if (services && isServices(props.companion))
+    return <ChatServices {...props} here={services} />
   return simulators && appId === null && view === simulatorView ? (
     <ChatSimulator {...props} here={simulators} />
   ) : (

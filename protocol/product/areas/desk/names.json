@@ -57,6 +57,13 @@
       "many": "bookmarks",
       "area": "desk",
       "client": "window"
+    },
+    "services": {
+      "one": "service",
+      "many": "services",
+      "area": "desk",
+      "client": "window",
+      "permission": "terminals"
     }
   },
   "methods": {
@@ -295,6 +302,36 @@
       "area": "desk",
       "client": "window.changeBookmark",
       "permission": "window.change",
+      "right": null
+    },
+    "services.list": {
+      "area": "desk",
+      "client": "window.listServices",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.start": {
+      "area": "desk",
+      "client": "window.startService",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.stop": {
+      "area": "desk",
+      "client": "window.stopService",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.remove": {
+      "area": "desk",
+      "client": "window.removeService",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.getLog": {
+      "area": "desk",
+      "client": "window.getServiceLog",
+      "permission": "terminals.manage",
       "right": null
     }
   },

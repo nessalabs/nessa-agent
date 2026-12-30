@@ -920,6 +920,7 @@ struct Inner {
     directory: Option<Arc<super::DirectoryAccess>>,
     setup: Option<Arc<super::SetupSteps>>,
     companions: super::Companions,
+    chat_services: Option<Arc<dyn super::ChatServices>>,
     permission_rules: Option<Arc<dyn PermissionRules>>,
     creating: creating::CreatingState,
     sending: sending::SendingState,
@@ -1345,6 +1346,7 @@ impl ConversationService {
             permission_rules,
             companion_views,
             lent_tools,
+            chat_services,
             before_open,
             reply_styles,
             step_agents,
@@ -1456,6 +1458,7 @@ impl ConversationService {
                     directory,
                     setup: setup_steps,
                     companions: super::Companions::new(companion_views, lent_tools),
+                    chat_services,
                     permission_rules,
                     creating: creating::CreatingState::new(
                         message_commit_clock,
