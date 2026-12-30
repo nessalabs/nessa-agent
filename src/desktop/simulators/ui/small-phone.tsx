@@ -6,6 +6,7 @@ import { smallSize, type SmallSize } from "../model/small-size"
 import { LivePhone } from "./live-phone"
 import type { SimulatorsHere } from "./simulators-context"
 import { useLivePhone } from "./use-live-phone"
+import { usePhoneList } from "./use-phone-list"
 import "./simulator-view.css"
 import "./small-phone.css"
 
@@ -31,12 +32,13 @@ export function SmallPhone({
   children: Framed
 }) {
   const [phone, setPhone] = useState<Phone>()
-  const { source } = here
+  const lists = usePhoneList(here.source)
   const look = useCallback(async () => {
-    const answer = await source.list()
+    const answer = await lists.ask()
+    if (!answer) return
     if (answer.ok) setPhone(phoneToWatch(answer.value, phoneId))
     else if (answer.why === "denied") setPhone(undefined)
-  }, [source, phoneId])
+  }, [lists, phoneId])
   useVisibilityPoll({
     enabled: true,
     immediate: true,

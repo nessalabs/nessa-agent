@@ -82,9 +82,11 @@ async function open({ isOn = true, missing = false } = {}) {
   const closed: string[] = []
   const watch = source.watch
   let end: ((why: "lost" | "denied") => void) | undefined
+  let list = source.list
   const here = {
     source: {
       ...source,
+      list: () => list(),
       watch: ((phoneId, reader) => {
         watched.push(phoneId)
         end = reader.ended
@@ -146,6 +148,9 @@ async function open({ isOn = true, missing = false } = {}) {
     show,
     stands: (sessionId: string, companions: readonly Companion[]) =>
       act(() => stands(sessionId, companions)),
+    lists: (next: typeof list) => {
+      list = next
+    },
     end: (why: "lost" | "denied") => act(async () => end?.(why)),
     view: () => store.getState().workspace.chatDetails.view,
     resize: (next: typeof roomNow) =>
@@ -230,6 +235,33 @@ it("[SIMVIEW-019|test|gone] goes when the picture may not be seen", async () => 
   await appears()
   await end("denied")
   expect(corner()).toBeNull()
+})
+
+it("[SIMVIEW-019|test|gone] stays gone when an older list still says the phone is on", async () => {
+  const { lists, end, watched } = await open()
+  await appears()
+  const on = {
+    ok: true as const,
+    value: { phones: samplePhones.map((each) => ({ ...each, power: "on" as const })) },
+  }
+  let answerLate = () => {}
+  lists(() => new Promise((done) => (answerLate = () => done(on))))
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"))
+    await quiet()
+  })
+  lists(async () => ({
+    ok: true,
+    value: { phones: on.value.phones.map((each) => ({ ...each, power: "off" })) },
+  }))
+  await end("lost")
+  await act(quiet)
+  await act(async () => {
+    answerLate()
+    await quiet()
+  })
+  expect(corner()).toBeNull()
+  expect(watched).toEqual(["17"])
 })
 
 it("[SIMVIEW-019|test|never-in-the-way] leaves room for it at the end of the chat, and scrolls the chat", async () => {

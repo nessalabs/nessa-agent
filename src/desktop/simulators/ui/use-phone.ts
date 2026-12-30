@@ -14,6 +14,7 @@ import {
 } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { troubleOf } from "../model/words"
+import { usePhoneList } from "./use-phone-list"
 
 const lookSoonMs = 1_000
 const lookMs = 4_000
@@ -34,18 +35,14 @@ export function usePhone({
   const [session, tell] = useReducer(phoneSession, newPhoneSession)
   const shown = phonesShown(session, beside)
 
-  const lists = useRef({ asked: 0, oldest: 0 })
-  const forgetLists = () => {
-    lists.current.oldest = lists.current.asked + 1
-  }
+  const lists = usePhoneList(source)
+  const forgetLists = lists.forget
   const look = useCallback(async () => {
-    const own = ++lists.current.asked
-    const answer = await source.list()
-    if (own < lists.current.oldest) return
-    lists.current.oldest = own
+    const answer = await lists.ask()
+    if (!answer) return
     if (answer.ok) return tell({ type: "listed", listed: answer.value })
     tell({ type: "refused", why: answer.why === "denied" ? "denied" : "unanswered" })
-  }, [source])
+  }, [lists])
   useVisibilityPoll({
     enabled: isChatKnown,
     immediate: true,
