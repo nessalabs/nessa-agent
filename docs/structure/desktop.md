@@ -81,6 +81,15 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What an agent does on the screen goes through the panel's page too.
+  `src-tauri/src/typing/` owns the field the person was in, and the words typed
+  there. `src-tauri/src/card/` owns where the card is and whether the mouse is on
+  it, with the placement pure in `domain.rs`, and `src/card/` is the card's page
+  (`card.html`), which only draws. `src/panel/model/card.ts` decides which card
+  shows and for how long, and `src/panel/application/screen-card.ts` carries that
+  out. `src/panel/adapters/asked-place.ts` answers the gateway, and
+  `src/panel/adapters/card-asks.ts` finds the question a card asks
+  ([rules](../../design/features/desktop/on-screen.md)).
 - The composer's vertical budget belongs to the composer, not to any notice.
   Five producers say things above the pill — a link that went nowhere, an
   update, the draft's files, the session, the conversation — and none excludes

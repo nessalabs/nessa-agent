@@ -54,6 +54,27 @@
         "focusable": false,
         "visible": false,
         "backgroundThrottling": "disabled"
+      },
+      {
+        "label": "card",
+        "url": "card.html",
+        "title": "Nessa",
+        "width": 420,
+        "height": 280,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "backgroundThrottling": "disabled"
       }
     ]
   },

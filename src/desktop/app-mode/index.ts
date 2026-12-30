@@ -13,6 +13,7 @@ export {
 export {
   changeFeatures,
   followFeature,
+  followSimpleMode,
   useFeature,
   useFeatureSettings,
 } from "./adapters/app-mode-preference"

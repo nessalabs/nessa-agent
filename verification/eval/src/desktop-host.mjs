@@ -103,6 +103,7 @@ export function gatewayHost({
   const ASK_HOLD = "nessa://ask-hold"
   const ASKED = "nessa://asked"
   const askWire = new BroadcastChannel("nessa-fake-host-ask")
+  const isMainPage = !/(ask|card)\.html$/.test(location.pathname)
   const asksWaiting = []
   let screenField = null
   const screenAsks = new Map()
@@ -128,10 +129,11 @@ export function gatewayHost({
     })
   }
   askWire.addEventListener("message", ({ data }) => {
-    if (!panel || location.pathname.endsWith("ask.html")) return
+    if (!panel || !isMainPage) return
     screenAsks.set(data.id, screenField)
     asksWaiting.push({
       ...data,
+      near: { x: 200, y: 100 },
       screen: screenField && { app: screenField.app },
     })
     window.__fakeHostEmit(ASKED, null)
@@ -162,11 +164,15 @@ export function gatewayHost({
     return null
   }
   const screen = (command, args) => {
-    const turn = screenTurns.get(args.turn)
+    const turn = screenTurns.get(args.turn ?? args.from)
     if (command === "screen_begin") {
       const field = screenAsks.get(args.ask)
       screenAsks.delete(args.ask)
       if (field) screenTurns.set(args.turn, { field, given: { number: 0, text: null } })
+      return null
+    }
+    if (command === "screen_carry") {
+      if (screenTurns.delete(args.from) && turn) screenTurns.set(args.to, turn)
       return null
     }
     if (command === "screen_over") {
@@ -219,6 +225,84 @@ export function gatewayHost({
         return Promise.resolve(false)
       case "ask_not_sent":
         window.__fakeHostAsk.notSent++
+        return Promise.resolve(null)
+      default:
+        return Promise.reject(new Error(`the fake host does not know ${command}`))
+    }
+  }
+  const cardWire = new BroadcastChannel("nessa-fake-host-card")
+  let cardNow = null
+  let isOverCard = false
+  window.__fakeHostCard = { copied: null, drawn: [] }
+  const cardDrawn = (card) => {
+    if (card?.number !== cardNow?.number) isOverCard = false
+    cardNow = card
+    window.__fakeHostCard.drawn.push(card)
+    window.__fakeHostEmit("nessa://card", card)
+  }
+  window.__fakeHostShowCard = (face, at) =>
+    cardDrawn(face && { number: (cardNow?.number ?? 0) + 1, face, at })
+  cardWire.addEventListener("message", ({ data }) => {
+    if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
+    if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
+    if ("card" in data && !isMainPage) cardDrawn(data.card)
+  })
+  if (location.pathname.endsWith("card.html")) {
+    cardWire.postMessage({ read: true })
+    window.addEventListener("pointermove", ({ clientX: x, clientY: y }) => {
+      const box = document.querySelector(".screen-card")?.getBoundingClientRect()
+      const isOver =
+        cardNow !== null &&
+        box !== undefined &&
+        x > box.left - 10 &&
+        x < box.right + 10 &&
+        y > box.top - 10 &&
+        y < box.bottom + 10
+      if (isOver || isOverCard)
+        window.__fakeHostEmit("nessa://card-mouse", isOver ? { x, y } : null)
+      if (isOver === isOverCard) return
+      isOverCard = isOver
+      cardWire.postMessage({
+        told: { kind: "mouse", number: cardNow?.number ?? 0, isOver },
+      })
+    })
+  }
+  const card = (command, args) => {
+    switch (command) {
+      case "card_draw":
+        cardNow = args.card
+        cardWire.postMessage({ card: args.card })
+        return Promise.resolve(null)
+      case "card_takes_clicks":
+        return Promise.resolve(true)
+      case "card_now":
+        return Promise.resolve(cardNow)
+      case "card_sized": {
+        if (args.number !== cardNow?.number) return Promise.resolve(null)
+        const { at } = cardNow
+        const isLeft = at !== null && at.x > 700
+        const isAbove = at !== null && at.y > 700
+        const side = (isFar, length) => (isFar ? length + 64 : 44)
+        const tip = at && {
+          x: side(isLeft, args.size.width),
+          y: side(isAbove, args.size.height),
+        }
+        const corner = {
+          x: at === null || isLeft ? 44 : 64,
+          y: at === null || isAbove ? 44 : 64,
+        }
+        return Promise.resolve({ corner, tip, isLeft, isAbove })
+      }
+      case "card_close":
+        cardWire.postMessage({ told: { kind: "closed", number: args.number } })
+        return Promise.resolve(null)
+      case "card_pick":
+        cardWire.postMessage({
+          told: { kind: "picked", number: args.number, label: args.label },
+        })
+        return Promise.resolve(null)
+      case "card_copy":
+        window.__fakeHostCard.copied = cardNow?.face.copy ?? null
         return Promise.resolve(null)
       default:
         return Promise.reject(new Error(`the fake host does not know ${command}`))
@@ -319,6 +403,7 @@ export function gatewayHost({
     invoke(command, args, options) {
       if (command.startsWith("ask_") || command === "set_ask_keys")
         return ask(command, args)
+      if (command.startsWith("card_")) return card(command, args)
       if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
       if (command.startsWith("speech_")) return speech(command, args, options)
       if (command === "vault_command")

@@ -1,21 +1,23 @@
 use super::owner_ask::parse;
 use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
-    TYPE_TEXT_TOOL,
+    SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{ScreenAction, ScreenField};
+use nessa_workspace_windows::{ScreenAction, ScreenField, ScreenSpot};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
 pub(super) const MAX_TYPED_CHARS: usize = 20_000;
+const MAX_LINE_CHARS: usize = 280;
+pub(super) const SPOTS: u32 = 1_000;
 
 pub(super) fn is_screen_tool(tool: &str) -> bool {
-    [READ_FIELD_TOOL, TYPE_TEXT_TOOL].contains(&tool)
+    SCREEN_TOOLS.contains(&tool)
 }
 
-pub(super) fn definitions() -> [Value; 2] {
+pub(super) fn definitions() -> [Value; 3] {
     [
         json!({
             "name": READ_FIELD_TOOL,
@@ -38,6 +40,30 @@ pub(super) fn definitions() -> [Value; 2] {
             },
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
         }),
+        json!({
+            "name": SHOW_CARD_TOOL,
+            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "minLength": 1, "maxLength": MAX_LINE_CHARS},
+                    "at": {
+                        "type": "object",
+                        "description": "The spot in the picture you were sent, from its top left corner, in thousandths of its width and height. Leave it out when you are not sure where it is.",
+                        "properties": {
+                            "x": {"type": "integer", "minimum": 0, "maximum": SPOTS},
+                            "y": {"type": "integer", "minimum": 0, "maximum": SPOTS},
+                        },
+                        "required": ["x", "y"],
+                        "additionalProperties": false,
+                    },
+                    "copy": {"type": "string", "minLength": 1, "maxLength": MAX_TYPED_CHARS, "description": "Words ready to use, which the person can copy."},
+                },
+                "required": ["text"],
+                "additionalProperties": false,
+            },
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+        }),
     ]
 }
 
@@ -54,9 +80,50 @@ struct Typed {
     replace: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Spot {
+    x: u32,
+    y: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Shown {
+    text: String,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    at: Option<Spot>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    copy: Option<String>,
+}
+
+fn fits(text: &str, most: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= most
+}
+
+fn card(arguments: Value) -> Result<ScreenAction, String> {
+    let Shown { text, at, copy } = parse(arguments)?;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let is_spot = at.as_ref().is_none_or(|at| at.x <= SPOTS && at.y <= SPOTS);
+    let copies = copy
+        .as_deref()
+        .is_none_or(|copy| fits(copy, MAX_TYPED_CHARS));
+    if !fits(&text, MAX_LINE_CHARS) || !is_spot || !copies {
+        return Err("invalid_request".into());
+    }
+    Ok(ScreenAction::Show {
+        text,
+        at: at.map(|Spot { x, y }| ScreenSpot { x, y }),
+        copy,
+    })
+}
+
 pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, String> {
     if tool == READ_FIELD_TOOL {
         return parse::<Read>(arguments).map(|_| ScreenAction::Read);
+    }
+    if tool == SHOW_CARD_TOOL {
+        return card(arguments);
     }
     let Typed {
         text,
@@ -96,13 +163,17 @@ fn meaning(code: &str) -> &'static str {
         "clipboard_not_kept" => "What the person has copied could not be kept safe, so nothing was typed. Give them the words in chat.",
         "busy" => "Another request is still being answered. Try once more.",
         "over" => "This turn can no longer use the field. Give the person the words in chat.",
+        "not_shown" => "The card may not have shown. Say it in chat too.",
         "typing_unsure" => "The words may or may not be in the field. Read it before you type again.",
         "not_asked_here" => "Only a turn the person started by holding the keys can use the field they are in. Give them the words in chat.",
         _ => "Give the person the words in chat.",
     }
 }
 
-fn answer(field: ScreenField) -> Value {
+fn answer(field: Option<ScreenField>) -> Value {
+    let Some(field) = field else {
+        return json!({"shown": true});
+    };
     json!({
         "app": field.app,
         "reading": field.reading,
@@ -136,7 +207,7 @@ async fn used(
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
-) -> Result<ScreenField, String> {
+) -> Result<Option<ScreenField>, String> {
     let action = checked(&tool, arguments)?;
     let command = super::conversation_tools::identity(&source, &call, &tool);
     let request = AgentToolRequest {
@@ -157,6 +228,7 @@ async fn used(
             ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
             ScreenUseError::Refused(code) => code.to_owned(),
             ScreenUseError::Unsure => "typing_unsure".to_owned(),
+            ScreenUseError::NotSureShown => "not_shown".to_owned(),
         })
 }
 

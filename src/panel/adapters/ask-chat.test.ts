@@ -62,7 +62,8 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       digest: async () => DIGEST,
       isPanelOpen: async () => isPanelOpen(),
       place: {
-        begin: async (ask, turn) => void did.push(`begin ${ask} ${turn}`),
+        begin: async (ask, turn, { app, near }) =>
+          void did.push(`begin ${ask} ${turn} ${app} ${near.x}`),
         over: async (turn) => void did.push(`over ${turn}`),
       },
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
@@ -72,7 +73,12 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       seen: File | null,
       handedOver = async () => {},
       screen: Ask["screen"] = null,
-    ) => send({ id: 1, words, seen: seen !== null, screen }, seen, handedOver)
+    ) =>
+      send(
+        { id: 1, words, seen: seen !== null, near: { x: 1, y: 2 }, screen },
+        seen,
+        handedOver,
+      )
   }
   const chats = () => store.getState().conversation.conversations
   const active = () =>
@@ -363,8 +369,8 @@ it("[ONSCREEN-008|test|offered-with-the-message] keeps the field for the message
   const place = { app: "Mail" }
   expect(await opened()("fix this", null, async () => {}, place)).toBe(true)
   const turn = sent[1]
-  expect(sent).toEqual([`begin 1 ${turn}`, turn, "Mail"])
-  expect(did).toEqual([`begin 1 ${turn}`])
+  expect(sent).toEqual([`begin 1 ${turn} Mail 1`, turn, "Mail"])
+  expect(did).toEqual([`begin 1 ${turn} Mail 1`])
 })
 
 it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was not sent", async () => {
@@ -375,5 +381,5 @@ it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was
   }))
   await opened()("fix this", null, async () => {}, { app: "Mail" })
   expect(did).toHaveLength(2)
-  expect(did[1]).toBe(did[0].replace("begin 1", "over"))
+  expect(did[1]).toBe(did[0].replace("begin 1", "over").replace(" Mail 1", ""))
 })

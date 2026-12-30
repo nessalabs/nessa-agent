@@ -20,6 +20,8 @@ pub struct Now {
 
 pub type Copied = Vec<Vec<(String, Vec<u8>)>>;
 
+const PLAIN_TEXT: &str = "public.utf8-plain-text";
+
 pub trait FieldFinder: Send + Sync {
     fn held(&self, ask: u64);
     fn let_go(&self);
@@ -45,6 +47,7 @@ pub trait Mac: Send + Sync {
     fn copied(&self) -> Result<Copied, Cannot>;
     fn copy(&self, words: &str) -> u64;
     fn put_back(&self, copied: Copied);
+    fn copy_for_person(&self, words: &str) -> bool;
     fn paste(&self) -> bool;
     fn tick(&self);
     fn now_ms(&self) -> u64;
@@ -206,6 +209,17 @@ impl Fields {
             latest: None,
         };
         keep(&mut desk.turns, turn);
+    }
+
+    pub fn carry(&self, from: &str, to: &str) {
+        let mut desk = held(&self.desk);
+        if from != to && desk.turns.iter().any(|each| each.id == from) {
+            desk.turns.retain(|each| each.id != to);
+        }
+        if let Some(turn) = desk.turns.iter_mut().find(|each| each.id == from) {
+            turn.id = to.to_owned();
+            turn.latest = None;
+        }
     }
 
     pub fn all_over(&self) {
@@ -464,6 +478,16 @@ impl Fields {
         let copies = self.mac.copy(words);
         *borrowed = Some(Borrowed { copied, copies });
         Ok(copies)
+    }
+
+    pub fn person_copies(&self, words: &str) -> bool {
+        match held(&self.borrowed).as_mut() {
+            Some(borrowed) if self.mac.copies() == borrowed.copies => {
+                borrowed.copied = vec![vec![(PLAIN_TEXT.to_owned(), words.as_bytes().to_vec())]];
+                true
+            }
+            _ => self.mac.copy_for_person(words),
+        }
     }
 
     pub fn give_back(&self) {

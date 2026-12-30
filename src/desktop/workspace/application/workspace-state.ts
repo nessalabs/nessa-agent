@@ -251,6 +251,7 @@ export interface WorkspaceState {
   readonly accessChoices: Readonly<Record<string, AccessChoice>>
   readonly baseChoices: Readonly<Record<string, BaseChoice>>
   readonly startingAccess: AccessMode
+  readonly startsByItself: boolean
   readonly composerText: Readonly<Record<string, ComposerDraft>>
   readonly composerRevision: number
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
@@ -422,6 +423,7 @@ export const initialWorkspace: WorkspaceState = {
   accessChoices: {},
   baseChoices: {},
   startingAccess: defaultAccess,
+  startsByItself: false,
   composerText: {},
   composerRevision: 0,
   composerImages: {},

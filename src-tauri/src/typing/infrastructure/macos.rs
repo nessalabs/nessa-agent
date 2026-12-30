@@ -447,6 +447,16 @@ impl Mac for ThisMac {
         });
     }
 
+    fn copy_for_person(&self, words: &str) -> bool {
+        autoreleasepool(|_| {
+            let board = NSPasteboard::generalPasteboard();
+            board.clearContents();
+            board.setString_forType(&NSString::from_str(words), unsafe {
+                NSPasteboardTypeString
+            })
+        })
+    }
+
     fn paste(&self) -> bool {
         let key = self.paste_key.load(Ordering::Relaxed);
         let event = |is_down| {

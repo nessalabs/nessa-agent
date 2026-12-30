@@ -4,6 +4,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::{AskDeps, ASK_WINDOW};
 use crate::ask::domain::{AskKeys, NoPicture};
+use crate::card::infrastructure::wire::PointWire;
 use crate::composition::ShellDeps;
 use crate::desktop_window::only_desktop;
 use crate::panel::{self, MAIN_WINDOW};
@@ -14,6 +15,7 @@ pub struct AskedWire {
     id: u64,
     words: String,
     seen: bool,
+    near: PointWire,
     screen: Option<ScreenWire>,
 }
 
@@ -59,6 +61,7 @@ pub(crate) fn ask_next(
         screen: deps.fields.of(asked.id).map(|app| ScreenWire { app }),
         words: asked.words,
         seen: asked.seen,
+        near: asked.near.into(),
     }))
 }
 

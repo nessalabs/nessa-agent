@@ -18,13 +18,15 @@ enum Event {
     MovesAway,
     HoldsKeys,
     Copies,
+    CopiesFromCard,
     TurnEnds,
     AppHangs,
     AppHangsForLong,
     IgnoresSelecting,
 }
 
-const EVENTS: [Event; 10] = [
+const EVENTS: [Event; 11] = [
+    Event::CopiesFromCard,
     Event::Writes,
     Event::WritesUnseen,
     Event::Selects,
@@ -66,6 +68,8 @@ struct World {
     calls: usize,
     script: Vec<(usize, Event)>,
     ended: bool,
+    copies_card: bool,
+    refuses_copies: bool,
     pastes: u32,
     taken: Vec<String>,
     wrong: Vec<&'static str>,
@@ -102,6 +106,8 @@ impl World {
             calls: 0,
             script: Vec::new(),
             ended: false,
+            copies_card: false,
+            refuses_copies: false,
             pastes: 0,
             taken: Vec::new(),
             wrong: Vec::new(),
@@ -135,9 +141,14 @@ impl World {
             Event::Copies => {
                 self.clipboard = "new".into();
                 self.newest_copy = "new".into();
+                self.copies_card = false;
                 self.copies += 1;
             }
             Event::TurnEnds => self.ended = true,
+            Event::CopiesFromCard => {
+                self.newest_copy = "card".into();
+                self.copies_card = true;
+            }
             Event::AppHangs => self.hangs_until = self.ms + 1_000,
             Event::AppHangsForLong => self.hangs_until = self.ms + SHOW_MS + 3_000,
             Event::IgnoresSelecting => self.ignores_selecting = true,
@@ -199,7 +210,9 @@ impl Pretend {
     fn called(&self) -> MutexGuard<'_, World> {
         let mut world = self.world();
         world.call();
-        if std::mem::take(&mut world.ended) {
+        let (ended, copies) = (world.ended, world.copies_card);
+        (world.ended, world.copies_card) = (false, false);
+        if ended || copies {
             drop(world);
             let fields = self
                 .fields
@@ -208,7 +221,12 @@ impl Pretend {
                 .clone()
                 .and_then(|each| each.upgrade());
             if let Some(fields) = fields {
-                fields.over("turn");
+                if ended {
+                    fields.over("turn");
+                }
+                if copies {
+                    fields.person_copies("card");
+                }
             }
             world = self.world();
         }
@@ -293,6 +311,15 @@ impl Mac for Handle {
         let mut world = self.0.world();
         world.clipboard = String::from_utf8(copied[0][0].1.clone()).unwrap();
         world.copies += 1;
+    }
+    fn copy_for_person(&self, words: &str) -> bool {
+        let mut world = self.0.world();
+        if world.refuses_copies {
+            return false;
+        }
+        world.clipboard = words.to_owned();
+        world.copies += 1;
+        true
     }
     fn paste(&self) -> bool {
         let mut world = self.0.world();
@@ -405,7 +432,7 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
     assert!(
         pasted_in_time
             .iter()
-            .all(|taken| taken == WORDS || taken == "new"),
+            .all(|taken| [WORDS, "new", "card"].contains(&taken.as_str())),
         "{script:?}: the app took {pasted_in_time:?}"
     );
     match &said {
@@ -479,6 +506,15 @@ fn spec_onscreen_014_typing_is_one_paste_and_the_clipboard_comes_back() {
     assert_eq!(now.look.text, "see you at five");
     let world = at.mac.world();
     assert_eq!((world.pastes, world.clipboard.as_str()), (1, "mine"));
+}
+
+#[test]
+fn spec_onscreen_010_words_copied_from_a_card_say_whether_the_clipboard_took_them() {
+    let desk = desk(World::new("Hello", 5..5));
+    assert!(desk.fields.person_copies("card"));
+    assert_eq!(desk.mac.world().clipboard, "card");
+    desk.mac.world().refuses_copies = true;
+    assert!(!desk.fields.person_copies("again"));
 }
 
 #[test]
@@ -746,4 +782,27 @@ fn spec_onscreen_002_a_letter_from_before_the_paste_and_a_press_elsewhere_do_not
     assert_eq!(fresh.look.text, "see you x");
     let again = at.types(&fresh, WORDS, None);
     assert_eq!(again, Typed::Refused(Cannot::AppStuck));
+}
+
+#[test]
+fn spec_onscreen_012_an_answer_gets_the_field_of_the_turn_that_asked() {
+    let at = desk(World::new("see you ", 8..8));
+    let reading = at.read();
+    at.fields.carry("somebody else's", "answer");
+    assert_eq!(at.fields.read("answer"), Err(Cannot::Over));
+    at.fields.carry("turn", "answer");
+    assert_eq!(at.fields.read("turn"), Err(Cannot::Over));
+    let request = Request {
+        text: "soon".into(),
+        reading: reading.number,
+        replace: None,
+    };
+    assert_eq!(
+        at.fields.type_in("answer", &request),
+        Typed::Refused(Cannot::ReadFirst)
+    );
+    assert!(at.fields.read("answer").is_ok());
+    at.fields.carry("answer", "answer");
+    at.fields.carry("answer", "turn");
+    assert!(at.fields.read("turn").is_ok());
 }

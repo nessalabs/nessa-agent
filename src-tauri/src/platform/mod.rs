@@ -49,6 +49,10 @@ pub trait Host: Send + Sync {
 
     fn float_beside_fullscreen(&self, _window: &WebviewWindow) {}
 
+    fn take_clicks_quietly(&self, _window: &WebviewWindow) -> Result<(), String> {
+        Err("a card takes no clicks here".into())
+    }
+
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
         window.show().map_err(|error| error.to_string())
     }

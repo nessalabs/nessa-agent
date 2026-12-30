@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use futures_util::future::Shared;
 use futures_util::FutureExt;
 
+use crate::card::domain::Point;
+
 use super::domain::{AskKeys, Chord, Modifiers, NoPicture, Told};
 use crate::typing::application::FieldFinder;
 
@@ -16,7 +18,8 @@ pub type Takes = Pin<Box<dyn Future<Output = Picture> + Send>>;
 
 pub trait ScreenCamera: Send + Sync {
     fn may_take(&self) -> bool;
-    fn take(&self) -> Takes;
+    fn pointer(&self) -> Option<Point>;
+    fn take(&self, pointer: Option<Point>) -> Takes;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,16 +36,18 @@ pub trait AskScreen: Send + Sync {
     fn tell_panel(&self);
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Asked {
     pub id: u64,
     pub words: String,
     pub seen: bool,
+    pub near: Point,
 }
 
 struct Open {
     id: u64,
     seen: bool,
+    near: Point,
     picture: Shared<Takes>,
     let_go_for: Option<u32>,
 }
@@ -167,8 +172,9 @@ impl Asks {
 
     fn begin(&self) {
         let seen = self.camera.may_take();
+        let pointer = self.camera.pointer();
         let picture: Takes = if seen {
-            self.camera.take()
+            self.camera.take(pointer)
         } else {
             Box::pin(async { Err(NoPicture::NotAllowed) })
         };
@@ -181,6 +187,7 @@ impl Asks {
             desk.open = Some(Open {
                 id: desk.last,
                 seen,
+                near: pointer.unwrap_or_default(),
                 picture: picture.shared(),
                 let_go_for: None,
             });
@@ -218,6 +225,7 @@ impl Asks {
                     id,
                     words: words.to_owned(),
                     seen: open.seen,
+                    near: open.near,
                 },
                 picture: open.picture,
             });

@@ -147,7 +147,7 @@ import {
   openReview,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
-import { followFeature } from "./app-mode"
+import { followFeature, followSimpleMode } from "./app-mode"
 import { ChatFactsProvider } from "./chat-card"
 import {
   ActiveWorkspaceProvider,
@@ -407,6 +407,9 @@ function startWindow(
   void dependencies.sshHosts?.sync()
   followFeature("auto-approval-start", (auto) =>
     store.dispatch(workspaceActions.startingAccessSet({ mode: auto ? "auto" : "ask" })),
+  )
+  followSimpleMode((isSimple) =>
+    store.dispatch(workspaceActions.startsByItselfSet({ byItself: isSimple })),
   )
   bindConversationTitles((conversationId) => {
     const title = sessionOf(store.getState().workspace, conversationId)?.title.trim()

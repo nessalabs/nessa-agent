@@ -1,0 +1,90 @@
+use tauri::{State, WebviewWindow};
+
+use super::wire::{CardWire, PlaceWire, SizeWire};
+use super::CARD_WINDOW;
+use crate::ask::infrastructure::AskDeps;
+use crate::panel::MAIN_WINDOW;
+
+fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
+    if window.label() == label {
+        Ok(())
+    } else {
+        Err(format!("only the {label} window may call this"))
+    }
+}
+
+#[tauri::command]
+pub(crate) fn card_draw(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    card: Option<CardWire>,
+) -> Result<(), String> {
+    only(&window, MAIN_WINDOW)?;
+    match card {
+        Some(card) => deps.cards.show(card.into()),
+        None => deps.cards.hide(),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn card_takes_clicks(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+) -> Result<bool, String> {
+    only(&window, MAIN_WINDOW)?;
+    Ok(deps.cards.takes_clicks())
+}
+
+#[tauri::command]
+pub(crate) fn card_now(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+) -> Result<Option<CardWire>, String> {
+    only(&window, CARD_WINDOW)?;
+    Ok(deps.cards.shown().map(Into::into))
+}
+
+#[tauri::command]
+pub(crate) fn card_sized(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+    size: SizeWire,
+) -> Result<Option<PlaceWire>, String> {
+    only(&window, CARD_WINDOW)?;
+    Ok(deps.cards.sized(number, size.into()).map(Into::into))
+}
+
+#[tauri::command]
+pub(crate) fn card_close(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.close(number);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn card_pick(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+    label: String,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.pick(number, label);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn card_copy(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.copy(number)
+}

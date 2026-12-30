@@ -30,10 +30,11 @@ Pick(place) ==
 Ask ==
     /\ ~known /\ asks < 3
     /\ asks' = asks + 1
-    /\ net' = net \cup {[id |-> asks + 1, place |-> pick]}
+    /\ pick' \in IF lock = "open" THEN Places ELSE {pick}
+    /\ net' = net \cup {[id |-> asks + 1, place |-> pick']}
     /\ waits' = waits \cup {asks + 1}
     /\ lock' = IF lock = "unsure" THEN "unsure" ELSE "asked"
-    /\ UNCHANGED <<pick, chat, known, lost>>
+    /\ UNCHANGED <<chat, known, lost>>
 
 Made(request) ==
     /\ request \in net
@@ -48,7 +49,7 @@ Refused(request) ==
     /\ net' = net \ {request}
     /\ \/ /\ request.id \in waits
           /\ waits' = waits \ {request.id}
-          /\ lock' = IF lock = "asked" THEN "open" ELSE lock
+          /\ lock' = IF lock = "asked" /\ waits' = {} THEN "open" ELSE lock
        \/ UNCHANGED <<waits, lock>>
     /\ UNCHANGED <<pick, asks, chat, known, lost>>
 

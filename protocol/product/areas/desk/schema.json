@@ -753,13 +753,13 @@
     },
     "ScreenActionKind": {
       "type": "string",
-      "enum": ["read", "type"],
-      "description": "Read the field, or type in it."
+      "enum": ["read", "type", "show"],
+      "description": "Read the field, type in it, or show a card."
     },
     "ScreenAction": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What an agent asks of the field an ask was made from.",
+      "description": "What an agent asks of the screen an ask was made from.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/ScreenActionKind",
@@ -769,7 +769,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 20000,
-          "description": "For type: the words."
+          "description": "For type: the words. For show: the line on the card."
         },
         "reading": {
           "type": "integer",
@@ -782,9 +782,39 @@
           "minLength": 1,
           "maxLength": 20000,
           "description": "For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected."
+        },
+        "at": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "For show: the spot the line is about. Absent points at nothing."
+        },
+        "copy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For show: words the person can copy from the card."
         }
       },
       "required": ["kind"]
+    },
+    "ScreenSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A spot in the picture of the screen, from its top left corner.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Thousandths of its width."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Thousandths of its height."
+        }
+      },
+      "required": ["x", "y"]
     },
     "ScreenAsk": {
       "type": "object",
@@ -820,6 +850,13 @@
           "minLength": 1,
           "maxLength": 200,
           "description": "The turn."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none."
         }
       },
       "required": ["turnId"]
@@ -877,8 +914,8 @@
     },
     "ScreenOutcome": {
       "type": "string",
-      "enum": ["read", "typed", "refused", "unsure"],
-      "description": "Read it; typed the words, which the field shows; did nothing; or cannot say whether the words landed."
+      "enum": ["read", "typed", "shown", "refused", "unsure"],
+      "description": "Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done."
     },
     "ScreenRefusal": {
       "type": "string",

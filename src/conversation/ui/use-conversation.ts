@@ -30,6 +30,7 @@ import {
   followConversation,
   unfollowConversation,
 } from "../adapters/store/slice"
+import { isQuestionGone } from "../adapters/store/ask"
 import { commandErrorCleared } from "../adapters/store/history"
 import { useConversationDispatch, useConversationSelector } from "../adapters/store/hooks"
 import { canUseGateway } from "../../session"
@@ -133,8 +134,7 @@ export function useConversation() {
         }),
       )
       if (!sendDraft.rejected.match(finished)) return "sent"
-      const refused = finished.payload as { kind?: string } | undefined
-      return refused?.kind === "question-changed" ? "gone" : "failed"
+      return isQuestionGone(finished.payload) ? "gone" : "failed"
     },
     forgetListNotices: () => dispatch(commandErrorCleared()),
     openRow: (target: RosterTarget) => {
