@@ -16,6 +16,7 @@ import {
   type CardState,
   type HeldTurn,
 } from "./card"
+import { LONGEST_REPLY as LONGEST_WRITTEN } from "../../card/application/card-page"
 import { toldAbout } from "./drawing"
 
 const from = (turn: string): HeldTurn => ({ turn, near: { x: 5, y: 6 } })
@@ -106,7 +107,7 @@ function steps({ fields, ended, sending, replying, state }: World): Step[] {
       { kind: "not-sent", ...sent },
     ]),
     ...replying.flatMap((turn): Step[] => [
-      { kind: "reply-sent", turn },
+      { kind: "reply-over", turn },
       { kind: "reply-not-sent", turn },
     ]),
     ...TURNS.map((turn): Step => ({ kind: "spoken", turn })),
@@ -183,7 +184,7 @@ function everyStep(): { taken: readonly Taken[]; states: number } {
         sending = sending.filter((sent) => sent.askId !== askId)
         if (step.kind === "not-sent" && back) fields = [...fields, back.turn]
       }
-      if (step.kind === "reply-sent" || step.kind === "reply-not-sent") {
+      if (step.kind === "reply-over" || step.kind === "reply-not-sent") {
         expect(replying).toContain(step.turn)
         replying = replying.filter((turn) => turn !== step.turn)
         if (step.kind === "reply-not-sent") fields = [...fields, step.turn]
@@ -415,6 +416,7 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     const sending = [said, over, reply, attended(true), attended(false)]
     expect(leaves(run(sending))).toBeNull()
     const open = run([said, over])
+    expect(LONGEST_WRITTEN).toBe(LONGEST_REPLY)
     for (const text of [" \n", "é".repeat(LONGEST_REPLY + 1)])
       expect(cardNext(open, { kind: "replied", number: open.number, text }, 0)).toEqual({
         state: open,

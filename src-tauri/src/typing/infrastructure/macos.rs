@@ -25,7 +25,7 @@ use crate::ask::domain::Modifiers;
 use crate::ask::infrastructure::macos::{down, presses};
 use crate::host_log;
 use crate::permission_grant::infrastructure::may_use_accessibility;
-use crate::platform::macos::quiet_panel::person_types_here;
+use crate::platform::person_types_here;
 use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
 use crate::typing::domain::{Cannot, Lines, Look, MOST_NAME};
 

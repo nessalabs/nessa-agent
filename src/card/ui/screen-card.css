@@ -207,9 +207,10 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-reply textarea {
-  height: 70px;
-  padding: 9px 12px;
-  border: 0;
+  height: 66px;
+  padding: 0 12px;
+  border: solid transparent;
+  border-width: 9px 0;
   border-radius: 14px;
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
   color: inherit;
@@ -221,7 +222,11 @@ html:has(.screen-card-page) body {
   transition: background-color 140ms ease;
 }
 
-.screen-card-reply textarea:focus {
+.screen-card-reply textarea:read-only {
+  cursor: default;
+}
+
+.screen-card-reply textarea:focus:not(:read-only) {
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 

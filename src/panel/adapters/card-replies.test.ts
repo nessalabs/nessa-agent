@@ -58,6 +58,8 @@ it("[ONSCREEN-022|test|next-message] a reply is the person's next message in tha
 it("[ONSCREEN-022|test|refused-or-unsure] tells a reply that was refused from one that may have been taken", async () => {
   for (const [error, outcome, left] of [
     [new SubmissionRefusedError("invalid-request"), "refused", 0],
+    [new SubmissionRefusedError("conversation-deleted"), "gone", 0],
+    [new SubmissionRefusedError("conversation-not-found"), "gone", 0],
     [new Error("the connection went away"), "unsure", 1],
   ] as const) {
     const { send, said } = bench(() => ({ submit: () => Promise.reject(error) }))

@@ -125,7 +125,13 @@ export const screens = [
   cardScreen("reply-tried", asksBack({ isTried: true }, HINT), {
     after: writes("The boat is pulled up"),
   }),
-  cardScreen("reply-failed", asksBack({ isTried: true, isFailed: true }, HINT)),
+  cardScreen("reply-long", asksBack(), {
+    after: writes("The gate shuts, and water runs in from the higher river. ".repeat(4)),
+  }),
+  cardScreen("reply-sending", asksBack({ phase: "sending" })),
+  cardScreen("reply-failed", asksBack({ isTried: true, isFailed: true }, HINT), {
+    after: writes("The boat is pulled up"),
+  }),
   ...[0, 1, 2, 3].map((step) =>
     cardScreen(`drawing-${step + 1}`, drawn(step), {
       size: { width: 540, height: 470 },

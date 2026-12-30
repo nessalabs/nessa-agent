@@ -3,7 +3,7 @@ mod install;
 mod live_resize;
 mod overlay;
 mod provider_login;
-pub(crate) mod quiet_panel;
+mod quiet_panel;
 mod trackpad_tap;
 mod traffic_lights;
 mod vibrancy;
@@ -18,6 +18,8 @@ use tauri::{AppHandle, WebviewWindow};
 
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
+
+pub(crate) use quiet_panel::person_types_here;
 
 pub struct Macos;
 

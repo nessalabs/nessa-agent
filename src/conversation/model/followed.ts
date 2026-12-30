@@ -5,6 +5,7 @@ const isTaken = (turn: Turn): boolean =>
   turn.agent === undefined &&
   turn.plugin === undefined &&
   turn.steeringTarget === undefined &&
+  turn.mode !== "steering" &&
   (turn.receipt === "accepted" || turn.receipt === "delivered")
 
 export function isFollowedInChat(

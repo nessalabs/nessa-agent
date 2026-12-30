@@ -236,7 +236,8 @@ const sendFromCard = createAsyncThunk<
     getState().conversation.conversations.find(
       (item) => item.serverConversationId === serverId,
     )
-  if (!holding()) dispatch(openAsked({ serverConversationId: serverId, title: null }))
+  const isOpenedHere = !holding()
+  if (isOpenedHere) dispatch(openAsked({ serverConversationId: serverId, title: null }))
   const id = holding()?.id
   if (id === undefined) return "refused"
   const sent = { isRefused: false }
@@ -258,5 +259,9 @@ const sendFromCard = createAsyncThunk<
     (turn) => turn.from === "user" && turn.turnId === executionId,
   )
   if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id, withDraft: true }))
-  return isQuestionGone(finished.payload) ? "gone" : "refused"
+  const failure = turn?.from === "user" ? turn.failure : undefined
+  const isChatGone =
+    failure === "conversation-deleted" || failure === "conversation-not-found"
+  if (isChatGone && isOpenedHere) dispatch(closeConversation(id))
+  return isChatGone || isQuestionGone(finished.payload) ? "gone" : "refused"
 })

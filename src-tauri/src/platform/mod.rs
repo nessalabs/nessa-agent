@@ -16,7 +16,7 @@ pub use linux::LinuxProviderLogin as PlatformProviderLogin;
 pub use macos::MacosProviderLogin as PlatformProviderLogin;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{
-    InstallCopyError, InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION,
+    person_types_here, InstallCopyError, InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION,
 };
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use other::OtherProviderLogin as PlatformProviderLogin;

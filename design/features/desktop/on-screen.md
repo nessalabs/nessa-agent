@@ -235,10 +235,11 @@ words to copy with it, and the agent ends its turn after it.
   question comes after it. One thing is asked at a time.
 - It is not an owner ask: nothing waits for it, and it doesn't show under
   Decisions. If the card leaves, nothing is left over.
-- When a newer message of the person's starts a turn in that chat, the card
-  leaves. Only a message the gateway has taken counts, and never the reply's own.
-- The reply never falls back to the chat for asks. If the chat of its turn is no
-  longer kept, nothing is sent and the card leaves.
+- When the gateway has taken a newer message of the person's in that chat, the
+  card leaves. Words that join the running turn don't count, and neither does the
+  reply itself.
+- The reply never falls back to the chat for asks. If its chat was deleted or the
+  field is no longer kept, nothing is sent and the card leaves.
 
 **The keyboard.** A card doesn't take it, but for this field.
 
@@ -338,6 +339,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The card is closed or replaced, or a new ask is said | a reply is on its way | It still counts. If it turns out not to be taken, the field is let go |
 | The time is up | a reply is on its way | The card stays until it is known |
 | A reply can't be sent | the card still shows | The words stay, and can be sent again with the field |
+| The turn of an answer or a reply ends | the panel hasn't heard yet whether it was taken | The field waits for that. Not taken, it goes back to the card; taken, the end counts then |
 | Whether a reply was taken can't be told | | The card leaves, and the field is let go |
 | The connection drops | a reply shows | The card leaves |
 | Another card is shown | the person writes in this one | The newer card shows, the words are gone, and the keyboard goes back |

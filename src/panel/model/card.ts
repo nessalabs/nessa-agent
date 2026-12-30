@@ -76,7 +76,7 @@ export type CardEvent =
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string; readonly turn: string }
   | { readonly kind: "replied"; readonly number: number; readonly text: string }
-  | { readonly kind: "reply-sent"; readonly turn: string }
+  | { readonly kind: "reply-over"; readonly turn: string }
   | { readonly kind: "reply-not-sent"; readonly turn: string }
   | { readonly kind: "spoken"; readonly turn: string }
   | { readonly kind: "attended"; readonly number: number; readonly isAttended: boolean }
@@ -347,7 +347,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
         { do: "reply", text, from },
       ])
     }
-    case "reply-sent":
+    case "reply-over":
       return replying(event.turn) ? only({ line: null }) : only({})
     case "reply-not-sent": {
       const asked = replying(event.turn)

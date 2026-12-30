@@ -65,50 +65,52 @@ export function screenCard(ports: ScreenCardPorts) {
   let drawn = JSON.stringify(null)
   let timer: unknown
   let cleared = 0
+  const sending = new Map<string, (() => void)[]>()
+
+  async function handed(
+    from: string,
+    send: (turn: string, place: CarriedPlace | null) => Promise<AnswerSent>,
+  ): Promise<{ readonly sent: AnswerSent; readonly isBack: boolean }> {
+    const turn = ports.newTurn()
+    const early: (() => void)[] = []
+    sending.set(turn, early)
+    const place = await ports.carry(from, turn)
+    const sent = await send(turn, place).catch((error: unknown): AnswerSent => {
+      console.warn("Ask: whether the words were taken is not known", error)
+      return "unsure"
+    })
+    const isBack = sent === "refused" && (await ports.carry(turn, from)) !== null
+    sending.delete(turn)
+    if (sent === "sent") for (const end of early) end()
+    else if (sent !== "refused") await ports.letGo(turn)
+    return { sent, isBack }
+  }
 
   async function answer({
     askId,
     label,
     from,
   }: Extract<CardEffect, { do: "answer" }>): Promise<void> {
-    const turn = ports.newTurn()
-    const place = await ports.carry(from.turn, turn)
-    const screen = place && { app: place.app }
-    const sent = await ports
-      .answer({ askId, label, turn, screen })
-      .catch((error: unknown): AnswerSent => {
-        console.warn("Ask: whether the answer was taken is not known", error)
-        return "unsure"
-      })
-    if (sent === "refused") {
-      await ports.carry(turn, from.turn)
-      step({ kind: "not-sent", askId, turn: from.turn })
-      return
-    }
-    step({ kind: "sent", askId })
-    if (sent === "unsure" || sent === "gone") await ports.letGo(turn)
+    const { sent } = await handed(from.turn, (turn, place) =>
+      ports.answer({ askId, label, turn, screen: place && { app: place.app } }),
+    )
+    void step(
+      sent === "refused"
+        ? { kind: "not-sent", askId, turn: from.turn }
+        : { kind: "sent", askId },
+    )
   }
 
   async function reply({
     text,
     from,
   }: Extract<CardEffect, { do: "reply" }>): Promise<void> {
-    const turn = ports.newTurn()
-    const place = await ports.carry(from.turn, turn)
-    if (!place) return void step({ kind: "reply-sent", turn: from.turn })
-    const { app, chat } = place
-    const sent = await ports
-      .reply({ chat, text, turn, screen: { app } })
-      .catch((error: unknown): AnswerSent => {
-        console.warn("Ask: whether the reply was taken is not known", error)
-        return "unsure"
-      })
-    if (sent === "refused") {
-      await ports.carry(turn, from.turn)
-      return void step({ kind: "reply-not-sent", turn: from.turn })
-    }
-    void step({ kind: "reply-sent", turn: from.turn })
-    if (sent !== "sent") await ports.letGo(turn)
+    const { isBack } = await handed(from.turn, async (turn, place) =>
+      place
+        ? ports.reply({ chat: place.chat, text, turn, screen: { app: place.app } })
+        : "gone",
+    )
+    void step({ kind: isBack ? "reply-not-sent" : "reply-over", turn: from.turn })
   }
 
   function act(effect: CardEffect): Promise<void> {
@@ -138,7 +140,10 @@ export function screenCard(ports: ScreenCardPorts) {
 
   return {
     said: (from: HeldTurn, line: CardLine) => step({ kind: "said", from, line }),
-    async ended(from: HeldTurn, { askId, isTaken = false }: TurnEnd = {}): Promise<void> {
+    async ended(from: HeldTurn, end: TurnEnd = {}): Promise<void> {
+      const early = sending.get(from.turn)
+      if (early) return void early.push(() => void this.ended(from, end))
+      const { askId, isTaken = false } = end
       const before = cleared
       const takesClicks = await ports.takesClicks()
       const isAsked = askId !== undefined && takesClicks && cleared === before

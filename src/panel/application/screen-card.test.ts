@@ -180,7 +180,7 @@ it("[ONSCREEN-022|test|reply-unsure] a reply that may have been taken, or has no
   expect(unsure.did.slice(2)).toEqual(["let go answer-1"])
   const lost = bench(undefined, true, false)
   await lost.reply()
-  expect(lost.did).toEqual(["carry turn to answer-1"])
+  expect(lost.did).toEqual(["carry turn to answer-1", "let go answer-1"])
   for (const { drawn } of [unsure, lost]) expect(drawn.at(-1)).toBeNull()
 })
 
@@ -204,4 +204,28 @@ it("[ONSCREEN-013|test|no-clicks-no-reply] a card that can't be clicked keeps on
   expect(drawn.at(-1)).toMatchObject({ text: "Why?" })
   expect(drawn.at(-1)).not.toMatchObject({ reply: expect.anything() })
   expect(did).toEqual(["let go turn"])
+})
+
+it("[ONSCREEN-022|test|ended-before-refused] a turn that ends before it is known to be refused lets nothing go", async () => {
+  for (const way of ["reply", "pick"] as const) {
+    const waiting: ((sent: AnswerSent) => void)[] = []
+    const held = bench(() => new Promise((done) => waiting.push(done)))
+    await held[way]()
+    await held.card.ended({ turn: "answer-1", near })
+    expect(held.did.join()).not.toContain("let go")
+    waiting[0]?.("refused")
+    await vi.advanceTimersByTimeAsync(0)
+    expect(held.did.at(-1)).toBe("carry answer-1 to turn")
+    expect(held.drawn.at(-1)).not.toBeNull()
+  }
+})
+
+it("[ONSCREEN-012|test|ended-before-taken] a turn that ends before it is known to be taken ends right after", async () => {
+  let settle = (_sent: AnswerSent) => {}
+  const { card, did, pick } = bench(() => new Promise((done) => (settle = done)))
+  await pick()
+  await card.ended({ turn: "answer-1", near })
+  settle("sent")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(did.at(-1)).toBe("let go answer-1")
 })

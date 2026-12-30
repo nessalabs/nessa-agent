@@ -14,8 +14,6 @@ const QUESTION = "Why does the boat go up?"
 const HINT = "Not quite. Nothing pulls the boat. What is changing underneath it?"
 const TOLD = "Water runs in from the higher river. The boat floats, so it rises with it."
 
-const PERSON = '.workspace-message[data-role="user"]'
-
 const use = (tool: string, args: Record<string, unknown>, save: string) => ({
   do: "tool" as const,
   title: tool,
@@ -65,7 +63,7 @@ export default story(
       )
       const last = messages.at(-1)
       assert.ok(last)
-      return replyText(last)
+      return { said: last.userText, answer: replyText(last) }
     }
     try {
       await panel
@@ -109,7 +107,8 @@ export default story(
       })
       await card.keyboard.press("Enter")
       const hinted = await answered(2)
-      assert.ok(hinted.includes("Still in My notes:"), hinted)
+      assert.equal(hinted.said, "Something pulls it\nwith a rope")
+      assert.ok(hinted.answer.includes("Still in My notes:"), hinted.answer)
       await view.getByText(HINT).waitFor({ timeout: STEP_MS })
       assert.equal(await field.inputValue(), "", "a new card starts empty")
       assert.equal(await cardHasKeys(card), false, "the keyboard went back")
@@ -119,11 +118,9 @@ export default story(
         steps: [use("show_card", { text: TOLD }, "told"), { do: "end" }],
       })
       await button("Show me").click()
-      await answered(3)
+      assert.equal((await answered(3)).said, "Show me")
       await view.getByText(TOLD).waitFor({ timeout: STEP_MS })
       assert.equal(await field.count(), 0)
-      const said = await panel.locator(PERSON).allInnerTexts()
-      assert.deepEqual(said.slice(-2), ["Something pulls it\nwith a rope", "Show me"])
       await button("Close").click()
       await cardLeaves(card)
 

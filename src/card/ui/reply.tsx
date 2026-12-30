@@ -1,9 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 
-import type { CardReply as Reply } from "../application/card-page"
+import { LONGEST_REPLY, type CardReply as Reply } from "../application/card-page"
 
-const LONGEST = 1_000
 const SHOW_ME = "Show me"
 
 const isComposing = ({ nativeEvent }: KeyboardEvent) =>
@@ -34,11 +33,12 @@ export function CardReply({
         aria-label="Your answer"
         placeholder="In your own words"
         className="nessa-text-5"
-        maxLength={LONGEST}
+        maxLength={LONGEST_REPLY}
         readOnly={!isOpen}
         value={words}
         onChange={(event) => setWords(event.target.value)}
-        onPointerDown={() => {
+        onPointerDown={(event) => {
+          if (phase === "waiting") event.preventDefault()
           if (isOpen) void onTakeKeys().then((has) => has && field.current?.focus())
         }}
         onKeyDown={(event) => {
