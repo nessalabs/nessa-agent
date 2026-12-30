@@ -201,6 +201,7 @@ async function shown({
     now: () => 0,
     digestOf: (id, version) => `${id}-${version}`,
   })
+  let ids = 0
   if (isAway)
     vi.spyOn(artifacts, "newest").mockRejectedValue(new Error("This gateway is away"))
   const index = testIndex()
@@ -212,7 +213,7 @@ async function shown({
   const store = makeDesktopStore({
     workspace,
     now: () => 0,
-    newId: () => "id",
+    newId: () => `id-${(ids += 1)}`,
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
@@ -692,6 +693,43 @@ it.each([
       title: "Your comment on One wasn’t sent",
       details: "Is this right?",
     })
+  },
+)
+
+it.each([
+  ["sent", { version: 2 } as SavedVersion],
+  ["refused", { refused: "away" } as SavedVersion],
+])(
+  "[LIVEUI-007|test|comment-not-sent] keeps a second comment started while the first one is %s",
+  async (_how, saved) => {
+    const { artifacts, joins, press, gateway, toasts } = await shown()
+    await joins()
+    await press("edit")
+    await act(async () => editors.write(typed))
+    let answer = (_: SavedVersion) => {}
+    gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
+    await startComment(typed, "Just typed", "Comment")
+    await send("First")
+    await startComment(typed, "Two", "Comment")
+    await act(async () => {
+      artifacts.publish(key, typed, "person")
+      answer(saved)
+    })
+    expect(composer().value).toBe("")
+    expect(toasts.state().toasts.map(({ details }) => details)).toEqual(
+      "refused" in saved ? ["First"] : [],
+    )
+    await vi.waitFor(() => expect(host.textContent).not.toContain("Sending"))
+    gateway.saveVersion = async () => ({ version: 2 })
+    await send("Second")
+    await vi.waitFor(async () =>
+      expect((await artifacts.comments(key)).comments).toContainEqual(
+        expect.objectContaining({
+          text: "Second",
+          anchor: expect.objectContaining({ quote: "Two" }),
+        }),
+      ),
+    )
   },
 )
 

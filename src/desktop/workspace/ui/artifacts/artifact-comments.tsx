@@ -120,6 +120,8 @@ export function CommentsRail({
   const newThreads = pending.filter((row) => row.replyTo === undefined)
   const repliesTo = (commentId: string) =>
     pending.filter((row) => row.replyTo === commentId)
+  const composed = useRef({ text, context, replyTo })
+  composed.current = { text, context, replyTo }
   const send = async () => {
     if (sending) return
     const checked = commentTextOf(text, artifactBounds)
@@ -140,16 +142,17 @@ export function CommentsRail({
       ...(context?.unsaved && !replyTo ? { unsaved: true } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
-    if (refusal && !rail.current) {
-      onNotSent(typed, refusal)
-      return
-    }
     setSending(false)
+    const now = composed.current
+    const isSame = now.context === context && now.replyTo === replyTo
     if (refusal) {
-      setText((now) => (now === "" ? typed : now))
-      setRefused(refusal)
+      if (rail.current && isSame && now.text === "") {
+        setText(typed)
+        setRefused(refusal)
+      } else onNotSent(typed, refusal)
       return
     }
+    if (!isSame) return
     setContext(undefined)
     setReplyTo(undefined)
     setAsk(false)
