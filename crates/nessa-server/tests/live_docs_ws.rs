@@ -34,14 +34,19 @@ use nessa_server::composition::live_docs_ws::{
     LIVE_DOCS_WS_PATH,
 };
 use nessa_timer::clock;
+use serde_json::Value;
 use std::{
+    net::SocketAddr,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::Duration,
 };
-use tokio::net::TcpListener;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
 use uuid::Uuid;
 
@@ -353,9 +358,8 @@ async fn binary_ws_route_authenticates_tickets_syncs_clients_and_isolates_doc_er
     server.abort();
 }
 
-async fn post_ticket(addr: std::net::SocketAddr, token: &str) -> (u16, String) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+async fn post_ticket(addr: SocketAddr, token: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
     let request = format!(
         "POST {LIVE_DOCS_TICKET_PATH} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
@@ -421,7 +425,7 @@ async fn issue_ticket_enforces_expiry_cedar_library_door_and_preserves_identity(
 
     let (status, body) = post_ticket(addr, "valid-token").await;
     assert_eq!(status, StatusCode::OK.as_u16());
-    let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let parsed: Value = serde_json::from_str(&body).unwrap();
     let ticket_id = Uuid::parse_str(parsed["ticket"].as_str().unwrap()).unwrap();
     let (minted_owner, _) = tickets.take(ticket_id).unwrap();
     assert_eq!(minted_owner.app, AppNamespace::DEFAULT);
@@ -488,7 +492,7 @@ async fn mid_session_revocation_closes_binary_ws_and_denied_change_is_per_doc_er
 
     let (status, body) = post_ticket(addr, "valid-token").await;
     assert_eq!(status, StatusCode::OK.as_u16());
-    let resp: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let resp: Value = serde_json::from_str(&body).unwrap();
     let ticket = resp["ticket"].as_str().unwrap().to_owned();
 
     let (mut ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
@@ -607,7 +611,7 @@ async fn revoked_between_ticket_issue_and_redemption_closes_immediately() {
 
     let (status, body) = post_ticket(addr, "valid-token").await;
     assert_eq!(status, StatusCode::OK.as_u16());
-    let resp: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let resp: Value = serde_json::from_str(&body).unwrap();
     let ticket = resp["ticket"].as_str().unwrap().to_owned();
 
     {

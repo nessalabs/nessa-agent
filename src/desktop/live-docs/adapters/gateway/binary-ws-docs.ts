@@ -255,8 +255,8 @@ export function binaryWsDocsConnection({
         throw new Error("binary live-docs socket is not connected")
       }
       const joined = await new Promise<JoinedPayload>((resolve, reject) => {
-        enqueueOp(artifactId, { kind: "join", resolve, reject, cancelled: false })
         ws.join(artifactId, have)
+        enqueueOp(artifactId, { kind: "join", resolve, reject, cancelled: false })
       })
       activeDocs.add(artifactId)
       snapshots.set(artifactId, joined.payload)
@@ -278,8 +278,8 @@ export function binaryWsDocsConnection({
         throw new Error("binary live-docs socket is not connected")
       }
       return new Promise<number>((resolve, reject) => {
-        enqueueOp(liveId, { kind: "change", resolve, reject, cancelled: false })
         ws.sendUpdate(liveId, update)
+        enqueueOp(liveId, { kind: "change", resolve, reject, cancelled: false })
       })
     },
     presence: async (liveId, at) => {

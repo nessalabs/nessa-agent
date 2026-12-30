@@ -309,4 +309,40 @@ describe("binaryWsDocsConnection", () => {
     })
     expect(await conn.docs.state(joined)).toEqual(new Uint8Array([2, 2]))
   })
+
+  it("does not enqueue an operation when frame encoding throws", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    await expect(
+      conn.docs.change("doc-c", new Uint8Array(16 * 1024 * 1024 + 1)),
+    ).rejects.toThrow(RangeError)
+
+    const joinPromise = conn.docs.join("doc-c")
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-c",
+        message: {
+          kind: "sync_step_2",
+          writer: 9,
+          canWrite: true,
+          head: 3n,
+          payload: new Uint8Array([5]),
+        },
+      }),
+    })
+
+    const joined = await joinPromise
+    expect(joined).toEqual({
+      liveId: "doc-c",
+      writer: 9,
+      canWrite: true,
+      head: 3,
+      parts: 1,
+    })
+  })
 })

@@ -306,13 +306,24 @@ async fn read_ticket(socket: &mut WebSocket) -> Option<Uuid> {
     }
 }
 
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
 async fn close_with_reason(socket: &mut WebSocket, reason: &'static str) {
-    let _ = socket
-        .send(Message::Close(Some(CloseFrame {
+    let _ = clock::timeout(
+        WRITE_TIMEOUT,
+        socket.send(Message::Close(Some(CloseFrame {
             code: POLICY_CLOSE_CODE,
             reason: reason.into(),
-        })))
-        .await;
+        }))),
+    )
+    .await;
+}
+
+async fn send_binary(socket: &mut WebSocket, bytes: Vec<u8>) -> bool {
+    matches!(
+        clock::timeout(WRITE_TIMEOUT, socket.send(Message::Binary(bytes.into()))).await,
+        Ok(Ok(()))
+    )
 }
 
 enum FrameAuth {
@@ -490,7 +501,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
                 let Some(frame) = frame else {
                     break;
                 };
-                if socket.send(Message::Binary(frame.into())).await.is_err() {
+                if !send_binary(&mut socket, frame).await {
                     break;
                 }
             }
@@ -517,11 +528,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
                                             frame.doc_id(),
                                             SyncMessage::error(SyncErrorCode::Forbidden),
                                         ) {
-                                            if socket
-                                                .send(Message::Binary(err.encode().into()))
-                                                .await
-                                                .is_err()
-                                            {
+                                            if !send_binary(&mut socket, err.encode()).await {
                                                 break;
                                             }
                                         }
@@ -536,7 +543,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
                         }
                         match session.handle_frame(&frame).await {
                             Ok(Some(reply)) => {
-                                if socket.send(Message::Binary(reply.into())).await.is_err() {
+                                if !send_binary(&mut socket, reply).await {
                                     break;
                                 }
                             }

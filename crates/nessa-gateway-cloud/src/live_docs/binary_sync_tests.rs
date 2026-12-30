@@ -257,14 +257,22 @@ async fn rejoin_discards_stale_queued_ended_frame_from_earlier_generation() {
         other => panic!("expected SyncStep2, got {other:?}"),
     };
 
+    let first_cancelled = alice
+        .state
+        .lock()
+        .unwrap()
+        .docs
+        .get(doc_str)
+        .unwrap()
+        .cancelled
+        .clone();
     let stale_ended = SyncFrame::new(doc_str, SyncMessage::ended(SyncEndReason::Reload))
         .unwrap()
         .encode();
     alice
         .outbound
         .send(OutboundFrame {
-            doc_id: doc_str.into(),
-            generation: 1,
+            cancelled: first_cancelled,
             bytes: stale_ended,
         })
         .await
@@ -309,6 +317,69 @@ async fn rejoin_discards_stale_queued_ended_frame_from_earlier_generation() {
         "stale Ended(Reload) must be discarded; got {:?}",
         next.message()
     );
+
+    alice.close().await;
+    bob.close().await;
+}
+
+#[tokio::test]
+async fn failed_rejoin_preserves_active_subscription_and_unknown_leaves_stay_bounded() {
+    let (docs, _, _, doc) = setup_live_docs("hello");
+    let doc_str = doc.as_str();
+    let (alice, mut alice_rx) = BinarySyncSession::connect(docs.clone(), owner("alice"));
+    let (bob, _bob_rx) = BinarySyncSession::connect(docs.clone(), owner("bob"));
+
+    for i in 0..50 {
+        let leave = SyncFrame::new(format!("unknown-{i}"), SyncMessage::leave())
+            .unwrap()
+            .encode();
+        assert_eq!(alice.handle_bytes(&leave).await.unwrap(), None);
+    }
+    assert!(alice.state.lock().unwrap().docs.is_empty());
+
+    let join = SyncFrame::new(doc_str, SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    let _ = alice.handle_bytes(&join).await.unwrap().unwrap();
+    let bob_reply = bob.handle_bytes(&join).await.unwrap().unwrap();
+    let bob_state = match SyncFrame::decode(&bob_reply).unwrap().message() {
+        SyncMessage::SyncStep2 { state, .. } => state.as_bytes().to_vec(),
+        other => panic!("expected SyncStep2, got {other:?}"),
+    };
+
+    let bad_rejoin = SyncFrame::new(
+        doc_str,
+        SyncMessage::sync_step_1(vec![0xff, 0xff, 0xff]).unwrap(),
+    )
+    .unwrap()
+    .encode();
+    let err_raw = alice.handle_bytes(&bad_rejoin).await.unwrap().unwrap();
+    assert_eq!(
+        SyncFrame::decode(&err_raw).unwrap().message(),
+        &SyncMessage::error(SyncErrorCode::InvalidChange)
+    );
+
+    let mut bob_doc = YrsMerge.open(bob.writer_for(doc_str).unwrap()).unwrap();
+    bob_doc.merge(&bob_state).unwrap();
+    let delta = bob_doc
+        .splice(&[Splice {
+            at: 5,
+            delete: 0,
+            insert: "!".into(),
+        }])
+        .unwrap()
+        .unwrap();
+    let update = SyncFrame::new(doc_str, SyncMessage::update(0, delta).unwrap())
+        .unwrap()
+        .encode();
+    let _ = bob.handle_bytes(&update).await.unwrap().unwrap();
+
+    let next_raw = tokio::time::timeout(Duration::from_secs(2), alice_rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let next = SyncFrame::decode(&next_raw).unwrap();
+    assert!(matches!(next.message(), SyncMessage::Update { .. }));
 
     alice.close().await;
     bob.close().await;

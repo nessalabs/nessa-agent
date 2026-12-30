@@ -9,7 +9,10 @@ use nessa_docs_core::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, PoisonError,
+    },
 };
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -66,12 +69,12 @@ fn error_frame(doc_id: &str, code: SyncErrorCode) -> Result<Vec<u8>, BinarySyncE
 struct ActiveDoc {
     live: LiveId,
     head: u64,
+    cancelled: Arc<AtomicBool>,
     forwarder: JoinHandle<()>,
 }
 
 struct OutboundFrame {
-    doc_id: Box<str>,
-    generation: u64,
+    cancelled: Arc<AtomicBool>,
     bytes: Vec<u8>,
 }
 
@@ -79,17 +82,6 @@ struct OutboundFrame {
 struct SessionState {
     closed: bool,
     docs: HashMap<Box<str>, ActiveDoc>,
-    generations: HashMap<Box<str>, u64>,
-}
-
-fn next_generation(state: &mut SessionState, doc_id: &str) -> u64 {
-    if let Some(entry) = state.generations.get_mut(doc_id) {
-        *entry = entry.wrapping_add(1);
-        *entry
-    } else {
-        state.generations.insert(doc_id.into(), 1);
-        1
-    }
 }
 
 pub struct BinaryOutbound {
@@ -101,12 +93,15 @@ impl BinaryOutbound {
     pub async fn recv(&mut self) -> Option<Vec<u8>> {
         loop {
             let frame = self.rx.recv().await?;
-            let current = {
-                let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                !state.closed
-                    && state.generations.get(&frame.doc_id).copied() == Some(frame.generation)
-            };
-            if current {
+            if frame.cancelled.load(Ordering::Acquire) {
+                continue;
+            }
+            let closed = self
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .closed;
+            if !closed {
                 return Some(frame.bytes);
             }
         }
@@ -177,13 +172,12 @@ impl BinarySyncSession {
         let doc_id = frame.doc_id();
         match frame.message() {
             SyncMessage::SyncStep1(have) => {
-                let generation = {
-                    let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                {
+                    let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                     if state.closed {
                         return Err(BinarySyncError::Closed);
                     }
-                    next_generation(&mut state, doc_id)
-                };
+                }
                 let have_bytes = (!have.as_bytes().is_empty()).then_some(have.as_bytes());
                 let joined = match self
                     .docs
@@ -218,15 +212,14 @@ impl BinarySyncSession {
                     let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                     if state.closed {
                         Err(None)
-                    } else if state.generations.get(doc_id).copied() != Some(generation) {
-                        Err(Some(SyncErrorCode::Ended))
                     } else if !state.docs.contains_key(doc_id) && state.docs.len() >= MAX_JOINED {
                         Err(Some(SyncErrorCode::Full))
                     } else {
+                        let cancelled = Arc::new(AtomicBool::new(false));
                         let forwarder = tokio::spawn(forward_binary(
                             doc_key.clone(),
                             live_id.clone(),
-                            generation,
+                            cancelled.clone(),
                             joined.events,
                             state_ref,
                             outbound,
@@ -236,9 +229,13 @@ impl BinarySyncSession {
                             ActiveDoc {
                                 live: live_id,
                                 head,
+                                cancelled,
                                 forwarder,
                             },
                         );
+                        if let Some(prev) = &prev {
+                            prev.cancelled.store(true, Ordering::Release);
+                        }
                         Ok(prev)
                     }
                 };
@@ -295,8 +292,11 @@ impl BinarySyncSession {
                     if state.closed {
                         return Err(BinarySyncError::Closed);
                     }
-                    next_generation(&mut state, doc_id);
-                    state.docs.remove(doc_id)
+                    let removed = state.docs.remove(doc_id);
+                    if let Some(entry) = &removed {
+                        entry.cancelled.store(true, Ordering::Release);
+                    }
+                    removed
                 };
                 if let Some(entry) = removed {
                     entry.forwarder.abort();
@@ -316,7 +316,14 @@ impl BinarySyncSession {
         let active: Vec<ActiveDoc> = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.closed = true;
-            state.docs.drain().map(|(_, entry)| entry).collect()
+            state
+                .docs
+                .drain()
+                .map(|(_, entry)| {
+                    entry.cancelled.store(true, Ordering::Release);
+                    entry
+                })
+                .collect()
         };
         for entry in active {
             entry.forwarder.abort();
@@ -330,7 +337,14 @@ impl Drop for BinarySyncSession {
         let active: Vec<ActiveDoc> = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.closed = true;
-            state.docs.drain().map(|(_, entry)| entry).collect()
+            state
+                .docs
+                .drain()
+                .map(|(_, entry)| {
+                    entry.cancelled.store(true, Ordering::Release);
+                    entry
+                })
+                .collect()
         };
         if active.is_empty() {
             return;
@@ -364,11 +378,13 @@ fn is_still_active(
     state: &Mutex<SessionState>,
     doc_id: &str,
     live_id: &LiveId,
-    generation: u64,
+    cancelled: &AtomicBool,
 ) -> bool {
+    if cancelled.load(Ordering::Acquire) {
+        return false;
+    }
     let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
     !guard.closed
-        && guard.generations.get(doc_id).copied() == Some(generation)
         && guard
             .docs
             .get(doc_id)
@@ -389,7 +405,7 @@ fn remove_active(state: &Mutex<SessionState>, doc_id: &str, live_id: &LiveId) {
 async fn send_ended(
     doc_id: &str,
     live_id: &LiveId,
-    generation: u64,
+    cancelled: &Arc<AtomicBool>,
     reason: ConnectionEnd,
     state: &Mutex<SessionState>,
     outbound: &mpsc::Sender<OutboundFrame>,
@@ -397,7 +413,7 @@ async fn send_ended(
     let Some(wire_reason) = end_reason_for(reason) else {
         return;
     };
-    if !is_still_active(state, doc_id, live_id, generation) {
+    if !is_still_active(state, doc_id, live_id, cancelled) {
         return;
     }
     let Ok(frame) = SyncFrame::new(doc_id, SyncMessage::ended(wire_reason)) else {
@@ -405,8 +421,7 @@ async fn send_ended(
     };
     let _ = outbound
         .send(OutboundFrame {
-            doc_id: doc_id.into(),
-            generation,
+            cancelled: cancelled.clone(),
             bytes: frame.encode(),
         })
         .await;
@@ -415,7 +430,7 @@ async fn send_ended(
 async fn forward_binary(
     doc_id: Box<str>,
     live_id: LiveId,
-    generation: u64,
+    cancelled: Arc<AtomicBool>,
     mut events: LiveEvents,
     state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<OutboundFrame>,
@@ -428,7 +443,7 @@ async fn forward_binary(
             () = outbound.closed() => break,
             () = end.wait() => {
                 if let Some(reason) = end.ended() {
-                    send_ended(doc_id.as_ref(), &live_id, generation, reason, &state, &outbound).await;
+                    send_ended(doc_id.as_ref(), &live_id, &cancelled, reason, &state, &outbound).await;
                 }
                 break;
             }
@@ -496,7 +511,7 @@ async fn forward_binary(
                 send_ended(
                     doc_id.as_ref(),
                     &live_id,
-                    generation,
+                    &cancelled,
                     reason,
                     &state,
                     &outbound,
@@ -509,7 +524,7 @@ async fn forward_binary(
             biased;
             () = end.wait() => {
                 if let Some(reason) = end.ended() {
-                    send_ended(doc_id.as_ref(), &live_id, generation, reason, &state, &outbound).await;
+                    send_ended(doc_id.as_ref(), &live_id, &cancelled, reason, &state, &outbound).await;
                 }
                 break;
             }
@@ -518,13 +533,12 @@ async fn forward_binary(
                 Err(_) => break,
             },
         };
-        if end.ended().is_some() || !is_still_active(&state, doc_id.as_ref(), &live_id, generation)
+        if end.ended().is_some() || !is_still_active(&state, doc_id.as_ref(), &live_id, &cancelled)
         {
             break;
         }
         permit.send(OutboundFrame {
-            doc_id: doc_id.clone(),
-            generation,
+            cancelled: cancelled.clone(),
             bytes: encoded,
         });
     }
