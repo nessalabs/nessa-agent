@@ -48,7 +48,7 @@ export default story(
 
     const dock = page.locator(`${FOCUSED_PANE} .workspace-dock`)
     const form = dock.locator("form.desktop-composer")
-    const modelChip = form.locator(".desktop-chip-model")
+    const modelChip = dock.locator(".desktop-chip-model")
     await modelChip.waitFor()
     const model = await modelChip.evaluate((chip) => ({
       drawn:
@@ -81,13 +81,12 @@ export default story(
           height: Math.round(element.getBoundingClientRect().height),
           more: box(".desktop-composer-more"),
           field: box("[data-composer-field]"),
-          model: box(".desktop-chip-model"),
           send: box(".desktop-send"),
         }
       })
     const leftToRight = (
       row: Awaited<ReturnType<typeof boxes>>,
-      parts: readonly ("more" | "field" | "model" | "send")[],
+      parts: readonly ("more" | "field" | "send")[],
     ) => {
       const placed = parts.map((part) => {
         const box = row[part]
@@ -104,7 +103,24 @@ export default story(
     }
     const line = await boxes()
     assert.equal(line.shape, "line")
-    leftToRight(line, ["more", "field", "model", "send"])
+    leftToRight(line, ["more", "field", "send"])
+
+    const under = await dock.locator(".desktop-composer-strip").evaluate((strip) => {
+      const box = (selector: string) =>
+        strip.querySelector(selector)?.getBoundingClientRect()
+      const composer = strip.parentElement
+        ?.querySelector("form.desktop-composer")
+        ?.getBoundingClientRect()
+      return {
+        clear: strip.getBoundingClientRect().top - (composer?.bottom ?? Infinity),
+        access: box(".desktop-composer-access")?.left ?? Infinity,
+        model: box(".desktop-chip-model")?.left ?? -Infinity,
+      }
+    })
+    assert.ok(
+      under.clear >= 0 && under.access < under.model,
+      `access and the model stand under the composer: ${JSON.stringify(under)}`,
+    )
 
     const field = dock.locator("[data-composer-field]")
     await field.fill("A short note")
@@ -116,7 +132,7 @@ export default story(
       abort,
       "a long draft to take two rows",
     )
-    leftToRight(grown, ["more", "model", "send"])
+    leftToRight(grown, ["more", "send"])
     assert.ok(
       (grown.field?.middle ?? 0) < (grown.more?.middle ?? 0),
       "the draft stands over its controls",
@@ -187,7 +203,7 @@ export default story(
       )
       narrowed.add(at.shape)
     }
-    assert.deepEqual([...narrowed].sort(), ["line", "rows"])
+    assert.deepEqual([...narrowed], ["line"], "the model leaves the line its room")
     if (view) await page.setViewportSize(view)
 
     await modelChip.click()

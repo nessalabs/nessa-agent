@@ -9,6 +9,7 @@ import {
   type ChannelFailure,
   type OwnerOption,
 } from "../../model/channel-draft"
+import type { ProjectBranches } from "../../model/chat-base"
 import type { StepAgent } from "../../model/step-agents"
 import type { Channel } from "../../model/workspace-index"
 
@@ -21,11 +22,13 @@ export function inMemoryChannels({
   add,
   icons = {},
   suggested = [],
+  branches = {},
   owners,
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
   icons?: Readonly<Record<string, string>>
   suggested?: readonly StepAgent[]
+  branches?: Readonly<Record<string, ProjectBranches>>
   owners?: { readonly choices: readonly OwnerOption[]; readonly reached: OwnerPeople }
 }): InMemoryChannels {
   const calls: { requestId: string; draft: ChannelDraft }[] = []
@@ -40,6 +43,11 @@ export function inMemoryChannels({
     readIcon(channelId) {
       return Promise.resolve(
         Object.hasOwn(icons, channelId) ? (icons[channelId] ?? null) : null,
+      )
+    },
+    branches(channelId) {
+      return Promise.resolve(
+        Object.hasOwn(branches, channelId) ? (branches[channelId] ?? null) : null,
       )
     },
     create(draft, requestId) {

@@ -3285,6 +3285,22 @@ describe("writes", () => {
     ])
   })
 
+  it("[BASECHOICE-002|unit|gateway-gets-the-place] makes a chat in the place its first message names", async () => {
+    const { gateway, source } = started()
+    const base = { branch: "older", ownCopy: true as const }
+    await source.send({
+      sessionId: conversationS,
+      messageId: "m",
+      text: "Hello",
+      model: { provider: "openai", modelId: "gpt-5" },
+      initiator: "person",
+      start: { channelId: "gateway-conversations", title: "Hello", base },
+    })
+    expect(gateway.calls.find((call) => call.method === "create")?.args).toMatchObject([
+      { base },
+    ])
+  })
+
   it("W1: a first message on a cloud machine is followed while its creation waits, so each setup step can be said", async () => {
     const { gateway, source, updates, follow, advance } = started()
     follow()

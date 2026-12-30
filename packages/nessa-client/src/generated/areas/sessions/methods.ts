@@ -212,6 +212,7 @@ export interface AreaMethods {
       | "not_a_repository"
       | "branch_not_found"
       | "folder_on_other_branch"
+      | "own_copy_not_made"
   }
   "sessions.get": {
     params: SessionsGetParams

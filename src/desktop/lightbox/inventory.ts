@@ -23,6 +23,7 @@ export const inventory: Inventory = {
     "Project settings",
     "Pane actions",
     "Composer more",
+    "Place of a new chat",
     "Dragged a chat into a split",
     "One pane",
     "Two panes",

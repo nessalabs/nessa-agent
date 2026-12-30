@@ -48,6 +48,12 @@ impl Silence {
         }
     }
 
+    pub(super) fn wait_ms(self, now_ms: u64, longest_ms: u64) -> u64 {
+        self.step_ends_ms
+            .saturating_sub(now_ms)
+            .clamp(1, longest_ms.max(1))
+    }
+
     pub(super) fn at(self, now_ms: u64, undelivered_bytes: u64) -> (Self, Quiet) {
         if now_ms < self.step_ends_ms {
             return (self, Quiet::Wait);

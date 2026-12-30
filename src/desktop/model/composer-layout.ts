@@ -2,7 +2,7 @@ export type ComposerLayout = "below" | "line" | "rows"
 
 export type ComposerShape = "line" | "rows"
 
-export const defaultComposerLayout: ComposerLayout = "line"
+export const defaultComposerLayout: ComposerLayout = "below"
 
 export interface ComposerContents {
   readonly page: boolean

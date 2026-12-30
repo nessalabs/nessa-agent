@@ -1,4 +1,4 @@
-use super::{error_code, ConversationError};
+use super::{error_code, BaseRefused, ConversationError};
 use nessa_product_values::shapes::SessionErrorCode;
 
 impl ConversationError {
@@ -33,7 +33,9 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
     use SessionErrorCode as Code;
     if matches!(
         error,
-        ConversationError::StaleVersion | ConversationError::IdTaken
+        ConversationError::StaleVersion
+            | ConversationError::IdTaken
+            | ConversationError::BaseRefused(BaseRefused::LeftBehind)
     ) {
         return false;
     }
@@ -52,6 +54,7 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
         | Code::NotARepository
         | Code::BranchNotFound
         | Code::FolderOnOtherBranch
+        | Code::OwnCopyNotMade
         | Code::SessionLimitReached
         | Code::ImageInputUnsupported
         | Code::AttachmentNotFound

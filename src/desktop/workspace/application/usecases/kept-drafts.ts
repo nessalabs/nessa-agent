@@ -4,6 +4,7 @@ import {
   type KeptDraft,
   type KeptDrafts,
 } from "../../model/kept-draft"
+import { baseAfterRestart } from "../../model/chat-base"
 import { knownToSource } from "../../model/revision"
 import type { ChatFate } from "../../model/session-lifecycle"
 import type { DraftsRehomed } from "../ports"
@@ -37,7 +38,8 @@ export function keptDraftsMayHaveChanged(
     previous.drafts !== current.drafts ||
     previous.sessions !== current.sessions ||
     previous.chosenModels !== current.chosenModels ||
-    previous.accessChoices !== current.accessChoices
+    previous.accessChoices !== current.accessChoices ||
+    previous.baseChoices !== current.baseChoices
   )
 }
 
@@ -70,6 +72,7 @@ function keptDraft(state: WorkspaceState, sessionId: string): KeptDraft {
   const sideOf = session?.sideOf ?? entry(state.returnedDrafts, sessionId)?.sideOf
   const model = entry(state.chosenModels, sessionId)
   const access = draft || started ? entry(state.accessChoices, sessionId) : undefined
+  const base = draft || started ? entry(state.baseChoices, sessionId) : undefined
   return {
     sessionId,
     text: contents?.text?.text ?? "",
@@ -85,6 +88,7 @@ function keptDraft(state: WorkspaceState, sessionId: string): KeptDraft {
     ...(sideOf === undefined ? {} : { sideOf }),
     ...(model ? { model } : {}),
     ...(access && access.state !== "refused" ? { access: access.mode } : {}),
+    ...(base ? { base } : {}),
   }
 }
 
@@ -221,8 +225,13 @@ function homeReturned(
   kept: KeptDraft,
   hasUnsent: boolean,
 ): WorkspaceState {
-  const { sessionId, access, model } = kept
+  const { sessionId, access, model, base } = kept
   const wasListed = state.removed.some((removal) => removal.sessionId === sessionId)
+  const restored = baseAfterRestart(
+    base,
+    kept.started?.channelId,
+    kept.unsent.some(({ delivery }) => !base || delivery?.state === "sending"),
+  )
   const settings: WorkspaceState = {
     ...state,
     chosenModels: model
@@ -234,6 +243,9 @@ function homeReturned(
           [sessionId]: { mode: access, state: "chosen", captured: true },
         }
       : state.accessChoices,
+    baseChoices: restored
+      ? { ...state.baseChoices, [sessionId]: restored }
+      : state.baseChoices,
   }
   if (kept.started && hasUnsent && !wasListed)
     return withSession(settings, { ...kept.started, status: "idle" })

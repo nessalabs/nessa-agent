@@ -1,6 +1,7 @@
 import { CHANNEL_GATEWAY_ISSUE_SOURCES } from "./channel-gateway-defaults"
 import {
   ProjectErrorCode,
+  ProjectFileErrorCode,
   SessionErrorCode,
   fromBase64,
   refusalAmong,
@@ -28,6 +29,7 @@ export type ChannelCalls = {
     | "readFolderPack"
     | "writeFolderPack"
     | "getIcon"
+    | "listBranches"
     | "getStepAgent"
     | "setStepAgent"
   >
@@ -38,6 +40,7 @@ export type ChannelCalls = {
 }
 
 const channelRefusal = refusalAmong(ProjectErrorCode)
+const branchRefusal = refusalAmong(ProjectFileErrorCode)
 
 const failures: Record<ProjectErrorCode, ChannelFailure> = {
   [ProjectErrorCode.InvalidRequest]: "invalid",
@@ -183,6 +186,22 @@ export function channelGateway(options: {
         })
         return icon ? `data:${icon.mediaType};base64,${icon.data}` : null
       }),
+    async branches(channelId) {
+      const { projects } = await options.connected()
+      try {
+        const { items, current, truncated } = await projects.listBranches({
+          projectId: gatewayChannelRef(channelId),
+        })
+        return {
+          items,
+          whole: !truncated,
+          ...(current === undefined ? {} : { current }),
+        }
+      } catch (error) {
+        if (branchRefusal(error) === undefined) throw error
+        return null
+      }
+    },
     seedFolder: (channelId, piece, requestId) =>
       answered("Copying a project's folder", async ({ projects }) => {
         const { received, seeded } = await projects.writeFolderPack(
