@@ -3,7 +3,7 @@ import type { ChatIds } from "../../../workspace/model/chat-place"
 import type { Answered, ServicesSource } from "../../application/ports"
 import type { ServiceRefusal } from "../../model/service"
 
-export type ServicesClient = Pick<ClientGroups, "window">
+export type ServicesClient = Pick<ClientGroups, "services">
 
 function whyOf(cause: unknown): ServiceRefusal {
   switch (refusalCode(cause)) {
@@ -37,11 +37,11 @@ export function gatewayServices(
 ): ServicesSource {
   const ask = async <Value>(
     chat: string,
-    call: (services: ServicesClient["window"], sessionId: string) => Promise<Value>,
+    call: (services: ServicesClient["services"], sessionId: string) => Promise<Value>,
   ): Promise<Answered<Value>> => {
     try {
       const { gatewayId, rawId } = runsOn(chat)
-      const { window: services } = await connected(gatewayId)
+      const { services } = await connected(gatewayId)
       return { ok: true, value: await call(services, rawId) }
     } catch (cause) {
       return { ok: false, why: whyOf(cause) }
@@ -51,18 +51,16 @@ export function gatewayServices(
     list: (chat) =>
       ask(
         chat,
-        async (services, sessionId) => (await services.listServices({ sessionId })).items,
+        async (services, sessionId) => (await services.list({ sessionId })).items,
       ),
     log: (chat, serviceId) =>
-      ask(chat, (services, sessionId) =>
-        services.getServiceLog({ sessionId, serviceId }),
-      ),
+      ask(chat, (services, sessionId) => services.getLog({ sessionId, serviceId })),
     act: (chat, serviceId, act) =>
       ask<void>(chat, async (services, sessionId) => {
         const params = { requestId: newId(), sessionId, serviceId }
-        if (act === "start") await services.startService(params)
-        else if (act === "stop") await services.stopService(params)
-        else await services.removeService(params)
+        if (act === "start") await services.start(params)
+        else if (act === "stop") await services.stop(params)
+        else await services.remove(params)
       }),
   }
 }

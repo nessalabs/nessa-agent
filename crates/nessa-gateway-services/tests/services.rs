@@ -11,7 +11,7 @@ use std::{
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
-use nessa_contract_desk::methods::{
+use nessa_contract_services::methods::{
     ServicesGetLog, ServicesList, ServicesRemove, ServicesStart, ServicesStop,
 };
 use nessa_conversation_core::ConversationId;

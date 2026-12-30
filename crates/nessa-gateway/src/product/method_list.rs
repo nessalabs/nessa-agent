@@ -4544,2211 +4544,571 @@ impl ProductMethod {
     }
 
     pub const fn every_caller(self) -> bool {
-        match self {
-            ProductMethod::CredentialsIssue => false,
-            ProductMethod::CredentialsIssueForWindow => false,
-            ProductMethod::CredentialsList => false,
-            ProductMethod::CredentialsRevoke => false,
-            ProductMethod::GroupsList => false,
-            ProductMethod::GroupsListMembers => false,
-            ProductMethod::GroupsCreate => false,
-            ProductMethod::PeopleRename => false,
-            ProductMethod::OrganizationGetMembershipSource => false,
-            ProductMethod::InvitesCreate => false,
-            ProductMethod::InvitesList => false,
-            ProductMethod::InvitesRevoke => false,
-            ProductMethod::PeopleRemove => false,
-            ProductMethod::PeopleRestore => false,
-            ProductMethod::PeopleSetRole => false,
-            ProductMethod::GroupsRename => false,
-            ProductMethod::GroupsMove => false,
-            ProductMethod::GroupsDelete => false,
-            ProductMethod::GroupsAddMember => false,
-            ProductMethod::GroupsRemoveMember => false,
-            ProductMethod::CredentialsCreateLoginCode => false,
-            ProductMethod::GrantsFollow => false,
-            ProductMethod::GrantsSet => false,
-            ProductMethod::GrantsRevoke => false,
-            ProductMethod::GrantsList => false,
-            ProductMethod::LinkedFoldersAdd => false,
-            ProductMethod::LinkedFoldersRemove => false,
-            ProductMethod::LinkedFoldersList => false,
-            ProductMethod::FolderAsksAnswer => false,
-            ProductMethod::FolderGrantsSet => false,
-            ProductMethod::FolderGrantsRevoke => false,
-            ProductMethod::FolderGrantsList => false,
-            ProductMethod::OwnersSet => false,
-            ProductMethod::OwnersList => false,
-            ProductMethod::OwnersListPeople => false,
-            ProductMethod::SharesSet => false,
-            ProductMethod::SharesRevoke => false,
-            ProductMethod::SharesList => false,
-            ProductMethod::SharesListReceived => false,
-            ProductMethod::SharesListSessions => false,
-            ProductMethod::SharesGetCandidates => false,
-            ProductMethod::OrganizationListKeys => false,
-            ProductMethod::OrganizationAttestGateway => false,
-            ProductMethod::OrganizationAttestGuest => false,
-            ProductMethod::ShareOffersCreate => false,
-            ProductMethod::ShareOffersRevoke => false,
-            ProductMethod::ShareOffersList => false,
-            ProductMethod::OrganizationLink => false,
-            ProductMethod::OrganizationProveGateway => false,
-            ProductMethod::OrganizationUnlink => false,
-            ProductMethod::EnterpriseGet => false,
-            ProductMethod::EnterpriseLeave => false,
-            ProductMethod::EnterpriseGetInvite => false,
-            ProductMethod::EnterpriseGetWaitingInvite => false,
-            ProductMethod::EnterpriseJoin => false,
-            ProductMethod::EnterpriseRenewLink => false,
-            ProductMethod::EnterpriseListInvites => false,
-            ProductMethod::EnterpriseListAdmins => false,
-            ProductMethod::EnterprisePrepareChange => false,
-            ProductMethod::EnterpriseCreateInvite => false,
-            ProductMethod::EnterpriseRevokeInvite => false,
-            ProductMethod::EnterpriseRemoveOrganization => false,
-            ProductMethod::EnterpriseSetPolicy => false,
-            ProductMethod::EnterpriseSetIdentity => false,
-            ProductMethod::EnterpriseSetAdmins => false,
-            ProductMethod::EnterpriseRenamePerson => false,
-            ProductMethod::EnterpriseSuspendPerson => false,
-            ProductMethod::EnterpriseRemovePerson => false,
-            ProductMethod::EnterpriseRestorePerson => false,
-            ProductMethod::EnterpriseListPeople => false,
-            ProductMethod::OrganizationGetPolicy => false,
-            ProductMethod::OrganizationSetPolicy => false,
-            ProductMethod::EnterpriseSearchPeople => false,
-            ProductMethod::EnterpriseListTeams => false,
-            ProductMethod::OrganizationGetLink => false,
-            ProductMethod::GuestsRefresh => false,
-            ProductMethod::GuestsGetKey => false,
-            ProductMethod::GuestsDial => false,
-            ProductMethod::GuestsHangUp => false,
-            ProductMethod::VisitorsAttest => false,
-            ProductMethod::VisitorsListOffers => false,
-            ProductMethod::AgentProfilesList => false,
-            ProductMethod::AgentProfilesSave => false,
-            ProductMethod::AgentProfilesDelete => false,
-            ProductMethod::AgentProfilesAddConnector => false,
-            ProductMethod::AgentProfilesRemoveConnector => false,
-            ProductMethod::ConnectorsList => false,
-            ProductMethod::ConnectorsCreate => false,
-            ProductMethod::ConnectorsDelete => false,
-            ProductMethod::ConnectorsAuthorize => false,
-            ProductMethod::ConnectorsRevoke => false,
-            ProductMethod::GithubAppGet => false,
-            ProductMethod::GithubAppRegister => false,
-            ProductMethod::AgentAccountsList => false,
-            ProductMethod::AgentAccountsAdd => false,
-            ProductMethod::AgentAccountsRename => false,
-            ProductMethod::AgentAccountsSetDefault => false,
-            ProductMethod::AgentAccountsSetKey => false,
-            ProductMethod::AgentAccountsDelete => false,
-            ProductMethod::AgentAccountsGetSignInCommand => false,
-            ProductMethod::AwayKeysList => false,
-            ProductMethod::AwayKeysSet => false,
-            ProductMethod::AwayKeysDelete => false,
-            ProductMethod::AwayKeysLend => false,
-            ProductMethod::SessionCopiesGet => false,
-            ProductMethod::SessionCopiesAdd => false,
-            ProductMethod::SessionCopiesOpen => false,
-            ProductMethod::SessionCopiesClose => false,
-            ProductMethod::SessionCopiesPack => false,
-            ProductMethod::SessionCopiesDelete => false,
-            ProductMethod::FolderCallsTake => false,
-            ProductMethod::FolderCallsAnswer => false,
-            ProductMethod::SessionPlacesList => false,
-            ProductMethod::SessionPlacesMove => false,
-            ProductMethod::HandoversList => false,
-            ProductMethod::HandoversListAsks => false,
-            ProductMethod::HandoversStart => false,
-            ProductMethod::HandoversAccept => false,
-            ProductMethod::HandoversDecline => false,
-            ProductMethod::HandoversEnd => false,
-            ProductMethod::AgentsList => false,
-            ProductMethod::AgentsListDetails => false,
-            ProductMethod::AgentsApplyLaunchSources => false,
-            ProductMethod::AgentsSetLaunchSource => false,
-            ProductMethod::AgentsSetNativeHooks => false,
-            ProductMethod::AgentsFollow => false,
-            ProductMethod::AgentsListRuntimes => false,
-            ProductMethod::AgentsCheckRuntimes => false,
-            ProductMethod::AgentsUpdateRuntimes => false,
-            ProductMethod::AgentsSetExecutablePath => false,
-            ProductMethod::AgentsSetEnabled => false,
-            ProductMethod::PhonesGetEndpoint => false,
-            ProductMethod::PhonesAuthorize => false,
-            ProductMethod::PhonesGetAuthorization => false,
-            ProductMethod::PhoneAlertsSet => false,
-            ProductMethod::PhoneAlertsRemove => false,
-            ProductMethod::PairingsCreate => false,
-            ProductMethod::PairingsList => false,
-            ProductMethod::PairingsGet => false,
-            ProductMethod::PairingsApprove => false,
-            ProductMethod::PairingsDeny => false,
-            ProductMethod::PairingsCancel => false,
-            ProductMethod::PairingsSetLinking => false,
-            ProductMethod::PairingsSetTunnel => false,
-            ProductMethod::PairingsGetTunnel => false,
-            ProductMethod::PairingsGetAccountDevices => false,
-            ProductMethod::PairingsSetAccountDevices => false,
-            ProductMethod::MachinesGetOverview => false,
-            ProductMethod::PeerGatewaysAdd => false,
-            ProductMethod::PeerGatewaysList => false,
-            ProductMethod::PeerGatewaysRemove => false,
-            ProductMethod::PeerGatewaysSetRelay => false,
-            ProductMethod::PeerGatewaysSetCopied => false,
-            ProductMethod::RemoteGatewaysList => false,
-            ProductMethod::RemoteGatewaysAdd => false,
-            ProductMethod::RemoteGatewaysRemove => false,
-            ProductMethod::RemoteGatewaysGetCredential => false,
-            ProductMethod::SecretsList => false,
-            ProductMethod::SecretsSet => false,
-            ProductMethod::SecretsLend => false,
-            ProductMethod::SecretsDelete => false,
-            ProductMethod::VaultGetStatus => false,
-            ProductMethod::VaultCreate => false,
-            ProductMethod::VaultUnlock => false,
-            ProductMethod::VaultSetPassphrase => false,
-            ProductMethod::VaultCreateRecoveryCode => false,
-            ProductMethod::VaultConfirmRecoveryCode => false,
-            ProductMethod::VaultUnlockWithRecoveryCode => false,
-            ProductMethod::VaultLock => false,
-            ProductMethod::BoatGetStatus => false,
-            ProductMethod::BoatConnect => false,
-            ProductMethod::BoatSignIn => false,
-            ProductMethod::BoatCancelSignIn => false,
-            ProductMethod::BoatDisconnect => false,
-            ProductMethod::Agent37GetStatus => false,
-            ProductMethod::Agent37Connect => false,
-            ProductMethod::Agent37Disconnect => false,
-            ProductMethod::BoxesGetProvider => false,
-            ProductMethod::BoxesSetProvider => false,
-            ProductMethod::MachineFoldersListPlaces => false,
-            ProductMethod::MachineFoldersList => false,
-            ProductMethod::MachineFoldersSearch => false,
-            ProductMethod::MachineFoldersCreate => false,
-            ProductMethod::AwsSetupListProfiles => false,
-            ProductMethod::AwsSetupBegin => false,
-            ProductMethod::AwsSetupGet => false,
-            ProductMethod::AwsSetupPlan => false,
-            ProductMethod::AwsSetupGoBack => false,
-            ProductMethod::AwsSetupApprove => false,
-            ProductMethod::AwsSetupDelete => false,
-            ProductMethod::AwsSetupRetry => false,
-            ProductMethod::AwsSetupClose => false,
-            ProductMethod::AwsSetupGetGateway => false,
-            ProductMethod::AwsSetupGetTemplate => false,
-            ProductMethod::AwsSignInBegin => false,
-            ProductMethod::AwsSignInRenew => false,
-            ProductMethod::AwsSignInGet => false,
-            ProductMethod::AwsSignInAnswer => false,
-            ProductMethod::AwsSignInCancel => false,
-            ProductMethod::BoxesList => false,
-            ProductMethod::BoxesCreate => false,
-            ProductMethod::BoxesEnsure => false,
-            ProductMethod::BoxesWake => false,
-            ProductMethod::BoxesSleep => false,
-            ProductMethod::BoxesRename => false,
-            ProductMethod::BoxesDelete => false,
-            ProductMethod::BoxesRemove => false,
-            ProductMethod::BudgetsList => false,
-            ProductMethod::BudgetsSet => false,
-            ProductMethod::BudgetsDelete => false,
-            ProductMethod::UsageListModelRequests => false,
-            ProductMethod::UsageGetSummary => false,
-            ProductMethod::ModelKeysList => false,
-            ProductMethod::ModelKeysSet => false,
-            ProductMethod::ModelKeysDelete => false,
-            ProductMethod::ComputeAccountsList => false,
-            ProductMethod::ComputeAccountsConnect => false,
-            ProductMethod::ComputeAccountsDisconnect => false,
-            ProductMethod::ComputePricesList => false,
-            ProductMethod::ComputeOffersList => false,
-            ProductMethod::ComputeGroupsList => false,
-            ProductMethod::ComputeGroupsGet => false,
-            ProductMethod::ComputeGroupsStart => false,
-            ProductMethod::ComputeGroupsStop => false,
-            ProductMethod::ComputeGroupsListAddresses => false,
-            ProductMethod::ComputeGroupsRunScript => false,
-            ProductMethod::ComputeJobsStart => false,
-            ProductMethod::ComputeJobsGet => false,
-            ProductMethod::ComputeJobsStop => false,
-            ProductMethod::SimulatorsList => false,
-            ProductMethod::SimulatorsGetScreen => false,
-            ProductMethod::SimulatorsGetPicture => false,
-            ProductMethod::SimulatorsWatch => false,
-            ProductMethod::SimulatorsStart => false,
-            ProductMethod::SimulatorsStop => false,
-            ProductMethod::SimulatorsTap => false,
-            ProductMethod::SimulatorsDrag => false,
-            ProductMethod::SimulatorsType => false,
-            ProductMethod::SimulatorsPress => false,
-            ProductMethod::SimulatorsInstall => false,
-            ProductMethod::SimulatorsCancelInstall => false,
-            ProductMethod::SessionsCreate => false,
-            ProductMethod::SessionsGet => false,
-            ProductMethod::SessionsGetRecordsHead => false,
-            ProductMethod::SessionsListRecords => false,
-            ProductMethod::SessionsList => false,
-            ProductMethod::SessionsListAll => false,
-            ProductMethod::SessionsSend => false,
-            ProductMethod::SessionsSteer => false,
-            ProductMethod::TurnsRemove => false,
-            ProductMethod::TurnsStop => false,
-            ProductMethod::SessionsGetReceipt => false,
-            ProductMethod::SessionsAddNote => false,
-            ProductMethod::SessionsGetNote => false,
-            ProductMethod::ReviewsAnswer => false,
-            ProductMethod::ReviewsRead => false,
-            ProductMethod::QuestionsRead => false,
-            ProductMethod::QuestionsAnswer => false,
-            ProductMethod::ReviewsCancel => false,
-            ProductMethod::SessionsClose => false,
-            ProductMethod::SessionsArchive => false,
-            ProductMethod::SessionsUnarchive => false,
-            ProductMethod::SessionsSetCompanion => false,
-            ProductMethod::SessionsRemoveCompanion => false,
-            ProductMethod::SessionsRename => false,
-            ProductMethod::SessionsListDecisions => false,
-            ProductMethod::DecisionsSetAutoPick => false,
-            ProductMethod::DecisionsExplain => false,
-            ProductMethod::DecisionsListSettled => false,
-            ProductMethod::DecisionsGetOverview => false,
-            ProductMethod::DecisionsGetHelper => false,
-            ProductMethod::DecisionsSetHelper => false,
-            ProductMethod::DecisionsGetHelperQueue => false,
-            ProductMethod::DecisionsShowAnyway => false,
-            ProductMethod::DecisionsDeleteHelperNote => false,
-            ProductMethod::ProjectsListRules => false,
-            ProductMethod::ProjectsChangeRule => false,
-            ProductMethod::SessionsDelete => false,
-            ProductMethod::SessionsReorderTurns => false,
-            ProductMethod::AttachmentsBeginUpload => false,
-            ProductMethod::AttachmentsWriteUpload => false,
-            ProductMethod::SessionsSetApprovalMode => false,
-            ProductMethod::SessionsGetCatalogHead => false,
-            ProductMethod::SessionsListCatalog => false,
-            ProductMethod::SessionsGetCatalogEntry => false,
-            ProductMethod::SessionsFollowView => false,
-            ProductMethod::TurnsFollowView => false,
-            ProductMethod::SessionsFollowList => false,
-            ProductMethod::PermissionRulesList => false,
-            ProductMethod::PermissionRulesRevoke => false,
-            ProductMethod::ProjectsCreate => false,
-            ProductMethod::ProjectsList => false,
-            ProductMethod::ProjectsSetCoordinator => false,
-            ProductMethod::ProjectsSetDefaults => false,
-            ProductMethod::ProjectsSetHome => false,
-            ProductMethod::ProjectsPackFolder => false,
-            ProductMethod::ProjectsReadFolderPack => false,
-            ProductMethod::ProjectsGetIcon => false,
-            ProductMethod::ProjectsWriteFolderPack => false,
-            ProductMethod::ReplyStylesGet => false,
-            ProductMethod::ReplyStylesSet => false,
-            ProductMethod::StepAgentsGet => false,
-            ProductMethod::StepAgentsSet => false,
-            ProductMethod::SessionsFollow => false,
-            ProductMethod::SessionsGetEarlier => false,
-            ProductMethod::SessionsGetIdentity => false,
-            ProductMethod::SessionsGetTranscript => false,
-            ProductMethod::SessionsSearchTranscript => false,
-            ProductMethod::AttachmentsRead => false,
-            ProductMethod::SessionsGetActiveTurn => false,
-            ProductMethod::SessionsSetModel => false,
-            ProductMethod::SessionsSetAgent => false,
-            ProductMethod::SessionsStartFresh => false,
-            ProductMethod::SessionsFork => false,
-            ProductMethod::SessionsGetWebhookCursor => false,
-            ProductMethod::SessionsResetWebhookCursor => false,
-            ProductMethod::SessionsResetSandbox => false,
-            ProductMethod::VoiceGetStatus => false,
-            ProductMethod::VoiceSetKey => false,
-            ProductMethod::VoiceDeleteKey => false,
-            ProductMethod::VoiceStartCall => false,
-            ProductMethod::VoiceCallTool => false,
-            ProductMethod::VoiceRenewCall => false,
-            ProductMethod::VoiceEndCall => false,
-            ProductMethod::ChangesList => false,
-            ProductMethod::ChangesReadFile => false,
-            ProductMethod::ChangesGetGuide => false,
-            ProductMethod::PullGuidesGet => false,
-            ProductMethod::ChangesSetGuide => false,
-            ProductMethod::ProjectFilesList => false,
-            ProductMethod::ProjectFilesSearch => false,
-            ProductMethod::ProjectFilesRead => false,
-            ProductMethod::ProjectFilesGetBranch => false,
-            ProductMethod::ProjectsListBranches => false,
-            ProductMethod::SessionsSetProfile => false,
-            ProductMethod::IssueProvidersCloseIssue => false,
-            ProductMethod::IssueProvidersCheck => false,
-            ProductMethod::ArtifactsRead => false,
-            ProductMethod::ArtifactsGet => false,
-            ProductMethod::ArtifactsListVersions => false,
-            ProductMethod::ArtifactsList => false,
-            ProductMethod::ArtifactsMarkOpened => false,
-            ProductMethod::ArtifactsAddVersion => false,
-            ProductMethod::ArtifactsCreate => false,
-            ProductMethod::RecordsList => false,
-            ProductMethod::RecordsFollow => false,
-            ProductMethod::RecordsGet => false,
-            ProductMethod::RecordsSet => false,
-            ProductMethod::RecordsDelete => false,
-            ProductMethod::ArtifactsListComments => false,
-            ProductMethod::ArtifactsListReplies => false,
-            ProductMethod::ArtifactsAddComment => false,
-            ProductMethod::ArtifactsAddReply => false,
-            ProductMethod::ArtifactsResolveComment => false,
-            ProductMethod::McpAppsCallTool => false,
-            ProductMethod::McpAppsGetResource => false,
-            ProductMethod::McpAppsRelease => false,
-            ProductMethod::McpAppsSendMessage => false,
-            ProductMethod::McpAppsSetModelContext => false,
-            ProductMethod::McpServersList => false,
-            ProductMethod::McpServersSave => false,
-            ProductMethod::McpServersDelete => false,
-            ProductMethod::McpServersCheck => false,
-            ProductMethod::McpServersAuthorize => false,
-            ProductMethod::McpServersRevoke => false,
-            ProductMethod::PluginsListTrusted => false,
-            ProductMethod::PluginsRevokeTrust => false,
-            ProductMethod::PluginsCreateStarter => false,
-            ProductMethod::PluginsReview => false,
-            ProductMethod::PluginsInstall => false,
-            ProductMethod::PluginsUpdate => false,
-            ProductMethod::PluginsList => false,
-            ProductMethod::PluginsGetPackage => false,
-            ProductMethod::PluginsListCatalog => false,
-            ProductMethod::PluginsGetCatalogPackage => false,
-            ProductMethod::PluginsUninstall => false,
-            ProductMethod::PluginsSetVersionApproved => false,
-            ProductMethod::PluginsSetSourceBlocked => false,
-            ProductMethod::PluginsSetPinned => false,
-            ProductMethod::PluginsGetPermissions => false,
-            ProductMethod::PluginsSetPermission => false,
-            ProductMethod::PluginsIssueCredential => false,
-            ProductMethod::PluginsRevokeCredentials => false,
-            ProductMethod::PluginsStopSessions => false,
-            ProductMethod::PluginsBeginTransfer => false,
-            ProductMethod::PluginsWriteTransfer => false,
-            ProductMethod::PluginsReadTransfer => false,
-            ProductMethod::GithubSetLiveEvents => false,
-            ProductMethod::GithubGetStatus => false,
-            ProductMethod::GithubConnect => false,
-            ProductMethod::GithubCancelConnect => false,
-            ProductMethod::GithubDisconnect => false,
-            ProductMethod::GithubListRepositories => false,
-            ProductMethod::GithubGetFeed => false,
-            ProductMethod::GithubListIssues => false,
-            ProductMethod::GithubGetDescription => false,
-            ProductMethod::GithubGetPull => false,
-            ProductMethod::GithubListPullFiles => false,
-            ProductMethod::GithubMergePull => false,
-            ProductMethod::GithubCreateIssue => false,
-            ProductMethod::GithubListComments => false,
-            ProductMethod::GithubAddComment => false,
-            ProductMethod::GithubAddReaction => false,
-            ProductMethod::GithubRemoveReaction => false,
-            ProductMethod::IssuesCreate => false,
-            ProductMethod::IssuesList => false,
-            ProductMethod::IssuesGet => false,
-            ProductMethod::IssuesOpenSlot => false,
-            ProductMethod::IssuesCallSlot => false,
-            ProductMethod::IssuesCloseSlot => false,
-            ProductMethod::IssuesGetText => false,
-            ProductMethod::IssuesUpdate => false,
-            ProductMethod::IssuesSetStatus => false,
-            ProductMethod::IssuesSetLead => false,
-            ProductMethod::IssuesSetHelper => false,
-            ProductMethod::IssuesAddComment => false,
-            ProductMethod::IssuesSetExternalLink => false,
-            ProductMethod::IssuesGetSource => false,
-            ProductMethod::IssuesSetSource => false,
-            ProductMethod::IssuesSyncSource => false,
-            ProductMethod::IssuesGetGithub => false,
-            ProductMethod::IssuesFollow => false,
-            ProductMethod::IssuesListChildren => false,
-            ProductMethod::ArtifactsCreateBlank => false,
-            ProductMethod::ArtifactsRename => false,
-            ProductMethod::ArtifactsMove => false,
-            ProductMethod::ArtifactsDelete => false,
-            ProductMethod::ArtifactsListSessions => false,
-            ProductMethod::ArtifactsLinkSession => false,
-            ProductMethod::ArtifactsUnlinkSession => false,
-            ProductMethod::ArtifactsFollow => false,
-            ProductMethod::FoldersList => false,
-            ProductMethod::FoldersCreate => false,
-            ProductMethod::FoldersRename => false,
-            ProductMethod::FoldersMove => false,
-            ProductMethod::FoldersDelete => false,
-            ProductMethod::WorkflowsList => false,
-            ProductMethod::WorkflowsFollowList => false,
-            ProductMethod::WorkflowsGet => false,
-            ProductMethod::WorkflowsSave => false,
-            ProductMethod::WorkflowsDelete => false,
-            ProductMethod::WorkflowsRunScript => false,
-            ProductMethod::WorkflowRunsList => false,
-            ProductMethod::WorkflowRunsFollowList => false,
-            ProductMethod::WorkflowRunsGet => false,
-            ProductMethod::WorkflowRunsFollowView => false,
-            ProductMethod::WorkflowRunsGetStep => false,
-            ProductMethod::WorkflowRunsStart => false,
-            ProductMethod::WorkflowRunsAnswer => false,
-            ProductMethod::WorkflowRunsStop => false,
-            ProductMethod::WorkflowRunsRetry => false,
-            ProductMethod::CloudGetStatus => false,
-            ProductMethod::CloudSignIn => false,
-            ProductMethod::CloudCancelSignIn => false,
-            ProductMethod::CloudDisconnect => false,
-            ProductMethod::WebhooksList => false,
-            ProductMethod::WebhooksCreate => false,
-            ProductMethod::WebhooksSetSigningSecret => false,
-            ProductMethod::WebhooksRevoke => false,
-            ProductMethod::WebhooksListDeadLetters => false,
-            ProductMethod::WebhooksRemoveDeadLetter => false,
-            ProductMethod::DocsJoin => false,
-            ProductMethod::DocsKeep => false,
-            ProductMethod::DocsGetPersonKey => false,
-            ProductMethod::DocsGetPart => false,
-            ProductMethod::DocsChange => false,
-            ProductMethod::DocsSetPresence => false,
-            ProductMethod::DocsSaveVersion => false,
-            ProductMethod::DocsLeave => false,
-            ProductMethod::PagesList => false,
-            ProductMethod::PagesFindByArtifact => false,
-            ProductMethod::PagesGet => false,
-            ProductMethod::PagesListReleases => false,
-            ProductMethod::PagesListSaves => false,
-            ProductMethod::PagesListVisits => false,
-            ProductMethod::PagesPublish => false,
-            ProductMethod::PagesRestoreRelease => false,
-            ProductMethod::PagesRestoreSave => false,
-            ProductMethod::PagesSetAccess => false,
-            ProductMethod::PagesReplaceLink => false,
-            ProductMethod::PagesSetOptions => false,
-            ProductMethod::PagesSetLive => false,
-            ProductMethod::PagesUnpublish => false,
-            ProductMethod::PagesDelete => false,
-            ProductMethod::PagesInvite => false,
-            ProductMethod::PagesSetRole => false,
-            ProductMethod::PagesRemovePerson => false,
-            ProductMethod::PagesPublishDraft => false,
-            ProductMethod::PagesCloseDraft => false,
-            ProductMethod::PagesListPeople => false,
-            ProductMethod::PagesCopy => false,
-            ProductMethod::PagesCreateArtifact => false,
-            ProductMethod::PagesGetStanding => false,
-            ProductMethod::CopiesGetStatus => false,
-            ProductMethod::CopiesSet => false,
-            ProductMethod::CopiesSetArtifact => false,
-            ProductMethod::CopiesListComputers => false,
-            ProductMethod::CopiesList => false,
-            ProductMethod::CopiesFind => false,
-            ProductMethod::CopiesRead => false,
-            ProductMethod::CloudDevicesList => false,
-            ProductMethod::CloudDevicesSignOut => false,
-            ProductMethod::CloudGetUsage => false,
-            ProductMethod::ConnectionAuthenticate => false,
-            ProductMethod::ConnectionGet => true,
-            ProductMethod::ConnectionRefresh => false,
-            ProductMethod::GatewayGetHealth => false,
-            ProductMethod::GatewayGetReach => false,
-            ProductMethod::GatewayGetActivity => false,
-            ProductMethod::GatewayDrain => false,
-            ProductMethod::GatewayReopen => false,
-            ProductMethod::WindowOpenTab => false,
-            ProductMethod::WindowShow => false,
-            ProductMethod::FollowsStop => false,
-            ProductMethod::GatewaySetAutoContinue => false,
-            ProductMethod::WindowPublish => false,
-            ProductMethod::WindowAnswer => false,
-            ProductMethod::WindowGet => false,
-            ProductMethod::WindowArrange => false,
-            ProductMethod::WindowClosePane => false,
-            ProductMethod::PreviewsOpen => false,
-            ProductMethod::TerminalsOpen => false,
-            ProductMethod::TerminalsList => false,
-            ProductMethod::TerminalsAttach => false,
-            ProductMethod::TerminalsFocus => false,
-            ProductMethod::TerminalsFit => false,
-            ProductMethod::TerminalsDetach => false,
-            ProductMethod::TerminalsWrite => false,
-            ProductMethod::TerminalsGetHistory => false,
-            ProductMethod::TerminalsGetText => false,
-            ProductMethod::TerminalsClose => false,
-            ProductMethod::TerminalsRename => false,
-            ProductMethod::TerminalsGetResumeSettings => false,
-            ProductMethod::TerminalsSetResumeSettings => false,
-            ProductMethod::TerminalsDeleteSaved => false,
-            ProductMethod::LocalPagesRequest => false,
-            ProductMethod::LocalPagesRead => false,
-            ProductMethod::WindowPublishBrowserPages => false,
-            ProductMethod::BrowserPagesList => false,
-            ProductMethod::BookmarksList => false,
-            ProductMethod::BookmarksFollow => false,
-            ProductMethod::BookmarksChange => false,
-            ProductMethod::ServicesList => false,
-            ProductMethod::ServicesStart => false,
-            ProductMethod::ServicesStop => false,
-            ProductMethod::ServicesRemove => false,
-            ProductMethod::ServicesGetLog => false,
-        }
+        matches!(self, Self::ConnectionGet)
     }
 
     pub const fn guest(self) -> bool {
-        match self {
-            ProductMethod::CredentialsIssue => false,
-            ProductMethod::CredentialsIssueForWindow => false,
-            ProductMethod::CredentialsList => false,
-            ProductMethod::CredentialsRevoke => false,
-            ProductMethod::GroupsList => false,
-            ProductMethod::GroupsListMembers => false,
-            ProductMethod::GroupsCreate => false,
-            ProductMethod::PeopleRename => false,
-            ProductMethod::OrganizationGetMembershipSource => false,
-            ProductMethod::InvitesCreate => false,
-            ProductMethod::InvitesList => false,
-            ProductMethod::InvitesRevoke => false,
-            ProductMethod::PeopleRemove => false,
-            ProductMethod::PeopleRestore => false,
-            ProductMethod::PeopleSetRole => false,
-            ProductMethod::GroupsRename => false,
-            ProductMethod::GroupsMove => false,
-            ProductMethod::GroupsDelete => false,
-            ProductMethod::GroupsAddMember => false,
-            ProductMethod::GroupsRemoveMember => false,
-            ProductMethod::CredentialsCreateLoginCode => false,
-            ProductMethod::GrantsFollow => false,
-            ProductMethod::GrantsSet => false,
-            ProductMethod::GrantsRevoke => false,
-            ProductMethod::GrantsList => false,
-            ProductMethod::LinkedFoldersAdd => false,
-            ProductMethod::LinkedFoldersRemove => false,
-            ProductMethod::LinkedFoldersList => false,
-            ProductMethod::FolderAsksAnswer => false,
-            ProductMethod::FolderGrantsSet => false,
-            ProductMethod::FolderGrantsRevoke => false,
-            ProductMethod::FolderGrantsList => false,
-            ProductMethod::OwnersSet => false,
-            ProductMethod::OwnersList => false,
-            ProductMethod::OwnersListPeople => false,
-            ProductMethod::SharesSet => false,
-            ProductMethod::SharesRevoke => false,
-            ProductMethod::SharesList => false,
-            ProductMethod::SharesListReceived => true,
-            ProductMethod::SharesListSessions => true,
-            ProductMethod::SharesGetCandidates => false,
-            ProductMethod::OrganizationListKeys => false,
-            ProductMethod::OrganizationAttestGateway => false,
-            ProductMethod::OrganizationAttestGuest => false,
-            ProductMethod::ShareOffersCreate => false,
-            ProductMethod::ShareOffersRevoke => false,
-            ProductMethod::ShareOffersList => false,
-            ProductMethod::OrganizationLink => false,
-            ProductMethod::OrganizationProveGateway => false,
-            ProductMethod::OrganizationUnlink => false,
-            ProductMethod::EnterpriseGet => false,
-            ProductMethod::EnterpriseLeave => false,
-            ProductMethod::EnterpriseGetInvite => false,
-            ProductMethod::EnterpriseGetWaitingInvite => false,
-            ProductMethod::EnterpriseJoin => false,
-            ProductMethod::EnterpriseRenewLink => false,
-            ProductMethod::EnterpriseListInvites => false,
-            ProductMethod::EnterpriseListAdmins => false,
-            ProductMethod::EnterprisePrepareChange => false,
-            ProductMethod::EnterpriseCreateInvite => false,
-            ProductMethod::EnterpriseRevokeInvite => false,
-            ProductMethod::EnterpriseRemoveOrganization => false,
-            ProductMethod::EnterpriseSetPolicy => false,
-            ProductMethod::EnterpriseSetIdentity => false,
-            ProductMethod::EnterpriseSetAdmins => false,
-            ProductMethod::EnterpriseRenamePerson => false,
-            ProductMethod::EnterpriseSuspendPerson => false,
-            ProductMethod::EnterpriseRemovePerson => false,
-            ProductMethod::EnterpriseRestorePerson => false,
-            ProductMethod::EnterpriseListPeople => false,
-            ProductMethod::OrganizationGetPolicy => false,
-            ProductMethod::OrganizationSetPolicy => false,
-            ProductMethod::EnterpriseSearchPeople => false,
-            ProductMethod::EnterpriseListTeams => false,
-            ProductMethod::OrganizationGetLink => false,
-            ProductMethod::GuestsRefresh => true,
-            ProductMethod::GuestsGetKey => false,
-            ProductMethod::GuestsDial => false,
-            ProductMethod::GuestsHangUp => false,
-            ProductMethod::VisitorsAttest => false,
-            ProductMethod::VisitorsListOffers => false,
-            ProductMethod::AgentProfilesList => false,
-            ProductMethod::AgentProfilesSave => false,
-            ProductMethod::AgentProfilesDelete => false,
-            ProductMethod::AgentProfilesAddConnector => false,
-            ProductMethod::AgentProfilesRemoveConnector => false,
-            ProductMethod::ConnectorsList => false,
-            ProductMethod::ConnectorsCreate => false,
-            ProductMethod::ConnectorsDelete => false,
-            ProductMethod::ConnectorsAuthorize => false,
-            ProductMethod::ConnectorsRevoke => false,
-            ProductMethod::GithubAppGet => false,
-            ProductMethod::GithubAppRegister => false,
-            ProductMethod::AgentAccountsList => false,
-            ProductMethod::AgentAccountsAdd => false,
-            ProductMethod::AgentAccountsRename => false,
-            ProductMethod::AgentAccountsSetDefault => false,
-            ProductMethod::AgentAccountsSetKey => false,
-            ProductMethod::AgentAccountsDelete => false,
-            ProductMethod::AgentAccountsGetSignInCommand => false,
-            ProductMethod::AwayKeysList => false,
-            ProductMethod::AwayKeysSet => false,
-            ProductMethod::AwayKeysDelete => false,
-            ProductMethod::AwayKeysLend => false,
-            ProductMethod::SessionCopiesGet => false,
-            ProductMethod::SessionCopiesAdd => false,
-            ProductMethod::SessionCopiesOpen => false,
-            ProductMethod::SessionCopiesClose => false,
-            ProductMethod::SessionCopiesPack => false,
-            ProductMethod::SessionCopiesDelete => false,
-            ProductMethod::FolderCallsTake => false,
-            ProductMethod::FolderCallsAnswer => false,
-            ProductMethod::SessionPlacesList => false,
-            ProductMethod::SessionPlacesMove => false,
-            ProductMethod::HandoversList => false,
-            ProductMethod::HandoversListAsks => false,
-            ProductMethod::HandoversStart => false,
-            ProductMethod::HandoversAccept => false,
-            ProductMethod::HandoversDecline => false,
-            ProductMethod::HandoversEnd => false,
-            ProductMethod::AgentsList => false,
-            ProductMethod::AgentsListDetails => false,
-            ProductMethod::AgentsApplyLaunchSources => false,
-            ProductMethod::AgentsSetLaunchSource => false,
-            ProductMethod::AgentsSetNativeHooks => false,
-            ProductMethod::AgentsFollow => false,
-            ProductMethod::AgentsListRuntimes => false,
-            ProductMethod::AgentsCheckRuntimes => false,
-            ProductMethod::AgentsUpdateRuntimes => false,
-            ProductMethod::AgentsSetExecutablePath => false,
-            ProductMethod::AgentsSetEnabled => false,
-            ProductMethod::PhonesGetEndpoint => false,
-            ProductMethod::PhonesAuthorize => false,
-            ProductMethod::PhonesGetAuthorization => false,
-            ProductMethod::PhoneAlertsSet => false,
-            ProductMethod::PhoneAlertsRemove => false,
-            ProductMethod::PairingsCreate => false,
-            ProductMethod::PairingsList => false,
-            ProductMethod::PairingsGet => false,
-            ProductMethod::PairingsApprove => false,
-            ProductMethod::PairingsDeny => false,
-            ProductMethod::PairingsCancel => false,
-            ProductMethod::PairingsSetLinking => false,
-            ProductMethod::PairingsSetTunnel => false,
-            ProductMethod::PairingsGetTunnel => false,
-            ProductMethod::PairingsGetAccountDevices => false,
-            ProductMethod::PairingsSetAccountDevices => false,
-            ProductMethod::MachinesGetOverview => false,
-            ProductMethod::PeerGatewaysAdd => false,
-            ProductMethod::PeerGatewaysList => false,
-            ProductMethod::PeerGatewaysRemove => false,
-            ProductMethod::PeerGatewaysSetRelay => false,
-            ProductMethod::PeerGatewaysSetCopied => false,
-            ProductMethod::RemoteGatewaysList => false,
-            ProductMethod::RemoteGatewaysAdd => false,
-            ProductMethod::RemoteGatewaysRemove => false,
-            ProductMethod::RemoteGatewaysGetCredential => false,
-            ProductMethod::SecretsList => false,
-            ProductMethod::SecretsSet => false,
-            ProductMethod::SecretsLend => false,
-            ProductMethod::SecretsDelete => false,
-            ProductMethod::VaultGetStatus => false,
-            ProductMethod::VaultCreate => false,
-            ProductMethod::VaultUnlock => false,
-            ProductMethod::VaultSetPassphrase => false,
-            ProductMethod::VaultCreateRecoveryCode => false,
-            ProductMethod::VaultConfirmRecoveryCode => false,
-            ProductMethod::VaultUnlockWithRecoveryCode => false,
-            ProductMethod::VaultLock => false,
-            ProductMethod::BoatGetStatus => false,
-            ProductMethod::BoatConnect => false,
-            ProductMethod::BoatSignIn => false,
-            ProductMethod::BoatCancelSignIn => false,
-            ProductMethod::BoatDisconnect => false,
-            ProductMethod::Agent37GetStatus => false,
-            ProductMethod::Agent37Connect => false,
-            ProductMethod::Agent37Disconnect => false,
-            ProductMethod::BoxesGetProvider => false,
-            ProductMethod::BoxesSetProvider => false,
-            ProductMethod::MachineFoldersListPlaces => false,
-            ProductMethod::MachineFoldersList => false,
-            ProductMethod::MachineFoldersSearch => false,
-            ProductMethod::MachineFoldersCreate => false,
-            ProductMethod::AwsSetupListProfiles => false,
-            ProductMethod::AwsSetupBegin => false,
-            ProductMethod::AwsSetupGet => false,
-            ProductMethod::AwsSetupPlan => false,
-            ProductMethod::AwsSetupGoBack => false,
-            ProductMethod::AwsSetupApprove => false,
-            ProductMethod::AwsSetupDelete => false,
-            ProductMethod::AwsSetupRetry => false,
-            ProductMethod::AwsSetupClose => false,
-            ProductMethod::AwsSetupGetGateway => false,
-            ProductMethod::AwsSetupGetTemplate => false,
-            ProductMethod::AwsSignInBegin => false,
-            ProductMethod::AwsSignInRenew => false,
-            ProductMethod::AwsSignInGet => false,
-            ProductMethod::AwsSignInAnswer => false,
-            ProductMethod::AwsSignInCancel => false,
-            ProductMethod::BoxesList => false,
-            ProductMethod::BoxesCreate => false,
-            ProductMethod::BoxesEnsure => false,
-            ProductMethod::BoxesWake => false,
-            ProductMethod::BoxesSleep => false,
-            ProductMethod::BoxesRename => false,
-            ProductMethod::BoxesDelete => false,
-            ProductMethod::BoxesRemove => false,
-            ProductMethod::BudgetsList => false,
-            ProductMethod::BudgetsSet => false,
-            ProductMethod::BudgetsDelete => false,
-            ProductMethod::UsageListModelRequests => false,
-            ProductMethod::UsageGetSummary => false,
-            ProductMethod::ModelKeysList => false,
-            ProductMethod::ModelKeysSet => false,
-            ProductMethod::ModelKeysDelete => false,
-            ProductMethod::ComputeAccountsList => false,
-            ProductMethod::ComputeAccountsConnect => false,
-            ProductMethod::ComputeAccountsDisconnect => false,
-            ProductMethod::ComputePricesList => false,
-            ProductMethod::ComputeOffersList => false,
-            ProductMethod::ComputeGroupsList => false,
-            ProductMethod::ComputeGroupsGet => false,
-            ProductMethod::ComputeGroupsStart => false,
-            ProductMethod::ComputeGroupsStop => false,
-            ProductMethod::ComputeGroupsListAddresses => false,
-            ProductMethod::ComputeGroupsRunScript => false,
-            ProductMethod::ComputeJobsStart => false,
-            ProductMethod::ComputeJobsGet => false,
-            ProductMethod::ComputeJobsStop => false,
-            ProductMethod::SimulatorsList => false,
-            ProductMethod::SimulatorsGetScreen => false,
-            ProductMethod::SimulatorsGetPicture => false,
-            ProductMethod::SimulatorsWatch => false,
-            ProductMethod::SimulatorsStart => false,
-            ProductMethod::SimulatorsStop => false,
-            ProductMethod::SimulatorsTap => false,
-            ProductMethod::SimulatorsDrag => false,
-            ProductMethod::SimulatorsType => false,
-            ProductMethod::SimulatorsPress => false,
-            ProductMethod::SimulatorsInstall => false,
-            ProductMethod::SimulatorsCancelInstall => false,
-            ProductMethod::SessionsCreate => false,
-            ProductMethod::SessionsGet => true,
-            ProductMethod::SessionsGetRecordsHead => false,
-            ProductMethod::SessionsListRecords => false,
-            ProductMethod::SessionsList => false,
-            ProductMethod::SessionsListAll => true,
-            ProductMethod::SessionsSend => true,
-            ProductMethod::SessionsSteer => true,
-            ProductMethod::TurnsRemove => false,
-            ProductMethod::TurnsStop => true,
-            ProductMethod::SessionsGetReceipt => true,
-            ProductMethod::SessionsAddNote => true,
-            ProductMethod::SessionsGetNote => true,
-            ProductMethod::ReviewsAnswer => true,
-            ProductMethod::ReviewsRead => true,
-            ProductMethod::QuestionsRead => true,
-            ProductMethod::QuestionsAnswer => true,
-            ProductMethod::ReviewsCancel => false,
-            ProductMethod::SessionsClose => false,
-            ProductMethod::SessionsArchive => false,
-            ProductMethod::SessionsUnarchive => false,
-            ProductMethod::SessionsSetCompanion => false,
-            ProductMethod::SessionsRemoveCompanion => false,
-            ProductMethod::SessionsRename => false,
-            ProductMethod::SessionsListDecisions => true,
-            ProductMethod::DecisionsSetAutoPick => false,
-            ProductMethod::DecisionsExplain => false,
-            ProductMethod::DecisionsListSettled => false,
-            ProductMethod::DecisionsGetOverview => false,
-            ProductMethod::DecisionsGetHelper => false,
-            ProductMethod::DecisionsSetHelper => false,
-            ProductMethod::DecisionsGetHelperQueue => false,
-            ProductMethod::DecisionsShowAnyway => false,
-            ProductMethod::DecisionsDeleteHelperNote => false,
-            ProductMethod::ProjectsListRules => false,
-            ProductMethod::ProjectsChangeRule => false,
-            ProductMethod::SessionsDelete => false,
-            ProductMethod::SessionsReorderTurns => false,
-            ProductMethod::AttachmentsBeginUpload => false,
-            ProductMethod::AttachmentsWriteUpload => false,
-            ProductMethod::SessionsSetApprovalMode => false,
-            ProductMethod::SessionsGetCatalogHead => false,
-            ProductMethod::SessionsListCatalog => false,
-            ProductMethod::SessionsGetCatalogEntry => false,
-            ProductMethod::SessionsFollowView => true,
-            ProductMethod::TurnsFollowView => false,
-            ProductMethod::SessionsFollowList => false,
-            ProductMethod::PermissionRulesList => false,
-            ProductMethod::PermissionRulesRevoke => false,
-            ProductMethod::ProjectsCreate => false,
-            ProductMethod::ProjectsList => false,
-            ProductMethod::ProjectsSetCoordinator => false,
-            ProductMethod::ProjectsSetDefaults => false,
-            ProductMethod::ProjectsSetHome => false,
-            ProductMethod::ProjectsPackFolder => false,
-            ProductMethod::ProjectsReadFolderPack => false,
-            ProductMethod::ProjectsGetIcon => false,
-            ProductMethod::ProjectsWriteFolderPack => false,
-            ProductMethod::ReplyStylesGet => false,
-            ProductMethod::ReplyStylesSet => false,
-            ProductMethod::StepAgentsGet => false,
-            ProductMethod::StepAgentsSet => false,
-            ProductMethod::SessionsFollow => true,
-            ProductMethod::SessionsGetEarlier => true,
-            ProductMethod::SessionsGetIdentity => false,
-            ProductMethod::SessionsGetTranscript => false,
-            ProductMethod::SessionsSearchTranscript => false,
-            ProductMethod::AttachmentsRead => false,
-            ProductMethod::SessionsGetActiveTurn => true,
-            ProductMethod::SessionsSetModel => false,
-            ProductMethod::SessionsSetAgent => false,
-            ProductMethod::SessionsStartFresh => false,
-            ProductMethod::SessionsFork => false,
-            ProductMethod::SessionsGetWebhookCursor => false,
-            ProductMethod::SessionsResetWebhookCursor => false,
-            ProductMethod::SessionsResetSandbox => false,
-            ProductMethod::VoiceGetStatus => false,
-            ProductMethod::VoiceSetKey => false,
-            ProductMethod::VoiceDeleteKey => false,
-            ProductMethod::VoiceStartCall => false,
-            ProductMethod::VoiceCallTool => false,
-            ProductMethod::VoiceRenewCall => false,
-            ProductMethod::VoiceEndCall => false,
-            ProductMethod::ChangesList => false,
-            ProductMethod::ChangesReadFile => false,
-            ProductMethod::ChangesGetGuide => false,
-            ProductMethod::PullGuidesGet => false,
-            ProductMethod::ChangesSetGuide => false,
-            ProductMethod::ProjectFilesList => false,
-            ProductMethod::ProjectFilesSearch => false,
-            ProductMethod::ProjectFilesRead => false,
-            ProductMethod::ProjectFilesGetBranch => false,
-            ProductMethod::ProjectsListBranches => false,
-            ProductMethod::SessionsSetProfile => false,
-            ProductMethod::IssueProvidersCloseIssue => false,
-            ProductMethod::IssueProvidersCheck => false,
-            ProductMethod::ArtifactsRead => true,
-            ProductMethod::ArtifactsGet => true,
-            ProductMethod::ArtifactsListVersions => true,
-            ProductMethod::ArtifactsList => false,
-            ProductMethod::ArtifactsMarkOpened => false,
-            ProductMethod::ArtifactsAddVersion => false,
-            ProductMethod::ArtifactsCreate => false,
-            ProductMethod::RecordsList => false,
-            ProductMethod::RecordsFollow => false,
-            ProductMethod::RecordsGet => false,
-            ProductMethod::RecordsSet => false,
-            ProductMethod::RecordsDelete => false,
-            ProductMethod::ArtifactsListComments => true,
-            ProductMethod::ArtifactsListReplies => true,
-            ProductMethod::ArtifactsAddComment => true,
-            ProductMethod::ArtifactsAddReply => true,
-            ProductMethod::ArtifactsResolveComment => true,
-            ProductMethod::McpAppsCallTool => false,
-            ProductMethod::McpAppsGetResource => false,
-            ProductMethod::McpAppsRelease => false,
-            ProductMethod::McpAppsSendMessage => false,
-            ProductMethod::McpAppsSetModelContext => false,
-            ProductMethod::McpServersList => false,
-            ProductMethod::McpServersSave => false,
-            ProductMethod::McpServersDelete => false,
-            ProductMethod::McpServersCheck => false,
-            ProductMethod::McpServersAuthorize => false,
-            ProductMethod::McpServersRevoke => false,
-            ProductMethod::PluginsListTrusted => false,
-            ProductMethod::PluginsRevokeTrust => false,
-            ProductMethod::PluginsCreateStarter => false,
-            ProductMethod::PluginsReview => false,
-            ProductMethod::PluginsInstall => false,
-            ProductMethod::PluginsUpdate => false,
-            ProductMethod::PluginsList => false,
-            ProductMethod::PluginsGetPackage => false,
-            ProductMethod::PluginsListCatalog => false,
-            ProductMethod::PluginsGetCatalogPackage => false,
-            ProductMethod::PluginsUninstall => false,
-            ProductMethod::PluginsSetVersionApproved => false,
-            ProductMethod::PluginsSetSourceBlocked => false,
-            ProductMethod::PluginsSetPinned => false,
-            ProductMethod::PluginsGetPermissions => false,
-            ProductMethod::PluginsSetPermission => false,
-            ProductMethod::PluginsIssueCredential => false,
-            ProductMethod::PluginsRevokeCredentials => false,
-            ProductMethod::PluginsStopSessions => false,
-            ProductMethod::PluginsBeginTransfer => false,
-            ProductMethod::PluginsWriteTransfer => false,
-            ProductMethod::PluginsReadTransfer => false,
-            ProductMethod::GithubSetLiveEvents => false,
-            ProductMethod::GithubGetStatus => false,
-            ProductMethod::GithubConnect => false,
-            ProductMethod::GithubCancelConnect => false,
-            ProductMethod::GithubDisconnect => false,
-            ProductMethod::GithubListRepositories => false,
-            ProductMethod::GithubGetFeed => false,
-            ProductMethod::GithubListIssues => false,
-            ProductMethod::GithubGetDescription => false,
-            ProductMethod::GithubGetPull => false,
-            ProductMethod::GithubListPullFiles => false,
-            ProductMethod::GithubMergePull => false,
-            ProductMethod::GithubCreateIssue => false,
-            ProductMethod::GithubListComments => false,
-            ProductMethod::GithubAddComment => false,
-            ProductMethod::GithubAddReaction => false,
-            ProductMethod::GithubRemoveReaction => false,
-            ProductMethod::IssuesCreate => false,
-            ProductMethod::IssuesList => true,
-            ProductMethod::IssuesGet => true,
-            ProductMethod::IssuesOpenSlot => false,
-            ProductMethod::IssuesCallSlot => false,
-            ProductMethod::IssuesCloseSlot => false,
-            ProductMethod::IssuesGetText => true,
-            ProductMethod::IssuesUpdate => false,
-            ProductMethod::IssuesSetStatus => false,
-            ProductMethod::IssuesSetLead => false,
-            ProductMethod::IssuesSetHelper => false,
-            ProductMethod::IssuesAddComment => true,
-            ProductMethod::IssuesSetExternalLink => false,
-            ProductMethod::IssuesGetSource => false,
-            ProductMethod::IssuesSetSource => false,
-            ProductMethod::IssuesSyncSource => false,
-            ProductMethod::IssuesGetGithub => false,
-            ProductMethod::IssuesFollow => true,
-            ProductMethod::IssuesListChildren => true,
-            ProductMethod::ArtifactsCreateBlank => false,
-            ProductMethod::ArtifactsRename => false,
-            ProductMethod::ArtifactsMove => false,
-            ProductMethod::ArtifactsDelete => false,
-            ProductMethod::ArtifactsListSessions => false,
-            ProductMethod::ArtifactsLinkSession => false,
-            ProductMethod::ArtifactsUnlinkSession => false,
-            ProductMethod::ArtifactsFollow => true,
-            ProductMethod::FoldersList => false,
-            ProductMethod::FoldersCreate => false,
-            ProductMethod::FoldersRename => false,
-            ProductMethod::FoldersMove => false,
-            ProductMethod::FoldersDelete => false,
-            ProductMethod::WorkflowsList => false,
-            ProductMethod::WorkflowsFollowList => false,
-            ProductMethod::WorkflowsGet => false,
-            ProductMethod::WorkflowsSave => false,
-            ProductMethod::WorkflowsDelete => false,
-            ProductMethod::WorkflowsRunScript => false,
-            ProductMethod::WorkflowRunsList => false,
-            ProductMethod::WorkflowRunsFollowList => false,
-            ProductMethod::WorkflowRunsGet => false,
-            ProductMethod::WorkflowRunsFollowView => false,
-            ProductMethod::WorkflowRunsGetStep => false,
-            ProductMethod::WorkflowRunsStart => false,
-            ProductMethod::WorkflowRunsAnswer => false,
-            ProductMethod::WorkflowRunsStop => false,
-            ProductMethod::WorkflowRunsRetry => false,
-            ProductMethod::CloudGetStatus => false,
-            ProductMethod::CloudSignIn => false,
-            ProductMethod::CloudCancelSignIn => false,
-            ProductMethod::CloudDisconnect => false,
-            ProductMethod::WebhooksList => false,
-            ProductMethod::WebhooksCreate => false,
-            ProductMethod::WebhooksSetSigningSecret => false,
-            ProductMethod::WebhooksRevoke => false,
-            ProductMethod::WebhooksListDeadLetters => false,
-            ProductMethod::WebhooksRemoveDeadLetter => false,
-            ProductMethod::DocsJoin => false,
-            ProductMethod::DocsKeep => false,
-            ProductMethod::DocsGetPersonKey => false,
-            ProductMethod::DocsGetPart => false,
-            ProductMethod::DocsChange => false,
-            ProductMethod::DocsSetPresence => false,
-            ProductMethod::DocsSaveVersion => false,
-            ProductMethod::DocsLeave => false,
-            ProductMethod::PagesList => false,
-            ProductMethod::PagesFindByArtifact => false,
-            ProductMethod::PagesGet => false,
-            ProductMethod::PagesListReleases => false,
-            ProductMethod::PagesListSaves => false,
-            ProductMethod::PagesListVisits => false,
-            ProductMethod::PagesPublish => false,
-            ProductMethod::PagesRestoreRelease => false,
-            ProductMethod::PagesRestoreSave => false,
-            ProductMethod::PagesSetAccess => false,
-            ProductMethod::PagesReplaceLink => false,
-            ProductMethod::PagesSetOptions => false,
-            ProductMethod::PagesSetLive => false,
-            ProductMethod::PagesUnpublish => false,
-            ProductMethod::PagesDelete => false,
-            ProductMethod::PagesInvite => false,
-            ProductMethod::PagesSetRole => false,
-            ProductMethod::PagesRemovePerson => false,
-            ProductMethod::PagesPublishDraft => false,
-            ProductMethod::PagesCloseDraft => false,
-            ProductMethod::PagesListPeople => false,
-            ProductMethod::PagesCopy => false,
-            ProductMethod::PagesCreateArtifact => false,
-            ProductMethod::PagesGetStanding => false,
-            ProductMethod::CopiesGetStatus => false,
-            ProductMethod::CopiesSet => false,
-            ProductMethod::CopiesSetArtifact => false,
-            ProductMethod::CopiesListComputers => false,
-            ProductMethod::CopiesList => false,
-            ProductMethod::CopiesFind => false,
-            ProductMethod::CopiesRead => false,
-            ProductMethod::CloudDevicesList => false,
-            ProductMethod::CloudDevicesSignOut => false,
-            ProductMethod::CloudGetUsage => false,
-            ProductMethod::ConnectionAuthenticate => false,
-            ProductMethod::ConnectionGet => false,
-            ProductMethod::ConnectionRefresh => false,
-            ProductMethod::GatewayGetHealth => false,
-            ProductMethod::GatewayGetReach => false,
-            ProductMethod::GatewayGetActivity => false,
-            ProductMethod::GatewayDrain => false,
-            ProductMethod::GatewayReopen => false,
-            ProductMethod::WindowOpenTab => false,
-            ProductMethod::WindowShow => false,
-            ProductMethod::FollowsStop => true,
-            ProductMethod::GatewaySetAutoContinue => false,
-            ProductMethod::WindowPublish => false,
-            ProductMethod::WindowAnswer => false,
-            ProductMethod::WindowGet => false,
-            ProductMethod::WindowArrange => false,
-            ProductMethod::WindowClosePane => false,
-            ProductMethod::PreviewsOpen => false,
-            ProductMethod::TerminalsOpen => false,
-            ProductMethod::TerminalsList => false,
-            ProductMethod::TerminalsAttach => false,
-            ProductMethod::TerminalsFocus => false,
-            ProductMethod::TerminalsFit => false,
-            ProductMethod::TerminalsDetach => false,
-            ProductMethod::TerminalsWrite => false,
-            ProductMethod::TerminalsGetHistory => false,
-            ProductMethod::TerminalsGetText => false,
-            ProductMethod::TerminalsClose => false,
-            ProductMethod::TerminalsRename => false,
-            ProductMethod::TerminalsGetResumeSettings => false,
-            ProductMethod::TerminalsSetResumeSettings => false,
-            ProductMethod::TerminalsDeleteSaved => false,
-            ProductMethod::LocalPagesRequest => false,
-            ProductMethod::LocalPagesRead => false,
-            ProductMethod::WindowPublishBrowserPages => false,
-            ProductMethod::BrowserPagesList => false,
-            ProductMethod::BookmarksList => false,
-            ProductMethod::BookmarksFollow => false,
-            ProductMethod::BookmarksChange => false,
-            ProductMethod::ServicesList => false,
-            ProductMethod::ServicesStart => false,
-            ProductMethod::ServicesStop => false,
-            ProductMethod::ServicesRemove => false,
-            ProductMethod::ServicesGetLog => false,
-        }
+        matches!(
+            self,
+            Self::SharesListReceived
+                | Self::SharesListSessions
+                | Self::GuestsRefresh
+                | Self::SessionsGet
+                | Self::SessionsListAll
+                | Self::SessionsSend
+                | Self::SessionsSteer
+                | Self::TurnsStop
+                | Self::SessionsGetReceipt
+                | Self::SessionsAddNote
+                | Self::SessionsGetNote
+                | Self::ReviewsAnswer
+                | Self::ReviewsRead
+                | Self::QuestionsRead
+                | Self::QuestionsAnswer
+                | Self::SessionsListDecisions
+                | Self::SessionsFollowView
+                | Self::SessionsFollow
+                | Self::SessionsGetEarlier
+                | Self::SessionsGetActiveTurn
+                | Self::ArtifactsRead
+                | Self::ArtifactsGet
+                | Self::ArtifactsListVersions
+                | Self::ArtifactsListComments
+                | Self::ArtifactsListReplies
+                | Self::ArtifactsAddComment
+                | Self::ArtifactsAddReply
+                | Self::ArtifactsResolveComment
+                | Self::IssuesList
+                | Self::IssuesGet
+                | Self::IssuesGetText
+                | Self::IssuesAddComment
+                | Self::IssuesFollow
+                | Self::IssuesListChildren
+                | Self::ArtifactsFollow
+                | Self::FollowsStop
+        )
     }
 
     pub const fn changes(self) -> bool {
-        match self {
-            ProductMethod::CredentialsIssue => true,
-            ProductMethod::CredentialsIssueForWindow => true,
-            ProductMethod::CredentialsList => false,
-            ProductMethod::CredentialsRevoke => true,
-            ProductMethod::GroupsList => false,
-            ProductMethod::GroupsListMembers => false,
-            ProductMethod::GroupsCreate => true,
-            ProductMethod::PeopleRename => true,
-            ProductMethod::OrganizationGetMembershipSource => false,
-            ProductMethod::InvitesCreate => true,
-            ProductMethod::InvitesList => false,
-            ProductMethod::InvitesRevoke => true,
-            ProductMethod::PeopleRemove => true,
-            ProductMethod::PeopleRestore => true,
-            ProductMethod::PeopleSetRole => true,
-            ProductMethod::GroupsRename => true,
-            ProductMethod::GroupsMove => true,
-            ProductMethod::GroupsDelete => true,
-            ProductMethod::GroupsAddMember => true,
-            ProductMethod::GroupsRemoveMember => true,
-            ProductMethod::CredentialsCreateLoginCode => true,
-            ProductMethod::GrantsFollow => false,
-            ProductMethod::GrantsSet => true,
-            ProductMethod::GrantsRevoke => true,
-            ProductMethod::GrantsList => false,
-            ProductMethod::LinkedFoldersAdd => true,
-            ProductMethod::LinkedFoldersRemove => true,
-            ProductMethod::LinkedFoldersList => false,
-            ProductMethod::FolderAsksAnswer => true,
-            ProductMethod::FolderGrantsSet => true,
-            ProductMethod::FolderGrantsRevoke => true,
-            ProductMethod::FolderGrantsList => false,
-            ProductMethod::OwnersSet => true,
-            ProductMethod::OwnersList => false,
-            ProductMethod::OwnersListPeople => false,
-            ProductMethod::SharesSet => true,
-            ProductMethod::SharesRevoke => true,
-            ProductMethod::SharesList => false,
-            ProductMethod::SharesListReceived => false,
-            ProductMethod::SharesListSessions => false,
-            ProductMethod::SharesGetCandidates => false,
-            ProductMethod::OrganizationListKeys => false,
-            ProductMethod::OrganizationAttestGateway => true,
-            ProductMethod::OrganizationAttestGuest => true,
-            ProductMethod::ShareOffersCreate => true,
-            ProductMethod::ShareOffersRevoke => true,
-            ProductMethod::ShareOffersList => false,
-            ProductMethod::OrganizationLink => true,
-            ProductMethod::OrganizationProveGateway => false,
-            ProductMethod::OrganizationUnlink => true,
-            ProductMethod::EnterpriseGet => false,
-            ProductMethod::EnterpriseLeave => true,
-            ProductMethod::EnterpriseGetInvite => false,
-            ProductMethod::EnterpriseGetWaitingInvite => false,
-            ProductMethod::EnterpriseJoin => true,
-            ProductMethod::EnterpriseRenewLink => true,
-            ProductMethod::EnterpriseListInvites => false,
-            ProductMethod::EnterpriseListAdmins => false,
-            ProductMethod::EnterprisePrepareChange => false,
-            ProductMethod::EnterpriseCreateInvite => true,
-            ProductMethod::EnterpriseRevokeInvite => true,
-            ProductMethod::EnterpriseRemoveOrganization => true,
-            ProductMethod::EnterpriseSetPolicy => true,
-            ProductMethod::EnterpriseSetIdentity => true,
-            ProductMethod::EnterpriseSetAdmins => true,
-            ProductMethod::EnterpriseRenamePerson => true,
-            ProductMethod::EnterpriseSuspendPerson => true,
-            ProductMethod::EnterpriseRemovePerson => true,
-            ProductMethod::EnterpriseRestorePerson => true,
-            ProductMethod::EnterpriseListPeople => false,
-            ProductMethod::OrganizationGetPolicy => false,
-            ProductMethod::OrganizationSetPolicy => true,
-            ProductMethod::EnterpriseSearchPeople => false,
-            ProductMethod::EnterpriseListTeams => false,
-            ProductMethod::OrganizationGetLink => false,
-            ProductMethod::GuestsRefresh => true,
-            ProductMethod::GuestsGetKey => false,
-            ProductMethod::GuestsDial => true,
-            ProductMethod::GuestsHangUp => true,
-            ProductMethod::VisitorsAttest => true,
-            ProductMethod::VisitorsListOffers => false,
-            ProductMethod::AgentProfilesList => false,
-            ProductMethod::AgentProfilesSave => true,
-            ProductMethod::AgentProfilesDelete => true,
-            ProductMethod::AgentProfilesAddConnector => true,
-            ProductMethod::AgentProfilesRemoveConnector => true,
-            ProductMethod::ConnectorsList => false,
-            ProductMethod::ConnectorsCreate => true,
-            ProductMethod::ConnectorsDelete => true,
-            ProductMethod::ConnectorsAuthorize => true,
-            ProductMethod::ConnectorsRevoke => true,
-            ProductMethod::GithubAppGet => false,
-            ProductMethod::GithubAppRegister => true,
-            ProductMethod::AgentAccountsList => false,
-            ProductMethod::AgentAccountsAdd => true,
-            ProductMethod::AgentAccountsRename => true,
-            ProductMethod::AgentAccountsSetDefault => true,
-            ProductMethod::AgentAccountsSetKey => true,
-            ProductMethod::AgentAccountsDelete => true,
-            ProductMethod::AgentAccountsGetSignInCommand => false,
-            ProductMethod::AwayKeysList => false,
-            ProductMethod::AwayKeysSet => true,
-            ProductMethod::AwayKeysDelete => true,
-            ProductMethod::AwayKeysLend => true,
-            ProductMethod::SessionCopiesGet => false,
-            ProductMethod::SessionCopiesAdd => true,
-            ProductMethod::SessionCopiesOpen => true,
-            ProductMethod::SessionCopiesClose => true,
-            ProductMethod::SessionCopiesPack => true,
-            ProductMethod::SessionCopiesDelete => true,
-            ProductMethod::FolderCallsTake => true,
-            ProductMethod::FolderCallsAnswer => true,
-            ProductMethod::SessionPlacesList => false,
-            ProductMethod::SessionPlacesMove => true,
-            ProductMethod::HandoversList => false,
-            ProductMethod::HandoversListAsks => false,
-            ProductMethod::HandoversStart => true,
-            ProductMethod::HandoversAccept => true,
-            ProductMethod::HandoversDecline => true,
-            ProductMethod::HandoversEnd => true,
-            ProductMethod::AgentsList => false,
-            ProductMethod::AgentsListDetails => false,
-            ProductMethod::AgentsApplyLaunchSources => true,
-            ProductMethod::AgentsSetLaunchSource => true,
-            ProductMethod::AgentsSetNativeHooks => true,
-            ProductMethod::AgentsFollow => false,
-            ProductMethod::AgentsListRuntimes => false,
-            ProductMethod::AgentsCheckRuntimes => true,
-            ProductMethod::AgentsUpdateRuntimes => true,
-            ProductMethod::AgentsSetExecutablePath => true,
-            ProductMethod::AgentsSetEnabled => true,
-            ProductMethod::PhonesGetEndpoint => false,
-            ProductMethod::PhonesAuthorize => true,
-            ProductMethod::PhonesGetAuthorization => false,
-            ProductMethod::PhoneAlertsSet => true,
-            ProductMethod::PhoneAlertsRemove => true,
-            ProductMethod::PairingsCreate => true,
-            ProductMethod::PairingsList => false,
-            ProductMethod::PairingsGet => false,
-            ProductMethod::PairingsApprove => true,
-            ProductMethod::PairingsDeny => true,
-            ProductMethod::PairingsCancel => true,
-            ProductMethod::PairingsSetLinking => true,
-            ProductMethod::PairingsSetTunnel => true,
-            ProductMethod::PairingsGetTunnel => false,
-            ProductMethod::PairingsGetAccountDevices => false,
-            ProductMethod::PairingsSetAccountDevices => true,
-            ProductMethod::MachinesGetOverview => false,
-            ProductMethod::PeerGatewaysAdd => true,
-            ProductMethod::PeerGatewaysList => false,
-            ProductMethod::PeerGatewaysRemove => true,
-            ProductMethod::PeerGatewaysSetRelay => true,
-            ProductMethod::PeerGatewaysSetCopied => true,
-            ProductMethod::RemoteGatewaysList => false,
-            ProductMethod::RemoteGatewaysAdd => true,
-            ProductMethod::RemoteGatewaysRemove => true,
-            ProductMethod::RemoteGatewaysGetCredential => true,
-            ProductMethod::SecretsList => false,
-            ProductMethod::SecretsSet => true,
-            ProductMethod::SecretsLend => true,
-            ProductMethod::SecretsDelete => true,
-            ProductMethod::VaultGetStatus => false,
-            ProductMethod::VaultCreate => true,
-            ProductMethod::VaultUnlock => true,
-            ProductMethod::VaultSetPassphrase => true,
-            ProductMethod::VaultCreateRecoveryCode => true,
-            ProductMethod::VaultConfirmRecoveryCode => true,
-            ProductMethod::VaultUnlockWithRecoveryCode => true,
-            ProductMethod::VaultLock => true,
-            ProductMethod::BoatGetStatus => false,
-            ProductMethod::BoatConnect => true,
-            ProductMethod::BoatSignIn => true,
-            ProductMethod::BoatCancelSignIn => true,
-            ProductMethod::BoatDisconnect => true,
-            ProductMethod::Agent37GetStatus => false,
-            ProductMethod::Agent37Connect => true,
-            ProductMethod::Agent37Disconnect => true,
-            ProductMethod::BoxesGetProvider => false,
-            ProductMethod::BoxesSetProvider => true,
-            ProductMethod::MachineFoldersListPlaces => false,
-            ProductMethod::MachineFoldersList => false,
-            ProductMethod::MachineFoldersSearch => false,
-            ProductMethod::MachineFoldersCreate => true,
-            ProductMethod::AwsSetupListProfiles => false,
-            ProductMethod::AwsSetupBegin => true,
-            ProductMethod::AwsSetupGet => false,
-            ProductMethod::AwsSetupPlan => true,
-            ProductMethod::AwsSetupGoBack => true,
-            ProductMethod::AwsSetupApprove => true,
-            ProductMethod::AwsSetupDelete => true,
-            ProductMethod::AwsSetupRetry => true,
-            ProductMethod::AwsSetupClose => true,
-            ProductMethod::AwsSetupGetGateway => false,
-            ProductMethod::AwsSetupGetTemplate => false,
-            ProductMethod::AwsSignInBegin => true,
-            ProductMethod::AwsSignInRenew => true,
-            ProductMethod::AwsSignInGet => false,
-            ProductMethod::AwsSignInAnswer => true,
-            ProductMethod::AwsSignInCancel => true,
-            ProductMethod::BoxesList => false,
-            ProductMethod::BoxesCreate => true,
-            ProductMethod::BoxesEnsure => true,
-            ProductMethod::BoxesWake => true,
-            ProductMethod::BoxesSleep => true,
-            ProductMethod::BoxesRename => true,
-            ProductMethod::BoxesDelete => true,
-            ProductMethod::BoxesRemove => true,
-            ProductMethod::BudgetsList => false,
-            ProductMethod::BudgetsSet => true,
-            ProductMethod::BudgetsDelete => true,
-            ProductMethod::UsageListModelRequests => false,
-            ProductMethod::UsageGetSummary => false,
-            ProductMethod::ModelKeysList => false,
-            ProductMethod::ModelKeysSet => true,
-            ProductMethod::ModelKeysDelete => true,
-            ProductMethod::ComputeAccountsList => false,
-            ProductMethod::ComputeAccountsConnect => true,
-            ProductMethod::ComputeAccountsDisconnect => true,
-            ProductMethod::ComputePricesList => false,
-            ProductMethod::ComputeOffersList => false,
-            ProductMethod::ComputeGroupsList => false,
-            ProductMethod::ComputeGroupsGet => false,
-            ProductMethod::ComputeGroupsStart => true,
-            ProductMethod::ComputeGroupsStop => true,
-            ProductMethod::ComputeGroupsListAddresses => false,
-            ProductMethod::ComputeGroupsRunScript => true,
-            ProductMethod::ComputeJobsStart => true,
-            ProductMethod::ComputeJobsGet => false,
-            ProductMethod::ComputeJobsStop => true,
-            ProductMethod::SimulatorsList => false,
-            ProductMethod::SimulatorsGetScreen => false,
-            ProductMethod::SimulatorsGetPicture => false,
-            ProductMethod::SimulatorsWatch => false,
-            ProductMethod::SimulatorsStart => true,
-            ProductMethod::SimulatorsStop => true,
-            ProductMethod::SimulatorsTap => true,
-            ProductMethod::SimulatorsDrag => true,
-            ProductMethod::SimulatorsType => true,
-            ProductMethod::SimulatorsPress => true,
-            ProductMethod::SimulatorsInstall => true,
-            ProductMethod::SimulatorsCancelInstall => true,
-            ProductMethod::SessionsCreate => true,
-            ProductMethod::SessionsGet => false,
-            ProductMethod::SessionsGetRecordsHead => false,
-            ProductMethod::SessionsListRecords => false,
-            ProductMethod::SessionsList => false,
-            ProductMethod::SessionsListAll => false,
-            ProductMethod::SessionsSend => true,
-            ProductMethod::SessionsSteer => true,
-            ProductMethod::TurnsRemove => true,
-            ProductMethod::TurnsStop => true,
-            ProductMethod::SessionsGetReceipt => false,
-            ProductMethod::SessionsAddNote => true,
-            ProductMethod::SessionsGetNote => false,
-            ProductMethod::ReviewsAnswer => true,
-            ProductMethod::ReviewsRead => false,
-            ProductMethod::QuestionsRead => false,
-            ProductMethod::QuestionsAnswer => true,
-            ProductMethod::ReviewsCancel => true,
-            ProductMethod::SessionsClose => true,
-            ProductMethod::SessionsArchive => true,
-            ProductMethod::SessionsUnarchive => true,
-            ProductMethod::SessionsSetCompanion => true,
-            ProductMethod::SessionsRemoveCompanion => true,
-            ProductMethod::SessionsRename => true,
-            ProductMethod::SessionsListDecisions => false,
-            ProductMethod::DecisionsSetAutoPick => true,
-            ProductMethod::DecisionsExplain => true,
-            ProductMethod::DecisionsListSettled => false,
-            ProductMethod::DecisionsGetOverview => false,
-            ProductMethod::DecisionsGetHelper => false,
-            ProductMethod::DecisionsSetHelper => true,
-            ProductMethod::DecisionsGetHelperQueue => false,
-            ProductMethod::DecisionsShowAnyway => true,
-            ProductMethod::DecisionsDeleteHelperNote => true,
-            ProductMethod::ProjectsListRules => false,
-            ProductMethod::ProjectsChangeRule => true,
-            ProductMethod::SessionsDelete => true,
-            ProductMethod::SessionsReorderTurns => true,
-            ProductMethod::AttachmentsBeginUpload => true,
-            ProductMethod::AttachmentsWriteUpload => true,
-            ProductMethod::SessionsSetApprovalMode => true,
-            ProductMethod::SessionsGetCatalogHead => false,
-            ProductMethod::SessionsListCatalog => false,
-            ProductMethod::SessionsGetCatalogEntry => false,
-            ProductMethod::SessionsFollowView => false,
-            ProductMethod::TurnsFollowView => false,
-            ProductMethod::SessionsFollowList => false,
-            ProductMethod::PermissionRulesList => false,
-            ProductMethod::PermissionRulesRevoke => true,
-            ProductMethod::ProjectsCreate => true,
-            ProductMethod::ProjectsList => false,
-            ProductMethod::ProjectsSetCoordinator => true,
-            ProductMethod::ProjectsSetDefaults => true,
-            ProductMethod::ProjectsSetHome => true,
-            ProductMethod::ProjectsPackFolder => true,
-            ProductMethod::ProjectsReadFolderPack => false,
-            ProductMethod::ProjectsGetIcon => false,
-            ProductMethod::ProjectsWriteFolderPack => true,
-            ProductMethod::ReplyStylesGet => false,
-            ProductMethod::ReplyStylesSet => true,
-            ProductMethod::StepAgentsGet => false,
-            ProductMethod::StepAgentsSet => true,
-            ProductMethod::SessionsFollow => false,
-            ProductMethod::SessionsGetEarlier => false,
-            ProductMethod::SessionsGetIdentity => false,
-            ProductMethod::SessionsGetTranscript => false,
-            ProductMethod::SessionsSearchTranscript => false,
-            ProductMethod::AttachmentsRead => false,
-            ProductMethod::SessionsGetActiveTurn => false,
-            ProductMethod::SessionsSetModel => true,
-            ProductMethod::SessionsSetAgent => true,
-            ProductMethod::SessionsStartFresh => true,
-            ProductMethod::SessionsFork => true,
-            ProductMethod::SessionsGetWebhookCursor => true,
-            ProductMethod::SessionsResetWebhookCursor => true,
-            ProductMethod::SessionsResetSandbox => true,
-            ProductMethod::VoiceGetStatus => false,
-            ProductMethod::VoiceSetKey => true,
-            ProductMethod::VoiceDeleteKey => true,
-            ProductMethod::VoiceStartCall => true,
-            ProductMethod::VoiceCallTool => false,
-            ProductMethod::VoiceRenewCall => true,
-            ProductMethod::VoiceEndCall => true,
-            ProductMethod::ChangesList => false,
-            ProductMethod::ChangesReadFile => false,
-            ProductMethod::ChangesGetGuide => false,
-            ProductMethod::PullGuidesGet => false,
-            ProductMethod::ChangesSetGuide => true,
-            ProductMethod::ProjectFilesList => false,
-            ProductMethod::ProjectFilesSearch => false,
-            ProductMethod::ProjectFilesRead => false,
-            ProductMethod::ProjectFilesGetBranch => false,
-            ProductMethod::ProjectsListBranches => false,
-            ProductMethod::SessionsSetProfile => true,
-            ProductMethod::IssueProvidersCloseIssue => true,
-            ProductMethod::IssueProvidersCheck => true,
-            ProductMethod::ArtifactsRead => false,
-            ProductMethod::ArtifactsGet => false,
-            ProductMethod::ArtifactsListVersions => false,
-            ProductMethod::ArtifactsList => false,
-            ProductMethod::ArtifactsMarkOpened => true,
-            ProductMethod::ArtifactsAddVersion => true,
-            ProductMethod::ArtifactsCreate => true,
-            ProductMethod::RecordsList => false,
-            ProductMethod::RecordsFollow => false,
-            ProductMethod::RecordsGet => false,
-            ProductMethod::RecordsSet => true,
-            ProductMethod::RecordsDelete => true,
-            ProductMethod::ArtifactsListComments => false,
-            ProductMethod::ArtifactsListReplies => false,
-            ProductMethod::ArtifactsAddComment => true,
-            ProductMethod::ArtifactsAddReply => true,
-            ProductMethod::ArtifactsResolveComment => true,
-            ProductMethod::McpAppsCallTool => true,
-            ProductMethod::McpAppsGetResource => true,
-            ProductMethod::McpAppsRelease => true,
-            ProductMethod::McpAppsSendMessage => true,
-            ProductMethod::McpAppsSetModelContext => true,
-            ProductMethod::McpServersList => false,
-            ProductMethod::McpServersSave => true,
-            ProductMethod::McpServersDelete => true,
-            ProductMethod::McpServersCheck => true,
-            ProductMethod::McpServersAuthorize => true,
-            ProductMethod::McpServersRevoke => true,
-            ProductMethod::PluginsListTrusted => false,
-            ProductMethod::PluginsRevokeTrust => true,
-            ProductMethod::PluginsCreateStarter => false,
-            ProductMethod::PluginsReview => false,
-            ProductMethod::PluginsInstall => true,
-            ProductMethod::PluginsUpdate => true,
-            ProductMethod::PluginsList => false,
-            ProductMethod::PluginsGetPackage => false,
-            ProductMethod::PluginsListCatalog => false,
-            ProductMethod::PluginsGetCatalogPackage => false,
-            ProductMethod::PluginsUninstall => true,
-            ProductMethod::PluginsSetVersionApproved => true,
-            ProductMethod::PluginsSetSourceBlocked => true,
-            ProductMethod::PluginsSetPinned => true,
-            ProductMethod::PluginsGetPermissions => false,
-            ProductMethod::PluginsSetPermission => true,
-            ProductMethod::PluginsIssueCredential => true,
-            ProductMethod::PluginsRevokeCredentials => true,
-            ProductMethod::PluginsStopSessions => true,
-            ProductMethod::PluginsBeginTransfer => true,
-            ProductMethod::PluginsWriteTransfer => true,
-            ProductMethod::PluginsReadTransfer => true,
-            ProductMethod::GithubSetLiveEvents => true,
-            ProductMethod::GithubGetStatus => false,
-            ProductMethod::GithubConnect => true,
-            ProductMethod::GithubCancelConnect => true,
-            ProductMethod::GithubDisconnect => true,
-            ProductMethod::GithubListRepositories => false,
-            ProductMethod::GithubGetFeed => false,
-            ProductMethod::GithubListIssues => false,
-            ProductMethod::GithubGetDescription => false,
-            ProductMethod::GithubGetPull => false,
-            ProductMethod::GithubListPullFiles => false,
-            ProductMethod::GithubMergePull => true,
-            ProductMethod::GithubCreateIssue => true,
-            ProductMethod::GithubListComments => false,
-            ProductMethod::GithubAddComment => true,
-            ProductMethod::GithubAddReaction => true,
-            ProductMethod::GithubRemoveReaction => true,
-            ProductMethod::IssuesCreate => true,
-            ProductMethod::IssuesList => false,
-            ProductMethod::IssuesGet => false,
-            ProductMethod::IssuesOpenSlot => true,
-            ProductMethod::IssuesCallSlot => true,
-            ProductMethod::IssuesCloseSlot => true,
-            ProductMethod::IssuesGetText => false,
-            ProductMethod::IssuesUpdate => true,
-            ProductMethod::IssuesSetStatus => true,
-            ProductMethod::IssuesSetLead => true,
-            ProductMethod::IssuesSetHelper => true,
-            ProductMethod::IssuesAddComment => true,
-            ProductMethod::IssuesSetExternalLink => true,
-            ProductMethod::IssuesGetSource => false,
-            ProductMethod::IssuesSetSource => true,
-            ProductMethod::IssuesSyncSource => true,
-            ProductMethod::IssuesGetGithub => false,
-            ProductMethod::IssuesFollow => false,
-            ProductMethod::IssuesListChildren => false,
-            ProductMethod::ArtifactsCreateBlank => true,
-            ProductMethod::ArtifactsRename => true,
-            ProductMethod::ArtifactsMove => true,
-            ProductMethod::ArtifactsDelete => true,
-            ProductMethod::ArtifactsListSessions => false,
-            ProductMethod::ArtifactsLinkSession => true,
-            ProductMethod::ArtifactsUnlinkSession => true,
-            ProductMethod::ArtifactsFollow => false,
-            ProductMethod::FoldersList => false,
-            ProductMethod::FoldersCreate => true,
-            ProductMethod::FoldersRename => true,
-            ProductMethod::FoldersMove => true,
-            ProductMethod::FoldersDelete => true,
-            ProductMethod::WorkflowsList => false,
-            ProductMethod::WorkflowsFollowList => false,
-            ProductMethod::WorkflowsGet => false,
-            ProductMethod::WorkflowsSave => true,
-            ProductMethod::WorkflowsDelete => true,
-            ProductMethod::WorkflowsRunScript => false,
-            ProductMethod::WorkflowRunsList => false,
-            ProductMethod::WorkflowRunsFollowList => false,
-            ProductMethod::WorkflowRunsGet => false,
-            ProductMethod::WorkflowRunsFollowView => false,
-            ProductMethod::WorkflowRunsGetStep => false,
-            ProductMethod::WorkflowRunsStart => true,
-            ProductMethod::WorkflowRunsAnswer => true,
-            ProductMethod::WorkflowRunsStop => true,
-            ProductMethod::WorkflowRunsRetry => true,
-            ProductMethod::CloudGetStatus => false,
-            ProductMethod::CloudSignIn => true,
-            ProductMethod::CloudCancelSignIn => true,
-            ProductMethod::CloudDisconnect => true,
-            ProductMethod::WebhooksList => false,
-            ProductMethod::WebhooksCreate => true,
-            ProductMethod::WebhooksSetSigningSecret => true,
-            ProductMethod::WebhooksRevoke => true,
-            ProductMethod::WebhooksListDeadLetters => false,
-            ProductMethod::WebhooksRemoveDeadLetter => true,
-            ProductMethod::DocsJoin => true,
-            ProductMethod::DocsKeep => true,
-            ProductMethod::DocsGetPersonKey => true,
-            ProductMethod::DocsGetPart => false,
-            ProductMethod::DocsChange => true,
-            ProductMethod::DocsSetPresence => true,
-            ProductMethod::DocsSaveVersion => true,
-            ProductMethod::DocsLeave => true,
-            ProductMethod::PagesList => false,
-            ProductMethod::PagesFindByArtifact => false,
-            ProductMethod::PagesGet => false,
-            ProductMethod::PagesListReleases => false,
-            ProductMethod::PagesListSaves => false,
-            ProductMethod::PagesListVisits => false,
-            ProductMethod::PagesPublish => true,
-            ProductMethod::PagesRestoreRelease => true,
-            ProductMethod::PagesRestoreSave => true,
-            ProductMethod::PagesSetAccess => true,
-            ProductMethod::PagesReplaceLink => true,
-            ProductMethod::PagesSetOptions => true,
-            ProductMethod::PagesSetLive => true,
-            ProductMethod::PagesUnpublish => true,
-            ProductMethod::PagesDelete => true,
-            ProductMethod::PagesInvite => true,
-            ProductMethod::PagesSetRole => true,
-            ProductMethod::PagesRemovePerson => true,
-            ProductMethod::PagesPublishDraft => true,
-            ProductMethod::PagesCloseDraft => true,
-            ProductMethod::PagesListPeople => false,
-            ProductMethod::PagesCopy => true,
-            ProductMethod::PagesCreateArtifact => true,
-            ProductMethod::PagesGetStanding => false,
-            ProductMethod::CopiesGetStatus => false,
-            ProductMethod::CopiesSet => true,
-            ProductMethod::CopiesSetArtifact => true,
-            ProductMethod::CopiesListComputers => false,
-            ProductMethod::CopiesList => false,
-            ProductMethod::CopiesFind => false,
-            ProductMethod::CopiesRead => false,
-            ProductMethod::CloudDevicesList => false,
-            ProductMethod::CloudDevicesSignOut => true,
-            ProductMethod::CloudGetUsage => false,
-            ProductMethod::ConnectionAuthenticate => true,
-            ProductMethod::ConnectionGet => false,
-            ProductMethod::ConnectionRefresh => true,
-            ProductMethod::GatewayGetHealth => false,
-            ProductMethod::GatewayGetReach => false,
-            ProductMethod::GatewayGetActivity => false,
-            ProductMethod::GatewayDrain => true,
-            ProductMethod::GatewayReopen => true,
-            ProductMethod::WindowOpenTab => true,
-            ProductMethod::WindowShow => true,
-            ProductMethod::FollowsStop => false,
-            ProductMethod::GatewaySetAutoContinue => true,
-            ProductMethod::WindowPublish => true,
-            ProductMethod::WindowAnswer => true,
-            ProductMethod::WindowGet => false,
-            ProductMethod::WindowArrange => true,
-            ProductMethod::WindowClosePane => true,
-            ProductMethod::PreviewsOpen => true,
-            ProductMethod::TerminalsOpen => true,
-            ProductMethod::TerminalsList => false,
-            ProductMethod::TerminalsAttach => true,
-            ProductMethod::TerminalsFocus => true,
-            ProductMethod::TerminalsFit => true,
-            ProductMethod::TerminalsDetach => true,
-            ProductMethod::TerminalsWrite => true,
-            ProductMethod::TerminalsGetHistory => false,
-            ProductMethod::TerminalsGetText => false,
-            ProductMethod::TerminalsClose => true,
-            ProductMethod::TerminalsRename => true,
-            ProductMethod::TerminalsGetResumeSettings => false,
-            ProductMethod::TerminalsSetResumeSettings => true,
-            ProductMethod::TerminalsDeleteSaved => true,
-            ProductMethod::LocalPagesRequest => true,
-            ProductMethod::LocalPagesRead => false,
-            ProductMethod::WindowPublishBrowserPages => true,
-            ProductMethod::BrowserPagesList => false,
-            ProductMethod::BookmarksList => false,
-            ProductMethod::BookmarksFollow => false,
-            ProductMethod::BookmarksChange => true,
-            ProductMethod::ServicesList => false,
-            ProductMethod::ServicesStart => true,
-            ProductMethod::ServicesStop => true,
-            ProductMethod::ServicesRemove => true,
-            ProductMethod::ServicesGetLog => false,
-        }
+        matches!(
+            self,
+            Self::CredentialsIssue
+                | Self::CredentialsIssueForWindow
+                | Self::CredentialsRevoke
+                | Self::GroupsCreate
+                | Self::PeopleRename
+                | Self::InvitesCreate
+                | Self::InvitesRevoke
+                | Self::PeopleRemove
+                | Self::PeopleRestore
+                | Self::PeopleSetRole
+                | Self::GroupsRename
+                | Self::GroupsMove
+                | Self::GroupsDelete
+                | Self::GroupsAddMember
+                | Self::GroupsRemoveMember
+                | Self::CredentialsCreateLoginCode
+                | Self::GrantsSet
+                | Self::GrantsRevoke
+                | Self::LinkedFoldersAdd
+                | Self::LinkedFoldersRemove
+                | Self::FolderAsksAnswer
+                | Self::FolderGrantsSet
+                | Self::FolderGrantsRevoke
+                | Self::OwnersSet
+                | Self::SharesSet
+                | Self::SharesRevoke
+                | Self::OrganizationAttestGateway
+                | Self::OrganizationAttestGuest
+                | Self::ShareOffersCreate
+                | Self::ShareOffersRevoke
+                | Self::OrganizationLink
+                | Self::OrganizationUnlink
+                | Self::EnterpriseLeave
+                | Self::EnterpriseJoin
+                | Self::EnterpriseRenewLink
+                | Self::EnterpriseCreateInvite
+                | Self::EnterpriseRevokeInvite
+                | Self::EnterpriseRemoveOrganization
+                | Self::EnterpriseSetPolicy
+                | Self::EnterpriseSetIdentity
+                | Self::EnterpriseSetAdmins
+                | Self::EnterpriseRenamePerson
+                | Self::EnterpriseSuspendPerson
+                | Self::EnterpriseRemovePerson
+                | Self::EnterpriseRestorePerson
+                | Self::OrganizationSetPolicy
+                | Self::GuestsRefresh
+                | Self::GuestsDial
+                | Self::GuestsHangUp
+                | Self::VisitorsAttest
+                | Self::AgentProfilesSave
+                | Self::AgentProfilesDelete
+                | Self::AgentProfilesAddConnector
+                | Self::AgentProfilesRemoveConnector
+                | Self::ConnectorsCreate
+                | Self::ConnectorsDelete
+                | Self::ConnectorsAuthorize
+                | Self::ConnectorsRevoke
+                | Self::GithubAppRegister
+                | Self::AgentAccountsAdd
+                | Self::AgentAccountsRename
+                | Self::AgentAccountsSetDefault
+                | Self::AgentAccountsSetKey
+                | Self::AgentAccountsDelete
+                | Self::AwayKeysSet
+                | Self::AwayKeysDelete
+                | Self::AwayKeysLend
+                | Self::SessionCopiesAdd
+                | Self::SessionCopiesOpen
+                | Self::SessionCopiesClose
+                | Self::SessionCopiesPack
+                | Self::SessionCopiesDelete
+                | Self::FolderCallsTake
+                | Self::FolderCallsAnswer
+                | Self::SessionPlacesMove
+                | Self::HandoversStart
+                | Self::HandoversAccept
+                | Self::HandoversDecline
+                | Self::HandoversEnd
+                | Self::AgentsApplyLaunchSources
+                | Self::AgentsSetLaunchSource
+                | Self::AgentsSetNativeHooks
+                | Self::AgentsCheckRuntimes
+                | Self::AgentsUpdateRuntimes
+                | Self::AgentsSetExecutablePath
+                | Self::AgentsSetEnabled
+                | Self::PhonesAuthorize
+                | Self::PhoneAlertsSet
+                | Self::PhoneAlertsRemove
+                | Self::PairingsCreate
+                | Self::PairingsApprove
+                | Self::PairingsDeny
+                | Self::PairingsCancel
+                | Self::PairingsSetLinking
+                | Self::PairingsSetTunnel
+                | Self::PairingsSetAccountDevices
+                | Self::PeerGatewaysAdd
+                | Self::PeerGatewaysRemove
+                | Self::PeerGatewaysSetRelay
+                | Self::PeerGatewaysSetCopied
+                | Self::RemoteGatewaysAdd
+                | Self::RemoteGatewaysRemove
+                | Self::RemoteGatewaysGetCredential
+                | Self::SecretsSet
+                | Self::SecretsLend
+                | Self::SecretsDelete
+                | Self::VaultCreate
+                | Self::VaultUnlock
+                | Self::VaultSetPassphrase
+                | Self::VaultCreateRecoveryCode
+                | Self::VaultConfirmRecoveryCode
+                | Self::VaultUnlockWithRecoveryCode
+                | Self::VaultLock
+                | Self::BoatConnect
+                | Self::BoatSignIn
+                | Self::BoatCancelSignIn
+                | Self::BoatDisconnect
+                | Self::Agent37Connect
+                | Self::Agent37Disconnect
+                | Self::BoxesSetProvider
+                | Self::MachineFoldersCreate
+                | Self::AwsSetupBegin
+                | Self::AwsSetupPlan
+                | Self::AwsSetupGoBack
+                | Self::AwsSetupApprove
+                | Self::AwsSetupDelete
+                | Self::AwsSetupRetry
+                | Self::AwsSetupClose
+                | Self::AwsSignInBegin
+                | Self::AwsSignInRenew
+                | Self::AwsSignInAnswer
+                | Self::AwsSignInCancel
+                | Self::BoxesCreate
+                | Self::BoxesEnsure
+                | Self::BoxesWake
+                | Self::BoxesSleep
+                | Self::BoxesRename
+                | Self::BoxesDelete
+                | Self::BoxesRemove
+                | Self::BudgetsSet
+                | Self::BudgetsDelete
+                | Self::ModelKeysSet
+                | Self::ModelKeysDelete
+                | Self::ComputeAccountsConnect
+                | Self::ComputeAccountsDisconnect
+                | Self::ComputeGroupsStart
+                | Self::ComputeGroupsStop
+                | Self::ComputeGroupsRunScript
+                | Self::ComputeJobsStart
+                | Self::ComputeJobsStop
+                | Self::SimulatorsStart
+                | Self::SimulatorsStop
+                | Self::SimulatorsTap
+                | Self::SimulatorsDrag
+                | Self::SimulatorsType
+                | Self::SimulatorsPress
+                | Self::SimulatorsInstall
+                | Self::SimulatorsCancelInstall
+                | Self::SessionsCreate
+                | Self::SessionsSend
+                | Self::SessionsSteer
+                | Self::TurnsRemove
+                | Self::TurnsStop
+                | Self::SessionsAddNote
+                | Self::ReviewsAnswer
+                | Self::QuestionsAnswer
+                | Self::ReviewsCancel
+                | Self::SessionsClose
+                | Self::SessionsArchive
+                | Self::SessionsUnarchive
+                | Self::SessionsSetCompanion
+                | Self::SessionsRemoveCompanion
+                | Self::SessionsRename
+                | Self::DecisionsSetAutoPick
+                | Self::DecisionsExplain
+                | Self::DecisionsSetHelper
+                | Self::DecisionsShowAnyway
+                | Self::DecisionsDeleteHelperNote
+                | Self::ProjectsChangeRule
+                | Self::SessionsDelete
+                | Self::SessionsReorderTurns
+                | Self::AttachmentsBeginUpload
+                | Self::AttachmentsWriteUpload
+                | Self::SessionsSetApprovalMode
+                | Self::PermissionRulesRevoke
+                | Self::ProjectsCreate
+                | Self::ProjectsSetCoordinator
+                | Self::ProjectsSetDefaults
+                | Self::ProjectsSetHome
+                | Self::ProjectsPackFolder
+                | Self::ProjectsWriteFolderPack
+                | Self::ReplyStylesSet
+                | Self::StepAgentsSet
+                | Self::SessionsSetModel
+                | Self::SessionsSetAgent
+                | Self::SessionsStartFresh
+                | Self::SessionsFork
+                | Self::SessionsGetWebhookCursor
+                | Self::SessionsResetWebhookCursor
+                | Self::SessionsResetSandbox
+                | Self::VoiceSetKey
+                | Self::VoiceDeleteKey
+                | Self::VoiceStartCall
+                | Self::VoiceRenewCall
+                | Self::VoiceEndCall
+                | Self::ChangesSetGuide
+                | Self::SessionsSetProfile
+                | Self::IssueProvidersCloseIssue
+                | Self::IssueProvidersCheck
+                | Self::ArtifactsMarkOpened
+                | Self::ArtifactsAddVersion
+                | Self::ArtifactsCreate
+                | Self::RecordsSet
+                | Self::RecordsDelete
+                | Self::ArtifactsAddComment
+                | Self::ArtifactsAddReply
+                | Self::ArtifactsResolveComment
+                | Self::McpAppsCallTool
+                | Self::McpAppsGetResource
+                | Self::McpAppsRelease
+                | Self::McpAppsSendMessage
+                | Self::McpAppsSetModelContext
+                | Self::McpServersSave
+                | Self::McpServersDelete
+                | Self::McpServersCheck
+                | Self::McpServersAuthorize
+                | Self::McpServersRevoke
+                | Self::PluginsRevokeTrust
+                | Self::PluginsInstall
+                | Self::PluginsUpdate
+                | Self::PluginsUninstall
+                | Self::PluginsSetVersionApproved
+                | Self::PluginsSetSourceBlocked
+                | Self::PluginsSetPinned
+                | Self::PluginsSetPermission
+                | Self::PluginsIssueCredential
+                | Self::PluginsRevokeCredentials
+                | Self::PluginsStopSessions
+                | Self::PluginsBeginTransfer
+                | Self::PluginsWriteTransfer
+                | Self::PluginsReadTransfer
+                | Self::GithubSetLiveEvents
+                | Self::GithubConnect
+                | Self::GithubCancelConnect
+                | Self::GithubDisconnect
+                | Self::GithubMergePull
+                | Self::GithubCreateIssue
+                | Self::GithubAddComment
+                | Self::GithubAddReaction
+                | Self::GithubRemoveReaction
+                | Self::IssuesCreate
+                | Self::IssuesOpenSlot
+                | Self::IssuesCallSlot
+                | Self::IssuesCloseSlot
+                | Self::IssuesUpdate
+                | Self::IssuesSetStatus
+                | Self::IssuesSetLead
+                | Self::IssuesSetHelper
+                | Self::IssuesAddComment
+                | Self::IssuesSetExternalLink
+                | Self::IssuesSetSource
+                | Self::IssuesSyncSource
+                | Self::ArtifactsCreateBlank
+                | Self::ArtifactsRename
+                | Self::ArtifactsMove
+                | Self::ArtifactsDelete
+                | Self::ArtifactsLinkSession
+                | Self::ArtifactsUnlinkSession
+                | Self::FoldersCreate
+                | Self::FoldersRename
+                | Self::FoldersMove
+                | Self::FoldersDelete
+                | Self::WorkflowsSave
+                | Self::WorkflowsDelete
+                | Self::WorkflowRunsStart
+                | Self::WorkflowRunsAnswer
+                | Self::WorkflowRunsStop
+                | Self::WorkflowRunsRetry
+                | Self::CloudSignIn
+                | Self::CloudCancelSignIn
+                | Self::CloudDisconnect
+                | Self::WebhooksCreate
+                | Self::WebhooksSetSigningSecret
+                | Self::WebhooksRevoke
+                | Self::WebhooksRemoveDeadLetter
+                | Self::DocsJoin
+                | Self::DocsKeep
+                | Self::DocsGetPersonKey
+                | Self::DocsChange
+                | Self::DocsSetPresence
+                | Self::DocsSaveVersion
+                | Self::DocsLeave
+                | Self::PagesPublish
+                | Self::PagesRestoreRelease
+                | Self::PagesRestoreSave
+                | Self::PagesSetAccess
+                | Self::PagesReplaceLink
+                | Self::PagesSetOptions
+                | Self::PagesSetLive
+                | Self::PagesUnpublish
+                | Self::PagesDelete
+                | Self::PagesInvite
+                | Self::PagesSetRole
+                | Self::PagesRemovePerson
+                | Self::PagesPublishDraft
+                | Self::PagesCloseDraft
+                | Self::PagesCopy
+                | Self::PagesCreateArtifact
+                | Self::CopiesSet
+                | Self::CopiesSetArtifact
+                | Self::CloudDevicesSignOut
+                | Self::ConnectionAuthenticate
+                | Self::ConnectionRefresh
+                | Self::GatewayDrain
+                | Self::GatewayReopen
+                | Self::WindowOpenTab
+                | Self::WindowShow
+                | Self::GatewaySetAutoContinue
+                | Self::WindowPublish
+                | Self::WindowAnswer
+                | Self::WindowArrange
+                | Self::WindowClosePane
+                | Self::PreviewsOpen
+                | Self::TerminalsOpen
+                | Self::TerminalsAttach
+                | Self::TerminalsFocus
+                | Self::TerminalsFit
+                | Self::TerminalsDetach
+                | Self::TerminalsWrite
+                | Self::TerminalsClose
+                | Self::TerminalsRename
+                | Self::TerminalsSetResumeSettings
+                | Self::TerminalsDeleteSaved
+                | Self::LocalPagesRequest
+                | Self::WindowPublishBrowserPages
+                | Self::BookmarksChange
+                | Self::ServicesStart
+                | Self::ServicesStop
+                | Self::ServicesRemove
+        )
     }
 
     pub const fn takes_a_request_id(self) -> bool {
-        match self {
-            ProductMethod::CredentialsIssue => true,
-            ProductMethod::CredentialsIssueForWindow => false,
-            ProductMethod::CredentialsList => false,
-            ProductMethod::CredentialsRevoke => true,
-            ProductMethod::GroupsList => false,
-            ProductMethod::GroupsListMembers => false,
-            ProductMethod::GroupsCreate => false,
-            ProductMethod::PeopleRename => false,
-            ProductMethod::OrganizationGetMembershipSource => false,
-            ProductMethod::InvitesCreate => false,
-            ProductMethod::InvitesList => false,
-            ProductMethod::InvitesRevoke => false,
-            ProductMethod::PeopleRemove => false,
-            ProductMethod::PeopleRestore => false,
-            ProductMethod::PeopleSetRole => false,
-            ProductMethod::GroupsRename => false,
-            ProductMethod::GroupsMove => false,
-            ProductMethod::GroupsDelete => false,
-            ProductMethod::GroupsAddMember => false,
-            ProductMethod::GroupsRemoveMember => false,
-            ProductMethod::CredentialsCreateLoginCode => false,
-            ProductMethod::GrantsFollow => false,
-            ProductMethod::GrantsSet => true,
-            ProductMethod::GrantsRevoke => true,
-            ProductMethod::GrantsList => false,
-            ProductMethod::LinkedFoldersAdd => true,
-            ProductMethod::LinkedFoldersRemove => true,
-            ProductMethod::LinkedFoldersList => false,
-            ProductMethod::FolderAsksAnswer => true,
-            ProductMethod::FolderGrantsSet => true,
-            ProductMethod::FolderGrantsRevoke => true,
-            ProductMethod::FolderGrantsList => false,
-            ProductMethod::OwnersSet => true,
-            ProductMethod::OwnersList => false,
-            ProductMethod::OwnersListPeople => false,
-            ProductMethod::SharesSet => true,
-            ProductMethod::SharesRevoke => true,
-            ProductMethod::SharesList => false,
-            ProductMethod::SharesListReceived => false,
-            ProductMethod::SharesListSessions => false,
-            ProductMethod::SharesGetCandidates => false,
-            ProductMethod::OrganizationListKeys => false,
-            ProductMethod::OrganizationAttestGateway => false,
-            ProductMethod::OrganizationAttestGuest => false,
-            ProductMethod::ShareOffersCreate => true,
-            ProductMethod::ShareOffersRevoke => false,
-            ProductMethod::ShareOffersList => false,
-            ProductMethod::OrganizationLink => false,
-            ProductMethod::OrganizationProveGateway => false,
-            ProductMethod::OrganizationUnlink => false,
-            ProductMethod::EnterpriseGet => false,
-            ProductMethod::EnterpriseLeave => false,
-            ProductMethod::EnterpriseGetInvite => false,
-            ProductMethod::EnterpriseGetWaitingInvite => false,
-            ProductMethod::EnterpriseJoin => false,
-            ProductMethod::EnterpriseRenewLink => false,
-            ProductMethod::EnterpriseListInvites => false,
-            ProductMethod::EnterpriseListAdmins => false,
-            ProductMethod::EnterprisePrepareChange => false,
-            ProductMethod::EnterpriseCreateInvite => false,
-            ProductMethod::EnterpriseRevokeInvite => false,
-            ProductMethod::EnterpriseRemoveOrganization => false,
-            ProductMethod::EnterpriseSetPolicy => false,
-            ProductMethod::EnterpriseSetIdentity => false,
-            ProductMethod::EnterpriseSetAdmins => false,
-            ProductMethod::EnterpriseRenamePerson => false,
-            ProductMethod::EnterpriseSuspendPerson => false,
-            ProductMethod::EnterpriseRemovePerson => false,
-            ProductMethod::EnterpriseRestorePerson => false,
-            ProductMethod::EnterpriseListPeople => false,
-            ProductMethod::OrganizationGetPolicy => false,
-            ProductMethod::OrganizationSetPolicy => false,
-            ProductMethod::EnterpriseSearchPeople => false,
-            ProductMethod::EnterpriseListTeams => false,
-            ProductMethod::OrganizationGetLink => false,
-            ProductMethod::GuestsRefresh => false,
-            ProductMethod::GuestsGetKey => false,
-            ProductMethod::GuestsDial => false,
-            ProductMethod::GuestsHangUp => false,
-            ProductMethod::VisitorsAttest => false,
-            ProductMethod::VisitorsListOffers => false,
-            ProductMethod::AgentProfilesList => false,
-            ProductMethod::AgentProfilesSave => true,
-            ProductMethod::AgentProfilesDelete => true,
-            ProductMethod::AgentProfilesAddConnector => true,
-            ProductMethod::AgentProfilesRemoveConnector => true,
-            ProductMethod::ConnectorsList => false,
-            ProductMethod::ConnectorsCreate => true,
-            ProductMethod::ConnectorsDelete => true,
-            ProductMethod::ConnectorsAuthorize => true,
-            ProductMethod::ConnectorsRevoke => true,
-            ProductMethod::GithubAppGet => false,
-            ProductMethod::GithubAppRegister => true,
-            ProductMethod::AgentAccountsList => false,
-            ProductMethod::AgentAccountsAdd => true,
-            ProductMethod::AgentAccountsRename => false,
-            ProductMethod::AgentAccountsSetDefault => false,
-            ProductMethod::AgentAccountsSetKey => true,
-            ProductMethod::AgentAccountsDelete => false,
-            ProductMethod::AgentAccountsGetSignInCommand => false,
-            ProductMethod::AwayKeysList => false,
-            ProductMethod::AwayKeysSet => true,
-            ProductMethod::AwayKeysDelete => true,
-            ProductMethod::AwayKeysLend => true,
-            ProductMethod::SessionCopiesGet => false,
-            ProductMethod::SessionCopiesAdd => true,
-            ProductMethod::SessionCopiesOpen => true,
-            ProductMethod::SessionCopiesClose => true,
-            ProductMethod::SessionCopiesPack => true,
-            ProductMethod::SessionCopiesDelete => true,
-            ProductMethod::FolderCallsTake => true,
-            ProductMethod::FolderCallsAnswer => true,
-            ProductMethod::SessionPlacesList => false,
-            ProductMethod::SessionPlacesMove => true,
-            ProductMethod::HandoversList => false,
-            ProductMethod::HandoversListAsks => false,
-            ProductMethod::HandoversStart => true,
-            ProductMethod::HandoversAccept => true,
-            ProductMethod::HandoversDecline => true,
-            ProductMethod::HandoversEnd => true,
-            ProductMethod::AgentsList => false,
-            ProductMethod::AgentsListDetails => false,
-            ProductMethod::AgentsApplyLaunchSources => true,
-            ProductMethod::AgentsSetLaunchSource => true,
-            ProductMethod::AgentsSetNativeHooks => true,
-            ProductMethod::AgentsFollow => false,
-            ProductMethod::AgentsListRuntimes => false,
-            ProductMethod::AgentsCheckRuntimes => true,
-            ProductMethod::AgentsUpdateRuntimes => true,
-            ProductMethod::AgentsSetExecutablePath => true,
-            ProductMethod::AgentsSetEnabled => true,
-            ProductMethod::PhonesGetEndpoint => false,
-            ProductMethod::PhonesAuthorize => false,
-            ProductMethod::PhonesGetAuthorization => false,
-            ProductMethod::PhoneAlertsSet => true,
-            ProductMethod::PhoneAlertsRemove => true,
-            ProductMethod::PairingsCreate => false,
-            ProductMethod::PairingsList => false,
-            ProductMethod::PairingsGet => false,
-            ProductMethod::PairingsApprove => false,
-            ProductMethod::PairingsDeny => false,
-            ProductMethod::PairingsCancel => false,
-            ProductMethod::PairingsSetLinking => false,
-            ProductMethod::PairingsSetTunnel => false,
-            ProductMethod::PairingsGetTunnel => false,
-            ProductMethod::PairingsGetAccountDevices => false,
-            ProductMethod::PairingsSetAccountDevices => true,
-            ProductMethod::MachinesGetOverview => false,
-            ProductMethod::PeerGatewaysAdd => false,
-            ProductMethod::PeerGatewaysList => false,
-            ProductMethod::PeerGatewaysRemove => false,
-            ProductMethod::PeerGatewaysSetRelay => false,
-            ProductMethod::PeerGatewaysSetCopied => false,
-            ProductMethod::RemoteGatewaysList => false,
-            ProductMethod::RemoteGatewaysAdd => false,
-            ProductMethod::RemoteGatewaysRemove => false,
-            ProductMethod::RemoteGatewaysGetCredential => false,
-            ProductMethod::SecretsList => false,
-            ProductMethod::SecretsSet => true,
-            ProductMethod::SecretsLend => true,
-            ProductMethod::SecretsDelete => true,
-            ProductMethod::VaultGetStatus => false,
-            ProductMethod::VaultCreate => false,
-            ProductMethod::VaultUnlock => false,
-            ProductMethod::VaultSetPassphrase => false,
-            ProductMethod::VaultCreateRecoveryCode => false,
-            ProductMethod::VaultConfirmRecoveryCode => false,
-            ProductMethod::VaultUnlockWithRecoveryCode => false,
-            ProductMethod::VaultLock => false,
-            ProductMethod::BoatGetStatus => false,
-            ProductMethod::BoatConnect => false,
-            ProductMethod::BoatSignIn => false,
-            ProductMethod::BoatCancelSignIn => false,
-            ProductMethod::BoatDisconnect => false,
-            ProductMethod::Agent37GetStatus => false,
-            ProductMethod::Agent37Connect => false,
-            ProductMethod::Agent37Disconnect => false,
-            ProductMethod::BoxesGetProvider => false,
-            ProductMethod::BoxesSetProvider => false,
-            ProductMethod::MachineFoldersListPlaces => false,
-            ProductMethod::MachineFoldersList => false,
-            ProductMethod::MachineFoldersSearch => false,
-            ProductMethod::MachineFoldersCreate => true,
-            ProductMethod::AwsSetupListProfiles => false,
-            ProductMethod::AwsSetupBegin => false,
-            ProductMethod::AwsSetupGet => false,
-            ProductMethod::AwsSetupPlan => false,
-            ProductMethod::AwsSetupGoBack => false,
-            ProductMethod::AwsSetupApprove => false,
-            ProductMethod::AwsSetupDelete => false,
-            ProductMethod::AwsSetupRetry => false,
-            ProductMethod::AwsSetupClose => false,
-            ProductMethod::AwsSetupGetGateway => false,
-            ProductMethod::AwsSetupGetTemplate => false,
-            ProductMethod::AwsSignInBegin => true,
-            ProductMethod::AwsSignInRenew => true,
-            ProductMethod::AwsSignInGet => false,
-            ProductMethod::AwsSignInAnswer => true,
-            ProductMethod::AwsSignInCancel => true,
-            ProductMethod::BoxesList => false,
-            ProductMethod::BoxesCreate => false,
-            ProductMethod::BoxesEnsure => false,
-            ProductMethod::BoxesWake => false,
-            ProductMethod::BoxesSleep => false,
-            ProductMethod::BoxesRename => false,
-            ProductMethod::BoxesDelete => false,
-            ProductMethod::BoxesRemove => true,
-            ProductMethod::BudgetsList => false,
-            ProductMethod::BudgetsSet => true,
-            ProductMethod::BudgetsDelete => true,
-            ProductMethod::UsageListModelRequests => false,
-            ProductMethod::UsageGetSummary => false,
-            ProductMethod::ModelKeysList => false,
-            ProductMethod::ModelKeysSet => true,
-            ProductMethod::ModelKeysDelete => true,
-            ProductMethod::ComputeAccountsList => false,
-            ProductMethod::ComputeAccountsConnect => false,
-            ProductMethod::ComputeAccountsDisconnect => false,
-            ProductMethod::ComputePricesList => false,
-            ProductMethod::ComputeOffersList => false,
-            ProductMethod::ComputeGroupsList => false,
-            ProductMethod::ComputeGroupsGet => false,
-            ProductMethod::ComputeGroupsStart => false,
-            ProductMethod::ComputeGroupsStop => false,
-            ProductMethod::ComputeGroupsListAddresses => false,
-            ProductMethod::ComputeGroupsRunScript => false,
-            ProductMethod::ComputeJobsStart => false,
-            ProductMethod::ComputeJobsGet => false,
-            ProductMethod::ComputeJobsStop => false,
-            ProductMethod::SimulatorsList => false,
-            ProductMethod::SimulatorsGetScreen => false,
-            ProductMethod::SimulatorsGetPicture => false,
-            ProductMethod::SimulatorsWatch => false,
-            ProductMethod::SimulatorsStart => true,
-            ProductMethod::SimulatorsStop => true,
-            ProductMethod::SimulatorsTap => true,
-            ProductMethod::SimulatorsDrag => true,
-            ProductMethod::SimulatorsType => true,
-            ProductMethod::SimulatorsPress => true,
-            ProductMethod::SimulatorsInstall => true,
-            ProductMethod::SimulatorsCancelInstall => true,
-            ProductMethod::SessionsCreate => true,
-            ProductMethod::SessionsGet => false,
-            ProductMethod::SessionsGetRecordsHead => false,
-            ProductMethod::SessionsListRecords => false,
-            ProductMethod::SessionsList => false,
-            ProductMethod::SessionsListAll => false,
-            ProductMethod::SessionsSend => true,
-            ProductMethod::SessionsSteer => true,
-            ProductMethod::TurnsRemove => true,
-            ProductMethod::TurnsStop => true,
-            ProductMethod::SessionsGetReceipt => false,
-            ProductMethod::SessionsAddNote => true,
-            ProductMethod::SessionsGetNote => false,
-            ProductMethod::ReviewsAnswer => true,
-            ProductMethod::ReviewsRead => false,
-            ProductMethod::QuestionsRead => false,
-            ProductMethod::QuestionsAnswer => true,
-            ProductMethod::ReviewsCancel => true,
-            ProductMethod::SessionsClose => true,
-            ProductMethod::SessionsArchive => true,
-            ProductMethod::SessionsUnarchive => true,
-            ProductMethod::SessionsSetCompanion => true,
-            ProductMethod::SessionsRemoveCompanion => true,
-            ProductMethod::SessionsRename => true,
-            ProductMethod::SessionsListDecisions => false,
-            ProductMethod::DecisionsSetAutoPick => false,
-            ProductMethod::DecisionsExplain => false,
-            ProductMethod::DecisionsListSettled => false,
-            ProductMethod::DecisionsGetOverview => false,
-            ProductMethod::DecisionsGetHelper => false,
-            ProductMethod::DecisionsSetHelper => false,
-            ProductMethod::DecisionsGetHelperQueue => false,
-            ProductMethod::DecisionsShowAnyway => false,
-            ProductMethod::DecisionsDeleteHelperNote => false,
-            ProductMethod::ProjectsListRules => false,
-            ProductMethod::ProjectsChangeRule => false,
-            ProductMethod::SessionsDelete => true,
-            ProductMethod::SessionsReorderTurns => true,
-            ProductMethod::AttachmentsBeginUpload => true,
-            ProductMethod::AttachmentsWriteUpload => false,
-            ProductMethod::SessionsSetApprovalMode => true,
-            ProductMethod::SessionsGetCatalogHead => false,
-            ProductMethod::SessionsListCatalog => false,
-            ProductMethod::SessionsGetCatalogEntry => false,
-            ProductMethod::SessionsFollowView => false,
-            ProductMethod::TurnsFollowView => false,
-            ProductMethod::SessionsFollowList => false,
-            ProductMethod::PermissionRulesList => false,
-            ProductMethod::PermissionRulesRevoke => true,
-            ProductMethod::ProjectsCreate => true,
-            ProductMethod::ProjectsList => false,
-            ProductMethod::ProjectsSetCoordinator => true,
-            ProductMethod::ProjectsSetDefaults => true,
-            ProductMethod::ProjectsSetHome => true,
-            ProductMethod::ProjectsPackFolder => true,
-            ProductMethod::ProjectsReadFolderPack => false,
-            ProductMethod::ProjectsGetIcon => false,
-            ProductMethod::ProjectsWriteFolderPack => true,
-            ProductMethod::ReplyStylesGet => false,
-            ProductMethod::ReplyStylesSet => false,
-            ProductMethod::StepAgentsGet => false,
-            ProductMethod::StepAgentsSet => true,
-            ProductMethod::SessionsFollow => false,
-            ProductMethod::SessionsGetEarlier => false,
-            ProductMethod::SessionsGetIdentity => false,
-            ProductMethod::SessionsGetTranscript => false,
-            ProductMethod::SessionsSearchTranscript => false,
-            ProductMethod::AttachmentsRead => false,
-            ProductMethod::SessionsGetActiveTurn => false,
-            ProductMethod::SessionsSetModel => true,
-            ProductMethod::SessionsSetAgent => true,
-            ProductMethod::SessionsStartFresh => true,
-            ProductMethod::SessionsFork => true,
-            ProductMethod::SessionsGetWebhookCursor => false,
-            ProductMethod::SessionsResetWebhookCursor => false,
-            ProductMethod::SessionsResetSandbox => true,
-            ProductMethod::VoiceGetStatus => false,
-            ProductMethod::VoiceSetKey => false,
-            ProductMethod::VoiceDeleteKey => false,
-            ProductMethod::VoiceStartCall => false,
-            ProductMethod::VoiceCallTool => false,
-            ProductMethod::VoiceRenewCall => false,
-            ProductMethod::VoiceEndCall => false,
-            ProductMethod::ChangesList => false,
-            ProductMethod::ChangesReadFile => false,
-            ProductMethod::ChangesGetGuide => false,
-            ProductMethod::PullGuidesGet => false,
-            ProductMethod::ChangesSetGuide => false,
-            ProductMethod::ProjectFilesList => false,
-            ProductMethod::ProjectFilesSearch => false,
-            ProductMethod::ProjectFilesRead => false,
-            ProductMethod::ProjectFilesGetBranch => false,
-            ProductMethod::ProjectsListBranches => false,
-            ProductMethod::SessionsSetProfile => true,
-            ProductMethod::IssueProvidersCloseIssue => false,
-            ProductMethod::IssueProvidersCheck => false,
-            ProductMethod::ArtifactsRead => false,
-            ProductMethod::ArtifactsGet => false,
-            ProductMethod::ArtifactsListVersions => false,
-            ProductMethod::ArtifactsList => false,
-            ProductMethod::ArtifactsMarkOpened => false,
-            ProductMethod::ArtifactsAddVersion => true,
-            ProductMethod::ArtifactsCreate => true,
-            ProductMethod::RecordsList => false,
-            ProductMethod::RecordsFollow => false,
-            ProductMethod::RecordsGet => false,
-            ProductMethod::RecordsSet => false,
-            ProductMethod::RecordsDelete => false,
-            ProductMethod::ArtifactsListComments => false,
-            ProductMethod::ArtifactsListReplies => false,
-            ProductMethod::ArtifactsAddComment => true,
-            ProductMethod::ArtifactsAddReply => true,
-            ProductMethod::ArtifactsResolveComment => true,
-            ProductMethod::McpAppsCallTool => true,
-            ProductMethod::McpAppsGetResource => true,
-            ProductMethod::McpAppsRelease => true,
-            ProductMethod::McpAppsSendMessage => true,
-            ProductMethod::McpAppsSetModelContext => true,
-            ProductMethod::McpServersList => false,
-            ProductMethod::McpServersSave => false,
-            ProductMethod::McpServersDelete => false,
-            ProductMethod::McpServersCheck => false,
-            ProductMethod::McpServersAuthorize => false,
-            ProductMethod::McpServersRevoke => false,
-            ProductMethod::PluginsListTrusted => false,
-            ProductMethod::PluginsRevokeTrust => true,
-            ProductMethod::PluginsCreateStarter => false,
-            ProductMethod::PluginsReview => false,
-            ProductMethod::PluginsInstall => true,
-            ProductMethod::PluginsUpdate => true,
-            ProductMethod::PluginsList => false,
-            ProductMethod::PluginsGetPackage => false,
-            ProductMethod::PluginsListCatalog => false,
-            ProductMethod::PluginsGetCatalogPackage => false,
-            ProductMethod::PluginsUninstall => true,
-            ProductMethod::PluginsSetVersionApproved => true,
-            ProductMethod::PluginsSetSourceBlocked => true,
-            ProductMethod::PluginsSetPinned => true,
-            ProductMethod::PluginsGetPermissions => false,
-            ProductMethod::PluginsSetPermission => true,
-            ProductMethod::PluginsIssueCredential => true,
-            ProductMethod::PluginsRevokeCredentials => true,
-            ProductMethod::PluginsStopSessions => true,
-            ProductMethod::PluginsBeginTransfer => false,
-            ProductMethod::PluginsWriteTransfer => false,
-            ProductMethod::PluginsReadTransfer => false,
-            ProductMethod::GithubSetLiveEvents => false,
-            ProductMethod::GithubGetStatus => false,
-            ProductMethod::GithubConnect => false,
-            ProductMethod::GithubCancelConnect => false,
-            ProductMethod::GithubDisconnect => false,
-            ProductMethod::GithubListRepositories => false,
-            ProductMethod::GithubGetFeed => false,
-            ProductMethod::GithubListIssues => false,
-            ProductMethod::GithubGetDescription => false,
-            ProductMethod::GithubGetPull => false,
-            ProductMethod::GithubListPullFiles => false,
-            ProductMethod::GithubMergePull => true,
-            ProductMethod::GithubCreateIssue => true,
-            ProductMethod::GithubListComments => false,
-            ProductMethod::GithubAddComment => false,
-            ProductMethod::GithubAddReaction => false,
-            ProductMethod::GithubRemoveReaction => false,
-            ProductMethod::IssuesCreate => true,
-            ProductMethod::IssuesList => false,
-            ProductMethod::IssuesGet => false,
-            ProductMethod::IssuesOpenSlot => false,
-            ProductMethod::IssuesCallSlot => false,
-            ProductMethod::IssuesCloseSlot => false,
-            ProductMethod::IssuesGetText => false,
-            ProductMethod::IssuesUpdate => false,
-            ProductMethod::IssuesSetStatus => false,
-            ProductMethod::IssuesSetLead => false,
-            ProductMethod::IssuesSetHelper => false,
-            ProductMethod::IssuesAddComment => true,
-            ProductMethod::IssuesSetExternalLink => false,
-            ProductMethod::IssuesGetSource => false,
-            ProductMethod::IssuesSetSource => false,
-            ProductMethod::IssuesSyncSource => false,
-            ProductMethod::IssuesGetGithub => false,
-            ProductMethod::IssuesFollow => false,
-            ProductMethod::IssuesListChildren => false,
-            ProductMethod::ArtifactsCreateBlank => true,
-            ProductMethod::ArtifactsRename => true,
-            ProductMethod::ArtifactsMove => true,
-            ProductMethod::ArtifactsDelete => true,
-            ProductMethod::ArtifactsListSessions => false,
-            ProductMethod::ArtifactsLinkSession => true,
-            ProductMethod::ArtifactsUnlinkSession => true,
-            ProductMethod::ArtifactsFollow => false,
-            ProductMethod::FoldersList => false,
-            ProductMethod::FoldersCreate => true,
-            ProductMethod::FoldersRename => true,
-            ProductMethod::FoldersMove => true,
-            ProductMethod::FoldersDelete => true,
-            ProductMethod::WorkflowsList => false,
-            ProductMethod::WorkflowsFollowList => false,
-            ProductMethod::WorkflowsGet => false,
-            ProductMethod::WorkflowsSave => true,
-            ProductMethod::WorkflowsDelete => true,
-            ProductMethod::WorkflowsRunScript => false,
-            ProductMethod::WorkflowRunsList => false,
-            ProductMethod::WorkflowRunsFollowList => false,
-            ProductMethod::WorkflowRunsGet => false,
-            ProductMethod::WorkflowRunsFollowView => false,
-            ProductMethod::WorkflowRunsGetStep => false,
-            ProductMethod::WorkflowRunsStart => true,
-            ProductMethod::WorkflowRunsAnswer => true,
-            ProductMethod::WorkflowRunsStop => true,
-            ProductMethod::WorkflowRunsRetry => true,
-            ProductMethod::CloudGetStatus => false,
-            ProductMethod::CloudSignIn => false,
-            ProductMethod::CloudCancelSignIn => false,
-            ProductMethod::CloudDisconnect => false,
-            ProductMethod::WebhooksList => false,
-            ProductMethod::WebhooksCreate => false,
-            ProductMethod::WebhooksSetSigningSecret => false,
-            ProductMethod::WebhooksRevoke => false,
-            ProductMethod::WebhooksListDeadLetters => false,
-            ProductMethod::WebhooksRemoveDeadLetter => false,
-            ProductMethod::DocsJoin => false,
-            ProductMethod::DocsKeep => false,
-            ProductMethod::DocsGetPersonKey => false,
-            ProductMethod::DocsGetPart => false,
-            ProductMethod::DocsChange => false,
-            ProductMethod::DocsSetPresence => false,
-            ProductMethod::DocsSaveVersion => false,
-            ProductMethod::DocsLeave => false,
-            ProductMethod::PagesList => false,
-            ProductMethod::PagesFindByArtifact => false,
-            ProductMethod::PagesGet => false,
-            ProductMethod::PagesListReleases => false,
-            ProductMethod::PagesListSaves => false,
-            ProductMethod::PagesListVisits => false,
-            ProductMethod::PagesPublish => true,
-            ProductMethod::PagesRestoreRelease => true,
-            ProductMethod::PagesRestoreSave => true,
-            ProductMethod::PagesSetAccess => true,
-            ProductMethod::PagesReplaceLink => true,
-            ProductMethod::PagesSetOptions => true,
-            ProductMethod::PagesSetLive => true,
-            ProductMethod::PagesUnpublish => true,
-            ProductMethod::PagesDelete => true,
-            ProductMethod::PagesInvite => true,
-            ProductMethod::PagesSetRole => true,
-            ProductMethod::PagesRemovePerson => true,
-            ProductMethod::PagesPublishDraft => true,
-            ProductMethod::PagesCloseDraft => true,
-            ProductMethod::PagesListPeople => false,
-            ProductMethod::PagesCopy => true,
-            ProductMethod::PagesCreateArtifact => true,
-            ProductMethod::PagesGetStanding => false,
-            ProductMethod::CopiesGetStatus => false,
-            ProductMethod::CopiesSet => true,
-            ProductMethod::CopiesSetArtifact => true,
-            ProductMethod::CopiesListComputers => false,
-            ProductMethod::CopiesList => false,
-            ProductMethod::CopiesFind => false,
-            ProductMethod::CopiesRead => false,
-            ProductMethod::CloudDevicesList => false,
-            ProductMethod::CloudDevicesSignOut => true,
-            ProductMethod::CloudGetUsage => false,
-            ProductMethod::ConnectionAuthenticate => false,
-            ProductMethod::ConnectionGet => false,
-            ProductMethod::ConnectionRefresh => false,
-            ProductMethod::GatewayGetHealth => false,
-            ProductMethod::GatewayGetReach => false,
-            ProductMethod::GatewayGetActivity => false,
-            ProductMethod::GatewayDrain => false,
-            ProductMethod::GatewayReopen => false,
-            ProductMethod::WindowOpenTab => false,
-            ProductMethod::WindowShow => false,
-            ProductMethod::FollowsStop => false,
-            ProductMethod::GatewaySetAutoContinue => true,
-            ProductMethod::WindowPublish => false,
-            ProductMethod::WindowAnswer => false,
-            ProductMethod::WindowGet => false,
-            ProductMethod::WindowArrange => false,
-            ProductMethod::WindowClosePane => false,
-            ProductMethod::PreviewsOpen => false,
-            ProductMethod::TerminalsOpen => true,
-            ProductMethod::TerminalsList => false,
-            ProductMethod::TerminalsAttach => false,
-            ProductMethod::TerminalsFocus => false,
-            ProductMethod::TerminalsFit => false,
-            ProductMethod::TerminalsDetach => false,
-            ProductMethod::TerminalsWrite => false,
-            ProductMethod::TerminalsGetHistory => false,
-            ProductMethod::TerminalsGetText => false,
-            ProductMethod::TerminalsClose => false,
-            ProductMethod::TerminalsRename => false,
-            ProductMethod::TerminalsGetResumeSettings => false,
-            ProductMethod::TerminalsSetResumeSettings => false,
-            ProductMethod::TerminalsDeleteSaved => false,
-            ProductMethod::LocalPagesRequest => true,
-            ProductMethod::LocalPagesRead => false,
-            ProductMethod::WindowPublishBrowserPages => true,
-            ProductMethod::BrowserPagesList => false,
-            ProductMethod::BookmarksList => false,
-            ProductMethod::BookmarksFollow => false,
-            ProductMethod::BookmarksChange => true,
-            ProductMethod::ServicesList => false,
-            ProductMethod::ServicesStart => true,
-            ProductMethod::ServicesStop => true,
-            ProductMethod::ServicesRemove => true,
-            ProductMethod::ServicesGetLog => false,
-        }
+        matches!(
+            self,
+            Self::CredentialsIssue
+                | Self::CredentialsRevoke
+                | Self::GrantsSet
+                | Self::GrantsRevoke
+                | Self::LinkedFoldersAdd
+                | Self::LinkedFoldersRemove
+                | Self::FolderAsksAnswer
+                | Self::FolderGrantsSet
+                | Self::FolderGrantsRevoke
+                | Self::OwnersSet
+                | Self::SharesSet
+                | Self::SharesRevoke
+                | Self::ShareOffersCreate
+                | Self::AgentProfilesSave
+                | Self::AgentProfilesDelete
+                | Self::AgentProfilesAddConnector
+                | Self::AgentProfilesRemoveConnector
+                | Self::ConnectorsCreate
+                | Self::ConnectorsDelete
+                | Self::ConnectorsAuthorize
+                | Self::ConnectorsRevoke
+                | Self::GithubAppRegister
+                | Self::AgentAccountsAdd
+                | Self::AgentAccountsSetKey
+                | Self::AwayKeysSet
+                | Self::AwayKeysDelete
+                | Self::AwayKeysLend
+                | Self::SessionCopiesAdd
+                | Self::SessionCopiesOpen
+                | Self::SessionCopiesClose
+                | Self::SessionCopiesPack
+                | Self::SessionCopiesDelete
+                | Self::FolderCallsTake
+                | Self::FolderCallsAnswer
+                | Self::SessionPlacesMove
+                | Self::HandoversStart
+                | Self::HandoversAccept
+                | Self::HandoversDecline
+                | Self::HandoversEnd
+                | Self::AgentsApplyLaunchSources
+                | Self::AgentsSetLaunchSource
+                | Self::AgentsSetNativeHooks
+                | Self::AgentsCheckRuntimes
+                | Self::AgentsUpdateRuntimes
+                | Self::AgentsSetExecutablePath
+                | Self::AgentsSetEnabled
+                | Self::PhoneAlertsSet
+                | Self::PhoneAlertsRemove
+                | Self::PairingsSetAccountDevices
+                | Self::SecretsSet
+                | Self::SecretsLend
+                | Self::SecretsDelete
+                | Self::MachineFoldersCreate
+                | Self::AwsSignInBegin
+                | Self::AwsSignInRenew
+                | Self::AwsSignInAnswer
+                | Self::AwsSignInCancel
+                | Self::BoxesRemove
+                | Self::BudgetsSet
+                | Self::BudgetsDelete
+                | Self::ModelKeysSet
+                | Self::ModelKeysDelete
+                | Self::SimulatorsStart
+                | Self::SimulatorsStop
+                | Self::SimulatorsTap
+                | Self::SimulatorsDrag
+                | Self::SimulatorsType
+                | Self::SimulatorsPress
+                | Self::SimulatorsInstall
+                | Self::SimulatorsCancelInstall
+                | Self::SessionsCreate
+                | Self::SessionsSend
+                | Self::SessionsSteer
+                | Self::TurnsRemove
+                | Self::TurnsStop
+                | Self::SessionsAddNote
+                | Self::ReviewsAnswer
+                | Self::QuestionsAnswer
+                | Self::ReviewsCancel
+                | Self::SessionsClose
+                | Self::SessionsArchive
+                | Self::SessionsUnarchive
+                | Self::SessionsSetCompanion
+                | Self::SessionsRemoveCompanion
+                | Self::SessionsRename
+                | Self::SessionsDelete
+                | Self::SessionsReorderTurns
+                | Self::AttachmentsBeginUpload
+                | Self::SessionsSetApprovalMode
+                | Self::PermissionRulesRevoke
+                | Self::ProjectsCreate
+                | Self::ProjectsSetCoordinator
+                | Self::ProjectsSetDefaults
+                | Self::ProjectsSetHome
+                | Self::ProjectsPackFolder
+                | Self::ProjectsWriteFolderPack
+                | Self::StepAgentsSet
+                | Self::SessionsSetModel
+                | Self::SessionsSetAgent
+                | Self::SessionsStartFresh
+                | Self::SessionsFork
+                | Self::SessionsResetSandbox
+                | Self::SessionsSetProfile
+                | Self::ArtifactsAddVersion
+                | Self::ArtifactsCreate
+                | Self::ArtifactsAddComment
+                | Self::ArtifactsAddReply
+                | Self::ArtifactsResolveComment
+                | Self::McpAppsCallTool
+                | Self::McpAppsGetResource
+                | Self::McpAppsRelease
+                | Self::McpAppsSendMessage
+                | Self::McpAppsSetModelContext
+                | Self::PluginsRevokeTrust
+                | Self::PluginsInstall
+                | Self::PluginsUpdate
+                | Self::PluginsUninstall
+                | Self::PluginsSetVersionApproved
+                | Self::PluginsSetSourceBlocked
+                | Self::PluginsSetPinned
+                | Self::PluginsSetPermission
+                | Self::PluginsIssueCredential
+                | Self::PluginsRevokeCredentials
+                | Self::PluginsStopSessions
+                | Self::GithubMergePull
+                | Self::GithubCreateIssue
+                | Self::IssuesCreate
+                | Self::IssuesAddComment
+                | Self::ArtifactsCreateBlank
+                | Self::ArtifactsRename
+                | Self::ArtifactsMove
+                | Self::ArtifactsDelete
+                | Self::ArtifactsLinkSession
+                | Self::ArtifactsUnlinkSession
+                | Self::FoldersCreate
+                | Self::FoldersRename
+                | Self::FoldersMove
+                | Self::FoldersDelete
+                | Self::WorkflowsSave
+                | Self::WorkflowsDelete
+                | Self::WorkflowRunsStart
+                | Self::WorkflowRunsAnswer
+                | Self::WorkflowRunsStop
+                | Self::WorkflowRunsRetry
+                | Self::PagesPublish
+                | Self::PagesRestoreRelease
+                | Self::PagesRestoreSave
+                | Self::PagesSetAccess
+                | Self::PagesReplaceLink
+                | Self::PagesSetOptions
+                | Self::PagesSetLive
+                | Self::PagesUnpublish
+                | Self::PagesDelete
+                | Self::PagesInvite
+                | Self::PagesSetRole
+                | Self::PagesRemovePerson
+                | Self::PagesPublishDraft
+                | Self::PagesCloseDraft
+                | Self::PagesCopy
+                | Self::PagesCreateArtifact
+                | Self::CopiesSet
+                | Self::CopiesSetArtifact
+                | Self::CloudDevicesSignOut
+                | Self::GatewaySetAutoContinue
+                | Self::TerminalsOpen
+                | Self::LocalPagesRequest
+                | Self::WindowPublishBrowserPages
+                | Self::BookmarksChange
+                | Self::ServicesStart
+                | Self::ServicesStop
+                | Self::ServicesRemove
+        )
     }
 
     pub const fn lane(self) -> ProductLane {
@@ -9323,19 +7683,19 @@ impl ProductMethod {
                 decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
             }
             ProductMethod::ServicesList => {
-                decodes::<nessa_contract_desk::methods::ServicesList>(params)
+                decodes::<nessa_contract_services::methods::ServicesList>(params)
             }
             ProductMethod::ServicesStart => {
-                decodes::<nessa_contract_desk::methods::ServicesStart>(params)
+                decodes::<nessa_contract_services::methods::ServicesStart>(params)
             }
             ProductMethod::ServicesStop => {
-                decodes::<nessa_contract_desk::methods::ServicesStop>(params)
+                decodes::<nessa_contract_services::methods::ServicesStop>(params)
             }
             ProductMethod::ServicesRemove => {
-                decodes::<nessa_contract_desk::methods::ServicesRemove>(params)
+                decodes::<nessa_contract_services::methods::ServicesRemove>(params)
             }
             ProductMethod::ServicesGetLog => {
-                decodes::<nessa_contract_desk::methods::ServicesGetLog>(params)
+                decodes::<nessa_contract_services::methods::ServicesGetLog>(params)
             }
         }
     }

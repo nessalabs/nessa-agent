@@ -9,6 +9,7 @@ mod closure;
 mod journal;
 mod providers;
 mod restore;
+mod startup_warm_up;
 mod terminal_runtime;
 
 use self::admin::{AdmissionAccess, LocalAdmin};
@@ -190,6 +191,8 @@ use std::{collections::HashMap, path::Path, sync::Arc, time::UNIX_EPOCH};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
+pub(super) use startup_warm_up::StartupWarmUp;
+
 pub(super) struct SystemClock;
 impl Clock for SystemClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -232,34 +235,6 @@ pub(super) struct LocalProduct {
 pub(super) type McpParts = Option<super::mcp_servers::McpComposition>;
 #[cfg(not(unix))]
 pub(super) type McpParts = Option<std::convert::Infallible>;
-
-pub(super) enum StartupWarmUp {
-    #[cfg(unix)]
-    Fixed(AgentWarmUp),
-    #[cfg(unix)]
-    Current(Arc<CurrentAgentResolver>),
-}
-
-impl StartupWarmUp {
-    #[cfg(unix)]
-    pub(super) fn start(&self) {
-        match self {
-            Self::Fixed(warm_up) => warm_up.start(),
-            Self::Current(resolver) => resolver.start_warm_up(),
-        }
-    }
-
-    #[cfg(not(unix))]
-    pub(super) fn start(&self) {}
-
-    #[cfg(unix)]
-    pub(super) fn may_hold_resources(&self) -> bool {
-        match self {
-            Self::Fixed(warm_up) => warm_up.may_hold_resources(),
-            Self::Current(resolver) => resolver.warm_up_may_hold_resources(),
-        }
-    }
-}
 
 #[cfg(unix)]
 fn linking_config(namespace: &Path) -> ConfigJson {
@@ -915,17 +890,7 @@ pub(super) async fn product_state(
             });
             #[cfg(unix)]
             if !config.thread_machine() {
-                services = super::services::compose(
-                    namespace,
-                    super::mcp_servers::server_environment(|key| std::env::var_os(key))
-                        .into_iter()
-                        .collect(),
-                    super::startup_capture::StartupSearchPath::of(
-                        host_environment.clone(),
-                        std::env::var_os("PATH"),
-                    ),
-                )
-                .await;
+                services = super::services::compose(namespace, host_environment.clone()).await;
             }
             let mut built = conversations(
                 agents,
@@ -2165,9 +2130,7 @@ async fn conversations(
     built_in.push(workflow_tools);
     built_in.push(bookmark_tools);
     let service_tools = services.clone().map(super::services::ServiceTools::new);
-    if let Some(tools) = &service_tools {
-        built_in.push(tools.clone());
-    }
+    built_in.extend(service_tools.clone().map(|tools| tools as _));
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

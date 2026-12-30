@@ -5,11 +5,11 @@ pub mod agent_tools;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_desk::methods::{
+use nessa_contract_services::methods::{
     ServicesGetLog, ServicesGetLogError, ServicesList, ServicesListError, ServicesRemove,
     ServicesRemoveError, ServicesStart, ServicesStartError, ServicesStop, ServicesStopError,
 };
-use nessa_contract_desk::shapes::{
+use nessa_contract_services::shapes::{
     Service as Shown, ServiceState, ServicesGetLogParams, ServicesGetLogResult, ServicesListParams,
     ServicesListResult, ServicesRemoveParams, ServicesStartParams, ServicesStartResult,
     ServicesStopParams, ServicesStopResult,

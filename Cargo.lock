@@ -5115,6 +5115,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-contract-services"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-contract-sessions"
 version = "0.1.0"
 dependencies = [
@@ -5561,6 +5570,7 @@ dependencies = [
  "nessa-contract-desk",
  "nessa-contract-machines",
  "nessa-contract-people",
+ "nessa-contract-services",
  "nessa-contract-sessions",
  "nessa-contract-work",
  "nessa-conversation",
@@ -6000,7 +6010,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-agent-ports",
- "nessa-contract-desk",
+ "nessa-contract-services",
  "nessa-conversation-core",
  "nessa-gateway-frame",
  "nessa-local-storage",

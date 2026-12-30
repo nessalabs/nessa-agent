@@ -36,7 +36,7 @@ async fn desk() -> Desk {
     let folder = tempfile::tempdir().unwrap();
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let services = compose(&private, Vec::new(), Arc::new(ThisPath)).await;
+    let services = compose_from(&private, Vec::new(), Arc::new(ThisPath)).await;
     let services = services.unwrap();
     services.attach(Arc::new(AllHere));
     Desk { services, folder }

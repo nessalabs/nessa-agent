@@ -10,6 +10,7 @@ use nessa_conversation::application::{
     ChatServices, CompanionWords, ConversationError, ConversationFuture, ConversationService,
     Still, StillFuture,
 };
+use nessa_gateway_machines::agents::application::HostEnvironment;
 use nessa_gateway_services::agent_tools::{self, answer, unavailable, AgentAsk, AgentTurn};
 use nessa_sdk::search_path::LaunchSearchPath;
 use nessa_sdk::sessions::SessionId;
@@ -22,11 +23,21 @@ use nessa_session_view::{domain::ConversationId, view::CompanionLends};
 use serde_json::Value;
 use tokio::sync::watch;
 
+use super::startup_capture::StartupSearchPath;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 
 const SERVER_NAME: &str = "nessa-services";
 
 pub(super) async fn compose(
+    namespace: &Path,
+    host_environment: Arc<dyn HostEnvironment>,
+) -> Option<Services> {
+    let environment = super::mcp_servers::server_environment(|key| std::env::var_os(key));
+    let search_path = StartupSearchPath::of(host_environment, std::env::var_os("PATH"));
+    compose_from(namespace, environment.into_iter().collect(), search_path).await
+}
+
+async fn compose_from(
     namespace: &Path,
     environment: Vec<(OsString, OsString)>,
     search_path: Arc<dyn LaunchSearchPath>,

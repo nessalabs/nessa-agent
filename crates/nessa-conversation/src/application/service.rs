@@ -30,9 +30,8 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
     ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
-    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, DeletionFailures,
-    ListedConversation, OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness,
-    StopFailure, StopFault, SubmittedMessage,
+    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, ListedConversation,
+    OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness, StopFault, SubmittedMessage,
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
@@ -1791,16 +1790,6 @@ enum Submissions {
     Drained,
 }
 
-fn waiting_for(failures: &DeletionFailures) -> Option<Waiting> {
-    if failures.no_agent_slot {
-        return Some(Waiting::ForSlot);
-    }
-    let still_stopping = matches!(failures.stop, Some(StopFailure::OverBudget));
-    let still_runs = failures.services.is_some();
-    (still_stopping || still_runs || failures.history_leased_elsewhere)
-        .then_some(Waiting::ForRelease)
-}
-
 fn deleter(record: &Conversation) -> McpAppInitiator {
     record
         .deletion()
@@ -1981,7 +1970,7 @@ fn carried(
         Waiting::ForRelease => claim.release_tries + 1,
         Waiting::ForSlot => claim.release_tries,
     };
-    match waiting_for(&failures) {
+    match Waiting::after(&failures) {
         Some(Waiting::ForSlot) => {
             return retries.requeue(claim, Waiting::ForSlot, claim.release_tries);
         }

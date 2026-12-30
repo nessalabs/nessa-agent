@@ -1,3 +1,4 @@
+use super::{DeletionFailures, StopFailure};
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
@@ -12,6 +13,18 @@ use tokio::sync::Notify;
 pub(super) enum Waiting {
     ForSlot,
     ForRelease,
+}
+
+impl Waiting {
+    pub(super) fn after(failures: &DeletionFailures) -> Option<Self> {
+        if failures.no_agent_slot {
+            return Some(Self::ForSlot);
+        }
+        let still_stopping = matches!(failures.stop, Some(StopFailure::OverBudget));
+        let still_runs = failures.services.is_some();
+        (still_stopping || still_runs || failures.history_leased_elsewhere)
+            .then_some(Self::ForRelease)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

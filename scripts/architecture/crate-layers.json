@@ -83,6 +83,11 @@
       "area": "people",
       "only": ["nessa-product-values", "nessa-types"]
     },
+    "nessa-contract-services": {
+      "layer": "domain",
+      "area": "services",
+      "only": ["nessa-product-values", "nessa-types"]
+    },
     "nessa-contract-sessions": {
       "layer": "domain",
       "area": "sessions",
@@ -600,6 +605,7 @@
         "nessa-contract-desk",
         "nessa-contract-machines",
         "nessa-contract-people",
+        "nessa-contract-services",
         "nessa-contract-sessions",
         "nessa-contract-work",
         "nessa-gateway-follows",
@@ -639,7 +645,7 @@
     },
     "nessa-gateway-services": {
       "layer": "adapters",
-      "area": "desk"
+      "area": "services"
     },
     "nessa-gateway-people": {
       "layer": "adapters",
