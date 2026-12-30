@@ -82,7 +82,8 @@ impl ReadOnlyCache {
     }
 
     /// Remove the grants whose last record in `entries` is a tombstone, and,
-    /// when `replaces`, every stored grant the frame no longer names. The
+    /// when `replaces`, every conversation still held that the frame no longer
+    /// names, by its grant, its transcript or its catalogue row. The
     /// place stays where it was, so a later copy of what remains can still
     /// fail and be asked again. Returns the ids that left the replica.
     pub(crate) fn withdraw_grant_entries(
