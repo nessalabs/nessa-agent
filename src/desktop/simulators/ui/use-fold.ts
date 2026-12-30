@@ -8,6 +8,7 @@ const settledMs = 2_000
 export interface Folding {
   readonly degrees: number
   readonly isSettled: boolean
+  readonly isPosed: boolean
   readonly hold: () => void
   readonly drag: (degrees: number) => void
   readonly go: (degrees: number) => void
@@ -21,6 +22,7 @@ export function useFold(
   const [asked, setAsked] = useState<number>()
   const [isMoving, setMoving] = useState(false)
   const [isHeld, setHeld] = useState(false)
+  const [pose, setPose] = useState<number>()
   const frame = useRef<number>(undefined)
   const seen = useRef<number>(undefined)
   const degrees = asked ?? told ?? usual
@@ -39,6 +41,7 @@ export function useFold(
   const drag = useCallback(
     (next: number) => {
       rest()
+      setPose(undefined)
       put(next)
     },
     [put, rest],
@@ -46,6 +49,7 @@ export function useFold(
   const go = useCallback(
     (to: number) => {
       rest()
+      setPose(to)
       if (reducedMotion()) return put(to)
       const from = latest.current.degrees
       let began: number | undefined
@@ -83,5 +87,12 @@ export function useFold(
       seen.current = asked
     },
   })
-  return { degrees, isSettled: asked === undefined && !isHeld, hold, drag, go }
+  return {
+    degrees,
+    isSettled: asked === undefined && !isHeld,
+    isPosed: pose !== undefined && isAsTold(pose, told),
+    hold,
+    drag,
+    go,
+  }
 }

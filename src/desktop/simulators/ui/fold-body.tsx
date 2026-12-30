@@ -37,6 +37,7 @@ export function FoldBody({
   degrees,
   roll,
   side,
+  isAtRest = false,
   faces,
   leaf,
   children,
@@ -45,6 +46,7 @@ export function FoldBody({
   degrees: number
   roll: number
   side: Side
+  isAtRest?: boolean
   faces?: RefObject<FoldFaces>
   leaf?: RefObject<HTMLDivElement | null>
   children: ReactNode
@@ -69,6 +71,7 @@ export function FoldBody({
     <div
       className="phone-fold"
       data-bent={isShut(degrees) ? "shut" : "spread"}
+      data-lit={isAtRest ? side : undefined}
       style={style}
     >
       <span className="fold-shadow" />

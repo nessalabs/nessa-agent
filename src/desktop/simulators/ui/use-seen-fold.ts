@@ -4,30 +4,44 @@ import { reducedMotion } from "../../adapters/motion-preference"
 import { foldingAt, foldMs, seenAt, type Side } from "../model/fold"
 import type { Folding } from "./use-fold"
 
-const lateScreenMs = 1_500
+const lookMs = 500
+const restLooks = 3
+
+export interface SeenFold {
+  readonly degrees: number
+  readonly isAtRest: boolean
+}
 
 export function useSeenFold(
-  { degrees, isSettled }: Pick<Folding, "degrees" | "isSettled">,
+  { degrees, isSettled, isPosed }: Pick<Folding, "degrees" | "isSettled" | "isPosed">,
   lit: Side | undefined,
-): number {
-  const [isLate, setLate] = useState(false)
+): SeenFold {
+  const [restingAt, setRestingAt] = useState<number>()
+  const looks = useRef({ degrees, same: 0 })
+  const isAtRest = isSettled && restingAt === degrees
   const [glide, setGlide] = useState<{ from: number; ms: number }>()
-  const nearest = lit === undefined ? degrees : seenAt(degrees, lit)
-  const isHidden = isSettled && nearest !== degrees
-  const isTurned = isHidden && isLate
+  const nearest = lit === undefined || isPosed ? degrees : seenAt(degrees, lit)
+  const isTurned = isAtRest && nearest !== degrees
   const to = isTurned ? nearest : degrees
   const seen = glide ? foldingAt(glide.from, to, glide.ms) : to
   const last = useRef(seen)
   const wasTurned = useRef(isTurned)
   useVisibilityPoll({
-    enabled: isHidden && !isLate,
-    intervalMs: lateScreenMs,
+    enabled: isSettled && !isAtRest,
+    intervalMs: lookMs,
     refreshOnVisible: false,
-    onPoll: () => setLate(true),
+    onPoll: () => {
+      const before = looks.current
+      const same = before.degrees === degrees ? before.same + 1 : 1
+      looks.current = { degrees, same }
+      if (same >= restLooks) setRestingAt(degrees)
+    },
   })
   useLayoutEffect(() => {
-    if (!isHidden) setLate(false)
-  }, [isHidden])
+    if (isAtRest) return
+    setRestingAt(undefined)
+    looks.current = { degrees: looks.current.degrees, same: 0 }
+  }, [isAtRest, isSettled])
   useLayoutEffect(() => {
     if (wasTurned.current === isTurned) return
     wasTurned.current = isTurned
@@ -46,5 +60,5 @@ export function useSeenFold(
   useLayoutEffect(() => {
     last.current = seen
   })
-  return seen
+  return { degrees: seen, isAtRest }
 }

@@ -733,8 +733,10 @@ it("[SIMVIEW-014|test|lit-side] turns to the screen that is lit when the bend al
   const settles = async () => {
     for (let steps = 0; steps < 25; steps += 1) await pass(100)
   }
+  const dark = () => host.querySelector(".phone-fold")?.getAttribute("data-lit")
   await lights(outer)
   await tells(104)
+  expect(dark()).toBeNull()
   const slider = host.querySelector("[type=range]")
   await act(async () => {
     slider?.dispatchEvent(new Event("pointerdown", { bubbles: true }))
@@ -742,11 +744,12 @@ it("[SIMVIEW-014|test|lit-side] turns to the screen that is lit when the bend al
   await settles()
   expect(bent()).toBe("spread")
   await act(async () => void window.dispatchEvent(new Event("pointerup")))
-  await pass(1_400)
+  await pass(900)
   expect(bent()).toBe("spread")
   await settles()
   expect(bent()).toBe("shut")
   expect(percent()).toBe("58%")
+  expect(dark()).toBe("outside")
   await lights(inner)
   await settles()
   expect(bent()).toBe("spread")
@@ -759,6 +762,18 @@ it("[SIMVIEW-014|test|lit-side] turns to the screen that is lit when the bend al
   await tells(180)
   await settles()
   expect(bent()).toBe("spread")
+})
+
+it("[SIMVIEW-014|test|lit-side] stays at the pose a button asked for, however late its picture is", async () => {
+  const { source, readers } = phones(duo)
+  await show(source, "duo")
+  await act(async () => readers[0]?.reader.draw(holds(0)))
+  await act(async () => drawing?.onSize({ width: 1_398, height: 2_034 }))
+  await press("Book")
+  await pass(1_000)
+  await act(async () => readers[0]?.reader.draw(holds(130)))
+  for (let steps = 0; steps < 40; steps += 1) await pass(100)
+  expect(host.querySelector(".phone-fold")?.getAttribute("data-bent")).toBe("spread")
 })
 
 it("[SIMVIEW-014|test|only-folding] has no fold buttons on a phone that doesn't fold", async () => {

@@ -85,7 +85,7 @@ function PhoneOn({
         onPasted={paste}
         picture={picture}
         roll={roll}
-        degrees={seen}
+        fold={seen}
       />
       <PhoneDock
         orientation={held.orientation}
