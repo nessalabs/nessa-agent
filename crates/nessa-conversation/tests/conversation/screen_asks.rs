@@ -119,3 +119,34 @@ async fn spec_onscreen_008_a_turn_of_the_same_name_in_another_chat_reaches_nothi
     asks.let_go(&turn("same").conversation);
     assert_eq!(asks.offered(&turn("same")), None);
 }
+
+#[tokio::test]
+async fn spec_onscreen_008_a_panel_that_stopped_listening_still_hears_that_a_turn_ended() {
+    let asks = Arc::new(ScreenAsks::default());
+    let (_panel, mut told) = asks.open(1);
+    let mut held = Vec::new();
+    for at in 0..=TOLD_ROOM {
+        let name = at.to_string();
+        if !asks.offer(&turn(&name), screen(1)) {
+            break;
+        }
+        held.push(name.clone());
+        if at + 2 < TOLD_ROOM {
+            asks.over(&turn(&name));
+        }
+    }
+    assert_eq!(
+        held.len(),
+        TOLD_ROOM,
+        "a turn with no room to end is refused"
+    );
+    let last = held.last().unwrap();
+    let refused = asks.ask(&turn(last), ScreenAction::Read);
+    assert!(matches!(refused, Err(NotAsked::Busy)));
+    asks.over(&turn(&held[TOLD_ROOM - 2]));
+    asks.over(&turn(last));
+    for execution in held {
+        assert_eq!(told.recv().await, Some(ScreenTold::Ended { execution }));
+    }
+    assert!(asks.offer(&turn("next"), screen(1)));
+}

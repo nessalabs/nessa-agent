@@ -37,7 +37,13 @@ pub struct ScreenAsks {
 struct Desk {
     asked: u64,
     panels: HashMap<u64, Panel>,
-    turns: VecDeque<(ScreenTurn, SubmittedScreen)>,
+    turns: VecDeque<Offered>,
+}
+
+struct Offered {
+    turn: ScreenTurn,
+    screen: SubmittedScreen,
+    ending: mpsc::OwnedPermit<ScreenTold>,
 }
 
 struct Panel {
@@ -47,19 +53,19 @@ struct Panel {
 
 impl Desk {
     fn screen(&self, asked: &ScreenTurn) -> Option<&SubmittedScreen> {
-        let turn = self.turns.iter().find(|(turn, _)| turn == asked);
-        turn.map(|(_, screen)| screen)
+        let turn = self.turns.iter().find(|each| each.turn == *asked);
+        turn.map(|each| &each.screen)
     }
 
     fn end(&mut self, at: usize) {
-        let Some((ended, screen)) = self.turns.remove(at) else {
+        let Some(ended) = self.turns.remove(at) else {
             return;
         };
-        if let Some(panel) = self.panels.get_mut(&screen.connection) {
-            panel.owed.retain(|_, (turn, _)| *turn != ended);
-            let execution = ended.execution;
-            let _ = panel.told.try_send(ScreenTold::Ended { execution });
+        if let Some(panel) = self.panels.get_mut(&ended.screen.connection) {
+            panel.owed.retain(|_, (turn, _)| *turn != ended.turn);
         }
+        let execution = ended.turn.execution;
+        ended.ending.send(ScreenTold::Ended { execution });
     }
 }
 
@@ -81,17 +87,27 @@ impl ScreenAsks {
 
     pub fn offer(&self, turn: &ScreenTurn, screen: SubmittedScreen) -> bool {
         let mut desk = self.desk();
-        if desk.screen(turn).is_some() || !desk.panels.contains_key(&screen.connection) {
+        if desk.screen(turn).is_some() {
             return false;
         }
-        let of_panel =
-            |each: &(ScreenTurn, SubmittedScreen)| each.1.connection == screen.connection;
+        let told = desk
+            .panels
+            .get(&screen.connection)
+            .map(|panel| panel.told.clone());
+        let Some(ending) = told.and_then(|told| told.try_reserve_owned().ok()) else {
+            return false;
+        };
+        let of_panel = |each: &Offered| each.screen.connection == screen.connection;
         if desk.turns.iter().filter(|each| of_panel(each)).count() >= MAX_SCREEN_TURNS {
             if let Some(oldest) = desk.turns.iter().position(of_panel) {
                 desk.end(oldest);
             }
         }
-        desk.turns.push_back((turn.clone(), screen));
+        desk.turns.push_back(Offered {
+            turn: turn.clone(),
+            screen,
+            ending,
+        });
         true
     }
 
@@ -101,14 +117,14 @@ impl ScreenAsks {
 
     pub fn over(&self, ended: &ScreenTurn) {
         let mut desk = self.desk();
-        if let Some(at) = desk.turns.iter().position(|(turn, _)| turn == ended) {
+        if let Some(at) = desk.turns.iter().position(|each| each.turn == *ended) {
             desk.end(at);
         }
     }
 
     pub fn let_go(&self, conversation: &ConversationId) {
         let mut desk = self.desk();
-        let of_chat = |each: &(ScreenTurn, _)| each.0.conversation == *conversation;
+        let of_chat = |each: &Offered| each.turn.conversation == *conversation;
         while let Some(at) = desk.turns.iter().position(of_chat) {
             desk.end(at);
         }
@@ -162,7 +178,7 @@ impl Drop for ScreenSlot {
         let mut desk = self.asks.desk();
         desk.panels.remove(&self.connection);
         desk.turns
-            .retain(|(_, screen)| screen.connection != self.connection);
+            .retain(|each| each.screen.connection != self.connection);
     }
 }
 
