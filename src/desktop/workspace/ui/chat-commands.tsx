@@ -144,7 +144,12 @@ export function ChatCommandButtons({
       .map((command) => (
         <IconButton
           key={`${group.appId}:${command.id}`}
-          icon={<AppFace face={{ kind: "app", name: command.title }} size={16} />}
+          icon={
+            <AppFace
+              face={{ kind: "app", appId: group.appId, name: command.title }}
+              size={16}
+            />
+          }
           label={command.title}
           shortcut={shortcutLabel(command)}
           draggable={false}

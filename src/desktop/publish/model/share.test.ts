@@ -3,7 +3,14 @@ import type { HeldChange } from "../../cloud/model/held"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
 import { updateStep } from "./building"
 import type { PageClash } from "./clash"
-import type { PublishedPage, PublishStanding, PublishStop } from "./page"
+import {
+  keepsUp,
+  type PageFollows,
+  type PageState,
+  type PublishedPage,
+  type PublishStanding,
+  type PublishStop,
+} from "./page"
 import type { PageChange } from "./page-change"
 import type { PagePerson } from "./people"
 import {
@@ -83,6 +90,52 @@ describe("which version the Share box offers", () => {
     for (const kind of ["not_started", "merging", "failed"] as const)
       expect(updateStep({ page: seen, clash: clash({ kind }) }).kind).toBe("merge")
     expect(updateStep({ page, clash: null }).kind).toBe("none")
+  })
+})
+
+describe("a page that keeps up with its document", () => {
+  const ready = { version: 4, at: 1 }
+  const states: readonly PageState[] = ["unpublished", "live", "down", "stopped"]
+  const ways: readonly (PageFollows | undefined)[] = [
+    undefined,
+    "following",
+    "waiting",
+    "stopped",
+  ]
+  const every = (["app", "doc"] as const).flatMap((kind) =>
+    states.flatMap((state) =>
+      [true, false].flatMap((on) =>
+        ways.map((follows) => ({
+          ...page,
+          kind,
+          state,
+          ready,
+          together: { on, change: 1, ...(follows ? { follows } : {}) },
+        })),
+      ),
+    ),
+  )
+
+  it("[PAGEUI-014|test|no-update-while-it-follows] asks for no Update exactly while a live document follows", () => {
+    const quiet = every.filter((each) => keepsUp(each))
+    expect(quiet.map(({ together }) => together.follows)).toEqual([
+      "following",
+      "waiting",
+    ])
+    for (const each of every) {
+      const isQuiet =
+        each.kind === "doc" &&
+        each.state === "live" &&
+        each.together.on &&
+        (each.together.follows === "following" || each.together.follows === "waiting")
+      expect(updateStep({ page: each, clash: null }).kind).toBe(
+        isQuiet ? "none" : "ready",
+      )
+      if (each.state === "live")
+        expect(shareLabel({ kind: "page", page: each })).toBe(
+          isQuiet ? "share" : "update",
+        )
+    }
   })
 })
 

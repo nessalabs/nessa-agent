@@ -2,12 +2,12 @@ use nessa_cloud_contract::{
     AnyoneMay, PageKind as Kind, PageReach, PageRole as Role, PageStanding,
 };
 use nessa_contract_cloud::shapes::{
-    Page, PageAccessFixed, PageAnyoneRole, PageDraft, PageLive, PageOptions, PageRelease, PageRole,
-    PageState, PageSummary, PageVisitDay,
+    Page, PageAccessFixed, PageAnyoneRole, PageDraft, PageFollows, PageLive, PageOptions,
+    PageRelease, PageRole, PageState, PageSummary, PageVisitDay,
 };
 use nessa_product_values::shapes::{PageAccess, PageKind};
 use nessa_publish::{
-    application::{PageView, ReleaseView, VisitDay},
+    application::{Follows, PageView, ReleaseView, VisitDay},
     domain::PageProblem,
 };
 use time::OffsetDateTime;
@@ -34,6 +34,14 @@ fn to_wire_anyone(anyone: AnyoneMay) -> PageAnyoneRole {
         AnyoneMay::Edit => PageAnyoneRole::Edit,
         AnyoneMay::Comment => PageAnyoneRole::Comment,
         AnyoneMay::View => PageAnyoneRole::View,
+    }
+}
+
+const fn to_wire_follows(follows: Follows) -> PageFollows {
+    match follows {
+        Follows::Following => PageFollows::Following,
+        Follows::Waiting => PageFollows::Waiting,
+        Follows::Stopped => PageFollows::Stopped,
     }
 }
 
@@ -101,6 +109,7 @@ pub(super) fn page(view: &PageView) -> Result<Page, PageProblem> {
         live: PageLive {
             together: live.together,
             anyone: live.anyone.map(to_wire_anyone),
+            follows: view.follows.map(to_wire_follows),
             revision: live.revision,
         },
         badge: view.badge,

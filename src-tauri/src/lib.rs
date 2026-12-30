@@ -43,6 +43,7 @@ mod saving;
 mod settings;
 mod shortcut;
 mod shortcuts;
+mod speech;
 mod ssh_hosts;
 mod stage_port;
 mod startup;
@@ -56,6 +57,7 @@ mod vault;
 use composition::{BrowserDeps, GatewayDeps, HostComposition, ShellDeps, VaultDeps};
 use gateway::application::Gateway;
 use settings::SettingsStore;
+use speech::infrastructure::SpeechDeps;
 use std::time::Duration;
 
 use tauri::{Manager, WindowEvent};
@@ -162,6 +164,13 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             review_notices::infrastructure::review_notice_access,
             review_notices::infrastructure::review_notice_ask,
             review_notices::infrastructure::review_notice_sync,
+            speech::infrastructure::commands::speech_model_read,
+            speech::infrastructure::commands::speech_model_get,
+            speech::infrastructure::commands::speech_model_cancel,
+            speech::infrastructure::commands::speech_open,
+            speech::infrastructure::commands::speech_hear,
+            speech::infrastructure::commands::speech_finish,
+            speech::infrastructure::commands::speech_stop,
             call_pill::call_pill_set,
             call_pill::call_pill_read,
             call_pill::call_pill_press,
@@ -255,6 +264,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                     if let Some(shell) = app.try_state::<ShellDeps>() {
                         shell.call_pill.desktop_page_reloading();
+                    }
+                    if let Some(speech) = app.try_state::<SpeechDeps>() {
+                        speech.hearing.page_reloading();
                     }
                 }
             }

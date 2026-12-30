@@ -2,6 +2,7 @@ use super::*;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use rustls::crypto::CryptoProvider;
@@ -195,4 +196,22 @@ fn a_plain_http_url_is_never_fetched() {
         "the server was listening the whole time"
     );
     served.join().expect("the one-shot server finishes");
+}
+
+#[test]
+fn a_watched_download_tells_what_arrived_and_stops_when_told_to() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let told = seen.clone();
+    let mut staged = staged(directory.path()).watched(Box::new(move |bytes| {
+        told.lock().unwrap().push(bytes);
+        bytes <= TRANSFER_CHUNK as u64
+    }));
+    let mut body = io::repeat(7).take(4 * TRANSFER_CHUNK as u64);
+
+    let failure = store(&mut body, &mut staged, u64::MAX).expect_err("it was stopped");
+
+    assert_eq!(failure, SourceFailure::Stopped);
+    let chunk = TRANSFER_CHUNK as u64;
+    assert_eq!(*seen.lock().unwrap(), [chunk, 2 * chunk]);
 }

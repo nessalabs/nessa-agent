@@ -15,6 +15,7 @@ import type { ModelChoice, ModelSelection } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import { knownToSource } from "../model/revision"
+import type { ComposerSpeech } from "../model/spoken-words"
 import {
   defaultModel,
   type Channel,
@@ -152,6 +153,22 @@ export function sameContents(
   return a.text === b?.text && a.images === b?.images && a.quotes === b?.quotes
 }
 
+export function isSpeaking(
+  state: Pick<WorkspaceState, "composerSpeech">,
+  sessionId: string,
+): boolean {
+  return entry(state.composerSpeech, sessionId)?.phase === "speaking"
+}
+
+export function speakingSession(
+  state: Pick<WorkspaceState, "composerSpeech">,
+): string | null {
+  return (
+    Object.keys(state.composerSpeech).find((sessionId) => isSpeaking(state, sessionId)) ??
+    null
+  )
+}
+
 export function holdsOutboxEntry(
   state: WorkspaceState,
   sessionId: string,
@@ -236,6 +253,7 @@ export interface WorkspaceState {
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
   readonly composerQuotes: Readonly<Record<string, readonly QuotedSelection[]>>
   readonly composerMessages: Readonly<Record<string, ComposerMessage>>
+  readonly composerSpeech: Readonly<Record<string, ComposerSpeech>>
   readonly returnedDrafts: Readonly<Record<string, ReturnedDraft>>
   readonly panes: PaneLayout | null
   readonly panels: Readonly<Record<string, ChatPanel>>
@@ -405,6 +423,7 @@ export const initialWorkspace: WorkspaceState = {
   composerImages: {},
   composerQuotes: {},
   composerMessages: {},
+  composerSpeech: {},
   returnedDrafts: {},
   panes: null,
   panels: {},
@@ -891,6 +910,7 @@ export function withPanes(
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
     ...Object.keys(state.composerQuotes),
+    ...Object.keys(state.composerSpeech).filter((id) => isSpeaking(state, id)),
   ])
   const drafts = keepShownDrafts(state.drafts, kept)
   const dropped =
@@ -928,6 +948,7 @@ export function letGoOfDrafts(
     composerImages: gone.reduce(without, state.composerImages),
     composerQuotes: gone.reduce(without, state.composerQuotes),
     composerMessages: gone.reduce(without, state.composerMessages),
+    composerSpeech: gone.reduce(without, state.composerSpeech),
     accessChoices: gone.reduce(without, state.accessChoices),
     ...withoutPanels(state, gone),
   }
@@ -950,7 +971,8 @@ export function keptDraftIn(
         !shown.has(draft.id) &&
         (Object.hasOwn(state.composerText, draft.id) ||
           Object.hasOwn(state.composerImages, draft.id) ||
-          Object.hasOwn(state.composerQuotes, draft.id)),
+          Object.hasOwn(state.composerQuotes, draft.id) ||
+          isSpeaking(state, draft.id)),
     )
     .at(-1)?.id
 }
@@ -1041,6 +1063,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     composerImages: without(state.composerImages, sessionId),
     composerQuotes: without(state.composerQuotes, sessionId),
     composerMessages: without(state.composerMessages, sessionId),
+    composerSpeech: without(state.composerSpeech, sessionId),
     returnedDrafts: without(state.returnedDrafts, sessionId),
     overview:
       state.overview.selected === sessionId
@@ -1048,6 +1071,20 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
         : state.overview,
     renaming: state.renaming?.sessionId === sessionId ? null : state.renaming,
     deleteAsked: state.deleteAsked === sessionId ? null : state.deleteAsked,
+  }
+}
+
+export function forgetSessionKeepingInput(
+  state: WorkspaceState,
+  sessionId: string,
+): WorkspaceState {
+  const { composerText, composerImages, composerQuotes, composerSpeech } = state
+  return {
+    ...forgetSession(state, sessionId),
+    composerText,
+    composerImages,
+    composerQuotes,
+    composerSpeech,
   }
 }
 
@@ -1172,6 +1209,7 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
     composerImages: moved(state.composerImages),
     composerQuotes: moved(state.composerQuotes),
     composerMessages: moved(state.composerMessages),
+    composerSpeech: moved(state.composerSpeech),
     overview:
       state.overview.selected === from
         ? { ...state.overview, selected: to }

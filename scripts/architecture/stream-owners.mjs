@@ -141,7 +141,7 @@ export const streamOwners = [
         "src/desktop/ui/home.tsx",
       ],
     },
-    fakes: [],
+    fakes: ["src/desktop/fixture/dictation-preview.tsx"],
     patterns: [/<Composer\s+(?:[A-Za-z{]|\/>)/],
   },
   {

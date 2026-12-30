@@ -283,6 +283,12 @@
   height: var(--issues-side-icon);
 }
 
+.issues-side-slot > svg[data-app-glyph] {
+  width: 17px;
+  height: 17px;
+  color: var(--desktop-muted);
+}
+
 .issues-side-new,
 .issues-side-more {
   color: var(--desktop-muted);

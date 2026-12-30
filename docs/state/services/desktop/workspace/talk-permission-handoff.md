@@ -45,7 +45,7 @@ confirm release unless all those tracks report that they ended. This page
 owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md)
 still owns conversation events, provider connection policy and speech sends.
 The [desktop capture lease](../capture-lease.md) separately owns real Talk's
-local admission and the proposed arbitration with Dictate.
+local admission and the arbitration with Dictate.
 
 ## When permission arrives during Pause or End
 

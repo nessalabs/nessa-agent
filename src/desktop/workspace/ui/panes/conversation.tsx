@@ -37,6 +37,7 @@ import { Home } from "../../../ui/home"
 import { Transcript } from "../transcript/transcript"
 import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
+import { useComposerDictation } from "../../../dictation"
 import { useComposerAccess } from "./composer-access"
 import { ComposerCompanions } from "./composer-companions"
 import { useComposerImages } from "./composer-images"
@@ -117,6 +118,7 @@ export const PaneHome = memo(function PaneHome({
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
+  const dictation = useComposerDictation(sessionId)
   const quotes = useComposerQuotes(sessionId)
   const sendHeld = useSendWaits(sessionId)
   const unsendable = useUnsendable(draft, quotes.quotes, sessionId, images.images)
@@ -150,6 +152,7 @@ export const PaneHome = memo(function PaneHome({
       text={draft?.text ?? ""}
       onTextChange={onTextChange}
       voice={voice}
+      dictation={dictation}
       voiceDock={
         <>
           <ConversationVoice sessionId={sessionId} />
@@ -244,6 +247,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const { draft, onTextChange } = useComposerText(sessionId)
   const stop = useStop(sessionId)
   const voice = useComposerVoice(sessionId)
+  const dictation = useComposerDictation(sessionId)
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const quotes = useComposerQuotes(sessionId)
@@ -306,6 +310,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         profile={profile}
         onStop={stop}
         voice={voice}
+        dictation={dictation}
         access={access}
         images={images}
         quotes={quotes}

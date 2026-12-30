@@ -1,5 +1,6 @@
 use std::{path::Path, sync::Arc};
 
+use nessa_account_sign_in::application::SignedIn;
 use nessa_auth::application::ports::Clock;
 use nessa_builders::{
     application::{BuildersParts, PageBuilders},
@@ -11,8 +12,8 @@ use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PublishedReleases},
     publish::{
-        Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents, PublishingAccounts,
-        SignedInAccounts,
+        Approvers, ConversationArtifacts, DurablePagesAudit, PagesFollow, PagesForAgents,
+        PublishingAccounts, SignedInAccounts,
     },
 };
 use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
@@ -33,6 +34,7 @@ pub(in super::super) struct Inputs<'a> {
     pub(in super::super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(in super::super) approvers: Approvers,
     pub(in super::super) builders_store: Option<SqlStore>,
+    pub(in super::super) signed_in: Option<Arc<SignedIn>>,
 }
 
 pub(in super::super) fn compose(
@@ -46,6 +48,7 @@ pub(in super::super) fn compose(
         artifacts,
         approvers,
         builders_store,
+        signed_in,
     } = inputs;
     let folder = directory.join("pages");
     if let Err(error) = nessa_local_storage::create_directory(&folder) {
@@ -63,17 +66,27 @@ pub(in super::super) fn compose(
         }
     };
     let gate = Arc::new(BuildersGate::default());
+    let publishes = accounts.clone();
     let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
         artifacts: Arc::new(ConversationArtifacts::new(artifacts.clone())),
         shared: shared(ledger.clone()),
-        ledger,
+        ledger: ledger.clone(),
         audit: Arc::new(DurablePagesAudit::new(
             directory.join("audit").join("pages"),
             Arc::new(SystemClock),
         )),
     }));
+    let follow = signed_in
+        .zip(artifacts.artifact_store().cloned())
+        .map(|(signed_in, docs)| PagesFollow {
+            pages: pages.clone(),
+            ledger,
+            docs: Arc::new(docs),
+            signed_in,
+            publishes,
+        });
     let agent_pages: Arc<dyn AgentPages> = Arc::new(PagesForAgents::new(
         pages.clone(),
         approvers,
@@ -114,5 +127,6 @@ pub(in super::super) fn compose(
         pages,
         builders,
         agent_pages,
+        follow,
     })
 }

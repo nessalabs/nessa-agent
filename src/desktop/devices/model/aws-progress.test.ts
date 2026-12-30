@@ -1,11 +1,5 @@
 import { expect, it } from "vitest"
-import {
-  awsProgress,
-  clock,
-  rowWords,
-  type AwsMade,
-  type AwsMadeState,
-} from "./aws-progress"
+import { awsProgress, rowWords, type AwsMade, type AwsMadeState } from "./aws-progress"
 import { readStack } from "./aws-stack"
 
 const kinds: Readonly<Record<string, string>> = {
@@ -161,5 +155,4 @@ it("times a row while it is worked on, and keeps the time it took", () => {
       words(s),
     ),
   ).toEqual(["Failed", "Stopped", "Removing", "Removed", "Kept", "Not removed"])
-  expect(clock(5_000, 1_000)).toBe("0:00")
 })

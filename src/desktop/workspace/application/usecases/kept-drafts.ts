@@ -12,6 +12,7 @@ import {
   draftOf,
   entry,
   forgetSession,
+  forgetSessionKeepingInput,
   onScreen,
   sameContents,
   sessionOf,
@@ -141,13 +142,10 @@ export function chatUnlisted(state: WorkspaceState, sessionId: string): Workspac
   const held = keptDraft(state, sessionId)
   const unlisted = forgetSession(state, sessionId)
   if (!holdsAnything(held)) return unlisted
-  const { composerText, composerImages, composerQuotes, composerMessages } = state
   return {
-    ...unlisted,
-    composerText,
-    composerImages,
-    composerQuotes,
-    composerMessages,
+    ...forgetSessionKeepingInput(state, sessionId),
+    composerMessages: state.composerMessages,
+    composerSpeech: unlisted.composerSpeech,
     outbox: held.unsent.length
       ? { ...unlisted.outbox, [sessionId]: held.unsent.map(unconfirmed) }
       : unlisted.outbox,

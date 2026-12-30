@@ -121,7 +121,7 @@ pub fn caller() -> Caller {
         organization: "org_1".to_owned(),
         principal: "owner".to_owned(),
         credential: "credential_1".to_owned(),
-        agent: None,
+        by: By::Person,
     }
 }
 

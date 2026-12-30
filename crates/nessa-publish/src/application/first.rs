@@ -127,7 +127,7 @@ impl Pages {
         let page = self.read_page(session, page).await?;
         match &publish.want {
             Want::First(_) => self.agreed_before_first(session, page, record).await,
-            Want::Again { .. } => self.agreed(session, page, record).await,
+            Want::Again { .. } | Want::Follow { .. } => self.agreed(session, page, record).await,
         }
     }
 

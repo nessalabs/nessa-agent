@@ -2,21 +2,29 @@
 id: desktop-speech-model
 title: Download the speech model on first use
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop
 summary: The first press of the microphone downloads the speech model once; the
   microphone opens only for a chat that is still waiting, and only a checked
   file is used.
+sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
 sources:
-  - src/desktop/ui/composer.tsx
-  - src-tauri/Info.plist
+  - src-tauri/src/speech/domain.rs
+  - src-tauri/src/speech/application/model.rs
+  - crates/nessa-https-archives/src/infrastructure/https_archives.rs
+  - crates/nessa-https-archives/src/application/pinned.rs
+  - src-tauri/src/speech/infrastructure/shelf.rs
+  - src-tauri/src/speech/infrastructure/commands.rs
+  - src-tauri/src/speech/tests.rs
+  - src/desktop/dictation/application/dictation-controller.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/SpeechModelFile.tla
   config: tla/services/desktop/SpeechModelFile.cfg
 modelCheck:
+  sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
   checker: tlc-1.7.4
-  date: 2026-12-29T19:55:57.436Z
+  date: 2026-12-30T01:29:23.687Z
   config: tla/services/desktop/SpeechModelFile.cfg
   modelDigest: 3188c864551198730efc8b1c20834532120c7276e406416665930d1d0e7d5939
   states: 115
@@ -32,7 +40,7 @@ modelCheck:
 ---
 # Download the speech model on first use
 
-This is a proposal for [#1544](https://github.com/nessalabs/nessa-agent/issues/1544), not available behavior. Speech is recognized on the person's own device, so the app needs one model file. It is not part of the installer. The first press of the microphone fetches it, and the desktop host owns that file.
+Speech is recognized on the person's own device, so the app needs a model: one file for words and one that tells speech from silence. It is not part of the installer. The first press of the microphone fetches it, and the desktop host owns both files. This page calls them the file, because they are fetched, checked and placed together.
 
 ```mermaid
 stateDiagram-v2
@@ -54,6 +62,8 @@ stateDiagram-v2
   chat, the file still arrives, but no microphone opens by itself. Pressing
   the microphone again joins the download that is running.
 - **Cancel stops both.** A result from a cancelled download is ignored.
+  The host numbers what it tells the window, so a waiting chat does not take
+  the end of an earlier download for its own.
 - **Each download writes its own part file.** It is moved into place only
   after its digest matches the one in the app. Parts left by a quit are
   removed when the app opens.

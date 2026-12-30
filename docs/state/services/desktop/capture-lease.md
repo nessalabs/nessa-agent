@@ -2,17 +2,20 @@
 id: desktop-capture-lease
 title: Share the desktop microphone between Talk and Dictate
 kind: statechart
-status: mixed
+status: implemented
 summary: A capture request is refused while the desktop owns or is releasing
   another request's microphone.
 parent: desktop
-sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
+sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
 sources:
   - src/desktop/main.tsx
   - src/desktop/capture/application/capture-lease.ts
   - src/desktop/capture/application/capture-lease.test.ts
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/application/ports.ts
+  - src/desktop/capture/adapters/microphone.ts
+  - src/desktop/dictation/adapters/microphone.ts
+  - src/desktop/dictation/adapters/microphone.test.ts
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
   - src/desktop/voice/adapters/scripted-transport.ts
@@ -37,9 +40,9 @@ work:
     anchor: { diagram: 0, node: Reserved }
     dependsOn: [ prove-shared-capture ]
 modelCheck:
-  sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
+  sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
   checker: tlc-1.7.4
-  date: 2026-11-30T07:42:02.584Z
+  date: 2026-12-30T01:29:24.354Z
   config: tla/services/desktop/DesktopCaptureLease.cfg
   modelDigest: 7c2d2890c2febc89c6d0b69231c180023958ed9a2e27119a2d821a373d22bf94
   states: 1472
@@ -69,11 +72,11 @@ modelCheck:
 ---
 # Share the desktop microphone between Talk and Dictate
 
-Real Talk uses this lease in the desktop window. Dictate remains a design for [#1544](https://github.com/nessalabs/nessa-agent/issues/1544) and does not yet request capture. Once both use the same lease, a competing request will get **Busy** and must be started explicitly again. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
+Real Talk and Dictate use this lease in the desktop window. A competing request gets **Busy** and must be started explicitly again. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
 
 ## Decide before asking for the microphone
 
-The [desktop entry point](../../../../src/desktop/main.tsx) creates one synchronous capture arbiter and injects it into real Talk. It does not store a second busy flag in a pane or controller. The arbiter orders admission, adoption and release in local calls that do not await or invoke adapter work. **Busy** is a typed result, not an error string or a queued action. It does not pause, cancel or preempt the current owner. A competing adapter can start only by making a new explicit request once the slot is free.
+The [desktop entry point](../../../../src/desktop/main.tsx) creates one synchronous capture arbiter and injects it into real Talk and [dictation](../../../../src/desktop/dictation/adapters/microphone.ts). Both ask for the microphone through one [adapter](../../../../src/desktop/capture/adapters/microphone.ts), which reserves, asks, and releases. It does not store a second busy flag in a pane or controller. The arbiter orders admission, adoption and release in local calls that do not await or invoke adapter work. **Busy** is a typed result, not an error string or a queued action. It does not pause, cancel or preempt the current owner. A competing adapter can start only by making a new explicit request once the slot is free.
 
 Preserve gateway-first Talk: the [controller](../../../../src/desktop/voice/application/voice-controller.ts) obtains the existing gateway grant and selects the transport. For Start or Resume, the [real transport](../../../../src/desktop/voice/adapters/webrtc-transport.ts) first checks abort, then reserves before browser permission or any peer setup. The accepted path installs its cleanup before preparing browser effects, so a throw before grant invalidates the exact reservation. Busy returns through the normal transport refusal path with a distinct reason and no permission prompt or peer. On Resume, that path fails the paused call rather than retaining it; to try again the person starts Talk explicitly. Busy does not prevent the preceding gateway request or a minted provider grant. The [scripted transport](../../../../src/desktop/voice/adapters/scripted-transport.ts) uses no microphone and does not consult the arbiter.
 
@@ -109,7 +112,7 @@ Dictate Stop seals input and requests release. Once the matching acknowledgment 
 
 ## Decision table
 
-Each row is a regression case for real Talk or the future Dictate adapter.
+Each row is a regression case for real Talk or Dictate.
 App-local decisions use their actual arrival order at the arbiter. A retired
 reservation does not own a slot when the callback returns its handle. Its
 cleanup tries to stop only those tracks and warns if it cannot confirm them.
@@ -144,23 +147,23 @@ and unretired result. An acknowledgment from any capture changes no result
 authority. The model's other history markers identify witness paths; they
 do not authorize actions.
 
-This is a safety check with no fairness or liveness claim. Permission and release can remain unanswered, so deadlock checking is off. The model starts at capture admission; it does not model gateway minting, abort checks before entry, scripted Talk, browser continuation scheduling, peer failures, the draft mutation itself, other processes or hardware. The linked Talk and Dictate models retain responsibility for the underlying permission handoff and draft identity. The lease does not select an engine, expose a Dictate adapter or add a native lock or cloud path.
+This is a safety check with no fairness or liveness claim. Permission and release can remain unanswered, so deadlock checking is off. The model starts at capture admission; it does not model gateway minting, abort checks before entry, scripted Talk, browser continuation scheduling, peer failures, the draft mutation itself, other processes or hardware. The linked Talk and Dictate models retain responsibility for the underlying permission handoff and draft identity. The lease does not select an engine or add a native lock or cloud path.
 
 ## Real Talk integration
 
 The Talk slice constructs one browser-independent arbiter in
-desktop composition. Only the real transport receives it. WebRTC uses the
-granted stream object as the lease's handle. It records the handle before
+desktop composition. The real transport and dictation receive it. The
+shared adapter uses the granted stream object as the lease's handle. It records the handle before
 reading the tracks, so an abort during that read starts release and lets the
 returning track list finish it. A grant repeated for the same reservation
 and stream is ignored. For an adopted lease it attempts each
 track stop, and acknowledges only if every stop succeeds and reports
 `ended`. If a stop throws, a track remains live, or the track list cannot be
-read, no acknowledgment is sent. Talk's local cleanup still retires
+read, no acknowledgment is sent, and the person is told once that the
+microphone may still be on, whoever held it. Talk's local cleanup still retires
 the connection. There is no automatic retry or release timeout for that
 unconfirmed lease.
 
-The source checkpoint covers the implemented real Talk adapter, not Dictate.
 The browser fixture substitutes audio construction, microphone
 streams, peer setup, and the answer, so it does not request a microphone
 or contact a provider.

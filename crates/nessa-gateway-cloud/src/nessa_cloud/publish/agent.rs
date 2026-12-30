@@ -12,7 +12,7 @@ use nessa_auth_ports::{
 use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding, ReachedLimit};
 use nessa_publish::{
     application::{
-        AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, PageView, Pages, Publish,
+        AuditRecord, By, Caller, CardAnswer, Offer, Outcome, PageAct, PageView, Pages, Publish,
         PublishFirst, Shown, Want,
     },
     domain::{is_name, is_note, public_address, Access, PageProblem},
@@ -202,7 +202,7 @@ fn caller(caller: &ConversationCaller, principal: &str, credential: &str, agent:
         organization: caller.organization_id.as_str().to_owned(),
         principal: principal.to_owned(),
         credential: credential.to_owned(),
-        agent: Some(agent.to_owned()),
+        by: By::Agent(agent.to_owned()),
     }
 }
 

@@ -18,7 +18,12 @@ export { watchedVoiceKey, type WatchedVoiceKey } from "./adapters/watched-voice-
 export { lazyTransports } from "./adapters/lazy-transports"
 export { storeConversations } from "./adapters/store-chats"
 export { windowActs } from "./adapters/window-acts"
-export { followCallWithPill, type CallPillHost } from "./application/call-pill"
+export {
+  callOnPill,
+  followWithPill,
+  type CallPillHost,
+  type PillSource,
+} from "./application/call-pill"
 export { keepCallChat } from "./application/call-chat"
 export { voiceDecisionsCallAdapter } from "./adapters/decisions-call-adapter"
 export { VoiceProvider, useVoiceStartDecisions } from "./ui/voice-context"

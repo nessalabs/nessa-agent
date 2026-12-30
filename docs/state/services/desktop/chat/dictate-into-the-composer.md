@@ -2,30 +2,34 @@
 id: desktop-chat-dictate-into-the-composer
 title: Dictate into the desktop composer
 kind: statechart
-status: proposed
+status: implemented
 summary: Done puts the spoken words into the draft of the chat they were spoken
   in, also when another chat is open; Cancel leaves the draft as it was.
 parent: desktop-chat
-sourceRevision: "4506df1c267b71d338779ff1a61d6d6b8f15ea34"
+sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
 sources:
+  - src/desktop/dictation/application/dictation-controller.ts
+  - src/desktop/dictation/application/dictation-controller.test.ts
+  - src/desktop/dictation/application/dictation-pill.ts
+  - src/desktop/dictation/adapters/microphone.ts
+  - src/desktop/dictation/adapters/host-speech.ts
+  - src/desktop/dictation/adapters/store-drafts.ts
+  - src/desktop/dictation/ui/dictation-context.tsx
+  - src/desktop/capture/adapters/microphone.ts
+  - src/desktop/ui/composer-dictation.tsx
   - src/desktop/ui/composer.tsx
-  - src/desktop/ui/home.tsx
-  - src/desktop/workspace/ui/panes/conversation.tsx
-  - src/desktop/workspace/ui/overview/reply-pill.tsx
-  - src/desktop/workspace/adapters/store/session-commands.ts
-  - src/desktop/workspace/adapters/store/session-commands.test.ts
-  - src/desktop/workspace/adapters/store/model-commands.ts
-  - src/desktop/workspace/adapters/store/model-commands.test.ts
-  - src/desktop/workspace/adapters/store/remembered-session.ts
+  - src/desktop/workspace/model/spoken-words.ts
+  - src/desktop/workspace/application/usecases/composer-speech.ts
+  - src/desktop/workspace/application/usecases/composer-speech.test.ts
   - src/desktop/workspace/application/usecases/sessions.ts
   - src/desktop/workspace/application/workspace-state.ts
+  - src/desktop/workspace/ui/chrome/chat-sign.tsx
+  - src/desktop/voice/application/call-pill.ts
   - src/desktop/voice/adapters/store-chats.ts
-  - src/desktop/voice/ui/composer-voice.ts
-  - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/adapters/webrtc-transport.ts
-  - src/desktop/voice/adapters/webrtc-transport.test.ts
+  - src-tauri/src/speech/application/hearing.rs
+  - src-tauri/src/speech/infrastructure/recognizer.rs
   - src-tauri/Info.plist
-  - src-tauri/tauri.conf.json
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -34,18 +38,10 @@ diagramDetails:
 model:
   spec: tla/services/desktop/chat/ComposerDictation.tla
   config: tla/services/desktop/chat/ComposerDictation.cfg
-work:
-  - id: capture-and-release
-    title: Qualify a local adapter against the shared capture lease
-    anchor: { diagram: 0, node: Asking }
-  - id: commit-to-the-draft
-    title: Insert a current result without sending or replacing edits
-    anchor: { diagram: 0, node: Finalizing }
-    dependsOn: [ capture-and-release ]
 modelCheck:
-  sourceRevision: "4506df1c267b71d338779ff1a61d6d6b8f15ea34"
+  sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
   checker: tlc-1.7.4
-  date: 2026-12-29T23:18:41.219Z
+  date: 2026-12-30T02:58:02.065Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
   modelDigest: adb06de7d6277cd786325b2dc38cf795cd47f219a3e219304407058f46c0567c
   states: 1577
@@ -71,7 +67,7 @@ modelCheck:
 ---
 # Dictate into the desktop composer
 
-This is a proposal for [#1544](https://github.com/nessalabs/nessa-agent/issues/1544), not available behavior. Press the microphone in the composer, speak, then press **Done**. The words land in the draft at the cursor. **Cancel** leaves the draft as it was. Speech is sent only through the usual Send. Talk stays a separate live voice call.
+Press the microphone in the composer, speak, then press **Done**. The words land in the draft at the cursor. **Cancel** leaves the draft as it was. The words are sent only through the usual Send. Talk stays a separate live voice call.
 
 ## One attempt, bound to one chat
 
@@ -142,20 +138,32 @@ The workspace distinguishes a composer selection from who sent the message. Home
 ## Release the microphone independently
 
 The [desktop capture lease](../capture-lease.md) owns admission and exact
-release for real Talk and Dictate. The dictation adapter uses that contract;
-the draft owner does not make its own microphone decision. At Done the
-adapter seals input. Cancel retires the result independently:
+release for Talk and dictation, and one [adapter](../../../../../src/desktop/capture/adapters/microphone.ts) asks for the microphone for both.
+The draft owner makes no microphone decision. At Done the
+adapter gives the microphone back at once and hands over the part of the sound
+it still holds, so the last word is not cut off. Final words are asked for
+after that part, or after half a second without it. Cancel retires the result independently:
 **Done → Cancel → Released → Final** frees the confirmed lease but requests
 no finalization and makes no draft write. A new owner need not wait for a
-former dictation's final result.
+former dictation's final result. If the microphone cannot be confirmed closed,
+the lease tells the person so, the words heard so far are kept and no final
+words are asked for.
 
-## Current boundaries and first-slice limits
+## Who owns what
 
-This checkpoint covers workspace Send selection, outbox admission and draft consumption. It does not add dictation, a capture lease or speech recognition. An insert must be a draft-owner operation, not a delayed whole-text change from an editor render. [Talk](../workspace/voice-call.md) starts a gateway-backed call and has no shared dictation lease today. The [Talk permission handoff repair](../workspace/talk-permission-handoff.md) landed separately. The [floating panel's send flow](compose-and-send-the-first-message.md) is a separate owner.
+| Fact | Owner |
+| --- | --- |
+| Which draft is spoken into, where the words go, and what undo brings back | The workspace, in [composer speech](../../../../../src/desktop/workspace/application/usecases/composer-speech.ts) |
+| The attempt: its phase, the words heard so far, the sound still to be heard | The [dictation controller](../../../../../src/desktop/dictation/application/dictation-controller.ts), one in a window |
+| The microphone | The [capture lease](../capture-lease.md) |
+| The model file, and the recognizer of one attempt | The desktop host, in [speech](../../../../../src-tauri/src/speech/mod.rs) |
+| What the floating pill shows | One [follower](../../../../../src/desktop/voice/application/call-pill.ts), which draws dictation before a paused call |
 
-This slice is for desktop workspace home and conversation composers only where a local adapter is qualified. Preserve the [macOS 14.0 application minimum](../../../../../src-tauri/tauri.conf.json), existing installations and Talk support. Capability is checked before a reservation or prompt, without probing the microphone. Unsupported operating systems, hardware or locales keep the normal composer and receive no dictation request. Browser fakes do not imply browser or native support. There is no permission prompt or model download at first launch; both wait for the first press. There is no audio upload, retained audio, cloud fallback, spoken reply, global shortcut or shipped Python runtime. Local capture and recognition may hold only transient data for the attempt and must discard it after finalization or retirement. This design does not promise dictation on every supported installation.
+The window sends the host sound in parts of at most 20 seconds, one at a time, under the attempt's token. The host answers with all settled words and the open ones that may still change. It loads the model for an attempt and frees it at the end. No answer within 20 seconds is a failure. Two minutes without a new word count as Done.
 
-The engine picked for the first slice is [tinyasr](https://github.com/dkaraush/tinyasr), which runs in the desktop host. Qualify it on pinned licenses, deployment targets, locales, download footprint, cold/warm start, peak memory, and consented or public clips. Report first-partial and stop-to-final latency percentiles separately from throughput and compare errors, punctuation, names, accents, and silence. Before release, exercise the actual composer in Chromium and WebKit and conversation stress with a deterministic fake, then check a real native microphone separately for denial, no first-launch prompt, stop/cancel, late grants and Talk contention. None of those product or native checks ran in this design change.
+The microphone is there only in the desktop app, for the composer of a chat and of a new chat. A browser window has none, and neither has the [floating panel](compose-and-send-the-first-message.md). Capability is checked without probing the microphone. There is no permission prompt or model download at first launch; both wait for the first press. No sound is uploaded or kept, and there is no spoken reply and no global shortcut.
+
+The engine is [tinyasr](https://github.com/dkaraush/tinyasr), copied into `vendor/tinyasr`, with one pinned English model. The checks in a browser use a made-up microphone and made-up words. A real microphone, the macOS permission, accents and noise are checked by hand.
 
 ## Bounded rule model
 
@@ -180,6 +188,8 @@ The initial state selects one of three bounded schedules:
 | `OnlySelectedDraftIsConsumed` | Send takes exactly the selected draft; Talk takes none. |
 | `DisposeLateGrant`, `OnlyMatchingRelease`, `ReleaseRemainsOwed`, `ExclusiveMic` | One owner of the microphone, released exactly once. |
 | `OnlyLiveRetires`, `NoRevokedFinalization`, `ReleasedBeforeFinalization` | Old events end nothing newer, and final words are asked for only after release. |
+
+The [controller test](../../../../../src/desktop/dictation/application/dictation-controller.test.ts) drives the real controller through random orders of the same events, and the [feature](../../../../../design/features/desktop/composer-dictation.md) names the checks in a window.
 
 The schedules do not explore every combination. The model assumes the microphone and the engine are available, and abstracts preview drawing, spaces and capitals, attachments and timeouts. The [capture lease model](../capture-lease.md#bounded-rule-model) owns the exact release protocol. Deadlock checking is off because a request may never be answered. There is no fairness or liveness claim.
 

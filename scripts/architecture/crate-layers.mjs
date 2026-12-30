@@ -232,11 +232,15 @@ function listGrowthFailures(base, table, packages) {
   )
 }
 
-function outsideFailures(packages) {
+export function namesNoCrate(manifest) {
+  return !/^\s*\[(?:.*\.)?(?:(?:dev|build)-)?dependencies\b/m.test(manifest)
+}
+
+function outsideFailures(packages, vendored) {
   const members = new Set(packages.map((pkg) => dirname(pkg.manifest_path)))
   return packages.flatMap((pkg) =>
     (pkg.dependencies ?? [])
-      .filter((dep) => dep.path && !members.has(dep.path))
+      .filter((dep) => dep.path && !members.has(dep.path) && !vendored.has(dep.path))
       .map(
         (dep) =>
           `${pkg.manifest}: ${dep.name} is a folder here but no crate of the workspace, so nothing checks what it names. Add it to "members" in Cargo.toml`,
@@ -244,12 +248,12 @@ function outsideFailures(packages) {
   )
 }
 
-export function crateLayerFailures(packages, table, base = null) {
+export function crateLayerFailures(packages, table, base = null, vendored = new Set()) {
   const { edges, unplaced } = crateLayerFindings(packages, table)
   const listed = new Set(table.toRemove.map(edgeKey))
   const manifests = new Map(packages.map((pkg) => [pkg.name, pkg.manifest]))
   return [
-    ...outsideFailures(packages),
+    ...outsideFailures(packages, vendored),
     ...unplaced.map(
       (name) =>
         `${manifests.get(name)}: ${name} has no layer. Add it to "crates" in ${CRATE_LAYERS} with the lowest layer that fits; ${PLACE_IT}`,

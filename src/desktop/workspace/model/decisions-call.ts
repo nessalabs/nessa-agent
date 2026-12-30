@@ -168,9 +168,3 @@ export function voiceIntro(decision: Pick<WaitingDecision, "ask">): string {
     ? `${decision.ask.question} The agent suggests ${pick.label}.`
     : decision.ask.question
 }
-
-export function callClock(sinceMs: number | undefined, nowMs: number): string {
-  if (sinceMs === undefined) return "0:00"
-  const seconds = Math.max(0, Math.floor((nowMs - sinceMs) / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}

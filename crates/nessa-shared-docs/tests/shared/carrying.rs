@@ -202,7 +202,11 @@ async fn spec_shareddoc_006_owner_may_no_longer_edit() {
         Some(nessa_docs::application::AccessAsk::Write),
     );
     assert_eq!(world.text().await, "one");
+    let gate = Arc::new(Semaphore::new(0));
+    world.live.fail_next(Fault::Slow(gate.clone()));
     world.carrying.look_again(Some(PAGE));
+    world.becomes(Carried::Away).await;
+    gate.add_permits(1);
     assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one zoe");
 }
 

@@ -124,14 +124,28 @@ export function workspaceMembers(root = ROOT) {
   const manifest = readFileSync(join(root, "Cargo.toml"), "utf8")
   const table =
     manifest.match(/^\[workspace\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ""
-  if (/^\s*exclude\s*=/m.test(table))
-    throw new Error("rust-packages.mjs does not read `exclude` in the root Cargo.toml")
-  const listed = table.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m)
-  if (!listed) throw new Error("the root Cargo.toml has no workspace members")
-  const entries = [...listed[1].matchAll(/"([^"]+)"/g)].map((item) => item[1])
-  if (entries.length === 0 || /[^\s,]/.test(listed[1].replace(/"[^"]+"/g, "")))
+  const members = listed(table, "members")
+  if (members === null) throw new Error("the root Cargo.toml has no workspace members")
+  if (members.length === 0)
     throw new Error("the workspace members must be plain strings in double quotes")
-  return entries.flatMap((entry) => folders(root, entry)).sort()
+  const excluded = (listed(table, "exclude") ?? []).map((entry) =>
+    entry.replace(/\/+$/, ""),
+  )
+  const both = excluded.find((entry) => members.includes(entry) || /[*?[]/.test(entry))
+  if (both)
+    throw new Error(`the workspace exclude must name other folders, not "${both}"`)
+  return members
+    .flatMap((entry) => folders(root, entry))
+    .filter((dir) => !excluded.some((out) => `${dir}/`.startsWith(`${out}/`)))
+    .sort()
+}
+
+function listed(table, key) {
+  const list = table.match(new RegExp(`^\\s*${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"))?.[1]
+  if (list === undefined) return null
+  if (/[^\s,]/.test(list.replace(/"[^"]+"/g, "")))
+    throw new Error(`the workspace ${key} must be plain strings in double quotes`)
+  return [...list.matchAll(/"([^"]+)"/g)].map((item) => item[1])
 }
 
 function folders(root, entry) {

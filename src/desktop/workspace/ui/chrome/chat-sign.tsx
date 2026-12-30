@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react"
 import { DesktopIcon } from "../../../ui/icons"
+import { ListeningBars } from "../../../ui/listening-bars"
+import { isSpeaking } from "../../application/workspace-state"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectHandover } from "../../adapters/store/selectors"
 import { standing } from "../../model/handover"
@@ -7,6 +9,10 @@ import { CloudSign } from "./cloud-sign"
 
 export function ChatSign({ sessionId, className }: ComponentProps<typeof CloudSign>) {
   const handover = useWorkspaceSelector((state) => selectHandover(state, sessionId))
+  const speaking = useWorkspaceSelector(({ workspace }) =>
+    isSpeaking(workspace, sessionId),
+  )
+  if (speaking) return <ListeningBars label="Listening" className={className} />
   if (!handover) return <CloudSign sessionId={sessionId} className={className} />
   return (
     <DesktopIcon

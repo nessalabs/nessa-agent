@@ -1,4 +1,10 @@
-import { useRef, useState, type ReactNode } from "react"
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import type { ComposerAccessModeValue } from "@nessa-ui/react/composer-access-mode"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { pastedFiles } from "../adapters/pasted-files"
@@ -11,7 +17,15 @@ import { defaultComposerLayout, type ComposerLayout } from "../model/composer-la
 import type { DraftImage } from "../workspace/model/draft-images"
 import { ComposerQuoteChips, type ComposerQuotes } from "./composer-quotes"
 import { composerFieldSelector } from "../model/composer-field"
-import { ComposerField } from "./composer-field"
+import { ComposerField, type ComposerFieldHandle } from "./composer-field"
+import {
+  ListeningRow,
+  liveDictation,
+  MicrophoneButton,
+  SpokenText,
+  type ComposerDictation,
+} from "./composer-dictation"
+import { caretAfterWords } from "../workspace/model/spoken-words"
 import { useComposerFit } from "./composer-fit"
 import { ComposerAccessPicker } from "./composer-access-picker"
 import { ComposerMore } from "./composer-more"
@@ -64,6 +78,7 @@ export function Composer({
   onStop,
   access: givenAccess,
   voice,
+  dictation,
   text,
   onTextChange,
   placeholder = "What would you like to work on?",
@@ -85,6 +100,7 @@ export function Composer({
   onStop?: { readonly stop: () => void; readonly stopping?: boolean }
   access?: ComposerAccess
   voice?: ComposerVoice
+  dictation?: ComposerDictation
   text: string
   onTextChange: (text: string) => void
   placeholder?: string
@@ -100,6 +116,35 @@ export function Composer({
   const onSend = unsendable ? undefined : offeredSend
   const formRef = useRef<HTMLFormElement>(null)
   const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
+
+  const live = liveDictation(dictation)
+  const fieldHandle = useRef<ComposerFieldHandle>(null)
+  const heardRef = useRef<HTMLDivElement>(null)
+  const holdsFocus = useRef(false)
+  const placing = useRef<{ readonly draft: string; readonly at: number } | null>(null)
+  const speaksAt = live?.at
+  useLayoutEffect(() => {
+    if (speaksAt !== undefined) {
+      if (holdsFocus.current) heardRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const place = placing.current
+    placing.current = null
+    if (place && holdsFocus.current)
+      fieldHandle.current?.select(caretAfterWords(place.draft, place.at, draft))
+  }, [speaksAt, draft])
+  useLayoutEffect(() => {
+    if (speaksAt !== undefined) placing.current = { draft, at: speaksAt }
+  }, [speaksAt, draft])
+
+  const bringsWordsBack = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const isUndo =
+      event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey
+    const at = isUndo && !composing(event) ? dictation?.undo() : null
+    if (typeof at !== "number") return false
+    placing.current = { draft, at }
+    return true
+  }
 
   const below = layout === "below"
   const opens = below ? stripOpens : "top"
@@ -128,6 +173,7 @@ export function Composer({
     asked: layout,
     page,
     attached: images.length > 0 || quoteCount > 0,
+    speaking: live !== undefined,
     draft,
     onPageChange,
   })
@@ -186,11 +232,29 @@ export function Composer({
           data-shape={shape}
           data-running={onStop ? "" : undefined}
           data-empty={
-            draft === "" && images.length === 0 && quoteCount === 0 ? "" : undefined
+            !live && draft === "" && images.length === 0 && quoteCount === 0
+              ? ""
+              : undefined
           }
           onSubmit={(event) => {
             event.preventDefault()
             send()
+          }}
+          onFocus={() => {
+            holdsFocus.current = true
+          }}
+          onBlur={() => {
+            holdsFocus.current =
+              formRef.current?.contains(document.activeElement) ?? false
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || composing(event)) return
+            if (!event.currentTarget.contains(event.target as Node)) return
+            if (!dictation || dictation.phase === "idle") return
+            if (dictation.phase === "elsewhere") return
+            dictation.cancel()
+            event.preventDefault()
+            event.stopPropagation()
           }}
         >
           <div
@@ -232,7 +296,10 @@ export function Composer({
                 ))}
               </ul>
             ) : null}
+            {live ? <SpokenText ref={heardRef} dictation={live} draft={draft} /> : null}
             <ComposerField
+              handle={fieldHandle}
+              hidden={live !== undefined}
               placeholder={placeholder}
               value={draft}
               onChange={onTextChange}
@@ -244,6 +311,7 @@ export function Composer({
                 attached.onPaste(files)
               }}
               onKeyDown={(event) => {
+                if (bringsWordsBack(event)) return event.preventDefault()
                 if (event.key !== "Enter" || event.shiftKey || composing(event)) return
                 event.preventDefault()
                 if (!event.repeat) send()
@@ -251,45 +319,64 @@ export function Composer({
             />
           </div>
           <div className="desktop-composer-row">
-            {settings ? (
-              <ComposerMore
-                attach={attached}
-                voice={voice}
-                access={access}
-                givesAccess={!profile && !below}
+            {live ? (
+              <ListeningRow
+                dictation={live}
+                onPress={() => heardRef.current?.focus({ preventScroll: true })}
               />
-            ) : null}
-            {below ? null : chooser}
-            <span className="desktop-composer-gap" aria-hidden="true" />
-            {companions}
-            {onStop ? (
-              <button
-                key="stop"
-                type="button"
-                className="desktop-send"
-                aria-label="Stop"
-                {...said(unsendable)}
-                {...tooltip(unsendable?.text ?? "Stop", { side: "above" })}
-                disabled={onStop.stopping === true}
-                onClick={onStop.stop}
-              >
-                <DesktopIcon name="stop" />
-              </button>
             ) : (
-              <button
-                key="send"
-                type="submit"
-                className="desktop-send"
-                aria-label="Send"
-                {...said(unsendable)}
-                {...tooltip(
-                  unsendable?.text ?? (onSend ? "Send" : "Chat isn’t connected yet"),
-                  { shortcut: onSend ? "↩" : undefined, side: "above" },
+              <>
+                {settings ? (
+                  <ComposerMore
+                    attach={attached}
+                    voice={voice}
+                    access={access}
+                    givesAccess={!profile && !below}
+                  />
+                ) : null}
+                {below ? null : chooser}
+                <span className="desktop-composer-gap" aria-hidden="true" />
+                {companions}
+                {dictation ? (
+                  <MicrophoneButton
+                    dictation={dictation}
+                    caret={() => {
+                      const at = fieldHandle.current?.caret() ?? draft.length
+                      fieldHandle.current?.select(at)
+                      return at
+                    }}
+                  />
+                ) : null}
+                {onStop ? (
+                  <button
+                    key="stop"
+                    type="button"
+                    className="desktop-send"
+                    aria-label="Stop"
+                    {...said(unsendable)}
+                    {...tooltip(unsendable?.text ?? "Stop", { side: "above" })}
+                    disabled={onStop.stopping === true}
+                    onClick={onStop.stop}
+                  >
+                    <DesktopIcon name="stop" />
+                  </button>
+                ) : (
+                  <button
+                    key="send"
+                    type="submit"
+                    className="desktop-send"
+                    aria-label="Send"
+                    {...said(unsendable)}
+                    {...tooltip(
+                      unsendable?.text ?? (onSend ? "Send" : "Chat isn’t connected yet"),
+                      { shortcut: onSend ? "↩" : undefined, side: "above" },
+                    )}
+                    disabled={!onSend || empty}
+                  >
+                    <DesktopIcon name="send" />
+                  </button>
                 )}
-                disabled={!onSend || empty}
-              >
-                <DesktopIcon name="send" />
-              </button>
+              </>
             )}
           </div>
           <button

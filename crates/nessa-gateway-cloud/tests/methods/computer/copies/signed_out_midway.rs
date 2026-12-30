@@ -3,6 +3,7 @@ use std::cell::Cell;
 use super::*;
 
 const MOST_STEPS: usize = 120;
+const MOST_ANSWERS_AT_ONCE: usize = 20;
 
 async fn leaves_at_every_step(
     clouds: &Clouds,
@@ -11,7 +12,9 @@ async fn leaves_at_every_step(
     params: impl Fn(usize) -> Value,
 ) -> usize {
     let sent = || clouds.copies.faults.calls() + on.names.asked.load(Ordering::SeqCst);
-    for step in 0..MOST_STEPS {
+    let mut answers_at_once = 0;
+    let mut step = 0;
+    while step < MOST_STEPS {
         on.signs_in().await;
         let calls = Cell::new(0);
         let run = signs_out_at(step, on.answers_step_by_step(method, params(step)), async {
@@ -20,7 +23,11 @@ async fn leaves_at_every_step(
         })
         .await;
         if run.signed_out == SignedOut::NotReached {
-            return step;
+            if step > 0 || answers_at_once == MOST_ANSWERS_AT_ONCE {
+                return step;
+            }
+            answers_at_once += 1;
+            continue;
         }
         if run.signed_out == SignedOut::BeforeTheAnswer {
             let answer = &run.answer;
@@ -28,6 +35,7 @@ async fn leaves_at_every_step(
         }
         assert_eq!(sent(), calls.get(), "{method}, step {step}");
         assert!(on.signed_in.present().is_none(), "{method}, step {step}");
+        step += 1;
     }
     panic!("{method} never finished within {MOST_STEPS} steps");
 }

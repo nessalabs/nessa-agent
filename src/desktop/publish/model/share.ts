@@ -2,8 +2,14 @@ import { maySend, type HeldChange } from "../../cloud/model/held"
 import type { CloudRefusal } from "../../cloud/model/refusal"
 import { buildingAwaits, peopleAwait } from "./building"
 import type { PageClash } from "./clash"
-import type { PageAccess, PublishedPage, PublishOffer, PublishStop } from "./page"
-import type { PublishStanding } from "./page"
+import {
+  keepsUp,
+  type PageAccess,
+  type PublishedPage,
+  type PublishOffer,
+  type PublishStanding,
+  type PublishStop,
+} from "./page"
 import type { PageChange } from "./page-change"
 import type { PagePerson } from "./people"
 
@@ -35,7 +41,8 @@ export type ShareLabel = "publish" | "update" | "share"
 
 export function shareLabel(standing: PublishStanding): ShareLabel {
   if (standing.kind === "no_page" || standing.page.state !== "live") return "publish"
-  return standing.page.ready ? "update" : "share"
+  const { page } = standing
+  return page.ready && !keepsUp(page) ? "update" : "share"
 }
 
 export function openChange<C>(change: HeldChange<C>): C | undefined {
