@@ -51,16 +51,21 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
     if (pen) drawTurned(pen, picture, { width, height }, turn)
     wanted.onPainted(size)
   }
+  const stopVideo = () => {
+    if (decoder && decoder.state !== "closed") decoder.close()
+    decoder = undefined
+    isWhole = false
+  }
   const still = async (bytes: Uint8Array<ArrayBuffer>) => {
+    stopVideo()
     const picture = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }))
-    if (!isWhole) paint(picture, picture.width, picture.height)
+    paint(picture, picture.width, picture.height)
     picture.close()
   }
   const learn = (how: Uint8Array<ArrayBuffer>) => {
     const codec = codecOf(how)
     if (!codec) throw new Error("This picture can't be read")
-    if (decoder && decoder.state !== "closed") decoder.close()
-    isWhole = false
+    stopVideo()
     decoder = new VideoDecoder({
       output: (frame) => {
         paint(frame, frame.displayWidth, frame.displayHeight)
@@ -97,7 +102,7 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
     close: () => {
       isClosed = true
       caughtUp()
-      if (decoder && decoder.state !== "closed") decoder.close()
+      stopVideo()
     },
   }
 }

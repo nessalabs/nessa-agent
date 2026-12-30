@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
@@ -19,12 +19,14 @@ import "./simulator-view.css"
 import { useFold } from "./use-fold"
 import { useInputs } from "./use-inputs"
 import { usePicture, type LivePicture } from "./use-picture"
+import { useSeenFold } from "./use-seen-fold"
 import { useRoll } from "./use-roll"
 import { usePhone } from "./use-phone"
 import { WaitingPhone } from "./waiting-phone"
 
 const slowMs = 15_000
 const toldMs = 5_000
+const fadeLookMs = 200
 
 type ShownPicture = Pick<LivePicture, "state" | "again">
 
@@ -64,14 +66,23 @@ function PhoneOn({
     onWorked,
   })
   const picture = usePicture({ here, phone, onEnded })
-  const { state, again, held, size, photo } = picture
+  const { state, again, held, size, photo, painter } = picture
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
   const { model } = phone
-  const isInside = model?.folds && size && sideOf(size, model) === "inside"
-  const folding = useFold(held.hinge, isInside ? flat : 0, (degrees) =>
+  const lit = model?.folds && size ? sideOf(size, model) : undefined
+  const folding = useFold(held.hinge, lit === "inside" ? flat : 0, (degrees) =>
     press({ kind: "fold", degrees }),
   )
+  const seen = useSeenFold(folding, lit)
+  const { isAtRest } = seen
+  useLayoutEffect(() => painter.rest(isAtRest), [isAtRest, painter])
+  useVisibilityPoll({
+    enabled: !isAtRest,
+    intervalMs: fadeLookMs,
+    refreshOnVisible: false,
+    onPoll: painter.look,
+  })
   const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>
@@ -83,7 +94,7 @@ function PhoneOn({
         onPasted={paste}
         picture={picture}
         roll={roll}
-        degrees={folding.degrees}
+        fold={seen}
       />
       <PhoneDock
         orientation={held.orientation}
