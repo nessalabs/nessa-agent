@@ -1,8 +1,8 @@
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstallError, SimulatorsDragError, SimulatorsGetPictureError,
     SimulatorsGetScreenError, SimulatorsInstallError, SimulatorsListError, SimulatorsPressError,
-    SimulatorsStartError, SimulatorsStopError, SimulatorsTapError, SimulatorsTypeError,
-    SimulatorsWatchError,
+    SimulatorsRepairError, SimulatorsStartError, SimulatorsStopError, SimulatorsTapError,
+    SimulatorsTouchError, SimulatorsTypeError, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{SimulatorFailedDetails, SimulatorsNotReadyDetails};
 use nessa_gateway_frame::Refused;
@@ -60,18 +60,21 @@ macro_rules! refuses {
 }
 
 refuses! {
-    SimulatorsGetScreenError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
-    SimulatorsGetPictureError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
-    SimulatorsWatchError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
-    SimulatorsStartError {} cut SimulatorStopped never { Why::Off | Why::ElementGone };
-    SimulatorsStopError {} never { Why::Off | Why::ElementGone | Why::Stopped { .. } };
+    SimulatorsGetScreenError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff };
+    SimulatorsGetPictureError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff };
+    SimulatorsWatchError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff };
+    SimulatorsStartError {} cut SimulatorStopped never { Why::Off | Why::ElementGone | Why::TouchOff };
+    SimulatorsStopError {} never { Why::Off | Why::ElementGone | Why::TouchOff | Why::Stopped { .. } };
     SimulatorsTapError {
         Off => SimulatorOff
         ElementGone => SimulatorElementGone
+        TouchOff => SimulatorTouchOff
     } cut SimulatorStopped;
-    SimulatorsDragError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
-    SimulatorsTypeError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
-    SimulatorsPressError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
+    SimulatorsDragError { Off => SimulatorOff TouchOff => SimulatorTouchOff } cut SimulatorStopped never { Why::ElementGone };
+    SimulatorsTypeError { Off => SimulatorOff TouchOff => SimulatorTouchOff } cut SimulatorStopped never { Why::ElementGone };
+    SimulatorsTouchError { Off => SimulatorOff TouchOff => SimulatorTouchOff } cut SimulatorStopped never { Why::ElementGone };
+    SimulatorsRepairError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff };
+    SimulatorsPressError { Off => SimulatorOff TouchOff => SimulatorTouchOff } cut SimulatorStopped never { Why::ElementGone };
 }
 
 impl From<Failed> for Refused<SimulatorsListError> {

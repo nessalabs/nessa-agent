@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import process from "node:process"
 
@@ -127,10 +133,30 @@ if (action === "list" && rest[0] === "runtimes") {
   if (phones().find(({ udid }) => udid === id).state === "Shutdown")
     refuse("The device was turned off", 1)
   set(id, "Booted")
+} else if (action === "spawn") {
+  const inside = rest.slice(1).join(" ")
+  const services = ["com.apple.SpringBoard", "com.apple.AccessibilityUIServer"]
+  if (world.spawnFails) refuse("The operation couldn’t be completed.", 1)
+  if (inside === "launchctl list")
+    process.stdout.write(
+      [
+        "PID\tStatus\tLabel",
+        ...services.map((each) => `${process.pid}\t0\t${each}`),
+      ].join("\n"),
+    )
+  if (inside.startsWith("launchctl kickstart")) {
+    const file = join(folder, "screen.json")
+    const { shadowed: _, ...now } = existsSync(file)
+      ? JSON.parse(readFileSync(file, "utf8"))
+      : {}
+    writeFileSync(file, JSON.stringify(now))
+  }
 } else if (action === "io") {
   const asked =
     readFileSync(join(folder, "xcrun.log"), "utf8").split("simctl io ").length - 1
   if (phone.state === "Shutdown") refuse("Unable to take a picture", 1)
+  if (world.twoScreens && !rest.includes("--display=1"))
+    refuse("Cannot choose between 2 displays. Pick one with --display.", 1)
   if (asked <= (world.picturesFail ?? 0)) refuse("Unable to take a picture", 1)
   writeFileSync(rest.at(-1), picture(asked <= (world.startPictures ?? 0)))
 } else if (action === "shutdown") {

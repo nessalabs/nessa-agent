@@ -21,10 +21,8 @@ const newScreen: Omit<SampleScreen, "shape"> = { typed: "", locked: false }
 
 function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
   switch (input.kind) {
-    case "tap":
+    case "touch":
       return { ...screen, touched: input.at }
-    case "drag":
-      return { ...screen, touched: undefined }
     case "type":
     case "paste":
       return { ...screen, typed: screen.typed + input.text }
@@ -67,6 +65,7 @@ export function sampleSimulators({
   let listed: PhonesListed = { phones: samplePhones, ...mac }
   const screens = new Map<string, SampleScreen>()
   const readers = new Map<PictureReader, string>()
+  let touches = 0
   const done = async () => ({ ok: true, value: undefined }) as const
   const turn = (phoneId: string, power: Phone["power"]) => {
     const phones = listed.phones.map((phone) =>
@@ -103,6 +102,7 @@ export function sampleSimulators({
   }
   return {
     limits: simulatorBounds,
+    newTouchId: () => `touch-${++touches}`,
     list: async () => ({ ok: true, value: listed }),
     start: (phoneId) => {
       turn(phoneId, "starting")
@@ -120,6 +120,7 @@ export function sampleSimulators({
         if (watched === phoneId) reader.ended("lost")
       return done()
     },
+    repair: done,
     install: (part) => {
       listed = { ...listed, install: { part } }
       after(200, () => goOn(part, 0))

@@ -408,10 +408,7 @@
     },
     "AgentRuntimeUpdate": {
       "type": "string",
-      "enum": [
-        "possible",
-        "running"
-      ],
+      "enum": ["possible", "running"],
       "description": "Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded."
     },
     "AgentRuntimeUpdateTrouble": {
@@ -6689,9 +6686,10 @@
         "simulator_off",
         "simulator_stopped",
         "simulator_element_gone",
+        "simulator_touch_off",
         "simulator_failed"
       ],
-      "description": "Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why."
+      "description": "Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so nothing was done; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why."
     },
     "Simulator": {
       "type": "object",
@@ -6774,7 +6772,7 @@
     "SimulatorPowerParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Turn one simulator on or off (simulators.start, simulators.stop).",
+      "description": "Turn one simulator on or off, or make it take touches again (simulators.start, simulators.stop, simulators.repair).",
       "properties": {
         "requestId": {
           "type": "string",
@@ -6990,6 +6988,48 @@
         }
       },
       "required": ["requestId", "simulatorId", "from", "to"]
+    },
+    "SimulatorTouchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of a finger on a simulator's screen, told while it moves (simulators.touch).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this one step for the caller. What keeps a step from being done twice is its touchId and step."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "touchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Names this finger from when it goes down until it is lifted. Its caller makes it up."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "0 puts the finger down, and each step after it has a larger number. A step that is not after the last one, or whose finger is no longer down, does nothing."
+        },
+        "spot": {
+          "$ref": "#/$defs/SimulatorSpot",
+          "description": "Where the finger is now."
+        },
+        "lifted": {
+          "type": "boolean",
+          "description": "Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when anything else is done with the simulator."
+        }
+      },
+      "required": ["requestId", "simulatorId", "touchId", "step", "spot", "lifted"]
     },
     "SimulatorTypeParams": {
       "type": "object",

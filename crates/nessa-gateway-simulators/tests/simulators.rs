@@ -7,8 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetPicture, SimulatorsGetScreen,
-    SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsStart, SimulatorsStop,
-    SimulatorsTap, SimulatorsType, SimulatorsWatch,
+    SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsRepair, SimulatorsStart,
+    SimulatorsStop, SimulatorsTap, SimulatorsTouch, SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
@@ -78,6 +78,11 @@ impl Apple for Pretend {
 
     async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
         self.0.lock().unwrap().power = Power::Off;
+        Ok(())
+    }
+
+    async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+        self.0.lock().unwrap().helper = None;
         Ok(())
     }
 
@@ -391,6 +396,55 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
     let many = with(json!({ "text": "é".repeat(201), "byKeys": true }));
     let refused = ask::<SimulatorsType>(&world.area, &me(), many).await;
     assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
+}
+
+#[tokio::test]
+async fn spec_sim_018_a_moving_finger_is_told_step_by_step() {
+    let world = world();
+    let step = |step: u64, x: u64, lifted: bool| {
+        let spot = json!({ "x": x, "y": 5000 });
+        let touch = json!({
+            "requestId": step.to_string(), "simulatorId": PHONE, "touchId": "one", "step": step, "spot": spot, "lifted": lifted,
+        });
+        async { ask::<SimulatorsTouch>(&world.area, &me(), touch).await }
+    };
+    step(0, 5000, false).await.unwrap();
+    step(1, 7500, true).await.unwrap();
+    let told = |step, x, lifted| Ask::Touch {
+        touch: "one".to_owned(),
+        step,
+        at: Spot::new(x, 0.5).unwrap(),
+        lifted,
+    };
+    assert_eq!(world.asked(), [told(0, 0.5, false), told(1, 0.75, true)]);
+    let outside = step(2, 10_001, false).await;
+    assert_eq!(outside, Err((Happened::Nothing, "invalid_request", None)));
+    assert_eq!(world.records(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn spec_sim_019_touch_that_is_off_is_said_and_a_repair_is_recorded() {
+    let world = world();
+    world.change(|phone| phone.helper = Some(HelperFailure::TouchOff));
+    let tap = || world.tap(with(json!({ "elementId": "e1" })));
+    let off = Err((Happened::Nothing, "simulator_touch_off", None));
+    assert_eq!(tap().await, off);
+    let repair = power();
+    ask::<SimulatorsRepair>(&world.area, &me(), repair.clone())
+        .await
+        .unwrap();
+    tap().await.unwrap();
+    let mut records = world.records();
+    records.sort_by_key(|record| !record["end"].is_null());
+    let ends: Vec<_> = records.iter().map(|record| &record["end"]).collect();
+    assert_eq!(ends, [&Value::Null, &json!({ "after": "takes_touches" })]);
+    for record in &records {
+        assert_eq!(record["kind"], "simulator_repair");
+        assert_eq!(record["simulatorId"], PHONE);
+        assert_eq!(record["requestId"], repair["requestId"]);
+        assert_eq!(record["cause"], "caller_requested");
+        assert_eq!(record["initiator"]["principalId"], "p1");
+    }
 }
 
 #[tokio::test]

@@ -5,6 +5,7 @@ import {
   isUnderWay,
   newPhoneSession,
   nextStep,
+  onWithoutHelper,
   phoneSession,
   phonesShown,
   standsBeside,
@@ -76,6 +77,12 @@ export function usePhone({
     if (!answer.ok) tell({ type: "notStarted", trouble: troubleOf("start", answer) })
     else if (!isInstall) tell({ type: "started" })
   }
+  const unready = onWithoutHelper(session, beside)
+  useEffect(() => {
+    if (unready === undefined) return
+    attempt.current += 1
+    tell({ type: "start", phoneId: unready })
+  }, [unready])
   const step = nextStep(session, beside)
   const key = step
     ? `${attempt.current} ${step.do === "install" ? step.part : "start"}`
@@ -148,6 +155,13 @@ export function usePhone({
     download: () => change("install", () => source.install("system")),
     cancelDownload: () => change("cancel", () => source.cancelInstall()),
     onTrouble: (trouble: Trouble) => tell({ type: "troubled", trouble }),
-    onWorked: () => tell({ type: "worked" }),
+    onWorked: (isTouchOn: boolean) => tell({ type: "worked", isTouchOn }),
+    isRepairing: session.repairing !== undefined,
+    repair: async (phoneId: string) => {
+      tell({ type: "repair", phoneId })
+      const answer = await source.repair(phoneId)
+      const trouble = answer.ok ? {} : { trouble: troubleOf("repair", answer) }
+      tell({ type: "repaired", phoneId, ...trouble })
+    },
   }
 }

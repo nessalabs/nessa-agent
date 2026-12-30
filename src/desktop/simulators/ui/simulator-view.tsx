@@ -43,7 +43,7 @@ function PhoneOn({
   agentUse: AgentUse | undefined
   onEnded: () => void
   onTrouble: (trouble: Trouble) => void
-  onWorked: () => void
+  onWorked: (isTouchOn: boolean) => void
   onPicture: (picture: ShownPicture | undefined) => void
 }) {
   const { press, paste } = useInputs({
@@ -149,9 +149,25 @@ export function SimulatorView({
         <span className="artifact-toolbar-title">Simulator</span>
       )}
       <span className="phone-told">
-        <span className="phone-trouble" role="status" title={trouble?.reason}>
-          {trouble?.words ?? note}
+        <span
+          className="phone-trouble"
+          role="status"
+          title={note ? undefined : trouble?.reason}
+        >
+          {phone.isRepairing ? "Repairing touch" : (note ?? trouble?.words)}
         </span>
+        {!note && trouble?.isTouchOff && shown.kind === "phone" && shown.phone ? (
+          <Button
+            type="button"
+            variant="tinted"
+            size="sm"
+            onClick={() => {
+              if (shown.phone) void phone.repair(shown.phone.phoneId)
+            }}
+          >
+            Repair
+          </Button>
+        ) : null}
         {picture?.state.is === "lost" ? (
           <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
             Try again

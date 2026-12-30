@@ -244,6 +244,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `workspace/ui/chat-views/chat-companion.tsx`.
   Nessa's own view there is the simulator (SIMVIEW), `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
+  `model/touch.ts` numbers the steps of a finger on it,
   `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
   draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
   beside the chat.

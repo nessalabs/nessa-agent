@@ -6,16 +6,19 @@ export interface Spot {
 export type PhoneButton = "home" | "side" | "delete" | "return"
 
 export type PhoneInput =
-  | { readonly kind: "tap"; readonly at: Spot }
   | {
-      readonly kind: "drag"
-      readonly from: Spot
-      readonly to: Spot
-      readonly milliseconds: number
+      readonly kind: "touch"
+      readonly touchId: string
+      readonly step: number
+      readonly at: Spot
+      readonly isLifted: boolean
     }
   | { readonly kind: "type"; readonly text: string }
   | { readonly kind: "paste"; readonly text: string }
   | { readonly kind: "press"; readonly button: PhoneButton }
+
+export const provesTouch = (input: PhoneInput) =>
+  input.kind !== "press" || input.button !== "home"
 
 export interface InputLimits {
   readonly keys: number
@@ -39,6 +42,13 @@ export function withInput(
     last.text.length + input.text.length <= keys
   )
     return [...waiting.slice(0, -1), { kind: "type", text: last.text + input.text }]
+  if (
+    input.kind === "touch" &&
+    last?.kind === "touch" &&
+    last.touchId === input.touchId &&
+    last.step > 0
+  )
+    return [...waiting.slice(0, -1), input]
   return waiting.length < mostWaiting ? [...waiting, input] : waiting
 }
 

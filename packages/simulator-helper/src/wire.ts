@@ -122,7 +122,9 @@ export class InputLine implements Input {
       ack,
       ok
         ? undefined
-        : new NotDone("notDone", error ?? "the simulator did not take the input"),
+        : error === undefined
+          ? new NotDone("notDone", "the simulator did not take the input")
+          : new NotDone("touchOff", error),
     )
   }
 

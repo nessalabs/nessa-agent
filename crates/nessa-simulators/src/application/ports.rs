@@ -16,6 +16,7 @@ pub enum SimulatorError {
     RequestReused,
     Stopped { perhaps_done: bool },
     ElementGone,
+    TouchOff,
     Failed { words: String, perhaps_done: bool },
 }
 
@@ -47,6 +48,7 @@ pub trait Apple: Send + Sync + 'static {
     async fn read(&self) -> Result<Mac, SimulatorError>;
     async fn turn_on(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
+    async fn repair_touch(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
     async fn picture(&self, id: &SimulatorId, most_bytes: usize)
         -> Result<Vec<u8>, SimulatorError>;
 }
@@ -54,9 +56,11 @@ pub trait Apple: Send + Sync + 'static {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HelperFailure {
     Gone,
+    TouchOff,
     Refused(String),
     NotDone(String),
     PerhapsDone(String),
+    Lost { words: String, perhaps_done: bool },
 }
 
 #[async_trait]
@@ -150,8 +154,16 @@ pub struct InstallChange {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Repair {
+    pub simulator: SimulatorId,
+    pub end: Option<PowerEnd>,
+    pub request: Request,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Change {
     Power(PowerChange),
+    Repair(Repair),
     Install(InstallChange),
 }
 

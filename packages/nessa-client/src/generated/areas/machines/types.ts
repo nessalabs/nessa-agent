@@ -2673,13 +2673,14 @@ export interface SimulatorFailedDetails {
   /** Why, in the words of Apple's Simulator or of the helper. At most 600 characters. */
   reason: string
 }
-/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why. */
+/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so nothing was done; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why. */
 export const SimulatorErrorCode = {
   SimulatorsNotReady: "simulators_not_ready",
   SimulatorNotFound: "simulator_not_found",
   SimulatorOff: "simulator_off",
   SimulatorStopped: "simulator_stopped",
   SimulatorElementGone: "simulator_element_gone",
+  SimulatorTouchOff: "simulator_touch_off",
   SimulatorFailed: "simulator_failed",
 } as const
 export type SimulatorErrorCode =
@@ -2713,7 +2714,7 @@ export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
 }
-/** Turn one simulator on or off (simulators.start, simulators.stop). */
+/** Turn one simulator on or off, or make it take touches again (simulators.start, simulators.stop, simulators.repair). */
 export interface SimulatorPowerParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -2790,6 +2791,21 @@ export interface SimulatorDragParams {
   to: SimulatorSpot
   /** How long it takes. Left out, 300. */
   milliseconds?: number
+}
+/** One step of a finger on a simulator's screen, told while it moves (simulators.touch). */
+export interface SimulatorTouchParams {
+  /** Names this one step for the caller. What keeps a step from being done twice is its touchId and step. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** Names this finger from when it goes down until it is lifted. Its caller makes it up. */
+  touchId: string
+  /** 0 puts the finger down, and each step after it has a larger number. A step that is not after the last one, or whose finger is no longer down, does nothing. */
+  step: number
+  /** Where the finger is now. */
+  spot: SimulatorSpot
+  /** Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when anything else is done with the simulator. */
+  lifted: boolean
 }
 /** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {

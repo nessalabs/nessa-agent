@@ -194,7 +194,7 @@ it("[SIMVIEW-006|test|opened-again,gives-up,closed] opens a broken picture again
   expect(latest().closed).toBe(true)
 })
 
-it("[SIMVIEW-007|test|tap,in-order] sends taps and letters one at a time in the order they were made", async () => {
+it("[SIMVIEW-007|test|follows,in-order] sends touches and letters one at a time in the order they were made", async () => {
   const { source, readers, inputs } = phones(on("17"))
   let finish = () => {}
   await show(
@@ -225,18 +225,29 @@ it("[SIMVIEW-007|test|tap,in-order] sends taps and letters one at a time in the 
     target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }))
   await act(async () => {
     pointer("pointerdown")
-    now = 90
+    pointer("pointermove")
+    pointer("pointermove")
     pointer("pointerup")
     key("h")
     key("i")
     key("Enter")
   })
-  const tap = { kind: "tap", at: { x: 5_000, y: 2_500 } }
-  expect(inputs).toEqual([tap])
+  const touch = {
+    kind: "touch",
+    touchId: "touch-1",
+    step: 0,
+    at: { x: 5_000, y: 2_500 },
+    isLifted: false,
+  }
+  expect(inputs).toEqual([touch])
+  const mark = host.querySelector<HTMLElement>(".phone-finger")
+  expect([mark?.style.left, mark?.style.top]).toEqual(["50%", "25%"])
+  await act(async () => finish())
   await act(async () => finish())
   await act(async () => finish())
   expect(inputs).toEqual([
-    tap,
+    touch,
+    { ...touch, step: 3, isLifted: true },
     { kind: "type", text: "hi" },
     { kind: "press", button: "return" },
   ])
@@ -527,4 +538,61 @@ it("[SIMVIEW-012|test|not-the-past] shows nothing of what the agent did before t
   await pass(300)
   expect(screen()).toBeDefined()
   expect(arrow()).toBeNull()
+})
+
+it("[SIMVIEW-004|test|already-on] gets the helper by itself for a phone that is already on, and only then opens its picture", async () => {
+  const { source, asked, readers } = phones({ ...on("17"), missing: "helper" })
+  await show(source, "17")
+  expect(host.textContent).toContain("Getting it ready")
+  expect(readers).toHaveLength(0)
+  for (let steps = 0; steps < 16; steps += 1) await pass(500)
+  expect(asked).toEqual(["install helper", "start 17"])
+  expect(readers).toHaveLength(1)
+})
+
+it("[SIMVIEW-007|test|finger-stays] a finger that rests is told each second until it is lifted", async () => {
+  const { source, readers, inputs } = phones(on("17"))
+  await show(source, "17")
+  await act(async () => readers[0]?.reader.draw(still))
+  const pointer = (type: string) =>
+    act(
+      async () =>
+        void screen().dispatchEvent(
+          new PointerEvent(type, { bubbles: true, isPrimary: true }),
+        ),
+    )
+  await pointer("pointerdown")
+  await pass(2_000)
+  expect(inputs.length).toBeGreaterThanOrEqual(2)
+  await pointer("pointercancel")
+  const told = inputs.length
+  expect(inputs.at(-1)).toMatchObject({ isLifted: true })
+  await pass(5_000)
+  expect(inputs).toHaveLength(told)
+})
+
+it("[SIMVIEW-013|test|repair] says that touch is off, and repairs it after a press", async () => {
+  const { source } = phones(on("17"))
+  const repaired = later<typeof done>()
+  const repair = vi.fn(() => repaired.value)
+  await show(
+    {
+      ...source,
+      input: async (_, input) =>
+        input.kind === "press" && input.button === "home"
+          ? done
+          : { ok: false, why: "touchOff" },
+      repair,
+    },
+    "17",
+  )
+  await press("Lock or wake")
+  expect(host.textContent).toContain("Touch stopped working. Repairing closes open apps")
+  await press("Home")
+  expect(repair).not.toHaveBeenCalled()
+  await press("Repair")
+  expect(repair).toHaveBeenCalledExactlyOnceWith("17")
+  expect(host.textContent).toContain("Repairing touch")
+  await act(async () => repaired.finish(done))
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe("")
 })

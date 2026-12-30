@@ -20,9 +20,11 @@ export interface OpenPicture {
 
 export interface SimulatorsSource {
   readonly limits: InputLimits
+  newTouchId(): string
   list(): Promise<Answered<PhonesListed>>
   start(phoneId: string): Promise<Answered<void>>
   stop(phoneId: string): Promise<Answered<void>>
+  repair(phoneId: string): Promise<Answered<void>>
   install(part: InstallPart): Promise<Answered<void>>
   cancelInstall(): Promise<Answered<void>>
   input(phoneId: string, input: PhoneInput): Promise<Answered<void>>

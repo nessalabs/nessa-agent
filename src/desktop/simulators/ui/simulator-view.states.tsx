@@ -174,6 +174,16 @@ export const PictureStoppedInApp = showing(
   },
   "17",
 )
+export const TouchOff: State = {
+  ...showing(
+    withPower("on"),
+    { input: async () => ({ ok: false, why: "touchOff" }) },
+    "17",
+  ),
+  play: async ({ canvas }) => {
+    canvas.querySelector<HTMLElement>("[aria-label='Lock or wake']")?.click()
+  },
+}
 const refusing = showing(
   {},
   {

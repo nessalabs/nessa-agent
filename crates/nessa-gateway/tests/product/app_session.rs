@@ -681,6 +681,7 @@ fn spec_appright_021_a_refused_change_names_the_simulator_it_was_for() {
         "simulator_not_found",
         "simulator_off",
         "simulator_element_gone",
+        "simulator_touch_off",
     ] {
         let response = failure("1", code);
         assert!(refused_a_change("simulators.tap", &response), "{code}");

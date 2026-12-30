@@ -12,14 +12,15 @@ use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
     SimulatorsGetPicture, SimulatorsGetPictureError, SimulatorsGetScreen, SimulatorsGetScreenError,
     SimulatorsInstall, SimulatorsInstallError, SimulatorsList, SimulatorsListError,
-    SimulatorsPress, SimulatorsPressError, SimulatorsStart, SimulatorsStartError, SimulatorsStop,
-    SimulatorsStopError, SimulatorsTap, SimulatorsTapError, SimulatorsType, SimulatorsTypeError,
+    SimulatorsPress, SimulatorsPressError, SimulatorsRepair, SimulatorsRepairError,
+    SimulatorsStart, SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap,
+    SimulatorsTapError, SimulatorsTouch, SimulatorsTouchError, SimulatorsType, SimulatorsTypeError,
     SimulatorsWatch, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{
     LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPicture,
     SimulatorPowerParams, SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams,
-    SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
+    SimulatorTouchParams, SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
     SimulatorsInstallParams, SimulatorsPart,
 };
 use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, TooManyFeeds};
@@ -58,8 +59,10 @@ impl SimulatorsArea {
             .on::<SimulatorsStop, _>(&area)
             .on::<SimulatorsTap, _>(&area)
             .on::<SimulatorsDrag, _>(&area)
+            .on::<SimulatorsTouch, _>(&area)
             .on::<SimulatorsType, _>(&area)
             .on::<SimulatorsPress, _>(&area)
+            .on::<SimulatorsRepair, _>(&area)
             .on::<SimulatorsInstall, _>(&area)
             .on::<SimulatorsCancelInstall, _>(&area)
     }
@@ -244,6 +247,41 @@ impl Handle<SimulatorsDrag> for SimulatorsArea {
         };
         let request = request(caller, params.request_id)?;
         self.input(request, &params.simulator_id, ask).await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsTouch> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorTouchParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsTouchError>> {
+        request(caller, params.request_id)?;
+        let simulator = id(&params.simulator_id)?;
+        let at = spot(params.spot)?;
+        self.simulators
+            .touch(&simulator, params.touch_id, params.step, at, params.lifted)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsRepair> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorPowerParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsRepairError>> {
+        let request = request(caller, params.request_id)?;
+        let simulator = id(&params.simulator_id)?;
+        self.simulators
+            .repair(request, simulator)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
     }
 }
 
