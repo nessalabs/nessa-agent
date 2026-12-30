@@ -7,12 +7,16 @@ import {
 } from "../../../workspace/adapters/store/commands"
 import {
   itemStanding,
+  openingOf,
   panesPlace,
   widgetPlace,
   type PlaceInFront,
   type WindowPlace,
 } from "../../../workspace/adapters/store/window-places"
-import { selectInActiveWorkspace } from "../../../workspace/adapters/store/selectors"
+import {
+  selectFocusedSessionId,
+  selectInActiveWorkspace,
+} from "../../../workspace/adapters/store/selectors"
 import { channelOf } from "../../../workspace/application/workspace-state"
 import {
   paneItemKey,
@@ -23,8 +27,15 @@ import {
 import type { PlaceStanding } from "../../../workspace/model/window-trail"
 import { parkedKey, parkedOf } from "../../model/parked-tabs"
 import { leadTab, type ListTab, type ProjectTab } from "../../model/project-tabs"
-import { hasHome, placeOfProject, spaceOf } from "../../model/space"
-import { placesActions, selectMayOpen, shownTab, tabsOf } from "./places-slice"
+import { hasHome, homeOf, placeOfProject, spaceOf } from "../../model/space"
+import {
+  placesActions,
+  selectMayOpen,
+  shownTab,
+  tabsOf,
+  type ShownTab,
+} from "./places-slice"
+import { leadOf } from "./project-tabs-root"
 import { selectTab, showLead, showProject } from "./project-tabs-commands"
 
 export const issuesPlace: PlaceInFront = (state) =>
@@ -50,7 +61,7 @@ const shownPlace: PlaceInFront = (state) => {
       return loosePlace(panesPlace(state))
     case "project": {
       const front = shownTab(places)
-      return front && tabPlace(front.project, front.tab)
+      return front && tabPlace(front.project, front.tab, chatAtHome(state, front))
     }
   }
 }
@@ -76,10 +87,22 @@ function conversationStanding(
 ): PlaceStanding {
   const standing = drawnStanding(state, itemStanding(state, conversation))
   if (standing !== "here" || !isHeld(state, project, id)) return standing
-  const front = conversationOf(shownTab(state.issues.places)?.tab ?? null)
+  const front = conversationInFront(state)
   return front !== null && paneItemKey(front) === paneItemKey(conversation)
     ? "here"
     : "away"
+}
+
+function conversationInFront(state: DesktopState): PaneItem | null {
+  const front = shownTab(state.issues.places)
+  return front && (conversationOf(front.tab) ?? chatAtHome(state, front))
+}
+
+function chatAtHome(state: DesktopState, { project, tab }: ShownTab): PaneItem | null {
+  const free =
+    homeOf(project) === "lead" && leadOf(state.workspace, project) === undefined
+  const sessionId = tab === null && free ? selectFocusedSessionId(state) : null
+  return sessionId ? sessionItem(sessionId) : null
 }
 
 function conversationOf(tab: ProjectTab | null): PaneItem | null {
@@ -126,12 +149,16 @@ function channelStands(state: DesktopState, project: string): boolean {
 
 type Opening = (dispatch: DesktopDispatch) => void
 
-function tabPlace(project: string, tab: ProjectTab | null): WindowPlace {
+function tabPlace(
+  project: string,
+  tab: ProjectTab | null,
+  atHome: PaneItem | null,
+): WindowPlace {
   const id = tab?.id ?? leadTab
   const issue = tab?.kind === "tasks" ? tab.page : null
-  const conversation = conversationOf(tab)
+  const conversation = atHome ?? conversationOf(tab)
   return {
-    key: `tab:${JSON.stringify([project, id, issue])}`,
+    key: `tab:${JSON.stringify([project, id, issue ?? (atHome && paneItemKey(atHome))])}`,
     standing: (state) => {
       if (conversation) return conversationStanding(state, project, id, conversation)
       return projectStands(state, project) &&
@@ -145,6 +172,7 @@ function tabPlace(project: string, tab: ProjectTab | null): WindowPlace {
         if (tab?.kind === "tasks") return taskOpening(project, issue)(dispatch)
         const opening = heldOpening(getState(), project, id) ?? reopening(project, tab)
         opening?.(dispatch)
+        if (atHome) openingOf(atHome)?.(dispatch)
       })
     },
   }

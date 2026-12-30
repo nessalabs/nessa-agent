@@ -28,6 +28,7 @@ import {
   closeTab,
   pickChat,
   selectTab,
+  showLead,
   showLibrary,
   showProject,
   spinOffTab,
@@ -121,7 +122,16 @@ async function render(looseIn?: string) {
       await store.dispatch(loadWorkspace())
       await settle(20)
     })
-  return { store, root, run, open, at, projectGoes }
+  const chatGoes = (sessionId: string) =>
+    act(async () => {
+      index = {
+        ...index,
+        sessions: index.sessions.filter(({ id }) => id !== sessionId),
+      }
+      await store.dispatch(loadWorkspace())
+      await settle(20)
+    })
+  return { store, root, run, open, at, projectGoes, chatGoes }
 }
 
 const button = (label: string) =>
@@ -219,16 +229,16 @@ describe("back and forward in the Issues layout", () => {
   it("[WINDOWTRAIL-004|test|parked-tab] brings a parked tab to the front again", async () => {
     const { store, root, run, open, at } = await render()
     await run(() => store.dispatch(showProject("desktop")))
-    await open({ kind: "chat", sessionId: "a" })
+    await open({ kind: "chat", sessionId: "b" })
     await run(() =>
       store.dispatch(
-        issuesActions.tabParked({ project: "desktop", tab: chatTabId("a") }),
+        issuesActions.tabParked({ project: "desktop", tab: chatTabId("b") }),
       ),
     )
     await run(() => store.dispatch(issuesActions.projectsListShown()))
     await back()
     await back()
-    expect(at()).toBe(`desktop/${chatTabId("a")}`)
+    expect(at()).toBe(`desktop/${chatTabId("b")}`)
     expect(shownTab(store.getState().issues.places)?.parked).not.toBeNull()
     await act(async () => root.unmount())
   })
@@ -336,13 +346,13 @@ describe("back and forward in the Issues layout", () => {
   it("[WINDOWTRAIL-002|test|same-chat-in-its-own-tab] needs one press after a tab was dragged out to its own space", async () => {
     const { store, root, run, open, at } = await render()
     await run(() => store.dispatch(showProject("desktop")))
-    await open({ kind: "chat", sessionId: "a" })
-    await run(() => store.dispatch(spinOffTab("desktop", chatTabId("a"))))
-    expect(at()).not.toBe(`desktop/${chatTabId("a")}`)
+    await open({ kind: "chat", sessionId: "b" })
+    await run(() => store.dispatch(spinOffTab("desktop", chatTabId("b"))))
+    expect(at()).not.toBe(`desktop/${chatTabId("b")}`)
     await back()
     expect(at()).toBe("desktop/lead")
     await forward()
-    expect(selectFocusedSessionId(store.getState())).toBe("a")
+    expect(selectFocusedSessionId(store.getState())).toBe("b")
     await act(async () => root.unmount())
   })
 
@@ -359,6 +369,82 @@ describe("back and forward in the Issues layout", () => {
     ])
     await forward()
     expect(store.getState().workspace.content).toEqual({ widget })
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-001|test|home-without-a-coordinator] counts each chat at the home of a project without a coordinator", async () => {
+    const { store, root, run, at } = await render()
+    const front = () => `${at()} ${selectFocusedSessionId(store.getState())}`
+    await run(() => store.dispatch(showProject("desktop")))
+    const first = selectFocusedSessionId(store.getState())
+    const others = ["a", "b", "c"].filter((id) => id !== first)
+    for (const sessionId of others)
+      await run(() => store.dispatch(openSession({ sessionId })))
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    const seen = []
+    while (enabled()[0]) {
+      await back()
+      seen.push(front())
+    }
+    const chats = [first, ...others].map((id) => `desktop/lead ${id}`)
+    expect(seen.slice(0, 3)).toEqual([...chats].reverse())
+    expect(at()).toBe("all")
+    const again = []
+    while (enabled()[1]) {
+      await forward()
+      again.push(front())
+    }
+    expect(again.slice(0, 3)).toEqual(chats)
+    expect(at()).toBe("projects")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-003|test|closed-tab-lands-at-home] keeps the way forward when a closed chat comes back at the home", async () => {
+    const { store, root, run, open } = await render()
+    const front = () => selectFocusedSessionId(store.getState())
+    await run(() => store.dispatch(showProject("desktop")))
+    const first = front()
+    await open({ kind: "chat", sessionId: "b" })
+    await run(() => store.dispatch(showLead("desktop")))
+    await run(() => store.dispatch(openSession({ sessionId: first ?? "" })))
+    await run(() => store.dispatch(closeTab("desktop", chatTabId("b"))))
+    await back()
+    expect(front()).toBe("b")
+    await forward()
+    expect(front()).toBe(first)
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|deleted-chat-at-home] passes over a deleted chat of a home without a coordinator", async () => {
+    const { store, root, run, at, chatGoes } = await render()
+    await run(() => store.dispatch(showProject("desktop")))
+    const first = selectFocusedSessionId(store.getState())
+    await run(() => store.dispatch(openSession({ sessionId: "b" })))
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    await chatGoes("b")
+    await back()
+    expect([at(), selectFocusedSessionId(store.getState())]).toEqual([
+      "desktop/lead",
+      first,
+    ])
+    await back()
+    expect(at()).toBe("all")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|same-chat-at-home] counts a chat once when it is at the home and in a tab", async () => {
+    const { store, root, run, open, at } = await render()
+    await run(() => store.dispatch(showProject("desktop")))
+    const sessionId = selectFocusedSessionId(store.getState()) ?? ""
+    await open({ kind: "chat", sessionId })
+    expect(at()).toBe(`desktop/${chatTabId(sessionId)}`)
+    await run(() => store.dispatch(showLead("desktop")))
+    expect([at(), selectFocusedSessionId(store.getState())]).toEqual([
+      "desktop/lead",
+      sessionId,
+    ])
+    await back()
+    expect(at()).toBe("all")
     await act(async () => root.unmount())
   })
 })

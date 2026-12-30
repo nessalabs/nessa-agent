@@ -97,7 +97,7 @@ function opensAgain(state: DesktopState, item: PaneItem): boolean {
   return item.kind === "app"
 }
 
-function openingOf(item: PaneItem): ((dispatch: DesktopDispatch) => void) | null {
+export function openingOf(item: PaneItem): ((dispatch: DesktopDispatch) => void) | null {
   switch (item.kind) {
     case "session":
       return opens(openSession({ sessionId: item.sessionId }))

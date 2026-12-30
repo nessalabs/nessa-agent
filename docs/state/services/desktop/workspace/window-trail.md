@@ -57,7 +57,7 @@ stateDiagram-v2
 | Ordering | Both run on the window's one thread. Several store changes in one click commit together, so a click is one step. |
 | A press with nowhere to go | Ignored. The button is disabled and the key does nothing. |
 | A place that went away | Stays in the trail and is passed over, because a chat of another workspace, or a tab that is opened again, can return. |
-| A chat under another tab | A chat tab is a place by its chat: it exists while the chat does. If that chat is already the front tab, or its own tab is closed and the panes draw it, the step is passed over. |
+| A chat under another tab | A chat tab is a place by its chat: it exists while the chat does. If that chat is already the front tab, or its own tab is closed and the panes draw it, the step is passed over. The first tab of a project without a coordinator shows any of its chats, and is a place by that chat too. |
 | A stale result | Nothing is awaited. A place is read from the state at the moment it settles, never from what the move hoped for. |
 | Cost | A step is `O(n)` in at most 100 steps. `reach` stops at the first step it can use. |
 
