@@ -16,7 +16,7 @@ import { tooltip } from "./tooltip"
 export interface ComposerBase {
   readonly from: string | undefined
   readonly current: string | undefined
-  readonly branches: readonly string[]
+  readonly branches: readonly string[] | undefined
   readonly whole: boolean
   readonly open: boolean
   readonly onChange: (from: string | undefined) => void
@@ -37,7 +37,7 @@ export function ComposerBasePicker({
   const own = from !== undefined
   const place = own ? "Own worktree" : "Project folder"
   const branch = own ? `from ${from}` : current && `on ${current}`
-  const startsFrom = from ?? current ?? branches[0]
+  const startsFrom = from ?? current ?? branches?.[0]
   return (
     <DropdownMenu onOpenChange={(next) => next && onAsk()}>
       <DropdownMenuTrigger asChild>
@@ -82,12 +82,15 @@ export function ComposerBasePicker({
           <>
             <MenuSeparator />
             <MenuSub>
-              <MenuSubTrigger>
-                <span className="desktop-composer-base-from">{`Branch from ${from}`}</span>
+              <MenuSubTrigger disabled={!branches}>
+                <span className="desktop-composer-base-from">{`From ${from}`}</span>
               </MenuSubTrigger>
-              <MenuSubContent className="desktop-composer-base-branches">
+              <MenuSubContent
+                collisionPadding={8}
+                className="desktop-composer-base-branches"
+              >
                 <MenuRadioGroup value={from} onValueChange={onChange}>
-                  {branches.map((each) => (
+                  {(branches ?? []).map((each) => (
                     <MenuRadioItem key={each} value={each}>
                       <span className="desktop-composer-base-from">{each}</span>
                     </MenuRadioItem>

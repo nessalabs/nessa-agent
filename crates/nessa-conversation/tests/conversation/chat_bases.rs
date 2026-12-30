@@ -1,9 +1,10 @@
 use super::*;
 use crate::application::{
-    comes_before_the_work, AgentPlace, AskForBase, Base, BaseRefused, ConversationFolder,
-    EnvironmentFuture, WorkingCopies,
+    comes_before_the_work, error_code, AgentPlace, AskForBase, Base, BaseRefused,
+    ConversationFolder, EnvironmentFuture, WorkingCopies,
 };
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
+use nessa_product_values::shapes::SessionErrorCode;
 use std::sync::Mutex as StdMutex;
 
 #[derive(Default)]
@@ -167,6 +168,9 @@ async fn spec_chatbase_001_a_refused_base_makes_no_chat() {
         let applied = comes_before_the_work(&ConversationError::BaseRefused(told));
         assert_eq!(applied, why != BaseRefused::LeftBehind);
         assert!(gateway.metadata.load(&chat).await.unwrap().is_none());
+        let not_made = matches!(why, BaseRefused::NotMade | BaseRefused::LeftBehind);
+        let code = error_code(&ConversationError::BaseRefused(why));
+        assert_eq!(code == SessionErrorCode::OwnCopyNotMade, not_made);
     }
     *gateway.copies.refuses.lock().unwrap() = None;
     let made = gateway.create(&chat, "five", from("main", true)).await;

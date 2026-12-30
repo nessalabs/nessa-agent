@@ -35,6 +35,8 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
     "The project's repository has no branch with that name, or the branch lacks the project's folder, so no chat was made. List its branches and choose one of them.",
   folder_on_other_branch:
     "The project's folder is on another branch, so no chat was made. Switch it to that branch, or start the chat in its own copy.",
+  own_copy_not_made:
+    "The chat's own copy of the project could not be made, so no chat was made. Check the disk's free space, or start the chat in the project's folder.",
   deferred_source_unavailable:
     "This conversation’s recorded version is no longer at its source. Other conversations are unchanged.",
   deferred_source_changed:

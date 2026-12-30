@@ -227,6 +227,11 @@ function homeReturned(
 ): WorkspaceState {
   const { sessionId, access, model, base } = kept
   const wasListed = state.removed.some((removal) => removal.sessionId === sessionId)
+  const restored = baseAfterRestart(
+    base,
+    kept.started?.channelId,
+    kept.unsent.some(({ delivery }) => delivery?.state === "sending"),
+  )
   const settings: WorkspaceState = {
     ...state,
     chosenModels: model
@@ -238,8 +243,8 @@ function homeReturned(
           [sessionId]: { mode: access, state: "chosen", captured: true },
         }
       : state.accessChoices,
-    baseChoices: base
-      ? { ...state.baseChoices, [sessionId]: baseAfterRestart(base) }
+    baseChoices: restored
+      ? { ...state.baseChoices, [sessionId]: restored }
       : state.baseChoices,
   }
   if (kept.started && hasUnsent && !wasListed)

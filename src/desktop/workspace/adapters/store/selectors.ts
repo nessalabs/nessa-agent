@@ -371,6 +371,9 @@ export const selectBaseProject = (state: Root, sessionId: string): string | unde
     : startsIn(state.workspace, channelId, sessionId)
 }
 
+export const selectChatGatewayStatus = (state: Root, sessionId: string) =>
+  entry(state.workspace.gateways, chatGateway(state.workspace, sessionId))?.status
+
 export const selectRefusedAccess = createSelector(
   [
     (state: Root, sessionId: string) =>

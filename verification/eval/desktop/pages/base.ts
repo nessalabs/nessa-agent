@@ -45,7 +45,7 @@ export async function chooseBranch(
   branch: string,
 ): Promise<void> {
   await placeOf(container).click()
-  await page.getByRole("menuitem", { name: /^Branch from/ }).click()
+  await page.getByRole("menuitem", { name: /^From / }).click()
   await page.getByRole("menuitemradio", { name: branch, exact: true }).click()
 }
 

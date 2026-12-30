@@ -120,6 +120,8 @@ export function unsentLabel(
       return "Not a Git repository"
     case "branch_not_found":
       return "Branch not found"
+    case "own_copy_not_made":
+      return "Worktree not made"
     case "own_worktree_not_offered":
       return "No worktrees here"
     case "environment_not_configured":

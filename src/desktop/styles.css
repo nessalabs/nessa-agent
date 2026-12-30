@@ -1260,7 +1260,7 @@ html:not(.dark) [data-surface] {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  margin: 4px 8px 0 12px;
+  margin: 4px 8px 0 10px;
 }
 
 .desktop-composer-strip .desktop-chip {
@@ -1280,8 +1280,8 @@ html:not(.dark) [data-surface] {
 }
 
 .desktop-composer-base > svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex: none;
 }
 
@@ -1301,14 +1301,22 @@ html:not(.dark) [data-surface] {
   width: 248px;
 }
 
+.desktop-composer-base-menu :has(> .desktop-composer-base-words) {
+  align-items: flex-start;
+}
+
+.desktop-composer-base-menu :has(> .desktop-composer-base-words) > svg {
+  margin-top: 2px;
+}
+
 .desktop-composer-base-words {
   display: grid;
   min-width: 0;
 }
 
 .desktop-composer-base-words small {
-  color: var(--muted-foreground);
-  font-size: 12px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
 }
 
 .desktop-composer-base-from {
@@ -1345,11 +1353,13 @@ html:not(.dark) [data-surface] {
 }
 
 @container (max-width: 380px) {
-  .desktop-composer-base > span {
+  .desktop-composer-base ~ .desktop-composer-access > span {
     display: none;
   }
+}
 
-  .desktop-composer-base ~ .desktop-composer-access > span {
+@container (max-width: 290px) {
+  .desktop-composer-base > span {
     display: none;
   }
 }

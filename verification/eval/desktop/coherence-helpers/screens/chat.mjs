@@ -815,7 +815,7 @@ export const screens = [
       await place.click()
       await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
       await place.click()
-      await page.getByRole("menuitem", { name: /^Branch from/ }).click()
+      await page.getByRole("menuitem", { name: /^From / }).click()
       await page.getByRole("menuitemradio", { name: "release" }).waitFor()
     },
     sources: [

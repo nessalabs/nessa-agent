@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { OutgoingMessage } from "../../application/ports"
-import { baseChoiceOf } from "../../application/usecases/chat-base"
+import { baseChoiceOf, baseFiled } from "../../application/usecases/chat-base"
 import type { FailureDiagnostic } from "../../model/failure"
-import { ready, settle, shown } from "../../testing"
+import { ready, settle, shown, testIndex } from "../../testing"
 import { chooseBase } from "./base-commands"
 import { newSession, resendMessage, sendMessage, setComposerText } from "./commands"
 import { selectBaseFrom, selectBaseIsOpen } from "./selectors"
@@ -33,7 +33,7 @@ async function newChat() {
     source.calls.flatMap(([method, message]) =>
       method === "send" ? [(message as OutgoingMessage).start] : [],
     )
-  return { source, from, isOpen, choose, send, again, starts, failed }
+  return { store, sessionId, source, from, isOpen, choose, send, again, starts, failed }
 }
 
 it("[BASECHOICE-004|unit|another-project] goes back to the project's folder when the chat moves to another project", async () => {
@@ -51,6 +51,28 @@ it("[BASECHOICE-004|unit|another-project] goes back to the project's folder when
   }
   expect(baseChoiceOf(workspace, sessionId)?.from).toBe("older")
   expect(baseChoiceOf(moved, sessionId)).toEqual({ channelId: other.id, state: "open" })
+})
+
+it("[BASECHOICE-003|unit|project-joined] keeps the place and its lock when the chat's project joins another one", async () => {
+  const chat = await newChat()
+  chat.choose("older")
+  chat.source.refuse("send", "unavailable")
+  await chat.send()
+  const { store } = chat
+  const index = testIndex()
+  const [root] = index.channels
+  const twin = index.channels.find(({ id }) => id === "empty")
+  if (!root || !twin) throw new Error("no projects")
+  const session = store.getState().workspace.sessions[chat.sessionId]
+  const joined = baseFiled(store.getState().workspace.baseChoices, session, {
+    ...session,
+    channelId: root.id,
+  })
+  expect(joined[chat.sessionId]).toEqual({
+    channelId: root.id,
+    from: "older",
+    state: "unsure",
+  })
 })
 
 const refusal = (code: string): FailureDiagnostic => ({ code, message: code })
@@ -85,7 +107,12 @@ describe("where a new chat works", () => {
     expect(await sent).toBe("sent")
   })
 
-  it.each(["not_a_repository", "branch_not_found", "environment_not_configured"])(
+  it.each([
+    "not_a_repository",
+    "branch_not_found",
+    "own_copy_not_made",
+    "environment_not_configured",
+  ])(
     "[BASECHOICE-003|unit|refused-opens-again] opens the choice again when the gateway refuses it as %s",
     async (code) => {
       const chat = await newChat()

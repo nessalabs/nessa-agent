@@ -1,4 +1,5 @@
 import type { BaseChoice } from "../../model/chat-base"
+import type { SessionSummary } from "../../model/workspace-index"
 import { knownToSource } from "../../model/revision"
 import { draftOf, entry, sessionOf, type WorkspaceState } from "../workspace-state"
 
@@ -78,4 +79,15 @@ export function baseUnsure(
   return held && held.state !== "unsure"
     ? withBase(state, sessionId, { ...held, state: "unsure" })
     : state
+}
+
+export function baseFiled(
+  choices: WorkspaceState["baseChoices"],
+  from: SessionSummary,
+  to: SessionSummary,
+): WorkspaceState["baseChoices"] {
+  const held = entry(choices, from.id)
+  return held?.channelId === from.channelId
+    ? { ...choices, [from.id]: { ...held, channelId: to.channelId } }
+    : choices
 }

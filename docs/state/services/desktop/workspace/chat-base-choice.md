@@ -37,9 +37,12 @@ stateDiagram-v2
 ```
 
 Only the gateway's own refusal of the place opens the choice again: the folder is not a
-repository, the branch is not there, the folder is on another branch, or this gateway
-makes no worktrees. Any other failure leaves open whether the chat was made, so it is
+repository, the branch is not there, the folder is on another branch, Git could
+not make the worktree, or this gateway makes no worktrees. Any other failure leaves open whether the chat was made, so it is
 `Unsure`.
+
+After a restart the choice is `Unsure` while any message is still on its way, also when
+an earlier one was refused.
 
 `Unsure` stays `Unsure` after a later refusal. The first message may still arrive, and
 then the chat works in the place that message named. The person can send again, or start

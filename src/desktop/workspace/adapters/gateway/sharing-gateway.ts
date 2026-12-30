@@ -52,6 +52,7 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.NotARepository]: "other",
   [SessionErrorCode.BranchNotFound]: "other",
   [SessionErrorCode.FolderOnOtherBranch]: "other",
+  [SessionErrorCode.OwnCopyNotMade]: "other",
   [SessionErrorCode.AgentUnsupported]: "other",
   [SessionErrorCode.AgentUnavailable]: "other",
   [SessionErrorCode.ContextNotRestored]: "other",

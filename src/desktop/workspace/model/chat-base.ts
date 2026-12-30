@@ -23,6 +23,7 @@ const baseRefusals = [
   "not_a_repository",
   "branch_not_found",
   "folder_on_other_branch",
+  "own_copy_not_made",
   noWorktreesHere,
 ]
 
@@ -37,6 +38,11 @@ const refusals: Readonly<Record<string, FailureDiagnostic>> = {
   branch_not_found: {
     code: "branch_not_found",
     message: "That branch is no longer there. Choose another one.",
+  },
+  own_copy_not_made: {
+    code: "own_copy_not_made",
+    message:
+      "The worktree could not be made. Check the disk’s free space, or choose Project folder.",
   },
   [noWorktreesHere]: {
     code: "own_worktree_not_offered",
@@ -57,5 +63,12 @@ export function baseDiagnostic(
 export const baseOf = (choice: BaseChoice | undefined): ChatBase | undefined =>
   choice?.from === undefined ? undefined : { branch: choice.from, ownCopy: true }
 
-export const baseAfterRestart = (choice: BaseChoice): BaseChoice =>
-  choice.state === "asked" ? { ...choice, state: "unsure" } : choice
+export function baseAfterRestart(
+  choice: BaseChoice | undefined,
+  channelId: string | undefined,
+  wasOnItsWay: boolean,
+): BaseChoice | undefined {
+  if (!wasOnItsWay && choice?.state !== "asked") return choice
+  const held = choice ?? (channelId === undefined ? undefined : { channelId })
+  return held && { ...held, state: "unsure" }
+}

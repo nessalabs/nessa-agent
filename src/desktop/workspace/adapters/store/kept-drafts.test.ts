@@ -209,6 +209,45 @@ describe("drafts after a restart", () => {
     expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(false)
   })
 
+  it("[BASECHOICE-004|unit|second-message-on-its-way] stays closed after a restart while another first message may still arrive", async () => {
+    const disk: Disk = new Map()
+    const { store, source } = await opened(disk)
+    store.dispatch(newSession({ channelId: "empty" }))
+    const [draftId] = shown(store).slice(-1)
+    store.dispatch(chooseBase({ sessionId: draftId, from: "older" }))
+    source.hold("send")
+    store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
+    void send(store, draftId)
+    await settle(20)
+    store.dispatch(setComposerText({ sessionId: draftId, text: "second" }))
+    void send(store, draftId)
+    await settle(20)
+    expect(outboxOf(store, draftId)).toHaveLength(2)
+    store.dispatch(workspaceActions.baseRefused({ sessionId: draftId }))
+    await settle(20)
+
+    const later = await opened(disk)
+    expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(false)
+    expect(selectBaseFrom(later.store.getState(), draftId)).toBe("older")
+  })
+
+  it("[BASECHOICE-004|unit|kept-without-a-place] keeps the project's folder for a message an older window sent", async () => {
+    const disk: Disk = new Map()
+    const { store, source } = await opened(disk)
+    store.dispatch(newSession({ channelId: "empty" }))
+    const [draftId] = shown(store).slice(-1)
+    source.hold("send")
+    store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
+    void send(store, draftId)
+    await settle(20)
+    const { base: _base, ...older } = disk.get(draftId) as KeptDraft
+    disk.set(draftId, older)
+
+    const later = await opened(disk)
+    expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(false)
+    expect(selectBaseFrom(later.store.getState(), draftId)).toBeUndefined()
+  })
+
   it("[DRAFTKEEP-002|unit|late-read-joins] puts kept text before what was typed since the app opened", async () => {
     const disk: Disk = new Map()
     const first = await opened(disk)

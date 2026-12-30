@@ -2572,6 +2572,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.AgentExited:
     case SessionErrorCode.SandboxUnavailable:
     case SessionErrorCode.EnvironmentUnavailable:
+    case SessionErrorCode.OwnCopyNotMade:
     case SessionErrorCode.AgentOperationFailed:
     case SessionErrorCode.AttachmentNotFound:
     case SessionErrorCode.AttachmentUnavailable:
