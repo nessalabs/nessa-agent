@@ -15,6 +15,7 @@ use crate::application::metadata_target::load_conversation;
 use crate::application::{
     AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
     ConversationFileLinkState, ConversationTurnOriginAuditRecord, SubmittedMessage,
+    SubmittedPersonWords,
 };
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -25,6 +26,7 @@ use nessa_agent_domain::agent_execution::prompts::{
     ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
     UserMessage,
 };
+use nessa_agent_domain::agent_execution::ExecutionError;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
     HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
@@ -94,15 +96,37 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
 const ATTACHED_ROW_BYTES: usize = 192;
 
 fn shows_whole(message: &UserMessage) -> bool {
-    let rows = message.images().len() + message.uploads().len();
+    let rows = message.images().len() + message.uploads().len() + message.person_words().len();
     std::iter::once(message.text_str())
         .chain(message.person_words().iter().map(PersonWords::text))
+        .chain(
+            message
+                .person_words()
+                .iter()
+                .map(|words| words.turn().as_str()),
+        )
         .chain(message.files().iter().map(LinkedFile::path))
         .chain(message.uploads().iter().map(UploadedFileReference::name))
         .chain(message.artifact().and_then(ArtifactAsk::quote))
         .map(json_bytes)
         .fold(rows * ATTACHED_ROW_BYTES, usize::saturating_add)
         <= MAX_MESSAGE_JSON_BYTES
+}
+
+fn passed_on(words: Vec<SubmittedPersonWords>) -> Result<Vec<PersonWords>, ExecutionError> {
+    words
+        .into_iter()
+        .map(|words| PersonWords::new(ExecutionId::new(words.turn)?, PromptText::new(words.text)?))
+        .collect()
+}
+
+pub(super) fn has_room_for(text: &str, words: &[SubmittedPersonWords]) -> bool {
+    let Ok(text) = PromptText::new(text) else {
+        return true;
+    };
+    passed_on(words.to_vec())
+        .and_then(|words| UserMessage::text_only(text).passing_on(words))
+        .is_ok_and(|message| shows_whole(&message))
 }
 
 impl ConversationService {
@@ -195,20 +219,7 @@ impl ConversationService {
                 })
                 .transpose()?,
         )
-        .passing_on(
-            message
-                .person_words
-                .into_iter()
-                .map(|words| {
-                    PersonWords::new(
-                        ExecutionId::new(words.turn)
-                            .map_err(|_| ConversationError::InvalidInput)?,
-                        PromptText::new(words.text).map_err(|_| ConversationError::InvalidInput)?,
-                    )
-                    .map_err(|_| ConversationError::InvalidInput)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        )
+        .passing_on(passed_on(message.person_words).map_err(|_| ConversationError::InvalidInput)?)
         .map_err(|_| ConversationError::InvalidInput)?;
         if !shows_whole(&message) {
             return Err(ConversationError::InvalidInput);

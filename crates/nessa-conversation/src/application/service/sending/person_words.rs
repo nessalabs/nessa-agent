@@ -1,9 +1,10 @@
 use super::super::ConversationService;
+use super::submit::has_room_for;
 use super::turn_origins::owner_wrote;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
-use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
+use nessa_product_values::limits::MAX_MESSAGE_JSON_BYTES;
 
 const THIS_TURN: &str = "current";
 
@@ -79,21 +80,13 @@ impl ConversationService {
                 return Err(not_theirs());
             }
             let text = record.request.user_message.text_str();
-            let attached: usize = words.iter().map(|words| words.text.len()).sum();
-            let carried = words.iter().map(|words| words.text.as_str());
-            if attached + text.len() > UserMessage::MAX_PERSON_WORDS_BYTES
-                || carried
-                    .chain([message, text])
-                    .map(json_bytes)
-                    .sum::<usize>()
-                    > MAX_MESSAGE_JSON_BYTES
-            {
-                return Err(PersonWordsRefused::TooLong(name.clone()));
-            }
             words.push(SubmittedPersonWords {
                 turn: turn.to_owned(),
                 text: text.to_owned(),
             });
+            if !has_room_for(message, &words) {
+                return Err(PersonWordsRefused::TooLong(name.clone()));
+            }
         }
         Ok(words)
     }

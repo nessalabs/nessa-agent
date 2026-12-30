@@ -1543,6 +1543,17 @@ mod turn_snapshot_clones {
         };
         assert!(!taken(asking(&text)));
         assert!(taken(asking(&text[quotes..])));
+        let passing_on = |fill: char| crate::application::SubmittedMessage {
+            person_words: (0..4)
+                .map(|at| crate::application::SubmittedPersonWords {
+                    turn: format!("{at}{}", String::from(fill).repeat(255)),
+                    text: "x".repeat(10_000),
+                })
+                .collect(),
+            ..text_message(&"x".repeat(14_000))
+        };
+        assert!(taken(passing_on('a')));
+        assert!(!taken(passing_on('\u{1}')));
     }
 
     #[tokio::test]
