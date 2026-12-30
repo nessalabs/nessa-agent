@@ -19,5 +19,5 @@ pub use value_objects::{
     AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
     ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext, PersonWords,
     ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource, PromptSourceKind,
-    PromptText, SystemPrompt, UploadedFileReference, UserMessage,
+    PromptText, SystemPrompt, UploadedFileReference, UserMessage, ViewId, ViewPress, ViewVersion,
 };

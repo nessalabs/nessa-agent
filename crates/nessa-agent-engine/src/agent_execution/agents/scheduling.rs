@@ -46,18 +46,8 @@ use std::{
 };
 use tokio::sync::{watch, MutexGuard};
 
-/// Result of replacing the complete pending dispatch order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueueReorder {
-    /// The requested order was applied and its evidence saved.
-    Applied,
-    /// It was already the current order; outstanding evidence was saved.
-    Unchanged,
-    /// Pending membership changed; refresh and propose a new complete order.
-    QueueChanged,
-    /// Steering inputs cannot be moved behind ordinary queued input.
-    PriorityConflict,
-}
+mod queue_changes;
+pub use queue_changes::{QueueRemoval, QueueReorder};
 
 /// Why mandatory queue-admission evidence was not acknowledged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,15 +152,6 @@ pub enum SteeringDelivery {
     },
     /// No turn consumed the input; it was admitted for the next invocation boundary.
     Queued(QueueAdmission),
-}
-
-/// Result of removing an input from the local pending queue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueueRemoval {
-    /// Removed before dispatch; its receipt resolves Closed and evidence remains.
-    Removed,
-    /// Unknown, already removed, dispatched, or injected. No effect was undone.
-    NotPending,
 }
 
 pub(super) struct Scheduler {
@@ -820,6 +801,7 @@ impl Agent {
         let admission_generation =
             format!("{}:{}", self.inner.instance_id, work.provider_generation());
         let effort_level = self.effort_level();
+        let press = input.user_message.press().cloned();
         let notice = submitter.admission.clone();
         let message = self.message_id(&id).await;
         let result = Self::accept_pending(
@@ -843,6 +825,7 @@ impl Agent {
             admission_generation,
             effort_level,
             self.provider_identity(),
+            press,
         ));
         let audit = self
             .record_scheduling_audit(audit_record, "queue_admission")
@@ -1659,6 +1642,7 @@ impl Agent {
                         .provider_generation()
                 );
                 let effort_level = configured.effort_level();
+                let press = input.user_message.press().cloned();
                 let result = Self::accept_pending(
                     &mut scheduler,
                     id.clone(),
@@ -1680,6 +1664,7 @@ impl Agent {
                     admission_generation,
                     effort_level,
                     configured.identity(),
+                    press,
                 ));
                 let audit = self
                     .record_scheduling_audit(audit_record, "steering_queue_admission")

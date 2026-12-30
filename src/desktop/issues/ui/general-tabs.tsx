@@ -8,6 +8,7 @@ import {
 import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
+import { chatCard } from "../../chat-card/model/chat-card-mark"
 import { useBookmarks } from "../../browser/bookmarks"
 import { bookmarkAddress, bookmarkFor, canBookmark } from "../../browser/model/bookmarks"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
@@ -324,6 +325,7 @@ function GeneralRow({
         </span>
       }
       data-space={space}
+      {...(chat ? chatCard(chat, "side") : {})}
       {...hover?.row(space)}
       onPointerDown={(event: PointerEvent<HTMLElement>) => {
         hover?.press()

@@ -76,6 +76,7 @@ export function resendable(delivery: Extract<Delivery, { state: "failed" }>): bo
     !delivery.answerUnconfirmed &&
     delivery.reason !== "not-waiting" &&
     code !== "stale_permission" &&
+    code !== "view_changed" &&
     code !== FILE_NOT_KEPT &&
     code !== "steering_unconfirmed" &&
     code !== "share_comment_only"
@@ -100,6 +101,8 @@ export function unsentLabel(
   switch (code) {
     case "stale_permission":
       return "This question is no longer waiting"
+    case "view_changed":
+      return "That card changed first"
     case "selection_changed":
       return "The model changed in another window"
     case "model_refresh_failed":

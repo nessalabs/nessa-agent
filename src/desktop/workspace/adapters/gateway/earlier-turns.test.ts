@@ -300,6 +300,33 @@ describe("earlier turns", () => {
     expect(cleared.turns.get(1)?.message.plan).toBeUndefined()
   })
 
+  it("takes a held turn's changed card from the view and keeps it after", () => {
+    const card = (version: string, state: "open" | "answered") => ({
+      viewId: "0".repeat(32),
+      version,
+      state,
+      kind: "message" as const,
+      message: { to: "Mia", text: "Hi" },
+      fallback: "A message to Mia.",
+    })
+    const messages = [turn("j", 9, ["ten"])]
+    const before = view(conversationId, { earlier: true, messages })
+    const read = page([turn("b", 1, ["two"], { views: [card("1.0", "open")] })], true)
+    const held = withPage(noTurns, read, before)!
+    const pressed = view(conversationId, {
+      earlier: true,
+      messages,
+      changedViews: [card("1.0", "answered")],
+    })
+    const after = absorbed(held, before, pressed)
+    const states = (turns: EarlierTurns) =>
+      turns.turns.get(1)?.message.views?.map((each) => each.state)
+    expect(states(after)).toEqual(["answered"])
+    expect(states(absorbed(after, pressed, before))).toEqual(["answered"])
+    expect(states(withPage(after, read, pressed)!)).toEqual(["answered"])
+    expect(absorbed(after, pressed, pressed).turns.get(1)).toBe(after.turns.get(1))
+  })
+
   it("keeps the turns a view moved on from as the frame before drew them", () => {
     const previous = view(conversationId, {
       earlier: true,

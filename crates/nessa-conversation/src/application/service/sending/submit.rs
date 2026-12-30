@@ -6,16 +6,17 @@ use super::super::{
     ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
+use super::message_room::{passed_on, shows_whole};
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::{owner_wrote, TurnOrigin};
+use super::views::check_press;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
     AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
     ConversationFileLinkState, ConversationTurnOriginAuditRecord, SubmittedMessage,
-    SubmittedPersonWords,
 };
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -23,10 +24,8 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
-    ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
-    UserMessage,
+    ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
-use nessa_agent_domain::agent_execution::ExecutionError;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
     HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
@@ -36,7 +35,6 @@ use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionU
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
@@ -93,42 +91,6 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
     (!reply.is_empty()).then_some(reply)
 }
 
-const ATTACHED_ROW_BYTES: usize = 192;
-
-fn shows_whole(message: &UserMessage) -> bool {
-    let rows = message.images().len() + message.uploads().len() + message.person_words().len();
-    std::iter::once(message.text_str())
-        .chain(message.person_words().iter().map(PersonWords::text))
-        .chain(
-            message
-                .person_words()
-                .iter()
-                .map(|words| words.turn().as_str()),
-        )
-        .chain(message.files().iter().map(LinkedFile::path))
-        .chain(message.uploads().iter().map(UploadedFileReference::name))
-        .chain(message.artifact().and_then(ArtifactAsk::quote))
-        .map(json_bytes)
-        .fold(rows * ATTACHED_ROW_BYTES, usize::saturating_add)
-        <= MAX_MESSAGE_JSON_BYTES
-}
-
-fn passed_on(words: Vec<SubmittedPersonWords>) -> Result<Vec<PersonWords>, ExecutionError> {
-    words
-        .into_iter()
-        .map(|words| PersonWords::new(ExecutionId::new(words.turn)?, PromptText::new(words.text)?))
-        .collect()
-}
-
-pub(super) fn has_room_for(text: &str, words: &[SubmittedPersonWords]) -> bool {
-    let Ok(text) = PromptText::new(text) else {
-        return true;
-    };
-    passed_on(words.to_vec())
-        .and_then(|words| UserMessage::text_only(text).passing_on(words))
-        .is_ok_and(|message| shows_whole(&message))
-}
-
 impl ConversationService {
     pub fn check_message(&self, execution: &str, text: &str) -> Result<(), ConversationError> {
         Self::canonical_user_message(
@@ -182,6 +144,16 @@ impl ConversationService {
             .into_iter()
             .map(|file| LinkedFile::new(file.path).map_err(|_| ConversationError::InvalidInput))
             .collect::<Result<Vec<_>, _>>()?;
+        if message.press.is_some()
+            && !(images.is_empty()
+                && files.is_empty()
+                && message.uploads.is_empty()
+                && message.artifact.is_none()
+                && message.expected_ask_id.is_none()
+                && !message.returns_ask)
+        {
+            return Err(ConversationError::InvalidInput);
+        }
         let message = UserMessage::new(
             prompt,
             images,
@@ -219,6 +191,7 @@ impl ConversationService {
                 })
                 .transpose()?,
         )
+        .pressing(message.press)
         .passing_on(passed_on(message.person_words).map_err(|_| ConversationError::InvalidInput)?)
         .map_err(|_| ConversationError::InvalidInput)?;
         if !shows_whole(&message) {
@@ -459,10 +432,14 @@ impl ConversationService {
             {
                 Err(ConversationError::InvalidInput)?;
             }
+            if message.press.is_some() && matches!(mode, SubmissionMode::Steer) {
+                Err(ConversationError::InvalidInput)?;
+            }
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
             let returns_ask = message.returns_ask;
             let follows_up = message.follow_up_of.is_some();
+            let presses = message.press.is_some();
             let voice_grant_id = message.voice_grant_id.clone();
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
@@ -572,6 +549,13 @@ impl ConversationService {
                     })
                     .await
                     .flatten();
+                if original.is_none() && message.press().is_some() {
+                    live.agent
+                        .session()
+                        .read_snapshot(|snapshot| check_press(snapshot, &message))
+                        .await
+                        .unwrap_or(Err(ConversationError::Unavailable))?;
+                }
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {
                         if !matches!(
@@ -990,7 +974,7 @@ impl ConversationService {
                 return Err(ConversationError::TurnRunning.into());
             }
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
-            let settler = (writer.is_person() && !follows_up)
+            let settler = (writer.is_person() && !follows_up && !presses)
                 .then(|| {
                     super::super::reviewing::settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),

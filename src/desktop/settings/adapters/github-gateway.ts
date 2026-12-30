@@ -115,13 +115,24 @@ function failed(cause: unknown): GithubOutcome {
 export function githubGateway(options: {
   connected: () => Promise<GithubCalls>
   pollMs?: number
+  accounts?: {
+    readonly gatewayId: () => string
+    readonly told: (gatewayId: string, accountId: number | null) => void
+  }
 }): GithubGateway {
   const ask = async (
     call: (issues: GithubCalls["issues"]) => Promise<GithubConnection>,
   ): Promise<GithubOutcome> => {
+    const gatewayId = options.accounts?.gatewayId()
     try {
       const { issues } = await options.connected()
-      return { ok: true, view: viewOf(await call(issues)) }
+      const view = viewOf(await call(issues))
+      if (gatewayId !== undefined)
+        options.accounts?.told(
+          gatewayId,
+          view.kind === "connected" ? view.accountId : null,
+        )
+      return { ok: true, view }
     } catch (cause) {
       return failed(cause)
     }

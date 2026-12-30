@@ -954,6 +954,7 @@ permit (
     principal is NessaConversation::AgentTurn,
     action in [
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"view.show",
         NessaConversation::Action::"conversation.post"
     ],
     resource is NessaConversation::Conversation
@@ -1018,6 +1019,7 @@ permit (
     action in [
         NessaConversation::Action::"conversation.read_turns",
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"view.show",
         NessaConversation::Action::"conversation.post"
     ],
     resource is NessaConversation::Conversation

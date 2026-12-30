@@ -19,7 +19,7 @@ use nessa_agent_domain::{
             AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference, LinkedFile,
             McpAppSource, MessageSender, PersonWords,
             ProjectRuleContext as DomainProjectRuleContext, PromptText, UploadedFileReference,
-            UserMessage,
+            UserMessage, ViewId, ViewPress, ViewVersion,
         },
         questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
         sessions::ExecutionSessionId,
@@ -156,6 +156,32 @@ impl UserArtifact {
             self.version,
             self.quote.as_deref(),
             self.comment.as_deref(),
+        )
+        .map_err(corrupt)
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UserPress {
+    pub(super) view: String,
+    pub(super) version: String,
+    pub(super) action: String,
+}
+impl From<&ViewPress> for UserPress {
+    fn from(value: &ViewPress) -> Self {
+        Self {
+            view: value.view().to_string(),
+            version: value.version().to_string(),
+            action: value.action().to_owned(),
+        }
+    }
+}
+impl UserPress {
+    fn decode(self) -> Result<ViewPress, StorageError> {
+        ViewPress::new(
+            ViewId::read(&self.view).ok_or_else(|| corrupt("press view"))?,
+            ViewVersion::read(&self.version).ok_or_else(|| corrupt("press version"))?,
+            &self.action,
         )
         .map_err(corrupt)
     }
@@ -300,6 +326,8 @@ pub(super) struct Metadata {
     pub(super) user_uploads: Vec<UploadedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) user_artifact: Option<UserArtifact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) user_press: Option<UserPress>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) user_person_words: Vec<SavedPersonWords>,
     /// The app that wrote the message on the person's behalf; `null` when
@@ -624,6 +652,7 @@ impl From<&InvocationRecord> for Metadata {
                 .iter()
                 .map(Into::into)
                 .collect(),
+            user_press: value.request.user_message.press().map(UserPress::from),
             user_artifact: value
                 .request
                 .user_message
@@ -899,6 +928,7 @@ impl Metadata {
                 .map_err(corrupt)?
                 .sent_by(sender)
                 .asking(self.user_artifact.map(UserArtifact::decode).transpose()?)
+                .pressing(self.user_press.map(UserPress::decode).transpose()?)
                 .passing_on(
                     self.user_person_words
                         .into_iter()
@@ -1202,441 +1232,13 @@ impl From<Submission> for SubmissionMode {
 }
 
 #[cfg(test)]
-mod borrowed_event_tests {
-    use super::*;
-    #[test]
-    fn borrowed_text_and_thought_use_the_same_owned_codec_bytes_and_roundtrip() {
-        for (name, chunk) in [
-            ("Text", MessageChunk::text("π \"line\\\n")),
-            ("Thought", MessageChunk::thought("🙂\t")),
-            ("Text", MessageChunk::text("")),
-        ] {
-            let event = ExecutionEvent::new(
-                ExecutionId::new("output").unwrap(),
-                ExecutionUpdate::Message(chunk),
-            );
-            let borrowed = Event::from(&event);
-            let bytes = serde_json::to_vec(&borrowed).unwrap();
-            let owned: Event = serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(serde_json::to_vec(&owned).unwrap(), bytes);
-            let ExecutionUpdate::Message(chunk) = event.update() else {
-                unreachable!()
-            };
-            let expected = format!(
-                r#"{{"message_id":null,"execution_id":"output","update":{{"{name}":{}}}}}"#,
-                serde_json::to_string(chunk.as_str()).unwrap()
-            );
-            assert_eq!(bytes, expected.as_bytes());
-            let decoded = owned
-                .decode(
-                    CancellationContext::AtFact(
-                        &nessa_agent_domain::agent_execution::sessions::ExecutionSessionId::new(
-                            "remote",
-                        )
-                        .unwrap(),
-                    ),
-                    event.execution_id(),
-                )
-                .unwrap();
-            assert_eq!(decoded, event);
-        }
-    }
-
-    fn tool_event() -> ExecutionEvent {
-        ExecutionEvent::new(
-            ExecutionId::new("output").unwrap(),
-            ExecutionUpdate::Tool(
-                nessa_agent_domain::agent_execution::tools::ToolCallUpdate::new(
-                    nessa_agent_domain::agent_execution::tools::ToolCallId::new("tool-1").unwrap(),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                ),
-            ),
-        )
-    }
-
-    fn round_trip(event: &ExecutionEvent) -> (Vec<u8>, ExecutionEvent) {
-        let bytes = serde_json::to_vec(&Event::from(event)).unwrap();
-        let owned: Event = serde_json::from_slice(&bytes).unwrap();
-        let decoded = owned
-            .decode(
-                CancellationContext::AtFact(
-                    &nessa_agent_domain::agent_execution::sessions::ExecutionSessionId::new(
-                        "remote",
-                    )
-                    .unwrap(),
-                ),
-                event.execution_id(),
-            )
-            .unwrap();
-        (bytes, decoded)
-    }
-
-    #[test]
-    fn a_tool_event_keeps_the_hooks_choice_it_was_launched_with() {
-        for allowed in [false, true] {
-            let event = tool_event().with_native_hooks(allowed);
-            let (_, decoded) = round_trip(&event);
-            assert_eq!(decoded.native_hooks(), Some(allowed));
-            assert_eq!(decoded, event);
-        }
-        let (bytes, decoded) = round_trip(&tool_event());
-        assert!(!String::from_utf8(bytes).unwrap().contains("native_hooks"));
-        assert_eq!(decoded.native_hooks(), None);
-    }
-
-    #[test]
-    fn a_tool_event_keeps_the_time_it_was_received() {
-        let event = tool_event().with_observed_at_ms(1_700_000_000_123);
-        let (bytes, decoded) = round_trip(&event);
-        assert!(String::from_utf8(bytes)
-            .unwrap()
-            .contains(r#""at_ms":1700000000123"#));
-        assert_eq!(decoded.observed_at_ms(), Some(1_700_000_000_123));
-        assert!(!decoded.session_arrival());
-        assert_eq!(decoded, event);
-        let arrived = tool_event().stamped_at_arrival(1_700_000_000_123);
-        let (bytes, decoded) = round_trip(&arrived);
-        let saved = String::from_utf8(bytes).unwrap();
-        assert!(saved.contains(r#""at_ms":1700000000123"#));
-        assert!(saved.contains(r#""session_arrival":true"#));
-        assert!(decoded.session_arrival());
-        assert_eq!(decoded, arrived);
-        let (bytes, decoded) = round_trip(&tool_event());
-        assert!(!String::from_utf8(bytes).unwrap().contains("at_ms"));
-        assert_eq!(decoded.observed_at_ms(), None);
-    }
-
-    #[test]
-    fn a_deadline_and_its_answer_round_trip_and_a_corrupt_deadline_is_skipped() {
-        use nessa_agent_domain::agent_execution::permissions::{
-            PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
-            PermissionOption, PermissionOptionId, PermissionOptions, PermissionReviewDeadline,
-            PermissionScope, PermissionToolClass, STANDARD_ALLOW_REASON, STANDARD_DENY_REASON,
-            STANDARD_STOP_REASON,
-        };
-        use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolObservation};
-        use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
-        use std::time::Duration;
-
-        let deadline = PermissionReviewDeadline::new(
-            PermissionToolClass::Other,
-            Duration::from_secs(30),
-            PermissionEffect::Deny,
-            STANDARD_DENY_REASON,
-        )
-        .unwrap()
-        .stopping()
-        .promise(1_700_000_030_000)
-        .unwrap();
-        let options = PermissionOptions::new(
-            vec![PermissionOption::new(
-                PermissionOptionId::new("cancel").unwrap(),
-                "Cancel",
-                PermissionDecision::new(PermissionEffect::Deny, PermissionScope::request()),
-            )
-            .unwrap()],
-            &PermissionOfferPolicy::once_only(),
-        )
-        .unwrap();
-        let event = ExecutionEvent::new(
-            ExecutionId::new("output").unwrap(),
-            ExecutionUpdate::PermissionRequested {
-                id: PermissionId::new("permission").unwrap(),
-                tool_id: ToolCallId::new("tool").unwrap(),
-                observation: ToolObservation::default(),
-                input: ToolReviewInput {
-                    name: "Write".into(),
-                    arguments_json: "{}".into(),
-                },
-                options,
-                deadline: Some(deadline.clone()),
-            },
-        );
-        let borrowed = Event::from(&event);
-        let bytes = serde_json::to_vec(&borrowed).unwrap();
-        assert!(bytes.windows(8).any(|window| window == b"deadline"));
-        assert!(std::str::from_utf8(&bytes).unwrap().contains("stops_turn"));
-        let owned: Event = serde_json::from_slice(&bytes).unwrap();
-        let decoded = owned
-            .decode(
-                CancellationContext::AtFact(
-                    &nessa_agent_domain::agent_execution::sessions::ExecutionSessionId::new(
-                        "remote",
-                    )
-                    .unwrap(),
-                ),
-                event.execution_id(),
-            )
-            .unwrap();
-        let ExecutionUpdate::PermissionRequested {
-            deadline: restored, ..
-        } = decoded.update()
-        else {
-            panic!("review");
-        };
-        let restored = restored
-            .as_ref()
-            .expect("save and restore keep the deadline");
-        assert_eq!(restored.class(), PermissionToolClass::Other);
-        assert_eq!(restored.wait(), Duration::from_secs(30));
-        assert_eq!(restored.effect(), PermissionEffect::Deny);
-        assert_eq!(restored.reason(), STANDARD_STOP_REASON);
-        assert!(restored.stops_turn());
-        assert_eq!(restored.due_at_ms(), Some(1_700_000_030_000));
-        assert!(!restored.armed(), "a restored deadline is not a promise");
-        assert!(deadline.armed());
-        assert_eq!(decoded, event);
-
-        let answered = ExecutionEvent::new(
-            ExecutionId::new("output").unwrap(),
-            ExecutionUpdate::DeadlineAnswered {
-                id: PermissionId::new("permission").unwrap(),
-                effect: PermissionEffect::Deny,
-                reason: deadline.recorded_reason(),
-            },
-        );
-        let answered_owned: Event =
-            serde_json::from_slice(&serde_json::to_vec(&Event::from(&answered)).unwrap()).unwrap();
-        assert_eq!(
-            answered_owned
-                .decode(
-                    CancellationContext::AtFact(
-                        &nessa_agent_domain::agent_execution::sessions::ExecutionSessionId::new(
-                            "remote"
-                        )
-                        .unwrap(),
-                    ),
-                    answered.execution_id(),
-                )
-                .unwrap(),
-            answered
-        );
-
-        let blank = SavedDeadline {
-            class: SavedClass::ReadOnly,
-            wait_ms: 8_000,
-            effect: SavedEffect::Allow,
-            reason: " ".into(),
-            stops_turn: false,
-            due_at_ms: None,
-        };
-        assert!(restore_deadline(blank).is_none());
-        let zero = SavedDeadline {
-            class: SavedClass::Other,
-            wait_ms: 0,
-            effect: SavedEffect::Deny,
-            reason: STANDARD_DENY_REASON.into(),
-            stops_turn: false,
-            due_at_ms: None,
-        };
-        assert!(restore_deadline(zero).is_none());
-        let stopping_allow = SavedDeadline {
-            class: SavedClass::ReadOnly,
-            wait_ms: 8_000,
-            effect: SavedEffect::Allow,
-            reason: STANDARD_ALLOW_REASON.into(),
-            stops_turn: true,
-            due_at_ms: Some(1),
-        };
-        assert!(restore_deadline(stopping_allow).is_none());
-        let kept = restore_deadline(saved_deadline(&deadline)).unwrap();
-        assert_eq!(kept.reason(), STANDARD_STOP_REASON);
-        assert!(!kept.armed());
-    }
-}
+#[path = "../../tests/session_records/snapshot/borrowed_events.rs"]
+mod borrowed_event_tests;
 
 #[cfg(test)]
-mod asked_artifact_tests {
-    use super::*;
-    use crate::snapshot::{
-        checkpoint::{history_fixture, Snapshot, SnapshotRef},
-        decode::preflight_checkpoint,
-    };
-    use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-
-    fn checkpoint(snapshot: &SessionSnapshot) -> String {
-        serde_json::to_string(&SnapshotRef(snapshot)).unwrap()
-    }
-
-    fn decode(text: &str) -> Result<SessionSnapshot, StorageError> {
-        preflight_checkpoint(
-            format!(
-                r#"{{"schemaVersion":{},"snapshot":{text}}}"#,
-                StorageError::SCHEMA_VERSION,
-            )
-            .as_bytes(),
-        )?;
-        serde_json::from_str::<Snapshot>(text)
-            .map_err(corrupt)?
-            .decode()
-    }
-
-    fn asking(ask: ArtifactAsk) -> SessionSnapshot {
-        let mut snapshot = history_fixture(1);
-        let request = &mut snapshot.invocations[0].request;
-        request.user_message = request.user_message.clone().asking(Some(ask));
-        snapshot
-    }
-
-    #[test]
-    fn a_turn_keeps_the_artifact_it_asked_about_and_only_that() {
-        let plain = history_fixture(1);
-        assert!(!checkpoint(&plain).contains("user_artifact"));
-        let ask = ArtifactAsk::new(
-            "0123456789abcdef0123456789abcdef",
-            4,
-            Some("One."),
-            Some("fedcba9876543210fedcba9876543210"),
-        )
-        .unwrap();
-        let snapshot = asking(ask.clone());
-        let decoded = decode(&checkpoint(&snapshot)).unwrap();
-        assert_eq!(decoded, snapshot);
-        assert_eq!(
-            decoded.invocations[0].request.user_message.artifact(),
-            Some(&ask)
-        );
-        assert_eq!(
-            decoded.invocations[0].request.user_message.artifact_shown(),
-            None
-        );
-    }
-
-    #[test]
-    fn a_saved_ask_the_domain_would_refuse_is_corrupt() {
-        let text = checkpoint(&asking(
-            ArtifactAsk::new("0123456789abcdef0123456789abcdef", 1, None, None).unwrap(),
-        ));
-        let saved = r#""artifact":"0123456789abcdef0123456789abcdef","version":1"#;
-        assert_eq!(text.matches(saved).count(), 1);
-        for to in [
-            r#""artifact":"0123456789abcdef0123456789abcdef","version":0"#,
-            r#""artifact":"0123456789ABCDEF0123456789abcdef","version":1"#,
-            r#""artifact":"0123456789abcdef0123456789abcdef","version":1,"quote":"""#,
-            r#""artifact":"0123456789abcdef0123456789abcdef","version":1,"extra":1"#,
-        ] {
-            let from = saved;
-            assert!(
-                matches!(
-                    decode(&text.replacen(from, to, 1)),
-                    Err(StorageError::Corrupt(_))
-                ),
-                "{to}"
-            );
-        }
-    }
-}
+#[path = "../../tests/session_records/snapshot/asked_artifacts.rs"]
+mod asked_artifact_tests;
 
 #[cfg(test)]
-mod person_words_tests {
-    use super::*;
-    use crate::snapshot::{
-        checkpoint::{history_fixture, Snapshot, SnapshotRef},
-        decode::preflight_checkpoint,
-    };
-    use nessa_agent_domain::agent_execution::executions::{
-        AgentSource, Initiation as TurnInitiation,
-    };
-    use nessa_agent_ports::agent_execution::sessions::{validation, SessionSnapshot};
-
-    fn checkpoint(snapshot: &SessionSnapshot) -> String {
-        serde_json::to_string(&SnapshotRef(snapshot)).unwrap()
-    }
-
-    fn decode(text: &str) -> Result<SessionSnapshot, StorageError> {
-        preflight_checkpoint(
-            format!(
-                r#"{{"schemaVersion":{},"snapshot":{text}}}"#,
-                StorageError::SCHEMA_VERSION,
-            )
-            .as_bytes(),
-        )?;
-        let snapshot = serde_json::from_str::<Snapshot>(text)
-            .map_err(corrupt)?
-            .decode()?;
-        validation::validate(&snapshot)?;
-        Ok(snapshot)
-    }
-
-    fn passed_on(turn: &str, text: &str) -> PersonWords {
-        PersonWords::new(
-            ExecutionId::new(turn).unwrap(),
-            PromptText::new(text).unwrap(),
-        )
-        .unwrap()
-    }
-
-    fn carrying(by_agent: bool, words: Vec<PersonWords>) -> SessionSnapshot {
-        let mut snapshot = history_fixture(1);
-        let record = &mut snapshot.invocations[0];
-        record.request.user_message =
-            UserMessage::text_only(PromptText::new("over to you").unwrap());
-        if by_agent {
-            let source = AgentSource::new(
-                "00000000-0000-4000-8000-000000000009",
-                ExecutionId::new("lead-turn").unwrap(),
-            )
-            .unwrap();
-            record.initiation = TurnInitiation::agent(source.clone());
-            record.request.user_message = record
-                .request
-                .user_message
-                .clone()
-                .sent_by(MessageSender::Agent(source));
-        }
-        record.request.user_message = record
-            .request
-            .user_message
-            .clone()
-            .passing_on(words)
-            .unwrap();
-        snapshot
-    }
-
-    #[test]
-    fn spec_words_004_an_agents_message_keeps_the_persons_words_it_passes_on() {
-        assert!(!checkpoint(&carrying(true, Vec::new())).contains("user_person_words"));
-        let snapshot = carrying(
-            true,
-            vec![
-                passed_on("turn-1", " Keep the old names.\n"),
-                passed_on("turn-2", &"w".repeat(PersonWords::MAX_TEXT_BYTES - 64)),
-            ],
-        );
-        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
-    }
-
-    #[test]
-    fn spec_words_003_saved_words_no_agent_could_have_passed_on_are_corrupt() {
-        let by_person = carrying(false, vec![passed_on("turn-1", "mine")]);
-        assert!(matches!(
-            decode(&checkpoint(&by_person)),
-            Err(StorageError::Corrupt(_))
-        ));
-        let text = checkpoint(&carrying(true, vec![passed_on("turn-1", "mine")]));
-        let saved = r#"{"turn":"turn-1","text":"mine"}"#;
-        assert_eq!(text.matches(saved).count(), 1);
-        let long = "w".repeat(PersonWords::MAX_TEXT_BYTES + 1);
-        for to in [
-            r#"{"turn":"","text":"mine"}"#.to_owned(),
-            r#"{"turn":"turn-1","text":""}"#.to_owned(),
-            r#"{"turn":"turn-1","text":"mine","extra":1}"#.to_owned(),
-            r#"{"turn":"turn-1"}"#.to_owned(),
-            format!(r#"{{"turn":"turn-1","text":"{long}"}}"#),
-            [saved; UserMessage::MAX_PERSON_WORDS + 1].join(","),
-        ] {
-            assert!(
-                matches!(
-                    decode(&text.replacen(saved, &to, 1)),
-                    Err(StorageError::Corrupt(_))
-                ),
-                "{}",
-                &to[..to.len().min(80)]
-            );
-        }
-    }
-}
+#[path = "../../tests/session_records/snapshot/person_words.rs"]
+mod person_words_tests;

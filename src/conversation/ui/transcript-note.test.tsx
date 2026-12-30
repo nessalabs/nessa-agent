@@ -47,7 +47,7 @@ const note = (id: string, change: Partial<Note> = {}): Note => ({
   ...change,
 })
 
-const turn = (executionId: string, asked: string, said: string): Turn[] => [
+const turn = (executionId: string, asked: string, said: string): [Turn, Turn] => [
   {
     id: `${executionId}:user`,
     from: "user",
@@ -209,6 +209,34 @@ it("shows each note right after the turn or waiting input it followed, and one l
     "Fourth ask",
     "note:after-waiting",
   ])
+})
+
+it("shows a card once, after the last words of the turn that showed it, when a message joined that turn (CHATVIEW-007)", async () => {
+  const [asked, answered] = turn("one", "First ask", "Before. After.")
+  const card = {
+    viewId: "0123456789abcdef0123456789abcdef",
+    version: "1.0",
+    state: "open" as const,
+    kind: "message" as const,
+    message: { to: "Mia", text: "Running late." },
+    actions: [{ id: "send", label: "Send", answer: "Send it." }],
+    fallback: "A message to Mia is ready.",
+  }
+  const joined: Turn = {
+    id: "joined:user",
+    from: "user",
+    turnId: "joined",
+    receipt: "delivered",
+    steeringTarget: "one",
+    steeringOffset: 7,
+    content: textContent("Also this"),
+  }
+  const answer = { ...answered, views: [card] } as Turn
+  await render(conversation([], [asked, joined, answer]))
+  const cards = container.querySelectorAll("[data-view]")
+  expect(cards).toHaveLength(1)
+  const words = container.textContent ?? ""
+  expect(words.lastIndexOf("After.")).toBeLessThan(words.indexOf("Running late."))
 })
 
 it("labels each note with who left it, from where, and where it stands", async () => {

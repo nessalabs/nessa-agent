@@ -1,5 +1,5 @@
 use super::super::ConversationService;
-use super::submit::has_room_for;
+use super::message_room::has_room_for;
 use super::turn_origins::owner_wrote;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
 use nessa_agent_domain::agent_execution::prompts::UserMessage;

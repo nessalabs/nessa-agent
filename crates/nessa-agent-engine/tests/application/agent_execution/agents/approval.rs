@@ -3,6 +3,8 @@
 
 use super::MemoryStorage;
 use crate::application::agent_execution::support::*;
+use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
+use nessa_agent_domain::agent_execution::sessions::{ViewBody, ViewIntent};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
@@ -137,13 +139,22 @@ impl AgentProvider for Provider {
     }
 }
 
-/// Keeps the preset each admission record names, in order.
+/// Keeps each admission record, in order.
 #[derive(Default)]
-struct AdmissionAudit(Mutex<Vec<Option<ApprovalMode>>>);
+struct AdmissionAudit(Mutex<Vec<QueueAdmissionRecord>>);
+impl AdmissionAudit {
+    fn modes(&self) -> Vec<Option<ApprovalMode>> {
+        let records = self.0.lock().unwrap();
+        records
+            .iter()
+            .map(|record| record.approval_mode())
+            .collect()
+    }
+}
 impl ExecutionAudit for AdmissionAudit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         if let ExecutionAuditRecord::QueueAdmitted(admitted) = &record {
-            self.0.lock().unwrap().push(admitted.approval_mode());
+            self.0.lock().unwrap().push(admitted.clone());
         }
         Box::pin(async { Ok(()) })
     }
@@ -231,6 +242,39 @@ async fn finish_steering(agent: &Agent, id: &str) {
 }
 
 #[tokio::test]
+async fn an_admission_names_the_button_it_pressed() {
+    let Prepared { agent, audit, .. } = prepared().await;
+    finish(&agent, "shows").await;
+    let view = ViewId::from_bytes([1; 16]);
+    let shown = agent
+        .session_manager()
+        .record_view(
+            ExecutionId::new("shows").unwrap(),
+            ViewIntent::Show {
+                view,
+                body: ViewBody::new("{}").unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    let version = ViewVersion::new(shown.revision, 0).unwrap();
+    let press = ViewPress::new(view, version, "send").unwrap();
+    let mut pressed = request("pressed");
+    pressed.user_message = pressed.user_message.pressing(Some(press.clone()));
+    let by = ActionContext::new("person", "panel", "press").unwrap();
+    let receipt = agent
+        .enqueue(pressed, Submitter::owner(by.clone()))
+        .await
+        .unwrap();
+    assert_eq!(receipt.wait().await, Ok(ExecutionOutcome::Completed));
+    let records = audit.0.lock().unwrap().clone();
+    let named: Vec<_> = records.iter().map(|record| record.press()).collect();
+    assert_eq!(named, [None, Some(&press)]);
+    assert_eq!(records[1].actor(), &by);
+    agent.close(close_action()).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_verified_approval_change_is_retained_by_later_attachments_and_admissions() {
     let Prepared {
         agent,
@@ -277,7 +321,7 @@ async fn a_verified_approval_change_is_retained_by_later_attachments_and_admissi
     finish_steering(&agent, "steered-next").await;
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Auto));
     assert_eq!(
-        *audit.0.lock().unwrap(),
+        audit.modes(),
         [
             Some(ApprovalMode::Auto),
             Some(ApprovalMode::Auto),
@@ -328,7 +372,7 @@ async fn an_attachment_the_agent_recovers_by_itself_keeps_the_live_mode() {
     assert_eq!(*backend.applied.lock().unwrap(), [ApprovalMode::Auto]);
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Auto));
     assert_eq!(
-        *audit.0.lock().unwrap(),
+        audit.modes(),
         [Some(ApprovalMode::Auto), Some(ApprovalMode::Auto)]
     );
     agent.close(close_action()).await.unwrap();
@@ -377,7 +421,7 @@ async fn admit_across_close(steer: bool) -> (Result<(), AgentError>, Vec<Option<
     release.send(()).expect("admission save is still waiting");
     let result = admitted.await.expect("admission task");
     closing.await.expect("close task").expect("close");
-    let modes = audit.0.lock().unwrap().clone();
+    let modes = audit.modes();
     (result, modes)
 }
 
@@ -450,14 +494,14 @@ async fn a_dropped_approval_caller_still_publishes_its_acknowledged_mode_for_adm
     finish(&agent, "after-dropped-caller").await;
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Auto));
     assert_eq!(*backend.applied.lock().unwrap(), [ApprovalMode::Auto]);
-    assert_eq!(*audit.0.lock().unwrap(), [Some(ApprovalMode::Auto)]);
+    assert_eq!(audit.modes(), [Some(ApprovalMode::Auto)]);
     agent
         .set_approval_mode(ApprovalMode::Ask, close_action())
         .await
         .unwrap();
     finish(&agent, "after-repeated-change").await;
     assert_eq!(
-        *audit.0.lock().unwrap(),
+        audit.modes(),
         [Some(ApprovalMode::Auto), Some(ApprovalMode::Ask)]
     );
     agent.close(close_action()).await.unwrap();
@@ -604,7 +648,7 @@ async fn a_turn_that_asks_for_a_mode_is_refused_where_it_would_run_at_another() 
         .await
         .unwrap();
     assert_eq!(
-        *audit.0.lock().unwrap(),
+        audit.modes(),
         [Some(ApprovalMode::Auto), Some(ApprovalMode::Auto)]
     );
     let saved = agent

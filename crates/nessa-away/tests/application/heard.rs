@@ -71,3 +71,62 @@ fn spec_away_008_a_tool_is_told_again_only_when_it_changed() {
     assert_eq!(heard.fresh(Vec::new(), &now, &tool("running")).len(), 0);
     assert_eq!(heard.fresh(Vec::new(), &now, &tool("completed")).len(), 1);
 }
+
+fn card(version: &str, state: &str) -> Value {
+    json!({
+        "viewId": "7", "version": version, "state": state,
+        "fallback": "A message to Mia is ready.",
+        "message": {"to": "Mia", "text": "Hi"},
+    })
+}
+
+fn far(turn: Vec<Value>, changed: Vec<Value>) -> View {
+    serde_json::from_value(json!({
+        "messages": [{"turnId": "turn", "status": "running", "views": turn}],
+        "changedViews": changed,
+    }))
+    .unwrap()
+}
+
+const CARD_WORDS: &str = "\n\nA message to Mia is ready.\n\nMia: Hi\n\n";
+
+#[test]
+fn a_card_from_the_far_agent_is_told_in_words_once_for_each_revision() {
+    let mut heard = Heard::default();
+    let mut tell =
+        |version: &str, state: &str| text(&heard.cards(&far(vec![card(version, state)], vec![])));
+    assert_eq!(tell("1.0", "open"), CARD_WORDS);
+    assert_eq!(tell("1.0", "open"), "");
+    assert_eq!(tell("1.0", "answered"), "");
+    assert_eq!(tell("1.1", "open"), "");
+    assert_eq!(tell("2.0", "open"), CARD_WORDS);
+    assert_eq!(tell("2.0", "ended"), "");
+}
+
+#[test]
+fn a_card_from_an_earlier_turn_is_told_again_only_when_this_turn_changes_it() {
+    let before = far(vec![card("1.0", "open")], vec![]);
+    let mut heard = Heard::since(&before);
+    assert_eq!(text(&heard.cards(&before)), "");
+    assert_eq!(
+        text(&heard.cards(&far(vec![card("2.0", "open")], vec![]))),
+        CARD_WORDS
+    );
+    assert_eq!(
+        text(&heard.cards(&far(vec![], vec![card("3.0", "open")]))),
+        CARD_WORDS
+    );
+    let mut again = heard.next_try();
+    assert_eq!(
+        text(&again.cards(&far(vec![], vec![card("3.0", "open")]))),
+        ""
+    );
+}
+
+#[test]
+fn a_far_card_is_told_with_its_subject() {
+    let mut mail = card("1.0", "open");
+    mail["message"]["subject"] = json!("Friday");
+    let said = text(&Heard::default().cards(&far(vec![mail], vec![])));
+    assert!(said.contains("Mia, Friday: Hi"), "{said}");
+}

@@ -132,7 +132,7 @@ impl ScheduledCommandEvidence {
         surface: &str,
         prompt: &str,
     ) -> Result<Self, ConversationError> {
-        let fingerprint = super::mutation::submission_fingerprint(
+        let fingerprint = super::submission_fingerprint::submission_fingerprint(
             execution,
             &super::super::SubmittedMessage {
                 uploads: Vec::new(),

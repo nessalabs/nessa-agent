@@ -12,7 +12,7 @@ summary: Resting the pointer on a browser tab behind the front one shows a card
   for the address it still knows.
 sources:
   - docs/state/tla/services/desktop/workspace/BrowserTabPreview.tla
-  - src/desktop/issues/model/tab-card.ts
+  - src/desktop/model/hover-card.ts
   - src/desktop/issues/model/tab-pages.ts
   - src/desktop/issues/ui/browser-tab.tsx
   - src/desktop/issues/ui/kept-pages.tsx
@@ -73,7 +73,7 @@ its host.
 | The colour at the page's top edge | the native page; the header's tint is changed only by `stepTint` (`src/desktop/browser/model/page-tint.ts`) | the same `read`, asked for at once when the shown page says its top may have changed; see [the header's colour](../../../../../design/features/desktop/browser-page-tint.md) |
 | Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
 | A tab's address, sound and picture, for its card and speaker | the window's kept pages (`ui/kept-pages.tsx`), for every project and Recents row at once, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` from `onPageGone`, sent where the browser view lets its native page go |
-| Whether a card is open, waiting or warm | the tab strip (`stepCard` in `model/tab-card.ts`) | pointer, timer and tab events |
+| Whether a card is open, waiting or warm | the tab strip (`stepCard` in `src/desktop/model/hover-card.ts`) | pointer, timer and tab events |
 
 The window never guesses a page's address or sound.
 A tab keeps a picture only while it is of the address the tab is on. When the
@@ -118,7 +118,7 @@ stateDiagram-v2
 
 The card's surface is opaque from its first frame, since it covers a
 picture of the page; only its contents fade in, over 140ms. Once one card has shown, moving straight to the next tab opens its card at
-once and without motion, the same as tooltips. `tab-card.test.ts` drives
+once and without motion, the same as tooltips. `hover-card.test.ts` drives
 random runs of every event and checks that a card only ever names an open tab
 behind the front one.
 
@@ -156,6 +156,10 @@ only then hidden; the card shows after that. When the card goes, the page is
 shown again before the picture is removed. The swap and its model are
 [keep the page still under a card or menu](browser-page-cover.md). The card's
 own small picture is not used for this.
+
+A chat's card ([its rules](../../../../../design/features/desktop/chat-hover-card.md))
+follows the same `stepCard`, with a `parting` state because the pointer can go into
+it, and holds the page still in the same way.
 
 ## Model
 

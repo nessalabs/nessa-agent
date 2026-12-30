@@ -2,7 +2,7 @@
 
 use super::{
     AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference,
+    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference, ViewPress,
 };
 use crate::{
     agent_execution::ExecutionError,
@@ -212,6 +212,7 @@ pub struct UserMessage {
     history: Option<Box<CarriedHistory>>,
     artifact: Option<Box<ArtifactAsk>>,
     artifact_shown: Option<Box<ArtifactShown>>,
+    press: Option<Box<ViewPress>>,
     person_words: Box<[PersonWords]>,
 }
 impl UserMessage {
@@ -311,6 +312,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            press: None,
             person_words: Box::default(),
         })
     }
@@ -329,6 +331,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            press: None,
             person_words: Box::default(),
         }
     }
@@ -496,6 +499,19 @@ impl UserMessage {
     /// message but an agent's that attached some.
     pub fn person_words(&self) -> &[PersonWords] {
         &self.person_words
+    }
+    /// This message, sent by `press`, or by no button of a view. Its text is
+    /// what the button says to the agent.
+    #[must_use]
+    pub fn pressing(self, press: Option<ViewPress>) -> Self {
+        Self {
+            press: press.map(Box::new),
+            ..self
+        }
+    }
+    /// The press that sent this message, when a view's button did.
+    pub fn press(&self) -> Option<&ViewPress> {
+        self.press.as_deref()
     }
     /// The artifact this message asks about, when it asks about one.
     pub fn artifact(&self) -> Option<&ArtifactAsk> {

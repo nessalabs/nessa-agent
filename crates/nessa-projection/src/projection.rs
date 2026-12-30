@@ -1,3 +1,6 @@
+use crate::agent_views::{
+    changed_views, pressed, turn_views, unlisted_views, MAX_CHANGED_VIEW_BYTES,
+};
 use crate::posts::PostedTurns;
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
@@ -40,6 +43,7 @@ use nessa_agent_ports::agent_execution::{
     },
 };
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+use nessa_session_view::agent_view::ConversationAgentView;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
 use nessa_session_view::nudge;
@@ -243,6 +247,7 @@ pub struct Projection {
     tool_rows: HashMap<(String, String), usize>,
     plan: Option<SavedPlan>,
     turn_plans: HashMap<String, TurnPlan>,
+    turn_views: HashMap<String, Vec<ConversationAgentView>>,
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     person_turns: HashSet<String>,
     posted: Option<Arc<PostedTurns>>,
@@ -769,6 +774,7 @@ impl Projection {
                 .map(|snapshot| unfinished_not_live(snapshot, &live_here))
                 .unwrap_or_default(),
         };
+        let shown_views = snapshot.map_or_else(HashMap::new, turn_views);
         let mut projection = Self {
             turns: snapshot.map_or_else(HashMap::new, |snapshot| {
                 snapshot
@@ -804,6 +810,7 @@ impl Projection {
             tool_rows: HashMap::new(),
             plan: snapshot.and_then(saved_plan),
             turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
+            turn_views: shown_views.clone(),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
@@ -843,6 +850,8 @@ impl Projection {
                     .map(lease_view),
                 setup: Vec::new(),
                 companions: Vec::new(),
+                changed_views: snapshot
+                    .map_or_else(Vec::new, |snapshot| changed_views(snapshot, &shown_views)),
                 artifacts: Vec::new(),
                 artifacts_total: 0,
                 artifacts_unread: false,
@@ -1271,6 +1280,7 @@ impl Projection {
             files: Vec::new(),
             uploads: Vec::new(),
             artifact: None,
+            press: None,
             person_words: Vec::new(),
             app: None,
             agent: None,
@@ -1279,6 +1289,7 @@ impl Projection {
             status: ConversationMessageStatus::Running,
             error: None,
             plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
+            views: self.turn_views.get(id).cloned().unwrap_or_default(),
         });
         self.view.messages.len() - 1
     }
@@ -2002,6 +2013,7 @@ impl Projection {
                 quote: ask.quote().map(str::to_owned),
                 comment_id: ask.comment(),
             });
+        self.view.messages[index].press = pressed(record).filter(|_| !internal);
         self.view.messages[index].person_words =
             records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
@@ -2249,14 +2261,23 @@ pub fn bound_view(view: ConversationView) -> ConversationView {
 
 pub fn bound_view_within(
     mut view: ConversationView,
-    limit: usize,
+    whole: usize,
     interactions: bool,
 ) -> ConversationView {
+    let changed = std::mem::take(&mut view.changed_views);
+    let mut kept_free = if changed.is_empty() {
+        0
+    } else {
+        encoded_len(&changed)
+            .min(MAX_CHANGED_VIEW_BYTES)
+            .min(whole / 2)
+    };
     if view.earlier {
         clear_fork_turns(&mut view);
     }
     let mut size = encoded_len(&view);
     loop {
+        let limit = whole - kept_free;
         let crowded = view.tools.len() > MAX_VIEW_TOOLS;
         if size <= limit && !crowded {
             size = encoded_len(&view);
@@ -2395,6 +2416,10 @@ pub fn bound_view_within(
         if !interactions && !gives_up_anything_but_interactions(&view) {
             break;
         }
+        if kept_free > 0 {
+            kept_free = 0;
+            continue;
+        }
         view.truncated = true;
         if !view.notes.is_empty() {
             size = removed(size, &view.notes.remove(0));
@@ -2409,6 +2434,8 @@ pub fn bound_view_within(
             break;
         }
     }
+    let room = whole.saturating_sub(encoded_len(&view) + ",\"changedViews\":[]".len());
+    view.changed_views = unlisted_views(changed, &view.messages, room);
     if view.pending.iter().any(|pending| {
         !view.messages.iter().any(|message| {
             message.execution_id == pending.execution_id && message.starts_at.is_none()
@@ -2431,6 +2458,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     input.retained_text = 0;
     input.starts_at = None;
     input.plan = None;
+    input.views.clear();
     page.messages.push(input);
     encoded_len(&page) <= MAX_VIEW_BYTES
 }
@@ -2476,6 +2504,7 @@ pub fn earlier_turns(
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
     let plans = turn_plans(snapshot);
+    let mut views = turn_views(snapshot);
     let posted = PostedTurns::of(snapshot).map(Arc::new);
     let mut base = Projection::new(
         conversation_id.to_owned(),
@@ -2522,6 +2551,9 @@ pub fn earlier_turns(
         }
         if let Some(plan) = plans.get(id).filter(|_| to.is_none()) {
             projection.turn_plans.insert(id.to_owned(), plan.clone());
+        }
+        if let Some(shown) = views.remove(id).filter(|_| to.is_none()) {
+            projection.turn_views.insert(id.to_owned(), shown);
         }
         projection.record(record, restarted.contains(id));
         projection.posted.clone_from(&posted);
@@ -2691,7 +2723,7 @@ fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) ->
     size
 }
 
-fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+pub(crate) fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
 }
 
@@ -2781,6 +2813,9 @@ fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }
 
+#[cfg(test)]
+#[path = "../tests/agent_views.rs"]
+mod agent_view_tests;
 #[cfg(test)]
 #[path = "../tests/posts.rs"]
 mod post_tests;

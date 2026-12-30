@@ -16,6 +16,7 @@ function listingOf(files: readonly ChangedFile[], version: string): ChangeListin
     root,
     repository: {
       name: "nessa-agent",
+      github: "nessalabs/nessa-agent",
       branch: "claude/split-panes",
       baseRef: "main",
       baseCommit: "4b2e1d0",
@@ -44,6 +45,9 @@ const changes: Readonly<Record<string, { listing: ChangeListing; guide: ChangeGu
 
 export function sampleChanges(): ChangesSource {
   return {
+    async glance({ rawId }) {
+      return changes[rawId]?.listing ?? { state: "notRepository" }
+    },
     async read(sessionId) {
       return changes[sessionId]?.listing ?? { state: "notRepository" }
     },
