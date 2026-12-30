@@ -39,7 +39,7 @@
 }
 
 .question-dock-body:has(> .question-dock-command) {
-  min-height: 57px;
+  min-height: 47px;
 }
 
 .question-dock-head {

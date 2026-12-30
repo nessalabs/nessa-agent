@@ -57,7 +57,7 @@ arrow beside Allow. Typing something else is also an answer.
 | --- | --- | --- |
 | Which reviews wait, and what became of each | the gateway | the conversation view the panel follows |
 | Which waiting question is in front, whether it has been drawn long enough, and what an open "Allow all" covers | `AskDesk` in `panel-asks.ts`, held by `usePermissionAsks` | `PermissionQuestion` draws it |
-| What a send does to waiting questions | `sendEffect` in `send-effect.ts`, asked only by `sendDraft` | every way of sending (typing, Retry, Send again) turns down every loaded question; an answer to the agent's own question turns down none |
+| What a send does to waiting questions | `sendEffect` in `send-effect.ts`, asked only by `sendDraft` | every way of sending (typing, Retry, Send again) turns down every loaded question; an answer to the agent's own question turns down none. Asking again after a lost reply is not a new send: it repeats the same message |
 | Which server and tool ask | `askedTool` in `asked-tool.ts` | the sentence, the choices and the Details |
 | What the question says | `askWords` in `permission-words.ts` | one sentence, a detail, a command, and every argument and the tool's name under Details |
 | Which choices are offered | `askChoices` in `permission-choices.ts` | Allow, Not now, and lasting choices only where their label says what they cover |

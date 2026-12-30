@@ -1,4 +1,8 @@
-import { permissionTargets, preparedSubmissionFields } from "@nessa/client/internal"
+import {
+  executionTargets,
+  permissionTargets,
+  preparedSubmissionFields,
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -90,6 +94,8 @@ const view: ConversationView = {
 async function fixture(
   outcomes: Readonly<Record<string, ControlOutcome>> = {},
   gates: Readonly<Record<string, Promise<void>>> = {},
+  words: Promise<void>[] = [],
+  listed = view,
 ) {
   const calls: string[] = []
   const modes: string[] = []
@@ -116,11 +122,12 @@ async function fixture(
         },
         submit: vi.fn(async (prepared) => {
           calls.push("words")
+          await words.shift()
           modes.push(preparedSubmissionFields(prepared).mode)
           return echo.submit(prepared)
         }),
         follow: (_id: string, follower: ConversationFollower) => {
-          queueMicrotask(() => follower.view(view))
+          queueMicrotask(() => follower.view(listed))
           return () => {}
         },
       },
@@ -183,6 +190,35 @@ it("[PANELASK-005|test|words-after-the-answers] sends the words once every quest
   expect(calls).toEqual(["a", "b", "words"])
   expect(chat().controlPending).toBe(false)
   expect(chat().draft).toEqual([])
+})
+
+it("[PANELASK-005|test|asked-again-after-a-lost-reply] asking again about an unconfirmed message leaves newer questions waiting", async () => {
+  const lost = Promise.reject(new Error("the reply was lost"))
+  lost.catch(() => {})
+  const listed = { ...view, permissions: [] as ConversationView["permissions"] }
+  const { store, calls, chat, send } = await fixture({}, {}, [lost], listed)
+  await send("go on")
+  const sent = chat().turns.find((turn) => turn.from === "user")
+  if (sent?.from !== "user" || !sent.turnId) throw new Error("no message was sent")
+  expect(sent.receipt).toBe("unknown")
+  listed.permissions = view.permissions
+  listed.revision = "two"
+  await store.dispatch(followConversation("c0"))
+  expect(chat().remote?.permissions).toHaveLength(2)
+  await store.dispatch(
+    controlConversation({
+      id: "c0",
+      control: {
+        kind: "retry",
+        target: executionTargets({
+          sessionId: server,
+          messages: [{ turnId: sent.turnId }],
+          pending: [],
+        })[0]!,
+      },
+    }),
+  )
+  expect(calls).toEqual(["words", "words"])
 })
 
 it.each(["settled", "applied"] as const)(
