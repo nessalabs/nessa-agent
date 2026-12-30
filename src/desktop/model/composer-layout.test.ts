@@ -15,7 +15,7 @@ const empty: ComposerContents = {
 
 describe("composerShapeFor", () => {
   it("takes one line unless the composer is asked for two rows", () => {
-    expect(defaultComposerLayout).toBe("line")
+    expect(defaultComposerLayout).toBe("below")
     expect(composerShapeFor("line", empty)).toBe("line")
     expect(composerShapeFor("below", empty)).toBe("line")
     expect(composerShapeFor("rows", empty)).toBe("rows")

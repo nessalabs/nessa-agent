@@ -71,11 +71,14 @@ import {
   onScreen,
   sessionOf,
   sideChatOf,
+  startsIn,
   type ComposerDraft,
   type ComposerSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
+import { baseChoiceOf } from "../../application/usecases/chat-base"
+import { baseDiagnostic, baseOf, refusesBase } from "../../model/chat-base"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import {
@@ -85,7 +88,6 @@ import {
   profileTurnNow,
   chatProfilesSettled,
   teamChat,
-  startsIn,
 } from "./profile-commands"
 import { workspaceActions } from "./slice"
 
@@ -99,6 +101,9 @@ const {
   messageDelivered,
   messageResent,
   messageSent,
+  baseAsked,
+  baseRefused,
+  baseUnsure,
   sendFailed,
 } = workspaceActions
 
@@ -179,6 +184,9 @@ function deliver(
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
     if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
+    const isStart = !knownToSource(session)
+    if (isStart) dispatch(baseAsked({ sessionId }))
+    const base = baseOf(baseChoiceOf(getState().workspace, sessionId))
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
         sessionId,
@@ -220,6 +228,7 @@ function deliver(
               channelId: startsIn(state, session.channelId, sessionId),
               title: session.title,
               ...(access ? { access } : {}),
+              ...(base ? { base } : {}),
             },
       })
     try {
@@ -244,6 +253,12 @@ function deliver(
           ? error.uncertain
           : undefined
       const outcome = messageOutcome(reason, uncertain)
+      if (isStart)
+        dispatch(
+          error instanceof WorkspaceSourceError && refusesBase(error.diagnostic?.code)
+            ? baseRefused({ sessionId })
+            : baseUnsure({ sessionId }),
+        )
       if (stillHeld())
         dispatch(
           sendFailed({
@@ -256,7 +271,7 @@ function deliver(
               : {}),
             diagnostic:
               error instanceof WorkspaceSourceError
-                ? error.diagnostic
+                ? baseDiagnostic(base, error.diagnostic)
                 : {
                     message:
                       error instanceof Error

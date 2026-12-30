@@ -1,5 +1,5 @@
 import { flow, matrix, type Feature, type PlayContext } from "@nessalabs/lightbox"
-import { desktop, keyFor, openChat } from "../../lightbox/window"
+import { advancedMode, desktop, keyFor, openChat } from "../../lightbox/window"
 
 export default {
   title: "Window/Workspace",
@@ -70,6 +70,14 @@ const views = {
   "Project settings": ({ press }: PlayContext) => press("Settings for desktop-app"),
   "Pane actions": ({ press }: PlayContext) => press("Pane actions"),
   "Composer more": ({ press }: PlayContext) => press("More"),
+  "Place of a new chat": async (context: PlayContext) => {
+    await advancedMode(context)
+    await context.press("Back to nessa Studio")
+    await context.gone("#settings-panel")
+    await context.key(keyFor("newSession"))
+    await context.press(/^Works in/)
+    await context.find('[role="menu"]')
+  },
 } satisfies Record<string, (context: PlayContext) => Promise<void>>
 
 type View = keyof typeof views

@@ -40,6 +40,7 @@ import {
   type ComposerSelection,
   type WorkspaceState,
 } from "../workspace-state"
+import { choicesAtStart } from "./chat-base"
 import { draftHome } from "./panes"
 
 function startingRun(state: WorkspaceState, sessionId: string): WorkspaceState {
@@ -97,6 +98,7 @@ export function messageSent(
             chosenModels: draft.model
               ? { ...state.chosenModels, [sessionId]: draft.model }
               : state.chosenModels,
+            baseChoices: choicesAtStart(state, sessionId),
           },
           startSession(
             draft,
@@ -479,6 +481,7 @@ export function unsentDiscarded(
         ? fallback
         : undefined
   const access = entry(discarded.accessChoices, sessionId)
+  const base = entry(discarded.baseChoices, sessionId)
   const unlisted = forgetSession(discarded, sessionId)
   if (!home) {
     const panes = unlisted.panes
@@ -505,6 +508,9 @@ export function unsentDiscarded(
           access?.state === "chosen"
             ? { ...unlisted.accessChoices, [sessionId]: access }
             : unlisted.accessChoices,
+        baseChoices: base
+          ? { ...unlisted.baseChoices, [sessionId]: base }
+          : unlisted.baseChoices,
       }
     : unlisted
 }

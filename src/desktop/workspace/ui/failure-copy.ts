@@ -119,6 +119,16 @@ export function unsentLabel(
       return "May not have been sent"
     case "agent_sign_in_required":
       return "Not signed in"
+    case "not_a_repository":
+      return "Not a Git repository"
+    case "branch_not_found":
+      return "Branch not found"
+    case "own_copy_not_made":
+      return "Worktree not made"
+    case "earlier_worktree_in_the_way":
+      return "Old worktree in the way"
+    case "own_worktree_not_offered":
+      return "No worktrees here"
     case "environment_not_configured":
       return "Boat not connected"
     case "model_account_missing":

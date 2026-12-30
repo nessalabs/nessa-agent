@@ -50,6 +50,7 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.NotARepository]: "failed",
   [SessionErrorCode.BranchNotFound]: "failed",
   [SessionErrorCode.FolderOnOtherBranch]: "failed",
+  [SessionErrorCode.OwnCopyNotMade]: "failed",
   [SessionErrorCode.AgentUnsupported]: "failed",
   [SessionErrorCode.AgentUnavailable]: "failed",
   [SessionErrorCode.ContextNotRestored]: "failed",
