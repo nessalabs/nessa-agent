@@ -14,6 +14,8 @@ import {
 } from "../adapters/store/project-tabs-commands"
 import { placesActions, tabsOf } from "../adapters/store/places-slice"
 import { chatsPeek } from "../model/project-tabs"
+import { appSpaceOf } from "../model/space"
+import { createToasts, ToastsProvider } from "../../toasts"
 import { ProjectChats } from "./project-chats"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -63,6 +65,56 @@ it("[COMPANION-006|test|keys-stay-in-the-list] keeps a peeked chat where it is w
   expect(peeked()).toBe(first)
   await press(document.querySelector("[data-peek]"), "ArrowDown")
   expect(peeked()).not.toBe(first)
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+it("[SPACE-008|test|project-not-read-starts-nothing] tells the person when the app's project can't be found, and starts no chat", async () => {
+  const index = testIndex()
+  const own = "desktop"
+  const place = appSpaceOf("planner")
+  const store = testStore(
+    fakeSource({
+      ...index,
+      channels: index.channels.filter(({ id }) => id !== own),
+      sessions: index.sessions.filter(({ channelId }) => channelId !== own),
+    }),
+  )
+  await store.dispatch(loadWorkspace())
+  await settle()
+  const apps = [{ appId: "planner", project: own, keepsChats: true }]
+  store.dispatch(placesActions.appsListed({ apps }))
+  store.dispatch(showProject(place))
+  store.dispatch(placesActions.newTabAdded({ project: place }))
+  const { front } = tabsOf(store.getState().issues.places, place)
+  store.dispatch(chooseInNewTab(place, front, { kind: "chats" }))
+  const toasts = createToasts({ now: () => 0, after: () => () => {} })
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={() => 0} elapsed={() => 0}>
+          <ToastsProvider toasts={toasts}>
+            <ProjectChats project={place} peek={null} panes={null} />
+          </ToastsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  const before = tabsOf(store.getState().issues.places, place)
+  await act(async () => {
+    const buttons = [...host.querySelectorAll("button")]
+    buttons.find(({ textContent }) => textContent === "New chat")?.click()
+    await settle()
+  })
+  expect(toasts.state().toasts).toHaveLength(1)
+  expect(tabsOf(store.getState().issues.places, place)).toEqual(before)
+  expect(store.getState().issues.places.shown).toEqual({
+    kind: "project",
+    project: place,
+  })
   await act(async () => root.unmount())
   host.remove()
 })
