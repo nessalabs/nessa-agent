@@ -355,8 +355,15 @@ mod tests {
 
     #[test]
     fn direct_record_writes_stay_in_the_applier() {
-        let resume = include_str!("hub/resume.rs");
-        assert_clean("hub/resume.rs", resume);
+        for (name, source) in [
+            ("hub/resume.rs", include_str!("hub/resume.rs")),
+            ("hub/gate.rs", include_str!("hub/gate.rs")),
+            ("hub/inventory.rs", include_str!("hub/inventory.rs")),
+            ("hub/lifecycle.rs", include_str!("hub/lifecycle.rs")),
+            ("hub/views.rs", include_str!("hub/views.rs")),
+        ] {
+            assert_clean(name, source);
+        }
         let hub = strip_functions(include_str!("hub.rs"), &["show_title", "drop_saved_memory"]);
         assert_clean("hub.rs", &hub);
         let apply = include_str!("hub/apply.rs");
