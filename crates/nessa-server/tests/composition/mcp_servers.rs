@@ -10,9 +10,7 @@ use crate::mcp_servers::domain::{
 use nessa_conversation_local::mcp_servers::infrastructure::launch_digest;
 use nessa_deployment::SlotId;
 use nessa_sdk::{
-    acp::sessions::StdioMcpServer,
-    clock::RuntimeClock,
-    mcp::McpServers,
+    acp::sessions::StdioMcpServer, clock::RuntimeClock, mcp::McpServers,
     mcp_servers::McpServerLaunch,
 };
 use std::{
@@ -498,7 +496,8 @@ impl nessa_conversation_local::mcp_servers::infrastructure::TeamRelay for EveryC
         _: &nessa_sdk::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
         _: nessa_sdk::mcp_servers::McpOwner,
-    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp_servers::McpError> {
+    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp_servers::McpError>
+    {
         Err(nessa_sdk::mcp_servers::McpError::Unreachable)
     }
 }

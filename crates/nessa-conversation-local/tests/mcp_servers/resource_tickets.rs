@@ -688,7 +688,7 @@ fn rapid_issue_redeem_and_discard_prunes_deadlines_immediately() {
 }
 
 #[tokio::test]
-async fn bounded_ticket_event_channel_accounts_for_backpressure_drops() {
+async fn bounded_ticket_event_channel_preserves_audit_events_and_applies_admission_backpressure() {
     let (sender, mut receiver) = ticket_event_channel(2);
     let fixture = Fixture::new();
     let store = ResourceTicketStore::new(
@@ -704,8 +704,22 @@ async fn bounded_ticket_event_channel_accounts_for_backpressure_drops() {
         .unwrap();
     }
     store.release_conversation(&conversation(CONVERSATION), &McpAppInitiator::System);
-    assert_eq!(sender.dropped(), 3);
-    assert!(receiver.try_recv().is_ok());
+    assert_eq!(sender.pending(), 5);
+    assert!(sender.is_backpressured());
+    assert_eq!(
+        store.issue(held(CONVERSATION, app("call-1", "mount-blocked"), PAGE)),
+        Err(TicketRefusal::Capacity)
+    );
+    for _ in 0..4 {
+        assert!(receiver.try_recv().is_ok());
+    }
+    assert_eq!(sender.pending(), 1);
+    assert!(!sender.is_backpressured());
+    assert!(issued(
+        &store,
+        held(CONVERSATION, app("call-1", "mount-resumed"), PAGE),
+    )
+    .is_ok());
     assert!(receiver.try_recv().is_ok());
     assert!(receiver.try_recv().is_err());
 }

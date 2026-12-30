@@ -1,18 +1,17 @@
 use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
 use super::merge::{weighed, HostedDoc, HostedMerge};
 use super::ports::{
-    compact_and_prune, DocCheckpoints, DocLogError, DocPorts, NewVersion, NewestVersion, Receipt,
-    VersionRefusal, VersionsLeft,
+    DocCheckpoints, DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal,
+    VersionsLeft,
 };
 use super::service::{NewText, Outside, OutsidePresence, Save, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, Caller, CheckpointPolicy, CheckpointRecord, ConnectionEnd, DocId,
-    DocRefusal, NoRoom, PersonId, Request, SessionNumber, ThreadId, WriterId,
+    Author, AuthorKind, Caller, CheckpointPolicy, ConnectionEnd, DocId, DocRefusal, NoRoom,
+    PersonId, Request, SessionNumber, ThreadId, WriterId,
 };
 use nessa_docs_core::admission::{
-    copy_is_due, fits, is_person_number, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS,
-    MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS,
-    STATE_PER_DOCUMENT,
+    fits, is_person_number, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS,
+    MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
 };
 use nessa_docs_core::edits::{locate, replacement, LocatedEdits, Splice};
 use nessa_docs_core::version_ledger::{OwedFull, OwedVersion, Owes, VersionBy, VersionLedger};
@@ -685,75 +684,6 @@ impl Session {
         Ok(())
     }
 
-    async fn copy_when_due(&mut self) -> Result<(), DocRefusal> {
-        let since = self.log.since_copy();
-        if !copy_is_due(since.changes, since.bytes) || self.ledger.next_owed().is_some() {
-            return Ok(());
-        }
-        self.keep_last_of_each_author();
-        let fact = Fact {
-            unversioned: self.unversioned.clone(),
-            ..Fact::default()
-        };
-        self.log.save_copy(fact).await?;
-        self.checkpoint_when_due(true).await;
-        Ok(())
-    }
-
-    async fn checkpoint_when_due(&mut self, force: bool) {
-        let Some((checkpoints, policy)) = self.checkpoints.clone() else {
-            return;
-        };
-        if !force && !policy.should_checkpoint(self.edits_since_checkpoint) {
-            return;
-        }
-        let seq = self.log.place();
-        if seq == 0 {
-            return;
-        }
-        let Ok(doc) = self.document() else {
-            return;
-        };
-        let state = doc.state();
-        match CheckpointRecord::new(seq, state) {
-            Ok(record) => {
-                match compact_and_prune(checkpoints.as_ref(), &self.doc, &record, policy).await {
-                    Ok(_) => {
-                        self.edits_since_checkpoint = 0;
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            doc = %self.doc,
-                            seq,
-                            ?error,
-                            "live document checkpoint compaction failed"
-                        );
-                    }
-                }
-            }
-            Err(error) => {
-                tracing::warn!(
-                    doc = %self.doc,
-                    seq,
-                    ?error,
-                    "live document checkpoint could not be built"
-                );
-            }
-        }
-    }
-
-    fn keep_last_of_each_author(&mut self) {
-        let mut by_author: Vec<Typed> = Vec::new();
-        for typed in std::mem::take(&mut self.unversioned) {
-            match by_author.iter_mut().find(|one| one.author == typed.author) {
-                Some(one) => one.seq = typed.seq,
-                None => by_author.push(typed),
-            }
-        }
-        by_author.sort_by_key(|typed| typed.seq);
-        self.unversioned = by_author;
-    }
-
     pub(super) fn show_outside(
         &mut self,
         id: WriterId,
@@ -837,3 +767,6 @@ impl Session {
         self.log.ask_again(is_asked).await;
     }
 }
+
+#[path = "session_compaction.rs"]
+mod compaction;

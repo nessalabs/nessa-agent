@@ -68,8 +68,8 @@ fn problem(error: CallError) -> CloudProblem {
         problem if problem.is_malformed_answer() => CloudProblem::Malformed,
         problem => problem
             .retry_after_secs()
-            .map_or(CloudProblem::Unavailable, |seconds| CloudProblem::SlowDown {
-                seconds,
+            .map_or(CloudProblem::Unavailable, |seconds| {
+                CloudProblem::SlowDown { seconds }
             }),
     }
 }

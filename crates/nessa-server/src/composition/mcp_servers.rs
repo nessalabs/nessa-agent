@@ -11,7 +11,7 @@ use crate::timer::clock;
 use nessa_conversation_local::mcp_servers::infrastructure::{
     built_in_digest, launch_digest, team_digest, ticket_event_channel, ConfigCheck, ConfigFiles,
     ConfigJsonStore, ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector,
-    OsTokens, Relay, ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
+    OsTokens, Relay, ResourceTicketStore, TeamSlot, TicketEventReceiver, TokenSource,
     TICKET_EVENT_CHANNEL_CAPACITY,
 };
 use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
@@ -42,7 +42,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tokio::sync::mpsc::{unbounded_channel, Receiver};
+use tokio::sync::mpsc::unbounded_channel;
 
 pub(super) const RESOURCE_TICKET_SWEEP: Duration = Duration::from_secs(5);
 pub(super) const RECORDERS_FINISH: Duration = Duration::from_secs(10);
@@ -54,7 +54,7 @@ pub(super) struct McpComposition {
     pub(super) listener: BoundRelay,
     pub(super) key: ConfigurationKey,
     pub(super) resource_tickets: Arc<ResourceTicketStore>,
-    pub(super) ticket_events: Option<Receiver<TicketEvent>>,
+    pub(super) ticket_events: Option<TicketEventReceiver>,
     pub(super) ticket_recorder: Option<AuditRecorder>,
     pub(super) context_drop_recorder: Option<AuditRecorder>,
     pub(super) team: TeamSlot,

@@ -874,25 +874,6 @@ impl StagedUpload for LocalStagedUpload {
 #[path = "../../tests/store.rs"]
 mod tests;
 
-enum OwnedScope {
-    All,
-    Only(Attachment),
-}
-
-impl From<ReleaseScope<'_>> for OwnedScope {
-    fn from(scope: ReleaseScope<'_>) -> Self {
-        match scope {
-            ReleaseScope::All => Self::All,
-            ReleaseScope::Only(file) => Self::Only(file.clone()),
-        }
-    }
-}
-
-impl OwnedScope {
-    fn borrowed(&self) -> ReleaseScope<'_> {
-        match self {
-            Self::All => ReleaseScope::All,
-            Self::Only(file) => ReleaseScope::Only(file),
-        }
-    }
-}
+#[path = "store_scope.rs"]
+mod scope;
+use scope::OwnedScope;

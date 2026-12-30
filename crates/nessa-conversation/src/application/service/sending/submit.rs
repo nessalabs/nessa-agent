@@ -10,7 +10,7 @@ use super::message_room::passed_on;
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
-use super::turn_origins::{owner_wrote, TurnOrigin};
+use super::turn_origins::owner_wrote;
 use super::views::check_press;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
@@ -23,7 +23,6 @@ use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, Initiation, Initiator, MessageKind,
 };
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
@@ -1303,16 +1302,7 @@ impl ConversationService {
     }
 }
 
-pub(in crate::application::service) fn turn_standing(
-    writer: &Writer,
-    initiation: &Initiation,
-    sent_by: Option<&TurnOrigin>,
-) -> TurnStanding {
-    if !writer.offers_remember() || !matches!(initiation.initiator(), Initiator::Owner) {
-        TurnStanding::Other
-    } else if sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin)) {
-        TurnStanding::OwnerPresent
-    } else {
-        TurnStanding::OwnerAway
-    }
-}
+#[path = "submit_helpers.rs"]
+mod helpers;
+
+pub(in crate::application::service) use helpers::turn_standing;

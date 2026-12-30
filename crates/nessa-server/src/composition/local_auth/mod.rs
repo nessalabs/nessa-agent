@@ -7,6 +7,8 @@ mod billings;
 mod boxes;
 mod closure;
 mod journal;
+#[cfg(unix)]
+mod mcp_ports;
 mod providers;
 mod restore;
 mod startup_warm_up;
@@ -29,6 +31,8 @@ use self::journal::{
     OsJournalFiles,
 };
 use self::journal::{prepare_access_grants_path, receiver_access};
+#[cfg(unix)]
+pub(super) use self::mcp_ports::mcp_app_ports;
 #[cfg(unix)]
 use self::providers::github_provider;
 use self::providers::issue_provider;
@@ -88,7 +92,6 @@ use crate::{
     },
     conversation::application::{
         ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
-        McpAppPorts,
     },
 };
 #[cfg(all(test, unix))]
@@ -2016,27 +2019,6 @@ async fn conversations(
     Err(RunError::Agent(
         "ACP agents require Unix process supervision".into(),
     ))
-}
-
-#[cfg(unix)]
-pub(super) fn mcp_app_ports(
-    mcp: &mut super::mcp_servers::McpComposition,
-    audit: Arc<dyn McpAppAudit>,
-    trusted: Arc<dyn crate::conversation::application::TrustedApps>,
-) -> McpAppPorts {
-    let dropped = mcp.start_recorders(audit.clone());
-    McpAppPorts {
-        apps: Arc::new(
-            nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
-                mcp.servers.clone(),
-            )),
-        ),
-        audit,
-        tickets: mcp.resource_tickets.clone(),
-        dropped,
-        policy: mcp.app_policy.clone(),
-        trusted,
-    }
 }
 
 #[cfg(unix)]

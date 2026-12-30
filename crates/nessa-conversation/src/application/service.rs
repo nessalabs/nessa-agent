@@ -276,7 +276,10 @@ impl ConversationCaller {
         surface: impl Into<String>,
         action: impl Into<String>,
     ) -> Result<Self, ConversationError> {
-        let principal_id = OwnerAuditInitiator::of(record).audit_principal()?;
+        let principal_id = match record.owner().subject() {
+            OwnerRef::Person(owner) => owner.clone(),
+            OwnerRef::Group(_) => record.creation().creator().clone(),
+        };
         Ok(Self {
             organization_id: record.organization().clone(),
             principal_id,
@@ -2138,176 +2141,9 @@ pub use tools::app_calls::{
 };
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn project_notice_delivery_id_for_test(
-    watcher: &ConversationId,
-    chat: &str,
-    execution: &str,
-) -> String {
-    sending::project_notices::delivery_id(watcher, chat, execution)
-}
-
+mod test_support;
 #[cfg(any(test, feature = "test-support"))]
-#[derive(Clone)]
-pub enum TestWriter {
-    Person(Initiation, bool),
-    Plugin(ExtensionAppId),
-    Agent(AgentSource),
-    Relayed {
-        source: AgentSource,
-        _admission: Arc<OwnedMutexGuard<()>>,
-    },
-    Internal,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl ConversationService {
-    pub async fn test_lock_conversations(&self) -> impl Drop + '_ {
-        self.inner.conversations.lock().await
-    }
-
-    pub async fn test_owner_moves_moving(
-        &self,
-    ) -> nessa_auth_ports::application::owner_moves::OwnerMoving {
-        self.inner.owner_moves.moving().await
-    }
-
-    pub fn test_metadata(&self) -> &dyn ConversationRepository {
-        self.inner.metadata.as_ref()
-    }
-
-    pub fn test_summaries(&self) -> &dyn ConversationSummaries {
-        self.inner.summaries.as_ref()
-    }
-
-    #[cfg(unix)]
-    pub fn test_waiting_thread_reports(&self) -> usize {
-        self.inner.sending.thread_reports.waiting()
-    }
-
-    pub async fn test_lock_summary_writes(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
-        self.inner.records.summary_writes().lock(id).await
-    }
-
-    pub fn test_clock_unix_milliseconds(&self) -> u64 {
-        self.inner.clock.unix_milliseconds()
-    }
-
-    pub async fn test_submit_as(
-        &self,
-        id: ConversationId,
-        caller: ConversationCaller,
-        execution_id: String,
-        message: SubmittedMessage,
-        mode: SubmissionMode,
-        writer: TestWriter,
-    ) -> Result<SubmissionReceipt, ConversationError> {
-        let writer = match writer {
-            TestWriter::Person(initiation, remember) => Writer::Person(initiation, remember),
-            TestWriter::Plugin(plugin) => Writer::Plugin(plugin),
-            TestWriter::Agent(source) => Writer::Agent(source),
-            TestWriter::Relayed { source, _admission } => Writer::Relayed { source, _admission },
-            TestWriter::Internal => Writer::Internal,
-        };
-        self.submit_as(id, caller, execution_id, message, mode, writer)
-            .await
-            .map_err(SubmitFailure::into_error)
-    }
-
-    pub async fn test_resolve_agent(
-        &self,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-    ) -> Result<Agent, ConversationError> {
-        Ok(self.resolve(id, caller).await?.agent.clone())
-    }
-
-    pub async fn test_live_agent(&self, id: &ConversationId) -> Option<Agent> {
-        self.live(id).await.map(|live| live.agent.clone())
-    }
-
-    pub async fn test_check_project_message(
-        &self,
-        source: &super::AgentToolSource,
-        chat: &ConversationId,
-    ) -> Result<(), ConversationError> {
-        self.check_project_message(source, chat).await
-    }
-
-    pub async fn test_person_writes(&self, message: PersonMessage) -> Option<impl Drop> {
-        self.person_writes(message).await
-    }
-
-    pub async fn test_live_app_reviews(
-        &self,
-        id: &ConversationId,
-    ) -> Option<Arc<crate::application::app_reviews::AppReviews>> {
-        self.live(id).await.map(|live| live.app_reviews.clone())
-    }
-
-    pub async fn test_live_app_epoch(&self, id: &ConversationId) -> Option<u64> {
-        self.live(id).await.map(|live| live.app_epoch)
-    }
-
-    pub async fn test_fence(
-        &self,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-        artifacts: nessa_artifacts::application::ChatArtifacts,
-    ) -> Result<impl Send, ConversationError> {
-        self.fence(id, caller, artifacts)
-            .await
-            .map_err(ConversationError::from)
-    }
-
-    pub async fn test_pick_due(&self) -> Duration {
-        self.pick_due().await
-    }
-
-    pub async fn test_auto_pick(
-        &self,
-        waiting: &crate::application::WaitingAutoPick,
-    ) -> Result<(), ConversationError> {
-        self.auto_pick(waiting).await
-    }
-
-    pub async fn test_withdraw_asks_of(
-        &self,
-        id: &ConversationId,
-        person: &str,
-    ) -> Result<(), ConversationError> {
-        self.withdraw_asks_of(id, person).await
-    }
-
-    pub async fn test_thread_admission(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
-        self.thread_admission(id).await
-    }
-
-    pub async fn test_record_summary(
-        &self,
-        id: &ConversationId,
-        next: nessa_session_view::domain::ConversationSummary,
-        settled_by_principal: Option<&str>,
-    ) -> Result<(), ConversationError> {
-        self.record_summary(id, next, settled_by_principal).await
-    }
-
-    pub fn test_lease_write(
-        source: &crate::application::AgentToolSource,
-    ) -> Option<nessa_agent_ports::agent_execution::sessions::LeaseWrite> {
-        let caller = source.caller();
-        let actor = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
-            caller.principal_id.as_str(),
-            caller.surface_id.as_str(),
-            caller.action_id.as_str(),
-        )
-        .ok()?;
-        Some(nessa_agent_ports::agent_execution::sessions::LeaseWrite {
-            lease: source.lease_id().clone(),
-            turn: Some(source.execution_id().clone()),
-            actor,
-        })
-    }
-}
+pub use test_support::{project_notice_delivery_id_for_test, TestWriter};
 
 #[cfg(test)]
 #[path = "../../tests/conversation/close_release.rs"]
@@ -2376,60 +2212,7 @@ mod nudge_id_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
-pub struct ObservationPage {
-    pub cursor: Option<ConversationObservationCursor>,
-    pub max_entries: usize,
-}
 
 #[cfg(test)]
-mod owner_audit_tests {
-    use super::*;
-    use crate::domain::Creation;
-
-    #[test]
-    fn group_owned_conversation_does_not_fabricate_creator_as_human_actor() {
-        let org = OrganizationId::new("org-1").unwrap();
-        let creator = PrincipalId::new("alice").unwrap();
-        let group = GroupId::new("eng-team").unwrap();
-        let id = ConversationId::new("6a1c2d3e-0000-4000-8000-000000000042").unwrap();
-        let creation = Creation::new(
-            Owner::person(org.clone(), creator.clone()),
-            creator.clone(),
-            "desktop".to_string(),
-            "req-1".to_string(),
-            1_700_000_000_000,
-        )
-        .unwrap();
-        let personal = Conversation::restore(
-            id.clone(),
-            Owner::person(org.clone(), creator.clone()),
-            creation.clone(),
-            None,
-            ConversationModelId::new("default").unwrap(),
-            ConversationApprovalMode::parse("ask").unwrap(),
-        )
-        .unwrap();
-        let group_owned = personal
-            .clone()
-            .transferred_to(Owner::new(org, OwnerRef::Group(group.clone())));
-
-        assert_eq!(
-            OwnerAuditInitiator::of(&personal),
-            OwnerAuditInitiator::Person(creator.clone())
-        );
-        assert_eq!(
-            OwnerAuditInitiator::of(&group_owned),
-            OwnerAuditInitiator::Group(group.clone())
-        );
-        assert_eq!(
-            OwnerAuditInitiator::of(&group_owned).initiation_label(),
-            "group"
-        );
-        assert_eq!(OwnerAuditInitiator::System.initiation_label(), "system");
-
-        let group_caller = ConversationCaller::owner_of(&group_owned, "gateway", "resume_owed")
-            .expect("group caller");
-        assert_ne!(group_caller.principal_id, creator);
-        assert_eq!(group_caller.principal_id.as_str(), "group:eng-team");
-    }
-}
+#[path = "service_tests.rs"]
+mod owner_audit_tests;

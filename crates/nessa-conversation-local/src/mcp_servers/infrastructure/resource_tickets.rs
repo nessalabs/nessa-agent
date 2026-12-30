@@ -8,14 +8,14 @@ use nessa_conversation::application::{
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_servers::domain::{resource_ticket, ResourceTicketDigest};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicUsize, Ordering},
         Arc, Mutex, PoisonError, Weak,
     },
     time::Duration,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Notify};
 
 pub const TICKET_EVENT_CHANNEL_CAPACITY: usize = 1024;
 
@@ -41,58 +41,137 @@ impl TicketEvent {
 
 pub trait TicketEvents: Send + Sync {
     fn ticket_ended(&self, event: TicketEvent);
+
+    fn has_room_for_new_ticket(&self, _additional_pending: usize) -> bool {
+        true
+    }
+}
+
+struct TicketEventQueue {
+    capacity: usize,
+    state: Mutex<QueueState>,
+    senders: AtomicUsize,
+    notify: Notify,
+}
+
+#[derive(Default)]
+struct QueueState {
+    events: VecDeque<TicketEvent>,
+    closed: bool,
+}
+
+impl TicketEventQueue {
+    fn lock(&self) -> std::sync::MutexGuard<'_, QueueState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 pub struct BoundedTicketEvents {
-    sender: mpsc::Sender<TicketEvent>,
-    dropped: AtomicU64,
+    queue: Arc<TicketEventQueue>,
+}
+
+impl Clone for BoundedTicketEvents {
+    fn clone(&self) -> Self {
+        self.queue.senders.fetch_add(1, Ordering::AcqRel);
+        Self {
+            queue: Arc::clone(&self.queue),
+        }
+    }
+}
+
+impl Drop for BoundedTicketEvents {
+    fn drop(&mut self) {
+        if self.queue.senders.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.queue.notify.notify_waiters();
+        }
+    }
 }
 
 impl BoundedTicketEvents {
-    pub fn new(sender: mpsc::Sender<TicketEvent>) -> Self {
-        Self {
-            sender,
-            dropped: AtomicU64::new(0),
-        }
+    pub fn pending(&self) -> usize {
+        self.queue.lock().events.len()
     }
 
-    pub fn dropped(&self) -> u64 {
-        self.dropped.load(Ordering::Relaxed)
+    pub fn is_backpressured(&self) -> bool {
+        self.pending() >= self.queue.capacity
     }
 }
 
-pub fn ticket_event_channel(
-    capacity: usize,
-) -> (Arc<BoundedTicketEvents>, mpsc::Receiver<TicketEvent>) {
-    let (sender, receiver) = mpsc::channel(capacity.max(1));
-    (Arc::new(BoundedTicketEvents::new(sender)), receiver)
+pub struct TicketEventReceiver {
+    queue: Arc<TicketEventQueue>,
+}
+
+impl TicketEventReceiver {
+    pub async fn recv(&mut self) -> Option<TicketEvent> {
+        loop {
+            let notified = self.queue.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            {
+                let mut state = self.queue.lock();
+                if let Some(event) = state.events.pop_front() {
+                    return Some(event);
+                }
+                if self.queue.senders.load(Ordering::Acquire) == 0 {
+                    return None;
+                }
+            }
+            notified.await;
+        }
+    }
+
+    pub fn try_recv(&mut self) -> Result<TicketEvent, mpsc::error::TryRecvError> {
+        let mut state = self.queue.lock();
+        if let Some(event) = state.events.pop_front() {
+            Ok(event)
+        } else if self.queue.senders.load(Ordering::Acquire) == 0 {
+            Err(mpsc::error::TryRecvError::Disconnected)
+        } else {
+            Err(mpsc::error::TryRecvError::Empty)
+        }
+    }
+}
+
+impl Drop for TicketEventReceiver {
+    fn drop(&mut self) {
+        self.queue.lock().closed = true;
+    }
+}
+
+pub fn ticket_event_channel(capacity: usize) -> (Arc<BoundedTicketEvents>, TicketEventReceiver) {
+    let queue = Arc::new(TicketEventQueue {
+        capacity: capacity.max(1),
+        state: Mutex::default(),
+        senders: AtomicUsize::new(1),
+        notify: Notify::new(),
+    });
+    (
+        Arc::new(BoundedTicketEvents {
+            queue: Arc::clone(&queue),
+        }),
+        TicketEventReceiver { queue },
+    )
 }
 
 impl TicketEvents for BoundedTicketEvents {
     fn ticket_ended(&self, event: TicketEvent) {
-        match self.sender.try_send(event) {
-            Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(lost)) => {
-                let dropped = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                tracing::error!(
-                    ticket_digest = %lost.ticket_digest.to_hex(),
-                    call_id = %lost.record.call_id,
-                    end = ?lost.end,
-                    dropped,
-                    "an MCP App resource ticket's end could not be audited: audit channel is full"
-                );
-            }
-            Err(mpsc::error::TrySendError::Closed(lost)) => {
-                let dropped = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                tracing::error!(
-                    ticket_digest = %lost.ticket_digest.to_hex(),
-                    call_id = %lost.record.call_id,
-                    end = ?lost.end,
-                    dropped,
-                    "an MCP App resource ticket's end could not be audited: nothing receives it"
-                );
-            }
+        let mut state = self.queue.lock();
+        if state.closed {
+            tracing::error!(
+                ticket_digest = %event.ticket_digest.to_hex(),
+                call_id = %event.record.call_id,
+                end = ?event.end,
+                "an MCP App resource ticket's end could not be audited: nothing receives it"
+            );
+            return;
         }
+        state.events.push_back(event);
+        drop(state);
+        self.queue.notify.notify_one();
+    }
+
+    fn has_room_for_new_ticket(&self, additional_pending: usize) -> bool {
+        self.pending().saturating_add(additional_pending) < self.queue.capacity
     }
 }
 
@@ -118,10 +197,14 @@ impl TicketEvents for mpsc::Sender<TicketEvent> {
             }
         }
     }
+
+    fn has_room_for_new_ticket(&self, additional_pending: usize) -> bool {
+        self.capacity() > additional_pending
+    }
 }
 
 pub async fn audit_ticket_ends(
-    mut events: mpsc::Receiver<TicketEvent>,
+    mut events: TicketEventReceiver,
     audit: Arc<dyn McpAppAudit>,
     mut stop: oneshot::Receiver<()>,
 ) {
@@ -360,7 +443,8 @@ impl ResourceTickets for ResourceTicketStore {
                 .get(resource.conversation_id())
                 .copied()
                 .unwrap_or_default();
-            if holding.saturating_add(resource.bytes.len()) > MAX_HELD_RESOURCE_BYTES
+            if !self.events.has_room_for_new_ticket(ended.len())
+                || holding.saturating_add(resource.bytes.len()) > MAX_HELD_RESOURCE_BYTES
                 || tickets >= MAX_HELD_TICKETS
             {
                 Err(TicketRefusal::Capacity)

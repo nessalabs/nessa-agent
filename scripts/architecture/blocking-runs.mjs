@@ -22,6 +22,7 @@ const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-chat-artifacts/src/artifact_comments.rs",
   "crates/nessa-client-core/src/pairing/client.rs",
   "crates/nessa-docs/src/infrastructure/sql_log.rs",
+  "crates/nessa-docs/src/infrastructure/sql_log_leases.rs",
   "crates/nessa-enterprise/src/infrastructure/signer/authority.rs",
   "crates/nessa-enterprise/src/infrastructure/sql/authority_audit.rs",
   "crates/nessa-enterprise/src/infrastructure/sql/mod.rs",

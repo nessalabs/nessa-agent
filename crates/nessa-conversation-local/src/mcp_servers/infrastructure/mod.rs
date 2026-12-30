@@ -38,7 +38,7 @@ pub use relay::{
 pub use relay_command::{relay, RelayFailure};
 pub use resource_tickets::{
     audit_ticket_ends, ticket_event_channel, BoundedTicketEvents, ResourceTicketStore, TicketEvent,
-    TicketEvents, TICKET_EVENT_CHANNEL_CAPACITY,
+    TicketEventReceiver, TicketEvents, TICKET_EVENT_CHANNEL_CAPACITY,
 };
 pub use stored_servers::stored_servers;
 pub use team_relay::TeamRelay;
