@@ -134,6 +134,30 @@ pub struct OwnCopy {
     pub folder: PathBuf,
     pub made_by: String,
     pub is_made: bool,
+    pub steps: Vec<WorkStep>,
+}
+
+const MOST_STEPS: usize = 20;
+
+impl OwnCopy {
+    pub fn writes_down(&mut self, step: WorkStep) {
+        self.steps.push(step);
+        let over = self.steps.len().saturating_sub(MOST_STEPS);
+        self.steps.drain(..over);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepKind {
+    Add,
+    Undo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkStep {
+    pub kind: StepKind,
+    pub before: String,
+    pub after: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

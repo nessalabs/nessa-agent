@@ -1,3 +1,7 @@
+mod work;
+
+pub use work::{NotDone, WorkDone, WorkStands};
+
 use super::{
     aways::{now_ms, NESSA},
     locks::Locks,
@@ -54,6 +58,7 @@ pub struct OwnCopies {
     audit: Arc<dyn AwayAudit>,
     chats: OnceLock<Arc<dyn Threads>>,
     locks: Locks,
+    repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
 }
 
@@ -71,6 +76,7 @@ impl OwnCopies {
             audit,
             chats: OnceLock::new(),
             locks: Locks::default(),
+            repositories: Locks::default(),
             told: Mutex::default(),
         }
     }
@@ -121,6 +127,7 @@ impl OwnCopies {
             folder: self.root.join(&ask.chat),
             made_by: ask.who,
             is_made: false,
+            steps: Vec::new(),
             chat: ask.chat,
         };
         if let Some(mut kept) = self.records.read(&copy.chat)? {
