@@ -19,7 +19,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - src/panel/model/card.ts
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "3675de4245366ccd882347cfb967fd3b0c1f9737"
+sourceRevision: "80ac7cd17b8492fd985da094e6296d6ca679b1d4"
 diagramLinks: {}
 model:
   spec: tla/services/host/ClickWhenAsked.tla
