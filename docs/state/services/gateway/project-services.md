@@ -94,6 +94,12 @@ The program is gone, so the window says so. The end stays in memory and is writt
 as it can be, before anything else about that service. Until then a stop does not answer
 that it is stopped, and the service can't be started again or removed.
 
+## A name used again
+
+What is written down names the service itself, not only its chat and name. One made under
+the name of a removed one starts again at its first run, and is another service in the
+record. A refused start names no service when there was none of that name.
+
 ## Late reports
 
 Each start is the next run. What an older run reports is dropped, so an exit that is

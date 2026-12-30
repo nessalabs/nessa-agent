@@ -246,6 +246,61 @@ fn a_command_is_not_in_the_journal() {
     );
 }
 
+fn journal(root: &Path) -> Vec<(Option<String>, String)> {
+    let file = root.join("private/services.sqlite3");
+    let connection = nessa_data::local::rusqlite::Connection::open(file).unwrap();
+    let mut read = connection
+        .prepare("SELECT service, json_extract(what, '$.kind') FROM journal ORDER BY number")
+        .unwrap();
+    let rows = read.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+#[test]
+fn spec_services_006_the_record_keeps_which_service_was_removed() {
+    let root = root();
+    let mut ids = Vec::new();
+    within(async {
+        let services = gateway(root.path()).await;
+        for _ in 0..2 {
+            let web = started(&services, asked(root.path(), "true", None)).await;
+            comes_to(&services, &web.id, State::Ended { left_over: false }).await;
+            services.remove(&web.id, agent()).await.unwrap();
+            ids.push(web.id.as_str().to_owned());
+        }
+    });
+    assert_ne!(ids[0], ids[1]);
+    let removed = journal(root.path()).into_iter();
+    let removed: Vec<_> = removed.filter(|(_, what)| what == "removed").collect();
+    let gone = |id: &String| (Some(id.clone()), "removed".to_owned());
+    assert_eq!(removed, [gone(&ids[0]), gone(&ids[1])]);
+    assert!(journal(root.path()).iter().all(|(id, _)| id.is_some()));
+}
+
+#[test]
+fn spec_services_006_an_earlier_record_names_only_what_is_known() {
+    let root = root();
+    let folder = root.path().join("private");
+    nessa_local_storage::create_directory(&folder).unwrap();
+    let file = folder.join("services.sqlite3");
+    drop(nessa_local_storage::open(&file, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    let kept = "11111111-1111-4111-8111-111111111111";
+    let saved = nessa_data::local::rusqlite::Connection::open(&file).unwrap();
+    saved
+        .execute_batch(include_str!("saved/services_1.sql"))
+        .unwrap();
+    drop(saved);
+    within(async {
+        let store = SqlServices::open(&file, Duration::from_secs(1))
+            .await
+            .unwrap();
+        assert_eq!(store.all().await.unwrap()[0].id.as_str(), kept);
+    });
+    let known: Vec<_> = journal(root.path()).into_iter().map(|(id, _)| id).collect();
+    let kept = Some(kept.to_owned());
+    assert_eq!(known, [None, None, None, kept.clone(), kept, None]);
+}
+
 #[test]
 fn spec_services_001_one_gateway_at_a_time() {
     let root = root();

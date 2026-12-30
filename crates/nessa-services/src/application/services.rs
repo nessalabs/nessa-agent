@@ -92,6 +92,11 @@ pub(super) struct Parts {
     starts: tokio::sync::Mutex<()>,
 }
 
+struct Refusal {
+    of: Option<Arc<Slot>>,
+    entry: Entry,
+}
+
 pub struct StaysStill {
     parts: Arc<Parts>,
     chat: ConversationId,
@@ -171,9 +176,13 @@ impl Services {
         let parts = self.parts.clone();
         finish(async move {
             let (chat, name) = (asked.chat.clone(), asked.name.clone());
+            let alone = parts.starts.lock().await;
             let answer = parts.start(asked, by.clone()).await;
-            if let Err(why) = &answer {
-                parts.refused(chat, name, by, why).await;
+            let refusal = answer.as_ref().err();
+            let refusal = refusal.map(|why| parts.refusal(chat, name, by, why));
+            drop(alone);
+            if let Some(refusal) = refusal {
+                parts.refused(refusal).await;
             }
             answer
         })
@@ -199,7 +208,8 @@ impl Services {
         by: Actor,
     ) -> NotDone {
         let why = NotDone::ChatIsElsewhere;
-        self.parts.refused(chat, name, by, &why).await;
+        let refusal = self.parts.refusal(chat, name, by, &why);
+        self.parts.refused(refusal).await;
         why
     }
 
@@ -338,25 +348,33 @@ impl Parts {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    async fn refused(&self, chat: ConversationId, name: ServiceName, by: Actor, why: &NotDone) {
-        let slots = self.of_chat(&chat);
+    fn refusal(
+        &self,
+        chat: ConversationId,
+        name: ServiceName,
+        by: Actor,
+        why: &NotDone,
+    ) -> Refusal {
         let what = What::Refused { why: why.word() };
-        if let Some(slot) = slots.iter().find(|slot| slot.now().name == name) {
-            let refused = Entry {
-                run: None,
-                ..entry(&slot.now(), by, what)
-            };
-            return slot.refused(self, refused).await;
-        }
-        let refused = Entry {
+        let mut slots = self.of_chat(&chat).into_iter();
+        let of = slots.find(|slot| slot.now().name == name);
+        let entry = Entry {
             at: clock::wall_now(),
             by,
+            service: of.as_ref().map(|slot| slot.now().id),
             chat,
             name,
             run: None,
             what,
         };
-        if let Err(problem) = self.store.note(refused).await {
+        Refusal { of, entry }
+    }
+
+    async fn refused(&self, refusal: Refusal) {
+        if let Some(slot) = refusal.of {
+            return slot.refused(self, refusal.entry).await;
+        }
+        if let Err(problem) = self.store.note(refusal.entry).await {
             tracing::warn!(problem = %problem.0, "a refusal could not be written down");
         }
     }
@@ -396,7 +414,6 @@ impl Parts {
         if !self.keeper.can_keep() {
             return Err(NotDone::CannotKeepHere);
         }
-        let _alone = self.starts.lock().await;
         if self.leaving().contains_key(&asked.chat) {
             return Err(NotDone::ChatIsElsewhere);
         }

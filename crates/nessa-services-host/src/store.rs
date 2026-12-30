@@ -11,7 +11,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_data::local::{
     open,
     rusqlite::{params, Connection, Transaction, TransactionBehavior},
-    Schema,
+    Schema, Upgrade,
 };
 use nessa_local_storage::OpenMode;
 use nessa_services::{
@@ -24,6 +24,8 @@ use nessa_timer::clock;
 use serde_json::{json, Value};
 
 const SCHEMA: &str = include_str!("schema.sql");
+
+const UPGRADES: &[Upgrade] = &[Upgrade::new(1, include_str!("schema_1_to_2.sql"))];
 
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 
@@ -130,8 +132,8 @@ fn what(what: &What) -> Value {
 fn write_down(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), StoreProblem> {
     transaction
         .execute(
-            "INSERT INTO journal (chat, name, run, by, what, at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO journal (chat, name, run, by, what, at_ms, service)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 entry.chat.to_string(),
                 entry.name.as_str(),
@@ -139,6 +141,7 @@ fn write_down(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), StoreP
                 by(&entry.by).to_string(),
                 what(&entry.what).to_string(),
                 at_ms(entry.at),
+                entry.service.as_ref().map(ServiceId::as_str),
             ],
         )
         .map_err(unavailable)?;
@@ -229,7 +232,9 @@ fn all(connection: &Connection) -> Result<Vec<Service>, StoreProblem> {
 impl SqlServices {
     pub async fn open(file: &Path, longest_wait: Duration) -> Result<Self, StoreProblem> {
         let alone = alone(file, longest_wait).await?;
-        let schema = Schema::new(SCHEMA).map_err(unavailable)?;
+        let schema = Schema::new(SCHEMA)
+            .and_then(|schema| schema.with_upgrades(UPGRADES))
+            .map_err(unavailable)?;
         let connection = open(file, &schema).map_err(unavailable)?;
         Ok(Self {
             open: Arc::new(Open {
