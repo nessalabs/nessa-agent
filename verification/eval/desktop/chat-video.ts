@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url"
-import type { People, World } from "../src/index.ts"
+import type { World } from "../src/index.ts"
+import type { People } from "../src/person.ts"
 import { createChatInWindow } from "./pages/workspace.ts"
 
 const FILM = fileURLToPath(

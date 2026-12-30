@@ -37,6 +37,14 @@ export default story(
       abort,
       "Outputs to load the video",
     )
+    const film = outputs.locator("video")
+    await film.evaluate((video: HTMLVideoElement) => video.play())
+    await waitFor(
+      () => film.evaluate((video: HTMLVideoElement) => video.ended),
+      (ended) => ended,
+      abort,
+      "the video to play to its end in Outputs",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -32,24 +32,21 @@ export default story(
     assert.equal(still.at, 0)
     assert.ok(Math.abs(still.duration - FILM_SECONDS) < 0.2, `${still.duration} s long`)
 
-    const box = await page.evaluate(
-      ([cardAt]) => {
-        const column = document.querySelector(".workspace-transcript")
-        const shown = document.querySelector(cardAt)
-        const player = shown?.querySelector("video")
-        if (!column || !shown || !player) return null
-        const outer = column.getBoundingClientRect()
-        const inner = shown.getBoundingClientRect()
-        const { width, height } = player.getBoundingClientRect()
-        return {
-          left: inner.left - outer.left,
-          right: outer.right - inner.right,
-          width,
-          height,
-        }
-      },
-      [`[data-published-file="${FILM_NAME}"]`],
-    )
+    const box = await page.evaluate((cardAt) => {
+      const column = document.querySelector(".workspace-transcript")
+      const shown = document.querySelector(cardAt)
+      const player = shown?.querySelector("video")
+      if (!column || !shown || !player) return null
+      const outer = column.getBoundingClientRect()
+      const inner = shown.getBoundingClientRect()
+      const { width, height } = player.getBoundingClientRect()
+      return {
+        left: inner.left - outer.left,
+        right: outer.right - inner.right,
+        width,
+        height,
+      }
+    }, `[data-published-file="${FILM_NAME}"]`)
     assert.ok(box && box.left >= -0.5 && box.right >= -0.5, JSON.stringify(box))
     assert.ok(Math.abs(box.width / box.height - 16 / 9) < 0.02, JSON.stringify(box))
 
