@@ -37,11 +37,14 @@ impl ConversationService {
         channel: Option<&Channel>,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
-        let copies = self
-            .inner
-            .environment
-            .working_copies()
-            .ok_or(ConversationError::EnvironmentNotConfigured)?;
+        let Some(copies) = self.inner.environment.working_copies() else {
+            return match base {
+                Some(Base::ByItself) => Ok(()),
+                _ => Err(ConversationError::EnvironmentNotConfigured),
+            };
+        };
+        let is_in_a_project = channel.is_some_and(|channel| !channel.id().is_default());
+        let base = base.filter(|base| is_in_a_project || *base != Base::ByItself);
         copies
             .start(AskForBase {
                 chat: id.clone(),

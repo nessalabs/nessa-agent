@@ -1,7 +1,7 @@
 mod work;
 
 use crate::{
-    application::{Cleared, DroppedBranch, HeldWork, Project, Worktrees},
+    application::{Cleared, DroppedBranch, HeldWork, Holds, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -337,6 +337,18 @@ fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
 
 #[async_trait]
 impl Worktrees for GitWorktrees {
+    async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError> {
+        let named = format!("refs/heads/{branch}");
+        let listed = words(["ls-tree", "-r", "-z", "--full-tree", &named]);
+        let listed = self.run(project, None, listed).await?;
+        let mut holds = Holds::default();
+        for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
+            holds.files += 1;
+            holds.has_submodules |= entry.starts_with("160000 ");
+        }
+        Ok(holds)
+    }
+
     async fn project(&self, folder: &Path) -> Result<Project, AwayError> {
         if !folder.is_dir() {
             return Err(AwayError::NoProject);

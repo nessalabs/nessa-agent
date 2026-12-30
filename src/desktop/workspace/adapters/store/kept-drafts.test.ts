@@ -209,6 +209,27 @@ describe("drafts after a restart", () => {
     expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(false)
   })
 
+  it.each([true, false])(
+    "[BASECHOICE-006|unit|asks-the-same-after-a-restart] asks the same after a restart, also when an earlier message was refused: %s",
+    async (wasRefused) => {
+      const disk: Disk = new Map()
+      const { store, source } = await opened(disk)
+      store.dispatch(workspaceActions.startsByItselfSet({ byItself: true }))
+      store.dispatch(newSession({ channelId: "empty" }))
+      const [draftId] = shown(store).slice(-1)
+      source.hold("send")
+      store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
+      void send(store, draftId)
+      await settle(20)
+      if (wasRefused) store.dispatch(workspaceActions.baseRefused({ sessionId: draftId }))
+      await settle(20)
+
+      const later = await opened(disk)
+      const choice = later.store.getState().workspace.baseChoices[draftId]
+      expect(choice).toMatchObject({ byItself: true, state: "unsure" })
+    },
+  )
+
   it("[BASECHOICE-004|unit|second-message-on-its-way] stays closed after a restart while another first message may still arrive", async () => {
     const disk: Disk = new Map()
     const { store, source } = await opened(disk)

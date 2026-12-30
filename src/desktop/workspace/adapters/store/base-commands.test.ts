@@ -6,7 +6,7 @@ import { ready, settle, shown, testIndex } from "../../testing"
 import { chooseBase } from "./base-commands"
 import { workspaceActions } from "./slice"
 import { newSession, resendMessage, sendMessage, setComposerText } from "./commands"
-import { selectBaseFrom, selectBaseIsOpen } from "./selectors"
+import { selectBaseFrom, selectBaseIsOpen, selectBaseProject } from "./selectors"
 
 async function newChat() {
   const { store, source } = await ready()
@@ -34,7 +34,23 @@ async function newChat() {
     source.calls.flatMap(([method, message]) =>
       method === "send" ? [(message as OutgoingMessage).start] : [],
     )
-  return { store, sessionId, source, from, isOpen, choose, send, again, starts, failed }
+  const byItself = (on: boolean) =>
+    store.dispatch(workspaceActions.startsByItselfSet({ byItself: on }))
+  const project = () => selectBaseProject(store.getState(), sessionId)
+  return {
+    byItself,
+    project,
+    store,
+    sessionId,
+    source,
+    from,
+    isOpen,
+    choose,
+    send,
+    again,
+    starts,
+    failed,
+  }
 }
 
 it("[BASECHOICE-004|unit|another-project] goes back to the project's folder when the chat moves to another project", async () => {
@@ -102,6 +118,52 @@ describe("where a new chat works", () => {
     await chat.send()
     expect(chat.starts()).toHaveLength(1)
     expect(chat.starts()[0]).not.toHaveProperty("base")
+  })
+
+  it("[BASECHOICE-006|unit|left-to-the-gateway] leaves the place to the gateway while it is on", async () => {
+    const chat = await newChat()
+    chat.byItself(true)
+    expect(await chat.send()).toBe("sent")
+    expect(chat.starts()).toMatchObject([{ base: { ownCopy: true } }])
+    expect(chat.starts()[0]?.base).not.toHaveProperty("branch")
+    const chosen = await newChat()
+    chosen.choose("older")
+    chosen.byItself(true)
+    await chosen.send()
+    expect(chosen.starts()).toMatchObject([{ base: { branch: "older" } }])
+  })
+
+  it.each([true, false])(
+    "[BASECHOICE-006|unit|later-tries-ask-the-same] asks the same again after no answer, whatever the mode is by then",
+    async (first) => {
+      const chat = await newChat()
+      chat.byItself(first)
+      chat.source.refuse("send", "unavailable")
+      await chat.send()
+      chat.byItself(!first)
+      expect(chat.isOpen()).toBe(false)
+      expect(chat.project() === undefined).toBe(first)
+      chat.source.refuse("send", undefined)
+      await chat.again()
+      const [one, two] = chat.starts().map((start) => start?.base)
+      expect(one).toEqual(first ? { ownCopy: true } : undefined)
+      expect(two).toEqual(one)
+    },
+  )
+
+  it("[BASECHOICE-006|unit|refused-asks-anew] asks what the mode says after the gateway refused the place", async () => {
+    const chat = await newChat()
+    chat.byItself(true)
+    chat.source.refuse("send", "unavailable", refusal("own_copy_not_made"))
+    await chat.send()
+    expect(chat.failed()?.delivery).toMatchObject({
+      diagnostic: { code: "earlier_worktree_in_the_way" },
+    })
+    chat.byItself(false)
+    expect(chat.project()).toBe("empty")
+    chat.source.refuse("send", undefined)
+    await chat.again()
+    expect(chat.starts().at(-1)).not.toHaveProperty("base")
   })
 
   it("[BASECHOICE-003|unit|held-while-asked] keeps the place while the first message is on its way", async () => {

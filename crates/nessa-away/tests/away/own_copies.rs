@@ -52,7 +52,7 @@ impl Copies {
         AskForStart {
             chat: CHAT.into(),
             folder: Some(self.world.project.clone()),
-            base: Some(StartsFrom {
+            base: Some(StartsFrom::Branch {
                 branch: branch.into(),
                 own_copy,
             }),

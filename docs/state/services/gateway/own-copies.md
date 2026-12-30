@@ -22,7 +22,8 @@ model:
 A chat can work in a Git worktree of its own. `OwnCopies` owns that folder from the
 moment before it is made until it is gone. A chat's copy has a record under the chat.
 A folder that stays after its chat has one in the list of kept copies instead, so the
-chat no longer has a folder of its own.
+chat no longer has a folder of its own. When nobody chose,
+[the gateway decides](place-by-itself.md) whether a chat gets one.
 
 ```mermaid
 stateDiagram-v2

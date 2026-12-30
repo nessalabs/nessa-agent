@@ -365,10 +365,10 @@ export const selectBaseIsOpen = (state: Root, sessionId: string): boolean =>
   baseIsOpen(state.workspace, sessionId)
 
 export const selectBaseProject = (state: Root, sessionId: string): string | undefined => {
-  const channelId = baseChoiceOf(state.workspace, sessionId)?.channelId
-  return channelId === undefined
+  const choice = baseChoiceOf(state.workspace, sessionId)
+  return choice === undefined || (choice.byItself && choice.state !== "open")
     ? undefined
-    : startsIn(state.workspace, channelId, sessionId)
+    : startsIn(state.workspace, choice.channelId, sessionId)
 }
 
 export const selectRefusedAccess = createSelector(

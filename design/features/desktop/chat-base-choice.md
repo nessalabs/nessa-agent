@@ -5,7 +5,8 @@
 A person who works with Git picks, before the first message, where a new chat
 works: in the project's folder, or in a worktree of its own that starts from a
 branch. The choice stands under the message box, on the left of access and the
-model. Somebody who doesn't use Git never meets it.
+model. Somebody who doesn't use Git never meets it: their chats are kept apart
+without a question, and each ends with one button that adds its work.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -42,6 +43,9 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When an earlier worktree is in the way of a chat in the project's folder, the words say that instead.
   Required scenarios: refusal-words, earlier-worktree-in-the-way, refused-branch-in-the-window
 
+- **BASECHOICE-006**: In Simple mode a new chat's first message leaves the place to the gateway, which gives the chat its own worktree when nothing in the project is uncommitted (CHATBASE-010). The window shows no place and says no word about it. A worktree chosen before switching to Simple mode is still the one that is sent. All tries ask the same, also after switching modes or a restart, until the gateway refuses the place.
+  Required scenarios: left-to-the-gateway, later-tries-ask-the-same, refused-asks-anew, asks-the-same-after-a-restart, simple-mode-in-the-window, open-edits-in-the-window
+
 ## Plan
 
 - [x] `model` TLA+ model `docs/state/tla/services/desktop/workspace/ChatBaseChoice.tla`
@@ -50,8 +54,8 @@ Sources, each quoted where a rule below rests on it:
   `kept-drafts.test.ts` for sending, refusals, no answer and restarts.
 - [x] `component` `src/desktop/ui/composer-base.test.tsx` for the control and
   `src/desktop/workspace/ui/panes/composer-base.test.tsx` for when it is offered.
-- [x] `eval` Stories `chat-base-offered.ts`, `chat-base-own-worktree.ts` and
-  `chat-base-refused.ts` in `verification/eval/desktop/stories` on a local world
+- [x] `eval` Stories `chat-base-offered.ts`, `chat-base-own-worktree.ts`,
+  `chat-base-refused.ts`, `chat-base-by-itself.ts` and `chat-base-open-edits.ts` in `verification/eval/desktop/stories` on a local world
   with the Chromium window and a mock agent.
 
 ## Verification
@@ -66,3 +70,5 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/chat-base-offered.ts`
 - `verification/eval/desktop/stories/chat-base-own-worktree.ts`
 - `verification/eval/desktop/stories/chat-base-refused.ts`
+- `verification/eval/desktop/stories/chat-base-by-itself.ts`
+- `verification/eval/desktop/stories/chat-base-open-edits.ts`

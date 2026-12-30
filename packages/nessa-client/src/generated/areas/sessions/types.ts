@@ -1206,10 +1206,10 @@ export interface SessionsCreateParams {
   /** The branch the session starts from. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
   base?: SessionBase
 }
-/** The branch a new session starts from. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
+/** Where a new session works. With ownCopy and no branch the gateway decides: the agent works in a copy of its own from the branch the project's folder is on when that folder is a Git repository with nothing uncommitted, no submodules and at most 50,000 files, and otherwise, or when the copy can't be made, in the project's folder. With a branch the session starts from it. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
 export interface SessionBase {
-  /** A local branch of the project's repository, such as main. */
-  branch: string
+  /** A local branch of the project's repository, such as main. Omitted lets the gateway decide, and is refused invalid_request without ownCopy. */
+  branch?: string
   /** Whether the session gets its own copy of the repository. */
   ownCopy: boolean
 }

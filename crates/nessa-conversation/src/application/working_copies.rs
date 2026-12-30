@@ -3,9 +3,9 @@ use nessa_conversation_core::ConversationId;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Base {
-    pub branch: String,
-    pub own_copy: bool,
+pub enum Base {
+    Branch { branch: String, own_copy: bool },
+    ByItself,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

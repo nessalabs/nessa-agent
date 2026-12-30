@@ -7,13 +7,14 @@ export interface ProjectBranches {
 }
 
 export interface ChatBase {
-  readonly branch: string
+  readonly branch?: string
   readonly ownCopy: true
 }
 
 export interface BaseChoice {
   readonly channelId: string
   readonly from?: string
+  readonly byItself?: true
   readonly state: "open" | "asked" | "unsure"
 }
 
@@ -60,14 +61,18 @@ export function baseDiagnostic(
   diagnostic: FailureDiagnostic | undefined,
 ): FailureDiagnostic | undefined {
   const code = diagnostic?.code
-  if (!base && code === "own_copy_not_made") return earlierNotCleared
-  return base && code !== undefined && Object.hasOwn(refusals, code)
+  if (base?.branch === undefined && code === "own_copy_not_made") return earlierNotCleared
+  return base?.branch !== undefined && code !== undefined && Object.hasOwn(refusals, code)
     ? refusals[code]
     : diagnostic
 }
 
 export const baseOf = (choice: BaseChoice | undefined): ChatBase | undefined =>
-  choice?.from === undefined ? undefined : { branch: choice.from, ownCopy: true }
+  choice?.from !== undefined
+    ? { branch: choice.from, ownCopy: true }
+    : choice?.byItself
+      ? { ownCopy: true }
+      : undefined
 
 export function baseAfterRestart(
   choice: BaseChoice | undefined,

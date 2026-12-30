@@ -64,9 +64,23 @@ export function baseAsked(
   { sessionId }: { sessionId: string },
 ): WorkspaceState {
   const shown = baseChoiceOf(state, sessionId)
-  return shown?.state === "open"
-    ? withBase(state, sessionId, { ...shown, state: "asked" })
-    : state
+  if (shown?.state !== "open") return state
+  const { byItself: _earlier, ...choice } = shown
+  const isByItself = state.startsByItself && shown.from === undefined
+  return withBase(state, sessionId, {
+    ...choice,
+    ...(isByItself ? { byItself: true } : {}),
+    state: "asked",
+  })
+}
+
+export function startsByItselfSet(
+  state: WorkspaceState,
+  { byItself }: { byItself: boolean },
+): WorkspaceState {
+  return state.startsByItself === byItself
+    ? state
+    : { ...state, startsByItself: byItself }
 }
 
 export function baseRefused(

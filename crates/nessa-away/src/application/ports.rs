@@ -205,8 +205,15 @@ pub trait CarriesWork: Send + Sync {
     ) -> Result<Moved, AwayError>;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holds {
+    pub files: usize,
+    pub has_submodules: bool,
+}
+
 #[async_trait]
 pub trait Worktrees: CarriesWork {
+    async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;
     async fn project(&self, folder: &Path) -> Result<Project, AwayError>;

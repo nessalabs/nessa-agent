@@ -1,11 +1,14 @@
+mod by_itself;
 mod work;
 
+pub use by_itself::MOST_FILES_BY_ITSELF;
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
 use super::{
     aways::{now_ms, NESSA},
     locks::Locks,
-    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, ThreadStands, Threads, Worktrees,
+    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, Project, ThreadStands, Threads,
+    Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
@@ -27,9 +30,9 @@ pub struct AskForStart {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StartsFrom {
-    pub branch: String,
-    pub own_copy: bool,
+pub enum StartsFrom {
+    Branch { branch: String, own_copy: bool },
+    ByItself,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,35 +104,25 @@ impl OwnCopies {
         let Some(base) = ask.base else {
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         };
+        let StartsFrom::Branch { branch, own_copy } = base else {
+            return self.starts_by_itself(ask.chat, ask.folder, ask.who).await;
+        };
         let folder = ask.folder.as_deref().ok_or(NotStarted::NotARepository)?;
         let project = self.worktrees.project(folder).await?;
         let (root, within) = (&project.root, &project.within);
-        if !self.worktrees.has_branch(root, &base.branch).await?
-            || !self
-                .worktrees
-                .has_folder(root, &base.branch, within)
-                .await?
+        if !self.worktrees.has_branch(root, &branch).await?
+            || !self.worktrees.has_folder(root, &branch, within).await?
         {
             return Err(NotStarted::BranchNotFound);
         }
-        if !base.own_copy {
+        if !own_copy {
             let there = self.worktrees.branch_there(&project.root).await?;
-            if there.as_ref() != Some(&base.branch) {
+            if there.as_ref() != Some(&branch) {
                 return Err(NotStarted::FolderOnOtherBranch);
             }
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         }
-        let copy = OwnCopy {
-            project: project.root,
-            within: project.within,
-            from: base.branch,
-            branch: own_branch_of(&ask.chat),
-            folder: self.root.join(&ask.chat),
-            made_by: ask.who,
-            is_made: false,
-            steps: Vec::new(),
-            chat: ask.chat,
-        };
+        let copy = self.copy_for(ask.chat, project, branch, ask.who);
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await? {
@@ -147,6 +140,20 @@ impl OwnCopies {
                 .await?;
         }
         self.make(copy).await
+    }
+
+    fn copy_for(&self, chat: String, project: Project, from: String, who: String) -> OwnCopy {
+        OwnCopy {
+            project: project.root,
+            within: project.within,
+            from,
+            branch: own_branch_of(&chat),
+            folder: self.root.join(&chat),
+            made_by: who,
+            is_made: false,
+            steps: Vec::new(),
+            chat,
+        }
     }
 
     async fn has_no_copy(&self, chat: &str, who: &str) -> Result<(), AwayError> {

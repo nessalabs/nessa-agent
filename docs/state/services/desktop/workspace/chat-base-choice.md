@@ -63,6 +63,10 @@ an earlier one was refused.
 then the chat works in the place that message named. The person can send again, or start
 another chat.
 
+In Simple mode nobody chooses. The first message leaves the place to
+[the gateway](../../gateway/place-by-itself.md). For this page that is one more place: it
+is asked for, held and refused like the others, except that the window shows nothing.
+
 ## Rules
 
 | Rule | Meaning |
