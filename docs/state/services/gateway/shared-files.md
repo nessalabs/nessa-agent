@@ -11,18 +11,18 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/shared_files.rs
   - crates/nessa-away/src/application/disk_sharing.rs
   - design/features/gateway/share-disk-space.md
-sourceRevision: "4d73141f965d72dafd23f2ce4cbe80610175db66"
+sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedFiles.tla
   config: tla/services/gateway/SharedFiles.cfg
 modelCheck:
-  sourceRevision: "4d73141f965d72dafd23f2ce4cbe80610175db66"
+  sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
   checker: tlc-1.7.4
-  date: 2026-12-30T14:52:36.054Z
+  date: 2026-12-30T16:49:13.857Z
   config: tla/services/gateway/SharedFiles.cfg
-  modelDigest: d29044a3efef0c88991f1d05bc7c47526158fd7f240c15c1eea309457896ea79
-  states: 768
+  modelDigest: aaffa17e0a358734ca273891e03b22483fa7f70024524c6649f720b61288b67b
+  states: 216
   held:
     - TypeOK
     - HoldsTheBranch
