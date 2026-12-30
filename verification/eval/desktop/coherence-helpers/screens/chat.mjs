@@ -25,6 +25,7 @@ import {
   companionScreens,
   simulatorScreens,
   reloadedInTheme,
+  advancedMode,
 } from "../shared.mjs"
 
 const sideChatSources = [
@@ -794,21 +795,32 @@ export const screens = [
     ready: css.workspace,
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.route("**/model/composer-layout.ts*", async (route) => {
-        const served = await route.fetch()
-        const body = (await served.text()).replace(
-          /defaultComposerLayout = "\w+"/,
-          'defaultComposerLayout = "below"',
-        )
-        await route.fulfill({ response: served, body })
-      })
-      await reloadedInTheme(page)
       await page.locator(".desktop-composer-access").first().click()
       await page.locator('[role="menu"][data-state="open"]').waitFor()
     },
     sources: [
       "src/desktop/ui/composer-access-picker.tsx",
       "src/desktop/model/composer-layout.ts",
+    ],
+  },
+  {
+    name: "composer-place",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await advancedMode(page)
+      await page.keyboard.press("ControlOrMeta+KeyN")
+      const place = page.locator(".desktop-composer-base")
+      await place.click()
+      await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
+      await place.click()
+      await page.getByRole("menuitem", { name: /^Branch from/ }).click()
+      await page.getByRole("menuitemradio", { name: "release" }).waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-base-picker.tsx",
+      "src/desktop/workspace/ui/panes/composer-base.ts",
     ],
   },
   {

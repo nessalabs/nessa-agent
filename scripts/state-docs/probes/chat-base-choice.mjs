@@ -17,7 +17,7 @@ export const probes = [
     "Choose again while a message is on its way",
     ["ChatIsWhereShown", "OnePlaceAsked"],
     `/\\ ~known /\\ lock = "open" /\\ waits = {}`,
-    `/\\ ~known`,
+    `/\\ ~known /\\ lock # "unsure" /\\ asks < 2`,
   ),
   control(
     "Treat no answer as a refusal",

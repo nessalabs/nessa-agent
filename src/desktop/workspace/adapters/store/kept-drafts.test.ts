@@ -20,6 +20,7 @@ import {
   summary,
   testIndex,
 } from "../../testing"
+import { chooseBase } from "./base-commands"
 import {
   addComposerQuote,
   chooseAccess,
@@ -32,6 +33,7 @@ import {
   sendMessage,
   setComposerText,
 } from "./commands"
+import { selectBaseFrom, selectBaseIsOpen } from "./selectors"
 import { resendable } from "../../ui/failure-copy"
 import { workspaceActions } from "./slice"
 
@@ -183,6 +185,28 @@ describe("drafts after a restart", () => {
     expect(textIn(again.store, draftId)).toBe("a new idea")
     expect(state.drafts[draftId]?.model).toEqual(opus)
     expect(state.accessChoices[draftId]?.mode).toBe("auto")
+  })
+
+  it("[BASECHOICE-004|unit|comes-back] finds an unstarted chat's place again, and a chat that got no answer keeps it", async () => {
+    const disk: Disk = new Map()
+    const { store, source } = await opened(disk)
+    store.dispatch(newSession({ channelId: "empty" }))
+    const [draftId] = shown(store).slice(-1)
+    store.dispatch(chooseBase({ sessionId: draftId, from: "older" }))
+    store.dispatch(setComposerText({ sessionId: draftId, text: "a new idea" }))
+    await settle(20)
+
+    const again = await opened(disk)
+    again.store.dispatch(newSession({ channelId: "empty" }))
+    expect(selectBaseFrom(again.store.getState(), draftId)).toBe("older")
+    expect(selectBaseIsOpen(again.store.getState(), draftId)).toBe(true)
+
+    source.hold("send")
+    void send(store, draftId)
+    await settle(20)
+    const later = await opened(disk)
+    expect(selectBaseFrom(later.store.getState(), draftId)).toBe("older")
+    expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(false)
   })
 
   it("[DRAFTKEEP-002|unit|late-read-joins] puts kept text before what was typed since the app opened", async () => {
