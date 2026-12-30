@@ -142,12 +142,16 @@ if (action === "list" && rest[0] === "runtimes") {
     ? JSON.parse(readFileSync(screenFile, "utf8"))
     : {}
   const log = readFileSync(join(folder, "xcrun.log"), "utf8")
-  const [, sinceRestart] = log.split("kickstart")
-  const lists = sinceRestart?.split("launchctl list").length ?? 0
-  const home = sinceRestart === undefined || lists <= 3 ? 41 : 42
+  const [, ...restarts] = log.split("kickstart")
+  const lists = restarts.at(-1)?.split("launchctl list").length ?? 0
+  const home = 41 + restarts.length - (restarts.length > 0 && lists <= 3 ? 1 : 0)
   const reader = log.includes("SIGTERM") ? 52 : 51
   if (inside.startsWith("notifyutil -g"))
-    process.stdout.write(`${inside.split(" ").at(-1)} ${screen.shadowed ? 1 : 0}\n`)
+    process.stdout.write(
+      `${inside.split(" ").at(-1)} ${screen.shadowed && !screen.said ? 1 : 0}\n`,
+    )
+  if (inside.startsWith("notifyutil -s"))
+    writeFileSync(screenFile, JSON.stringify({ ...screen, said: true }))
   if (inside === "launchctl list")
     process.stdout.write(
       [
@@ -157,7 +161,7 @@ if (action === "list" && rest[0] === "runtimes") {
       ].join("\n"),
     )
   if (inside.startsWith("launchctl kickstart")) {
-    const { shadowed: _, ...now } = screen
+    const { shadowed: _, said: __, ...now } = screen
     writeFileSync(screenFile, JSON.stringify(now))
   }
 } else if (action === "io") {

@@ -92,7 +92,8 @@ function afterBeside(session: PhoneSession, phoneId: string | undefined): PhoneS
   const placing = session.placing ?? []
   const own = placing.indexOf(phoneId)
   if (own >= 0) return { ...session, placing: placing.slice(own + 1) }
-  return session.starting ? session : without(session, "picked")
+  const other = session.repairing === phoneId ? session : without(session, "repairing")
+  return other.starting ? other : without(other, "picked")
 }
 
 export const standsBeside = (
@@ -167,7 +168,8 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
     case "repaired": {
       if (session.repairing !== event.phoneId) return session
       const rest = without(session, "repairing")
-      if (event.trouble) return { ...rest, trouble: event.trouble }
+      if (event.trouble)
+        return { ...rest, trouble: { ...event.trouble, isTouchOff: true } }
       return rest.trouble?.isTouchOff ? without(rest, "trouble") : rest
     }
     case "worked": {

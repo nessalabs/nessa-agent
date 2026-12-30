@@ -2673,7 +2673,7 @@ export interface SimulatorFailedDetails {
   /** Why, in the words of Apple's Simulator or of the helper. At most 600 characters. */
   reason: string
 }
-/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so nothing was done; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why. */
+/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so the phone took nothing, though a paste may already be on its clipboard; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why. */
 export const SimulatorErrorCode = {
   SimulatorsNotReady: "simulators_not_ready",
   SimulatorNotFound: "simulator_not_found",

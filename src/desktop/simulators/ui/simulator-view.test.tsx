@@ -596,3 +596,36 @@ it("[SIMVIEW-013|test|repair] says that touch is off, and repairs it after a pre
   await act(async () => repaired.finish(done))
   expect(host.querySelector(".phone-trouble")?.textContent).toBe("")
 })
+
+it("[SIMVIEW-013|test|stays] keeps saying so when a finger that touch stopped under is lifted", async () => {
+  const { source, readers, inputs } = phones(on("17"))
+  await show(
+    {
+      ...source,
+      input: async (_, input) => {
+        inputs.push(input)
+        return input.kind === "type" ? { ok: false, why: "touchOff" } : done
+      },
+    },
+    "17",
+  )
+  await act(async () => readers[0]?.reader.draw(still))
+  const pointer = (type: string) =>
+    act(async () => {
+      screen().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          clientX: 5,
+          clientY: 5,
+        }),
+      )
+    })
+  await pointer("pointerdown")
+  await act(async () => {
+    screen().dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }))
+  })
+  await pointer("pointerup")
+  expect(inputs.map(({ kind }) => kind)).toEqual(["touch", "type"])
+  expect(the("Repair")).toBeDefined()
+})

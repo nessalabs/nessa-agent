@@ -169,4 +169,12 @@ it("[SIMVIEW-013|test|stays] says touch is off until a touch works or it is repa
   const picked = phoneSession(repairing, { type: "picked", phoneId: "16" })
   const late: PhoneEvent = { type: "repaired", phoneId: "17", trouble }
   expect(phoneSession(picked, late).trouble).toBeUndefined()
+  const other = phoneSession(repairing, { type: "beside", phoneId: "16" })
+  expect(phoneSession(other, late).trouble).toBeUndefined()
+  const same = phoneSession(repairing, { type: "beside", phoneId: "17" })
+  const failed = { type: "repaired", phoneId: "17", trouble: { words: "No answer" } }
+  expect(phoneSession(same, failed as PhoneEvent).trouble).toEqual({
+    words: "No answer",
+    isTouchOff: true,
+  })
 })

@@ -391,6 +391,63 @@ it("[SIM-018|test|once] knows a finger that came before many others, and says wh
   await expect(step("d", 1, 0.2)).rejects.toMatchObject({ why: "touchOff" })
 })
 
+function byHand(fails: (type: string, sent: readonly string[]) => Error | undefined) {
+  let time = 0
+  const waits: { until: number; go: () => void }[] = []
+  const sent: string[] = []
+  const finger = new Finger({
+    screen: () => Promise.resolve({ width: 1206, height: 2622 }),
+    send: (touch) => {
+      const { type, edge } = touch as { type: string; edge?: number }
+      const error = fails(type, sent)
+      sent.push(edge ? `${type} ${edge}` : type)
+      return error ? Promise.reject(error) : Promise.resolve()
+    },
+    wait: (ms) => new Promise((go) => waits.push({ until: time + ms, go })),
+    now: () => time,
+  })
+  const passed = async (ms: number) => {
+    time += ms
+    for (const wait of waits.filter(({ until }) => until <= time)) wait.go()
+    await new Promise((done) => setTimeout(done))
+  }
+  const step = (number: number, y: number) =>
+    finger.step({ touch: "a", step: number, at: { x: 0.5, y }, lifted: false })
+  return { finger, sent, passed, step }
+}
+
+it("[SIM-018|test|from-the-edge] holds a finger that rests at the bottom edge, and a move after it is still from the edge", async () => {
+  const { finger, sent, passed, step } = byHand(() => undefined)
+  await step(0, 0.98)
+  expect(sent).toEqual([])
+  await passed(300)
+  expect(sent).toEqual(["begin 3"])
+  await step(1, 0.5)
+  await finger.lift()
+  expect(sent).toEqual(["begin 3", "move 3", "end 3"])
+})
+
+it("[SIM-018|test|lifted] lifts a finger that is perhaps down, and tries once more when lifting fails", async () => {
+  const perhaps = byHand((type) =>
+    type === "begin" ? new NotDone("perhapsDone", "cut off") : undefined,
+  )
+  await expect(perhaps.step(0, 0.5)).rejects.toMatchObject({ why: "perhapsDone" })
+  expect(perhaps.sent).toEqual(["begin", "end"])
+
+  const refused = byHand(() => new NotDone("refused", "no"))
+  await expect(refused.step(0, 0.5)).rejects.toMatchObject({ why: "refused" })
+  expect(refused.sent).toEqual(["begin"])
+
+  const stuck = byHand((type) =>
+    type === "end" ? new NotDone("notDone", "no") : undefined,
+  )
+  await stuck.step(0, 0.5)
+  await expect(stuck.finger.lift()).rejects.toMatchObject({ why: "notDone" })
+  await stuck.finger.lift()
+  await stuck.finger.lift()
+  expect(stuck.sent).toEqual(["begin", "end", "end"])
+})
+
 it("[SIM-018|test|left-down] lifts a finger nobody tells about any more, and one whose step fails", async () => {
   let time = 0
   const waits: { until: number; go: () => void }[] = []
@@ -507,7 +564,7 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
       post: next,
       pasteboard: next,
       input: { send: async () => void (await next()) },
-      wait: () => new Promise<void>(() => {}),
+      wait: () => Promise.resolve(),
       now: () => 0,
       run: "r",
     })

@@ -27,6 +27,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(240);
 struct Phone {
     stops: watch::Sender<u64>,
     may_still_start: AtomicBool,
+    is_half_repaired: AtomicBool,
     turn: Arc<Turn<()>>,
     helper: Turn<Option<Held>>,
 }
@@ -144,7 +145,10 @@ impl Simulators {
     ) -> Result<T, SimulatorError> {
         if let Err(SimulatorError::NotFound | SimulatorError::NotReady(_)) = done {
             let mut phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
-            if Arc::strong_count(&phone) == 2 && !phone.may_still_start.load(Ordering::Relaxed) {
+            if Arc::strong_count(&phone) == 2
+                && !phone.may_still_start.load(Ordering::Relaxed)
+                && !phone.is_half_repaired.load(Ordering::Relaxed)
+            {
                 phones.remove(id);
             }
         }
@@ -236,7 +240,8 @@ impl Simulators {
             let mut taken = phone.turn().await?;
             let done = async {
                 all.is_on(&id).await?;
-                if !all.apple.touch_is_off(&id).await? {
+                let is_half_done = phone.is_half_repaired.load(Ordering::Relaxed);
+                if !all.apple.touch_is_off(&id).await? && !is_half_done {
                     *phone.helper.lock().await = None;
                     return Ok(());
                 }
@@ -250,8 +255,12 @@ impl Simulators {
                         "the record of who asked could not be written, so nothing was repaired",
                     ));
                 }
+                phone.is_half_repaired.store(true, Ordering::Relaxed);
                 let work = all.apple.repair_touch(&id);
                 let repaired = unless_stopped(&mut taken.stops, true, work).await;
+                phone
+                    .is_half_repaired
+                    .store(repaired.is_err(), Ordering::Relaxed);
                 *phone.helper.lock().await = None;
                 change.end = Some(match &repaired {
                     Ok(()) => PowerEnd::Done,

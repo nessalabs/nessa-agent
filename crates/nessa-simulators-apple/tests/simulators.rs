@@ -1027,6 +1027,9 @@ async fn spec_sim_019_a_repair_that_fails_or_has_nothing_to_repair_says_so() {
     assert!(matches!(failed, SimulatorError::Failed { .. }));
     let kept = world.audit.repairs.lock().unwrap().clone();
     assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Failed(failed)));
+    world.change(|devices| devices["kickFails"] = json!(false));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
 }
 
 #[tokio::test]

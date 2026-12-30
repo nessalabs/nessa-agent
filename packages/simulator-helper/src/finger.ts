@@ -23,15 +23,21 @@ interface Held {
   readonly first: Spot
   step: number
   at: Spot
-  edge?: number
+  edge?: number | undefined
+  down?: Promise<void>
   downAt?: number
+  isLeft?: boolean
 }
+
+const mayBeDown = (error: unknown) =>
+  !(error instanceof NotDone) || error.why === "perhapsDone"
 
 const isFar = (from: Spot, to: Spot) =>
   Math.hypot(to.x - from.x, to.y - from.y) >= movedBy
 
 export class Finger {
   #held: Held | undefined
+  #left: Held | undefined
   readonly #known = new Set<string>()
 
   constructor(private readonly hand: Hand) {}
@@ -53,9 +59,19 @@ export class Finger {
   }
 
   async lift(): Promise<void> {
-    const held = this.#held
+    const held = this.#held ?? this.#left
     this.#held = undefined
-    if (held?.downAt !== undefined) await this.#tell(held, "end")
+    this.#left = undefined
+    await held?.down?.catch(() => {})
+    if (held?.downAt === undefined) return
+    try {
+      await this.#tell(held, "end")
+    } catch (error) {
+      if (held.isLeft) return
+      held.isLeft = true
+      this.#left = held
+      throw error
+    }
   }
 
   async #begin(touch: string, first: Spot): Promise<Held | undefined> {
@@ -75,18 +91,37 @@ export class Finger {
   }
 
   async #move(held: Held, at: Spot, lifted: boolean): Promise<void> {
-    if (held.downAt === undefined) {
+    if (held.down === undefined) {
       const edge = edgeOf(held.screen, held.first)
       const isDrag = isFar(held.first, at)
-      const isLong = this.hand.now() - held.began >= heldMs
-      if (edge && !isDrag && !isLong && !lifted) return
-      if (edge && isDrag) held.edge = edge
-      await this.#tell(held, "begin")
-      held.downAt = this.hand.now()
+      if (edge && !isDrag && !lifted) {
+        if (held.step === 0) void this.#downLater(held, edge)
+        return
+      }
+      held.down = this.#down(held, isDrag ? edge : undefined)
     }
+    await held.down
     if (held.at.x === at.x && held.at.y === at.y) return
     await this.#tell({ ...held, at }, "move")
     held.at = at
+  }
+
+  async #down(held: Held, edge: number | undefined): Promise<void> {
+    held.edge = edge
+    try {
+      await this.#tell(held, "begin")
+    } catch (error) {
+      if (mayBeDown(error)) held.downAt = this.hand.now()
+      throw error
+    }
+    held.downAt = this.hand.now()
+  }
+
+  async #downLater(held: Held, edge: number): Promise<void> {
+    await this.hand.wait(heldMs)
+    if (this.#held !== held || held.down) return
+    held.down = this.#down(held, edge)
+    await held.down.catch(() => {})
   }
 
   async #end(held: Held): Promise<undefined> {
