@@ -6,5 +6,6 @@ export function readyToSendAside(item: Conversation): boolean {
   const images = messageImages(item.draft)
   if (!images.ok) return images.refusal.kind !== "upload-in-flight"
   if (images.images.length === 0) return true
-  return item.remote !== undefined && item.readError === undefined
+  if (item.readError !== undefined) return item.readError !== "unavailable"
+  return item.remote !== undefined
 }

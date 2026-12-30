@@ -5,6 +5,7 @@ import { attachFiles, changeUpload, removeFile } from "./attachments"
 import { setDraft } from "./set-draft"
 import { keepsWorking } from "../queries/keeps-working"
 import { readyToSendAside } from "../queries/ready-aside"
+import { declineReason } from "./send-draft"
 import { declineAside, moveDraftAside, takeAside } from "./send-aside"
 
 const pictureNamed = (name: string) =>
@@ -92,6 +93,7 @@ it("[PANELSEND-003|test|waits-for-its-images] images are stored again for the ne
   const known = { ...arrived, remote: remote({ imageInput: true }) }
   expect(readyToSendAside(known)).toBe(true)
   expect(readyToSendAside({ ...known, readError: "unavailable" })).toBe(false)
+  expect(readyToSendAside({ ...known, readError: "deleted" })).toBe(true)
 })
 
 it("[PANELSEND-003|test|edited-while-it-waits] a changed prompt is the person's again", () => {
@@ -154,6 +156,13 @@ it("[PANELSEND-003|test|refused-prompt-stays] says why a prompt cannot go", () =
   expect(declineAside(held, { content, connected: true }, true)).toBeNull()
   const blind = { ...held, remote: remote({ imageInput: false }) }
   expect(declineAside(blind, { content, connected: true }, true)?.kind).toBe(
+    "image-input-unsupported",
+  )
+  const uploading = {
+    ...at(attachFiles(typed("look"), [picture], "c0"), 0),
+    remote: blind.remote,
+  }
+  expect(declineReason(uploading, { content, connected: true }, true)?.kind).toBe(
     "image-input-unsupported",
   )
 })

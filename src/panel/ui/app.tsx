@@ -369,7 +369,7 @@ export function App({
         seed={item.id}
         hues={AGENT_HUES}
         ground={ground}
-        busy={item.phase !== "idle"}
+        busy={keepsWorking(item)}
         speed={2}
         className="size-5 rounded-full"
       />
