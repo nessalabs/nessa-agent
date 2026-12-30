@@ -1,0 +1,241 @@
+{
+  "text": "The boat has to reach the higher river.",
+  "drawing": {
+    "parts": [
+      {
+        "name": "low river",
+        "kind": "box",
+        "color": "blue",
+        "points": [
+          {
+            "x": 0,
+            "y": 604
+          },
+          {
+            "x": 554,
+            "y": 787
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "water",
+        "kind": "box",
+        "color": "blue",
+        "points": [
+          {
+            "x": 554,
+            "y": 604
+          },
+          {
+            "x": 1046,
+            "y": 787
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "high river",
+        "kind": "box",
+        "color": "blue",
+        "points": [
+          {
+            "x": 1046,
+            "y": 393
+          },
+          {
+            "x": 1600,
+            "y": 787
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "ground",
+        "kind": "box",
+        "color": "brown",
+        "points": [
+          {
+            "x": 0,
+            "y": 787
+          },
+          {
+            "x": 1600,
+            "y": 890
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "high ground",
+        "kind": "box",
+        "color": "brown",
+        "points": [
+          {
+            "x": 1046,
+            "y": 690
+          },
+          {
+            "x": 1600,
+            "y": 787
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "hull",
+        "kind": "shape",
+        "color": "red",
+        "points": [
+          {
+            "x": 103,
+            "y": 541
+          },
+          {
+            "x": 355,
+            "y": 541
+          },
+          {
+            "x": 320,
+            "y": 611
+          },
+          {
+            "x": 138,
+            "y": 611
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "cabin",
+        "kind": "shape",
+        "color": "white",
+        "points": [
+          {
+            "x": 160,
+            "y": 541
+          },
+          {
+            "x": 160,
+            "y": 484
+          },
+          {
+            "x": 263,
+            "y": 484
+          },
+          {
+            "x": 292,
+            "y": 541
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "window",
+        "kind": "box",
+        "color": "blue",
+        "points": [
+          {
+            "x": 189,
+            "y": 501
+          },
+          {
+            "x": 218,
+            "y": 524
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "low gate",
+        "kind": "box",
+        "color": "ink",
+        "points": [
+          {
+            "x": 526,
+            "y": 307
+          },
+          {
+            "x": 557,
+            "y": 787
+          }
+        ],
+        "filled": true
+      },
+      {
+        "name": "high gate",
+        "kind": "box",
+        "color": "ink",
+        "points": [
+          {
+            "x": 1043,
+            "y": 307
+          },
+          {
+            "x": 1074,
+            "y": 690
+          }
+        ],
+        "filled": true
+      }
+    ],
+    "steps": [
+      {
+        "moved": [
+          {
+            "names": ["low gate"],
+            "x": 0,
+            "y": -320
+          }
+        ]
+      },
+      {
+        "text": "It moves into the lock, and the gate shuts behind it.",
+        "moved": [
+          {
+            "names": ["hull", "cabin", "window"],
+            "x": 571,
+            "y": 0
+          }
+        ]
+      },
+      {
+        "text": "Water runs in from above. The boat floats up with it.",
+        "moved": [
+          {
+            "names": ["hull", "cabin", "window"],
+            "x": 571,
+            "y": -211
+          }
+        ],
+        "heights": [
+          {
+            "name": "water",
+            "height": 394
+          }
+        ]
+      },
+      {
+        "text": "Now both sides are level, so the gate opens and it goes.",
+        "moved": [
+          {
+            "names": ["hull", "cabin", "window"],
+            "x": 1131,
+            "y": -211
+          },
+          {
+            "names": ["high gate"],
+            "x": 0,
+            "y": -337
+          }
+        ],
+        "heights": [
+          {
+            "name": "water",
+            "height": 394
+          }
+        ]
+      }
+    ]
+  }
+}

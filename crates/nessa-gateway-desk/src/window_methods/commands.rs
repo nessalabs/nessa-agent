@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use nessa_contract_desk::shapes::{
-    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, ScreenSpot, WindowAsk,
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, WindowAsk,
 };
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
 use nessa_workspace_windows::{ScreenAction, ScreenTold, WindowCommand};
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
+use super::drawing::{drawing as drawing_to_wire, marks as marks_to_wire, spot};
 
 pub(super) async fn tell_each(mut commands: mpsc::Receiver<WindowCommand>, tell: Arc<dyn Tell>) {
     while let Some(command) = commands.recv().await {
@@ -61,6 +62,8 @@ fn screen_action(action: ScreenAction) -> WireAction {
         replace: None,
         at: None,
         copy: None,
+        marks: None,
+        drawing: None,
     };
     match action {
         ScreenAction::Read => bare(ScreenActionKind::Read),
@@ -74,13 +77,18 @@ fn screen_action(action: ScreenAction) -> WireAction {
             replace,
             ..bare(ScreenActionKind::Type)
         },
-        ScreenAction::Show { text, at, copy } => WireAction {
-            text: Some(text),
-            at: at.map(|at| ScreenSpot {
-                x: at.x.into(),
-                y: at.y.into(),
-            }),
+        ScreenAction::Show {
+            text,
+            at,
             copy,
+            marks,
+            drawing,
+        } => WireAction {
+            text: Some(text),
+            at: at.map(spot),
+            copy,
+            marks: marks_to_wire(marks),
+            drawing: drawing.map(drawing_to_wire),
             ..bare(ScreenActionKind::Show)
         },
     }

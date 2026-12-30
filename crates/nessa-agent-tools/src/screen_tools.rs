@@ -1,10 +1,13 @@
 use super::owner_ask::parse;
+use super::screen_drawing::{
+    drawing, drawing_schema, marks, marks_schema, one_line, DrawingGiven, MarkGiven, Spot,
+};
 use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
     SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{ScreenAction, ScreenField, ScreenSpot};
+use nessa_workspace_windows::{drawing::MAX_STEP_CHARS, ScreenAction, ScreenField};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -42,7 +45,7 @@ pub(super) fn definitions() -> [Value; 3] {
         }),
         json!({
             "name": SHOW_CARD_TOOL,
-            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot.",
+            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot. Give marks to circle, box, underline, bracket or point an arrow at things on their screen. Give drawing instead when something needs a picture that the screen does not have.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -58,6 +61,8 @@ pub(super) fn definitions() -> [Value; 3] {
                         "additionalProperties": false,
                     },
                     "copy": {"type": "string", "minLength": 1, "maxLength": MAX_TYPED_CHARS, "description": "Words ready to use, which the person can copy."},
+                    "marks": marks_schema(SPOTS),
+                    "drawing": drawing_schema(),
                 },
                 "required": ["text"],
                 "additionalProperties": false,
@@ -82,45 +87,79 @@ struct Typed {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Spot {
-    x: u32,
-    y: u32,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Shown {
     text: String,
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     at: Option<Spot>,
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     copy: Option<String>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    marks: Option<Vec<MarkGiven>>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    drawing: Option<DrawingGiven>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Refusal {
+    pub(super) code: String,
+    why: Option<String>,
+}
+
+impl From<String> for Refusal {
+    fn from(code: String) -> Self {
+        Self { code, why: None }
+    }
+}
+
+impl Refusal {
+    fn because(why: impl Into<String>) -> Self {
+        Self {
+            code: "invalid_request".into(),
+            why: Some(why.into()),
+        }
+    }
 }
 
 fn fits(text: &str, most: usize) -> bool {
     !text.trim().is_empty() && text.chars().count() <= most
 }
 
-fn card(arguments: Value) -> Result<ScreenAction, String> {
-    let Shown { text, at, copy } = parse(arguments)?;
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
+    let Shown {
+        text,
+        at,
+        copy,
+        marks: marked,
+        drawing: drawn,
+    } = parse(arguments)?;
+    let text = one_line(&text);
     let is_spot = at.as_ref().is_none_or(|at| at.x <= SPOTS && at.y <= SPOTS);
     let copies = copy
         .as_deref()
         .is_none_or(|copy| fits(copy, MAX_TYPED_CHARS));
     if !fits(&text, MAX_LINE_CHARS) || !is_spot || !copies {
-        return Err("invalid_request".into());
+        return Err("invalid_request".to_owned().into());
+    }
+    if drawn.is_some() && (copy.is_some() || marked.is_some()) {
+        return Err(Refusal::because("A drawing takes no copy and no marks."));
+    }
+    if drawn.is_some() && !fits(&text, MAX_STEP_CHARS) {
+        return Err(Refusal::because(
+            "With a drawing, text is up to 140 letters.",
+        ));
     }
     Ok(ScreenAction::Show {
         text,
-        at: at.map(|Spot { x, y }| ScreenSpot { x, y }),
+        at: at.map(Into::into),
         copy,
+        marks: marks(marked.unwrap_or_default()).map_err(Refusal::because)?,
+        drawing: drawn.map(drawing).transpose().map_err(Refusal::because)?,
     })
 }
 
-pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, String> {
+pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, Refusal> {
     if tool == READ_FIELD_TOOL {
-        return parse::<Read>(arguments).map(|_| ScreenAction::Read);
+        return Ok(parse::<Read>(arguments).map(|_| ScreenAction::Read)?);
     }
     if tool == SHOW_CARD_TOOL {
         return card(arguments);
@@ -132,7 +171,7 @@ pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, Stri
     } = parse(arguments)?;
     let fits = |text: &str| !text.is_empty() && text.chars().count() <= MAX_TYPED_CHARS;
     if reading == 0 || !fits(&text) || !replace.as_deref().is_none_or(fits) {
-        return Err("invalid_request".into());
+        return Err("invalid_request".to_owned().into());
     }
     Ok(ScreenAction::Type {
         text,
@@ -197,7 +236,10 @@ pub(super) async fn run(
     used(service, source, call, tool, arguments, stop)
         .await
         .map(answer)
-        .map_err(|code| json!({"error": code, "meaning": meaning(&code)}))
+        .map_err(|Refusal { code, why }| {
+            let meaning = why.unwrap_or_else(|| meaning(&code).to_owned());
+            json!({"error": code, "meaning": meaning})
+        })
 }
 
 async fn used(
@@ -207,7 +249,7 @@ async fn used(
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
-) -> Result<Option<ScreenField>, String> {
+) -> Result<Option<ScreenField>, Refusal> {
     let action = checked(&tool, arguments)?;
     let command = super::conversation_tools::identity(&source, &call, &tool);
     let request = AgentToolRequest {
@@ -221,15 +263,13 @@ async fn used(
             ConversationError::NotFound => "not_asked_here".to_owned(),
             error => super::conversation_tools::code(error),
         })?;
-    service
-        .use_screen(&admitted, &call, action)
-        .await
-        .map_err(|error| match error {
-            ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
-            ScreenUseError::Refused(code) => code.to_owned(),
-            ScreenUseError::Unsure => "typing_unsure".to_owned(),
-            ScreenUseError::NotSureShown => "not_shown".to_owned(),
-        })
+    let answered = service.use_screen(&admitted, &call, action).await;
+    Ok(answered.map_err(|error| match error {
+        ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
+        ScreenUseError::Refused(code) => code.to_owned(),
+        ScreenUseError::Unsure => "typing_unsure".to_owned(),
+        ScreenUseError::NotSureShown => "not_shown".to_owned(),
+    })?)
 }
 
 #[cfg(test)]

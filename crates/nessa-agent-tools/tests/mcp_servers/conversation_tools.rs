@@ -371,7 +371,9 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
             "read_field" | "type_text" | "show_card" => {
-                super::super::screen_tools::checked(tool, arguments).map(|_| ())
+                super::super::screen_tools::checked(tool, arguments)
+                    .map(|_| ())
+                    .map_err(|refusal| refusal.code)
             }
             "list_threads" => super::super::project_tools::checked(arguments).map(|_| ()),
             _ => panic!("uncovered published tool: {tool}"),

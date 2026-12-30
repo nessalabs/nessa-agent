@@ -1,11 +1,15 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod action;
+pub mod drawing;
 mod exchange;
 mod screen;
 mod window;
 
 pub use action::{OpenPlace, WindowAction, WindowActionSeverity, WindowSide, WindowView};
+pub use drawing::{
+    Drawing, DrawingStep, DrawnColor, DrawnHeight, DrawnKind, DrawnMove, DrawnPart, Mark, MarkKind,
+};
 pub use exchange::{PublishedWindow, WindowAnswer, WindowCannot, WindowCommand, WindowPublished};
 pub use screen::{ScreenAction, ScreenAnswer, ScreenField, ScreenSpot, ScreenTold};
 pub use window::{

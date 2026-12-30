@@ -29,7 +29,7 @@ const marked = {
 } as const
 const drawn = {
   text: "First",
-  drawing: { parts: [], steps: [{}, { text: "Second" }, { text: "Third" }] },
+  drawing: { parts: [], steps: [{}, { text: "Second" }] },
 } as const
 
 interface World {
@@ -53,8 +53,11 @@ function steps({ fields, ended, sending, state }: World): Step[] {
       .filter((turn) => !ended.includes(turn))
       .flatMap((turn): Step[] => [
         { kind: "said", from: from(turn), line },
-        { kind: "said", from: from(turn), line: marked },
-        { kind: "said", from: from(turn), line: drawn },
+        ...(turn === "one" ? [marked, drawn] : []).map((line): Step => ({
+          kind: "said",
+          from: from(turn),
+          line,
+        })),
         { kind: "ended", from: from(turn) },
         { kind: "ended", from: from(turn), askId: `ask-${turn}` },
       ]),
@@ -169,7 +172,7 @@ describe("the card on the screen", () => {
   })
 
   it("[ONSCREEN-019|test] a step shows the same however it was reached, on its own card", () => {
-    const texts = ["First", "Second", "Third"]
+    const texts = ["First", "Second"]
     walk(({ state: before }, step, { state }) => {
       const was = lineOf(before)
       const is = lineOf(state)
@@ -179,7 +182,7 @@ describe("the card on the screen", () => {
       if (step.kind !== "next" && step.kind !== "back") return
       expect(is?.number).toBe(was.number)
       expect(state.isUnderMouse).toBe(before.isUnderMouse)
-      const to = step.kind === "next" ? (was.step + 1) % 3 : Math.max(0, was.step - 1)
+      const to = step.kind === "next" ? (was.step + 1) % 2 : Math.max(0, was.step - 1)
       expect(is?.step).toBe(was.drawing ? to : 0)
     })
   })

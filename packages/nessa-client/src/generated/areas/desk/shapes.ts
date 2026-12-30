@@ -9,6 +9,13 @@ export type AreaShapeName =
   | "BrowserAgentChanged"
   | "BrowserPage"
   | "BrowserPagesListResult"
+  | "DrawingStep"
+  | "DrawnColor"
+  | "DrawnHeight"
+  | "DrawnKind"
+  | "DrawnMove"
+  | "DrawnPart"
+  | "DrawnSpot"
   | "FollowRefusal"
   | "FollowsChanged"
   | "FollowsEnded"
@@ -24,7 +31,10 @@ export type AreaShapeName =
   | "ScreenAction"
   | "ScreenActionKind"
   | "ScreenAsk"
+  | "ScreenDrawing"
   | "ScreenEnded"
+  | "ScreenMark"
+  | "ScreenMarkKind"
   | "ScreenSpot"
   | "ServerHealthResult"
   | "TabKind"
@@ -85,6 +95,19 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"type":["string"],"minLength":1,"maxLength":256},"title":{"type":["string"],"minLength":0,"maxLength":256},"address":{"type":["string"],"minLength":1,"maxLength":2048},"open":{"type":["boolean"]},"visitedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["pageId","title","address","open","visitedAtMs"]}',
   BrowserPagesListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"BrowserPage"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  DrawingStep:
+    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"minLength":1,"maxLength":140},"hidden":{"type":["array"],"minItems":1,"maxItems":40,"items":{"type":["string"],"minLength":1,"maxLength":24}},"moved":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnMove"}},"heights":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnHeight"}}},"required":[]}',
+  DrawnColor:
+    '{"type":["string"],"enum":["ink","gray","white","blue","green","yellow","red","brown"]}',
+  DrawnHeight:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":24},"height":{"type":["integer"],"minimum":0,"maximum":900}},"required":["name","height"]}',
+  DrawnKind: '{"type":["string"],"enum":["line","arrow","box","circle","shape","word"]}',
+  DrawnMove:
+    '{"type":["object"],"additionalProperties":false,"properties":{"names":{"type":["array"],"minItems":1,"maxItems":40,"items":{"type":["string"],"minLength":1,"maxLength":24}},"x":{"type":["integer"],"minimum":-1600,"maximum":1600},"y":{"type":["integer"],"minimum":-900,"maximum":900}},"required":["names","x","y"]}',
+  DrawnPart:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":24},"kind":{"$ref":"DrawnKind"},"color":{"$ref":"DrawnColor"},"points":{"type":["array"],"minItems":1,"maxItems":24,"items":{"$ref":"DrawnSpot"}},"word":{"type":["string"],"minLength":1,"maxLength":24},"filled":{"type":["boolean"]}},"required":["name","kind","color","points"]}',
+  DrawnSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1600},"y":{"type":["integer"],"minimum":0,"maximum":900}},"required":["x","y"]}',
   FollowRefusal:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":64},"details":{}},"required":["code"]}',
   FollowsChanged:
@@ -110,12 +133,18 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
+  ScreenDrawing:
+    '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}}},"required":["parts","steps"]}',
   ScreenEnded:
     '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}},"required":["turnId"]}',
+  ScreenMark:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenMarkKind"},"from":{"$ref":"ScreenSpot"},"to":{"$ref":"ScreenSpot"},"label":{"type":["string"],"minLength":1,"maxLength":24}},"required":["kind","from","to"]}',
+  ScreenMarkKind:
+    '{"type":["string"],"enum":["circle","box","underline","arrow","bracket"]}',
   ScreenSpot:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ServerHealthResult:

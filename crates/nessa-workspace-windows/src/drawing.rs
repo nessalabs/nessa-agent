@@ -1,0 +1,257 @@
+use std::collections::BTreeSet;
+
+use crate::ScreenSpot;
+
+pub const MAX_PARTS: usize = 40;
+pub const MAX_STEPS: usize = 8;
+pub const MAX_MARKS: usize = 5;
+pub const MAX_WORD_CHARS: usize = 24;
+pub const MAX_STEP_CHARS: usize = 140;
+pub const MAX_POINTS: usize = 24;
+pub const WIDTH: u32 = 1_600;
+pub const HEIGHT: u32 = 900;
+
+macro_rules! names {
+    ($name:ident { $($kind:ident = $text:literal),+ $(,)? }) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $name { $($kind),+ }
+
+        impl $name {
+            pub const ALL: &[Self] = &[$(Self::$kind),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self { $(Self::$kind => $text),+ }
+            }
+
+            pub fn named(name: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|kind| kind.as_str() == name)
+            }
+        }
+    };
+}
+
+names!(MarkKind {
+    Circle = "circle",
+    Box = "box",
+    Underline = "underline",
+    Arrow = "arrow",
+    Bracket = "bracket",
+});
+
+names!(DrawnKind {
+    Line = "line",
+    Arrow = "arrow",
+    Box = "box",
+    Circle = "circle",
+    Shape = "shape",
+    Word = "word",
+});
+
+names!(DrawnColor {
+    Ink = "ink",
+    Gray = "gray",
+    White = "white",
+    Blue = "blue",
+    Green = "green",
+    Yellow = "yellow",
+    Red = "red",
+    Brown = "brown",
+});
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub kind: MarkKind,
+    pub from: ScreenSpot,
+    pub to: ScreenSpot,
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnPart {
+    pub name: String,
+    pub kind: DrawnKind,
+    pub color: DrawnColor,
+    pub points: Vec<ScreenSpot>,
+    pub word: Option<String>,
+    pub is_filled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnMove {
+    pub names: Vec<String>,
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnHeight {
+    pub name: String,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DrawingStep {
+    pub text: Option<String>,
+    pub hidden: Vec<String>,
+    pub moved: Vec<DrawnMove>,
+    pub heights: Vec<DrawnHeight>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drawing {
+    pub parts: Vec<DrawnPart>,
+    pub steps: Vec<DrawingStep>,
+}
+
+fn is_word(word: &str, most: usize) -> bool {
+    !word.trim().is_empty() && word.chars().count() <= most
+}
+
+impl Mark {
+    pub fn wrong(&self) -> Option<&'static str> {
+        let (from, to) = (self.from, self.to);
+        let (has_width, has_height) = (from.x != to.x, from.y != to.y);
+        let is_drawable = match self.kind {
+            MarkKind::Circle | MarkKind::Box => has_width && has_height,
+            MarkKind::Underline => has_width,
+            MarkKind::Arrow => has_width || has_height,
+            MarkKind::Bracket => has_height,
+        };
+        if [from.x, from.y, to.x, to.y].iter().any(|at| *at > 1_000) {
+            Some("goes outside the picture, which is 0 to 1000 each way")
+        } else if !is_drawable {
+            Some("has no size: from and to must be two corners")
+        } else if !self
+            .label
+            .as_deref()
+            .is_none_or(|label| is_word(label, MAX_WORD_CHARS))
+        {
+            Some("has a label that is empty or longer than 24 letters")
+        } else {
+            None
+        }
+    }
+
+    pub fn letters(&self) -> usize {
+        self.label
+            .as_deref()
+            .map_or(0, |label| label.chars().count())
+    }
+}
+
+impl DrawnPart {
+    fn wrong(&self) -> Option<&'static str> {
+        let points = &self.points;
+        let is_inside = points.iter().all(|at| at.x <= WIDTH && at.y <= HEIGHT);
+        let is_word_right = match (self.kind, self.word.as_deref()) {
+            (DrawnKind::Word, Some(word)) => is_word(word, MAX_WORD_CHARS),
+            (DrawnKind::Word, None) | (_, Some(_)) => false,
+            (_, None) => true,
+        };
+        let is_counted = match self.kind {
+            DrawnKind::Line => (2..=MAX_POINTS).contains(&points.len()),
+            DrawnKind::Arrow | DrawnKind::Box | DrawnKind::Circle => points.len() == 2,
+            DrawnKind::Shape => (3..=MAX_POINTS).contains(&points.len()),
+            DrawnKind::Word => points.len() == 1,
+        };
+        let has_size = match (self.kind, points.as_slice()) {
+            (DrawnKind::Box | DrawnKind::Circle, [from, to]) => from.x != to.x && from.y != to.y,
+            (DrawnKind::Arrow, [from, to]) => from != to,
+            _ => true,
+        };
+        if !is_word(&self.name, MAX_WORD_CHARS) {
+            Some("needs a name of 1 to 24 letters")
+        } else if !is_counted {
+            Some("has the wrong number of points: a line takes 2 to 24, an arrow, a box and a circle 2, a shape 3 to 24, a word 1")
+        } else if !is_inside {
+            Some("begins outside the drawing, which is 1600 by 900")
+        } else if !has_size {
+            Some("has no size: its two points must be two corners")
+        } else if !is_word_right {
+            Some("must have word when it is a word, of up to 24 letters, and not otherwise")
+        } else {
+            None
+        }
+    }
+}
+
+impl DrawingStep {
+    fn wrong(&self, number: usize, parts: &[DrawnPart]) -> Option<String> {
+        let part = |name: &str| parts.iter().find(|part| part.name == name);
+        let is_text_right = match self.text.as_deref() {
+            None => number == 1,
+            Some(text) => number > 1 && is_word(text, MAX_STEP_CHARS),
+        };
+        if !is_text_right {
+            return Some("needs a text of up to 140 letters. Only the first step has none, since the card's text is its line".into());
+        }
+        let moved = self.moved.iter().flat_map(|each| &each.names);
+        let heights = self.heights.iter().map(|each| &each.name);
+        let mut named = self
+            .hidden
+            .iter()
+            .chain(moved.clone())
+            .chain(heights.clone());
+        if let Some(name) = named.find(|name| part(name).is_none()) {
+            return Some(format!("names the part {name:?}, which is not there"));
+        }
+        let twice = |names: Vec<&String>, what: &str| {
+            let mut seen = BTreeSet::new();
+            let name = names.into_iter().find(|name| !seen.insert(*name))?;
+            Some(format!("{what} the part {name:?} twice"))
+        };
+        if let Some(wrong) = twice(self.hidden.iter().collect(), "hides")
+            .or_else(|| twice(moved.collect(), "moves"))
+            .or_else(|| twice(heights.collect(), "gives a height to"))
+        {
+            return Some(wrong);
+        }
+        let is_far = |each: &&DrawnMove| {
+            each.x.unsigned_abs() > WIDTH || each.y.unsigned_abs() > HEIGHT || each.names.is_empty()
+        };
+        if self.moved.iter().any(|each| is_far(&each)) {
+            return Some("has a move that names nothing or goes further than the drawing".into());
+        }
+        let is_box = |each: &&DrawnHeight| {
+            part(&each.name).is_some_and(|part| part.kind == DrawnKind::Box)
+                && each.height <= HEIGHT
+        };
+        self.heights.iter().find(|each| !is_box(each)).map(|each| {
+            format!(
+                "gives a height to {:?}, which only a box can have, up to 900",
+                each.name
+            )
+        })
+    }
+}
+
+impl Drawing {
+    pub fn wrong(&self) -> Option<String> {
+        if self.parts.is_empty() || self.parts.len() > MAX_PARTS {
+            return Some("A drawing has 1 to 40 parts.".into());
+        }
+        if self.steps.is_empty() || self.steps.len() > MAX_STEPS {
+            return Some("A drawing has 1 to 8 steps.".into());
+        }
+        let mut names = BTreeSet::new();
+        for part in &self.parts {
+            if let Some(wrong) = part.wrong() {
+                return Some(format!("The part {:?} {wrong}.", part.name));
+            }
+            if !names.insert(&part.name) {
+                return Some(format!("Two parts have the name {:?}.", part.name));
+            }
+        }
+        self.steps.iter().enumerate().find_map(|(at, step)| {
+            let number = at + 1;
+            let wrong = step.wrong(number, &self.parts)?;
+            Some(format!("Step {number} {wrong}."))
+        })
+    }
+
+    pub fn letters(&self) -> usize {
+        let words = self.parts.iter().filter_map(|part| part.word.as_deref());
+        let texts = self.steps.iter().filter_map(|step| step.text.as_deref());
+        words.chain(texts).map(|text| text.chars().count()).sum()
+    }
+}

@@ -301,6 +301,8 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         text: "Here".into(),
         at: None,
         copy: Some("Hi".into()),
+        marks: Vec::new(),
+        drawing: None,
     };
     for (answer, is_unsure) in [
         (ScreenAnswer::Shown, false),
