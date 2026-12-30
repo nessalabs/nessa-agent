@@ -362,6 +362,8 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-drawing rect {
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
   transform-box: fill-box;
   transform-origin: 50% 100%;
   transition: transform var(--move);

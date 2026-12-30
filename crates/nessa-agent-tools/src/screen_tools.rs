@@ -7,14 +7,13 @@ use nessa_conversation::application::{
     SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{drawing::MAX_STEP_CHARS, ScreenAction, ScreenField};
+use nessa_workspace_windows::{drawing as limits, ScreenAction, ScreenField};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
 pub(super) const MAX_TYPED_CHARS: usize = 20_000;
 const MAX_LINE_CHARS: usize = 280;
-pub(super) const SPOTS: u32 = 1_000;
 
 pub(super) fn is_screen_tool(tool: &str) -> bool {
     SCREEN_TOOLS.contains(&tool)
@@ -54,14 +53,14 @@ pub(super) fn definitions() -> [Value; 3] {
                         "type": "object",
                         "description": "The spot in the picture you were sent, from its top left corner, in thousandths of its width and height. Leave it out when you are not sure where it is.",
                         "properties": {
-                            "x": {"type": "integer", "minimum": 0, "maximum": SPOTS},
-                            "y": {"type": "integer", "minimum": 0, "maximum": SPOTS},
+                            "x": {"type": "integer", "minimum": 0, "maximum": limits::SPOTS},
+                            "y": {"type": "integer", "minimum": 0, "maximum": limits::SPOTS},
                         },
                         "required": ["x", "y"],
                         "additionalProperties": false,
                     },
                     "copy": {"type": "string", "minLength": 1, "maxLength": MAX_TYPED_CHARS, "description": "Words ready to use, which the person can copy."},
-                    "marks": marks_schema(SPOTS),
+                    "marks": marks_schema(),
                     "drawing": drawing_schema(),
                 },
                 "required": ["text"],
@@ -133,7 +132,9 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         drawing: drawn,
     } = parse(arguments)?;
     let text = one_line(&text);
-    let is_spot = at.as_ref().is_none_or(|at| at.x <= SPOTS && at.y <= SPOTS);
+    let is_spot = at
+        .as_ref()
+        .is_none_or(|at| at.x <= limits::SPOTS && at.y <= limits::SPOTS);
     let copies = copy
         .as_deref()
         .is_none_or(|copy| fits(copy, MAX_TYPED_CHARS));
@@ -143,7 +144,7 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
     if drawn.is_some() && (copy.is_some() || marked.is_some()) {
         return Err(Refusal::because("A drawing takes no copy and no marks."));
     }
-    if drawn.is_some() && !fits(&text, MAX_STEP_CHARS) {
+    if drawn.is_some() && !fits(&text, limits::MAX_STEP_CHARS) {
         return Err(Refusal::because(
             "With a drawing, text is up to 140 letters.",
         ));

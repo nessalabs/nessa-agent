@@ -134,6 +134,6 @@ mouse, when an answer can be picked twice, and when a field is kept or let go
 twice. The place of the card and its marks, and that marks leave with their app, are
 checked in the host's own tests (`src-tauri/src/card/tests.rs`).
 `src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
-keeps for it. That marks land where they should on a Retina and an outside
+keeps for it. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
 screen, and that the card
-never takes the keyboard by hand on a Mac.
+never takes the keyboard.

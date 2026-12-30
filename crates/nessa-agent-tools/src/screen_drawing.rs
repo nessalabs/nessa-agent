@@ -82,7 +82,7 @@ pub(super) fn one_line(text: &str) -> String {
 
 pub(super) fn marks(given: Vec<MarkGiven>) -> Result<Vec<Mark>, String> {
     if given.len() > limits::MAX_MARKS {
-        return Err("A card has up to 5 marks.".into());
+        return Err(format!("A card has up to {} marks.", limits::MAX_MARKS));
     }
     let mark = |(at, given): (usize, MarkGiven)| {
         let number = at + 1;
@@ -174,7 +174,8 @@ fn names<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> Vec<&'static s
     all.iter().map(|each| name(*each)).collect()
 }
 
-pub(super) fn marks_schema(spots: u32) -> Value {
+pub(super) fn marks_schema() -> Value {
+    let spots = limits::SPOTS;
     let mark = json!({
         "type": "object",
         "properties": {
@@ -231,7 +232,7 @@ pub(super) fn drawing_schema() -> Value {
     });
     json!({
         "type": "object",
-        "description": "A drawing on the card, 1600 wide and 900 high, for something that needs a picture. The person goes through its steps with Next. A step says where everything is, not what changes: a part it does not name is visible and where it was given, so repeat a move in each later step where it still holds. For a ball that rises and then goes: steps [{}, {\"text\": \"It rises.\", \"moved\": [{\"names\": [\"ball\"], \"x\": 0, \"y\": -300}]}, {\"text\": \"It is gone.\", \"hidden\": [\"ball\"]}]. Leave room between words and other parts.",
+        "description": format!("A drawing on the card, {width} wide and {height} high, for something that needs a picture. With it, text has at most {} letters, and there is no copy and no marks. ", limits::MAX_STEP_CHARS) + "The person goes through its steps with Next. A step says where everything is, not what changes: a part it does not name is visible and where it was given, so repeat a move in each later step where it still holds. For a ball that rises and then goes: steps [{}, {\"text\": \"It rises.\", \"moved\": [{\"names\": [\"ball\"], \"x\": 0, \"y\": -300}]}, {\"text\": \"It is gone.\", \"hidden\": [\"ball\"]}]. Leave room between words and other parts.",
         "properties": {
             "parts": list(&part, limits::MAX_PARTS, "What it is made of. Later ones are drawn on top."),
             "steps": list(&step, limits::MAX_STEPS, "Its steps. The first is what the card opens with."),

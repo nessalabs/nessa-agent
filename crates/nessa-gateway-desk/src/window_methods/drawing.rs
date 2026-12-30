@@ -94,3 +94,7 @@ pub(super) fn drawing(drawing: Drawing) -> wire::ScreenDrawing {
         steps: drawing.steps.into_iter().map(step).collect(),
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/window_methods/drawing.rs"]
+mod tests;

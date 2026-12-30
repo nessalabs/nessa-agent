@@ -8,6 +8,7 @@ pub const MAX_MARKS: usize = 5;
 pub const MAX_WORD_CHARS: usize = 24;
 pub const MAX_STEP_CHARS: usize = 140;
 pub const MAX_POINTS: usize = 24;
+pub const SPOTS: u32 = 1_000;
 pub const WIDTH: u32 = 1_600;
 pub const HEIGHT: u32 = 900;
 
@@ -108,7 +109,7 @@ fn is_word(word: &str, most: usize) -> bool {
 }
 
 impl Mark {
-    pub fn wrong(&self) -> Option<&'static str> {
+    pub fn wrong(&self) -> Option<String> {
         let (from, to) = (self.from, self.to);
         let (has_width, has_height) = (from.x != to.x, from.y != to.y);
         let is_drawable = match self.kind {
@@ -117,16 +118,20 @@ impl Mark {
             MarkKind::Arrow => has_width || has_height,
             MarkKind::Bracket => has_height,
         };
-        if [from.x, from.y, to.x, to.y].iter().any(|at| *at > 1_000) {
-            Some("goes outside the picture, which is 0 to 1000 each way")
+        if [from.x, from.y, to.x, to.y].iter().any(|at| *at > SPOTS) {
+            Some(format!(
+                "goes outside the picture, which is 0 to {SPOTS} each way"
+            ))
         } else if !is_drawable {
-            Some("has no size: from and to must be two corners")
+            Some("has no size: from and to must be two corners".into())
         } else if !self
             .label
             .as_deref()
             .is_none_or(|label| is_word(label, MAX_WORD_CHARS))
         {
-            Some("has a label that is empty or longer than 24 letters")
+            Some(format!(
+                "has a label that is empty or longer than {MAX_WORD_CHARS} letters"
+            ))
         } else {
             None
         }
@@ -140,7 +145,7 @@ impl Mark {
 }
 
 impl DrawnPart {
-    fn wrong(&self) -> Option<&'static str> {
+    fn wrong(&self) -> Option<String> {
         let points = &self.points;
         let is_inside = points.iter().all(|at| at.x <= WIDTH && at.y <= HEIGHT);
         let is_word_right = match (self.kind, self.word.as_deref()) {
@@ -160,15 +165,17 @@ impl DrawnPart {
             _ => true,
         };
         if !is_word(&self.name, MAX_WORD_CHARS) {
-            Some("needs a name of 1 to 24 letters")
+            Some(format!("needs a name of 1 to {MAX_WORD_CHARS} letters"))
         } else if !is_counted {
-            Some("has the wrong number of points: a line takes 2 to 24, an arrow, a box and a circle 2, a shape 3 to 24, a word 1")
+            Some(format!("has the wrong number of points: a line takes 2 to {MAX_POINTS}, an arrow, a box and a circle 2, a shape 3 to {MAX_POINTS}, a word 1"))
         } else if !is_inside {
-            Some("begins outside the drawing, which is 1600 by 900")
+            Some(format!(
+                "begins outside the drawing, which is {WIDTH} by {HEIGHT}"
+            ))
         } else if !has_size {
-            Some("has no size: its two points must be two corners")
+            Some("has no size: its two points must be two corners".into())
         } else if !is_word_right {
-            Some("must have word when it is a word, of up to 24 letters, and not otherwise")
+            Some(format!("must have word when it is a word, of up to {MAX_WORD_CHARS} letters, and not otherwise"))
         } else {
             None
         }
@@ -183,7 +190,7 @@ impl DrawingStep {
             Some(text) => number > 1 && is_word(text, MAX_STEP_CHARS),
         };
         if !is_text_right {
-            return Some("needs a text of up to 140 letters. Only the first step has none, since the card's text is its line".into());
+            return Some(format!("needs a text of up to {MAX_STEP_CHARS} letters. Only the first step has none, since the card's text is its line"));
         }
         let moved = self.moved.iter().flat_map(|each| &each.names);
         let heights = self.heights.iter().map(|each| &each.name);
@@ -218,7 +225,7 @@ impl DrawingStep {
         };
         self.heights.iter().find(|each| !is_box(each)).map(|each| {
             format!(
-                "gives a height to {:?}, which only a box can have, up to 900",
+                "gives a height to {:?}, which only a box can have, up to {HEIGHT}",
                 each.name
             )
         })
@@ -228,10 +235,10 @@ impl DrawingStep {
 impl Drawing {
     pub fn wrong(&self) -> Option<String> {
         if self.parts.is_empty() || self.parts.len() > MAX_PARTS {
-            return Some("A drawing has 1 to 40 parts.".into());
+            return Some(format!("A drawing has 1 to {MAX_PARTS} parts."));
         }
         if self.steps.is_empty() || self.steps.len() > MAX_STEPS {
-            return Some("A drawing has 1 to 8 steps.".into());
+            return Some(format!("A drawing has 1 to {MAX_STEPS} steps."));
         }
         let mut names = BTreeSet::new();
         for part in &self.parts {

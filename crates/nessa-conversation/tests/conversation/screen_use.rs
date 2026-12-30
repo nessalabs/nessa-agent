@@ -4,7 +4,10 @@ use crate::application::{
     ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome, SubmittedScreen,
     READ_FIELD_TOOL, SCREEN_READ_TIMEOUT, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
-use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenField, ScreenTold};
+use nessa_workspace_windows::{
+    Drawing, DrawingStep, DrawnColor, DrawnKind, DrawnPart, Mark, MarkKind, ScreenAction,
+    ScreenAnswer, ScreenField, ScreenSpot, ScreenTold,
+};
 
 struct Tools;
 impl AgentToolAudit for Tools {
@@ -297,12 +300,35 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
     opened(&service, &provider, &chat).await;
     let (panel, mut told) = service.screen_asks().open(4);
     let _release = hold_message(&service, &provider, &chat, "ask", asked_from(4)).await;
+    let spot = |x| ScreenSpot { x, y: x };
+    let mark = Mark {
+        kind: MarkKind::Arrow,
+        from: spot(1),
+        to: spot(9),
+        label: Some("Tax".into()),
+    };
+    let word = DrawnPart {
+        name: "not counted".into(),
+        kind: DrawnKind::Word,
+        color: DrawnColor::Ink,
+        points: vec![spot(1)],
+        word: Some("Gate".into()),
+        is_filled: false,
+    };
+    let step = |text: Option<&str>| DrawingStep {
+        text: text.map(Into::into),
+        ..DrawingStep::default()
+    };
+    let drawing = Drawing {
+        parts: vec![word],
+        steps: vec![step(None), step(Some("Opens"))],
+    };
     let card = || ScreenAction::Show {
         text: "Here".into(),
         at: None,
         copy: Some("Hi".into()),
-        marks: Vec::new(),
-        drawing: None,
+        marks: vec![mark.clone()],
+        drawing: Some(drawing.clone()),
     };
     for (answer, is_unsure) in [
         (ScreenAnswer::Shown, false),
@@ -326,6 +352,6 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
     assert_eq!(kept[5].outcome, ScreenUseOutcome::Unconfirmed { code });
     assert!(kept
         .iter()
-        .all(|use_| (use_.action, use_.letters) == ("show", 6)));
+        .all(|use_| (use_.action, use_.letters) == ("show", 18)));
     assert_eq!(kept.len(), 6);
 }

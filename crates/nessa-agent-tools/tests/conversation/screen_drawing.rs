@@ -119,6 +119,20 @@ fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_limits() {
         (of("DrawnPart", "word/maxLength"), limits::MAX_WORD_CHARS),
         (of("ScreenMark", "label/maxLength"), limits::MAX_WORD_CHARS),
         (of("DrawingStep", "text/maxLength"), limits::MAX_STEP_CHARS),
+        (
+            of("DrawingStep", "hidden/items/maxLength"),
+            limits::MAX_WORD_CHARS,
+        ),
+        (
+            of("DrawnMove", "names/items/maxLength"),
+            limits::MAX_WORD_CHARS,
+        ),
+        (of("DrawnHeight", "name/maxLength"), limits::MAX_WORD_CHARS),
+        (of("DrawnMove", "x/maximum"), limits::WIDTH as usize),
+        (of("DrawnMove", "y/maximum"), limits::HEIGHT as usize),
+        (of("DrawnHeight", "height/maximum"), limits::HEIGHT as usize),
+        (of("ScreenSpot", "x/maximum"), limits::SPOTS as usize),
+        (of("ScreenSpot", "y/maximum"), limits::SPOTS as usize),
         (of("DrawnSpot", "x/maximum"), limits::WIDTH as usize),
         (of("DrawnSpot", "y/maximum"), limits::HEIGHT as usize),
     ] {

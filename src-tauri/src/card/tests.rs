@@ -404,7 +404,7 @@ fn spec_onscreen_016_marks_stay_when_the_turn_of_their_card_is_over() {
 }
 
 #[test]
-fn spec_onscreen_018_a_press_on_a_step_goes_to_the_panel_with_its_card() {
+fn spec_onscreen_019_a_press_on_a_step_goes_to_the_panel_with_its_card() {
     let (fake, cards) = bench();
     cards.step(4, StepTo::Next);
     cards.step(4, StepTo::Back);
@@ -532,4 +532,65 @@ fn spec_onscreen_016_marks_are_left_out_when_their_screen_is_gone() {
     }];
     let put = place(&screens(), at(9_000.0, 0.0), None, &marks, SIZE.card).unwrap();
     assert_eq!(put.marks, []);
+}
+
+#[test]
+fn spec_onscreen_017_the_card_beside_a_mark_never_covers_a_spot_somewhere_else() {
+    let all = screens();
+    let size = Size {
+        width: 262.0,
+        height: 110.0,
+    };
+    let spots = (0..=20).flat_map(|x| (0..=20).map(move |y| (x, y)));
+    for (x, y) in spots {
+        let spot = at(f64::from(x) * 50.0, f64::from(y) * 50.0);
+        for (left, top) in [(0.0, 0.0), (400.0, 0.0), (200.0, 500.0)] {
+            let mark = Marked {
+                from: at(left, top),
+                to: at(left + 300.0, top + 300.0),
+                is_underline: false,
+                label: None,
+            };
+            let put = place(&all, at(5.0, 5.0), Some(spot), &[mark], size).unwrap();
+            let tip = put.tip.unwrap();
+            let real = at(tip.x + put.window.x, tip.y + put.window.y);
+            assert!(!put.card.holds(real), "{put:?}");
+        }
+    }
+}
+
+#[test]
+fn spec_onscreen_017_a_label_goes_beside_its_mark_and_under_an_underline() {
+    let (_, cards) = bench();
+    let label = Size {
+        width: 80.0,
+        height: 24.0,
+    };
+    let put = |kind, from: Point, to: Point| {
+        let mut card = marked(1);
+        card.marks[0] = Mark {
+            kind,
+            from,
+            to,
+            label: Some("Here".into()),
+        };
+        cards.show(card);
+        let labels = vec![Some(label)];
+        let sizes = Sizes {
+            card: SIZE.card,
+            labels,
+        };
+        let put = cards.sized(1, &sizes).unwrap();
+        let mark = put.marks[0];
+        let words = mark.label.unwrap();
+        let (from, to) = (mark.from, mark.to);
+        let down = (words.y - to.y, from.y - (words.y + label.height));
+        (words.x - to.x, words.x - from.x, down)
+    };
+    let (beside, _, _) = put(MarkKind::Box, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!(beside, 10.0);
+    let (_, start, (below, _)) = put(MarkKind::Underline, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!((start, below), (0.0, 6.0));
+    let (_, _, (_, above)) = put(MarkKind::Underline, at(200.0, 860.0), at(400.0, 900.0));
+    assert_eq!(above, 6.0);
 }

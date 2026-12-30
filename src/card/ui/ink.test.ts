@@ -64,6 +64,14 @@ it("[ONSCREEN-017|test|ink-in-its-place] a mark is drawn in the room the host ke
       }
 })
 
+it("[ONSCREEN-017|test|line-under] an underline runs along the bottom, and a bracket along the right", () => {
+  const corners = { from: { x: 0, y: 0 }, to: { x: 100, y: 60 } }
+  const [under] = strokes(inkOf("underline", corners))
+  expect(Math.min(...(under ?? []).map(({ y }) => y))).toBeGreaterThanOrEqual(60)
+  const [bracket] = strokes(inkOf("bracket", corners))
+  expect(Math.min(...(bracket ?? []).map(({ x }) => x))).toBeGreaterThanOrEqual(90)
+})
+
 it("[ONSCREEN-017|test|arrow-points] an arrow ends in its head at the spot it points to", () => {
   const [line, head] = strokes(
     inkOf("arrow", { from: { x: 0, y: 90 }, to: { x: 80, y: 0 } }),

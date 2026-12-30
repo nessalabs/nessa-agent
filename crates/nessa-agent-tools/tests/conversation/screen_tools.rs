@@ -39,7 +39,7 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
     }
     for part in ["x", "y"] {
         let spot = &shapes["$defs"]["ScreenSpot"]["properties"][part];
-        assert_eq!(spot["maximum"], SPOTS);
+        assert_eq!(spot["maximum"], limits::SPOTS);
     }
     for code in codes {
         let code = code.as_str().unwrap();

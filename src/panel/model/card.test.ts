@@ -254,6 +254,16 @@ describe("the card on the screen", () => {
     expect(cardNext(failed, picked, 0).effects).toHaveLength(1)
   })
 
+  it("[ONSCREEN-019|test] a press on a step starts the twenty seconds again, but not under the mouse", () => {
+    const said = cardNext(noCard, { kind: "said", from: from("one"), line: drawn }, 0)
+    const { number } = said.state
+    const next: CardEvent = { kind: "stepped", number, to: "next" }
+    expect(leaves(cardNext(said.state, next, 5_000).state)).toBe(25_000)
+    const over: CardEvent = { kind: "mouse", number, isOver: true }
+    const under = cardNext(said.state, over, 1_000).state
+    expect(leaves(cardNext(under, next, 5_000).state)).toBeNull()
+  })
+
   it("[ONSCREEN-011|test] a longer line stays longer, up to twenty seconds", () => {
     expect(staysFor({ text: "a".repeat(10) })).toBe(4_600)
     expect(staysFor({ text: "a".repeat(280) })).toBe(20_000)
