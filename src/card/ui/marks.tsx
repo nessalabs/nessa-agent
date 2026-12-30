@@ -1,4 +1,4 @@
-import type { RefObject } from "react"
+import type { CSSProperties, RefObject } from "react"
 
 import type { PageMark, PutMark } from "../application/card-page"
 import { inkOf } from "./ink"
@@ -20,9 +20,13 @@ export function Marks({
           if (!place) return null
           const ink = inkOf(kind, place)
           return (
-            <g key={at} style={{ animationDelay: `${at * 120}ms` }}>
-              <path d={ink} pathLength="1" className="screen-card-marks-edge" />
-              <path d={ink} pathLength="1" />
+            <g key={at} style={{ "--at": at } as CSSProperties}>
+              {ink.map((stroke, part) => (
+                <path key={part} d={stroke} pathLength="1" data-edge />
+              ))}
+              {ink.map((stroke, part) => (
+                <path key={part} d={stroke} pathLength="1" />
+              ))}
             </g>
           )
         })}
@@ -37,11 +41,13 @@ export function Marks({
             }}
             className="nessa-text-5"
             data-put={(put[at]?.label && true) || undefined}
-            style={{
-              left: put[at]?.label?.x,
-              top: put[at]?.label?.y,
-              transitionDelay: `${at * 120 + 200}ms`,
-            }}
+            style={
+              {
+                left: put[at]?.label?.x,
+                top: put[at]?.label?.y,
+                "--at": at,
+              } as CSSProperties
+            }
           >
             {label}
           </span>

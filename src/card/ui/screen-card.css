@@ -265,14 +265,20 @@ html:has(.screen-card-page) body {
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
+  stroke-dasharray: 1 2;
   animation: screen-card-ink 460ms cubic-bezier(0.77, 0, 0.175, 1) backwards;
-  animation-delay: inherit;
+  animation-delay: calc(var(--at) * 120ms);
 }
 
-.screen-card-marks .screen-card-marks-edge {
+.screen-card-marks path[data-edge] {
   stroke: #ffffffb3;
   stroke-width: 6;
+}
+
+.screen-card-marks path[data-edge] + path[data-edge],
+.screen-card-marks path:not([data-edge]) + path:not([data-edge]) {
+  animation-delay: calc(var(--at) * 120ms + 340ms);
+  animation-duration: 120ms;
 }
 
 .screen-card-marks g {
@@ -291,10 +297,21 @@ html:has(.screen-card-page) body {
   color: #c22c3b;
   font-weight: 600;
   white-space: nowrap;
-  paint-order: stroke;
-  -webkit-text-stroke: 3px #ffffffd9;
+  text-shadow:
+    1.5px 0 #ffffffd9,
+    -1.5px 0 #ffffffd9,
+    0 1.5px #ffffffd9,
+    0 -1.5px #ffffffd9,
+    1px 1px #ffffffd9,
+    -1px 1px #ffffffd9,
+    1px -1px #ffffffd9,
+    -1px -1px #ffffffd9;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity 120ms ease;
+}
+
+.screen-card-in[data-in] .screen-card-marks span[data-put] {
+  transition: opacity 180ms ease calc(var(--at) * 120ms + 200ms);
 }
 
 @keyframes screen-card-ink {
@@ -447,6 +464,10 @@ html:has(.screen-card-page) body {
 @media (prefers-reduced-motion: reduce) {
   .screen-card-marks path {
     animation: none;
+  }
+
+  .screen-card-in[data-in] .screen-card-marks span[data-put] {
+    transition-delay: 0ms;
   }
 
   .screen-card-drawing g,

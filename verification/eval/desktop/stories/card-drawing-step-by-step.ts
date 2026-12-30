@@ -43,7 +43,8 @@ export default story(
       })
     const panel = await opened("index.html", 760)
     const bar = await opened("ask.html", 280)
-    const card = await opened("card.html", 420)
+    const card = await opened("card.html", 480)
+    await card.setViewportSize({ width: 540, height: 480 })
     const view = card.getByRole("region", { name: "Nessa" })
     const answered = async (count: number) => {
       const messages = await waitFor(

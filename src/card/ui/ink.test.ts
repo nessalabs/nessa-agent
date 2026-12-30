@@ -21,9 +21,11 @@ function curve(from: Point, through: readonly Point[]): Point[] {
   return Array.from({ length: 21 }, (_, step) => at([from, ...through], step / 20))
 }
 
-function strokes(path: string): Point[][] {
+function strokes(paths: readonly string[]): Point[][] {
   const all: Point[][] = []
-  for (const [, letter, numbers = ""] of path.matchAll(/([MLQC])([^MLQC]*)/g)) {
+  for (const [, letter, numbers = ""] of paths
+    .join(" ")
+    .matchAll(/([MLQC])([^MLQC]*)/g)) {
     const flat = numbers.trim().split(/\s+/).map(Number)
     const points = flat
       .filter((_, at) => at % 2 === 0)
