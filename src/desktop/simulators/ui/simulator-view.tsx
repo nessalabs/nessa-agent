@@ -269,7 +269,9 @@ export function SimulatorView({
             onTrouble={(told) => {
               if (shown.phone) phone.onTrouble(shown.phone.phoneId, told)
             }}
-            onWorked={phone.onWorked}
+            onWorked={(isTouchOn) => {
+              if (shown.phone) phone.onWorked(shown.phone.phoneId, isTouchOn)
+            }}
             onPicture={setPicture}
             onPhoto={
               onPhoto &&

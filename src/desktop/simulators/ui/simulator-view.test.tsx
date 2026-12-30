@@ -808,3 +808,19 @@ it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time t
   await open()
   expect(marked()).toEqual([])
 })
+
+it("[SIMVIEW-018|test|refused] keeps what an earlier phone answers off the phone shown now", async () => {
+  const both = [...on("17").phones, ...on("16").phones]
+  const { source } = phones({ phones: both })
+  const asked = later<Answered<Look>>()
+  const { draw } = await show({ ...source, look: () => asked.value }, "17")
+  const button = the("Light, dark and text size")
+  await act(async () => {
+    button?.focus()
+    button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  await draw("16")
+  await act(async () => asked.finish({ ok: false, why: "failed" }))
+  await pass(0)
+  expect(document.querySelector(".phone-trouble")?.textContent).toBe("")
+})
