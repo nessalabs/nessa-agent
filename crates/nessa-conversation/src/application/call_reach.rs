@@ -1,6 +1,6 @@
 use crate::domain::{
     one_name, own_server, runs_on_its_own, said_by_one_name, server_and_tool, CallFacts, CallKind,
-    CallReach, Site,
+    CallReach, Site, WEB_SEARCH,
 };
 use nessa_agent_domain::agent_execution::permissions::{CallPlaces, ReviewedCall, RuleSubject};
 use nessa_agent_domain::agent_execution::tools::ToolKind;
@@ -56,10 +56,26 @@ pub fn call_reach(call: &ReviewedCall, workspace: &str) -> CallReach {
         CallKind::Page => (facts.site, facts.host) = site_of(&arguments),
         CallKind::Tool => {
             let named = call.names_a_tool || call.mcp.is_some();
-            facts.plain = named && said_by_one_name(server, tool);
+            facts.plain = named
+                && said_by_one_name(server, tool)
+                && (name != WEB_SEARCH || only_searches(&arguments));
         }
     }
     CallReach::of(name, facts)
+}
+
+fn only_searches(arguments: &Map<String, Value>) -> bool {
+    let words = |value: &Value| {
+        value
+            .as_array()
+            .is_some_and(|all| all.iter().all(Value::is_string))
+    };
+    arguments.contains_key("query")
+        && arguments.iter().all(|(key, value)| match key.as_str() {
+            "query" => value.is_string(),
+            "allowed_domains" | "blocked_domains" => words(value),
+            _ => false,
+        })
 }
 
 fn marked_tool(call: &ReviewedCall) -> (Option<&str>, &str) {

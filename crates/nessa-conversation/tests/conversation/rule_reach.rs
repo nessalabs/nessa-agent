@@ -75,6 +75,19 @@ fn spec_lasting_001_what_a_command_call_is_about() {
         ),
         ("Grep", r#"{"pattern":"a","path":"/x"}"#, None),
         ("WebSearch", r#"{"query":"a"}"#, Some(RuleReach::Tool)),
+        (
+            "WebSearch",
+            r#"{"query":"a","allowed_domains":["b.test"],"blocked_domains":[]}"#,
+            Some(RuleReach::Tool),
+        ),
+        ("WebSearch", r#"{"query":"a","output_path":"/x"}"#, None),
+        ("WebSearch", r#"{"query":{"to":"/x"}}"#, None),
+        (
+            "WebSearch",
+            r#"{"query":"a","allowed_domains":[{"to":"/x"}]}"#,
+            None,
+        ),
+        ("WebSearch", "not json", None),
     ] {
         assert_eq!(reached(name, arguments), expected, "{name} {arguments}");
     }
@@ -321,7 +334,10 @@ fn spec_lasting_007_the_words_name_what_is_covered() {
             call("Bash", r#"{"command":"ls"}"#),
             "Always allow this command",
         ),
-        (call("WebSearch", "{}"), "Always allow searching the web"),
+        (
+            call("WebSearch", r#"{"query":"a"}"#),
+            "Always allow searching the web",
+        ),
         (
             call("mcp__linear__create", "{}"),
             "Always allow create in linear",

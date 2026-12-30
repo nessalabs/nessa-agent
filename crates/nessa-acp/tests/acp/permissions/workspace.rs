@@ -365,6 +365,15 @@ fn spec_lasting_005_a_pattern_is_known_or_not_understood() {
         format!("{{{whole},src}}/*"),
         format!("{{src,{whole}}}/*"),
         "~/Private/*".to_owned(),
+        "linke?/*.md".to_owned(),
+        "*/a.md".to_owned(),
+        "**/linked/*.md".to_owned(),
+        "{linked,src}/*.md".to_owned(),
+        "[l]inked/*.md".to_owned(),
+        "@(linked)/*.md".to_owned(),
+        "+(linked)/*.md".to_owned(),
+        "!(src)/*.md".to_owned(),
+        r"linke\d/*.md".to_owned(),
     ] {
         for path in [None, source.to_str(), Some(".")] {
             let mut arguments = json!({ "pattern": pattern });

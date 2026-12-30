@@ -47,7 +47,7 @@ command in the project. A saved rule now covers what the question named.
 | a command | that command, letter for letter | the command pushes, is over 1,024 bytes, or the call carries an option Nessa doesn't know |
 | files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | a file's real place can't be read or depends on how `..` is read, a part of the call Nessa doesn't know could name another file, the folder is as wide as a home folder, or a hidden folder or file is in between |
 | a web page | that site | the address has no ordinary host name, or the call carries an option Nessa doesn't know |
-| a connected app's tool, or searching the web | that tool | the name is over 256 bytes, or two tools could share it |
+| a connected app's tool, or searching the web | that tool | the name is over 256 bytes, two tools could share it, or a web search carries an option Nessa doesn't know |
 | a search in files, or a file tool that doesn't say whether it reads or changes | nothing | always |
 | another built-in tool | that tool, for "never" only | the choice is "always" |
 | one of Nessa's own tools, except its shell | nothing | always |
@@ -75,7 +75,7 @@ was not understood, no "always" applies, and silence denies it.
 | --- | --- |
 | a path from `~`, or with blanks around it | another program may read it differently |
 | a `..` that leads to two places | refused when either is in the folder, else asked about |
-| a search pattern with `..`, or with a brace that starts a path | where it starts is not known |
+| a search pattern with `..`, with a brace that starts a path, or with a wildcard in a folder's name | where it looks is not known, since that folder may be a link; `**` is taken to follow none |
 | an argument or a detail Nessa doesn't know, or a file tool it doesn't know | it could name another file |
 | a broken link, or a disk that doesn't answer in time | the place is not known |
 | a search that starts above the folder | it is about more than the folder |

@@ -10,7 +10,7 @@ pub const MAX_TOOL_BYTES: usize = 256;
 const LEAST_FOLDER_DEPTH: usize = 3;
 
 const OWN_SHELL: (Option<&str>, &str) = (Some("nessa"), "shell");
-const WEB_SEARCH: &str = "WebSearch";
+pub const WEB_SEARCH: &str = "WebSearch";
 
 const COMMANDS: [&str; 6] = [
     "bash",

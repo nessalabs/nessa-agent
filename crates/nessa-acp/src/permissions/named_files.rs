@@ -157,15 +157,21 @@ impl NamedFiles {
     }
 
     /// The folder a pattern starts in, `from` the call's own path. One that
-    /// climbs out, or could expand to another start, is not understood.
+    /// climbs out, or could match a folder by a wildcard, is not understood: that
+    /// folder may be a link. `**` is taken to follow none.
     fn pattern(&mut self, from: Option<&str>, pattern: &str) {
         let odd = ["..", "~", "{/", ",/"];
+        let wild = ["*", "?", "[", "{", "@(", "+(", "!(", "\\"];
         self.whole &= !odd.iter().any(|odd| pattern.contains(odd));
-        let literal = Path::new(pattern).components().take_while(|part| {
+        let mut parts = Path::new(pattern).components().peekable();
+        let mut literal = PathBuf::new();
+        while let Some(part) = parts.next_if(|part| {
             let text = part.as_os_str().to_string_lossy();
-            *part != Component::ParentDir && !text.contains(['*', '?', '[', '{'])
-        });
-        let literal: PathBuf = literal.collect();
+            *part != Component::ParentDir && !wild.iter().any(|wild| text.contains(wild))
+        }) {
+            literal.push(part);
+        }
+        self.whole &= parts.skip_while(|part| part.as_os_str() == "**").count() <= 1;
         if literal.as_os_str().is_empty() {
             return;
         }

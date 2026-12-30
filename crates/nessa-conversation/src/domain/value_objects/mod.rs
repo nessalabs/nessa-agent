@@ -27,7 +27,7 @@ pub use conversation_deletion::{
 pub use lent_tools::{told_lent_tools, MAX_LENT_TOOLS_TOLD, NOTHING_LENT};
 pub use rule_reach::{
     one_name, own_server, runs_on_its_own, said_by_one_name, server_and_tool, CallFacts, CallKind,
-    CallReach, RuleReach, MAX_TARGET_BYTES, MAX_TOOL_BYTES,
+    CallReach, RuleReach, MAX_TARGET_BYTES, MAX_TOOL_BYTES, WEB_SEARCH,
 };
 pub use share_access::{
     Capabilities, Capability, ShareAccess, ShareAccessError, ToolChoice, ToolPolicy,
