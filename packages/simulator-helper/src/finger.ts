@@ -1,9 +1,9 @@
-import type { Asked, Spot } from "./asked"
+import { NotDone, wordsOf, type Asked, type Spot } from "./asked"
 import { edgeOf, uprightSpot, type Screen } from "./turned"
 
 type Step = Omit<Extract<Asked, { ask: "touch" }>, "id" | "ask">
 
-const tapMs = 40
+export const tapMs = 40
 const heldMs = 250
 const movedBy = 0.01
 export const quietMs = 3_000
@@ -43,8 +43,9 @@ export class Finger {
       await this.#move(held, at, lifted)
       if (lifted) return await this.#end(held)
     } catch (error) {
+      const isDown = held.downAt !== undefined
       await this.lift().catch(() => {})
-      throw error
+      throw isDown ? new NotDone("perhapsDone", wordsOf(error)) : error
     }
     void this.#liftWhenQuiet(held)
   }

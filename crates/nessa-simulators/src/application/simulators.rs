@@ -236,6 +236,10 @@ impl Simulators {
             let mut taken = phone.turn().await?;
             let done = async {
                 all.is_on(&id).await?;
+                if !all.apple.touch_is_off(&id).await? {
+                    *phone.helper.lock().await = None;
+                    return Ok(());
+                }
                 let mut change = Repair {
                     simulator: id.clone(),
                     end: None,
@@ -545,6 +549,10 @@ mod tests {
             self.may_end.notified().await;
             self.off.store(true, Ordering::SeqCst);
             Ok(())
+        }
+
+        async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+            Ok(true)
         }
 
         async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {

@@ -17,6 +17,7 @@ export interface Trouble {
 
 interface Starting {
   readonly phoneId?: string
+  readonly isAlreadyOn?: boolean
   readonly installing?: { readonly part: StartsWith; readonly isAccepted: boolean }
 }
 
@@ -38,7 +39,7 @@ export type PhoneEvent =
   | { readonly type: "placing"; readonly phoneId: string }
   | { readonly type: "notPlaced"; readonly phoneId: string; readonly trouble: Trouble }
   | { readonly type: "beside"; readonly phoneId?: string }
-  | { readonly type: "start"; readonly phoneId?: string }
+  | { readonly type: "start"; readonly phoneId?: string; readonly isAlreadyOn?: boolean }
   | { readonly type: "chosen"; readonly phoneId: string }
   | { readonly type: "began"; readonly part: StartsWith }
   | { readonly type: "accepted" }
@@ -72,7 +73,8 @@ function afterList(session: PhoneSession, listed: PhonesListed): PhoneSession {
   if (!session.starting) return next
   const { missing, install } = listed
   if (missing && !comesWithStart(missing)) return without(next, "starting")
-  const { installing } = session.starting
+  const { installing, isAlreadyOn } = session.starting
+  if (isAlreadyOn && !missing) return without(next, "starting")
   if (!installing?.isAccepted || missing !== installing.part) return next
   if (install && install.failed === undefined) return next
   const reason = install?.part === installing.part ? install.failed : undefined
@@ -120,8 +122,11 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
     case "beside":
       return afterBeside(session, event.phoneId)
     case "start": {
-      const { phoneId } = event
-      const starting = phoneId === undefined ? {} : { phoneId }
+      const { phoneId, isAlreadyOn } = event
+      const starting = {
+        ...(phoneId === undefined ? {} : { phoneId }),
+        ...(isAlreadyOn ? { isAlreadyOn } : {}),
+      }
       return { ...without(session, "trouble"), starting }
     }
     case "chosen":
@@ -162,7 +167,8 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
     case "repaired": {
       if (session.repairing !== event.phoneId) return session
       const rest = without(session, "repairing")
-      return event.trouble ? { ...rest, trouble: event.trouble } : rest
+      if (event.trouble) return { ...rest, trouble: event.trouble }
+      return rest.trouble?.isTouchOff ? without(rest, "trouble") : rest
     }
     case "worked": {
       const { trouble } = session

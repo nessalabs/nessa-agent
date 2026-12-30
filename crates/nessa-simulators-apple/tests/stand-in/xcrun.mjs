@@ -135,21 +135,30 @@ if (action === "list" && rest[0] === "runtimes") {
   set(id, "Booted")
 } else if (action === "spawn") {
   const inside = rest.slice(1).join(" ")
-  const services = ["com.apple.SpringBoard", "com.apple.AccessibilityUIServer"]
-  if (world.spawnFails) refuse("The operation couldn’t be completed.", 1)
+  if (world.kickFails && inside.includes("kickstart"))
+    refuse("The operation couldn’t be completed.", 1)
+  const screenFile = join(folder, "screen.json")
+  const screen = existsSync(screenFile)
+    ? JSON.parse(readFileSync(screenFile, "utf8"))
+    : {}
+  const log = readFileSync(join(folder, "xcrun.log"), "utf8")
+  const [, sinceRestart] = log.split("kickstart")
+  const lists = sinceRestart?.split("launchctl list").length ?? 0
+  const home = sinceRestart === undefined || lists <= 3 ? 41 : 42
+  const reader = log.includes("SIGTERM") ? 52 : 51
+  if (inside.startsWith("notifyutil -g"))
+    process.stdout.write(`${inside.split(" ").at(-1)} ${screen.shadowed ? 1 : 0}\n`)
   if (inside === "launchctl list")
     process.stdout.write(
       [
         "PID\tStatus\tLabel",
-        ...services.map((each) => `${process.pid}\t0\t${each}`),
+        `${home}\t0\tcom.apple.SpringBoard`,
+        `${reader}\t0\tcom.apple.AccessibilityUIServer`,
       ].join("\n"),
     )
   if (inside.startsWith("launchctl kickstart")) {
-    const file = join(folder, "screen.json")
-    const { shadowed: _, ...now } = existsSync(file)
-      ? JSON.parse(readFileSync(file, "utf8"))
-      : {}
-    writeFileSync(file, JSON.stringify(now))
+    const { shadowed: _, ...now } = screen
+    writeFileSync(screenFile, JSON.stringify(now))
   }
 } else if (action === "io") {
   const asked =

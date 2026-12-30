@@ -7026,7 +7026,7 @@
         },
         "lifted": {
           "type": "boolean",
-          "description": "Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when anything else is done with the simulator."
+          "description": "Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when any other input comes."
         }
       },
       "required": ["requestId", "simulatorId", "touchId", "step", "spot", "lifted"]

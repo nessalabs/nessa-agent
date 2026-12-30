@@ -994,6 +994,7 @@ async fn spec_sim_019_a_repair_makes_touches_work_again() {
         end,
         request: asked("one", "person"),
     };
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl list")), 6);
     let kept = world.audit.repairs.lock().unwrap().clone();
     assert_eq!(kept, [repair(None), repair(Some(PowerEnd::Done))]);
 }
@@ -1001,6 +1002,7 @@ async fn spec_sim_019_a_repair_makes_touches_work_again() {
 #[tokio::test]
 async fn spec_sim_019_a_repair_asked_again_is_done_once() {
     let world = world();
+    world.shows(json!({ "shadowed": true }));
     let repair = || world.all.repair(asked("one", "person"), id(ON));
     let (first, again) = tokio::join!(repair(), repair());
     assert_eq!((first, again), (Ok(()), Ok(())));
@@ -1015,11 +1017,34 @@ async fn spec_sim_019_a_repair_that_fails_or_has_nothing_to_repair_says_so() {
     let off = world.all.repair(new(), id(OFF)).await;
     assert_eq!(off, Err(SimulatorError::Off));
     assert!(world.audit.repairs.lock().unwrap().is_empty());
-    world.change(|devices| devices["spawnFails"] = json!(true));
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl")), 0);
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["kickFails"] = json!(true));
     let failed = world.all.repair(new(), id(ON)).await.unwrap_err();
     assert!(matches!(failed, SimulatorError::Failed { .. }));
     let kept = world.audit.repairs.lock().unwrap().clone();
     assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Failed(failed)));
+}
+
+#[tokio::test]
+async fn spec_sim_009_a_helper_that_fails_three_times_in_a_row_is_replaced() {
+    let world = world();
+    let tap = || world.all.act(new(), id(ON), spot());
+    for fails in [2, 2, 3] {
+        world.shows(json!({}));
+        tap().await.unwrap();
+        assert_eq!(world.helpers(ON).len(), 1);
+        world.shows(json!({ "refuses": "begin" }));
+        for _ in 0..fails {
+            tap().await.unwrap_err();
+        }
+    }
+    world.shows(json!({}));
+    tap().await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
 }
 
 #[tokio::test]

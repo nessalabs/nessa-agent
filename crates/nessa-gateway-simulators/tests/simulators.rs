@@ -81,6 +81,10 @@ impl Apple for Pretend {
         Ok(())
     }
 
+    async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+        Ok(self.0.lock().unwrap().helper == Some(HelperFailure::TouchOff))
+    }
+
     async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
         self.0.lock().unwrap().helper = None;
         Ok(())

@@ -2804,7 +2804,7 @@ export interface SimulatorTouchParams {
   step: number
   /** Where the finger is now. */
   spot: SimulatorSpot
-  /** Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when anything else is done with the simulator. */
+  /** Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when any other input comes. */
   lifted: boolean
 }
 /** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */

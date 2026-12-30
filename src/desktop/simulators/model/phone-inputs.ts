@@ -17,8 +17,10 @@ export type PhoneInput =
   | { readonly kind: "paste"; readonly text: string }
   | { readonly kind: "press"; readonly button: PhoneButton }
 
-export const provesTouch = (input: PhoneInput) =>
-  input.kind !== "press" || input.button !== "home"
+export function provesTouch(input: PhoneInput): boolean {
+  if (input.kind === "touch") return input.isLifted
+  return input.kind !== "press" || input.button !== "home"
+}
 
 export interface InputLimits {
   readonly keys: number

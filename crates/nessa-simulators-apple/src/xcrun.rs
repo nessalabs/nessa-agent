@@ -299,21 +299,17 @@ impl Xcrun {
             .find_map(|(process, is_it)| (is_it && process != "-").then_some(process))
     }
 
-    async fn is_back(
-        &self,
-        id: &SimulatorId,
-        service: &str,
-        before: Option<&str>,
-    ) -> Option<String> {
+    async fn is_back(&self, id: &SimulatorId, service: &str, before: Option<&str>) -> bool {
         let back = async {
             loop {
-                match self.runs_inside(id, service).await {
-                    Some(process) if Some(process.as_str()) != before => return process,
-                    _ => clock::sleep(LOOK_AGAIN).await,
+                let process = self.runs_inside(id, service).await;
+                if process.is_some() && process.as_deref() != before {
+                    return;
                 }
+                clock::sleep(LOOK_AGAIN).await;
             }
         };
-        clock::timeout(BACK_TIME, back).await.ok()
+        clock::timeout(BACK_TIME, back).await.is_ok()
     }
 
     async fn shown_now(&self, id: &SimulatorId) -> Option<Vec<u8>> {
@@ -528,15 +524,25 @@ impl Apple for Xcrun {
         self.settled(id, Power::Off, why).await
     }
 
+    async fn touch_is_off(&self, id: &SimulatorId) -> Result<bool, SimulatorError> {
+        let told = self.inside(id, &["notifyutil", "-g", TOUCH_OFF]).await?;
+        let told = String::from_utf8_lossy(&told.stdout).into_owned();
+        Ok(told
+            .split_whitespace()
+            .last()
+            .is_some_and(|state| state != "0"))
+    }
+
     async fn repair_touch(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
         self.inside(id, &["notifyutil", "-s", TOUCH_OFF, "0"])
             .await?;
+        let home = self.runs_inside(id, HOME_SCREEN).await;
         self.inside(id, &["launchctl", "kickstart", "-k", INPUT_SERVICE])
             .await?;
-        if self.is_back(id, HOME_SCREEN, None).await.is_none() {
+        if !self.is_back(id, HOME_SCREEN, home.as_deref()).await {
             return Err(SimulatorError::perhaps(TOO_LATE));
         }
-        if let Some(before) = self.is_back(id, SCREEN_READER, None).await {
+        if let Some(before) = self.runs_inside(id, SCREEN_READER).await {
             let reader = format!("system/{SCREEN_READER}");
             let _ = self
                 .inside(id, &["launchctl", "kill", "SIGTERM", &reader])

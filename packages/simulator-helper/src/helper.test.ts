@@ -397,7 +397,7 @@ it("[SIM-018|test|left-down] lifts a finger nobody tells about any more, and one
   expect(sent).toEqual(["begin", "end"])
   await step("b", 0, 0.5)
   refused.push("move")
-  await expect(step("b", 1, 0.4)).rejects.toMatchObject({ why: "refused" })
+  await expect(step("b", 1, 0.4)).rejects.toMatchObject({ why: "perhapsDone" })
   expect(sent).toEqual(["begin", "end", "begin", "end"])
 })
 

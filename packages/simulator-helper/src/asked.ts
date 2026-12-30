@@ -40,6 +40,9 @@ export interface Element {
 
 export type Why = "gone" | "touchOff" | "refused" | "notDone" | "perhapsDone"
 
+export const wordsOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
+
 export class NotDone extends Error {
   constructor(
     readonly why: Why,

@@ -546,7 +546,7 @@ it("[SIMVIEW-004|test|already-on] gets the helper by itself for a phone that is 
   expect(host.textContent).toContain("Getting it ready")
   expect(readers).toHaveLength(0)
   for (let steps = 0; steps < 16; steps += 1) await pass(500)
-  expect(asked).toEqual(["install helper", "start 17"])
+  expect(asked).toEqual(["install helper"])
   expect(readers).toHaveLength(1)
 })
 

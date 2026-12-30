@@ -131,9 +131,16 @@ it("[SIMVIEW-004|test|already-on] a phone that is on without its helper is made 
   const session = after(listed({ phones: [isOn], missing: "helper" }))
   expect(onWithoutHelper(session, undefined)).toBe("17")
   expect(phonesShown(session, undefined)).toMatchObject({ power: "starting" })
-  const begun = phoneSession(session, { type: "start", phoneId: "17" })
+  const begun = phoneSession(session, {
+    type: "start",
+    phoneId: "17",
+    isAlreadyOn: true,
+  })
   expect(onWithoutHelper(begun, undefined)).toBeUndefined()
   expect(nextStep(begun, undefined)).toEqual({ do: "install", part: "helper" })
+  const turnedOff = phoneSession(begun, listed())
+  expect(nextStep(turnedOff, undefined)).toBeUndefined()
+  expect(phonesShown(turnedOff, undefined)).toMatchObject({ power: "off" })
   const trouble = { words: "No network" }
   const failed = phoneSession(begun, { type: "notStarted", trouble })
   expect(onWithoutHelper(failed, undefined)).toBeUndefined()
@@ -155,6 +162,10 @@ it("[SIMVIEW-013|test|stays] says touch is off until a touch works or it is repa
   expect(repairing.trouble).toBeUndefined()
   const ended = phoneSession(repairing, { type: "repaired", phoneId: "17" })
   expect(ended.repairing).toBeUndefined()
+  const lateAnswer = phoneSession(repairing, { type: "troubled", trouble })
+  expect(
+    phoneSession(lateAnswer, { type: "repaired", phoneId: "17" }).trouble,
+  ).toBeUndefined()
   const picked = phoneSession(repairing, { type: "picked", phoneId: "16" })
   const late: PhoneEvent = { type: "repaired", phoneId: "17", trouble }
   expect(phoneSession(picked, late).trouble).toBeUndefined()

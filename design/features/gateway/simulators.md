@@ -144,10 +144,10 @@ sequenceDiagram
 - **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
   Required scenarios: page-watches
 
-- **SIM-018** [test]: `simulators.touch` puts a finger down, moves it and lifts it, one numbered step for each call, so the phone follows it as it moves. A step that comes twice, or after a later one, does nothing. One finger is down at a time: another one lifts the first. A finger that begins at the bottom edge and moves is told to iOS as from there. One that isn't heard of for 3 seconds is lifted where it was, and so is one that is down when anything else is asked. A step after the lifting does nothing.
+- **SIM-018** [test]: `simulators.touch` puts a finger down, moves it and lifts it, one numbered step for each call, so the phone follows it as it moves. A step that comes twice, or after a later one, does nothing. One finger is down at a time: another one lifts the first. A finger that begins at the bottom edge and moves is told to iOS as from there. One that isn't heard of for 3 seconds is lifted where it was, and so is one that is down when any other input comes. A step after the lifting does nothing.
   Required scenarios: follows, once, one-finger, from-the-edge, lifted, left-down
-- **SIM-019** [test]: When Apple has switched touch off for a simulator, an input is refused with `simulator_touch_off` and nothing is done. `simulators.repair` switches it on again, waits until the phone's home screen is back, and starts a new helper for the next call. It closes the open apps. It is done once for a request id, recorded before and after as a start is, and one that is off is refused.
-  Required scenarios: touch-off, repaired, done-once, recorded, off-refused, repair-fails
+- **SIM-019** [test]: When Apple has switched touch off for a simulator, an input is refused with `simulator_touch_off` and nothing is done. `simulators.repair` switches it on again, waits until the phone's home screen has started anew, and starts a new helper for the next call. It closes the open apps. When touch was not switched off, no app is closed and only the helper is replaced. It is done once for a request id, recorded before and after as a start is, and one that is off is refused.
+  Required scenarios: touch-off, repaired, nothing-to-repair, done-once, recorded, off-refused, repair-fails
 
 ## Cost
 

@@ -1,5 +1,12 @@
-import { NotDone, type Asked, type Element, type PhoneButton, type Spot } from "./asked"
-import { Finger } from "./finger"
+import {
+  NotDone,
+  wordsOf,
+  type Asked,
+  type Element,
+  type PhoneButton,
+  type Spot,
+} from "./asked"
+import { Finger, tapMs } from "./finger"
 import { typedByKeys, type Key } from "./us-keyboard"
 import { edgeOf, turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
 import type { Input, Reply } from "./wire"
@@ -11,7 +18,6 @@ const command = 0xe3
 const shift = 0xe1
 const letterV: Key = { usage: 0x19, shift: false }
 const keys = { delete: 0x2a, return: 0x28 } as const
-const tapMs = 40
 const stepMs = 16
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
@@ -244,9 +250,6 @@ export class Simulator {
     }
   }
 }
-
-const wordsOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error)
 
 async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
