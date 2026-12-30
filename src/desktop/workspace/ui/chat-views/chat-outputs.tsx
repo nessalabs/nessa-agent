@@ -1,7 +1,7 @@
 import { outputsAt } from "../../application/workspace-state"
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
 import { ArtifactDocument } from "../artifacts/artifact-document"
-import { ArtifactGlyph } from "../artifacts/artifact-glyph"
+import { FileGlyph } from "../../../ui/file-glyph/file-glyph"
 import "../artifacts/artifacts.css"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
@@ -14,7 +14,11 @@ import {
   type FileBrowserFile,
   type FileBrowserProps,
 } from "@nessa-ui/react/file-browser"
-import { agentMarkdownElements, useReadHeldFile } from "../../../../conversation"
+import {
+  agentMarkdownElements,
+  isVideoFile,
+  useReadHeldFile,
+} from "../../../../conversation"
 import { setArtifactChoices, setViewFileTabs } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
@@ -243,7 +247,12 @@ function OutputsList({
                 aria-current={active === key || undefined}
                 selected={active === key}
                 onClick={() => onOpen(key)}
-                leading={<ArtifactGlyph kind={kind} className="chat-outputs-row-icon" />}
+                leading={
+                  <FileGlyph
+                    kind={isVideoFile(file.mediaType) ? "video" : kind}
+                    className="chat-outputs-row-icon"
+                  />
+                }
                 title={kind === "file" ? file.name : artifactTitleOf(file)}
                 description={kindLabel(file)}
               />
@@ -263,6 +272,7 @@ function kindLabel(file: FilePart): string {
   if (kind === "document") return "Document"
   if (kind === "page") return "Page"
   if (kind === "dashboard") return "Dashboard"
+  if (isVideoFile(file.mediaType)) return "Video"
   return extensionOf(file.name).toUpperCase() || "File"
 }
 
