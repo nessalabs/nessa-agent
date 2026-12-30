@@ -8,6 +8,7 @@ import {
 } from "../model"
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { sendDraft } from "../adapters/store/slice"
+import { pressTimer } from "../adapters/store/view-timer"
 import { AgentViewCard } from "./agent-view"
 
 const reached: readonly string[] = ["failed", "delivered"]
@@ -45,6 +46,7 @@ export function ConversationViews({
       pressing={pressOnItsWay(view, sent)}
       disabled={!gatewayAvailable}
       onPress={(action) => press(view, action)}
+      onTimer={(press) => dispatch(pressTimer(conversation.id, press))}
     />
   ))
 }

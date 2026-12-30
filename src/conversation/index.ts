@@ -30,9 +30,12 @@ export {
   NESSA_AGENT_TOOLS,
   pressOn,
   pressOnItsWay,
+  viewsOnClient,
   type AgentPlan,
   type AgentView,
   type AgentViewAction,
+  type TimerPress,
+  type ViewClock,
   type ViewPress,
 } from "./model"
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"

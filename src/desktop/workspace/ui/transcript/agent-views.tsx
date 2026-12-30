@@ -4,7 +4,7 @@ import {
   pressOnItsWay,
   type AgentView,
 } from "../../../../conversation"
-import { sendMessage, sendWaits } from "../../adapters/store/commands"
+import { pressTimer, sendMessage, sendWaits } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutbox } from "../../adapters/store/selectors"
 import { offers } from "../../model/viewer"
@@ -43,6 +43,7 @@ export function AgentViews({
               }),
             )
           }
+          onTimer={(press) => dispatch(pressTimer({ sessionId, press }))}
         />
       ))}
     </div>

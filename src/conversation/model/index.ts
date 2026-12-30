@@ -31,10 +31,12 @@ export {
   isViewCall,
   pressOn,
   pressOnItsWay,
+  viewsOnClient,
   type AgentView,
   type AgentViewAction,
   type ViewPress,
 } from "./agent-view"
+export type { TimerControl, TimerFacts, TimerPress, ViewClock } from "./view-timer"
 export {
   NESSA_AGENT_TOOLS,
   isPlanCall,

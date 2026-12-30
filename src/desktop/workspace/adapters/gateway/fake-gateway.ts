@@ -97,6 +97,7 @@ type Method =
   | "archive"
   | "rename"
   | "setCompanion"
+  | "pressTimer"
   | "removeCompanion"
   | "delete"
   | "message"
@@ -131,6 +132,7 @@ export const fakeCallMethods = {
   archive: "sessions.archive",
   rename: "sessions.rename",
   setCompanion: "sessions.setCompanion",
+  pressTimer: "timers.press",
   removeCompanion: "sessions.removeCompanion",
   delete: "sessions.delete",
   message: "sessions.addNote",
@@ -1064,6 +1066,11 @@ export function fakeGateway(
             })
           return { requestId: "set", applied: true }
         }) as never,
+      pressTimer: ({ sessionId: conversationId, ...press }) =>
+        asked("pressTimer", [conversationId, press], () => ({
+          requestId: "timer",
+          applied: true,
+        })) as never,
       removeCompanion: ({ sessionId: conversationId, pluginId, view: name }) =>
         asked("removeCompanion", [conversationId, pluginId, name], () => {
           const view = views.get(conversationId)

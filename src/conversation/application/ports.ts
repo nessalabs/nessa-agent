@@ -16,6 +16,7 @@ import {
   type ImageReference,
   type MessageContent,
   type ReadFailure,
+  type TimerPress,
   type UploadFailure,
 } from "../model"
 import type { LocalTabs } from "./local-tabs"
@@ -83,6 +84,7 @@ export interface ConversationEffects {
     choices: readonly QuestionChoice[] | null,
   ): Promise<void>
   cancel(target: PermissionTarget): Promise<void>
+  pressTimer(conversationId: string, press: TimerPress): Promise<void>
   close(conversationId: string): Promise<void>
   stop(target: ExecutionTarget): Promise<void>
 }

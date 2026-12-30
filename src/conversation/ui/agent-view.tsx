@@ -5,6 +5,8 @@ import {
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
 import { pressedLabel, type AgentView, type AgentViewAction } from "../model/agent-view"
+import type { TimerPress } from "../model/view-timer"
+import { TimerCard } from "./timer-card"
 import "./agent-view.css"
 
 const initial = (name: string): string =>
@@ -32,12 +34,18 @@ export function AgentViewCard({
   pressing,
   disabled = false,
   onPress,
+  onTimer,
 }: {
   view: AgentView
   pressing?: string
   disabled?: boolean
   onPress: (action: AgentViewAction) => void
+  onTimer: (press: TimerPress) => Promise<void>
 }) {
+  if (view.kind === "timer" && view.timer)
+    return (
+      <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
+    )
   const draft = view.kind === "message" ? view.message : undefined
   if (!draft) return <p className="agent-view-fallback">{view.fallback}</p>
   const tile = (

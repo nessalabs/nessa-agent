@@ -30,7 +30,7 @@ import {
   ordinaryWaitMs,
   type AgentsListResult,
   type SessionQuestionEntry,
-  type SessionSummary as SessionRow,
+  type HeldSession as SessionRow,
   type SessionEarlier,
   type SessionPoint,
   type SessionView,
@@ -96,7 +96,13 @@ import {
   summaryFrom,
   transcriptFrom,
 } from "./gateway-views"
-import { waitingAsk, waitingReviews, type WaitingReview } from "./review-notices"
+import {
+  noticeKey,
+  rangTimer,
+  waitingAsk,
+  waitingReviews,
+  type WaitingReview,
+} from "./review-notices"
 import {
   absorbed,
   sameEarlier,
@@ -143,6 +149,7 @@ export interface GatewayClient {
       | "archive"
       | "rename"
       | "setCompanion"
+      | "pressTimer"
       | "removeCompanion"
       | "delete"
     >
@@ -292,6 +299,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   readonly timing?: GatewayTiming
   readonly apps?: GatewayViewObserver
   readonly onReviewWaiting?: (reviews: readonly WaitingReview[]) => void
+  readonly onTimersRang?: (rings: readonly WaitingReview[]) => void
   readonly onAsksWaiting?: (asks: readonly WaitingReview[]) => void
   readonly imageBytes?: ImageBytes
   readonly listed?: false
@@ -819,8 +827,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     noteAsks()
   }
 
+  let toldRings = ""
+  const noteRings = (): void => {
+    const rings = [...rows].flatMap(([sessionId, row]) =>
+      takenOut(sessionId)
+        ? []
+        : (row.rings ?? []).map((ring) => rangTimer(sessionId, ring, row.title)),
+    )
+    const key = rings.map(noticeKey).sort().join("\n")
+    if (key === toldRings) return
+    toldRings = key
+    options.onTimersRang?.(rings)
+  }
+
   let toldAsks = ""
   const noteAsks = (): void => {
+    noteRings()
     const asks: WaitingReview[] = []
     for (const [sessionId, row] of rows)
       if (row.ask && !takenOut(sessionId) && !isScreeningAsk(row.ask))
@@ -1988,6 +2010,18 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             ...(appId === null ? {} : { pluginId: appId }),
             ...(at === undefined ? {} : { at }),
           }),
+        )
+      }),
+    pressTimer: (sessionId, press) =>
+      within(async (live) => {
+        held(sessionId)
+        await dispatch(live, (connected) =>
+          connected.sessions
+            .pressTimer({ sessionId, ...press })
+            .catch((error: unknown) => {
+              if (!(error instanceof Refusal && error.code === "revision_moved"))
+                throw error
+            }),
         )
       }),
     rename: (sessionId, typed) =>

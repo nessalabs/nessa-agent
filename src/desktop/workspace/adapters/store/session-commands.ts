@@ -1,3 +1,4 @@
+import type { TimerPress } from "../../../../conversation"
 import type { Companion, CompanionToRemove } from "../../model/companion"
 import { addListener, type UnknownAction } from "@reduxjs/toolkit"
 import type { DesktopStore } from "../../../store"
@@ -1118,6 +1119,17 @@ export function removeCompanion({
       return outcomeOf(reason)
     }
   }
+}
+
+export function pressTimer({
+  sessionId,
+  press,
+}: {
+  sessionId: string
+  press: TimerPress
+}): WorkspaceCommand<Promise<void>> {
+  return async (_dispatch, _getState, { workspace }) =>
+    workspace.pressTimer(sessionId, press, "person")
 }
 
 export function archiveSession({

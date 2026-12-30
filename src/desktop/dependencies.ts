@@ -142,10 +142,10 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
+  type NoticeSources,
   openReview,
   waitingReviewNotices,
   type HostNotices,
-  type WaitingReview,
 } from "./workspace/adapters/gateway/review-notices"
 import {
   HeldFileReadError,
@@ -1572,10 +1572,7 @@ function onListChanged(
   }
 }
 
-function reviewWaiting(host: HostNotices | undefined): {
-  reviews: (reviews: readonly WaitingReview[]) => void
-  asks: (asks: readonly WaitingReview[]) => void
-} {
+function reviewWaiting(host: HostNotices | undefined): NoticeSources {
   const notices = host
     ? hostReviewNotices(host)
     : waitingReviewNotices(
@@ -1597,6 +1594,7 @@ function gatewayWorkspace(
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
   const onAsksWaiting = waiting.asks
+  const onTimersRang = waiting.rings
   const imageBytes: ImageBytes = {
     bytes: async (url) => (await fetch(url)).blob(),
     digest: sha256Digest,
@@ -1607,6 +1605,7 @@ function gatewayWorkspace(
       clock,
       onReviewWaiting,
       onAsksWaiting,
+      onTimersRang,
       imageBytes,
     })
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
@@ -1614,6 +1613,7 @@ function gatewayWorkspace(
     clock,
     onReviewWaiting,
     onAsksWaiting,
+    onTimersRang,
     imageBytes,
     apps: gatewayApps({
       registry,
