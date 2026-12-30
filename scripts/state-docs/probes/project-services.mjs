@@ -22,32 +22,14 @@ export const probes = [
   },
   {
     document,
-    name: "The next gateway goes by what it read before it had the program",
+    name: "The next gateway forgets the wish to stop",
     expectedRules: ["StopIsKept"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "THEN held' = run /\\ known' = saved /\\ UNCHANGED <<saved, ended>>",
-        "THEN held' = run /\\ saved' = known /\\ UNCHANGED <<known, ended>>",
+        "UNCHANGED <<saved, known>>\n                    ELSE",
+        'known\' = "Wanted" /\\ UNCHANGED saved\n                    ELSE',
       ),
-  },
-  {
-    document,
-    name: "A stop is saved over what the old gateway saved meanwhile",
-    expectedRules: ["EndedStaysEnded"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        "/\\ IF IsOver(saved)\n              THEN known' = saved",
-        "/\\ IF FALSE\n              THEN known' = saved",
-      ),
-  },
-  {
-    document,
-    name: "The old gateway writes an end late over the next run",
-    expectedRules: ["OverIsOver"],
-    mutate: (spec) =>
-      replaceExactlyOnce(spec, "IF owes = run /\\ ~IsOver(saved) THEN", "IF TRUE THEN"),
   },
   {
     document,

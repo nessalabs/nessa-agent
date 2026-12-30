@@ -2,7 +2,7 @@ use async_trait::async_trait;
 
 use nessa_conversation_core::ConversationId;
 
-use crate::domain::{Entry, Port, Run, Service, ServiceId};
+use crate::domain::{Entry, Port, Service, ServiceId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
@@ -36,31 +36,13 @@ pub trait Keeper: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreProblem(pub String);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Saved {
-    Now,
-    Overtaken(Option<Service>),
-}
-
 #[async_trait]
 pub trait ServiceStore: Send + Sync {
     async fn all(&self) -> Result<Vec<Service>, StoreProblem>;
 
-    async fn one(&self, service: &ServiceId) -> Result<Option<Service>, StoreProblem>;
+    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem>;
 
-    async fn put(
-        &self,
-        seen: Option<Run>,
-        service: &Service,
-        entries: Vec<Entry>,
-    ) -> Result<Saved, StoreProblem>;
-
-    async fn remove(
-        &self,
-        seen: Run,
-        service: &ServiceId,
-        entries: Vec<Entry>,
-    ) -> Result<Saved, StoreProblem>;
+    async fn remove(&self, service: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem>;
 
     async fn note(&self, entry: Entry) -> Result<(), StoreProblem>;
 }

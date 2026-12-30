@@ -13,8 +13,8 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_conversation_core::ConversationId;
 use nessa_services::{
-    application::{Logs, Places, Saved, ServiceStore, Services, StartRequest, Started},
-    domain::{Actor, Port, Run, Service, ServiceCommand, ServiceId, ServiceName, State},
+    application::{Logs, Places, ServiceStore, Services, StartRequest, Started},
+    domain::{Actor, Port, Service, ServiceCommand, ServiceId, ServiceName, State},
 };
 use nessa_services_host::{LogFiles, LoopbackPorts, ShepherdKeeper, SqlServices};
 
@@ -56,7 +56,9 @@ async fn gateway(root: &Path) -> Services {
         environment,
         Arc::new(ThisPath),
     );
-    let store = SqlServices::open(&root.join("services.sqlite3")).unwrap();
+    let store = SqlServices::open(&root.join("services.sqlite3"), Duration::from_secs(10))
+        .await
+        .unwrap();
     let services = Services::open(
         Arc::new(keeper.unwrap()),
         Arc::new(store),
@@ -245,42 +247,24 @@ fn a_command_is_not_in_the_journal() {
 }
 
 #[test]
-fn spec_services_006_a_row_saved_by_another_is_not_overwritten() {
+fn spec_services_001_one_gateway_at_a_time() {
     let root = root();
     let folder = root.path().join("private");
     nessa_local_storage::create_directory(&folder).unwrap();
     let file = folder.join("services.sqlite3");
-    let (old, next) = (
-        SqlServices::open(&file).unwrap(),
-        SqlServices::open(&file).unwrap(),
-    );
-    let asked = asked(root.path(), "run", None);
-    let service = |number, state| Service {
-        id: ServiceId::read("00000000-0000-4000-8000-000000000002").unwrap(),
-        chat: asked.chat.clone(),
-        name: asked.name.clone(),
-        command: asked.command.clone(),
-        folder: asked.folder.clone(),
-        port: None,
-        run: Run::saved(number, state),
-    };
-    let first = service(1, State::Running);
-    let second = service(2, State::Running);
-    let stopping = service(1, State::Stopping);
+    let short = Duration::from_millis(200);
     within(async {
-        let saved = old.put(None, &first, vec![]).await.unwrap();
-        assert_eq!(saved, Saved::Now);
-        let saved = old.put(Some(first.run), &second, vec![]).await.unwrap();
-        assert_eq!(saved, Saved::Now);
-        let late = next.put(Some(first.run), &stopping, vec![]).await.unwrap();
-        assert_eq!(late, Saved::Overtaken(Some(second.clone())));
-        let late = next.remove(first.run, &first.id, vec![]).await.unwrap();
-        assert_eq!(late, Saved::Overtaken(Some(second.clone())));
-        assert_eq!(next.one(&first.id).await.unwrap(), Some(second.clone()));
-        let gone = next.remove(second.run, &first.id, vec![]).await.unwrap();
-        assert_eq!(gone, Saved::Now);
-        let late = old.put(Some(second.run), &stopping, vec![]).await.unwrap();
-        assert_eq!(late, Saved::Overtaken(None));
-        assert!(old.all().await.unwrap().is_empty());
+        let old = SqlServices::open(&file, short).await.unwrap();
+        assert!(SqlServices::open(&file, short).await.is_err());
+        let next = SqlServices::open(&file, Duration::from_secs(10));
+        let goes = async {
+            tokio::time::sleep(short).await;
+            let work = old.clone();
+            drop(old);
+            assert!(SqlServices::open(&file, short).await.is_err());
+            drop(work);
+        };
+        let (next, ()) = tokio::join!(next, goes);
+        assert!(next.unwrap().all().await.unwrap().is_empty());
     });
 }

@@ -87,19 +87,6 @@ fn a_returning_gateway_never_starts_and_never_forgets() {
 }
 
 #[test]
-fn what_another_gateway_saved_is_never_undone() {
-    for known in STATES {
-        for saved in STATES {
-            let newer = Run::saved(1, known).overtaken_by(Run::saved(2, saved));
-            assert_eq!(newer, Run::saved(2, saved));
-            let same = Run::saved(1, known).overtaken_by(Run::saved(1, saved));
-            let keeps = !saved.is_over() && (known.is_over() || !saved.stop_wanted());
-            assert_eq!(same.state(), if keeps { known } else { saved });
-        }
-    }
-}
-
-#[test]
 fn a_start_is_answered_by_what_runs() {
     let asked = |now, same_command| Asked {
         now,

@@ -4,9 +4,8 @@ use nessa_services_core::{Event, State};
 use nessa_timer::clock;
 
 use super::services::Parts;
-use super::slot::{Back, Slot};
+use super::slot::Slot;
 use super::{Ending, Kept, KeptFailure};
-use crate::domain::ServiceId;
 
 const LOOK_AT_PORT: Duration = Duration::from_secs(1);
 const LOOK_AT_LOG: Duration = Duration::from_secs(5);
@@ -66,7 +65,7 @@ pub(super) fn take_back(parts: Arc<Parts>, slot: Arc<Slot>) {
         let service = slot.now();
         let mut wait = TRY_AGAIN;
         let mut told = false;
-        let mut kept = loop {
+        let kept = loop {
             match parts.keeper.take_back(&service.id).await {
                 Ok(kept) => break kept,
                 Err(KeptFailure::Busy) => {}
@@ -84,40 +83,14 @@ pub(super) fn take_back(parts: Arc<Parts>, slot: Arc<Slot>) {
             }
             clock::sleep(wait).await;
         };
-        let number = loop {
-            match slot.came_back(&parts, kept.is_some()).await {
-                Ok(Back::Goes { number }) => break number,
-                Ok(Back::IsOver) => match kept.take() {
-                    Some(kept) => end_unlisted(&service.id, kept).await,
-                    None => return,
-                },
-                Err(problem) => {
-                    tracing::warn!(
-                        service = service.id.as_str(),
-                        problem = %problem.0,
-                        "a service that was taken back could not be read, and is read again"
-                    );
-                    clock::sleep(wait).await;
-                    wait = (wait * 2).min(TRY_AGAIN_AT_MOST);
-                }
-            }
-        };
+        let number = service.run.number();
+        slot.came_back(&parts, kept.is_some()).await;
         match kept {
             Some(kept) => watch_over(&parts, &slot, number, kept).await,
             None => parts.logs.keep_within_limit(&service.id, number).await,
         }
         settled(&parts, &slot).await;
     });
-}
-
-async fn end_unlisted(service: &ServiceId, mut kept: Box<dyn Kept>) {
-    tracing::warn!(
-        service = service.as_str(),
-        "a program ran for a service that is over, and is ended"
-    );
-    while kept.end().await == Ending::StillRuns {
-        clock::sleep(TRY_AGAIN_AT_MOST).await;
-    }
 }
 
 async fn watch_over(parts: &Parts, slot: &Slot, number: u32, mut kept: Box<dyn Kept>) {

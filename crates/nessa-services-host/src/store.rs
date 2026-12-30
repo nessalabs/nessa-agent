@@ -1,8 +1,9 @@
 use std::{
     fmt::Display,
+    fs::{File, TryLockError},
     path::Path,
     sync::{Arc, Mutex, PoisonError},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use async_trait::async_trait;
@@ -10,21 +11,47 @@ use nessa_conversation_core::ConversationId;
 use nessa_data::local::{
     open,
     rusqlite::{params, Connection, Transaction, TransactionBehavior},
-    OpenError, Schema,
+    Schema,
 };
+use nessa_local_storage::OpenMode;
 use nessa_services::{
-    application::{Saved, ServiceStore, StoreProblem},
+    application::{ServiceStore, StoreProblem},
     domain::{
         Actor, Entry, Port, Run, Service, ServiceCommand, ServiceId, ServiceName, State, What,
     },
 };
+use nessa_timer::clock;
 use serde_json::{json, Value};
 
 const SCHEMA: &str = include_str!("schema.sql");
 
+const LOOK_AGAIN: Duration = Duration::from_millis(50);
+
+struct Open {
+    connection: Mutex<Connection>,
+    _alone: File,
+}
+
 #[derive(Clone)]
 pub struct SqlServices {
-    connection: Arc<Mutex<Connection>>,
+    open: Arc<Open>,
+}
+
+async fn alone(file: &Path, longest: Duration) -> Result<File, StoreProblem> {
+    let lock = file.with_extension("lock");
+    let lock = nessa_local_storage::open(&lock, OpenMode::OpenOrCreate).map_err(unavailable)?;
+    let taken = async {
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(()),
+                Err(TryLockError::WouldBlock) => clock::sleep(LOOK_AGAIN).await,
+                Err(TryLockError::Error(error)) => return Err(unavailable(error)),
+            }
+        }
+    };
+    let held = || StoreProblem("another gateway still keeps the services".into());
+    clock::timeout(longest, taken).await.map_err(|_| held())??;
+    Ok(lock)
 }
 
 fn unavailable(problem: impl Display) -> StoreProblem {
@@ -118,6 +145,12 @@ fn write_down(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), StoreP
     Ok(())
 }
 
+fn write_all(transaction: &Transaction<'_>, entries: &[Entry]) -> Result<(), StoreProblem> {
+    entries
+        .iter()
+        .try_for_each(|entry| write_down(transaction, entry))
+}
+
 fn put(transaction: &Transaction<'_>, service: &Service) -> Result<(), StoreProblem> {
     let (word, left_over) = word(service.run.state());
     let folder = service.folder.to_str().ok_or_else(damaged)?;
@@ -168,15 +201,14 @@ fn service(row: Row) -> Option<Service> {
     })
 }
 
-fn read(connection: &Connection, only: Option<&ServiceId>) -> Result<Vec<Service>, StoreProblem> {
-    let mut asked = connection
+fn all(connection: &Connection) -> Result<Vec<Service>, StoreProblem> {
+    let mut read = connection
         .prepare(
-            "SELECT id, chat, name, command, folder, port, run, state, left_over FROM services
-             WHERE ?1 IS NULL OR id = ?1",
+            "SELECT id, chat, name, command, folder, port, run, state, left_over FROM services",
         )
         .map_err(unavailable)?;
-    let rows = asked
-        .query_map(params![only.map(ServiceId::as_str)], |row| {
+    let rows = read
+        .query_map([], |row| {
             Ok(Row {
                 id: row.get(0)?,
                 chat: row.get(1)?,
@@ -195,10 +227,15 @@ fn read(connection: &Connection, only: Option<&ServiceId>) -> Result<Vec<Service
 }
 
 impl SqlServices {
-    pub fn open(file: &Path) -> Result<Self, OpenError> {
-        let connection = open(file, &Schema::new(SCHEMA)?)?;
+    pub async fn open(file: &Path, longest_wait: Duration) -> Result<Self, StoreProblem> {
+        let alone = alone(file, longest_wait).await?;
+        let schema = Schema::new(SCHEMA).map_err(unavailable)?;
+        let connection = open(file, &schema).map_err(unavailable)?;
         Ok(Self {
-            connection: Arc::new(Mutex::new(connection)),
+            open: Arc::new(Open {
+                connection: Mutex::new(connection),
+                _alone: alone,
+            }),
         })
     }
 
@@ -206,46 +243,29 @@ impl SqlServices {
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, StoreProblem> + Send + 'static,
     ) -> Result<T, StoreProblem> {
-        let connection = self.connection.clone();
+        let open = self.open.clone();
         nessa_telemetry::blocking(move || {
-            work(&mut connection.lock().unwrap_or_else(PoisonError::into_inner))
+            work(
+                &mut open
+                    .connection
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            )
         })
         .await
         .map_err(unavailable)?
     }
 
-    async fn write<T: Send + 'static>(
+    async fn write(
         &self,
-        work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreProblem> + Send + 'static,
-    ) -> Result<T, StoreProblem> {
+        work: impl FnOnce(&Transaction<'_>) -> Result<(), StoreProblem> + Send + 'static,
+    ) -> Result<(), StoreProblem> {
         self.with(move |connection| {
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(unavailable)?;
-            let done = work(&transaction)?;
-            transaction.commit().map_err(unavailable)?;
-            Ok(done)
-        })
-        .await
-    }
-
-    async fn write_if_seen(
-        &self,
-        seen: Option<Run>,
-        service: ServiceId,
-        entries: Vec<Entry>,
-        work: impl FnOnce(&Transaction<'_>) -> Result<(), StoreProblem> + Send + 'static,
-    ) -> Result<Saved, StoreProblem> {
-        self.write(move |transaction| {
-            let row = read(transaction, Some(&service))?.into_iter().next();
-            if row.as_ref().map(|row| row.run) != seen {
-                return Ok(Saved::Overtaken(row));
-            }
-            work(transaction)?;
-            for entry in &entries {
-                write_down(transaction, entry)?;
-            }
-            Ok(Saved::Now)
+            work(&transaction)?;
+            transaction.commit().map_err(unavailable)
         })
         .await
     }
@@ -254,40 +274,28 @@ impl SqlServices {
 #[async_trait]
 impl ServiceStore for SqlServices {
     async fn all(&self) -> Result<Vec<Service>, StoreProblem> {
-        self.with(|connection| read(connection, None)).await
+        self.with(|connection| all(connection)).await
     }
 
-    async fn one(&self, service: &ServiceId) -> Result<Option<Service>, StoreProblem> {
-        let id = service.clone();
-        self.with(move |connection| read(connection, Some(&id)))
-            .await
-            .map(|found| found.into_iter().next())
-    }
-
-    async fn put(
-        &self,
-        seen: Option<Run>,
-        service: &Service,
-        entries: Vec<Entry>,
-    ) -> Result<Saved, StoreProblem> {
-        let kept = service.clone();
-        self.write_if_seen(seen, service.id.clone(), entries, move |transaction| {
-            put(transaction, &kept)
+    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem> {
+        let service = service.clone();
+        self.write(move |transaction| {
+            put(transaction, &service)?;
+            write_all(transaction, &entries)
         })
         .await
     }
 
-    async fn remove(
-        &self,
-        seen: Run,
-        service: &ServiceId,
-        entries: Vec<Entry>,
-    ) -> Result<Saved, StoreProblem> {
-        let id = service.clone();
-        self.write_if_seen(Some(seen), service.clone(), entries, move |transaction| {
-            let gone =
-                transaction.execute("DELETE FROM services WHERE id = ?1", params![id.as_str()]);
-            gone.map(drop).map_err(unavailable)
+    async fn remove(&self, service: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem> {
+        let service = service.clone();
+        self.write(move |transaction| {
+            transaction
+                .execute(
+                    "DELETE FROM services WHERE id = ?1",
+                    params![service.as_str()],
+                )
+                .map_err(unavailable)?;
+            write_all(transaction, &entries)
         })
         .await
     }

@@ -74,7 +74,12 @@ async fn desk() -> Desk {
     let logs = LogFiles::new(root.join("logs"));
     let path = Arc::new(ThisPath);
     let keeper = ShepherdKeeper::new(root.join("kept"), logs.clone(), Vec::new(), path);
-    let store = SqlServices::open(&root.join("services.sqlite3")).unwrap();
+    let store = SqlServices::open(
+        &root.join("services.sqlite3"),
+        std::time::Duration::from_secs(10),
+    )
+    .await
+    .unwrap();
     let services = Services::open(
         Arc::new(keeper.unwrap()),
         Arc::new(store),

@@ -3,6 +3,7 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
+    time::Duration,
 };
 
 use nessa_conversation::application::{
@@ -27,6 +28,7 @@ use super::startup_capture::StartupSearchPath;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 
 const SERVER_NAME: &str = "nessa-services";
+const OLD_GATEWAY_GOES_WITHIN: Duration = Duration::from_secs(10);
 
 pub(super) async fn compose(
     namespace: &Path,
@@ -58,8 +60,9 @@ async fn open(
     let records = root.join("kept");
     let keeper = ShepherdKeeper::new(records, logs.clone(), environment, search_path)
         .map_err(|why| format!("{why:?}"))?;
-    let store =
-        SqlServices::open(&root.join("services.sqlite3")).map_err(|error| error.to_string())?;
+    let store = SqlServices::open(&root.join("services.sqlite3"), OLD_GATEWAY_GOES_WITHIN)
+        .await
+        .map_err(|problem| problem.0)?;
     Services::open(
         Arc::new(keeper),
         Arc::new(store),

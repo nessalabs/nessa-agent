@@ -327,7 +327,7 @@ impl Parts {
 
     fn keep(&self, service: Service) -> Arc<Slot> {
         let id = service.id.clone();
-        let slot = Arc::new(Slot::saved(service));
+        let slot = Arc::new(Slot::new(service));
         self.slots().insert(id, slot.clone());
         slot
     }
@@ -508,12 +508,8 @@ impl Parts {
         }
         slot.remove(self, by).await?;
         self.logs.remove(&service.id).await;
-        self.forget(&service.id);
-        Ok(())
-    }
-
-    pub(super) fn forget(&self, id: &ServiceId) {
-        self.slots().remove(id);
+        self.slots().remove(&service.id);
         self.changed();
+        Ok(())
     }
 }

@@ -3,7 +3,7 @@ id: gateway-project-services
 title: A project's services
 kind: statechart
 status: implemented
-sourceRevision: 16e40b3f68df7b6a026df907ebc6fa9a126b02a7
+sourceRevision: "0aab6f87ab8c52faa5d5a05b62b3e5955da807e8"
 summary: A server an agent starts is kept by Shepherd, outlives the gateway and
   ends with its chat.
 parent: gateway
@@ -13,6 +13,7 @@ sources:
   - crates/nessa-services/src/application/services.rs
   - crates/nessa-services/src/application/keeping.rs
   - crates/nessa-services/src/application/slot.rs
+  - crates/nessa-services-host/src/store.rs
   - crates/nessa-services-host/src/keeper.rs
 diagramLinks: {}
 diagramDetails:
@@ -26,18 +27,17 @@ model:
   spec: tla/services/gateway/ProjectServices.tla
   config: tla/services/gateway/ProjectServices.cfg
 modelCheck:
-  sourceRevision: "16e40b3f68df7b6a026df907ebc6fa9a126b02a7"
+  sourceRevision: "0aab6f87ab8c52faa5d5a05b62b3e5955da807e8"
   checker: tlc-1.7.4
-  date: 2026-12-30T08:44:35.117Z
+  date: 2026-12-30T08:52:34.886Z
   config: tla/services/gateway/ProjectServices.cfg
-  modelDigest: 544a8ecb0178080782e0c23bfaf10eda15df0268e4441c03ed5c0171f401f1ac
-  states: 1144
+  modelDigest: 94c2d903a93cc664fd3842ee55df2400b50ec4ad28bc358e29b7ea7259fcb449
+  states: 887
   held:
     - OneProgram
     - OverIsOver
     - StopIsKept
     - StoppedIsWritten
-    - EndedStaysEnded
     - NoneAfterTheChat
   broke: []
   unchecked: []
@@ -83,13 +83,10 @@ Shepherd writes its own record before a program may run, so the next gateway fin
 one that runs by its name. It goes on under the same run, and a wish to stop is carried
 out. One that is not found is over. Nothing is started again.
 
-In an update the old gateway may still hold the program for a moment, and may still be
-asked to stop it, start it again or remove it. The next one waits, and reads what is saved
-again once it has the program. That decides, not what it read when it came up.
-
-Until then both may write, so each saves only over what it last saw. One that was overtaken
-reads the row, goes by it, and does again what it was asked. A late write of an end that
-the other has already saved, or that belongs to an earlier run, is dropped.
+One gateway at a time has the services. It holds a lock beside their file for as long as
+any of its work may still write, so in an update the next one reads what is saved only when
+nothing of the old one is left. Shepherd may still say that a program is held. The gateway
+then tries again, and a stop it is asked for meanwhile is carried out once it has the program.
 
 ## When the end can't be written down
 
@@ -104,11 +101,10 @@ heard late can't end the service that took its place.
 
 ## What the model covers
 
-Two runs of one name, one chat, and a gateway that may go once at any step. What is saved
-and what the gateway knows are kept apart, the end may fail to be saved, and the
-old gateway may end, start again, remove or be asked to stop while the next one waits. It holds that
+Two runs of one name, one chat, and a gateway that may go twice at any step. What is saved
+and what the gateway knows are kept apart, the end may fail to be saved, and a stop may come
+while the next gateway takes its programs back. It holds that
 one name never has two programs, that nothing runs which is shown as over, that a wish to
-stop is never lost, that no stop is answered as stopped before that is saved, that an end
-which is saved is never undone, and that nothing runs for a chat that is gone. It does not cover how
+stop is never lost, that no stop is answered as stopped before that is saved, and that nothing runs for a chat that is gone. It does not cover how
 long anything takes, what a program starts in a group of its own, or a chat that moves.
 The tests of `spec_services_012` cover the move.
