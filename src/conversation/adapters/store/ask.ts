@@ -33,6 +33,8 @@ export interface SendAskArg {
   handedOver(): Promise<void>
 }
 
+const READS = 3
+
 const isGone = (error: unknown) =>
   error instanceof SubmissionRefusedError &&
   (error.reason === "conversation-deleted" || error.reason === "conversation-not-found")
@@ -44,6 +46,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const chat = (id: string) => tabs().conversations.find((item) => item.id === id)
     const files = (id: string) =>
       chat(id)?.draft.filter((part) => part.type === "file").length
+    const takesPictures = (id: string) => chat(id)?.remote?.capabilities.imageInput
     const holding = (serverId: string) =>
       tabs().conversations.find((item) => item.serverConversationId === serverId)
     let serverId = ask.serverId ?? crypto.randomUUID()
@@ -123,9 +126,10 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
       const id = open()
       if (ask.isShown) activate(id)
       if (ask.picture) {
-        await dispatch(refollowConversation(id))
+        for (let read = 0; read < READS && takesPictures(id) === undefined; read += 1)
+          await dispatch(refollowConversation(id))
         const { bytes, digest } = ask.picture
-        if (chat(id)?.remote?.capabilities.imageInput !== false) {
+        if (takesPictures(id) !== false) {
           const file = {
             digest: await digest(bytes),
             mediaType: bytes.type,

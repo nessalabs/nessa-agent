@@ -302,3 +302,20 @@ it("HOLDASK-005 puts the words after pasted text as a paragraph of their own", a
   await send("second", null)
   expect(contentText(active().draft)).toBe("first\n\nsecond")
 })
+
+it("HOLDASK-003 sends the first ask when the chat is still being read by its tab", async () => {
+  const { opened, active, said } = bench((effects) => ({
+    follow: (id, follower) => {
+      let stop = () => {}
+      const timer = setTimeout(() => (stop = effects.follow(id, follower)), 30)
+      return () => {
+        clearTimeout(timer)
+        stop()
+      }
+    },
+  }))
+  await vi.waitFor(() => expect(active()).toBeDefined())
+  expect(await opened()("one", picture())).toBe(true)
+  expect(said()).toEqual(["one"])
+  expect(active().draft).toEqual([])
+})
