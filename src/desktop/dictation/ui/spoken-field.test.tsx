@@ -99,8 +99,6 @@ const key = async (init: KeyboardEventInit, target: Element = field()) => {
   })
   await act(async () => settle(5))
 }
-const release = (init: KeyboardEventInit) =>
-  field().dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, ...init }))
 
 it("[DICTATE-005|unit|only-with-the-model] offers no microphone before the speech model is here", async () => {
   await show(sampleDictation({ model: { kind: "missing", problem: null } }), ["a note"])
@@ -148,32 +146,57 @@ it("[DICTATE-005|unit|closing-cancels] closing the box ends the speaking", async
   expect(microphone("a comment").dataset.speak).toBe("listening")
 })
 
-it("[DICTATE-005|unit|escape-cancels-first] Escape cancels the speaking and leaves the window around the box open", async () => {
-  const closed = vi.fn()
+async function showInDialog(around: Around, closed: () => void) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <DictationProvider dictation={sampleDictation()}>
           <Dialog open onOpenChange={closed} title="An issue">
-            <Box name="a note" />
+            <Box name="a note" {...around} />
           </Dialog>
         </DictationProvider>
       </Provider>,
     ),
   )
   await act(async () => settle(5))
-  const box = document.querySelector<HTMLTextAreaElement>("textarea")
-  const speak = document.querySelector<HTMLButtonElement>("[data-speak]")
-  if (!box || !speak) throw new Error("the dialog drew no box")
+  const panel = document.querySelector('[role="dialog"]')
+  const box = panel?.querySelector("textarea")
+  const speak = panel?.querySelector<HTMLButtonElement>("[data-speak]")
+  if (!panel || !box || !speak) throw new Error("the dialog drew no box")
   await act(async () => speak.click())
   await act(async () => settle(5))
   expect(speak.dataset.speak).toBe("listening")
-  await key({ key: "Escape" }, box)
+  return { panel, box, speak }
+}
+
+it.each(["box", "panel"] as const)(
+  "[DICTATE-005|unit|escape-cancels-first] Escape on the %s cancels the speaking and leaves the window around it open",
+  async (place) => {
+    const closed = vi.fn()
+    const { speak, ...places } = await showInDialog({}, closed)
+    await key({ key: "Escape" }, places[place])
+    expect(speak.dataset.speak).toBe("idle")
+    await key({ key: "Escape", repeat: true }, places[place])
+    expect(closed).not.toHaveBeenCalled()
+    await key({ key: "Escape" }, places[place])
+    expect(closed).toHaveBeenCalledWith(false)
+  },
+)
+
+it("[DICTATE-005|unit|words-land-in-the-box] Return on the window around the box is Done", async () => {
+  const { panel, box, speak } = await showInDialog({}, vi.fn())
+  await key({ key: "Enter" }, panel)
   expect(speak.dataset.speak).toBe("idle")
-  await key({ key: "Escape", repeat: true }, box)
-  expect(closed).not.toHaveBeenCalled()
-  await key({ key: "Escape" }, box)
-  expect(closed).toHaveBeenCalledWith(false)
+  expect(box.value).toBe("Ship it. It is Monday, not Friday.")
+})
+
+it("[DICTATE-005|unit|words-land-in-the-box] holding Return on the microphone sends nothing", async () => {
+  const sent = vi.fn()
+  await show(sampleDictation(), ["a note"], { sent })
+  await act(async () => microphone().click())
+  await key({ key: "Enter", repeat: true })
+  expect(sent).not.toHaveBeenCalled()
+  expect(microphone().dataset.speak).toBe("listening")
 })
 
 it.each([{}, { shiftKey: true }, { metaKey: true }, { shiftKey: true, metaKey: true }])(
@@ -186,7 +209,6 @@ it.each([{}, { shiftKey: true }, { metaKey: true }, { shiftKey: true, metaKey: t
     await key({ key: "Enter", repeat: true, ...held })
     expect(microphone().dataset.speak).toBe("idle")
     expect(sent).not.toHaveBeenCalled()
-    release({ key: "Enter" })
     await key({ key: "Enter" })
     expect(sent).toHaveBeenCalledExactlyOnceWith("Ship it. It is Monday, not Friday.")
   },

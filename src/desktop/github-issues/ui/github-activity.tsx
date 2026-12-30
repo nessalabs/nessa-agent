@@ -143,7 +143,7 @@ export function GithubActivity({
   const spoken = useSpokenBox({
     name: "a comment",
     text: draft,
-    onText: (written) => setDraft(written.slice(0, COMMENT_LIMIT)),
+    onText: setDraft,
     field: composerRef,
     isSending: sendingDraft,
   })
@@ -427,6 +427,13 @@ export function GithubActivity({
           e.preventDefault()
           const trimmed = draft.trim()
           if (!trimmed || sendingDraft || spoken.isLive) return
+          if (trimmed.length > COMMENT_LIMIT) {
+            const over = trimmed.length - COMMENT_LIMIT
+            setActionError(
+              `This comment is ${over} ${over === 1 ? "character" : "characters"} too long.`,
+            )
+            return
+          }
           const visitToken = visitSeqRef.current
           setSendingDraft(true)
           const ok = await postComment(trimmed)

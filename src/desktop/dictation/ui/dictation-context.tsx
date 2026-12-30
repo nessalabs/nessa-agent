@@ -2,7 +2,9 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react"
@@ -19,6 +21,7 @@ import type {
   DictationSnapshot,
 } from "../application/dictation-controller"
 import type { SpokenBoxes } from "../application/spoken-boxes"
+import { SpokenKeys } from "./spoken-keys"
 
 export interface WindowDictation {
   readonly controller: Pick<
@@ -31,6 +34,8 @@ export interface WindowDictation {
 
 const DictationContext = createContext<WindowDictation | undefined>(undefined)
 
+const KeysContext = createContext<SpokenKeys | undefined>(undefined)
+
 export function DictationProvider({
   dictation,
   children,
@@ -38,10 +43,16 @@ export function DictationProvider({
   dictation: WindowDictation | undefined
   children: ReactNode
 }) {
+  const [keys] = useState(() => new SpokenKeys())
+  useLayoutEffect(() => keys.listen(window), [keys])
   return (
-    <DictationContext.Provider value={dictation}>{children}</DictationContext.Provider>
+    <KeysContext.Provider value={keys}>
+      <DictationContext.Provider value={dictation}>{children}</DictationContext.Provider>
+    </KeysContext.Provider>
   )
 }
+
+export const useSpokenKeys = () => useContext(KeysContext)
 
 const noSubscription = () => () => {}
 

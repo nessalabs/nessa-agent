@@ -11,13 +11,16 @@ import {
 import { composing } from "../../ui/composing"
 import { caretAfterWords, spokenParts } from "../../workspace/model/spoken-words"
 import { allWords } from "../model/dictation"
-import { useComposerDictation, useWindowDictation } from "./dictation-context"
-import { ignoreUntilReleased } from "./held-key"
+import {
+  useComposerDictation,
+  useSpokenKeys,
+  useWindowDictation,
+} from "./dictation-context"
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 
 export type SpokenMicrophone = {
-  readonly press: () => void
+  readonly press: (isKeyed: boolean) => void
   readonly isOff: boolean
 } & (
   | { readonly phase: "idle" | "asking" | "listening" | "finishing" }
@@ -93,8 +96,10 @@ function useSpeechIn(
       showEnd(box, caretAfterWords(was.text, was.at, text))
     }
   }, [isLive, text, at, spokenTo, field])
-  const press = () => {
+  const spokenKeys = useSpokenKeys()
+  const press = (isKeyed: boolean) => {
     if (!speech) return
+    if (isKeyed) spokenKeys?.ignoreUntilReleased("Enter")
     if (phase === "idle") speech.press(caretIn(field.current, text))
     else if (phase === "asking") speech.cancel()
     else if (phase === "listening") speech.done()
@@ -105,34 +110,32 @@ function useSpeechIn(
     const { target } = event
     if (!speech || !box) return
     if (composing({ nativeEvent: event, keyCode: event.keyCode })) return
-    const isInBox = target === box
-    const isUnclaimed = target === box.ownerDocument.body
+    const isAround = target instanceof Node && target.contains(box)
     const isOnMicrophone = target instanceof Element && target.matches("[data-speak]")
     const isWaiting = isLive || phase === "asking"
     if (event.key === "Escape" && isWaiting) {
-      if (!isInBox && !isUnclaimed && !isOnMicrophone) return
+      if (!isAround && !isOnMicrophone) return
       speech.cancel()
     } else if (event.key === "Enter" && isLive) {
       const isSend = (event.metaKey || event.ctrlKey) && !isEditable(target)
-      if (!isInBox && !isUnclaimed && !isSend) return
+      if (!isAround && !isSend) return
       speech.done()
     } else {
       const isUndo =
         event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey
-      const undoneAt = isUndo && isInBox && !isLive ? speech.undo() : null
+      const undoneAt = isUndo && target === box && !isLive ? speech.undo() : null
       if (undoneAt === null) return
       last.current = { text, at: undoneAt }
     }
     event.preventDefault()
     event.stopImmediatePropagation()
-    ignoreUntilReleased(event.key, window)
+    spokenKeys?.ignoreUntilReleased(event.key)
   })
   const isHeard = speech !== undefined
   useEffect(() => {
     if (!isHeard) return
-    window.addEventListener("keydown", keys, true)
-    return () => window.removeEventListener("keydown", keys, true)
-  }, [isHeard])
+    return spokenKeys?.hear((event) => keys(event))
+  }, [isHeard, spokenKeys])
   const microphone = ((): SpokenMicrophone | undefined => {
     if (!speech) return undefined
     return speech.phase === "elsewhere"

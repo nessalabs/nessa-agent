@@ -42,7 +42,7 @@ export function SpeakButton({
       disabled={isOff}
       {...tooltip(tip, { side: "above" })}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={press}
+      onClick={(event) => press(event.detail === 0)}
     >
       {isLive ? <ListeningBars /> : <DesktopIcon name="microphone" />}
     </Button>

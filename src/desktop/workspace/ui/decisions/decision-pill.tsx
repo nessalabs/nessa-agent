@@ -43,6 +43,7 @@ export function draftMode(ask: OwnerAsk, draft: ViewerDraft | undefined): PillMo
 export function DecisionPill({
   decision,
   folded = false,
+  isSending,
   onUnfold,
   mode,
   go,
@@ -65,6 +66,7 @@ export function DecisionPill({
 }: {
   decision: WaitingDecision
   folded?: boolean
+  isSending: boolean
   onUnfold?: () => void
   mode: PillMode
   go: ReactNode
@@ -117,6 +119,7 @@ export function DecisionPill({
     onText: onOwnText,
     field: ownField,
     isOpen: field !== undefined && !needs && !folded,
+    isSending,
   })
   const { ask } = decision
   const fieldWords =
