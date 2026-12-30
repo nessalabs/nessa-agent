@@ -1,11 +1,8 @@
 import { expect, it } from "vitest"
 import machines from "../../../../protocol/product/areas/machines/schema.json"
-import {
-  LONGEST_COMMAND_BYTES,
-  MOST_COMMANDS,
-  setupNames,
-  writtenCommands,
-} from "./worktree-setups"
+import published from "./generated/setup-limits.ts?raw"
+import { LONGEST_COMMAND_BYTES, MOST_COMMANDS } from "./generated/setup-limits"
+import { setupNames, writtenCommands } from "./worktree-setups"
 
 const at = (folder: string) => ({ folder, commands: ["npm ci"], isOn: true })
 
@@ -30,7 +27,10 @@ it("[WTSETUP-008|unit|on-and-off] names folders apart when their last part is th
   ])
 })
 
-it("[WTSETUP-008|unit|own-commands] holds the limits the gateway holds", () => {
+it("[WTSETUP-008|unit|own-commands] takes its limits from the gateway, and the contract has the same", async () => {
+  const { renderSetupLimits } =
+    await import("../../../../scripts/generate-worktree-setup-limits.mjs")
+  expect(published).toBe(renderSetupLimits())
   const { commands } = machines.$defs.WorktreesSetSetupParams.properties
   expect(commands.maxItems).toBe(MOST_COMMANDS)
   expect(commands.items["x-utf8MaxBytes"]).toBe(LONGEST_COMMAND_BYTES)

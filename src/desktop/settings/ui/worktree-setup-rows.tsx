@@ -1,13 +1,13 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useRef, useState } from "react"
+import { MOST_COMMANDS } from "../model/generated/setup-limits"
 import { setting } from "../model/settings-catalogue"
 import {
   setupNames,
   writtenCommands,
   type RepositorySetup,
   type RepositorySetups,
-  MOST_COMMANDS,
 } from "../model/worktree-setups"
 import type { EnvironmentGateways } from "./environments-provider"
 import { ItemRow, RowAction, SettingGroup, Toggle } from "./settings-controls"

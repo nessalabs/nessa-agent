@@ -119,39 +119,41 @@ impl Setups {
         if self.records.read(&copy.chat)?.is_some() {
             return Ok(());
         }
-        let needs = self.needs(copy)?;
-        let answer = self.records.answer(&needs.answered_for)?;
-        let Ok(commands) = allowed(answer.as_ref(), needs.commands) else {
-            return Ok(());
-        };
-        let setup = Setup {
-            chat: copy.chat.clone(),
-            folder: needs.folder,
-            commands,
-            stands: SetupStands::Running { at: 0 },
-            is_noted: false,
-            is_closed: false,
-        };
-        self.starts(setup, "the chat's worktree was made", &copy.made_by)
-            .await
+        let cause = "the chat's worktree was made";
+        match self.starts_if_allowed(copy, cause, &copy.made_by).await {
+            Err(NotAnswered::Failed(error)) => Err(error),
+            _ => Ok(()),
+        }
     }
 
     pub async fn try_again(self: &Arc<Self>, copy: &OwnCopy, who: &str) -> Result<(), NotAnswered> {
         let lock = self.answering.of(&copy.chat);
         let _held = lock.lock().await;
-        let setup = self.open_failure(&copy.chat).await?;
-        let needs = self.needs(copy)?;
-        let answer = self.records.answer(&needs.answered_for)?;
-        let commands = allowed(answer.as_ref(), needs.commands)?;
+        self.open_failure(&copy.chat).await?;
         self.clear(&copy.chat).await?;
-        let again = Setup {
+        self.starts_if_allowed(copy, "it was tried again", who)
+            .await
+    }
+
+    async fn starts_if_allowed(
+        self: &Arc<Self>,
+        copy: &OwnCopy,
+        cause: &str,
+        who: &str,
+    ) -> Result<(), NotAnswered> {
+        let needs = self.needs(copy)?;
+        let lock = self.answering.of(&needs.answered_for.to_string_lossy());
+        let _held = lock.lock().await;
+        let answer = self.records.answer(&needs.answered_for)?;
+        let setup = Setup {
+            chat: copy.chat.clone(),
             folder: needs.folder,
-            commands,
+            commands: allowed(answer.as_ref(), needs.commands)?,
             stands: SetupStands::Running { at: 0 },
             is_noted: false,
-            ..setup
+            is_closed: false,
         };
-        Ok(self.starts(again, "it was tried again", who).await?)
+        Ok(self.starts(setup, cause, who).await?)
     }
 
     pub async fn close(&self, chat: &str, who: &str) -> Result<(), NotAnswered> {

@@ -1,3 +1,5 @@
+import { LONGEST_COMMAND_BYTES, MOST_COMMANDS } from "./generated/setup-limits"
+
 export interface RepositorySetup {
   readonly folder: string
   readonly commands: readonly string[]
@@ -8,9 +10,6 @@ export interface RepositorySetups {
   readonly setups: readonly RepositorySetup[]
   readonly areMore: boolean
 }
-
-export const MOST_COMMANDS = 8
-export const LONGEST_COMMAND_BYTES = 1_000
 
 const partsOf = (folder: string) => folder.split(/[\\/]/).filter((part) => part !== "")
 

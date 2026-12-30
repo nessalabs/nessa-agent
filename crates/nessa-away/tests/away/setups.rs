@@ -53,6 +53,8 @@ struct Runner {
     holds: Mutex<bool>,
     stays: Mutex<bool>,
     started: Notify,
+    clearing: Mutex<Option<Arc<Notify>>>,
+    clears: Notify,
     folder_at_the_end: Mutex<Vec<bool>>,
 }
 
@@ -88,6 +90,11 @@ impl RunsCommands for Runner {
     }
 
     async fn clear(&self, _: &Path) -> Result<(), AwayError> {
+        let held = self.clearing.lock().unwrap().clone();
+        if let Some(held) = held {
+            self.clears.notify_one();
+            held.notified().await;
+        }
         match *self.stays.lock().unwrap() {
             true => Err(AwayError::Files("still runs".into())),
             false => Ok(()),
@@ -516,6 +523,33 @@ async fn spec_wtsetup_004_tried_again() {
     assert_eq!(setting.runner.commands(), [PNPM, "make"]);
     let again = setting.setups.try_again(&second, "owner").await;
     assert_eq!(again, Err(NotAnswered::NotFailed));
+}
+
+#[tokio::test]
+async fn spec_wtsetup_004_turned_off_while_it_clears() {
+    let setting = Setting::with(&["pnpm-lock.yaml"]);
+    let first = setting.chat(CHAT).await;
+    setting.answers(&first, &[PNPM], true).await;
+    setting.runner.ends([failed(1, "no")]);
+    let second = setting.chat(OTHER).await;
+    let stands = setting.ended(OTHER).await;
+    assert!(matches!(stands, Some(SetupStands::Failed(_))));
+    let held = Arc::new(Notify::new());
+    *setting.runner.clearing.lock().unwrap() = Some(held.clone());
+    let turned_off = async {
+        setting.runner.clears.notified().await;
+        let commands = owned(&["make"]);
+        let set = setting
+            .setups
+            .set(&second.project, commands, false, "owner");
+        set.await.unwrap();
+        held.notify_one();
+    };
+    let again = setting.setups.try_again(&second, "owner");
+    let both = async { tokio::join!(again, turned_off) };
+    let (again, ()) = clock::timeout(SOON, both).await.unwrap();
+    assert_eq!(again, Err(NotAnswered::TurnedOff));
+    assert_eq!(setting.runner.commands(), [PNPM]);
 }
 
 #[tokio::test]
