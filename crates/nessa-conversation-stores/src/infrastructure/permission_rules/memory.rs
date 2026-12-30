@@ -511,7 +511,7 @@ fn noted_key(conversation: &str, execution: &ExecutionId, request_id: &str) -> S
 
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
-#[path = "../../../tests/conversation/permission_rule_memory.rs"]
+#[path = "../../../tests/conversation/permission_memory.rs"]
 mod tests;
 
 #[cfg(feature = "own-tests")]

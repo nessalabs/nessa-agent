@@ -16,8 +16,6 @@ export function rustContract({ defs, areas, limits, events, errorEnums }) {
   const asErrors = new Set(Object.values(errorEnums).flat())
   const places = [SHARED, ...productAreas]
   const shapes = Object.fromEntries(places.map((place) => [place, ""]))
-  const namings = Object.fromEntries(places.map((place) => [place, ""]))
-  const errorNamings = Object.fromEntries(places.map((place) => [place, ""]))
   const bounds = Object.fromEntries(places.map((place) => [place, ""]))
   const published = new Set()
 
@@ -33,19 +31,7 @@ export function rustContract({ defs, areas, limits, events, errorEnums }) {
       .filter((shape) => areas[shape] !== place)
     return `#![allow(clippy::enum_variant_names)]
 ${use("serde", uses(text, ["Deserialize", "Serialize"]))}${use("serde_json", /(?<!:)[<:] ?&?Value\b/.test(text) ? ["Value"] : [])}${use(`${VALUES}::shapes`, [...new Set(borrowed)].sort())}
-${text.replaceAll('"PRESENT"', `"${own}::present"`)}`
-  }
-
-  const namesFile = (place, texts) => {
-    const text = texts[place]
-    const own = place === SHARED ? "crate" : VALUES
-    const enums = Object.keys(defs).filter(
-      (name) =>
-        areas[name] === place &&
-        new RegExp(`\\bfor ${name}\\b|^impl ${name}\\b`, "m").test(text),
-    )
-    return `${use("crate::shapes", enums.sort())}${use(own, uses(text, ["ErrorCode"]))}
-${text}`
+${text.replaceAll('"PRESENT"', `"${own}::present"`).replaceAll("impl ErrorCode", `impl ${own}::ErrorCode`)}`
   }
 
   const eventsFile = (place) =>
@@ -60,14 +46,9 @@ ${text}`
     shape(name, rust) {
       if (!Object.hasOwn(areas, name)) throw new Error(`${name} has no area`)
       shapes[areas[name]] += rust
-    },
-    named(name, rust) {
-      if (!Object.hasOwn(areas, name)) throw new Error(`${name} has no area`)
-      const place = areas[name]
-      if (!asErrors.has(name)) namings[place] += rust
-      else
-        errorNamings[place] +=
-          `${rust}impl ErrorCode for ${name} { fn code(&self) -> &'static str { self.as_str() } }\n`
+      if (asErrors.has(name))
+        shapes[areas[name]] +=
+          `impl ErrorCode for ${name} { fn code(&self) -> &'static str { self.as_str() } }\n`
     },
     shared(rust) {
       shapes[SHARED] += rust
@@ -86,8 +67,6 @@ ${text}`
         if (!published.has(name)) throw new Error(`areas.json places no limit ${name}`)
       const shared = [
         [`${sharedContractSource}/shapes.rs`, shapesFile(SHARED)],
-        [`${sharedContractSource}/names.rs`, namesFile(SHARED, namings)],
-        [`${sharedContractSource}/error_names.rs`, namesFile(SHARED, errorNamings)],
         [`${sharedContractSource}/limits.rs`, bounds[SHARED]],
         [`${sharedContractSource}/events.rs`, eventsFile(SHARED)],
       ]
@@ -107,8 +86,6 @@ ${text}`
         })
         files.push(
           [`${source}/shapes.rs`, shapesFile(area)],
-          [`${source}/names.rs`, namesFile(area, namings)],
-          [`${source}/error_names.rs`, namesFile(area, errorNamings)],
           [
             `${source}/methods.rs`,
             `#![allow(clippy::enum_variant_names)]

@@ -1,6 +1,6 @@
 use super::{
     bump, lock_artifact, lock_scope, made_with, reachable,
-    rows::{self, corrupt, Head},
+    rows::{self, corrupt, folder_id, listed_folder, place, Head},
     Event,
 };
 use crate::application::{
@@ -17,54 +17,19 @@ use nessa_artifacts_core::{
     NameFacts, PlaceFacts,
 };
 use nessa_auth_ports::domain::Owner;
-use nessa_data::{params, Row, Tx};
+use nessa_data::{params, Tx};
 use std::collections::HashMap;
-
-mod leaving;
-
-pub(super) use self::leaving::{give_all, leave_folder, leave_project};
 
 const FOLDER: &str = "id, organization, owner_kind, owner, name, inside, project, change, seq";
 
 type Inside = HashMap<FolderId, Option<FolderId>>;
-
-pub(super) fn folder_id(text: &str) -> Result<FolderId, RecordsError> {
-    FolderId::parse(text).ok_or_else(|| corrupt("a folder id"))
-}
-
-pub(super) fn project(text: Option<String>) -> Result<Option<ProjectId>, RecordsError> {
-    text.map(|text| ProjectId::new(text).ok_or_else(|| corrupt("a project")))
-        .transpose()
-}
-
-pub(super) fn place(folder: Option<String>, top_of: Option<String>) -> Result<Place, RecordsError> {
-    match folder {
-        Some(folder) => Ok(Place::Folder(folder_id(&folder)?)),
-        None => Ok(Place::top_of(project(top_of)?)),
-    }
-}
-
-fn listed(row: &Row) -> Result<ListedFolder, RecordsError> {
-    let kept_in: Option<String> = row.get(6)?;
-    Ok(ListedFolder {
-        seq: row.get(8)?,
-        folder: Folder {
-            id: folder_id(&row.get::<String>(0)?)?,
-            owner: rows::owned_by(row, 1)?,
-            name: rows::name(row.get(4)?)?,
-            place: place(row.get(5)?, kept_in.clone())?,
-            project: project(kept_in)?,
-            change: row.get(7)?,
-        },
-    })
-}
 
 pub(super) fn folder(tx: &mut dyn Tx, id: &FolderId) -> Result<Option<Folder>, RecordsError> {
     tx.query_opt(
         &format!("SELECT {FOLDER} FROM folders WHERE id = ?"),
         params![id.to_string()],
     )?
-    .map(|row| listed(&row).map(|listed| listed.folder))
+    .map(|row| listed_folder(&row).map(|listed| listed.folder))
     .transpose()
 }
 
@@ -98,7 +63,7 @@ pub(super) fn walk(tx: &mut dyn Tx, walk: &FolderWalk) -> Result<Vec<ListedFolde
             params![after, limit],
         )?,
     };
-    found.iter().map(listed).collect()
+    found.iter().map(listed_folder).collect()
 }
 
 pub(super) fn audit(tx: &mut dyn Tx, id: &FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError> {
@@ -726,4 +691,109 @@ fn rename_artifact(
             ))
         }
     }
+}
+
+pub(super) fn leave_folder(
+    tx: &mut dyn Tx,
+    head: Head,
+    event: &Event<'_>,
+) -> Result<Head, RecordsError> {
+    if head.place.folder().is_none() {
+        return Ok(head);
+    }
+    let place = Place::top_of(project_of(tx, &head.place)?);
+    let change = place_artifact(tx, &head, &place, event)?.change;
+    Ok(Head {
+        place,
+        change,
+        ..head
+    })
+}
+
+pub(super) fn leave_project(
+    tx: &mut dyn Tx,
+    project: &ProjectId,
+    event: &Event<'_>,
+) -> Result<(), RecordsError> {
+    let mut held = Vec::new();
+    for row in tx.query(
+        &format!("SELECT {FOLDER} FROM folders WHERE project = ? ORDER BY id"),
+        params![project.as_str()],
+    )? {
+        held.push(listed_folder(&row)?.folder);
+    }
+    let mut owners: Vec<&Owner> = held.iter().map(|folder| &folder.owner).collect();
+    owners.sort_by_key(|owner| owner_text(owner));
+    owners.dedup();
+    for owner in owners {
+        lock_folders(tx, owner)?;
+    }
+    for id in held.iter().map(|folder| folder.id) {
+        let Some(folder) = folder(tx, &id)? else {
+            continue;
+        };
+        if folder.project.as_ref() == Some(project) {
+            tx.execute(
+                "UPDATE folders SET project = NULL WHERE id = ?",
+                params![id.to_string()],
+            )?;
+            if folder.place.project() == Some(project) {
+                place_folder(tx, (event.by, event.at_ms), folder, &Place::Top)?;
+            }
+        }
+    }
+    for row in tx.query(
+        "SELECT id FROM artifacts WHERE project = ? ORDER BY id",
+        params![project.as_str()],
+    )? {
+        let artifact = rows::artifact_id(&row.get::<String>(0)?)?;
+        if let Some(head) = lock_artifact(tx, &artifact)? {
+            if head.place.project() == Some(project) {
+                place_artifact(tx, &head, &Place::Top, event)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn give_all(
+    tx: &mut dyn Tx,
+    to: &Owner,
+    by: &ActionContext,
+    at_ms: u64,
+) -> Result<(), RecordsError> {
+    for row in tx.query(
+        &format!(
+            "SELECT {FOLDER} FROM folders
+             WHERE NOT (organization = ? AND owner_kind = ? AND owner = ?) ORDER BY id"
+        ),
+        params![
+            to.organization().as_str(),
+            to.subject().kind(),
+            to.subject().id()
+        ],
+    )? {
+        let folder = listed_folder(&row)?.folder;
+        let change = folder.change.saturating_add(1);
+        tx.execute(
+            "UPDATE folders SET organization = ?, owner_kind = ?, owner = ?, change = ? WHERE id = ?",
+            params![
+                to.organization().as_str(),
+                to.subject().kind(),
+                to.subject().id(),
+                change,
+                folder.id.to_string()
+            ],
+        )?;
+        kept_by(
+            tx,
+            by,
+            at_ms,
+            (&folder.id, change),
+            FolderAction::OwnerMoved,
+            Some(&owner_text(&folder.owner)),
+            Some(&owner_text(to)),
+        )?;
+    }
+    Ok(())
 }

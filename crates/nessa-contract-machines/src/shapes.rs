@@ -11,6 +11,14 @@ pub enum NativeHooksAgent {
     #[serde(rename = "codex")]
     Codex,
 }
+impl NativeHooksAgent {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentModelOption {
@@ -41,6 +49,14 @@ pub enum AgentLaunchSource {
     #[serde(rename = "mock")]
     Mock,
 }
+impl AgentLaunchSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentStartedSource {
     #[serde(rename = "default")]
@@ -49,6 +65,15 @@ pub enum AgentStartedSource {
     Mock,
     #[serde(rename = "mockMissing")]
     MockMissing,
+}
+impl AgentStartedSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+            Self::MockMissing => "mockMissing",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -136,6 +161,21 @@ pub enum AgentRuntimeState {
     #[serde(rename = "managed")]
     Managed,
 }
+impl AgentRuntimeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Resolving => "resolving",
+            Self::Ready => "ready",
+            Self::Missing => "missing",
+            Self::Unresolved => "unresolved",
+            Self::Outdated => "outdated",
+            Self::Blocked => "blocked",
+            Self::Shadowed => "shadowed",
+            Self::Invalid => "invalid",
+            Self::Managed => "managed",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeInvalidReason {
     #[serde(rename = "pinned_missing")]
@@ -153,12 +193,33 @@ pub enum AgentRuntimeInvalidReason {
     #[serde(rename = "version_unreadable")]
     VersionUnreadable,
 }
+impl AgentRuntimeInvalidReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PinnedMissing => "pinned_missing",
+            Self::NotRegularFile => "not_regular_file",
+            Self::NotExecutable => "not_executable",
+            Self::UnsafeFolder => "unsafe_folder",
+            Self::TemporaryFolder => "temporary_folder",
+            Self::UnsupportedShim => "unsupported_shim",
+            Self::VersionUnreadable => "version_unreadable",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeUpdate {
     #[serde(rename = "possible")]
     Possible,
     #[serde(rename = "running")]
     Running,
+}
+impl AgentRuntimeUpdate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Possible => "possible",
+            Self::Running => "running",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeUpdateTrouble {
@@ -170,6 +231,16 @@ pub enum AgentRuntimeUpdateTrouble {
     NotEnough,
     #[serde(rename = "not_recorded")]
     NotRecorded,
+}
+impl AgentRuntimeUpdateTrouble {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Failed => "failed",
+            Self::TimedOut => "timed_out",
+            Self::NotEnough => "not_enough",
+            Self::NotRecorded => "not_recorded",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -183,6 +254,14 @@ pub enum AgentRuntimeNoteKind {
     AnthropicModelInSettings,
     #[serde(rename = "provider_credentials_in_shell")]
     ProviderCredentialsInShell,
+}
+impl AgentRuntimeNoteKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AnthropicModelInSettings => "anthropic_model_in_settings",
+            Self::ProviderCredentialsInShell => "provider_credentials_in_shell",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -317,6 +396,28 @@ pub enum AgentRuntimeCommandErrorCode {
     #[serde(rename = "gateway_cannot_restart")]
     GatewayCannotRestart,
 }
+impl AgentRuntimeCommandErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RequestReused => "request_reused",
+            Self::AgentExecutableInvalid => "agent_executable_invalid",
+            Self::RateLimited => "rate_limited",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::NotSupported => "not_supported",
+            Self::Busy => "busy",
+            Self::NotACatalogAgent => "not_a_catalog_agent",
+            Self::LaunchChanged => "launch_changed",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AgentRuntimeCommandErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentExecutableInvalidDetails {
@@ -393,6 +494,15 @@ pub enum AgentAccountKind {
     #[serde(rename = "apiKey")]
     ApiKey,
 }
+impl AgentAccountKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Folder => "folder",
+            Self::ApiKey => "apiKey",
+        }
+    }
+}
 pub type AgentAccountId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountState {
@@ -400,6 +510,14 @@ pub enum AgentAccountState {
     Active,
     #[serde(rename = "removing")]
     Removing,
+}
+impl AgentAccountState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Removing => "removing",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountSignIn {
@@ -409,6 +527,15 @@ pub enum AgentAccountSignIn {
     SignedOut,
     #[serde(rename = "unknown")]
     Unknown,
+}
+impl AgentAccountSignIn {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SignedIn => "signedIn",
+            Self::SignedOut => "signedOut",
+            Self::Unknown => "unknown",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -443,6 +570,25 @@ pub enum AgentAccountErrorCode {
     AgentUnavailable,
     #[serde(rename = "agent_signs_in_with_its_provider")]
     AgentSignsInWithItsProvider,
+}
+impl AgentAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unavailable => "unavailable",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountLimitReached => "account_limit_reached",
+            Self::LabelTaken => "label_taken",
+            Self::AgentNotInstalled => "agent_not_installed",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AgentAccountErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -491,6 +637,15 @@ pub enum SessionCopyStands {
     Held,
     #[serde(rename = "open")]
     Open,
+}
+impl SessionCopyStands {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Held => "held",
+            Self::Open => "open",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -560,6 +715,22 @@ pub enum SessionCopyErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl SessionCopyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CopyAtWork => "copy_at_work",
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SessionCopyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionWork {
     #[serde(rename = "here")]
@@ -570,6 +741,16 @@ pub enum SessionWork {
     There,
     #[serde(rename = "returning")]
     Returning,
+}
+impl SessionWork {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Here => "here",
+            Self::Going => "going",
+            Self::There => "there",
+            Self::Returning => "returning",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum FolderCallAction {
@@ -583,6 +764,17 @@ pub enum FolderCallAction {
     Write,
     #[serde(rename = "edit")]
     Edit,
+}
+impl FolderCallAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::List => "list",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Edit => "edit",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -682,12 +874,34 @@ pub enum SessionPlaceErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl SessionPlaceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SessionPlaceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum HandoverSide {
     #[serde(rename = "given")]
     Given,
     #[serde(rename = "received")]
     Received,
+}
+impl HandoverSide {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Given => "given",
+            Self::Received => "received",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum HandoverStage {
@@ -703,6 +917,18 @@ pub enum HandoverStage {
     Here,
     #[serde(rename = "over")]
     Over,
+}
+impl HandoverStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asked => "asked",
+            Self::Theirs => "theirs",
+            Self::Returning => "returning",
+            Self::Arriving => "arriving",
+            Self::Here => "here",
+            Self::Over => "over",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -773,6 +999,15 @@ pub enum HandoverWish {
     #[serde(rename = "hand_back")]
     HandBack,
 }
+impl HandoverWish {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cancel => "cancel",
+            Self::TakeBack => "take_back",
+            Self::HandBack => "hand_back",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HandoversEndParams {
@@ -797,6 +1032,20 @@ pub enum HandoverErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl HandoverErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for HandoverErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwayKeyErrorCode {
     #[serde(rename = "away_key_not_taken")]
@@ -807,6 +1056,21 @@ pub enum AwayKeyErrorCode {
     AuditUnavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+}
+impl AwayKeyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AwayKeyNotTaken => "away_key_not_taken",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AwayKeyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -951,6 +1215,15 @@ pub enum PairingEnrollee {
     #[serde(rename = "gateway")]
     Gateway,
 }
+impl PairingEnrollee {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Device => "device",
+            Self::OwnerPhone => "ownerPhone",
+            Self::Gateway => "gateway",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingsCreateParams {
@@ -985,6 +1258,18 @@ pub enum PairingOwnerPhase {
     #[serde(rename = "terminal")]
     Terminal,
 }
+impl PairingOwnerPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Claimed => "claimed",
+            Self::Approved => "approved",
+            Self::Staging => "staging",
+            Self::Active => "active",
+            Self::Terminal => "terminal",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingTerminalCause {
     #[serde(rename = "credential_revoked")]
@@ -1000,6 +1285,18 @@ pub enum PairingTerminalCause {
     #[serde(rename = "signed_out")]
     SignedOut,
 }
+impl PairingTerminalCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CredentialRevoked => "credential_revoked",
+            Self::Denied => "denied",
+            Self::Cancelled => "cancelled",
+            Self::Expired => "expired",
+            Self::Restarted => "restarted",
+            Self::SignedOut => "signed_out",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingInitiatorKind {
     #[serde(rename = "local_operator")]
@@ -1010,6 +1307,16 @@ pub enum PairingInitiatorKind {
     Device,
     #[serde(rename = "system")]
     System,
+}
+impl PairingInitiatorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalOperator => "local_operator",
+            Self::Principal => "principal",
+            Self::Device => "device",
+            Self::System => "system",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1077,6 +1384,14 @@ pub enum PairingActivationStop {
     #[serde(rename = "permanent")]
     Permanent,
 }
+impl PairingActivationStop {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Retryable => "retryable",
+            Self::Permanent => "permanent",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingsApproveResult {
@@ -1110,6 +1425,15 @@ pub enum PairingLinkingApply {
     #[serde(rename = "restarting")]
     Restarting,
 }
+impl PairingLinkingApply {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unchanged => "unchanged",
+            Self::Started => "started",
+            Self::Restarting => "restarting",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingsSetLinkingResult {
@@ -1122,6 +1446,14 @@ pub enum PairingTunnelMode {
     Quick,
     #[serde(rename = "named")]
     Named,
+}
+impl PairingTunnelMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Quick => "quick",
+            Self::Named => "named",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1152,12 +1484,30 @@ pub enum PairingTunnelStatus {
     #[serde(rename = "failed")]
     Failed,
 }
+impl PairingTunnelStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Starting => "starting",
+            Self::Ready => "ready",
+            Self::Failed => "failed",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingAccountDevices {
     #[serde(rename = "ask")]
     Ask,
     #[serde(rename = "always")]
     Always,
+}
+impl PairingAccountDevices {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Always => "always",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1250,6 +1600,29 @@ pub enum PairingErrorCode {
     #[serde(rename = "pairing_tunnel_incomplete")]
     PairingTunnelIncomplete,
 }
+impl PairingErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSupported => "not_supported",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingSlotOccupied => "pairing_slot_occupied",
+            Self::PairingLimitReached => "pairing_limit_reached",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::PairingAddressInUse => "pairing_address_in_use",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PairingLinkingOff => "pairing_linking_off",
+            Self::PairingTunnelIncomplete => "pairing_tunnel_incomplete",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PairingErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerGatewaysAddParams {
@@ -1296,6 +1669,16 @@ pub enum PeerPhase {
     #[serde(rename = "unreadable")]
     Unreadable,
 }
+impl PeerPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Active => "active",
+            Self::Revoked => "revoked",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerGateway {
@@ -1328,6 +1711,19 @@ pub enum PeerSyncState {
     Failed,
     #[serde(rename = "quota")]
     Quota,
+}
+impl PeerSyncState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Synced => "synced",
+            Self::Syncing => "syncing",
+            Self::Unreachable => "unreachable",
+            Self::Away => "away",
+            Self::Failed => "failed",
+            Self::Quota => "quota",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1368,6 +1764,28 @@ pub enum PeerErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl PeerErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSupported => "not_supported",
+            Self::PeerNotFound => "peer_not_found",
+            Self::PeerExists => "peer_exists",
+            Self::PeerLimitReached => "peer_limit_reached",
+            Self::Busy => "busy",
+            Self::PeerUnreachable => "peer_unreachable",
+            Self::PeerInvitationRefused => "peer_invitation_refused",
+            Self::PeerWrongInvitation => "peer_wrong_invitation",
+            Self::PeerOwnGateway => "peer_own_gateway",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PeerErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultState {
     #[serde(rename = "unconfigured")]
@@ -1376,6 +1794,15 @@ pub enum VaultState {
     Locked,
     #[serde(rename = "unlocked")]
     Unlocked,
+}
+impl VaultState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unconfigured => "unconfigured",
+            Self::Locked => "locked",
+            Self::Unlocked => "unlocked",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1390,6 +1817,13 @@ pub struct VaultStatus {
 pub enum VaultPassphraseChangeState {
     #[serde(rename = "locked")]
     Locked,
+}
+impl VaultPassphraseChangeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Locked => "locked",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1467,6 +1901,23 @@ pub enum SecretErrorCode {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
+impl SecretErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SecretNameTaken => "secret_name_taken",
+            Self::SecretNotFound => "secret_not_found",
+            Self::SecretLimitReached => "secret_limit_reached",
+            Self::VaultLocked => "vault_locked",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SecretErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultErrorCode {
     #[serde(rename = "unavailable")]
@@ -1516,6 +1967,40 @@ pub enum VaultErrorCode {
     #[serde(rename = "vault_password_change_needed")]
     VaultPasswordChangeNeeded,
 }
+impl VaultErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unavailable => "unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultPassphrasePolicy => "vault_passphrase_policy",
+            Self::VaultWrongPassphrase => "vault_wrong_passphrase",
+            Self::Busy => "busy",
+            Self::VaultCooldown => "vault_cooldown",
+            Self::VaultConnectionClosed => "vault_connection_closed",
+            Self::VaultHeldElsewhere => "vault_held_elsewhere",
+            Self::VaultAlreadyConfigured => "vault_already_configured",
+            Self::VaultLimitReached => "vault_limit_reached",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::VaultUnchanged => "vault_unchanged",
+            Self::VaultUnchangedUnrecorded => "vault_unchanged_unrecorded",
+            Self::VaultChangeUnconfirmed => "vault_change_unconfirmed",
+            Self::VaultChangeUnconfirmedUnrecorded => "vault_change_unconfirmed_unrecorded",
+            Self::VaultChangedUnrecorded => "vault_changed_unrecorded",
+            Self::VaultDeviceKeyMissing => "vault_device_key_missing",
+            Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
+            Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
+            Self::VaultRecoveryCodeInvalid => "vault_recovery_code_invalid",
+            Self::VaultWrongRecoveryCode => "vault_wrong_recovery_code",
+            Self::VaultRecoveryCodeNotConfirmed => "vault_recovery_code_not_confirmed",
+            Self::VaultPasswordChangeNeeded => "vault_password_change_needed",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for VaultErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BoatConnectParams {
@@ -1537,6 +2022,24 @@ pub enum BoatErrorCode {
     BoatEnvironmentBlocksCredentials,
     #[serde(rename = "boat_sign_in_unavailable")]
     BoatSignInUnavailable,
+}
+impl BoatErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::InvalidRequest => "invalid_request",
+            Self::Unavailable => "unavailable",
+            Self::BoatResourceMissing => "boat_resource_missing",
+            Self::BoatUnreachable => "boat_unreachable",
+            Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
+            Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for BoatErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1586,6 +2089,24 @@ pub enum Agent37ErrorCode {
     #[serde(rename = "agent37_unavailable")]
     Agent37Unavailable,
 }
+impl Agent37ErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConnected => "agent37_not_connected",
+            Self::InvalidRequest => "invalid_request",
+            Self::Unavailable => "unavailable",
+            Self::Agent37ResourceMissing => "agent37_resource_missing",
+            Self::Agent37Unreachable => "agent37_unreachable",
+            Self::Agent37Unavailable => "agent37_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for Agent37ErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Agent37Status {
@@ -1599,6 +2120,14 @@ pub enum Cloud {
     Boat,
     #[serde(rename = "agent37")]
     Agent37,
+}
+impl Cloud {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Boat => "boat",
+            Self::Agent37 => "agent37",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1616,6 +2145,21 @@ pub enum CloudErrorCode {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
+impl CloudErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoxProviderNotConnected => "box_provider_not_connected",
+            Self::InvalidRequest => "invalid_request",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudChoice {
@@ -1631,6 +2175,16 @@ pub enum MachinePlaceKind {
     Documents,
     #[serde(rename = "downloads")]
     Downloads,
+}
+impl MachinePlaceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Desktop => "desktop",
+            Self::Documents => "documents",
+            Self::Downloads => "downloads",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1650,6 +2204,14 @@ pub enum MachineEntryKind {
     Folder,
     #[serde(rename = "file")]
     File,
+}
+impl MachineEntryKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::File => "file",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1708,6 +2270,22 @@ pub enum MachineFolderErrorCode {
     #[serde(rename = "folder_name_refused")]
     FolderNameRefused,
 }
+impl MachineFolderErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+            Self::FolderExists => "folder_exists",
+            Self::FolderNameRefused => "folder_name_refused",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for MachineFolderErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSetupErrorCode {
     #[serde(rename = "invalid_request")]
@@ -1741,6 +2319,32 @@ pub enum AwsSetupErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl AwsSetupErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotSupported => "not_supported",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+            Self::AwsProfileUnknown => "aws_profile_unknown",
+            Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsSignedOut => "aws_signed_out",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
+            Self::AwsRegionUnknown => "aws_region_unknown",
+            Self::AwsNoBrowserSignIn => "aws_no_browser_sign_in",
+            Self::AwsSignInNotOpen => "aws_sign_in_not_open",
+            Self::AwsSignInMovedOn => "aws_sign_in_moved_on",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AwsSetupErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsProfileKind {
     #[serde(rename = "console")]
@@ -1755,6 +2359,18 @@ pub enum AwsProfileKind {
     Process,
     #[serde(rename = "other")]
     Other,
+}
+impl AwsProfileKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Console => "console",
+            Self::Keys => "keys",
+            Self::SingleSignOn => "singleSignOn",
+            Self::AssumedRole => "assumedRole",
+            Self::Process => "process",
+            Self::Other => "other",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1812,12 +2428,40 @@ pub enum AwsSetupStep {
     #[serde(rename = "notServing")]
     NotServing,
 }
+impl AwsSetupStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Looking => "looking",
+            Self::Foreign => "foreign",
+            Self::Offering => "offering",
+            Self::Planning => "planning",
+            Self::Shown => "shown",
+            Self::Executing => "executing",
+            Self::Following => "following",
+            Self::Protecting => "protecting",
+            Self::Verifying => "verifying",
+            Self::Removable => "removable",
+            Self::Removing => "removing",
+            Self::Ready => "ready",
+            Self::Undone => "undone",
+            Self::NotServing => "notServing",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSetupOffer {
     #[serde(rename = "create")]
     Create,
     #[serde(rename = "update")]
     Update,
+}
+impl AwsSetupOffer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Update => "update",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsChangeAction {
@@ -1827,6 +2471,15 @@ pub enum AwsChangeAction {
     Modify,
     #[serde(rename = "remove")]
     Remove,
+}
+impl AwsChangeAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Modify => "modify",
+            Self::Remove => "remove",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1908,6 +2561,16 @@ pub enum AwsGatewaySize {
     #[serde(rename = "t3.large")]
     T3Large,
 }
+impl AwsGatewaySize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::T3Micro => "t3.micro",
+            Self::T3Small => "t3.small",
+            Self::T3Medium => "t3.medium",
+            Self::T3Large => "t3.large",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsDatabaseSize {
     #[serde(rename = "db.t4g.micro")]
@@ -1918,6 +2581,16 @@ pub enum AwsDatabaseSize {
     DbT4gMedium,
     #[serde(rename = "db.t4g.large")]
     DbT4gLarge,
+}
+impl AwsDatabaseSize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DbT4gMicro => "db.t4g.micro",
+            Self::DbT4gSmall => "db.t4g.small",
+            Self::DbT4gMedium => "db.t4g.medium",
+            Self::DbT4gLarge => "db.t4g.large",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1955,6 +2628,20 @@ pub enum AwsMadeState {
     Kept,
     #[serde(rename = "notRemoved")]
     NotRemoved,
+}
+impl AwsMadeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Stopped => "stopped",
+            Self::Undoing => "undoing",
+            Self::Undone => "undone",
+            Self::Kept => "kept",
+            Self::NotRemoved => "notRemoved",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2022,6 +2709,19 @@ pub enum AwsSignInStep {
     #[serde(rename = "failed")]
     Failed,
 }
+impl AwsSignInStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Opening => "opening",
+            Self::Waiting => "waiting",
+            Self::Finishing => "finishing",
+            Self::Account => "account",
+            Self::Role => "role",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSignInCause {
     #[serde(rename = "cancelled")]
@@ -2042,6 +2742,21 @@ pub enum AwsSignInCause {
     NotSaved,
     #[serde(rename = "notRecorded")]
     NotRecorded,
+}
+impl AwsSignInCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cancelled => "cancelled",
+            Self::Expired => "expired",
+            Self::NotAllowed => "notAllowed",
+            Self::Refused => "refused",
+            Self::Unreachable => "unreachable",
+            Self::UnknownAddress => "unknownAddress",
+            Self::NoAccess => "noAccess",
+            Self::NotSaved => "notSaved",
+            Self::NotRecorded => "notRecorded",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2128,6 +2843,20 @@ pub enum CloudBoxState {
     #[serde(rename = "failed")]
     Failed,
 }
+impl CloudBoxState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asking => "asking",
+            Self::SettingUp => "setting_up",
+            Self::Running => "running",
+            Self::Stopping => "stopping",
+            Self::Sleeping => "sleeping",
+            Self::Refused => "refused",
+            Self::Removing => "removing",
+            Self::Failed => "failed",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudBoxSummary {
@@ -2158,6 +2887,16 @@ pub enum CloudBoxRefusedFor {
     NotAsAgreed,
     #[serde(rename = "lost_its_label")]
     LostItsLabel,
+}
+impl CloudBoxRefusedFor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gone => "gone",
+            Self::AnotherMachine => "another_machine",
+            Self::NotAsAgreed => "not_as_agreed",
+            Self::LostItsLabel => "lost_its_label",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2294,12 +3033,61 @@ pub enum CloudBoxErrorCode {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
+impl CloudBoxErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::BoxProviderNotConnected => "box_provider_not_connected",
+            Self::BoxNotFound => "box_not_found",
+            Self::BoxExists => "box_exists",
+            Self::BoxNotActive => "box_not_active",
+            Self::BoxActiveWork => "box_active_work",
+            Self::BoxInUse => "box_in_use",
+            Self::BoxStopping => "box_stopping",
+            Self::BoxStillRunning => "box_still_running",
+            Self::BoxBeingRemoved => "box_being_removed",
+            Self::BoxOnAnotherAccount => "box_on_another_account",
+            Self::BoxOnThisAccount => "box_on_this_account",
+            Self::BoxNotOffered => "box_not_offered",
+            Self::BoxNotRunning => "box_not_running",
+            Self::BoxHeld => "box_held",
+            Self::BoxSignInRefused => "box_sign_in_refused",
+            Self::BoxNoFunds => "box_no_funds",
+            Self::BoxAccountNotReady => "box_account_not_ready",
+            Self::BoxNoClearAnswer => "box_no_clear_answer",
+            Self::BoxSeveralMachines => "box_several_machines",
+            Self::BoxStillBeingSetUp => "box_still_being_set_up",
+            Self::BoxAdmissionRefused => "box_admission_refused",
+            Self::BoxMachineGone => "box_machine_gone",
+            Self::BoxAnotherMachine => "box_another_machine",
+            Self::BoxLostItsLabel => "box_lost_its_label",
+            Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
+            Self::BoxBootstrapFailed => "box_bootstrap_failed",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CloudBoxErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VmLifetimeMode {
     #[serde(rename = "never")]
     Never,
     #[serde(rename = "after")]
     After,
+}
+impl VmLifetimeMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::After => "after",
+        }
+    }
 }
 pub type VmLifetimeSeconds = u64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -2310,6 +3098,15 @@ pub enum BoatRuntimeSelection {
     Never,
     #[serde(rename = "after")]
     After,
+}
+impl BoatRuntimeSelection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Never => "never",
+            Self::After => "after",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2345,6 +3142,24 @@ pub enum RemoteErrorCode {
     RemoteNoPort,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
+}
+impl RemoteErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::WrongGateway => "wrong_gateway",
+            Self::RemoteExists => "remote_exists",
+            Self::RemoteNotFound => "remote_not_found",
+            Self::RemoteLimitReached => "remote_limit_reached",
+            Self::RemoteNoPort => "remote_no_port",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for RemoteErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2384,6 +3199,23 @@ pub enum BudgetErrorCode {
     Unavailable,
     #[serde(rename = "usage_window_too_long")]
     UsageWindowTooLong,
+}
+impl BudgetErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionMoved => "revision_moved",
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetLimitReached => "budget_limit_reached",
+            Self::Unavailable => "unavailable",
+            Self::UsageWindowTooLong => "usage_window_too_long",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for BudgetErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2474,6 +3306,23 @@ pub enum ModelAccountErrorCode {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
+impl ModelAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionMoved => "revision_moved",
+            Self::GroupNotFound => "group_not_found",
+            Self::ModelKeyRejected => "model_key_rejected",
+            Self::ModelProviderUnanswered => "model_provider_unanswered",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ModelAccountErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelKeysListParams {
@@ -2508,6 +3357,14 @@ pub enum ModelProviderName {
     #[serde(rename = "openai")]
     Openai,
 }
+impl ModelProviderName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::Openai => "openai",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UsageListModelRequestsParams {
@@ -2541,6 +3398,17 @@ pub enum ModelUsageOutcome {
     RefusedKeyRemoved,
     #[serde(rename = "provider_refused")]
     ProviderRefused,
+}
+impl ModelUsageOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Settled => "settled",
+            Self::Forfeit => "forfeit",
+            Self::RefusedBudget => "refused_budget",
+            Self::RefusedKeyRemoved => "refused_key_removed",
+            Self::ProviderRefused => "provider_refused",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2636,6 +3504,16 @@ pub enum SimulatorPower {
     #[serde(rename = "stopping")]
     Stopping,
 }
+impl SimulatorPower {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Starting => "starting",
+            Self::On => "on",
+            Self::Stopping => "stopping",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SimulatorsMissing {
     #[serde(rename = "mac")]
@@ -2657,6 +3535,21 @@ pub enum SimulatorsMissing {
     #[serde(rename = "helper")]
     Helper,
 }
+impl SimulatorsMissing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mac => "mac",
+            Self::Silicon => "silicon",
+            Self::Macos => "macos",
+            Self::Xcode => "xcode",
+            Self::XcodeOpened => "xcode_opened",
+            Self::System => "system",
+            Self::Phone => "phone",
+            Self::Node => "node",
+            Self::Helper => "helper",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SimulatorsPart {
     #[serde(rename = "system")]
@@ -2665,6 +3558,15 @@ pub enum SimulatorsPart {
     Phone,
     #[serde(rename = "helper")]
     Helper,
+}
+impl SimulatorsPart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Phone => "phone",
+            Self::Helper => "helper",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2710,6 +3612,23 @@ pub enum SimulatorErrorCode {
     SimulatorElementGone,
     #[serde(rename = "simulator_failed")]
     SimulatorFailed,
+}
+impl SimulatorErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SimulatorsNotReady => "simulators_not_ready",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorElementGone => "simulator_element_gone",
+            Self::SimulatorFailed => "simulator_failed",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SimulatorErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2820,6 +3739,16 @@ pub enum SimulatorButton {
     #[serde(rename = "return")]
     Return,
 }
+impl SimulatorButton {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Side => "side",
+            Self::Delete => "delete",
+            Self::Return => "return",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SimulatorPressParams {
@@ -2835,6 +3764,15 @@ pub enum ComputeCloud {
     Modal,
     #[serde(rename = "lambda")]
     Lambda,
+}
+impl ComputeCloud {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Boat => "boat",
+            Self::Modal => "modal",
+            Self::Lambda => "lambda",
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2883,6 +3821,37 @@ pub enum ComputeErrorCode {
     ComputeStorageUnavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+}
+impl ComputeErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeAlreadyConnected => "compute_already_connected",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeAccountRefused => "compute_account_refused",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeShapeNotOffered => "compute_shape_not_offered",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeGroupDiffers => "compute_group_differs",
+            Self::ComputeJobDiffers => "compute_job_differs",
+            Self::ComputeRejected => "compute_rejected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeUnavailable => "compute_unavailable",
+            Self::ComputeUncertain => "compute_uncertain",
+            Self::ComputeLeftRunning => "compute_left_running",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ComputeErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2969,6 +3938,16 @@ pub enum ComputeMachineState {
     Stopping,
     #[serde(rename = "broken")]
     Broken,
+}
+impl ComputeMachineState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Starting => "starting",
+            Self::Ready => "ready",
+            Self::Stopping => "stopping",
+            Self::Broken => "broken",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3096,6 +4075,16 @@ pub enum ComputeJobState {
     #[serde(rename = "lost")]
     Lost,
 }
+impl ComputeJobState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Ended => "ended",
+            Self::Stopped => "stopped",
+            Self::Lost => "lost",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeJobRead {
@@ -3114,12 +4103,34 @@ pub enum PhoneAlertErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl PhoneAlertErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PhoneAlertErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PhoneAlertEnvironment {
     #[serde(rename = "development")]
     Development,
     #[serde(rename = "production")]
     Production,
+}
+impl PhoneAlertEnvironment {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Production => "production",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PhoneAlertKind {
@@ -3131,6 +4142,16 @@ pub enum PhoneAlertKind {
     Failed,
     #[serde(rename = "handoff")]
     Handoff,
+}
+impl PhoneAlertKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "needsYou",
+            Self::Finished => "finished",
+            Self::Failed => "failed",
+            Self::Handoff => "handoff",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

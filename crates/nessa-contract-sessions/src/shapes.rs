@@ -24,12 +24,33 @@ pub enum SessionMessageStatus {
     #[serde(rename = "unresolved")]
     Unresolved,
 }
+impl SessionMessageStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+            Self::Injected => "injected",
+            Self::Unresolved => "unresolved",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionPendingMode {
     #[serde(rename = "queued")]
     Queued,
     #[serde(rename = "steering")]
     Steering,
+}
+impl SessionPendingMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Steering => "steering",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionDisposition {
@@ -39,6 +60,15 @@ pub enum SessionDisposition {
     Injected,
     #[serde(rename = "settled")]
     Settled,
+}
+impl SessionDisposition {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Injected => "injected",
+            Self::Settled => "settled",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionLifecyclePhase {
@@ -50,6 +80,16 @@ pub enum SessionLifecyclePhase {
     Attached,
     #[serde(rename = "failed")]
     Failed,
+}
+impl SessionLifecyclePhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Starting => "starting",
+            Self::Attached => "attached",
+            Self::Failed => "failed",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionStartupFailureCode {
@@ -67,6 +107,19 @@ pub enum SessionStartupFailureCode {
     ContextNotRestored,
     #[serde(rename = "agent_exited")]
     AgentExited,
+}
+impl SessionStartupFailureCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Audit => "audit",
+            Self::Provider => "provider",
+            Self::Storage => "storage",
+            Self::Cleanup => "cleanup",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentExited => "agent_exited",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -100,6 +153,17 @@ pub enum PermissionDenialSupport {
     #[serde(rename = "supported_for_offered_permission_reviews")]
     SupportedForOfferedPermissionReviews,
 }
+impl PermissionDenialSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedForOfferedPermissionReviews => {
+                "supported_for_offered_permission_reviews"
+            }
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NativeHookSuppressionSupport {
     #[serde(rename = "unknown")]
@@ -109,6 +173,15 @@ pub enum NativeHookSuppressionSupport {
     #[serde(rename = "supported_for_user_configured_hooks")]
     SupportedForUserConfiguredHooks,
 }
+impl NativeHookSuppressionSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedForUserConfiguredHooks => "supported_for_user_configured_hooks",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CompactionReportingSupport {
     #[serde(rename = "unsupported_not_implemented")]
@@ -116,12 +189,28 @@ pub enum CompactionReportingSupport {
     #[serde(rename = "supported_with_invocation_correlation")]
     SupportedWithInvocationCorrelation,
 }
+impl CompactionReportingSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnsupportedNotImplemented => "unsupported_not_implemented",
+            Self::SupportedWithInvocationCorrelation => "supported_with_invocation_correlation",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ModelSwitchReportingSupport {
     #[serde(rename = "unsupported_not_implemented")]
     UnsupportedNotImplemented,
     #[serde(rename = "supported_after_validated_switch")]
     SupportedAfterValidatedSwitch,
+}
+impl ModelSwitchReportingSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnsupportedNotImplemented => "unsupported_not_implemented",
+            Self::SupportedAfterValidatedSwitch => "supported_after_validated_switch",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PermissionDeferralSupport {
@@ -132,6 +221,15 @@ pub enum PermissionDeferralSupport {
     #[serde(rename = "supported_with_nonterminal_outcome")]
     SupportedWithNonterminalOutcome,
 }
+impl PermissionDeferralSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnsupportedNotImplemented => "unsupported_not_implemented",
+            Self::Unsupported => "unsupported",
+            Self::SupportedWithNonterminalOutcome => "supported_with_nonterminal_outcome",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ElicitationForwardingSupport {
     #[serde(rename = "unknown")]
@@ -140,6 +238,15 @@ pub enum ElicitationForwardingSupport {
     Unsupported,
     #[serde(rename = "supported_with_correlated_round_trip")]
     SupportedWithCorrelatedRoundTrip,
+}
+impl ElicitationForwardingSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedWithCorrelatedRoundTrip => "supported_with_correlated_round_trip",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PreToolPolicySupport {
@@ -150,6 +257,15 @@ pub enum PreToolPolicySupport {
     #[serde(rename = "supported_at_permission_gate")]
     SupportedAtPermissionGate,
 }
+impl PreToolPolicySupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::UnsupportedNotImplemented => "unsupported_not_implemented",
+            Self::SupportedAtPermissionGate => "supported_at_permission_gate",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PolicyEndTurnSupport {
     #[serde(rename = "unknown")]
@@ -158,6 +274,15 @@ pub enum PolicyEndTurnSupport {
     Unsupported,
     #[serde(rename = "supported_for_current_invocation")]
     SupportedForCurrentInvocation,
+}
+impl PolicyEndTurnSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedForCurrentInvocation => "supported_for_current_invocation",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PolicyCloseAgentSessionSupport {
@@ -168,6 +293,15 @@ pub enum PolicyCloseAgentSessionSupport {
     #[serde(rename = "supported_for_session")]
     SupportedForSession,
 }
+impl PolicyCloseAgentSessionSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedForSession => "supported_for_session",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum IncomingElicitationSupport {
     #[serde(rename = "unknown")]
@@ -176,6 +310,15 @@ pub enum IncomingElicitationSupport {
     Unsupported,
     #[serde(rename = "supported_with_correlated_round_trip")]
     SupportedWithCorrelatedRoundTrip,
+}
+impl IncomingElicitationSupport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Unsupported => "unsupported",
+            Self::SupportedWithCorrelatedRoundTrip => "supported_with_correlated_round_trip",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -262,6 +405,17 @@ pub enum ChangedStatus {
     #[serde(rename = "submodule")]
     Submodule,
 }
+impl ChangedStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Modified => "modified",
+            Self::Deleted => "deleted",
+            Self::Renamed => "renamed",
+            Self::Submodule => "submodule",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ChangesErrorCode {
     #[serde(rename = "invalid_request")]
@@ -288,6 +442,29 @@ pub enum ChangesErrorCode {
     GuideBadSequence,
     #[serde(rename = "guide_too_large")]
     GuideTooLarge,
+}
+impl ChangesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::SessionNotFound => "session_not_found",
+            Self::NotARepository => "not_a_repository",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+            Self::RevisionMoved => "revision_moved",
+            Self::GuideUnknownPath => "guide_unknown_path",
+            Self::GuideIncomplete => "guide_incomplete",
+            Self::GuidePartsOutOfRange => "guide_parts_out_of_range",
+            Self::GuideBadRange => "guide_bad_range",
+            Self::GuideBadSequence => "guide_bad_sequence",
+            Self::GuideTooLarge => "guide_too_large",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ChangesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 pub type ProjectFilePath = String;
 #[derive(Deserialize, Serialize)]
@@ -390,6 +567,21 @@ pub enum ProjectFileErrorCode {
     NotAFolder,
     #[serde(rename = "not_a_repository")]
     NotARepository,
+}
+impl ProjectFileErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ProjectNotFound => "project_not_found",
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::NotARepository => "not_a_repository",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ProjectFileErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -773,6 +965,14 @@ pub enum SessionPermissionOptionEffect {
     #[serde(rename = "deny")]
     Deny,
 }
+impl SessionPermissionOptionEffect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionPermissionDeadline {
@@ -915,6 +1115,15 @@ pub enum CompanionLends {
     Reading,
     #[serde(rename = "nothing")]
     Nothing,
+}
+impl CompanionLends {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Everything => "everything",
+            Self::Reading => "reading",
+            Self::Nothing => "nothing",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1255,6 +1464,16 @@ pub enum OwnerDecisionState {
     #[serde(rename = "withdrawn")]
     Withdrawn,
 }
+impl OwnerDecisionState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decided => "decided",
+            Self::Returned => "returned",
+            Self::Replaced => "replaced",
+            Self::Withdrawn => "withdrawn",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerDecisionOutcome {
@@ -1375,6 +1594,15 @@ pub enum DecisionRecentActor {
     #[serde(rename = "sent-back")]
     SentBack,
 }
+impl DecisionRecentActor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::You => "you",
+            Self::Helper => "helper",
+            Self::SentBack => "sent-back",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecisionRecentRow {
@@ -1492,6 +1720,19 @@ pub enum RuleChangeAction {
     Decline,
     #[serde(rename = "ask_question")]
     AskQuestion,
+}
+impl RuleChangeAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Propose => "propose",
+            Self::Confirm => "confirm",
+            Self::Reject => "reject",
+            Self::Edit => "edit",
+            Self::Retire => "retire",
+            Self::Decline => "decline",
+            Self::AskQuestion => "ask_question",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1765,6 +2006,16 @@ pub enum SessionCommandOperation {
     #[serde(rename = "stop")]
     Stop,
 }
+impl SessionCommandOperation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Submit => "submit",
+            Self::Steer => "steer",
+            Self::Stop => "stop",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionCommandStage {
     #[serde(rename = "accepted")]
@@ -1775,6 +2026,16 @@ pub enum SessionCommandStage {
     Ready,
     #[serde(rename = "settled")]
     Settled,
+}
+impl SessionCommandStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Attempted => "attempted",
+            Self::Ready => "ready",
+            Self::Settled => "settled",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionCommandOutcome {
@@ -1792,6 +2053,19 @@ pub enum SessionCommandOutcome {
     RefusedAfterSave,
     #[serde(rename = "unavailable_after_save")]
     UnavailableAfterSave,
+}
+impl SessionCommandOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dispatched => "dispatched",
+            Self::Withdrawn => "withdrawn",
+            Self::Cancelled => "cancelled",
+            Self::AlreadyFinal => "already_final",
+            Self::NoEffect => "no_effect",
+            Self::RefusedAfterSave => "refused_after_save",
+            Self::UnavailableAfterSave => "unavailable_after_save",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1870,6 +2144,13 @@ pub enum SessionSelectionOutcome {
     #[serde(rename = "notApplied")]
     NotApplied,
 }
+impl SessionSelectionOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotApplied => "notApplied",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionPermissionSelectionState {
     #[serde(rename = "pending")]
@@ -1878,6 +2159,15 @@ pub enum SessionPermissionSelectionState {
     Consumed,
     #[serde(rename = "unknown")]
     Unknown,
+}
+impl SessionPermissionSelectionState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Consumed => "consumed",
+            Self::Unknown => "unknown",
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2033,6 +2323,16 @@ pub enum SessionReorderOutcome {
     #[serde(rename = "priority_conflict")]
     PriorityConflict,
 }
+impl SessionReorderOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Unchanged => "unchanged",
+            Self::QueueChanged => "queue_changed",
+            Self::PriorityConflict => "priority_conflict",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionsReorderTurnsResult {
@@ -2081,6 +2381,15 @@ pub enum SessionNoticeKind {
     #[serde(rename = "deadline")]
     Deadline,
 }
+impl SessionNoticeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Review => "review",
+            Self::Hook => "hook",
+            Self::Deadline => "deadline",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSkippedAsk {
@@ -2108,6 +2417,14 @@ pub enum SessionPermissionAsk {
     Tool,
     #[serde(rename = "message")]
     Message,
+}
+impl SessionPermissionAsk {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tool => "tool",
+            Self::Message => "message",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2151,6 +2468,17 @@ pub enum SessionBrowserTool {
     #[serde(rename = "browser_act")]
     BrowserAct,
 }
+impl SessionBrowserTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BrowserTabs => "browser_tabs",
+            Self::BrowserRead => "browser_read",
+            Self::BrowserScreenshot => "browser_screenshot",
+            Self::BrowserNavigate => "browser_navigate",
+            Self::BrowserAct => "browser_act",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionBrowserStep {
@@ -2181,12 +2509,32 @@ pub enum SessionBrowserStepKind {
     #[serde(rename = "waitForLoad")]
     WaitForLoad,
 }
+impl SessionBrowserStepKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Click => "click",
+            Self::Type => "type",
+            Self::Press => "press",
+            Self::Scroll => "scroll",
+            Self::Select => "select",
+            Self::WaitForLoad => "waitForLoad",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionPermissionOriginKind {
     #[serde(rename = "harness")]
     Harness,
     #[serde(rename = "mcpApp")]
     McpApp,
+}
+impl SessionPermissionOriginKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Harness => "harness",
+            Self::McpApp => "mcpApp",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2339,6 +2687,31 @@ pub enum RecordReadErrorCode {
     #[serde(rename = "source_preparing")]
     SourcePreparing,
 }
+impl RecordReadErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotSignedIn => "not_signed_in",
+            Self::NotAllowed => "not_allowed",
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::HistoryPruned => "history_pruned",
+            Self::RecordTooLarge => "record_too_large",
+            Self::TooLarge => "too_large",
+            Self::Busy => "busy",
+            Self::ReadTimeout => "read_timeout",
+            Self::SourcePreparing => "source_preparing",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for RecordReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogueEntryKey {
@@ -2438,6 +2811,30 @@ pub enum CatalogueReadErrorCode {
     #[serde(rename = "busy")]
     Busy,
 }
+impl CatalogueReadErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotSignedIn => "not_signed_in",
+            Self::NotAllowed => "not_allowed",
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::SourceUnavailable => "source_unavailable",
+            Self::OversizedEntry => "oversized_entry",
+            Self::ReadTimeout => "read_timeout",
+            Self::TooLarge => "too_large",
+            Self::Busy => "busy",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CatalogueReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionsFollowViewParams {
@@ -2469,6 +2866,15 @@ pub enum TurnState {
     #[serde(rename = "ended")]
     Ended,
 }
+impl TurnState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::WaitingForPerson => "waiting_for_person",
+            Self::Ended => "ended",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TurnOutcome {
     #[serde(rename = "completed")]
@@ -2483,6 +2889,18 @@ pub enum TurnOutcome {
     Cancelled,
     #[serde(rename = "failed")]
     Failed,
+}
+impl TurnOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::OutputLimit => "output_limit",
+            Self::RequestLimit => "request_limit",
+            Self::Refused => "refused",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2564,6 +2982,14 @@ pub enum SessionMessageDelivery {
     #[serde(rename = "next_turn")]
     NextTurn,
 }
+impl SessionMessageDelivery {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RecordOnly => "record_only",
+            Self::NextTurn => "next_turn",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionMessageState {
     #[serde(rename = "recorded")]
@@ -2575,6 +3001,16 @@ pub enum SessionMessageState {
     #[serde(rename = "retired")]
     Retired,
 }
+impl SessionMessageState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Recorded => "recorded",
+            Self::Pending => "pending",
+            Self::Assigned => "assigned",
+            Self::Retired => "retired",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SessionMessageRetiredReason {
     #[serde(rename = "expired")]
@@ -2583,6 +3019,15 @@ pub enum SessionMessageRetiredReason {
     PermissionLost,
     #[serde(rename = "withdrawn")]
     Withdrawn,
+}
+impl SessionMessageRetiredReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Expired => "expired",
+            Self::PermissionLost => "permission_lost",
+            Self::Withdrawn => "withdrawn",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2631,6 +3076,15 @@ pub enum SessionNoteAuthorKind {
     Grant,
     #[serde(rename = "agent")]
     Agent,
+}
+impl SessionNoteAuthorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Grant => "grant",
+            Self::Agent => "agent",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2731,6 +3185,14 @@ pub enum PermissionRuleEffect {
     #[serde(rename = "deny")]
     Deny,
 }
+impl PermissionRuleEffect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PermissionRule {
@@ -2793,6 +3255,17 @@ pub enum SessionEventKind {
     ToolUpdated,
     #[serde(rename = "state.changed")]
     StateChanged,
+}
+impl SessionEventKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TurnAccepted => "turn.accepted",
+            Self::TurnStarted => "turn.started",
+            Self::TurnEnded => "turn.ended",
+            Self::ToolUpdated => "tool.updated",
+            Self::StateChanged => "state.changed",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2870,6 +3343,14 @@ pub enum ModelChangeEffect {
     SubsequentResponses,
     #[serde(rename = "nextTurn")]
     NextTurn,
+}
+impl ModelChangeEffect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SubsequentResponses => "subsequentResponses",
+            Self::NextTurn => "nextTurn",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3122,6 +3603,13 @@ pub enum VoiceCallPlace {
     #[serde(rename = "decisions")]
     Decisions,
 }
+impl VoiceCallPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decisions => "decisions",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceStartCallParams {
@@ -3148,6 +3636,14 @@ pub enum VoiceTransport {
     Webrtc,
     #[serde(rename = "scripted")]
     Scripted,
+}
+impl VoiceTransport {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Webrtc => "webrtc",
+            Self::Scripted => "scripted",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceToolName {
@@ -3186,6 +3682,29 @@ pub enum VoiceToolName {
     #[serde(rename = "open_place")]
     OpenPlace,
 }
+impl VoiceToolName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SendToAgent => "send_to_agent",
+            Self::StopAgent => "stop_agent",
+            Self::ReadSession => "read_session",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+            Self::OpenDecision => "open_decision",
+            Self::PickChoice => "pick_choice",
+            Self::Decide => "decide",
+            Self::Undo => "undo",
+            Self::Later => "later",
+            Self::Rethink => "rethink",
+            Self::EndCall => "end_call",
+            Self::OpenBrowserTab => "open_browser_tab",
+            Self::OpenPlace => "open_place",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoicePlace {
     #[serde(rename = "tasks")]
@@ -3198,6 +3717,17 @@ pub enum VoicePlace {
     Devices,
     #[serde(rename = "settings")]
     Settings,
+}
+impl VoicePlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tasks => "tasks",
+            Self::Projects => "projects",
+            Self::Library => "library",
+            Self::Devices => "devices",
+            Self::Settings => "settings",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceReadTool {
@@ -3213,6 +3743,18 @@ pub enum VoiceReadTool {
     ReadFile,
     #[serde(rename = "search_files")]
     SearchFiles,
+}
+impl VoiceReadTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadSession => "read_session",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3273,12 +3815,40 @@ pub enum VoiceErrorCode {
     #[serde(rename = "voice_grant_unknown")]
     VoiceGrantUnknown,
 }
+impl VoiceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSupported => "not_supported",
+            Self::VoiceKeyMissing => "voice_key_missing",
+            Self::VoiceKeyRejected => "voice_key_rejected",
+            Self::VoiceUnreachable => "voice_unreachable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::DecisionNotWaiting => "decision_not_waiting",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for VoiceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ReplyStyleRole {
     #[serde(rename = "coordinator")]
     Coordinator,
     #[serde(rename = "session")]
     Session,
+}
+impl ReplyStyleRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Coordinator => "coordinator",
+            Self::Session => "session",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ReplyStyleMode {
@@ -3288,6 +3858,15 @@ pub enum ReplyStyleMode {
     Off,
     #[serde(rename = "custom")]
     Custom,
+}
+impl ReplyStyleMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Off => "off",
+            Self::Custom => "custom",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3324,6 +3903,16 @@ pub enum ReplyStyleSelection {
     Off,
     #[serde(rename = "custom")]
     Custom,
+}
+impl ReplyStyleSelection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Plain => "plain",
+            Self::Off => "off",
+            Self::Custom => "custom",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3371,6 +3960,17 @@ pub enum WorkStep {
     WorkReview,
     #[serde(rename = "docs")]
     Docs,
+}
+impl WorkStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Planning => "planning",
+            Self::PlanReview => "plan_review",
+            Self::Work => "work",
+            Self::WorkReview => "work_review",
+            Self::Docs => "docs",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

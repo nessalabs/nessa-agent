@@ -16,6 +16,16 @@ pub enum NessaCloudTier {
     #[serde(rename = "custom")]
     Custom,
 }
+impl NessaCloudTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::Pro => "pro",
+            Self::Max => "max",
+            Self::Custom => "custom",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudErrorCode {
     #[serde(rename = "vault_locked")]
@@ -28,6 +38,22 @@ pub enum NessaCloudErrorCode {
     AuditUnavailable,
     #[serde(rename = "cloud_sign_in_unavailable")]
     CloudSignInUnavailable,
+}
+impl NessaCloudErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CloudSignInUnavailable => "cloud_sign_in_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for NessaCloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -56,6 +82,20 @@ pub enum NessaCloudSignInCause {
     NessaCloudStorageUnavailable,
     #[serde(rename = "nessa_cloud_audit_unavailable")]
     NessaCloudAuditUnavailable,
+}
+impl NessaCloudSignInCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Denied => "denied",
+            Self::Expired => "expired",
+            Self::Rejected => "rejected",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudUnreachable => "nessa_cloud_unreachable",
+            Self::SignedOutByNessaCloud => "signed_out_by_nessa_cloud",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -103,6 +143,18 @@ pub enum NessaCloudHookProvider {
     #[serde(rename = "custom")]
     Custom,
 }
+impl NessaCloudHookProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Github => "github",
+            Self::GithubApp => "github_app",
+            Self::Linear => "linear",
+            Self::Stripe => "stripe",
+            Self::Sentry => "sentry",
+            Self::Custom => "custom",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudHooksStreamState {
     #[serde(rename = "idle")]
@@ -113,6 +165,16 @@ pub enum NessaCloudHooksStreamState {
     Live,
     #[serde(rename = "reconnecting")]
     Reconnecting,
+}
+impl NessaCloudHooksStreamState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Connecting => "connecting",
+            Self::Live => "live",
+            Self::Reconnecting => "reconnecting",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudDeadLetterReason {
@@ -147,6 +209,27 @@ pub enum NessaCloudDeadLetterReason {
     #[serde(rename = "event_id_reused")]
     EventIdReused,
 }
+impl NessaCloudDeadLetterReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GivenUp => "given_up",
+            Self::UnknownHook => "unknown_hook",
+            Self::CannotBeOpened => "cannot_be_opened",
+            Self::Unreadable => "unreadable",
+            Self::NoSigningSecret => "no_signing_secret",
+            Self::MissingSignature => "missing_signature",
+            Self::DuplicateSignature => "duplicate_signature",
+            Self::InvalidSignature => "invalid_signature",
+            Self::StaleTimestamp => "stale_timestamp",
+            Self::BudgetExceeded => "budget_exceeded",
+            Self::UnauthorizedCreator => "unauthorized_creator",
+            Self::SessionUnavailable => "session_unavailable",
+            Self::TurnRefused => "turn_refused",
+            Self::TurnUnconfirmed => "turn_unconfirmed",
+            Self::EventIdReused => "event_id_reused",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudHooksErrorCode {
     #[serde(rename = "vault_locked")]
@@ -173,6 +256,29 @@ pub enum NessaCloudHooksErrorCode {
     Unavailable,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
+}
+impl NessaCloudHooksErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::HookLimitReached => "hook_limit_reached",
+            Self::HookNotFound => "hook_not_found",
+            Self::DeadLetterNotFound => "dead_letter_not_found",
+            Self::SessionNotFound => "session_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::WebhooksPaused => "webhooks_paused",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for NessaCloudHooksErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -271,6 +377,27 @@ pub enum DocErrorCode {
     #[serde(rename = "version_limit_reached")]
     VersionLimitReached,
 }
+impl DocErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSupported => "not_supported",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotADocument => "not_a_document",
+            Self::ReadOnly => "read_only",
+            Self::MissingChanges => "missing_changes",
+            Self::InvalidChange => "invalid_change",
+            Self::DocTooLarge => "doc_too_large",
+            Self::LiveLimitReached => "live_limit_reached",
+            Self::LiveEnded => "live_ended",
+            Self::VersionLimitReached => "version_limit_reached",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for DocErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DocsJoinParams {
@@ -341,6 +468,16 @@ pub enum DocPersonKind {
     #[serde(rename = "guest")]
     Guest,
 }
+impl DocPersonKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+            Self::Invited => "invited",
+            Self::Guest => "guest",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DocPerson {
@@ -400,6 +537,16 @@ pub enum DocEndReason {
     Behind,
     #[serde(rename = "reload")]
     Reload,
+}
+impl DocEndReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AccessEnded => "access_ended",
+            Self::Removed => "removed",
+            Self::Behind => "behind",
+            Self::Reload => "reload",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -481,6 +628,52 @@ pub enum PageErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl PageErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSupported => "not_supported",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::UsernameNeeded => "username_needed",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::VersionLimitReached => "version_limit_reached",
+            Self::UnpublishedVersions => "unpublished_versions",
+            Self::PageNotFound => "page_not_found",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::SaveNotFound => "save_not_found",
+            Self::PersonNotFound => "person_not_found",
+            Self::DraftNotFound => "draft_not_found",
+            Self::PageChanged => "page_changed",
+            Self::AccessChanged => "access_changed",
+            Self::SharedContentStays => "shared_content_stays",
+            Self::AddressTaken => "address_taken",
+            Self::NotPublishable => "not_publishable",
+            Self::CopiesOff => "copies_off",
+            Self::PageTooLarge => "page_too_large",
+            Self::PageLimitReached => "page_limit_reached",
+            Self::PublishingPaused => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::NotLive => "not_live",
+            Self::PageRoleTooLow => "page_role_too_low",
+            Self::AlreadyPublished => "already_published",
+            Self::AlreadyInvited => "already_invited",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::RequestReused => "request_reused",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageRole {
     #[serde(rename = "owner")]
@@ -494,6 +687,17 @@ pub enum PageRole {
     #[serde(rename = "view")]
     View,
 }
+impl PageRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Build => "build",
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageState {
     #[serde(rename = "unpublished")]
@@ -504,6 +708,16 @@ pub enum PageState {
     Down,
     #[serde(rename = "stopped")]
     Stopped,
+}
+impl PageState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unpublished => "unpublished",
+            Self::Live => "live",
+            Self::Down => "down",
+            Self::Stopped => "stopped",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -543,10 +757,26 @@ pub enum PageAnyoneRole {
     #[serde(rename = "view")]
     View,
 }
+impl PageAnyoneRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageAccessFixed {
     #[serde(rename = "shared_content")]
     SharedContent,
+}
+impl PageAccessFixed {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SharedContent => "shared_content",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageFollows {
@@ -556,6 +786,15 @@ pub enum PageFollows {
     Waiting,
     #[serde(rename = "stopped")]
     Stopped,
+}
+impl PageFollows {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Following => "following",
+            Self::Waiting => "waiting",
+            Self::Stopped => "stopped",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -654,6 +893,21 @@ pub enum CloudLimitName {
     Devices,
     #[serde(rename = "webhook_addresses")]
     WebhookAddresses,
+}
+impl CloudLimitName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::StoredBytes => "stored_bytes",
+            Self::Pages => "pages",
+            Self::LiveBytes => "live_bytes",
+            Self::PeopleAtOnce => "people_at_once",
+            Self::PublishesPerDay => "publishes_per_day",
+            Self::PageOpensPerDay => "page_opens_per_day",
+            Self::LiveSecondsPerMonth => "live_seconds_per_month",
+            Self::Devices => "devices",
+            Self::WebhookAddresses => "webhook_addresses",
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -813,6 +1067,14 @@ pub enum PagePersonState {
     #[serde(rename = "invited")]
     Invited,
 }
+impl PagePersonState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Joined => "joined",
+            Self::Invited => "invited",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PagePerson {
@@ -849,6 +1111,16 @@ pub enum PageInviteRole {
     Comment,
     #[serde(rename = "view")]
     View,
+}
+impl PageInviteRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1046,6 +1318,28 @@ pub enum CopiesErrorCode {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
+impl CopiesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ComputerNotFound => "computer_not_found",
+            Self::CopyNotFound => "copy_not_found",
+            Self::NotCopyable => "not_copyable",
+            Self::RequestReused => "request_reused",
+            Self::CopyUnreadable => "copy_unreadable",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CopiesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CopiesState {
     #[serde(rename = "off")]
@@ -1062,6 +1356,19 @@ pub enum CopiesState {
     Full,
     #[serde(rename = "stopping")]
     Stopping,
+}
+impl CopiesState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Starting => "starting",
+            Self::Copying => "copying",
+            Self::UpToDate => "up_to_date",
+            Self::Waiting => "waiting",
+            Self::Full => "full",
+            Self::Stopping => "stopping",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1158,6 +1465,18 @@ pub enum ArtifactCopyState {
     #[serde(rename = "not_copyable")]
     NotCopyable,
 }
+impl ArtifactCopyState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::OnlyHere => "only_here",
+            Self::Waiting => "waiting",
+            Self::Copied => "copied",
+            Self::Failed => "failed",
+            Self::NotCopyable => "not_copyable",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCopy {
@@ -1202,6 +1521,23 @@ pub enum CloudDeviceErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
+impl CloudDeviceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CloudDeviceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudDeviceKind {
     #[serde(rename = "computer")]
@@ -1210,6 +1546,15 @@ pub enum CloudDeviceKind {
     Phone,
     #[serde(rename = "browser")]
     Browser,
+}
+impl CloudDeviceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Computer => "computer",
+            Self::Phone => "phone",
+            Self::Browser => "browser",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1255,6 +1600,21 @@ pub enum CloudUsageErrorCode {
     CloudNotConnected,
     #[serde(rename = "cloud_unreachable")]
     CloudUnreachable,
+}
+impl CloudUsageErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CloudUsageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

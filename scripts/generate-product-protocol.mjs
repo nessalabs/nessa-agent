@@ -526,15 +526,14 @@ for (const [name, def] of Object.entries(schema.$defs)) {
         .map((p) => p[0].toUpperCase() + p.slice(1))
         .join("")
     shapeTs += `export const ${name} = ${JSON.stringify(Object.fromEntries(def.enum.map((v) => [pascal(v), v])))} as const\nexport type ${name} = typeof ${name}[keyof typeof ${name}]\n`
-    const rust = `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]\npub enum ${name} {${def.enum.map((value) => `#[serde(rename = ${JSON.stringify(value)})] ${pascal(value)}`).join(",")}}\n`
-    let named = `impl ${name} { pub fn as_str(self) -> &'static str { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${JSON.stringify(v)}`).join(",")} } } }\n`
+    let rust = `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]\npub enum ${name} {${def.enum.map((value) => `#[serde(rename = ${JSON.stringify(value)})] ${pascal(value)}`).join(",")}}\n`
+    rust += `impl ${name} { pub fn as_str(self) -> &'static str { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${JSON.stringify(v)}`).join(",")} } } }\n`
     if (def["x-close-policy"]) {
       shapeTs += `export const sessionClosePolicy = ${JSON.stringify(def["x-close-policy"])} as const\n`
-      named += `impl ${name} { pub fn web_socket_code(self) -> u16 { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].webSocketCode}`).join(",")} } } pub fn retryable(self) -> bool { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].retryable}`).join(",")} } } }\n`
+      rust += `impl ${name} { pub fn web_socket_code(self) -> u16 { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].webSocketCode}`).join(",")} } } pub fn retryable(self) -> bool { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].retryable}`).join(",")} } } }\n`
     }
     tsPieces.shape(name, shapeTs)
     rustPieces.shape(name, rust)
-    rustPieces.named(name, named)
     continue
   }
   if (def.type === "integer" && !def.properties) {
@@ -1409,7 +1408,7 @@ rustPieces.shared(
 rustPieces.limit(
   `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.handshakeMethod)};\n`,
 )
-rustPieces.named("PluginRight", appRightConversionsRust(rights))
+rustPieces.shape("PluginRight", appRightConversionsRust(rights))
 tsPieces.shape("PluginRight", appRightsIncludedTs(rights))
 tsPieces.constant(SHARED, permissionsTs(permissions))
 tsPieces.constant(

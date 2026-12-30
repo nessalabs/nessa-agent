@@ -25,9 +25,7 @@ use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
 use nessa_product_values::shapes::wire_shape_connection_ready;
 use nessa_product_values::shapes::ConnectionCloseReason;
-use nessa_protocol::protocol::{
-    unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
-};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::interval;
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -54,7 +52,10 @@ use self::forwarding::{
     forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
-pub(super) use self::replies::{bounded, bounded_success, failure, failure_with_details, fits};
+use self::replies::correlatable_invalid_request;
+pub(super) use self::replies::{
+    bounded, bounded_success, failure, failure_with_details, fits, success,
+};
 use self::sign_in::record_authenticated_surface;
 pub use self::sign_in::SessionProof;
 pub(super) use self::sign_in::{
@@ -874,25 +875,6 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::WorkflowRunsFollowList
         | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),
     }
-}
-
-pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> OutgoingMessage {
-    ResponseFrame::success(request_id, payload)
-        .map(OutgoingMessage::Response)
-        .unwrap_or_else(|_| failure(request_id, "internal_error"))
-}
-
-fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
-    let value = unique_envelope(text).ok()?;
-    let object = value.as_object()?;
-    if object.get("type")?.as_str()? != "req" {
-        return None;
-    }
-    let request_id = object.get("id")?.as_str()?;
-    if request_id.is_empty() || request_id.len() > 256 {
-        return None;
-    }
-    Some(nothing_done(request_id, "invalid_request"))
 }
 
 #[cfg(any(test, feature = "test-support"))]

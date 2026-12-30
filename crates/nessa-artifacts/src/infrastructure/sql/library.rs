@@ -1,5 +1,5 @@
 use super::{
-    folders, lock_artifact, reachable,
+    lock_artifact, reachable,
     rows::{self, corrupt},
 };
 use crate::application::{
@@ -46,7 +46,7 @@ fn listed(row: &Row) -> Result<ListedArtifact, RecordsError> {
         },
         project: match head.place.project() {
             Some(project) => Some(project.clone()),
-            None => folders::project(row.get(25)?)?,
+            None => rows::project(row.get(25)?)?,
         },
         place: head.place,
     })
@@ -278,9 +278,9 @@ pub(super) fn facets(
                     .map_err(|_| corrupt("an app"))?,
                 folder: row
                     .get::<Option<String>>(7)?
-                    .map(|text| folders::folder_id(&text))
+                    .map(|text| rows::folder_id(&text))
                     .transpose()?,
-                project: folders::project(row.get(8)?)?,
+                project: rows::project(row.get(8)?)?,
             })
         })
         .collect::<Result<_, _>>()

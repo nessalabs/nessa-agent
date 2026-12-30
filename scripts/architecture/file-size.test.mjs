@@ -33,6 +33,11 @@ test("isCheckedRustFile includes non-test Rust files under crates/ and excludes 
   assert.equal(isCheckedRustFile("crates\\nessa-gateway-desk\\src\\lib.rs"), true)
   assert.equal(isCheckedRustFile("crates/nessa-cloud-contract/generated/types.rs"), true)
 
+  assert.equal(isCheckedRustFile("crates/nessa-contract-work/src/methods.rs"), false)
+  assert.equal(isCheckedRustFile("crates\\nessa-contract-work\\src\\shapes.rs"), false)
+  assert.equal(isCheckedRustFile("crates/nessa-product-values/src/shapes.rs"), false)
+  assert.equal(isCheckedRustFile("crates/nessa-contract-work/src/by_hand.rs"), true)
+
   assert.equal(isCheckedRustFile("src-tauri/src/lib.rs"), false)
   assert.equal(isCheckedRustFile("scripts/architecture/file-size.mjs"), false)
   assert.equal(isCheckedRustFile("crates/nessa-foo/Cargo.toml"), false)
