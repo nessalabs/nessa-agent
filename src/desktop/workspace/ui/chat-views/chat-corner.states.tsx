@@ -114,3 +114,4 @@ export const OnItsSide = showing("17", { turn: 270, orientation: "landscape_left
 export const Tablet = showing("pad")
 export const FoldingClosed = showing("duo", { hinge: 0 })
 export const FoldingOpen = showing("duo", { hinge: 180 })
+export const FoldingHalfOpen = showing("duo", { hinge: 90 })
