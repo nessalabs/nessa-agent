@@ -63,6 +63,11 @@ Sources:
   Required scenarios: plan-shows-in-the-panel
   Tier: merge
 - **CHATVIEW-013** [test]: The panel asks an agent's question on one card with a row for each answer. The recommended one is marked and says why, and pressing a row answers the question once.
+- **CHATVIEW-014** [test]: The agent sets a timer with a name and a length of up to a day. It cannot change one afterwards, only end it, which cancels it. A timer the turn has no room for never runs.
+- **CHATVIEW-015** [test]: A timer is one bar with the time left, Pause and Cancel, the same in the main window and in the panel. When it ends, the same bar says so in the same place, and once put away it is a small card. A press that did not arrive says so and can be tried again.
+- **CHATVIEW-016**: When a timer rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
+  Required scenarios: timer-rings-once
+  Tier: merge
 
 ## Plan
 
@@ -74,7 +79,7 @@ request that builds it.
 - [x] `components` One component set in Nessa UI, for our views and for agents' pages.
 - [x] `record` The view in the journal and on the wire, `show_view`, the press, and the first kind drawn in both windows: a message to approve.
 - [x] `drawing` The new look for plans and questions in the panel. The main window keeps the plan list and the Decide pill that Saurav picked for it.
-- [ ] `timer` The timer record, its alarm and its notice.
+- [x] `timer` The timer record, its alarm and its notice.
 - [ ] `draft` Editing the message before it is sent.
 - [ ] `own-pages` The agent's own pages in the panel.
 - [ ] `keep` Keep, which gives a view its own dot in the panel.
@@ -98,3 +103,5 @@ request that builds it.
   told once more. That is accepted.
 - Pause at the exact end of a timer is refused, so a paused timer always has
   time left and the ring is never lost.
+- A timer that rang while the app was closed still gives its notice when the
+  app opens, for an hour. After that only the card says it ended.
