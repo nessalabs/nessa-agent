@@ -16,6 +16,8 @@ use crate::card::application::Cards;
 #[cfg(not(target_os = "macos"))]
 use crate::card::domain::Point;
 use crate::card::infrastructure::{cards, make_quiet};
+use crate::clicking::application::Clicks;
+use crate::clicking::infrastructure as clicking;
 use crate::panel::{frame_on, opening_size, WorkArea, MAIN_WINDOW};
 use crate::settings::SettingsStore;
 use crate::typing::application::Fields;
@@ -32,6 +34,7 @@ pub struct AskDeps {
     pub asks: Arc<Asks>,
     pub fields: Arc<Fields>,
     pub cards: Arc<Cards>,
+    pub clicks: Arc<Clicks>,
     settings: Arc<dyn SettingsStore>,
 }
 
@@ -163,10 +166,12 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         AskKeys::Off,
     );
     let cards = Arc::new(cards(app, fields.clone()));
+    let clicks = clicking::clicks(app, fields.clone(), cards.clone());
     AskDeps {
         settings,
         fields,
         cards,
+        clicks,
         asks: Arc::new(asks),
     }
 }
@@ -210,7 +215,13 @@ fn tick_on_main(app: &AppHandle, cards: &Arc<Cards>, is_queued: &Arc<AtomicBool>
     }
 }
 
-fn watch_keys(app: AppHandle, asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<()> {
+fn watch_keys(app: AppHandle, deps: AskDeps) -> io::Result<()> {
+    let AskDeps {
+        asks,
+        cards,
+        clicks,
+        ..
+    } = deps;
     std::thread::Builder::new()
         .name("held-keys".into())
         .spawn(move || {
@@ -220,13 +231,14 @@ fn watch_keys(app: AppHandle, asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<
                 asks.down(down, presses);
                 cards.asking(asks.is_open());
                 tick_on_main(&app, &cards, &is_queued);
+                clicking::tick(&clicks);
                 nessa_timer::clock::os::sleep(TICK);
             }
         })
         .map(drop)
 }
 
-pub fn watch(app: &AppHandle, AskDeps { asks, cards, .. }: AskDeps) {
+pub fn watch(app: &AppHandle, deps: AskDeps) {
     if !CAN_WATCH_KEYS {
         return;
     }
@@ -236,9 +248,9 @@ pub fn watch(app: &AppHandle, AskDeps { asks, cards, .. }: AskDeps) {
             host_log::warn(format!("the ask bar takes clicks: {error}"));
         }
     }
-    make_quiet(app, &cards);
+    make_quiet(app, &deps.cards);
     keys_may_have_changed(app);
-    if let Err(error) = watch_keys(app.clone(), asks, cards) {
+    if let Err(error) = watch_keys(app.clone(), deps) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }
 }

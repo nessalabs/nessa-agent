@@ -1115,6 +1115,21 @@
     "note": "The provider is its own process, an MCP server the gateway starts (#2283). The set holds the scopes `provider_open` admitted on this one connection and dies with it; the gateway's issue store keeps every cursor and mirror, and a new connection opens its scopes again."
   },
   {
+    "id": "C4",
+    "item": "The databases of a person's own project, read by `nessa-databases` **[new]**",
+    "sites": [
+      "crates/nessa-databases/src/infrastructure/file.rs",
+      "crates/nessa-databases/src/infrastructure/server.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "client"
+      }
+    ],
+    "text": "Not gateway state",
+    "note": "They are the project's, and the gateway keeps nothing of them. A program of its own reads one for one question, only for reading, and ends (#3344)."
+  },
+  {
     "id": "S20",
     "item": "`deployment.epoch` and `deployment.incarnation` beside `gateway.lock`",
     "sites": ["crates/nessa-gateway-host/src/env/namespace_lock.rs"],

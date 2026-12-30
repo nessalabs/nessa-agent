@@ -175,7 +175,7 @@ pub(super) fn drawing(given: DrawingGiven) -> Result<Drawing, String> {
     }
 }
 
-fn spot(description: &str, width: u32, height: u32) -> Value {
+pub(super) fn spot(description: &str, width: u32, height: u32) -> Value {
     json!({
         "type": "object",
         "description": description,

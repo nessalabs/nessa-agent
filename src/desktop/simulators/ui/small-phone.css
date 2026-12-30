@@ -1,0 +1,51 @@
+.small-phone {
+  display: flex;
+  width: calc(
+    var(--small-wide) * (1 - var(--phone-lying)) + var(--small-high) * var(--phone-lying)
+  );
+  height: calc(
+    var(--small-high) * (1 - var(--phone-lying)) + var(--small-wide) * var(--phone-lying)
+  );
+  transition: --phone-lying calc(var(--desktop-slow) * 4 / 3)
+    cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.small-phone .phone-stage {
+  grid-template: 100% / 100%;
+}
+
+.small-phone .phone-body {
+  --phone-wide: var(--small-across);
+  padding: 2px;
+  box-shadow:
+    0 8px 22px rgb(0 0 0 / 24%),
+    inset 0 0 0 1px rgb(255 255 255 / 22%);
+}
+
+.small-phone .phone-body[data-kind="phone"]::before,
+.small-phone .phone-body[data-kind="phone"]::after {
+  width: 2px;
+}
+
+.small-phone .phone-fold {
+  --fold-leaf: calc(var(--small-across) * var(--fold-detail));
+}
+
+.small-phone .phone-touched {
+  --touched: calc(18 * var(--fold-dot, 1px));
+  width: var(--touched);
+  height: var(--touched);
+  margin: calc(var(--touched) / -2) 0 0 calc(var(--touched) / -2);
+}
+
+@media (min-resolution: 1.5dppx) {
+  .small-phone .phone-fold {
+    --fold-detail: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .small-phone {
+    transition: none;
+  }
+}

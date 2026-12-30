@@ -1196,13 +1196,16 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
       ? removePane(panes, twice.key)
       : panes && replaceItem(panes, item(from), item(to))
   }
-  const { view } = state.chatDetails
+  const { view, hidden } = state.chatDetails
   return {
     ...state,
-    chatDetails:
-      view?.sessionId === from
-        ? { ...state.chatDetails, view: { ...view, sessionId: to } }
-        : state.chatDetails,
+    chatDetails: {
+      ...state.chatDetails,
+      view: view?.sessionId === from ? { ...view, sessionId: to } : view,
+      hidden: hidden.map((each) =>
+        each.sessionId === from ? { ...each, sessionId: to } : each,
+      ),
+    },
     panes: layout(state.panes),
     panesByWorkspace: Object.fromEntries(
       Object.entries(state.panesByWorkspace).map(([id, saved]) => [

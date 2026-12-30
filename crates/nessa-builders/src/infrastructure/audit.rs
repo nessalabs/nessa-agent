@@ -1,9 +1,8 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
@@ -13,21 +12,24 @@ use crate::domain::BuildersProblem;
 pub type UnixMilliseconds = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 pub struct DurableBuildersAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     now: UnixMilliseconds,
 }
 
 impl DurableBuildersAudit {
     #[must_use]
     pub fn new(directory: PathBuf, now: UnixMilliseconds) -> Self {
-        Self { directory, now }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            now,
+        }
     }
 }
 
 #[async_trait]
 impl BuildersAudit for DurableBuildersAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), BuildersProblem> {
-        let directory = self.directory.clone();
+        let audit = self.audit.clone();
         let (step, detail) = outcome_json(&record.outcome);
         let name = format!("page-builders-{}-{step}", record.operation_id);
         let action = record.action.name();
@@ -50,7 +52,7 @@ impl BuildersAudit for DurableBuildersAudit {
         });
         let fact = fact(record);
         nessa_telemetry::blocking(move || {
-            write(&directory, &name, &value)?;
+            audit.publish_json(&name, &value)?;
             Run::here().raise(fact);
             Ok::<_, std::io::Error>(())
         })
@@ -69,16 +71,6 @@ fn fact(record: &AuditRecord) -> Fact {
     fact.word("act", record.action.name())
         .id_some("page", record.action.page())
         .id("request", &record.operation_id)
-}
-
-fn write(directory: &Path, name: &str, value: &Value) -> std::io::Result<()> {
-    create_directory(directory)?;
-    let mut file = PrivateTempFile::new_in(directory)?;
-    serde_json::to_writer(file.as_file_mut(), value)?;
-    file.as_file_mut().write_all(b"\n")?;
-    file.as_file().sync_all()?;
-    file.publish(&directory.join(format!("{name}.json")))?;
-    sync_directory(directory)
 }
 
 fn outcome_json(outcome: &Outcome) -> (&'static str, Value) {

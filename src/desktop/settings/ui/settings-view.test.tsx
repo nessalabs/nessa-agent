@@ -244,6 +244,7 @@ describe("Advanced", () => {
         ["step-agents", "true"],
         ["services", "true"],
         ["keys", "true"],
+        ["database", "true"],
         ["own-worktree", "true"],
         ["branch-names", "true"],
       ])

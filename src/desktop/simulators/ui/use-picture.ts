@@ -92,6 +92,14 @@ export function usePicture({
       picture.close()
     }
   }, [source, draw, phoneId, state.round, elapsed, painter])
+  const isFolding = model?.folds === true
+  useEffect(() => {
+    const face = faces.current.left
+    if (!isFolding || !face || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(painter.sized)
+    observer.observe(face)
+    return () => observer.disconnect()
+  }, [isFolding, painter])
   useVisibilityPoll({
     enabled: state.is === "waiting",
     intervalMs: waitOf(state),

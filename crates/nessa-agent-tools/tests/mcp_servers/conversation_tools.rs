@@ -370,7 +370,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
-            "read_field" | "type_text" | "show_card" => {
+            "read_field" | "type_text" | "show_card" | "click" => {
                 super::super::screen_tools::checked(tool, arguments)
                     .map(|_| ())
                     .map_err(|refusal| refusal.code)
@@ -853,6 +853,7 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "read_field",
             "type_text",
             "show_card",
+            "click",
             "read_changes",
             "set_change_guide",
             "list_artifacts",

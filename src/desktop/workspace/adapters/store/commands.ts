@@ -49,6 +49,7 @@ export const {
   closeChatDetails,
   openView,
   closeView,
+  companionHidden: hideCompanion,
   viewSideChatSet: setViewSideChat,
   viewSidebarSet: setViewSidebarHidden,
   viewFileTabsSet: setViewFileTabs,

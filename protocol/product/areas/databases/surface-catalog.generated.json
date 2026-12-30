@@ -1,0 +1,17 @@
+{
+  "excluded": [
+    {
+      "method": "databases.list",
+      "reason": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "databases.listTables",
+      "reason": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "databases.listRows",
+      "reason": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
+    }
+  ],
+  "methods": []
+}

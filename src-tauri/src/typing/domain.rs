@@ -1,8 +1,5 @@
 use std::ops::Range;
 
-pub const MOST_READ: usize = 8 * 1024;
-#[cfg(any(target_os = "macos", test))]
-pub const MOST_NAME: usize = 200;
 const FEW_LETTERS: usize = 8;
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -44,6 +41,14 @@ pub enum Cannot {
     ClipboardNotKept,
     Busy,
     Over,
+    NothingThere,
+    OtherName,
+    OtherApp,
+    Moved,
+    NoMoreClicks,
+    Stopped,
+    NotAnswered,
+    NotShown,
 }
 
 impl Cannot {
@@ -70,6 +75,14 @@ impl Cannot {
             Self::ClipboardNotKept => "clipboard_not_kept",
             Self::Busy => "busy",
             Self::Over => "over",
+            Self::NothingThere => "nothing_there",
+            Self::OtherName => "other_name",
+            Self::OtherApp => "other_app",
+            Self::Moved => "moved",
+            Self::NoMoreClicks => "no_more_clicks",
+            Self::Stopped => "stopped",
+            Self::NotAnswered => "not_answered",
+            Self::NotShown => "not_shown",
         }
     }
 }

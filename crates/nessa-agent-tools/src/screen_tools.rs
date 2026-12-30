@@ -1,14 +1,15 @@
 use super::owner_ask::parse;
+use super::screen_clicks;
 use super::screen_drawing::{
     drawing, drawing_schema, marks, marks_schema, one_line, DrawingGiven, MarkGiven, Spot,
 };
 use super::screen_trips::{trips, trips_schema, TripsGiven};
 use nessa_conversation::application::{
-    AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
-    SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
+    AgentToolRequest, ConversationError, ConversationService, ScreenUseError, ScreenUsed,
+    CLICK_TOOL, READ_FIELD_TOOL, SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{limits, CardReply, ScreenAction, ScreenField};
+use nessa_workspace_windows::{limits, CardReply, ClickFound, ScreenAction};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -20,7 +21,7 @@ pub(super) fn is_screen_tool(tool: &str) -> bool {
     SCREEN_TOOLS.contains(&tool)
 }
 
-pub(super) fn definitions() -> [Value; 3] {
+pub(super) fn definitions() -> [Value; 4] {
     [
         json!({
             "name": READ_FIELD_TOOL,
@@ -78,6 +79,7 @@ pub(super) fn definitions() -> [Value; 3] {
             },
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
         }),
+        screen_clicks::definition(),
     ]
 }
 
@@ -210,6 +212,9 @@ pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, Refu
     if tool == SHOW_CARD_TOOL {
         return card(arguments);
     }
+    if tool == CLICK_TOOL {
+        return screen_clicks::click(arguments).map(ScreenAction::Click);
+    }
     let Typed {
         text,
         reading,
@@ -255,9 +260,11 @@ fn meaning(code: &str) -> &'static str {
     }
 }
 
-fn answer(field: Option<ScreenField>) -> Value {
-    let Some(field) = field else {
-        return json!({"shown": true});
+fn answer(used: ScreenUsed) -> Value {
+    let field = match used {
+        ScreenUsed::Field(field) => field,
+        ScreenUsed::Shown => return json!({"shown": true}),
+        ScreenUsed::Clicked(found) => return screen_clicks::clicked(found),
     };
     json!({
         "app": field.app,
@@ -271,6 +278,20 @@ fn answer(field: Option<ScreenField>) -> Value {
     })
 }
 
+enum NotUsed {
+    Refused(Refusal),
+    NotClicked {
+        code: &'static str,
+        found: ClickFound,
+    },
+}
+
+impl From<Refusal> for NotUsed {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,
@@ -279,12 +300,20 @@ pub(super) async fn run(
     arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, Value> {
+    let means = if tool == CLICK_TOOL {
+        screen_clicks::meaning
+    } else {
+        meaning
+    };
     used(service, source, call, tool, arguments, stop)
         .await
         .map(answer)
-        .map_err(|Refusal { code, why }| {
-            let meaning = why.unwrap_or_else(|| meaning(&code).to_owned());
-            json!({"error": code, "meaning": meaning})
+        .map_err(|not_used| match not_used {
+            NotUsed::Refused(Refusal { code, why }) => {
+                let meaning = why.unwrap_or_else(|| means(&code).to_owned());
+                json!({"error": code, "meaning": meaning})
+            }
+            NotUsed::NotClicked { code, found } => screen_clicks::not_clicked(code, &found),
         })
 }
 
@@ -295,27 +324,32 @@ async fn used(
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
-) -> Result<Option<ScreenField>, Refusal> {
+) -> Result<ScreenUsed, NotUsed> {
     let action = checked(&tool, arguments)?;
     let command = super::conversation_tools::identity(&source, &call, &tool);
     let request = AgentToolRequest {
         logical: call.clone(),
         command,
     };
+    let refused = |code: String| NotUsed::from(Refusal::from(code));
     let admitted = service
         .admit_agent_tool(source, call.clone(), tool, None, request, stop)
         .await
-        .map_err(|error| match error {
-            ConversationError::NotFound => "not_asked_here".to_owned(),
-            error => super::conversation_tools::code(error),
+        .map_err(|error| {
+            refused(match error {
+                ConversationError::NotFound => "not_asked_here".to_owned(),
+                error => super::conversation_tools::code(error),
+            })
         })?;
     let answered = service.use_screen(&admitted, &call, action).await;
-    Ok(answered.map_err(|error| match error {
-        ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
-        ScreenUseError::Refused(code) => code.to_owned(),
-        ScreenUseError::Unsure => "typing_unsure".to_owned(),
-        ScreenUseError::NotSureShown => "not_shown".to_owned(),
-    })?)
+    answered.map_err(|error| match error {
+        ScreenUseError::Conversation(error) => refused(super::conversation_tools::code(error)),
+        ScreenUseError::Refused(code) => refused(code.to_owned()),
+        ScreenUseError::Unsure => refused("typing_unsure".to_owned()),
+        ScreenUseError::NotSureShown => refused("not_shown".to_owned()),
+        ScreenUseError::NotClicked { code, found } => NotUsed::NotClicked { code, found },
+        ScreenUseError::NotSureClicked => refused("click_unsure".to_owned()),
+    })
 }
 
 #[cfg(test)]

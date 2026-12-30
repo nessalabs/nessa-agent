@@ -57,6 +57,8 @@ jobs:
         run: cargo test -p nessa-browser-session-store
       - name: Live document log and versions on Postgres
         run: cargo test -p nessa-docs --test live postgres
+      - name: A project's databases, read from Postgres and SQLite
+        run: cargo test -p nessa-databases
       - name: Build the gateway
         run: |
           cargo build -p nessa-server --bin nessa

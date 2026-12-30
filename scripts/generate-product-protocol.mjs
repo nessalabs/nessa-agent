@@ -21,7 +21,10 @@ import {
 } from "./product-protocol/areas.mjs"
 import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
 import { rustContract } from "./product-protocol/rust-contract.mjs"
-import { screenLimitsRust } from "./product-protocol/screen-limits.mjs"
+import {
+  hostScreenLimitsRust,
+  screenLimitsRust,
+} from "./product-protocol/screen-limits.mjs"
 import { tsContract } from "./product-protocol/ts-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import {
@@ -1564,6 +1567,7 @@ const outputs = [
   [productOutputs.appRights, formattedRights.stdout],
   [productOutputs.permissions, formattedPermissions.stdout],
   [productOutputs.screenLimits, screenLimitsRust(schema)],
+  [productOutputs.hostScreenLimits, hostScreenLimitsRust(schema)],
 ]
 for (const [path, contents] of outputs) {
   const target = resolve(root, path)

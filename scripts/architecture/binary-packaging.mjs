@@ -29,6 +29,8 @@ export const EXEMPT_BINARIES = Object.freeze({
     "Contract-test sandbox host binary gated by the contract-tests feature; not shipped.",
   "nessa-move-app-content":
     "Stand-in test helper binary gated by the stand-in feature; not shipped.",
+  "nessa-read-database":
+    "The database reader alone, for its own tests; the shipped nessa runs it as `nessa read-database`.",
   "nessa-sandbox-stand-in-runner":
     "Contract-test stand-in runner binary gated by the contract-tests feature; not shipped.",
   "nessa-workflow-script":

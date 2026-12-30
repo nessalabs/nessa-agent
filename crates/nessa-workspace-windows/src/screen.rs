@@ -1,3 +1,4 @@
+use crate::clicks::{Click, ClickFound};
 use crate::drawing::{Drawing, Mark};
 use crate::trips::Trips;
 
@@ -18,6 +19,7 @@ pub enum ScreenAction {
         trips: Option<Box<Trips>>,
         reply: Option<CardReply>,
     },
+    Click(Click),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,7 @@ impl ScreenAction {
         match self {
             Self::Read => 0,
             Self::Type { text, .. } => text.chars().count(),
+            Self::Click(click) => click.reason().chars().count(),
             Self::Show {
                 text,
                 copy,
@@ -65,6 +68,7 @@ impl ScreenAction {
             Self::Read => "read",
             Self::Type { .. } => "type",
             Self::Show { .. } => "show",
+            Self::Click(_) => "click",
         }
     }
 }
@@ -98,6 +102,22 @@ pub enum ScreenAnswer {
     Read(ScreenField),
     Typed(ScreenField),
     Shown,
-    Refused { code: &'static str },
-    Unsure,
+    Clicked(ClickFound),
+    Refused {
+        code: &'static str,
+        found: Option<ClickFound>,
+    },
+    Unsure {
+        found: Option<ClickFound>,
+    },
+}
+
+impl ScreenAnswer {
+    pub fn found(&self) -> Option<&ClickFound> {
+        match self {
+            Self::Clicked(found) => Some(found),
+            Self::Refused { found, .. } | Self::Unsure { found } => found.as_ref(),
+            Self::Read(_) | Self::Typed(_) | Self::Shown => None,
+        }
+    }
 }

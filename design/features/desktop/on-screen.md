@@ -70,8 +70,11 @@ keys, the pointer and the cards are the ways he picked for it.
 
 ## Out of scope, decided
 
-- Nessa never presses Return, Send or any other button in this part. It types,
-  and the person sends.
+- While it types, Nessa never presses Return or Send. A click is a request of
+  its own, with the rules below.
+- More than one click for one ask. After a click the agent has no new picture, so
+  a second one would be blind. It says what to click next instead.
+- Double clicks, right clicks, dragging, menus and clicks where no name can be read.
 - Nessa does not type where it can't read, since it could not tell which field
   it is in. It gives the words in the chat instead, and later on the card with
   Copy.
@@ -99,8 +102,8 @@ keys, the pointer and the cards are the ways he picked for it.
 
 The agent fills in a card and never lays one out. The card is one component
 with fixed places: a line of text, one body, and a cross. Its bodies are
-ready-made too: words to copy, choices, a drawing, a guess, a station sign, and an
-answer to say or type. The host puts the card on the screen. So spacing,
+ready-made too: words to copy, choices, a drawing, a guess, a station sign, an
+answer to say or type, and a yes or no to a click. The host puts the card on the screen. So spacing,
 buttons, closing and leaving are done once.
 
 - A line is up to 280 characters. It may point at a spot, and it may carry
@@ -285,6 +288,57 @@ actual train sign colors".
 - The mock also showed the pages while the agent reads them, and a drawing of the
   way. Neither is built.
 
+### A click for the person
+
+The agent may click one button, link or tab in the app the ask was about. Saurav
+decided on 2026-12-30: only clicks that the ask is about, everyday ones simply
+happen, one the agent isn't sure about counts down first, and anything that sends,
+buys, deletes or changes something waits for a yes with no countdown. Every click
+gives its reason.
+
+- `click` is `{at, name, reason, kind}`: the spot in the picture, the words on the
+  thing, up to 80 characters, one sentence of up to 140 that says why, and `asked`,
+  `unsure` or `changes`.
+- The host looks at what is at that spot. Its name must be the one the agent gave,
+  apart from capitals, spaces and punctuation. Otherwise nothing is clicked, and
+  the agent hears the real name, marked as text from another app.
+- The host may take a click for more than the agent said, never for less. A button
+  or a short link with a word such as Send, Buy, Reply, Sign in or Save on it
+  `changes` things, and so does everything in a dialog, a window's own buttons and
+  System Settings. A tab is exempt, since it only leads somewhere. In a link of more
+  than four words only the first word counts: "How to delete your account" is a
+  story, "Delete my account and all data" is not. The words are English,
+  so in another language it rests on what the agent says. That is written down
+  because it is the weak spot.
+- Once the agent called a click of an ask `unsure` or `changes`, no later one of
+  that ask counts as less, also when the first was refused. So asking again under a nicer name gains nothing.
+- `asked` is clicked at once, with no card.
+- `unsure` shows the card: "Click “Next” in Mail?", the agent's reason, and "Click
+  in 6". After six seconds it is clicked. Tab clicks now, Escape stops it, and so
+  do the two buttons. The countdown stands still while the mouse is on the card or
+  keys are held.
+- `changes` shows the same card with no countdown. It waits for Tab, Escape or a
+  button, 45 seconds at most, and then nothing is clicked.
+- No click is made later than 50 seconds after the agent asked, also when the app was
+  slow to say what is there. The gateway gives up after 55.
+- The name on the card is the one the host read, not the agent's. A name of more than
+  80 characters is cut with "…" there, but it is judged and compared by all of its
+  words. If it changes something, the person couldn't see what they agree to, so
+  nothing is clicked.
+- Tab and Escape are Nessa's from when the card has shown for a second in which
+  nothing was pressed until the click is made or called off. So a Tab meant for the app is
+  not taken for a yes. In that second Click is dim, and its words don't move when
+  the keys come. If Nessa can't have both keys, the card says nothing about
+  them and nothing counts down, since there is no quick way to stop it.
+- Any other key, or a click elsewhere, stops it. The person is doing something.
+- Right before it clicks, the host reads the thing again. If its name, its window
+  or its place changed, another app is in front, keys are held or the turn is over,
+  nothing is clicked.
+- One ask gets one click. After a click, a stop, or one that isn't sure, there is no
+  other. A refusal for any other reason leaves room to try again.
+- The agent's call stays open until it is decided, so it hears one answer: what was
+  clicked and who decided, or why not. It never hears what the click did.
+
 ## Who owns what
 
 | Fact | Owner |
@@ -303,6 +357,9 @@ actual train sign colors".
 | The words being written | The card's page, until they are sent |
 | Whether the card has the keyboard | The host. The model only hears that the card is being used |
 | Which chat a reply goes to | The panel, kept with the turn when its ask is sent, and carried with the field |
+| What is at a spot and what it is called | The other app, read by the host twice: when asked and right before the click |
+| What kind of click it is | The host, never less than what the agent said for this ask |
+| Whether a click was decided, by whom, and the countdown | The host. The card only shows it |
 | Which letters a line on the sign gets, and its ring | The card's page, from the color |
 | How many parts, rows, steps and letters | The protocol's schema, which the tool is checked against |
 | Whether a step names a part there is | The tool, before anything is sent |
@@ -315,10 +372,11 @@ actual train sign colors".
 - A message may carry `screen: {app}`: the name of the app it was asked from.
   It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
-  only. The action is `read`, `type {text, reading, replace?}`, or
-  `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
+  only. The action is `read`, `type {text, reading, replace?}`,
+  `click {at, name, reason, clickKind}`, or `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
-  `shown`, or with why not.
+  `shown`, with `clicked`, or with why not. An answer to a click carries what was found
+  there: its name, its kind and who set it off.
 - `window.screenEnded {turnId, askId?, isTaken?}` says that the turn is over and which question it asked, or that
   the turn goes on without the screen.
 - `read_field` gives the text, the selection, whether it has several lines, and
@@ -326,6 +384,7 @@ actual train sign colors".
 - `type_text` puts words at the caret or over the selection. With `replace` it
   puts them over that exact text, which must be there once.
 - `show_card` shows a line, with its spot and its words to copy.
+- `click` clicks one thing, once it was decided. Its call waits for up to 55 seconds.
 - Every step takes time in line with the length of the text. One request runs at a time on the whole Mac, since there is one clipboard, and
   at most four wait.
 
@@ -333,7 +392,10 @@ actual train sign colors".
 
 The chat keeps what the agent read and typed, like every other tool it uses,
 and whoever the chat is shared with can see it. The use record, the logs and
-the telemetry hold the app's name, the length and the outcome, never the text.
+the telemetry hold the app's name, the length and the outcome, never the text. A
+click is the exception: its use record also keeps the agent's name for the thing, its
+reason and its kind, and the name, the kind and who decided as the host found them,
+so that the owner can see later why something was clicked.
 
 ## Orderings
 
@@ -385,6 +447,14 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | A question is answered in the panel | the turn that asked it still runs | The turn's end finds it gone, and lets the field go |
 | Whether an answer was taken can't be told | | The card leaves, and the field is let go. The panel shows the message |
 | The panel's page reloads | a card shows | The card leaves |
+| The agent clicks | another app is in front, or something else is at the spot | Nothing is clicked, and the agent is told why |
+| Tab is pressed | the card has shown for less than a second | The app gets it. Nessa doesn't have the key yet |
+| Don't, Escape or the cross is pressed | a click waits | Nothing is clicked, and this ask gets no other |
+| Another card is shown, the panel's page reloads, or a new ask is said | a click waits | The same |
+| The card never shows | a click waits | After five seconds nothing is clicked, and the agent is told |
+| The thing moves, changes its name or goes | a click was agreed to | Nothing is clicked |
+| The turn ends or is stopped | a click waits | Nothing is clicked |
+| An answer is lost | it may have been clicked | The agent hears that it isn't sure, and does not try again |
 | The spot is near an edge of the screen | | The card opens to the other side, and the pointer turns with it |
 | The screen it was asked on is gone | | The card shows on the main screen, without a pointer |
 | A question is answered in the panel | the card shows it | The card leaves |
@@ -404,12 +474,12 @@ the telemetry hold the app's name, the length and the outcome, never the text.
   Model rules: host-type-where-asked#OnlyNessasWords, host-type-where-asked#ClipboardComesBack, host-type-where-asked#WhatWasCopiedIsKept
 - **ONSCREEN-005** [test]: The host's own steps for typing follow ONSCREEN-001 to 004 for every order of events, checked by walking every state.
 - **ONSCREEN-006** [test]: Password fields are never read or typed in, nor is anything while an app reads secret input. Control characters are refused, line breaks are refused in a field of one line and in a terminal, and a line break at the end is left out.
-- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can use the screen, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text.
+- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can use the screen, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text that was read or typed.
 - **ONSCREEN-008** [test]: The gateway asks only the connection that sent the turn, and forgets it when the turn or the connection ends.
 - **ONSCREEN-009**: Asked to write, the agent reads the field and puts the words in it.
   Required scenarios: types-where-asked, tells-when-it-cannot-type
 - **ONSCREEN-010** [test]: The agent gives only words, a spot and choices. Every card has the same places and a cross, and the cross closes that card and no other.
-- **ONSCREEN-011** [test]: Every card leaves by itself, but not while the mouse is on it, the keys are held, or an answer is on its way. A question that waits comes back after a line, and still waits in the panel after its card is gone.
+- **ONSCREEN-011** [test]: Every card leaves by itself, but not while the mouse is on it, the keys are held, an answer is on its way, or a click waits, which is 45 seconds at most. A question that waits comes back after a line, and still waits in the panel after its card is gone.
 - **ONSCREEN-012** [test]: One answer counts once. An answer picked on the card carries the field on to its own turn, and any other end of the question lets the field go.
 - **ONSCREEN-013** [test]: The card stays on the screen, never covers the spot it points at, and takes the keyboard only as ONSCREEN-023 says.
 - **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
@@ -430,6 +500,14 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-025** [test]: A station sign is taken whole or refused whole, with the row named, and reaches the card as it was given. A line's name can be told from its color and its color from the sign, whatever colors come. It stays a minute.
 - **ONSCREEN-026**: A station sign the agent gives shows beside the spot in the lines' own colors, with its times and where they are from.
   Required scenarios: station-sign
+- **ONSCREEN-027** [test]: A click is taken for at least what the agent said, and for one that changes things when its name, its dialog or its window says so. The name the agent gave must be the one on the thing.
+- **ONSCREEN-028** [model]: One ask gets one click at most. One that changes things needs the person's yes, an unsure one is seen for six seconds first, and none is made after a stop, on something else than was shown, while the person is busy, or once the turn is over.
+  Model rules: host-click-when-asked#OneClickAnAsk, host-click-when-asked#ChangesNeedAYes, host-click-when-asked#UnsureIsSeenFirst, host-click-when-asked#NeverLooserThanBefore, host-click-when-asked#NothingAfterAStop, host-click-when-asked#OnlyWhatWasShown, host-click-when-asked#NotWhileThePersonIsBusy, host-click-when-asked#NotOnceItIsOver
+- **ONSCREEN-029** [model]: Every click gets one true answer, and Tab and Escape go back to the app however it ends.
+  Model rules: host-click-when-asked#AnswerIsTrue, host-click-when-asked#KeysGoBack, host-click-when-asked#EscapeWorksUntilTheClick, host-click-when-asked#EveryClickEnds
+- **ONSCREEN-030** [test]: A click without a reason is refused. Its use record keeps the reason, what was found and who decided, and the agent hears the same.
+- **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
+  Required scenarios: before-a-click
 
 ## Plan
 
@@ -458,7 +536,10 @@ that step's pull request, so that no rule is on main without its check.
 - [ ] `trips` ONSCREEN-025 and 026: the station sign. Before it counts as done, an
   agent is asked for a real trip in two cities, by hand: it looks the times and
   the colors up, and says so when it can't.
-- [ ] `click` Press a button or a link for the person. Planned next.
+- [ ] `click` ONSCREEN-027 to 031: click a button, a link or a tab for the person.
+  Before it counts as done, it is tried on a Mac in Mail, Safari, Chrome and Slack: a
+  link is clicked at once, Tab and Escape answer a card and then work in the app
+  again, Send waits, and a dialog that opens during the countdown stops it.
 
 ## Adversarial review
 
@@ -531,3 +612,24 @@ A review of the marks and drawings said no as well. What it changed:
 - Marks can fill the screen, so "never covered" could not hold. The rule now
   says which place wins.
 - Marks would have stayed over another app after switching to it.
+
+A review of the clicks said no. What it changed:
+
+- The agent alone said how risky a click is, and a page can talk an agent into
+  calling Send harmless. The host now reads the thing itself and can only be
+  stricter, also for the rest of that ask.
+- The card showed the agent's name for the thing. It now shows the real one.
+- A Tab typed for the app just as the card came up would have been a yes. The keys
+  are now taken only after a quiet second.
+- A click could land on what had moved into that place meanwhile. The thing is read
+  again right before.
+- A click that changes things, left alone, would have told the agent to wait and
+  come back, with a second answer later. The one call now stays open instead, for 45
+  seconds, and has one answer and one record.
+
+A review of the built clicks found three ways it did less than it said:
+
+- A click the agent called `changes` was forgotten when it was refused, so the same
+  one, asked again as `asked`, was made with no card.
+- The quiet second began when the click was asked for, not when the card showed.
+- A No pressed right after a Yes was dropped, though nothing was clicked yet.

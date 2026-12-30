@@ -79,3 +79,22 @@ fn spec_onscreen_022_the_panel_hears_how_a_turn_left_the_screen_and_what_a_reply
         );
     }
 }
+
+#[test]
+fn spec_onscreen_030_the_panel_gets_the_click_as_the_agent_asked_it() {
+    use nessa_workspace_windows::{Click, ScreenSpot};
+    for kind in ClickKind::ALL {
+        let spot = ScreenSpot { x: 10, y: 20 };
+        let (name, reason) = ("Send".into(), "You asked.".into());
+        let click = Click::new(spot, name, reason, *kind).unwrap();
+        let asked = serde_json::to_value(screen_action(ScreenAction::Click(click))).unwrap();
+        let wire = json!({
+            "kind": "click",
+            "at": {"x": 10, "y": 20},
+            "name": "Send",
+            "reason": "You asked.",
+            "clickKind": kind.as_str(),
+        });
+        assert_eq!(asked, wire);
+    }
+}

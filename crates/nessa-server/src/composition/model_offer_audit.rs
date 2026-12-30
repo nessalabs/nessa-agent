@@ -1,10 +1,10 @@
 use nessa_catalog::application::CatalogSnapshot;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_sdk::permissions::ActionContext;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::agents::AgentId;
 use serde_json::json;
-use std::{io::Write, path::Path};
+use std::path::Path;
 
 pub(super) const DIRECTORY: &str = "model-offer";
 
@@ -72,11 +72,6 @@ pub(super) fn record_refusal(
         "outcome": "refused",
         "observedAtMs": observed_at_ms,
     });
-    create_directory(directory)?;
-    let mut file = PrivateTempFile::new_in(directory)?;
-    serde_json::to_writer(file.as_file_mut(), &value)?;
-    file.as_file_mut().write_all(b"\n")?;
-    file.as_file().sync_all()?;
-    file.persist(&directory.join(format!("{id}.json")))?;
-    sync_directory(directory)
+    PrivateAuditDir::new(directory.to_path_buf()).replace_json(&id, &value)?;
+    Ok(())
 }

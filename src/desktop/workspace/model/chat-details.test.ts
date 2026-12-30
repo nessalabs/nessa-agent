@@ -3,6 +3,7 @@ import {
   workspaceKeysSuspended,
   cardOpenOn,
   firstArtifactChoices,
+  isHidden,
   noChatDetails,
   stepChatDetails,
   type ChatDetails,
@@ -347,4 +348,30 @@ describe("chat details (card and focus view, one per window)", () => {
       noChatDetails,
     )
   })
+})
+
+it("[SIMVIEW-020|test|hidden] keeps what is hidden by chat, until it is opened or its chat is gone", () => {
+  const phone = (sessionId: string) => ({
+    sessionId,
+    companion: { appId: null, view: "simulator" },
+  })
+  const hide = (state: ChatDetails, sessionId: string) =>
+    stepChatDetails(state, { kind: "hideCompanion", hide: phone(sessionId) })
+  const both = hide(hide(noChatDetails, "a"), "b")
+  expect(hide(both, "a")).toBe(both)
+  const after = stepChatDetails(both, {
+    kind: "openView",
+    view: { kind: "changes", sessionId: "a" },
+  })
+  expect(isHidden(after, phone("a"))).toBe(true)
+  const opened = stepChatDetails(both, {
+    kind: "openView",
+    view: { kind: "companion", ...phone("a") },
+  })
+  expect([isHidden(opened, phone("a")), isHidden(opened, phone("b"))]).toEqual([
+    false,
+    true,
+  ])
+  const left = stepChatDetails(both, { kind: "keep", panes: [], left: ["b"] })
+  expect(left.hidden).toEqual([phone("a")])
 })

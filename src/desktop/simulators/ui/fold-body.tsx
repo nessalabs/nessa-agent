@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode, RefObject } from "react"
 import type { FoldFaces } from "../adapters/browser/fold-faces"
 import { bentAt, eyeAway, isShut, leafOf, type Side } from "../model/fold"
+import { isLying } from "../model/held"
 import type { PhoneModel } from "../model/phones"
 
 type Style = CSSProperties & Record<`--${string}`, number | string>
@@ -61,7 +62,7 @@ export function FoldBody({
     "--fold-rim-high": rimHigh,
     "--fold-wide": wide,
     "--fold-eye": eyeAway,
-    "--phone-lying": Math.abs(roll) % 180 === 90 ? 1 : 0,
+    "--phone-lying": isLying(roll) ? 1 : 0,
     "--phone-roll": `${roll}deg`,
   }
   const take = (part: keyof FoldFaces) => (canvas: HTMLCanvasElement | null) => {

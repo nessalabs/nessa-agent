@@ -203,12 +203,14 @@ export const Transcript = memo(function Transcript({
   onHeadingVisible,
   jumpSlot = null,
   own = true,
+  footRoom = 0,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
   onHeadingVisible: (visible: boolean) => void
   jumpSlot?: HTMLElement | null
   own?: boolean
+  footRoom?: number
 }) {
   const dispatch = useWorkspaceDispatch()
   const transcript = useRememberedTranscript(sessionId)
@@ -898,6 +900,13 @@ export const Transcript = memo(function Transcript({
                 ),
               )
             : null}
+          {footRoom > 0 ? (
+            <div
+              className="workspace-transcript-foot"
+              style={{ height: footRoom }}
+              aria-hidden="true"
+            />
+          ) : null}
         </div>
         {own ? (
           <QuoteSelection key={sessionId} sessionId={sessionId} surface={scrollRef} />

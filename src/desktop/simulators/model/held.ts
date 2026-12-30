@@ -40,3 +40,5 @@ export function heldFrom(told: string): Held | undefined {
   if (!isAngle(turn, 270) || !known) return undefined
   return { turn, orientation: known, ...(isAngle(hinge, 180) ? { hinge } : {}) }
 }
+
+export const isLying = (roll: number) => Math.abs(roll) % 180 === 90
