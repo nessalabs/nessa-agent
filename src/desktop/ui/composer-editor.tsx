@@ -1,4 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, type RefObject } from "react"
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react"
 import {
   ChatComposerEditor,
   type ChatComposerEditorHandle,
@@ -15,9 +21,15 @@ export default function ComposerEditor({
   placeholder,
   onPaste,
   onKeyDown,
+  hidden,
+  handle,
   takesFocus,
 }: ComposerFieldProps & { takesFocus: RefObject<boolean> }) {
   const editor = useRef<ChatComposerEditorHandle>(null)
+  useImperativeHandle(handle, () => ({
+    caret: () => editor.current?.caret() ?? 0,
+    select: (at) => editor.current?.select(at),
+  }))
   const names = useKeyNames()
   const chips = useMemo(() => [...composerChips, keyChip(names)], [names])
   const caret = useRef(value.length)
@@ -31,6 +43,7 @@ export default function ComposerEditor({
       className="desktop-composer-editor"
       style={{ maxHeight: "var(--desktop-composer-field-height)" }}
       scrollbar
+      hidden={hidden}
       aria-label="Message"
       placeholder={placeholder}
       aria-placeholder={placeholder}

@@ -16,7 +16,6 @@ export function CallPill({
   onDrag: () => void
 }) {
   const pressed = useRef<{ x: number; y: number } | null>(null)
-  const paused = picture.phase === "paused"
   const dragged = useRef(false)
   const moved = (event: ReactPointerEvent) => {
     const from = pressed.current
@@ -32,7 +31,7 @@ export function CallPill({
     <div
       className="call-pill"
       role="group"
-      aria-label="Voice call"
+      aria-label={picture.phase === "dictating" ? "Speaking to a chat" : "Voice call"}
       data-phase={picture.phase}
       data-microphone={picture.microphoneOn ? "on" : "off"}
     >
@@ -62,6 +61,25 @@ export function CallPill({
           <span className="call-pill-state">{pillWords(picture)}</span>
         </span>
       </button>
+      {picture.phase === "dictating" ? (
+        <DictationButtons onPress={onPress} />
+      ) : (
+        <CallButtons picture={picture} onPress={onPress} />
+      )}
+    </div>
+  )
+}
+
+function CallButtons({
+  picture,
+  onPress,
+}: {
+  picture: CallPicture
+  onPress: (press: CallPress) => void
+}) {
+  const paused = picture.phase === "paused"
+  return (
+    <>
       <button
         type="button"
         className="call-pill-switch"
@@ -95,6 +113,29 @@ export function CallPill({
       >
         <DesktopIcon name="endCall" />
       </button>
-    </div>
+    </>
+  )
+}
+
+function DictationButtons({ onPress }: { onPress: (press: CallPress) => void }) {
+  return (
+    <>
+      <button
+        type="button"
+        className="call-pill-switch"
+        aria-label="Cancel"
+        onClick={() => onPress("cancel")}
+      >
+        <DesktopIcon name="close" />
+      </button>
+      <button
+        type="button"
+        className="call-pill-done"
+        aria-label="Done"
+        onClick={() => onPress("done")}
+      >
+        <DesktopIcon name="check" />
+      </button>
+    </>
   )
 }

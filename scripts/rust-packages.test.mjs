@@ -180,10 +180,19 @@ test("members are read from folders and from a folder's crates", () => {
   assert.deepEqual(workspacePackages(root), ["the-app", "a", "b"])
 })
 
+test("excluded folders are no members", () => {
+  const root = workspace(
+    '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/b", "vendor/c"]\n',
+    { "crates/b": "b", "crates/a": "a", "vendor/c": "c" },
+  )
+  assert.deepEqual(workspaceMembers(root), ["crates/a"])
+})
+
 test("a workspace this script would read differently from Cargo is refused", () => {
   const refused = (manifest, pattern) =>
     assert.throws(() => workspaceMembers(workspace(manifest, {})), pattern)
-  refused('[workspace]\nmembers = ["a"]\nexclude = ["b"]\n', /exclude/)
+  refused('[workspace]\nmembers = ["a"]\nexclude = ["a"]\n', /exclude/)
+  refused('[workspace]\nmembers = ["a"]\nexclude = ["b/*"]\n', /exclude/)
   refused('[workspace]\nmembers = ["crates/nessa-*"]\n', /"crates\/nessa-\*"/)
   refused("[package]\n", /no workspace members/)
   refused("[workspace]\nmembers = ['crates/a', \"app\"]\n", /double quotes/)

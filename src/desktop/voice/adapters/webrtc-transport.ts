@@ -1,5 +1,11 @@
 import type { VoiceCall } from "@nessa/client/internal"
-import type { CaptureArbiter } from "../../capture"
+import {
+  MicrophoneRefused,
+  reserveMicrophone,
+  type CaptureArbiter,
+  type MicrophoneCapture,
+  type MicrophoneRefusal,
+} from "../../capture"
 import {
   TransportRefused,
   type RealtimeConnection,
@@ -42,14 +48,7 @@ export function tracksLive(
 
 const OPEN_TIMEOUT_MS = 15_000
 
-const MICROPHONE_TIMEOUT_MS = 20_000
-
 type Stage = "setup" | "offer" | "answer" | "open"
-
-interface MicrophoneCapture {
-  readonly stream: MediaStream
-  readonly tracks: readonly MediaStreamTrack[]
-}
 
 const failed: Record<Stage, string> = {
   setup: "Couldn’t set up the call’s audio on this Mac. Try again.",
@@ -68,18 +67,11 @@ const microphoneBusy = "The microphone is in use in Nessa. Try again when it’s
 
 const callEnded = "Couldn’t connect the call. Try again."
 
-function stopTracks(tracks: readonly MediaStreamTrack[]): boolean {
-  let stopped = true
-  for (const track of tracks) {
-    try {
-      track.stop()
-      if (track.readyState !== "ended") stopped = false
-    } catch {
-      stopped = false
-    }
-  }
-  if (!stopped) console.warn("Voice: microphone release could not be confirmed")
-  return stopped
+const microphoneFailures: Record<MicrophoneRefusal, string> = {
+  ended: callEnded,
+  refused: microphoneRefused,
+  unanswered: microphoneUnanswered,
+  setup: failed.setup,
 }
 
 function meter(context: AudioContext, stream: MediaStream): () => number {
@@ -99,121 +91,47 @@ export function webrtcTransport(capture: CaptureArbiter): RealtimeTransport {
   return {
     async connect(call: VoiceCall, signal: AbortSignal): Promise<RealtimeConnection> {
       if (signal.aborted) throw new TransportRefused(callEnded)
-      const admission = capture.tryReserve()
-      if (admission.kind === "busy")
-        throw new TransportRefused(microphoneBusy, "microphone-busy")
-      const { reservation } = admission
+      const reserved = reserveMicrophone(capture)
+      if (!reserved) throw new TransportRefused(microphoneBusy, "microphone-busy")
       let audio: HTMLAudioElement
       try {
         audio = new Audio()
         audio.autoplay = true
       } catch {
-        reservation.cancel()
+        reserved.cancel()
         throw new TransportRefused(failed.setup)
       }
-      if (signal.aborted) {
-        reservation.cancel()
-        throw new TransportRefused(callEnded)
-      }
-      let microphoneCapture: {
-        readonly stream: MediaStream
-        readonly tracks: readonly MediaStreamTrack[] | null
-      } | null = null
+      const captured: MicrophoneCapture = await reserved
+        .ask(signal)
+        .catch((error: unknown) => {
+          throw new TransportRefused(
+            error instanceof MicrophoneRefused
+              ? microphoneFailures[error.refusal]
+              : failed.setup,
+          )
+        })
       let peer: RTCPeerConnection | null = null
       let context: AudioContext | null = null
       let input = () => 0
       let output = () => 0
       let listener: (event: RealtimeEvent) => void = () => {}
       let closedListener: () => void = () => {}
-      let cancelPermission: (() => void) | null = null
       let released = false
-      const finishCapture = ({ stream, tracks }: MicrophoneCapture) => {
-        if (stopTracks(tracks)) reservation.acknowledgeStop(stream)
-      }
       const release = () => {
         if (released) return false
         released = true
-        signal.removeEventListener("abort", aborted)
-        if (microphoneCapture) {
-          const { stream, tracks } = microphoneCapture
-          reservation.beginRelease(stream)
-          if (tracks) finishCapture({ stream, tracks })
-          microphoneCapture = null
-        } else {
-          reservation.cancel()
-        }
+        signal.removeEventListener("abort", release)
+        captured.release()
         audio.srcObject = null
         peer?.close()
         void context?.close().catch(() => {})
         return true
       }
-      const aborted = () => {
-        if (cancelPermission) cancelPermission()
-        else release()
+      if (signal.aborted) {
+        release()
+        throw new TransportRefused(callEnded)
       }
-      signal.addEventListener("abort", aborted)
-      const captured = await new Promise<MicrophoneCapture>((resolve, reject) => {
-        const finishPermission = () => {
-          clearTimeout(timer)
-          cancelPermission = null
-        }
-        const refuse = (sentence: string) => {
-          finishPermission()
-          release()
-          reject(new TransportRefused(sentence))
-        }
-        const timer = setTimeout(
-          () => refuse(microphoneUnanswered),
-          MICROPHONE_TIMEOUT_MS,
-        )
-        cancelPermission = () => refuse(callEnded)
-        let asked: Promise<MediaStream>
-        try {
-          asked = navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-          })
-        } catch (error) {
-          console.warn("Voice: the microphone can’t be asked for", error)
-          return refuse(microphoneRefused)
-        }
-        asked.then(
-          (stream) => {
-            const grant = reservation.adopt(stream)
-            if (grant === "duplicate") return
-            if (grant === "adopted") microphoneCapture = { stream, tracks: null }
-            let tracks: MediaStreamTrack[]
-            try {
-              tracks = stream.getTracks()
-            } catch {
-              console.warn("Voice: microphone tracks could not be read")
-              if (grant === "adopted" && !released) refuse(failed.setup)
-              return
-            }
-            if (grant === "stale") {
-              stopTracks(tracks)
-              return
-            }
-            const adopted = { stream, tracks }
-            if (released) {
-              finishCapture(adopted)
-              return
-            }
-            microphoneCapture = adopted
-            finishPermission()
-            resolve(adopted)
-          },
-          (error: unknown) => {
-            if (released) return
-            console.warn("Voice: the microphone was refused", error)
-            refuse(microphoneRefused)
-          },
-        )
-      })
-      if (released) throw new TransportRefused(callEnded)
+      signal.addEventListener("abort", release)
       const { stream: microphone, tracks: microphoneTracks } = captured
 
       let opened = false

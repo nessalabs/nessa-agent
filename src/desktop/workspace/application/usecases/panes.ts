@@ -50,6 +50,7 @@ import {
 import type { TerminalEntry } from "../../model/terminal"
 import {
   channelOf,
+  isDefaultChannel,
   channelStartsOn,
   draftOf,
   keptDraftIn,
@@ -391,6 +392,12 @@ export function draftOutOfSight(
     : withDraft(state, { id, ...home })
 }
 
+export function namesUnread(state: WorkspaceState, channelId?: string): boolean {
+  return Boolean(
+    channelId && !isDefaultChannel(channelId) && !channelOf(state, channelId),
+  )
+}
+
 export function createDraft(
   state: WorkspaceState,
   {
@@ -413,6 +420,7 @@ export function createDraft(
     about?: ArtifactAsk
   },
 ): WorkspaceState {
+  if (namesUnread(state, channelId)) return state
   const side = state.panes ? beside : undefined
   const home = draftHome(state, { channelId, model })
   if (!home) return state

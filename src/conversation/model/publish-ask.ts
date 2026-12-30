@@ -31,9 +31,11 @@ export function publishAskWords(ask: PublishAsk): PublishAskWords {
   const verb = kind === "app" ? "open" : "read"
   const reach = `${whoCan[access]} can ${verb} it`
   const shared = kind === "app" && together ? " and use it together" : ""
-  if (pageId === undefined) return { act: "Publish", who: `${reach}${shared}.` }
+  const later =
+    kind === "doc" && together ? " They see later changes as they’re made." : ""
+  if (pageId === undefined) return { act: "Publish", who: `${reach}${shared}.${later}` }
   const what = takenDown
     ? `The page is down now. Version ${version} puts it back up.`
     : `Version ${version} goes live.`
-  return { act: "Update", who: `${what} ${reach}${shared}.` }
+  return { act: "Update", who: `${what} ${reach}${shared}.${later}` }
 }

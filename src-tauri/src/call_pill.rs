@@ -21,6 +21,7 @@ pub enum CallPhase {
     Working,
     Speaking,
     Paused,
+    Dictating,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +79,8 @@ pub enum CallPress {
     SpeakerOn,
     Pause,
     Resume,
+    Done,
+    Cancel,
     Open,
 }
 
@@ -753,6 +756,8 @@ mod tests {
             (CallPress::SpeakerOn, "\"speaker-on\""),
             (CallPress::Pause, "\"pause\""),
             (CallPress::Resume, "\"resume\""),
+            (CallPress::Done, "\"done\""),
+            (CallPress::Cancel, "\"cancel\""),
             (CallPress::Open, "\"open\""),
         ] {
             assert_eq!(serde_json::to_string(&press).expect("a press"), name);

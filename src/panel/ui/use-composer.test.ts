@@ -31,6 +31,7 @@ const editor: ChatComposerEditorHandle = {
   focus: () => {},
   clear: () => {},
   select: () => {},
+  caret: () => 0,
   insertChip: () => {},
   insertText: () => {},
   getContent: () => ({ text: "hello", parts: [{ type: "text", text: "hello" }] }),

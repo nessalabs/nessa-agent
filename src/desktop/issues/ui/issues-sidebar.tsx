@@ -1,5 +1,6 @@
 import { composerFieldSelector } from "../../model/composer-field"
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
+import { AppIcon } from "../../ui/app-face/app-icon"
 import {
   useContext,
   useMemo,
@@ -197,10 +198,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                   glyph="app"
                   icon={
                     <span className="issues-side-slot">
-                      <AppFace
-                        face={{ kind: "app", name: appName(app.pluginId) }}
-                        size={16}
-                      />
+                      <AppIcon appId={app.pluginId} name={appName(app.pluginId)} />
                     </span>
                   }
                   label={appName(app.pluginId)}

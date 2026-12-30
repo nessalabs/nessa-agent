@@ -1,3 +1,4 @@
+import { elapsedText } from "../../model/elapsed"
 import {
   awsGroups,
   factsOf,
@@ -193,11 +194,6 @@ export function awsProgress(
   }
 }
 
-export function clock(fromMs: number, toMs: number): string {
-  const seconds = Math.max(0, Math.floor((toMs - fromMs) / 1_000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
-
 export function rowWords(
   row: AwsProgressRow,
   nowMs: number,
@@ -209,11 +205,11 @@ export function rowWords(
     case "waiting":
       return undoing ? "Not started" : "Waiting"
     case "working":
-      return row.beganAtMs === undefined ? verb.now : clock(row.beganAtMs, nowMs)
+      return row.beganAtMs === undefined ? verb.now : elapsedText(row.beganAtMs, nowMs)
     case "done":
       return row.beganAtMs === undefined || row.endedAtMs === undefined
         ? verb.done
-        : clock(row.beganAtMs, row.endedAtMs)
+        : elapsedText(row.beganAtMs, row.endedAtMs)
     case "failed":
       return "Failed"
     case "stopped":

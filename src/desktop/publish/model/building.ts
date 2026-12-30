@@ -1,6 +1,6 @@
 import type { HeldChange } from "../../cloud/model/held"
 import type { PageClash } from "./clash"
-import type { PageDraft, PublishedPage } from "./page"
+import { keepsUp, type PageDraft, type PublishedPage } from "./page"
 import type { BuildingChange, OverPageChange, PageChange } from "./page-change"
 import type { PagePerson } from "./people"
 
@@ -142,7 +142,7 @@ export function updateStep(building: Building): UpdateStep {
       return { kind: "ready", version, publish, ...(what === undefined ? {} : { what }) }
     }
     case "settled": {
-      if (!ready) return { kind: "none" }
+      if (!ready || keepsUp(building.page)) return { kind: "none" }
       const { version, what } = ready
       return {
         kind: "ready",

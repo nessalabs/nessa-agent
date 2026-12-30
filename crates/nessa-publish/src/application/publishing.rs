@@ -22,6 +22,7 @@ use crate::domain::{
 pub enum Want {
     First(PublishFirst),
     Again { page: String, change: u64 },
+    Follow { page: String, change: u64 },
 }
 
 #[derive(Clone, Debug)]
@@ -76,7 +77,9 @@ impl Publish {
                 "together": first.together,
                 "anyone": first.anyone,
             }),
-            Want::Again { page, change } => serde_json::json!({"page": page, "change": change}),
+            Want::Again { page, change } | Want::Follow { page, change } => {
+                serde_json::json!({"page": page, "change": change})
+            }
         };
         let all = serde_json::json!([self.artifact, self.version, self.note, want]);
         digest(all.to_string().as_bytes())
@@ -85,7 +88,7 @@ impl Publish {
     fn ask(&self) -> Ask<&str> {
         match &self.want {
             Want::First(_) => Ask::First,
-            Want::Again { page, change } => Ask::Again {
+            Want::Again { page, change } | Want::Follow { page, change } => Ask::Again {
                 page,
                 revision: *change,
             },
@@ -102,14 +105,14 @@ impl Publish {
     pub(super) fn change(&self) -> Option<u64> {
         match &self.want {
             Want::First(_) => None,
-            Want::Again { change, .. } => Some(*change),
+            Want::Again { change, .. } | Want::Follow { change, .. } => Some(*change),
         }
     }
 
     fn page(&self) -> Option<&str> {
         match &self.want {
             Want::First(_) => None,
-            Want::Again { page, .. } => Some(page),
+            Want::Again { page, .. } | Want::Follow { page, .. } => Some(page),
         }
     }
 }
@@ -125,11 +128,11 @@ impl Pages {
             version: publish.version,
             access: match &publish.want {
                 Want::First(first) => Some(first.access.reach()),
-                Want::Again { .. } => None,
+                Want::Again { .. } | Want::Follow { .. } => None,
             },
             opened: match &publish.want {
                 Want::First(first) => Some(first.opened()),
-                Want::Again { .. } => None,
+                Want::Again { .. } | Want::Follow { .. } => None,
             },
         };
         let session = match (self.session_to_change().await, &publish.shown) {
@@ -226,6 +229,7 @@ impl Pages {
         };
         match begin(held, borrowed(&record.state), publish.ask(), asked) {
             Begin::Send(switch) => {
+                self.still_follows(session, publish, switch.page).await?;
                 self.send_switch(session, asked, &record, &owned(switch), true)
                     .await
             }
@@ -271,7 +275,7 @@ impl Pages {
             Begin::Look(page) => {
                 let ready = match &publish.want {
                     Want::First(first) => self.first_ready(caller, publish, first).await?,
-                    Want::Again { .. } => self.ready(caller, publish).await?,
+                    Want::Again { .. } | Want::Follow { .. } => self.ready(caller, publish).await?,
                 };
                 publish.still_wanted()?;
                 let record = self.claim(asked, fresh).await?;
@@ -348,7 +352,7 @@ impl Pages {
         let now = self.elsewhere(session, &record.page).await?;
         Ok(match publish.want {
             Want::First(_) => PageProblem::AlreadyPublished(now),
-            Want::Again { .. } => PageProblem::Stale(now),
+            Want::Again { .. } | Want::Follow { .. } => PageProblem::Stale(now),
         })
     }
 
@@ -416,6 +420,7 @@ impl Pages {
             note: publish.note.clone(),
         };
         publish.still_wanted()?;
+        self.still_follows(session, publish, &page).await?;
         let release = self.send_release(session, &ask, &mine, &ready).await?;
         let switch = SwitchCall {
             page,
@@ -424,6 +429,7 @@ impl Pages {
             from_draft: false,
         };
         publish.still_wanted()?;
+        self.still_follows(session, publish, &switch.page).await?;
         let record = self.save_switch(&publish.request, record, &switch).await?;
         self.send_switch(session, &publish.request, &record, &switch, false)
             .await

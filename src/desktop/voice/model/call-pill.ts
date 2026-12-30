@@ -3,14 +3,23 @@ import type { VoicePhase } from "./phase"
 export type OpenPhase = "connecting" | "listening" | "working" | "speaking" | "paused"
 
 export interface CallPicture {
-  readonly phase: OpenPhase
+  readonly phase: OpenPhase | "dictating"
   readonly title: string
   readonly microphoneOn: boolean
   readonly speakerOn: boolean
 }
 
 export type CallPress =
-  "end" | "mute" | "unmute" | "speaker-off" | "speaker-on" | "pause" | "resume" | "open"
+  | "end"
+  | "mute"
+  | "unmute"
+  | "speaker-off"
+  | "speaker-on"
+  | "pause"
+  | "resume"
+  | "done"
+  | "cancel"
+  | "open"
 
 export type CallPressed =
   | { readonly kind: "end" }
@@ -63,7 +72,7 @@ export function samePicture(a: CallPicture | null, b: CallPicture | null): boole
   )
 }
 
-export function callPressed(press: CallPress): CallPressed {
+export function callPressed(press: CallPress): CallPressed | null {
   switch (press) {
     case "end":
       return { kind: "end" }
@@ -81,5 +90,8 @@ export function callPressed(press: CallPress): CallPressed {
       return { kind: "resume" }
     case "open":
       return { kind: "show" }
+    case "done":
+    case "cancel":
+      return null
   }
 }

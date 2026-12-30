@@ -67,6 +67,12 @@ page's `call_pill_press` reaches the desktop page as
 own, so `window.__fakeHostDesktopInFront(false)` says the desktop window
 did. The two pages are two tabs here, so this host's two halves talk over
 a broadcast channel. Tellings are counted in `window.__fakeHostPill.sets`.
+
+The host also stands in for `src-tauri/src/speech`: its model is ready until a
+story says otherwise with `window.__fakeHostSpeechModel(state)`, it takes sound
+only under the open attempt's token, and it answers with
+`window.__fakeHostSpeech.words`. `verification/eval/desktop/pages/dictation.ts`
+holds the steps and gives the page a made-up microphone.
 A pill command with other arguments than the real one takes is refused.
 
 Given `panel`, the page is the menu-bar panel: the host says it started and

@@ -17,8 +17,11 @@ export interface PageOptions {
   readonly searchable: boolean
 }
 
+export type PageFollows = "following" | "waiting" | "stopped"
+
 export interface PageTogether {
   readonly on: boolean
+  readonly follows?: PageFollows
   readonly anyone?: AnyoneRole
   readonly change: number
 }
@@ -162,6 +165,15 @@ export function nameFault(name: string, longest: number): NameFault | undefined 
 
 export function tidyAddressName(typed: string): string {
   return typed.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+}
+
+export function keepsUp({
+  kind,
+  state,
+  together: { on, follows },
+}: Pick<PublishedPage, "kind" | "state" | "together">): "following" | "waiting" | null {
+  if (kind !== "doc" || state !== "live" || !on) return null
+  return follows === "following" || follows === "waiting" ? follows : null
 }
 
 export function withReady(

@@ -6,8 +6,8 @@ use nessa_cloud_contract::{
 };
 use nessa_publish::{
     application::{
-        After, ArtifactProblem, ChangeAsk, LiveSettings, Outcome, PageView, Session, SetAccess,
-        SharedContent, Want,
+        After, ArtifactProblem, ChangeAsk, Follows, LiveSettings, Outcome, PageView, Session,
+        SetAccess, SharedContent, Want,
     },
     domain::{Access, Page, PageProblem, PageRecord},
     infrastructure::stand_in::{Fault, Operation, Stage},
@@ -1497,6 +1497,10 @@ struct Told(std::sync::Mutex<Vec<String>>);
 impl SharedContent for Told {
     fn stays(&self, _page: &Page, _live: &LivePage) -> bool {
         false
+    }
+
+    fn follows(&self, _page: &str) -> Option<Follows> {
+        None
     }
 
     async fn ready(&self, record: &PageRecord) -> Result<(), PageProblem> {

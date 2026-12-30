@@ -1,5 +1,6 @@
 use nessa_cloud_contract::{LivePage, PageRole};
 
+use super::Follows;
 use crate::domain::{Page, PageRecord};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +15,7 @@ pub struct PageView {
     pub draft: Option<DraftView>,
     pub badge: bool,
     pub access_fixed: bool,
+    pub follows: Option<Follows>,
     pub role: PageRole,
     pub seen: u64,
 }

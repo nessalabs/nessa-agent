@@ -304,6 +304,16 @@ it("[PLUGIN-017|test|opens-its-owner] opens a card's page, and its one action op
   expect(host.querySelector("[data-plugin-page]")).toBeNull()
 })
 
+it("[DRAWNICON-005|test|named-apps-have-their-own-icon] shows an app's own icon on its card and at the head of its page", async () => {
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
+  const drawing = (within: string) => host.querySelector(`${within} svg`)?.innerHTML
+  const card = drawing('[data-plugin="app:student-workspace"]')
+  expect(card).toBeTruthy()
+  expect(card).not.toBe(drawing('[data-plugin="app:repo-butler"]'))
+  await open("app:student-workspace")
+  expect(drawing(".settings-plugin-head")).toBe(card)
+})
+
 it("[PLUGIN-022|test|app-page-settles-it] opens an app on its own settings, with no way on to another page", async () => {
   await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
   await open("app:student-workspace")

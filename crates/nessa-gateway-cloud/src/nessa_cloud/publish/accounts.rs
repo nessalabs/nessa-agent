@@ -17,6 +17,7 @@ use nessa_publish::{
 use nessa_cloud_contract::Plan;
 use nessa_timer::clock::{now, timeout, Instant};
 
+use super::following::{DaysPublishes, PublishesToday};
 use crate::nessa_cloud::{
     application::{CloudError, HeldConnections},
     builders::BuildersGate,
@@ -127,6 +128,19 @@ impl SignedInAccounts {
             needs_username: record.needs_username,
             badge: record.is_free,
         }
+    }
+}
+
+#[async_trait]
+impl PublishesToday for SignedInAccounts {
+    async fn today(&self) -> Option<DaysPublishes> {
+        let holding = self.holds().await.ok()?;
+        let asking = self.records.account(&holding);
+        let account = timeout(WAITS_FOR_THE_ANSWER, asking).await.ok()?.ok()?;
+        Some(DaysPublishes {
+            used: account.used.publishes_today,
+            most: account.guards.publishes_per_day,
+        })
     }
 }
 

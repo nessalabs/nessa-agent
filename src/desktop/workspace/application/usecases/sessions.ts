@@ -30,6 +30,8 @@ import {
   draftModel,
   entry,
   forgetSession,
+  forgetSessionKeepingInput,
+  isSpeaking,
   paneShowingSession,
   sessionOf,
   without,
@@ -76,6 +78,7 @@ export function messageSent(
     selection &&
     (initiator !== "person" ||
       message.spoken ||
+      isSpeaking(state, sessionId) ||
       liveDraft?.revision !== selection.draft?.revision ||
       liveDraft?.text !== selection.draft?.text ||
       messageText(message) !== quotedMessageText(quoted, selection.draft?.text ?? "") ||
@@ -106,6 +109,9 @@ export function messageSent(
   return {
     ...started,
     turnAsked: started.turnAsked?.sessionId === sessionId ? null : started.turnAsked,
+    composerSpeech: selection
+      ? without(started.composerSpeech, sessionId)
+      : started.composerSpeech,
     composerText: selection?.draft
       ? without(started.composerText, sessionId)
       : started.composerText,
@@ -458,7 +464,8 @@ export function unsentDiscarded(
   const hasSeparateInput =
     Object.hasOwn(state.composerText, sessionId) ||
     Object.hasOwn(state.composerImages, sessionId) ||
-    Object.hasOwn(state.composerQuotes, sessionId)
+    Object.hasOwn(state.composerQuotes, sessionId) ||
+    isSpeaking(state, sessionId)
   const model = entry(discarded.chosenModels, sessionId)
   const fallback = draftHome(discarded, {})
   const home =
@@ -472,9 +479,6 @@ export function unsentDiscarded(
         ? fallback
         : undefined
   const access = entry(discarded.accessChoices, sessionId)
-  const text = entry(discarded.composerText, sessionId)?.text
-  const images = entry(discarded.composerImages, sessionId)
-  const quotes = entry(discarded.composerQuotes, sessionId)
   const unlisted = forgetSession(discarded, sessionId)
   if (!home) {
     const panes = unlisted.panes
@@ -487,32 +491,21 @@ export function unsentDiscarded(
   }
   const stillShown = discarded.panes && paneShowingSession(discarded.panes, sessionId)
   return stillShown || hasSeparateInput
-    ? composerTextChanged(
-        {
-          ...unlisted,
-          drafts: {
-            ...unlisted.drafts,
-            [sessionId]: {
-              id: sessionId,
-              ...home,
-              ...(letGo.artifact ? { about: letGo.artifact } : {}),
-            },
+    ? {
+        ...forgetSessionKeepingInput(discarded, sessionId),
+        drafts: {
+          ...unlisted.drafts,
+          [sessionId]: {
+            id: sessionId,
+            ...home,
+            ...(letGo.artifact ? { about: letGo.artifact } : {}),
           },
-          composerImages:
-            images === undefined
-              ? unlisted.composerImages
-              : { ...unlisted.composerImages, [sessionId]: images },
-          composerQuotes:
-            quotes === undefined
-              ? unlisted.composerQuotes
-              : { ...unlisted.composerQuotes, [sessionId]: quotes },
-          accessChoices:
-            access?.state === "chosen"
-              ? { ...unlisted.accessChoices, [sessionId]: access }
-              : unlisted.accessChoices,
         },
-        { sessionId, text: text ?? "" },
-      )
+        accessChoices:
+          access?.state === "chosen"
+            ? { ...unlisted.accessChoices, [sessionId]: access }
+            : unlisted.accessChoices,
+      }
     : unlisted
 }
 
@@ -610,14 +603,20 @@ export function composerTextChanged(
   { sessionId, text }: { sessionId: string; text: string },
 ): WorkspaceState {
   if (!draftOf(state, sessionId) && !sessionOf(state, sessionId)) return state
-  if (text === "") {
-    const composerText = without(state.composerText, sessionId)
-    return composerText === state.composerText ? state : { ...state, composerText }
-  }
-  if (entry(state.composerText, sessionId)?.text === text) return state
+  if ((entry(state.composerText, sessionId)?.text ?? "") === text) return state
+  const composerSpeech = isSpeaking(state, sessionId)
+    ? state.composerSpeech
+    : without(state.composerSpeech, sessionId)
+  if (text === "")
+    return {
+      ...state,
+      composerSpeech,
+      composerText: without(state.composerText, sessionId),
+    }
   const revision = state.composerRevision + 1
   return {
     ...state,
+    composerSpeech,
     composerRevision: revision,
     composerText: { ...state.composerText, [sessionId]: { text, revision } },
   }

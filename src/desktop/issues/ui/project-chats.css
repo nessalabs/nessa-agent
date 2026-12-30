@@ -145,6 +145,11 @@
   align-self: start;
 }
 
+.project-chats-time [data-listening-sign] {
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+}
+
 .project-chats-time :is([data-cloud-sign], [data-handover-sign]) {
   display: inline-block;
   margin-inline-end: 6px;

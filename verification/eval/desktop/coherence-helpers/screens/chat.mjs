@@ -42,7 +42,70 @@ async function openSideChat(page) {
   await page.waitForTimeout(400)
 }
 
+const dictationSources = [
+  "src/desktop/fixture/dictation-preview.tsx",
+  "dictation-preview.html",
+  "src/desktop/dictation/ui/dictation-context.tsx",
+  "src/desktop/ui/composer-dictation.tsx",
+  "src/desktop/ui/composer-dictation.css",
+  "src/desktop/ui/listening-bars.tsx",
+  "src/desktop/ui/listening-bars.css",
+]
+
+const dictationScreen = (name, query, more = {}) => ({
+  name: `dictation-${name}`,
+  page: `/dictation-preview.html?${query}`,
+  ready: ".desktop-composer",
+  size: { width: 760, height: 480 },
+  open: (page) =>
+    page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState === "finished" ||
+            animation.effect?.getComputedTiming().iterations === Infinity,
+        ),
+    ),
+  sources: dictationSources,
+  ...more,
+})
+
+async function newestWordsShown(page) {
+  return page.evaluate(() => {
+    const end = document.querySelector(".desktop-composer-spoken-to")
+    const box = document.querySelector(".desktop-composer-body")
+    if (!end || !box) return ["the spoken words are not drawn"]
+    const faded = end.closest(".desktop-home[data-page]") ? 32 : 0
+    const clear = box.getBoundingClientRect().bottom - faded
+    const below = end.getBoundingClientRect().bottom - clear
+    return below > 0 ? [`the newest words end ${Math.round(below)}px too low`] : []
+  })
+}
+
 export const screens = [
+  dictationScreen("idle", "phase=idle"),
+  dictationScreen("asking", "phase=asking"),
+  dictationScreen("getting-speech-ready", "phase=getting"),
+  dictationScreen("elsewhere", "phase=elsewhere"),
+  dictationScreen("nothing-heard", "phase=quiet"),
+  dictationScreen("listening", "phase=listening"),
+  dictationScreen("listening-narrow", "phase=listening", {
+    size: { width: 380, height: 480 },
+  }),
+  dictationScreen("long", "phase=long", { check: newestWordsShown }),
+  dictationScreen("new-chat", "phase=listening&place=home", {
+    size: { width: 900, height: 720 },
+  }),
+  dictationScreen("new-chat-long", "phase=long&place=home", {
+    size: { width: 900, height: 720 },
+    check: newestWordsShown,
+  }),
+  dictationScreen("pill", "place=pill", {
+    ready: ".call-pill",
+    size: { width: 360, height: 90 },
+    sources: ["src/desktop/voice/pill/"],
+  }),
   {
     name: "side-chat",
     page: "/desktop.html",

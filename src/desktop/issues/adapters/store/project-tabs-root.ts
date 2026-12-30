@@ -64,7 +64,11 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../../../workspace/model/gateway-id"
-import { canClosePane, draftShown } from "../../../workspace/application/usecases/panes"
+import {
+  canClosePane,
+  draftShown,
+  namesUnread,
+} from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   chatPlace,
@@ -755,6 +759,12 @@ function projectTabs(reducer: RootReducer): RootReducer {
       state?.issues === undefined
         ? given
         : placedByTab(state, coordinatorAlone(state, given))
+    if (
+      state?.issues !== undefined &&
+      workspaceActions.draftCreated.match(action) &&
+      namesUnread(state.workspace, action.payload.channelId)
+    )
+      return state
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     if (splitsArtifactChat(state, action, reduced)) return state
@@ -1020,6 +1030,26 @@ function closingTabs(reducer: RootReducer): RootReducer {
     reducer(state, state?.issues === undefined ? action : lastPaneIsItsTab(state, action))
 }
 
+function viewOf({ workspace, issues }: Root): string {
+  const { places } = issues
+  return JSON.stringify([places.shown, tabKeyOf(places), workspace.content])
+}
+
+function countingMoves(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    const next = reducer(state, action)
+    if (state?.issues === undefined) return next
+    const { places } = next.issues
+    if (
+      (places === state.issues.places &&
+        next.workspace.content === state.workspace.content) ||
+      viewOf(state) === viewOf(next)
+    )
+      return next
+    return withPlaces(next, { ...places, moves: places.moves + 1 })
+  }
+}
+
 function lettingIn(reducer: RootReducer): RootReducer {
   return (state, action) => {
     const after = reducer(state, action)
@@ -1047,10 +1077,12 @@ function lettingIn(reducer: RootReducer): RootReducer {
 }
 
 export function withProjectTabs<R>(reducer: R): R {
-  return lettingIn(
-    parkingPanes(
-      closingTabs(
-        placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+  return countingMoves(
+    lettingIn(
+      parkingPanes(
+        closingTabs(
+          placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+        ),
       ),
     ),
   ) as unknown as R

@@ -80,6 +80,8 @@ import type {
   FileTabs,
 } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
+import * as speech from "../../application/usecases/composer-speech"
+import type { SpokenMark } from "../../model/spoken-words"
 import * as keptDrafts from "../../application/usecases/kept-drafts"
 import * as access from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
@@ -698,6 +700,16 @@ const workspaceSlice = createSlice({
       sessions.sessionRead(state, payload),
     setComposerText: (state, { payload }: Payload<{ sessionId: string; text: string }>) =>
       sessions.composerTextChanged(state, payload),
+    speechBegan: (state, { payload }: Payload<{ sessionId: string; mark: SpokenMark }>) =>
+      speech.speechBegan(state, payload),
+    speechEnded: (state, { payload }: Payload<{ sessionId: string; words: string }>) =>
+      speech.speechEnded(state, payload),
+    speechCancelled: (
+      state,
+      { payload }: Payload<{ sessionId: string; words: string }>,
+    ) => speech.speechCancelled(state, payload),
+    speechRestored: (state, { payload }: Payload<{ sessionId: string }>) =>
+      speech.speechRestored(state, payload),
     composerDraftKept: (
       state,
       { payload }: Payload<{ sessionId: string; revision: number }>,

@@ -250,6 +250,13 @@ export interface HostCommands {
   call_pill_read: { args: undefined; result: unknown; role: "nessa" }
   call_pill_press: { args: { press: CallPress }; result: void; role: "nessa" }
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
+  speech_model_read: { args: undefined; result: unknown; role: "nessa" }
+  speech_model_get: { args: undefined; result: unknown; role: "nessa" }
+  speech_model_cancel: { args: undefined; result: void; role: "nessa" }
+  speech_open: { args: { token: string }; result: void; role: "nessa" }
+  speech_hear: { args: Uint8Array; result: unknown; role: "nessa" }
+  speech_finish: { args: Uint8Array; result: unknown; role: "nessa" }
+  speech_stop: { args: { token: string }; result: void; role: "nessa" }
   installed_app_from_folder: {
     args: undefined
     result: HostAppPackage | null
@@ -336,6 +343,7 @@ export interface HostEvents {
   "nessa://setup-recorded": void
   "nessa://call-pill-picture": unknown
   "nessa://call-pill-press": unknown
+  "nessa://speech-model": unknown
   "nessa://permission-grant-view": unknown
   "nessa://installed-apps-changed": void
   "nessa://browser-popup": unknown
