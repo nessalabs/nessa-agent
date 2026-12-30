@@ -19,7 +19,7 @@ sources:
   - src/card/ui/ink.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "be2b5943cb6432aad54f91639ea28fe11a90d3e7"
+sourceRevision: "32254e80e4a5fa23138c127174db4f0a26a3242d"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
