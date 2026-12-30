@@ -15,6 +15,7 @@ import {
   focusInFront,
   performanceFocusClock,
 } from "../../adapters/dom/focus"
+import { useParkedAfterSlide } from "../../adapters/dom/parked"
 import { useWorkspaceFrame } from "../workspace-frame"
 import type { PanelContent } from "./panel-content"
 import "./right-panel.css"
@@ -83,6 +84,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
   const [opened, setOpened] = useState(open)
   if (open && !opened) setOpened(true)
   const panel = useRef<HTMLElement>(null)
+  const parked = useParkedAfterSlide(panel, !open, "[data-spare-held]")
   const holds = useRef(false)
   const covering = maximized && !hidden
   useLayoutEffect(() => {
@@ -116,6 +118,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
         data-flip-docked="right"
         data-flip-id="panel"
         data-maximized={maximized || undefined}
+        data-parked={parked || undefined}
         {...{ [chatPanelAttribute]: "" }}
         inert={!open || undefined}
         aria-hidden={!open || undefined}
