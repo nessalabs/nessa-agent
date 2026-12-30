@@ -1,3 +1,4 @@
+import { draftFateLearned } from "./kept-drafts"
 import { describe, expect, it } from "vitest"
 import type { TurnMessage } from "../../model/transcript"
 import { emptyTranscript } from "../../model/transcript"
@@ -768,14 +769,21 @@ describe("what is typed and not sent", () => {
     expect(sent.composerImages.a).toBeUndefined()
   })
 
-  it("goes with its session removed, and stays with a new session another chat took the pane of", () => {
+  it("waits for the chat's fate with its session removed, and stays with a new session another chat took the pane of", () => {
     const typed = composerTextChanged(loadedState(), { sessionId: "a", text: "x" })
     const removed = sessionRemoved(typed, {
       sessionId: "a",
       revision: 2,
       draftId: "fresh",
     })
-    expect(removed.composerText).toEqual({})
+    expect(removed.sessions.a).toBeUndefined()
+    expect(removed.composerText).toBe(typed.composerText)
+    expect(draftFateLearned(removed, { sessionId: "a", fate: "kept" }).composerText).toBe(
+      typed.composerText,
+    )
+    expect(
+      draftFateLearned(removed, { sessionId: "a", fate: "deleted" }).composerText,
+    ).toEqual({})
     const drafted = composerTextChanged(createDraft(loadedState(), { draftId: "new" }), {
       sessionId: "new",
       text: "y",

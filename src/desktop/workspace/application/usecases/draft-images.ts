@@ -1,3 +1,4 @@
+import type { KeptDraft } from "../../model/kept-draft"
 import type { WorkspaceState } from "../workspace-state"
 
 export function namedImageUrls(state: WorkspaceState): Set<string> {
@@ -30,4 +31,13 @@ export function releasedImageUrls(
   if (!imageNamesMayHaveChanged(previous, current)) return []
   const kept = namedImageUrls(current)
   return [...namedImageUrls(previous)].filter((url) => !kept.has(url))
+}
+
+export function keptImageUrls(drafts: readonly KeptDraft[]): string[] {
+  return drafts.flatMap((draft) =>
+    [
+      ...draft.images,
+      ...draft.unsent.flatMap((message) => message.localImages ?? []),
+    ].map((image) => image.url),
+  )
 }

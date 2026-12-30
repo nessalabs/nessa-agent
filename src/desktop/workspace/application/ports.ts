@@ -87,6 +87,7 @@ import type {
 } from "../model/sharing"
 import type { QuestionFlights } from "./question-flights"
 import type { AccessMode } from "../model/access"
+import type { KeptDraft, KeptDraftChanges, KeptDrafts } from "../model/kept-draft"
 
 export interface OutgoingMessage {
   readonly sessionId: string
@@ -483,6 +484,34 @@ export interface DroppedPath {
   readonly kind: ResourceKind
 }
 
+export interface KeptDraftStore {
+  read(): Promise<readonly KeptDraft[]>
+  write(changes: KeptDraftChanges): Promise<void>
+}
+
+export interface DraftGateways {
+  lasting(gatewayId: string): string
+  current(name: string): string | undefined
+  standing(name: string): "here" | "gone" | "unknown"
+  onChange(listener: () => void): void
+}
+
+export interface DraftsRehomed {
+  readonly moved: readonly { readonly id: string; readonly gatewayId: string }[]
+  readonly gone: readonly string[]
+}
+
+export interface DraftWindow {
+  held(): KeptDrafts
+  returned(drafts: readonly KeptDraft[]): void
+  rehomed(change: DraftsRehomed): void
+}
+
+export interface DraftKeeper {
+  open(window: DraftWindow): void
+  keep(): void
+}
+
 export interface WorkspaceDependencies {
   readonly providerLoginAvailable?: (provider: SignInAgent) => Promise<boolean>
   readonly signInToProvider?: (provider: SignInAgent) => Promise<void>
@@ -493,6 +522,7 @@ export interface WorkspaceDependencies {
   readonly paintedRoom?: () => PaneRoom | undefined
   readonly overviewFilter: RememberedFilter
   readonly outputPins?: RememberedPins
+  readonly draftKeeper?: DraftKeeper
   readonly outputs?: PublishedOutputs
   readonly artifacts?: ArtifactSource
   readonly artifactChanges?: ArtifactChanges

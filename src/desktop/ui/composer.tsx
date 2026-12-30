@@ -209,8 +209,9 @@ export function Composer({
                     key={image.id}
                     className="desktop-composer-image"
                     data-kind={image.kind}
+                    data-lost={image.lost ? "" : undefined}
                   >
-                    {image.kind === "image" ? (
+                    {image.kind === "image" && !image.lost ? (
                       <ChatAttachmentTile label={image.name} imageSrc={image.url} />
                     ) : (
                       <ChatAttachmentTile
