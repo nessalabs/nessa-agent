@@ -6,7 +6,7 @@ status: implemented
 summary: A capture request is refused while the desktop owns or is releasing
   another request's microphone.
 parent: desktop
-sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
+sourceRevision: "bcb4c8321dd3733c3878f45f91eb4d0fcbdbde94"
 sources:
   - src/desktop/main.tsx
   - src/capture/application/capture-lease.ts

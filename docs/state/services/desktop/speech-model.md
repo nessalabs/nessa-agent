@@ -7,7 +7,7 @@ parent: desktop
 summary: The first press of the microphone downloads the speech model once; the
   microphone opens only for a chat that is still waiting, and only a checked
   file is used.
-sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
+sourceRevision: "bcb4c8321dd3733c3878f45f91eb4d0fcbdbde94"
 sources:
   - src-tauri/src/speech/domain.rs
   - src-tauri/src/speech/application/model.rs

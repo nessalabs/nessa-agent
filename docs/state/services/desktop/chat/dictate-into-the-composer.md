@@ -6,7 +6,7 @@ status: implemented
 summary: Done puts the spoken words into the draft of the chat they were spoken
   in, also when another chat is open; Cancel leaves the draft as it was.
 parent: desktop-chat
-sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
+sourceRevision: "bcb4c8321dd3733c3878f45f91eb4d0fcbdbde94"
 sources:
   - src/dictation/application/dictation-controller.ts
   - src/dictation/application/dictation-controller.test.ts
