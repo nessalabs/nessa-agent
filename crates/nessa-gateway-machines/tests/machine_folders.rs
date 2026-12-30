@@ -15,6 +15,12 @@ use nessa_gateway_machines::machine_folders::infrastructure::LocalMachineFiles;
 use nessa_gateway_machines::MachineFoldersArea;
 use serde_json::{json, Value};
 
+const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
+fn at(path: &str) -> String {
+    format!("{ROOT}{path}")
+}
+
 fn me() -> Caller {
     owner(person("p1", "o1"))
 }
@@ -43,10 +49,10 @@ struct Pretend {
 impl Pretend {
     fn new<const N: usize>(folders: [(&str, Result<Vec<Entry>, FolderRefusal>); N]) -> Self {
         Self {
-            home: Some("/home/ada".into()),
+            home: Some(at("/home/ada").into()),
             folders: folders
                 .into_iter()
-                .map(|(path, entries)| (path.into(), entries))
+                .map(|(path, entries)| (at(path).into(), entries))
                 .collect(),
             made: Ok(()),
             now: Mutex::new(nessa_timer::clock::os::now()),
@@ -115,13 +121,15 @@ async fn spec_machfolder_001_usual_places_are_the_home_folder_and_those_that_are
         ("/home/ada/Downloads", Ok(vec![])),
     ])
     .area();
+    let home = at("/home/ada");
+    let below = |name: &str| Path::new(&home).join(name);
     let places = ask::<MachineFoldersListPlaces>(&area, &me(), json!({})).await;
     assert_eq!(
         places.unwrap(),
         json!({"items": [
-            {"kind": "home", "name": "ada", "path": "/home/ada"},
-            {"kind": "documents", "name": "Documents", "path": "/home/ada/Documents"},
-            {"kind": "downloads", "name": "Downloads", "path": "/home/ada/Downloads"},
+            {"kind": "home", "name": "ada", "path": home},
+            {"kind": "documents", "name": "Documents", "path": below("Documents")},
+            {"kind": "downloads", "name": "Downloads", "path": below("Downloads")},
         ]})
     );
     let mut nowhere = Pretend::new([]);
@@ -167,7 +175,7 @@ async fn spec_machfolder_002_a_name_comes_before_the_ones_it_begins() {
     ];
     let entries = named.map(|name| entry(name, true)).to_vec();
     let area = Pretend::new([("/named", Ok(entries))]).area();
-    let listed = ask::<MachineFoldersList>(&area, &me(), json!({"path": "/named"}))
+    let listed = ask::<MachineFoldersList>(&area, &me(), json!({"path": at("/named")}))
         .await
         .unwrap();
     assert_eq!(
@@ -189,7 +197,7 @@ async fn spec_machfolder_002_a_long_listing_goes_on_from_the_last_name() {
     let area = Pretend::new([("/many", Ok(many.collect()))]).area();
     let (mut seen, mut after) = (Vec::new(), None::<String>);
     loop {
-        let mut params = json!({"path": "/many"});
+        let mut params = json!({"path": at("/many")});
         if let Some(after) = &after {
             params["after"] = json!(after);
         }
@@ -214,7 +222,7 @@ async fn spec_machfolder_003_a_path_that_cannot_be_listed_is_refused_with_its_re
     let missing = folder.path().join("missing");
     for (path, code) in [
         (json!("relative"), "invalid_request"),
-        (json!("/a/../b"), "invalid_request"),
+        (json!(at("/a/../b")), "invalid_request"),
         (json!(missing), "path_not_found"),
         (json!(file), "not_a_folder"),
     ] {
@@ -222,7 +230,7 @@ async fn spec_machfolder_003_a_path_that_cannot_be_listed_is_refused_with_its_re
         assert_eq!(refused.unwrap_err(), (Happened::Nothing, code, None));
     }
     let shut = Pretend::new([("/shut", Err(FolderRefusal::Denied))]).area();
-    let refused = ask::<MachineFoldersList>(&shut, &me(), json!({"path": "/shut"})).await;
+    let refused = ask::<MachineFoldersList>(&shut, &me(), json!({"path": at("/shut")})).await;
     assert_eq!(
         refused.unwrap_err(),
         (Happened::Nothing, "folder_denied", None)
@@ -260,7 +268,7 @@ async fn spec_machfolder_004_makes_one_folder_and_refuses_a_taken_or_unusable_na
     }
     let mut lost = Pretend::new([]);
     lost.made = Err(FolderRefusal::Unavailable);
-    let params = json!({"requestId": "r", "path": "/a", "name": "b"});
+    let params = json!({"requestId": "r", "path": at("/a"), "name": "b"});
     let unknown = ask::<MachineFoldersCreate>(&lost.area(), &me(), params).await;
     assert_eq!(
         unknown.unwrap_err(),
@@ -288,13 +296,13 @@ async fn spec_machfolder_005_finds_a_name_below_nearest_first_and_passes_over_wh
         ("/top/elsewhere", Ok(vec![entry("notes", true)])),
     ])
     .area();
-    let params = json!({"path": "/top", "words": " NOTES "});
+    let params = json!({"path": at("/top"), "words": " NOTES "});
     let found = ask::<MachineFoldersSearch>(&area, &me(), params)
         .await
         .unwrap();
     assert_eq!(names(&found), ["Notes", "old notes.md", "notes"]);
     assert_eq!(found["truncated"], false);
-    let blank = json!({"path": "/top", "words": "  "});
+    let blank = json!({"path": at("/top"), "words": "  "});
     let refused = ask::<MachineFoldersSearch>(&area, &me(), blank).await;
     assert_eq!(
         refused.unwrap_err(),
@@ -309,7 +317,7 @@ async fn spec_machfolder_005_stops_in_time_or_at_enough_and_says_there_may_be_mo
         .collect();
     let mut slow = Pretend::new([("/top", Ok(many.clone()))]);
     slow.each_look = Duration::from_millis(400);
-    let params = || json!({"path": "/top", "words": "a"});
+    let params = || json!({"path": at("/top"), "words": "a"});
     let found = ask::<MachineFoldersSearch>(&slow.area(), &me(), params())
         .await
         .unwrap();
@@ -322,7 +330,7 @@ async fn spec_machfolder_005_stops_in_time_or_at_enough_and_says_there_may_be_mo
         .collect();
     let mut empty = Pretend::new([("/top", Ok(folders))]);
     for each in 0..100 {
-        let path = format!("/top/b{each:03}");
+        let path = at(&format!("/top/b{each:03}"));
         empty.folders.insert(path.into(), Ok(vec![]));
     }
     empty.each_look = Duration::from_millis(15);
@@ -359,7 +367,7 @@ async fn spec_machfolder_005_a_folder_with_more_names_than_that_is_not_read_to_i
     let many = (0..FIND_AMONG + 5_000).map(|each| entry(&format!("a{each}"), false));
     let crowded = Pretend::new([("/top", Ok(many.collect()))]);
     let looks = crowded.looks.clone();
-    let params = json!({"path": "/top", "words": "nothing"});
+    let params = json!({"path": at("/top"), "words": "nothing"});
     let found = ask::<MachineFoldersSearch>(&crowded.area(), &me(), params).await;
     assert_eq!(found.unwrap()["truncated"], true);
     assert_eq!(looks.load(Ordering::Relaxed), FIND_AMONG + 1);

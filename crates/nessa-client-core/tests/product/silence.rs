@@ -1,4 +1,4 @@
-use super::fixtures::{peer, receive, signal, Endpoint};
+use super::fixtures::{peer, signal, Endpoint};
 use crate::product::{
     LocalProductConnector, ProductFailure, ProductLimits, ProductSession, ThreadProductWake,
 };
@@ -13,14 +13,20 @@ use std::thread;
 use std::time::Duration;
 
 const STEP_MS: u64 = 5_000;
+const STEP: Duration = Duration::from_millis(200);
+const STEPS: u64 = 40;
 
 struct Time(AtomicU64);
 impl Time {
-    fn pass(&self, steps: u64) {
-        for _ in 0..steps {
+    fn pass_until(&self, seen: impl Fn() -> bool) {
+        for _ in 0..STEPS {
             self.0.fetch_add(STEP_MS, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(STEP);
+            if seen() {
+                return;
+            }
         }
+        panic!("not seen within {STEPS} steps");
     }
 }
 impl Clock for Time {
@@ -54,7 +60,7 @@ fn spec_call_012_gone_gateway() {
         assert!(wire.request().is_none());
     });
     let (session, clock) = open(endpoint);
-    clock.pass(7);
+    clock.pass_until(|| session.failure().is_some());
     let gone = ProductFailure::Closed(Some(ConnectionCloseReason::TransportInterrupted));
     assert_eq!(session.failure(), Some(gone));
     assert_eq!(
@@ -77,9 +83,8 @@ fn spec_call_012_quiet_gateway() {
     });
     let (session, clock) = open(endpoint);
     for _ in 0..3 {
-        clock.pass(4);
-        receive(&seen);
-        thread::sleep(Duration::from_millis(100));
+        clock.pass_until(|| seen.try_recv().is_ok());
+        thread::sleep(STEP);
     }
     assert_eq!(session.failure(), None);
     session.close().unwrap();

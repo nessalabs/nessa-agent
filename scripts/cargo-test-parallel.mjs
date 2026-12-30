@@ -188,10 +188,8 @@ export function linePrefix(label, write) {
 async function runPool(tasks, concurrency, runTask) {
   const failures = []
   let index = 0
-  let stop = false
   async function worker() {
     for (;;) {
-      if (stop) return
       if (index >= tasks.length) return
       const task = tasks[index]
       index += 1
@@ -199,7 +197,6 @@ async function runPool(tasks, concurrency, runTask) {
         await runTask(task)
       } catch (error) {
         failures.push(error)
-        stop = true
       }
     }
   }
@@ -331,23 +328,24 @@ export async function runParallelCargoTests({
       if (code !== 0) throw new Error(`${label} exited with ${code}`)
     },
   )
-  if (failures.length > 0) {
-    throw new Error(failures.map((failure) => failure.message).join("\n"))
-  }
   stderr.write(
     `test execution finished in ${secondsSince(executionStarted)}s with concurrency ${concurrency}\n`,
   )
 
-  if (partition !== "all" && partition !== "remaining") return
+  if (partition === "all" || partition === "remaining") {
+    const doctests = linePrefix("doctests", (line) => stdout.write(line))
+    const doctestCode = await run("cargo", ["test", "--doc", ...cargoArgs], {
+      cwd,
+      onStdout: (chunk) => doctests.push(chunk),
+      onStderr: (chunk) => doctests.push(chunk),
+    })
+    doctests.end()
+    if (doctestCode !== 0)
+      failures.push(new Error(`cargo test --doc exited with ${doctestCode}`))
+  }
 
-  const doctests = linePrefix("doctests", (line) => stdout.write(line))
-  const doctestCode = await run("cargo", ["test", "--doc", ...cargoArgs], {
-    cwd,
-    onStdout: (chunk) => doctests.push(chunk),
-    onStderr: (chunk) => doctests.push(chunk),
-  })
-  doctests.end()
-  if (doctestCode !== 0) throw new Error(`cargo test --doc exited with ${doctestCode}`)
+  if (failures.length > 0)
+    throw new Error(failures.map((failure) => failure.message).join("\n"))
 }
 
 function spawnProcess(command, args, io) {

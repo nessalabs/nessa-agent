@@ -6,6 +6,10 @@ tests cover discovery and injected failures. `e2e.test.mjs` uses a disposable,
 dependency-free workspace to exercise real Cargo/libtest/doctest processes and
 the required-check aggregate; `gateway-contract` runs it with stable Rust.
 
+A failed executable fails the run, and the remaining executables and the
+doctests still run, so one run names every failure. The error lists each
+executable that failed.
+
 `--run-packages "-p a -p b"` narrows which executables run, never what is
 built: the build and the doctests keep the full package arguments, so Cargo
 unifies features exactly as a full run does. The Linux leg passes the crates
