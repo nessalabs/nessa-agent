@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::io;
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,11 +20,11 @@ use objc2_screen_capture_kit::{
 };
 use tokio::sync::oneshot;
 
-use crate::ask::application::{Asks, Picture, ScreenCamera, Takes};
+use super::HeldNow;
+use crate::ask::application::{Picture, ScreenCamera, Takes};
 use crate::ask::domain::{AskKeys, Modifiers, NoPicture};
 use crate::host_log;
 
-const TICK: Duration = Duration::from_millis(40);
 const LONGEST_SIDE: f64 = 2_048.0;
 const JPEG_QUALITY: f64 = 0.82;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -51,22 +50,15 @@ fn presses() -> u32 {
     )
 }
 
-pub fn watch_keys(asks: Arc<Asks>) -> io::Result<()> {
-    std::thread::Builder::new()
-        .name("held-keys".into())
-        .spawn(move || loop {
-            autoreleasepool(|_| {
-                let down = down();
-                let down = if down.control && down.option && voice_over_owns(asks.keys()) {
-                    Modifiers::default()
-                } else {
-                    down
-                };
-                asks.down(down, presses());
-            });
-            nessa_timer::clock::os::sleep(TICK);
-        })
-        .map(drop)
+pub fn held(keys: AskKeys) -> HeldNow {
+    autoreleasepool(|_| {
+        let down = down();
+        let is_taken = down.control && down.option && voice_over_owns(keys);
+        HeldNow {
+            down: if is_taken { Modifiers::default() } else { down },
+            presses: presses(),
+        }
+    })
 }
 
 pub struct ScreenCaptureKit;

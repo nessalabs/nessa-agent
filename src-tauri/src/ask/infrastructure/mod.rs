@@ -2,19 +2,22 @@ pub(crate) mod commands;
 #[cfg(target_os = "macos")]
 mod macos;
 
+use std::io;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
-use super::domain::AskKeys;
+use super::domain::{AskKeys, Modifiers};
 use crate::panel::{frame_on, opening_size, WorkArea, MAIN_WINDOW};
 use crate::settings::SettingsStore;
 use crate::{host, host_log, platform};
 
 pub const ASK_WINDOW: &str = "ask";
 pub const CAN_WATCH_KEYS: bool = cfg!(target_os = "macos");
+const TICK: Duration = Duration::from_millis(40);
 const BAR_HEIGHT: f64 = 280.0;
 
 #[derive(Clone)]
@@ -155,8 +158,37 @@ pub fn keys_may_have_changed(app: &AppHandle) {
     }
 }
 
+struct HeldNow {
+    down: Modifiers,
+    presses: u32,
+}
+
 #[cfg(target_os = "macos")]
+use macos::held;
+
+#[cfg(not(target_os = "macos"))]
+fn held(_: AskKeys) -> HeldNow {
+    HeldNow {
+        down: Modifiers::default(),
+        presses: 0,
+    }
+}
+
+fn watch_keys(asks: Arc<Asks>) -> io::Result<()> {
+    std::thread::Builder::new()
+        .name("held-keys".into())
+        .spawn(move || loop {
+            let HeldNow { down, presses } = held(asks.keys());
+            asks.down(down, presses);
+            nessa_timer::clock::os::sleep(TICK);
+        })
+        .map(drop)
+}
+
 pub fn watch(app: &AppHandle, asks: Arc<Asks>) {
+    if !CAN_WATCH_KEYS {
+        return;
+    }
     if let Some(bar) = app.get_webview_window(ASK_WINDOW) {
         platform::current().float_beside_fullscreen(&bar);
         if let Err(error) = bar.set_ignore_cursor_events(true) {
@@ -164,10 +196,7 @@ pub fn watch(app: &AppHandle, asks: Arc<Asks>) {
         }
     }
     keys_may_have_changed(app);
-    if let Err(error) = macos::watch_keys(asks) {
+    if let Err(error) = watch_keys(asks) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }
 }
-
-#[cfg(not(target_os = "macos"))]
-pub fn watch(_app: &AppHandle, _asks: Arc<Asks>) {}
