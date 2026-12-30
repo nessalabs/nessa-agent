@@ -69,7 +69,9 @@ const appears = async () => {
 const simulator = { appId: null, view: "simulator" }
 const iphone: Companion = { ...simulator, at: "17", title: "iPhone 17" }
 
-async function open({ isOn = true, missing = false } = {}) {
+const standing = { width: 603, height: 1_311 }
+
+async function open({ isOn = true, missing = false, shows = standing } = {}) {
   const mac = {
     phones: samplePhones.map((each) => ({
       ...each,
@@ -101,7 +103,7 @@ async function open({ isOn = true, missing = false } = {}) {
       }) as typeof watch,
     },
     draw: ((_, { onSize }) => ({
-      draw: async () => onSize({ width: 603, height: 1_311 }),
+      draw: async () => onSize(shows),
       photo: async () => undefined,
       close: () => {},
     })) as NonNullable<React.ContextType<typeof SimulatorsContext>>["draw"],
@@ -168,6 +170,14 @@ const press = (label: string) =>
     corner()?.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click()
     await quiet()
   })
+
+it("[SIMVIEW-019|test|own-shape] lies on its side with a picture that already does", async () => {
+  await open({ shows: { width: 1_311, height: 603 } })
+  await appears()
+  const box = document.querySelector<HTMLElement>(".small-phone")?.style
+  expect(parseFloat(box?.height ?? "")).toBeCloseTo(136, 0)
+  expect(parseFloat(box?.width ?? "")).toBeGreaterThan(270)
+})
 
 it("[SIMVIEW-019|test|shown] shows the phone beside the chat live, and takes no touch itself", async () => {
   const { watched } = await open()

@@ -75,7 +75,7 @@ function PhonePicture({
   const { picture, seen, roll } = useLivePhone({ here, phone, onEnded, onFold: nothing })
   const { is } = picture.state
   if (is === "lost" || is === "denied") return null
-  const size = smallSize(phone, roll, seen.degrees)
+  const size = smallSize(phone, roll, seen.degrees, picture.size)
   const style: Style = {
     width: size.width,
     height: size.height,

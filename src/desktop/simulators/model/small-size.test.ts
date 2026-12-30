@@ -15,6 +15,15 @@ it("[SIMVIEW-019|test|own-shape] gives a small phone a box that fits it, on its 
   expect(smallSize({ ...iphone, name: "iPad Pro 11-inch" }, 0, 0).width).toBe(184)
 })
 
+it("[SIMVIEW-019|test|own-shape] lies down with a picture that already lies on its side", () => {
+  const standing = smallSize(iphone, 0, 0, { width: 1_206, height: 2_622 })
+  const lying = smallSize(iphone, 0, 0, { width: 2_622, height: 1_206 })
+  expect(lying.width).toBeCloseTo(standing.height, 5)
+  expect(lying.across).toBe(lying.width)
+  expect(Math.abs(lying.height - standing.width)).toBeLessThan(1)
+  expect(lying.round).toBeCloseTo(standing.round, 5)
+})
+
 it("[SIMVIEW-019|test|own-shape] makes the box of a folding phone as wide as it is open", () => {
   const closed = smallSize(duo, 0, 0)
   const half = smallSize(duo, 0, 90)
