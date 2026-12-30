@@ -21,7 +21,7 @@ sources:
   - src/card/ui/reply.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "e3ed87d8431c6024a383f2c59967921e646587c7"
+sourceRevision: "ce133595fc5879f8f857aa275dd45a725f6c1ddb"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
