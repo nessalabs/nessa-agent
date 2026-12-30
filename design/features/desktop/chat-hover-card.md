@@ -22,8 +22,8 @@ Sources:
 
 | Place | Card |
 | --- | --- |
-| Sidebar rows of a project's chats and of Recents | beside the sidebar |
-| A project's Chats page, the chat list, the recent chats of a new tab | beside the pointer |
+| Sidebar rows of a project's chats and of Recents, rows of the chat list column | beside the list |
+| A project's Chats page, the recent chats of a new tab | beside the pointer |
 | A chat's tab | under the tab |
 | A chat link or chat pill in a message | beside the text |
 | The coordinator's tab, a task's row | none: the tab stands for the project and the row for the task |
@@ -70,7 +70,7 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
 
 | While | This happens | Then |
 | --- | --- | --- |
-| nothing read yet | the card shows | title and state at once; the rows come in as they are read. In the Chats page and other full lists, where the row already says both, the card waits for its first row |
+| nothing read yet | the card shows | title and state at once; the rows come in as they are read. In the Chats page and the recent chats of a new tab, where the row already says both, the card waits for its first row |
 | a read is out | the card moves on and comes back | the same read is used, none is added |
 | read 2 is out | the answer of read 1 arrives | dropped |
 | read 2 is out | rows of read 1 are shown | they stay until read 2 answers |
@@ -86,7 +86,7 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
   Check: `src/desktop/model/hover-card.test.ts` (every reachable state), `src/desktop/chat-card/adapters/watch-chat-cards.test.ts` (what a pointer, a key and a scroll do).
 - **CHATCARD-002**: An answer changes the card only when it belongs to the chat's newest read and to the GitHub sign-in, of the chat's gateway, it was asked under. A pull request is never shown beside a branch or repository it was not read for.
   Check: `src/desktop/chat-card/model/chat-facts.test.ts` (every reachable state).
-- **CHATCARD-003**: Moving straight up or down a list shows each chat's card in turn, and the card is never in the pointer's way. In the sidebar it lies beside the list, over no chat. In the Chats page, whose rows are as wide as the page, it lies to the side of the pointer. Where a narrow window leaves no such room beside a list, no card shows. It always lies inside the window.
+- **CHATCARD-003**: Moving straight up or down a list shows each chat's card in turn, and the card is never in the pointer's way. In the sidebar, and in the separate chat list column, it lies beside the list, over no chat and none of a row's buttons. In the Chats page, whose rows are as wide as the page, it lies to the side of the pointer. Where a narrow window leaves no such room beside a list, no card shows. It always lies inside the window.
   Required scenarios: chat-card-down-the-list, chat-card-down-the-list-webkit
   Check: `src/desktop/chat-card/model/chat-card-place.test.ts`
 - **CHATCARD-004**: The card names the chat's repository and branch and the lines it changed; a chat in no git repository shows the files it made that the window knows of, or only its title and state (no card in a full list). Without the app mode feature `branch-names`, which Simple mode leaves out, the row says how many files changed and names no repository or branch. When the gateway could not list every change, the card gives no line counts and says "More than" the files it counted. Clicking the row opens the chat's changes.

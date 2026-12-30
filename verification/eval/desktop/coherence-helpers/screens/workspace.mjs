@@ -44,6 +44,23 @@ export const screens = [
     sources: chatCardSources,
   },
   {
+    name: "chat-card-chat-list",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem("nessa.desktop.workspace-layout", "columns"),
+      )
+      await advancedMode(page)
+      await restOnChat(page, '.workspace-session[data-chat-card="split-panes"]')
+    },
+    sources: [
+      ...chatCardSources,
+      "src/desktop/workspace/ui/session-list/session-list.tsx",
+    ],
+  },
+  {
     name: "chat-card-chats-page",
     page: "/desktop.html",
     ready: css.workspace,

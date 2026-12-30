@@ -244,7 +244,7 @@ const SessionRow = memo(function SessionRow({
           tabIndex={tabStop ? 0 : -1}
           aria-selected={selected}
           data-session-row={session.id}
-          {...(row.renaming ? {} : chatCard(session.id, "pointer"))}
+          {...(row.renaming ? {} : chatCard(session.id, "side"))}
           className="workspace-session"
           selected={selected}
           unread={session.unread}

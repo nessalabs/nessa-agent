@@ -60,6 +60,11 @@ export default story(
         `"${words}" on the ${kind} row`,
       )
     await restOn(page, row, "ring the bell", abort)
+    const [list, card] = await Promise.all([
+      page.locator(row).first().boundingBox(),
+      cardOf(page).boundingBox(),
+    ])
+    assert.ok(list && card && card.x >= list.x + list.width, "beside the chat list")
     await rowSays("changed", "1 file changed")
     assert.equal(await cardRow(page, "code").count(), 0, "Simple mode names no branch")
 

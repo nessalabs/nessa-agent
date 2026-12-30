@@ -108,14 +108,6 @@ describe("where a chat’s card opens", () => {
     expect(Math.min(seen.shown, seen.none)).toBeGreaterThan(0)
   })
 
-  it("[CHATCARD-003|unit|column] beside the pointer over a narrow list with a wide pane after it", () => {
-    const at = row(270, 160, 284, 44)
-    for (let pointer = at.left + 1; pointer < at.right; pointer += 7) {
-      const box = placed({ place: "pointer", at, titleRight: 340, pointer })
-      expect(box.left).toBeGreaterThan(pointer)
-    }
-  })
-
   it("[CHATCARD-003|unit|text] beside the words, else beside the links, else under the link", () => {
     const at = row(300, 200, 120, 20)
     const text = (textRight: number, linksRight: number) =>
