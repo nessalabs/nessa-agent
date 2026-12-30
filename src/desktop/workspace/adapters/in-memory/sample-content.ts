@@ -76,7 +76,7 @@ export interface SampleSession {
     "user" | "agent" | "note",
     number,
     readonly Part[],
-    Pick<TurnMessage, "artifact" | "threadAsk">?,
+    Pick<TurnMessage, "artifact" | "threadAsk" | "views">?,
   ])[]
 }
 

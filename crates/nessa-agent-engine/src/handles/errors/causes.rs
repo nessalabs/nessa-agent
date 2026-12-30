@@ -29,6 +29,8 @@ pub enum InputRefusal {
     File(UserFileError),
     /// It names an app that the session does not know.
     UnknownApp(UnknownApp),
+    /// It is a press on a view that is no longer open at that version.
+    ViewChanged,
     /// The agent's access changed after the message was written.
     AccessChanged,
 }
@@ -49,6 +51,7 @@ impl fmt::Display for InputRefusal {
                 file_sentence(*why)
             ),
             Self::UnknownApp(why) => write!(f, "the message names an unknown app: {why}"),
+            Self::ViewChanged => f.write_str("the view changed after it was pressed"),
             Self::AccessChanged => {
                 f.write_str("the agent's access changed after the message was written")
             }

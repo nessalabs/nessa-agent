@@ -218,6 +218,7 @@ pub(super) async fn provider_agent_with_review(
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),

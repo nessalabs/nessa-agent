@@ -84,6 +84,23 @@ says its `origin` (`person`, `grant`, `agent`, `resumed`, `continued`, `event`,
 `app`, `internal`) and what it `said`, exactly as saved; `startedBy` names the
 origin the chain starts at.
 
+`show_view {kind, message, actions, fallback}` puts a small card in the chat:
+today a message the agent wrote for somebody, with up to three buttons. The
+answer gives `viewId` and `revision`; passing them back as `viewId` and
+`ifRevision` changes the card, or ends it with `end: true`. A card on another
+revision answers `view_changed:N`, with the revision it is at. Cedar's `view.show` admits a turn of the
+owner's agents on their own live conversation, as it does for `update_plan`.
+Pressing a button sends that button's `answer` as the person's next message,
+with the view, its version and the button on it
+([how a press is taken](../state/services/gateway/agent-view.md)). On the wire
+that is `press {viewId, version, action}` on `sessions.send` and on the receipt
+lookup, where it is part of what makes a repeated send the same command.
+`sessions.steer` takes no press, since a press waits its turn. A press on a
+version that is no longer open is `view_changed`, and one whose text is not that
+button's answer is `invalid_request`; neither saves a message. The audit's
+`queue_admitted` record names the pressed view, version and button beside the
+person who pressed. Showing a card sends nothing and allows nothing.
+
 `ask_owner {question, choices, recommended, reason}` asks the person who
 owns the conversation to make one decision. The question is one line of at
 most 20 words; there are two to four choices, each a short label and one line

@@ -1,0 +1,88 @@
+.agent-view-card {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.agent-view {
+  gap: 14px;
+}
+
+.agent-view-card:not(.agent-view) {
+  padding-inline-start: 18px;
+}
+
+.agent-view-to {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.agent-view-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.agent-view-subject {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.agent-view-words {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: var(--agent-view-bubble, var(--nessa-chat-accent));
+  color: var(--agent-view-bubble-ink, white);
+  line-height: var(--agent-view-line, inherit);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.agent-view-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.agent-view-actions > button {
+  flex: none;
+  font-weight: 600;
+}
+
+.agent-view-actions > button:not(:last-child) {
+  padding-inline: 12px;
+}
+
+.agent-view-actions > button[aria-busy="true"] {
+  opacity: 1;
+}
+
+.agent-view-actions[data-stacked] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.agent-view-tile {
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.agent-view-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-view-fallback {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+use super::shared_actions::{BILLED_ACTIONS, SHARED_ACTIONS, SHARED_TURN_ACTIONS};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentBillings, CompanionOf, ConversationAccessPolicyEvaluator, EgressAsk, RequestShape,
@@ -1094,43 +1095,6 @@ fn context(
     }
     Ok(pairs)
 }
-
-const SHARED_ACTIONS: [AccessAction; 7] = [
-    AccessAction::Read,
-    AccessAction::ArtifactRead,
-    AccessAction::Comment,
-    AccessAction::ArtifactComment,
-    AccessAction::Drive,
-    AccessAction::ShareDrive,
-    AccessAction::Settle,
-];
-
-const SHARED_TURN_ACTIONS: [AccessAction; 10] = [
-    AccessAction::ReadTurns,
-    AccessAction::AskOwner,
-    AccessAction::PublishFile,
-    AccessAction::ChangesRead,
-    AccessAction::ChangesGuideWrite,
-    AccessAction::PlanWrite,
-    AccessAction::Post,
-    AccessAction::ProjectRulesRead,
-    AccessAction::DecisionScreen,
-    AccessAction::HelperContextRead,
-];
-
-const BILLED_ACTIONS: [AccessAction; 11] = [
-    AccessAction::Drive,
-    AccessAction::Settle,
-    AccessAction::ReadTurns,
-    AccessAction::AskOwner,
-    AccessAction::PublishFile,
-    AccessAction::ChangesRead,
-    AccessAction::ChangesGuideWrite,
-    AccessAction::PlanWrite,
-    AccessAction::Post,
-    AccessAction::ProjectRulesRead,
-    AccessAction::DecisionScreen,
-];
 
 fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind, String)> {
     let organization = match ask.subject {

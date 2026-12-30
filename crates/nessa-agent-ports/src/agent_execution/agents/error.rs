@@ -265,6 +265,9 @@ pub enum AgentError {
     /// Admission answers this before anything is saved, queued or sent, at
     /// every entry (`an_app_no_earlier_mcp_tool_call_drew_is_refused_at_every_entry`).
     UnknownApp(UnknownApp),
+    /// The message is a press on a view that is not open at the version it
+    /// names. Admission answers this before anything is saved, queued or sent.
+    ViewChanged,
     /// An image the message refers to could not be supplied intact, so the
     /// message was not dispatched. Nothing is sent without it.
     UserImage(UserImageError),

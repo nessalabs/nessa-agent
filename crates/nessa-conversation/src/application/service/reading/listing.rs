@@ -1,7 +1,6 @@
 use super::super::{
     asked_of, awaited_reviews, is_of_a_guest, list_entries, listed_ids, question_entries,
-    ConversationCaller, ConversationService, LiveConversation, LiveTurn, ObservationPage,
-    MAX_LISTED_CONVERSATIONS,
+    ConversationCaller, ConversationService, LiveConversation, LiveTurn, MAX_LISTED_CONVERSATIONS,
 };
 use crate::application::{
     CatalogueHead, ConversationAccessPolicyEvaluator, ConversationError, ListedConversation,
@@ -78,6 +77,11 @@ fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
                     .is_some_and(|edge| edge.stage == InvocationStage::Running)
         })
         .or_else(|| snapshot.invocations.iter().rev().find(own))
+}
+
+pub struct ObservationPage {
+    pub cursor: Option<ConversationObservationCursor>,
+    pub max_entries: usize,
 }
 
 impl ConversationService {

@@ -1333,6 +1333,15 @@
           }
         }
       },
+      "view.show": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.move": {
         "appliesTo": {
           "principalTypes": ["Person"],
