@@ -64,7 +64,11 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../../../workspace/model/gateway-id"
-import { canClosePane, draftShown } from "../../../workspace/application/usecases/panes"
+import {
+  canClosePane,
+  draftShown,
+  namesUnread,
+} from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   chatPlace,
@@ -753,6 +757,12 @@ function projectTabs(reducer: RootReducer): RootReducer {
       state?.issues === undefined
         ? given
         : placedByTab(state, coordinatorAlone(state, given))
+    if (
+      state?.issues !== undefined &&
+      workspaceActions.draftCreated.match(action) &&
+      namesUnread(state.workspace, action.payload.channelId)
+    )
+      return state
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     if (splitsArtifactChat(state, action, reduced)) return state

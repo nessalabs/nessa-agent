@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { loadWorkspace } from "../../../workspace/adapters/store/commands"
+import {
+  loadWorkspace,
+  newSession,
+  showContent,
+} from "../../../workspace/adapters/store/commands"
 import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
 import type { WorkspaceIndex } from "../../../workspace/model/workspace-index"
+import type { FilePart } from "../../../workspace/model/transcript"
 import { appSpaceOf } from "../../model/space"
 import { answerAppOpenings, listApps, openAppTabOnceReady } from "./app-tabs-commands"
 import { placesActions, tabsOf, type PlacesState } from "./places-slice"
@@ -10,6 +15,8 @@ import {
   chooseInNewTab,
   newChatInNewTab,
   newChatTab,
+  openArtifactTab,
+  showArtifactChat,
   showProject,
   type ChatStart,
 } from "./project-tabs-commands"
@@ -68,10 +75,9 @@ async function inChats() {
 }
 
 describe("[SPACE-008|property] a new chat in an app whose project was not read yet", () => {
-  it("reads the projects once when an app gains one", async () => {
+  it("reads the projects when an app gains one", async () => {
     const { store, reads, places } = await window()
     store.dispatch(listApps(apps))
-    store.dispatch(listApps([...apps]))
     expect(reads).toHaveLength(1)
     reads[0]?.("listed")
     await settle()
@@ -80,6 +86,16 @@ describe("[SPACE-008|property] a new chat in an app whose project was not read y
     expect(await store.dispatch(newChatTab(space))).toBe("started")
     expect(reads).toHaveLength(1)
     expect(places().shown).toEqual({ kind: "project", project: space })
+  })
+
+  it("reads them again at the next listing when the read failed", async () => {
+    const { store, reads } = await window()
+    store.dispatch(listApps(apps))
+    reads.shift()?.("failed")
+    await settle()
+    expect(reads).toHaveLength(0)
+    store.dispatch(listApps([...apps]))
+    expect(reads).toHaveLength(1)
   })
 
   it("does not read them for a project it has", async () => {
@@ -141,6 +157,57 @@ describe("[SPACE-008|property] a new chat in an app whose project was not read y
     expect((await Promise.all(asked)).sort()).toEqual(["left", "started"])
     expect(chatsIn(own)).toBe(1)
   })
+
+  it.each([
+    ["all tasks", placesActions.allShown()],
+    ["the Agents overview", showContent({ content: "agents" })],
+  ])(
+    "[SPACE-008|unit|left-while-reading] starts none after going to %s",
+    async (_, away) => {
+      const { store, reads, chatsIn } = await inChats()
+      const outcome = store.dispatch(newChatTab(space))
+      store.dispatch(away as never)
+      reads.shift()?.("listed")
+      expect(await outcome).toBe("left")
+      expect(chatsIn(own)).toBe(0)
+    },
+  )
+
+  it("starts none when the app is gone by the time the read answers", async () => {
+    const { store, reads, places, chatsIn } = await inChats()
+    const outcome = store.dispatch(newChatTab(space))
+    store.dispatch(placesActions.appsListed({ apps: [] }))
+    const before = places()
+    reads.shift()?.("listed")
+    expect(await outcome).toBe("refused")
+    expect(chatsIn(own)).toBe(0)
+    expect(places().shown).toEqual(before.shown)
+  })
+
+  it("[SPACE-008|unit|split-opens-nothing] opens no split in another project", async () => {
+    const { store, drafts, places } = await inChats()
+    const before = [drafts(), store.getState().workspace.panes, places()]
+    store.dispatch(newSession({ beside: "right", channelId: own }))
+    expect([drafts(), store.getState().workspace.panes, places()]).toEqual(before)
+  })
+
+  it.each(["listed", "failed"] as const)(
+    "[SPACE-008|unit|chat-beside-an-artifact] shows a new chat beside an artifact only in its project, read %s",
+    async (answer) => {
+      const { store, reads, places, drafts } = await inChats()
+      const file = { kind: "file", artifactId: "a1", name: "Plan" } as unknown as FilePart
+      store.dispatch(openArtifactTab(space, { gatewayId: "local", file }))
+      const tab = tabsOf(places(), space).front
+      const outcome = store.dispatch(showArtifactChat(space, tab))
+      reads.shift()?.(answer)
+      expect(await outcome).toBe(answer === "listed" ? "started" : "unlisted")
+      const at = tabsOf(places(), space).tabs.find(({ id }) => id === tab)
+      if (at?.kind !== "artifact") throw new Error("no artifact tab")
+      expect(at.chat.shown).toBe(answer === "listed")
+      if (at.chat.shown)
+        expect(drafts().find(({ id }) => id === at.chat.sessionId)?.channelId).toBe(own)
+    },
+  )
 
   it("waits when the app itself asks, and gives up when the wait ends", async () => {
     for (const comes of [true, false]) {

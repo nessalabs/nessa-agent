@@ -104,7 +104,7 @@ export function listApps(apps: AppProjects): WorkspaceCommand {
     const before = issues.places.appProjects
     dispatch(placesActions.appsListed({ apps }))
     const unread =
-      workspace.status === "ready" && projectsUnread(before, apps, workspace.channels)
+      workspace.status === "ready" && projectsUnread(apps, workspace.channels)
     if (projectsEnded(before, apps) || unread) void dispatch(loadWorkspace())
   }
 }

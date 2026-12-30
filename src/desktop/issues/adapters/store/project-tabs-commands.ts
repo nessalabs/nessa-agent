@@ -102,21 +102,26 @@ export function learnChatFate(
   }
 }
 
-export function showArtifactChat(project: string, tab: string): WorkspaceCommand {
-  return (dispatch, getState, { newId }) => {
-    const { places } = (getState() as unknown as { issues: { places: PlacesState } })
-      .issues
-    const at = places.projects[project]?.tabs.find((each) => each.id === tab)
-    if (at?.kind !== "artifact") return
+export function showArtifactChat(
+  project: string,
+  tab: string,
+): WorkspaceCommand<Promise<ChatStart>> {
+  return (dispatch, getState, { newId }) =>
     dispatch(
-      placesActions.artifactChatShown({
-        project,
-        tab,
-        held: holdsChat(getState().workspace, at.chat.sessionId),
-        draftId: qualifyEntityId(at.gatewayId, newId()),
+      onceListed(project, () => {
+        const { places } = (getState() as unknown as PlacesRoot).issues
+        const at = places.projects[project]?.tabs.find((each) => each.id === tab)
+        if (at?.kind !== "artifact") return
+        dispatch(
+          placesActions.artifactChatShown({
+            project,
+            tab,
+            held: holdsChat(getState().workspace, at.chat.sessionId),
+            draftId: qualifyEntityId(at.gatewayId, newId()),
+          }),
+        )
       }),
     )
-  }
 }
 
 export function hideArtifactChat(project: string, tab: string): WorkspaceCommand {
@@ -205,30 +210,50 @@ function projectAt(state: unknown, space: string): string | null {
 
 export type ChatStart = "started" | "refused" | "left" | "unlisted"
 
+function onceListed(
+  space: string,
+  run: () => void,
+): WorkspaceCommand<Promise<Exclude<ChatStart, "refused">>> {
+  return async (dispatch, getState) => {
+    const listed = () => {
+      const channelId = projectAt(getState(), space)
+      return (
+        channelId === null || channelOf(getState().workspace, channelId) !== undefined
+      )
+    }
+    if (!listed()) {
+      const inView = () => {
+        const { places } = (getState() as unknown as PlacesRoot).issues
+        return JSON.stringify([
+          places.shown,
+          tabKeyOf(places),
+          getState().workspace.content,
+        ])
+      }
+      const asked = inView()
+      await dispatch(loadWorkspace())
+      if (inView() !== asked) return "left"
+      if (!listed()) return "unlisted"
+    }
+    run()
+    return "started"
+  }
+}
+
 function startChatIn(
   space: string,
   start: (channelId: string | null) => WorkspaceCommand<unknown>,
 ): WorkspaceCommand<Promise<ChatStart>> {
   return async (dispatch, getState) => {
     if (!mayOpenChat(getState(), space)) return "refused"
-    const channelId = projectAt(getState(), space)
-    const listed = () =>
-      channelId === null || channelOf(getState().workspace, channelId) !== undefined
-    if (!listed()) {
-      const inView = () =>
-        JSON.stringify([
-          tabKeyOf((getState() as unknown as PlacesRoot).issues.places),
-          getState().workspace.content,
-        ])
-      const asked = inView()
-      await dispatch(loadWorkspace())
-      if (inView() !== asked) return "left"
-      if (!mayOpenChat(getState(), space) || projectAt(getState(), space) !== channelId)
-        return "refused"
-      if (!listed()) return "unlisted"
-    }
-    dispatch(start(channelId))
-    return "started"
+    let refused = false
+    const outcome = await dispatch(
+      onceListed(space, () => {
+        refused = !mayOpenChat(getState(), space)
+        if (!refused) dispatch(start(projectAt(getState(), space)))
+      }),
+    )
+    return refused ? "refused" : outcome
   }
 }
 
