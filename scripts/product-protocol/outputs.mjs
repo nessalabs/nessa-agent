@@ -56,7 +56,7 @@ export const contractSource = (area) => `crates/nessa-contract-${area}/src`
 
 export const sharedContractSource = "crates/nessa-product-values/src"
 
-const contractFile = /\/(shapes|methods|events|limits)\.rs$/
+const contractFile = /\/(shapes|names|error_names|methods|events|limits)\.rs$/
 
 export const isGeneratedContract = (path) =>
   path === productOutputs.gatewayMethods ||

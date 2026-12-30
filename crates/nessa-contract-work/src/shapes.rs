@@ -42,29 +42,12 @@ pub enum ArtifactReach {
     #[serde(rename = "share")]
     Share,
 }
-impl ArtifactReach {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Own => "own",
-            Self::Group => "group",
-            Self::Share => "share",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ArtifactLibrarySort {
     #[serde(rename = "newest")]
     Newest,
     #[serde(rename = "recent")]
     Recent,
-}
-impl ArtifactLibrarySort {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Newest => "newest",
-            Self::Recent => "recent",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -386,14 +369,6 @@ pub enum McpServerKind {
     #[serde(rename = "remote")]
     Remote,
 }
-impl McpServerKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Stdio => "stdio",
-            Self::Remote => "remote",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServerListEntry {
@@ -433,20 +408,6 @@ pub enum McpAuthorizationPhase {
     #[serde(rename = "revocation_incomplete")]
     RevocationIncomplete,
 }
-impl McpAuthorizationPhase {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Unauthenticated => "unauthenticated",
-            Self::ConsentNeeded => "consent_needed",
-            Self::PendingConsent => "pending_consent",
-            Self::Ready => "ready",
-            Self::ScopeRequired => "scope_required",
-            Self::AuthorizationIncomplete => "authorization_incomplete",
-            Self::Revoking => "revoking",
-            Self::RevocationIncomplete => "revocation_incomplete",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum McpRemoteObservation {
     #[serde(rename = "acknowledged")]
@@ -455,15 +416,6 @@ pub enum McpRemoteObservation {
     Unsupported,
     #[serde(rename = "unconfirmed")]
     Unconfirmed,
-}
-impl McpRemoteObservation {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Acknowledged => "acknowledged",
-            Self::Unsupported => "unsupported",
-            Self::Unconfirmed => "unconfirmed",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -537,30 +489,12 @@ pub enum PluginViewPlace {
     #[serde(rename = "focus")]
     Focus,
 }
-impl PluginViewPlace {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sidebar => "sidebar",
-            Self::Pane => "pane",
-            Self::NewTab => "newTab",
-            Self::Focus => "focus",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PluginViewOpens {
     #[serde(rename = "here")]
     Here,
     #[serde(rename = "beside")]
     Beside,
-}
-impl PluginViewOpens {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Here => "here",
-            Self::Beside => "beside",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -620,16 +554,6 @@ pub enum PluginTrust {
     #[serde(rename = "blocked")]
     Blocked,
 }
-impl PluginTrust {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Nessa => "nessa",
-            Self::Team => "team",
-            Self::Local => "local",
-            Self::Blocked => "blocked",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PluginDesktopRequest {
     #[serde(rename = "localCode")]
@@ -639,29 +563,12 @@ pub enum PluginDesktopRequest {
     #[serde(rename = "tray")]
     Tray,
 }
-impl PluginDesktopRequest {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::LocalCode => "localCode",
-            Self::Notifications => "notifications",
-            Self::Tray => "tray",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PluginServerRuntime {
     #[serde(rename = "node")]
     Node,
     #[serde(rename = "bun")]
     Bun,
-}
-impl PluginServerRuntime {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Node => "node",
-            Self::Bun => "bun",
-        }
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PluginRight {
@@ -750,54 +657,6 @@ pub enum PluginRight {
     #[serde(rename = "everything")]
     Everything,
 }
-impl PluginRight {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SessionsRead => "sessions.read",
-            Self::SessionsChange => "sessions.change",
-            Self::SessionsReadEverywhere => "sessions.read.everywhere",
-            Self::SessionsChangeEverywhere => "sessions.change.everywhere",
-            Self::IssuesRead => "issues.read",
-            Self::IssuesChange => "issues.change",
-            Self::IssuesReadEverywhere => "issues.read.everywhere",
-            Self::IssuesChangeEverywhere => "issues.change.everywhere",
-            Self::ArtifactsRead => "artifacts.read",
-            Self::ArtifactsChange => "artifacts.change",
-            Self::ArtifactsReadEverywhere => "artifacts.read.everywhere",
-            Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
-            Self::RecordsRead => "records.read",
-            Self::RecordsChange => "records.change",
-            Self::WindowChange => "window.change",
-            Self::WindowReadEverywhere => "window.read.everywhere",
-            Self::WindowChangeEverywhere => "window.change.everywhere",
-            Self::MachinesReadEverywhere => "machines.read.everywhere",
-            Self::MachinesChangeEverywhere => "machines.change.everywhere",
-            Self::TerminalsReadEverywhere => "terminals.read.everywhere",
-            Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
-            Self::SharingRead => "sharing.read",
-            Self::SharingChange => "sharing.change",
-            Self::SharingReadEverywhere => "sharing.read.everywhere",
-            Self::SharingChangeEverywhere => "sharing.change.everywhere",
-            Self::VoiceReadEverywhere => "voice.read.everywhere",
-            Self::VoiceChangeEverywhere => "voice.change.everywhere",
-            Self::UsageReadEverywhere => "usage.read.everywhere",
-            Self::UsageChangeEverywhere => "usage.change.everywhere",
-            Self::AgentsRead => "agents.read",
-            Self::AgentsChangeEverywhere => "agents.change.everywhere",
-            Self::ProjectsRead => "projects.read",
-            Self::ProjectsChange => "projects.change",
-            Self::ProjectsReadEverywhere => "projects.read.everywhere",
-            Self::ProjectsChangeEverywhere => "projects.change.everywhere",
-            Self::ComputeReadEverywhere => "compute.read.everywhere",
-            Self::ComputeChangeEverywhere => "compute.change.everywhere",
-            Self::SimulatorsReadEverywhere => "simulators.read.everywhere",
-            Self::SimulatorsChangeEverywhere => "simulators.change.everywhere",
-            Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
-            Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
-            Self::Everything => "everything",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginRecordCursor {
@@ -880,19 +739,6 @@ pub enum PluginRecordErrorCode {
     RevisionMoved,
     #[serde(rename = "record_limit_reached")]
     RecordLimitReached,
-}
-impl PluginRecordErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::RevisionMoved => "revision_moved",
-            Self::RecordLimitReached => "record_limit_reached",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for PluginRecordErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1066,14 +912,6 @@ pub enum PluginCatalogueTrust {
     Nessa,
     #[serde(rename = "team")]
     Team,
-}
-impl PluginCatalogueTrust {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Nessa => "nessa",
-            Self::Team => "team",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1261,36 +1099,6 @@ pub enum PluginErrorCode {
     #[serde(rename = "plugin_permission_not_requested")]
     PluginPermissionNotRequested,
 }
-impl PluginErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotSupported => "not_supported",
-            Self::PluginPackageInvalid => "plugin_package_invalid",
-            Self::PluginPackageTooLarge => "plugin_package_too_large",
-            Self::PluginReviewStale => "plugin_review_stale",
-            Self::PluginExists => "plugin_exists",
-            Self::PluginLimitReached => "plugin_limit_reached",
-            Self::PluginNotInstalled => "plugin_not_installed",
-            Self::Unavailable => "unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::PluginRequestsNothing => "plugin_requests_nothing",
-            Self::PluginCredentialConflict => "plugin_credential_conflict",
-            Self::PluginTransferNotFound => "plugin_transfer_not_found",
-            Self::PluginTransferMismatch => "plugin_transfer_mismatch",
-            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
-            Self::PluginBlocked => "plugin_blocked",
-            Self::PluginRuleLimitReached => "plugin_rule_limit_reached",
-            Self::PluginSourceMissing => "plugin_source_missing",
-            Self::RequestReused => "request_reused",
-            Self::PluginPermissionNotRequested => "plugin_permission_not_requested",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for PluginErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevokeParams {
@@ -1388,24 +1196,6 @@ pub enum McpServerProblemCode {
     #[serde(rename = "duplicate_server_id")]
     DuplicateServerId,
 }
-impl McpServerProblemCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::TooMany => "too_many",
-            Self::DuplicateName => "duplicate_name",
-            Self::Name => "name",
-            Self::Command => "command",
-            Self::Arguments => "arguments",
-            Self::EnvironmentName => "environment_name",
-            Self::ReservedEnvironmentName => "reserved_environment_name",
-            Self::EnvironmentValue => "environment_value",
-            Self::EnvironmentValueMissing => "environment_value_missing",
-            Self::EnvironmentNameRepeated => "environment_name_repeated",
-            Self::Url => "url",
-            Self::DuplicateServerId => "duplicate_server_id",
-        }
-    }
-}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersInvalidDetails {
@@ -1452,16 +1242,6 @@ pub enum McpServersInspectCut {
     Bytes,
     #[serde(rename = "stopping")]
     Stopping,
-}
-impl McpServersInspectCut {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Tools => "tools",
-            Self::Ui => "ui",
-            Self::Bytes => "bytes",
-            Self::Stopping => "stopping",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1542,42 +1322,6 @@ pub enum McpServersErrorCode {
     #[serde(rename = "mcp_server_authorization_incomplete")]
     McpServerAuthorizationIncomplete,
 }
-impl McpServersErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotSupported => "not_supported",
-            Self::McpServerInvalid => "mcp_server_invalid",
-            Self::McpServerReservedName => "mcp_server_reserved_name",
-            Self::McpServerNotFound => "mcp_server_not_found",
-            Self::McpConfigMoved => "mcp_config_moved",
-            Self::Busy => "busy",
-            Self::McpConfigInvalid => "mcp_config_invalid",
-            Self::McpConfigTooLarge => "mcp_config_too_large",
-            Self::McpConfigUnavailable => "mcp_config_unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::McpServerStopping => "mcp_server_stopping",
-            Self::McpServerStartFailed => "mcp_server_start_failed",
-            Self::McpServerTimedOut => "mcp_server_timed_out",
-            Self::McpServerGone => "mcp_server_gone",
-            Self::McpServerMalformed => "mcp_server_malformed",
-            Self::McpServerRemoteError => "mcp_server_remote_error",
-            Self::McpServerUnreachable => "mcp_server_unreachable",
-            Self::McpServerUnauthorized => "mcp_server_unauthorized",
-            Self::McpServerInsufficientScope => "mcp_server_insufficient_scope",
-            Self::McpServerConnectionCollision => "mcp_server_connection_collision",
-            Self::McpServerAuthorizationHeld => "mcp_server_authorization_held",
-            Self::Unavailable => "unavailable",
-            Self::McpServerRegistrationUnsupported => "mcp_server_registration_unsupported",
-            Self::McpServerDiscoveryFailed => "mcp_server_discovery_failed",
-            Self::McpServerAuthorizationIncomplete => "mcp_server_authorization_incomplete",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for McpServersErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderProjectBinding {
@@ -1602,16 +1346,6 @@ pub enum ProviderCloseOutcome {
     Unknown,
     #[serde(rename = "unapplied")]
     Unapplied,
-}
-impl ProviderCloseOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Applied => "applied",
-            Self::Conflict => "conflict",
-            Self::Unknown => "unknown",
-            Self::Unapplied => "unapplied",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1648,15 +1382,6 @@ pub enum GithubConnectState {
     #[serde(rename = "connected")]
     Connected,
 }
-impl GithubConnectState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SignedOut => "signed_out",
-            Self::Connecting => "connecting",
-            Self::Connected => "connected",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GithubConnectEnd {
     #[serde(rename = "expired")]
@@ -1673,19 +1398,6 @@ pub enum GithubConnectEnd {
     StoreUnavailable,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
-}
-impl GithubConnectEnd {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Expired => "expired",
-            Self::Denied => "denied",
-            Self::Cancelled => "cancelled",
-            Self::Rejected => "rejected",
-            Self::Unreachable => "unreachable",
-            Self::StoreUnavailable => "store_unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1750,29 +1462,6 @@ pub enum GithubErrorCode {
     GithubHeadMoved,
     #[serde(rename = "github_not_mergeable")]
     GithubNotMergeable,
-}
-impl GithubErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotSupported => "not_supported",
-            Self::GithubUnreachable => "github_unreachable",
-            Self::GithubRejected => "github_rejected",
-            Self::Unavailable => "unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::GithubLiveUnavailable => "github_live_unavailable",
-            Self::GithubLiveLimitReached => "github_live_limit_reached",
-            Self::VaultLocked => "vault_locked",
-            Self::GithubNotConnected => "github_not_connected",
-            Self::GithubNotFound => "github_not_found",
-            Self::GithubHeadMoved => "github_head_moved",
-            Self::GithubNotMergeable => "github_not_mergeable",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for GithubErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2056,18 +1745,6 @@ pub enum IssueStatus {
     #[serde(rename = "canceled")]
     Canceled,
 }
-impl IssueStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Backlog => "backlog",
-            Self::Todo => "todo",
-            Self::Working => "working",
-            Self::Review => "review",
-            Self::Done => "done",
-            Self::Canceled => "canceled",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum IssuePriority {
     #[serde(rename = "none")]
@@ -2080,17 +1757,6 @@ pub enum IssuePriority {
     Medium,
     #[serde(rename = "low")]
     Low,
-}
-impl IssuePriority {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Urgent => "urgent",
-            Self::High => "high",
-            Self::Medium => "medium",
-            Self::Low => "low",
-        }
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum IssueIntent {
@@ -2106,18 +1772,6 @@ pub enum IssueIntent {
     Review,
     #[serde(rename = "done")]
     Done,
-}
-impl IssueIntent {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Note => "note",
-            Self::Plan => "plan",
-            Self::Update => "update",
-            Self::Question => "question",
-            Self::Review => "review",
-            Self::Done => "done",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2294,47 +1948,6 @@ pub enum IssueErrorCode {
     #[serde(rename = "request_reused")]
     RequestReused,
 }
-impl IssueErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidRequest => "invalid_request",
-            Self::IssueNotFound => "issue_not_found",
-            Self::RevisionMoved => "revision_moved",
-            Self::IssueClosed => "issue_closed",
-            Self::IssueStatusMove => "issue_status_move",
-            Self::AlreadyLinked => "already_linked",
-            Self::NotLinked => "not_linked",
-            Self::IssueUnchanged => "issue_unchanged",
-            Self::IssueOwnParent => "issue_own_parent",
-            Self::IssueLinkLimitReached => "issue_link_limit_reached",
-            Self::SessionNotFound => "session_not_found",
-            Self::ProjectIssuesExternal => "project_issues_external",
-            Self::ProjectIssuesNotExternal => "project_issues_not_external",
-            Self::IssueSourceNotConnected => "issue_source_not_connected",
-            Self::IssueSourceNotFound => "issue_source_not_found",
-            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
-            Self::IssueSourceUnreachable => "issue_source_unreachable",
-            Self::NotAllowed => "not_allowed",
-            Self::Unavailable => "unavailable",
-            Self::IssueParentCycle => "issue_parent_cycle",
-            Self::IssueParentTooDeep => "issue_parent_too_deep",
-            Self::IssueParentOtherProject => "issue_parent_other_project",
-            Self::IssueHelperLimitReached => "issue_helper_limit_reached",
-            Self::IssueMirrorField => "issue_mirror_field",
-            Self::IssueSourcePending => "issue_source_pending",
-            Self::IssueSourceRateLimited => "issue_source_rate_limited",
-            Self::SessionNotStarted => "session_not_started",
-            Self::IssueSlotClosed => "issue_slot_closed",
-            Self::IssueSlotLimitReached => "issue_slot_limit_reached",
-            Self::RequestReused => "request_reused",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for IssueErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuesCreateParams {
@@ -2448,31 +2061,12 @@ pub enum ProviderReviewLifecycle {
     #[serde(rename = "unavailable")]
     Unavailable,
 }
-impl ProviderReviewLifecycle {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Draft => "draft",
-            Self::Open => "open",
-            Self::Closed => "closed",
-            Self::Merged => "merged",
-            Self::Unavailable => "unavailable",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ProviderReviewSide {
     #[serde(rename = "before")]
     Before,
     #[serde(rename = "after")]
     After,
-}
-impl ProviderReviewSide {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Before => "before",
-            Self::After => "after",
-        }
-    }
 }
 pub type ProviderReviewLine = u64;
 #[derive(Deserialize, Serialize)]
@@ -2693,13 +2287,6 @@ pub struct IssuesSetHelperResult {
 pub enum IssueSlotName {
     #[serde(rename = "issue.details")]
     IssueDetails,
-}
-impl IssueSlotName {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::IssueDetails => "issue.details",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3095,14 +2682,6 @@ pub enum IssueGithubRefresh {
     #[serde(rename = "now")]
     Now,
 }
-impl IssueGithubRefresh {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Cached => "cached",
-            Self::Now => "now",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuesGetGithubParams {
@@ -3196,29 +2775,6 @@ pub enum ArtifactErrorCode {
     #[serde(rename = "attachment_not_found")]
     AttachmentNotFound,
 }
-impl ArtifactErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ArtifactNotFound => "artifact_not_found",
-            Self::SessionNotFound => "session_not_found",
-            Self::CapabilitiesRefused => "capabilities_refused",
-            Self::CommentTargetGone => "comment_target_gone",
-            Self::Quota => "quota",
-            Self::RateLimited => "rate_limited",
-            Self::RequestReused => "request_reused",
-            Self::RevisionMoved => "revision_moved",
-            Self::ReplaceRequired => "replace_required",
-            Self::NotADocument => "not_a_document",
-            Self::VersionLimitReached => "version_limit_reached",
-            Self::AttachmentNotFound => "attachment_not_found",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for ArtifactErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LibraryErrorCode {
     #[serde(rename = "invalid_request")]
@@ -3249,31 +2805,6 @@ pub enum LibraryErrorCode {
     RequestReused,
     #[serde(rename = "unavailable")]
     Unavailable,
-}
-impl LibraryErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidRequest => "invalid_request",
-            Self::ArtifactNotFound => "artifact_not_found",
-            Self::FolderNotFound => "folder_not_found",
-            Self::ProjectNotFound => "project_not_found",
-            Self::SessionNotFound => "session_not_found",
-            Self::RevisionMoved => "revision_moved",
-            Self::FolderCycle => "folder_cycle",
-            Self::DifferentOwner => "different_owner",
-            Self::TypeChanged => "type_changed",
-            Self::LibraryLimitReached => "library_limit_reached",
-            Self::ArtifactStorageFull => "artifact_storage_full",
-            Self::LinkLimitReached => "link_limit_reached",
-            Self::RequestReused => "request_reused",
-            Self::Unavailable => "unavailable",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for LibraryErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3436,18 +2967,6 @@ pub enum ProviderProbeErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
-impl ProviderProbeErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for ProviderProbeErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkflowStepKind {
     #[serde(rename = "start")]
@@ -3463,32 +2982,12 @@ pub enum WorkflowStepKind {
     #[serde(rename = "stop")]
     Stop,
 }
-impl WorkflowStepKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Start => "start",
-            Self::Script => "script",
-            Self::Agent => "agent",
-            Self::If => "if",
-            Self::Ask => "ask",
-            Self::Stop => "stop",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkflowWay {
     #[serde(rename = "yes")]
     Yes,
     #[serde(rename = "no")]
     No,
-}
-impl WorkflowWay {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Yes => "yes",
-            Self::No => "no",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3540,16 +3039,6 @@ pub enum WorkflowScheduleOff {
     #[serde(rename = "daily_limit")]
     DailyLimit,
 }
-impl WorkflowScheduleOff {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotAllowed => "not_allowed",
-            Self::Unfinished => "unfinished",
-            Self::Failing => "failing",
-            Self::DailyLimit => "daily_limit",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowForm {
@@ -3573,18 +3062,6 @@ pub enum WorkflowMissing {
     YesLeadsNowhere,
     #[serde(rename = "no_leads_nowhere")]
     NoLeadsNowhere,
-}
-impl WorkflowMissing {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NothingAfterStart => "nothing_after_start",
-            Self::NothingLeadsHere => "nothing_leads_here",
-            Self::NoScript => "no_script",
-            Self::NoWords => "no_words",
-            Self::YesLeadsNowhere => "yes_leads_nowhere",
-            Self::NoLeadsNowhere => "no_leads_nowhere",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3664,17 +3141,6 @@ pub enum WorkflowRunStanding {
     #[serde(rename = "stopped")]
     Stopped,
 }
-impl WorkflowRunStanding {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Running => "running",
-            Self::Stopping => "stopping",
-            Self::Done => "done",
-            Self::Failed => "failed",
-            Self::Stopped => "stopped",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowRunSummary {
@@ -3715,19 +3181,6 @@ pub enum WorkflowStepStanding {
     #[serde(rename = "cut_off")]
     CutOff,
 }
-impl WorkflowStepStanding {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Next => "next",
-            Self::Now => "now",
-            Self::Asking => "asking",
-            Self::Done => "done",
-            Self::PassedBy => "passed_by",
-            Self::Failed => "failed",
-            Self::CutOff => "cut_off",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkflowStepFailure {
     #[serde(rename = "script_threw")]
@@ -3750,22 +3203,6 @@ pub enum WorkflowStepFailure {
     AgentFailed,
     #[serde(rename = "broken")]
     Broken,
-}
-impl WorkflowStepFailure {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ScriptThrew => "script_threw",
-            Self::ScriptTooSlow => "script_too_slow",
-            Self::ScriptTooBig => "script_too_big",
-            Self::NotJson => "not_json",
-            Self::NotYesOrNo => "not_yes_or_no",
-            Self::GaveTooMuch => "gave_too_much",
-            Self::ScriptsUnavailable => "scripts_unavailable",
-            Self::AgentUnavailable => "agent_unavailable",
-            Self::AgentFailed => "agent_failed",
-            Self::Broken => "broken",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3918,31 +3355,6 @@ pub enum WorkflowProblem {
     #[serde(rename = "too_often")]
     TooOften,
 }
-impl WorkflowProblem {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::TooLarge => "too_large",
-            Self::NameLength => "name_length",
-            Self::TooManySteps => "too_many_steps",
-            Self::TooManyLinks => "too_many_links",
-            Self::StepId => "step_id",
-            Self::StepParts => "step_parts",
-            Self::StepNameLength => "step_name_length",
-            Self::WordsTooLong => "words_too_long",
-            Self::ScriptTooLong => "script_too_long",
-            Self::RepeatedStep => "repeated_step",
-            Self::NotOneStart => "not_one_start",
-            Self::LinkToNowhere => "link_to_nowhere",
-            Self::RepeatedLink => "repeated_link",
-            Self::WrongWay => "wrong_way",
-            Self::LeadsToStart => "leads_to_start",
-            Self::GoesOnAfterStop => "goes_on_after_stop",
-            Self::Circle => "circle",
-            Self::NotATime => "not_a_time",
-            Self::TooOften => "too_often",
-        }
-    }
-}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowInvalidDetails {
@@ -3976,27 +3388,4 @@ pub enum WorkflowErrorCode {
     WorkflowAnswered,
     #[serde(rename = "workflow_session_refused")]
     WorkflowSessionRefused,
-}
-impl WorkflowErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::WorkflowNotFound => "workflow_not_found",
-            Self::WorkflowRunNotFound => "workflow_run_not_found",
-            Self::WorkflowInvalid => "workflow_invalid",
-            Self::WorkflowUnfinished => "workflow_unfinished",
-            Self::WorkflowRunning => "workflow_running",
-            Self::WorkflowLimitReached => "workflow_limit_reached",
-            Self::WorkflowRunLimitReached => "workflow_run_limit_reached",
-            Self::WorkflowRunEnded => "workflow_run_ended",
-            Self::WorkflowRunNotFailed => "workflow_run_not_failed",
-            Self::WorkflowNotAsked => "workflow_not_asked",
-            Self::WorkflowAnswered => "workflow_answered",
-            Self::WorkflowSessionRefused => "workflow_session_refused",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for WorkflowErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }

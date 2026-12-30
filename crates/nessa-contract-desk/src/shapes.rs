@@ -7,18 +7,6 @@ pub enum ReferenceErrorCode {
     #[serde(rename = "not_found")]
     NotFound,
 }
-impl ReferenceErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotFound => "not_found",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for ReferenceErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowShowParams {
@@ -111,16 +99,6 @@ pub enum GatewayRuntimeStatus {
     #[serde(rename = "error")]
     Error,
 }
-impl GatewayRuntimeStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Ready => "ready",
-            Self::Starting => "starting",
-            Self::Unavailable => "unavailable",
-            Self::Error => "error",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WebhookStatus {
@@ -138,15 +116,6 @@ pub enum WebhookPendingOutcome {
     #[serde(rename = "response")]
     Response,
 }
-impl WebhookPendingOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Unposted => "unposted",
-            Self::Response => "response",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WebhookNativeMutations {
     #[serde(rename = "available")]
@@ -155,15 +124,6 @@ pub enum WebhookNativeMutations {
     TemporarilyUnavailable,
     #[serde(rename = "stopped")]
     Stopped,
-}
-impl WebhookNativeMutations {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Available => "available",
-            Self::TemporarilyUnavailable => "temporarily-unavailable",
-            Self::Stopped => "stopped",
-        }
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WebhookRefusal {
@@ -179,18 +139,6 @@ pub enum WebhookRefusal {
     AdmissionUnavailable,
     #[serde(rename = "source-unavailable")]
     SourceUnavailable,
-}
-impl WebhookRefusal {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::PreparationBusy => "preparation-busy",
-            Self::PreparationUnavailable => "preparation-unavailable",
-            Self::PreparationTimedOut => "preparation-timed-out",
-            Self::DestinationRefused => "destination-refused",
-            Self::AdmissionUnavailable => "admission-unavailable",
-            Self::SourceUnavailable => "source-unavailable",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -212,14 +160,6 @@ pub enum WorkspaceArrangement {
     #[serde(rename = "sidebar")]
     Sidebar,
 }
-impl WorkspaceArrangement {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Columns => "columns",
-            Self::Sidebar => "sidebar",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceShowing {
     #[serde(rename = "panes")]
@@ -228,15 +168,6 @@ pub enum WorkspaceShowing {
     Agents,
     #[serde(rename = "widget")]
     Widget,
-}
-impl WorkspaceShowing {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Panes => "panes",
-            Self::Agents => "agents",
-            Self::Widget => "widget",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -256,17 +187,6 @@ pub enum WorkspacePaneKind {
     Terminal,
     #[serde(rename = "plugin")]
     Plugin,
-}
-impl WorkspacePaneKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Session => "session",
-            Self::Draft => "draft",
-            Self::Widget => "widget",
-            Self::Terminal => "terminal",
-            Self::Plugin => "plugin",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -351,20 +271,6 @@ pub enum WorkspaceActionKind {
     #[serde(rename = "close_pane")]
     ClosePane,
 }
-impl WorkspaceActionKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sidebar => "sidebar",
-            Self::SessionList => "session_list",
-            Self::Panel => "panel",
-            Self::PanelTab => "panel_tab",
-            Self::Show => "show",
-            Self::OpenSession => "open_session",
-            Self::FocusPane => "focus_pane",
-            Self::ClosePane => "close_pane",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceArrangeKind {
     #[serde(rename = "sidebar")]
@@ -382,33 +288,12 @@ pub enum WorkspaceArrangeKind {
     #[serde(rename = "focus_pane")]
     FocusPane,
 }
-impl WorkspaceArrangeKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sidebar => "sidebar",
-            Self::SessionList => "session_list",
-            Self::Panel => "panel",
-            Self::PanelTab => "panel_tab",
-            Self::Show => "show",
-            Self::OpenSession => "open_session",
-            Self::FocusPane => "focus_pane",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceView {
     #[serde(rename = "panes")]
     Panes,
     #[serde(rename = "agents")]
     Agents,
-}
-impl WorkspaceView {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Panes => "panes",
-            Self::Agents => "agents",
-        }
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceOpenPlace {
@@ -420,16 +305,6 @@ pub enum WorkspaceOpenPlace {
     Below,
     #[serde(rename = "here")]
     Here,
-}
-impl WorkspaceOpenPlace {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Beside => "beside",
-            Self::Right => "right",
-            Self::Below => "below",
-            Self::Here => "here",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -477,15 +352,6 @@ pub enum WorkspaceAnswerOutcome {
     #[serde(rename = "refused")]
     Refused,
 }
-impl WorkspaceAnswerOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Applied => "applied",
-            Self::Unchanged => "unchanged",
-            Self::Refused => "refused",
-        }
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceCommandRefusal {
     #[serde(rename = "session_not_listed")]
@@ -502,24 +368,6 @@ pub enum WorkspaceCommandRefusal {
     NoRoom,
     #[serde(rename = "covered")]
     Covered,
-}
-impl WorkspaceCommandRefusal {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SessionNotListed => "session_not_listed",
-            Self::NotOnScreen => "not_on_screen",
-            Self::TabNotFound => "tab_not_found",
-            Self::NoSessionList => "no_session_list",
-            Self::NoSessionFocused => "no_session_focused",
-            Self::NoRoom => "no_room",
-            Self::Covered => "covered",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for WorkspaceCommandRefusal {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -747,22 +595,6 @@ pub enum WindowErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
-impl WindowErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SessionNotFound => "session_not_found",
-            Self::WindowUnavailable => "window_unavailable",
-            Self::WindowBusy => "window_busy",
-            Self::WindowNotAnswering => "window_not_answering",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for WindowErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PreviewErrorCode {
     #[serde(rename = "preview_unavailable")]
@@ -771,20 +603,6 @@ pub enum PreviewErrorCode {
     PreviewServiceUnavailable,
     #[serde(rename = "preview_limit")]
     PreviewLimit,
-}
-impl PreviewErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::PreviewUnavailable => "preview_unavailable",
-            Self::PreviewServiceUnavailable => "preview_service_unavailable",
-            Self::PreviewLimit => "preview_limit",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for PreviewErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TerminalErrorCode {
@@ -813,29 +631,6 @@ pub enum TerminalErrorCode {
     #[serde(rename = "terminal_resume_rule_invalid")]
     TerminalResumeRuleInvalid,
 }
-impl TerminalErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidRequest => "invalid_request",
-            Self::Unavailable => "unavailable",
-            Self::ProjectNotFound => "project_not_found",
-            Self::SessionNotFound => "session_not_found",
-            Self::TerminalFolderMissing => "terminal_folder_missing",
-            Self::TerminalLimitReached => "terminal_limit_reached",
-            Self::TerminalStartFailed => "terminal_start_failed",
-            Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalClosing => "terminal_closing",
-            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
-            Self::TerminalResumeRuleLimitReached => "terminal_resume_rule_limit_reached",
-            Self::TerminalResumeRuleInvalid => "terminal_resume_rule_invalid",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for TerminalErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalResumeRuleDetails {
@@ -849,15 +644,6 @@ pub enum TerminalResumeRulePart {
     Folder,
     #[serde(rename = "args")]
     Args,
-}
-impl TerminalResumeRulePart {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Program => "program",
-            Self::Folder => "folder",
-            Self::Args => "args",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -905,21 +691,6 @@ pub enum TabKind {
     #[serde(rename = "newSession")]
     NewSession,
 }
-impl TabKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Page => "page",
-            Self::Session => "session",
-            Self::Artifact => "artifact",
-            Self::View => "view",
-            Self::Browser => "browser",
-            Self::Terminal => "terminal",
-            Self::Artifacts => "artifacts",
-            Self::Sessions => "sessions",
-            Self::NewSession => "newSession",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowOpenTabParams {
@@ -953,22 +724,6 @@ pub enum TabErrorCode {
     #[serde(rename = "busy")]
     Busy,
 }
-impl TabErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidRequest => "invalid_request",
-            Self::PluginTabsOff => "plugin_tabs_off",
-            Self::PluginTabNotItsOwn => "plugin_tab_not_its_own",
-            Self::NotAllowed => "not_allowed",
-            Self::Busy => "busy",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for TabErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LocalPageErrorCode {
     #[serde(rename = "project_not_found")]
@@ -981,22 +736,6 @@ pub enum LocalPageErrorCode {
     LocalPagePortRefused,
     #[serde(rename = "local_page_answer_gone")]
     LocalPageAnswerGone,
-}
-impl LocalPageErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ProjectNotFound => "project_not_found",
-            Self::LocalPageUnreachable => "local_page_unreachable",
-            Self::LocalPageTimeout => "local_page_timeout",
-            Self::LocalPagePortRefused => "local_page_port_refused",
-            Self::LocalPageAnswerGone => "local_page_answer_gone",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for LocalPageErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LocalPageMethod {
@@ -1014,19 +753,6 @@ pub enum LocalPageMethod {
     DELETE,
     #[serde(rename = "OPTIONS")]
     OPTIONS,
-}
-impl LocalPageMethod {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::GET => "GET",
-            Self::HEAD => "HEAD",
-            Self::POST => "POST",
-            Self::PUT => "PUT",
-            Self::PATCH => "PATCH",
-            Self::DELETE => "DELETE",
-            Self::OPTIONS => "OPTIONS",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1072,18 +798,6 @@ pub struct LocalPagesReadResult {
 pub enum BrowserPageErrorCode {
     #[serde(rename = "project_not_found")]
     ProjectNotFound,
-}
-impl BrowserPageErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ProjectNotFound => "project_not_found",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for BrowserPageErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1161,25 +875,6 @@ pub enum BookmarkErrorCode {
     #[serde(rename = "bookmark_folders_full")]
     BookmarkFoldersFull,
 }
-impl BookmarkErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::BookmarkNotFound => "bookmark_not_found",
-            Self::BookmarkFolderNotFound => "bookmark_folder_not_found",
-            Self::BookmarkPlaceGone => "bookmark_place_gone",
-            Self::BookmarkInsideItself => "bookmark_inside_itself",
-            Self::BookmarkTooDeep => "bookmark_too_deep",
-            Self::BookmarkIdTaken => "bookmark_id_taken",
-            Self::BookmarksFull => "bookmarks_full",
-            Self::BookmarkFoldersFull => "bookmark_folders_full",
-        }
-    }
-}
-impl nessa_product_values::ErrorCode for BookmarkErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BookmarksListParams {
@@ -1249,14 +944,4 @@ pub enum BookmarkStepKind {
     Move,
     #[serde(rename = "delete")]
     Delete,
-}
-impl BookmarkStepKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Add => "add",
-            Self::Rename => "rename",
-            Self::Move => "move",
-            Self::Delete => "delete",
-        }
-    }
 }

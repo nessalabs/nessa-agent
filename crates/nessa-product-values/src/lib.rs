@@ -14,11 +14,15 @@ mod applied;
 mod bounds;
 mod error_code;
 #[allow(missing_docs)]
+mod error_names;
+#[allow(missing_docs)]
 pub mod events;
 mod generated;
 #[allow(missing_docs)]
 pub mod limits;
 mod method;
+#[allow(missing_docs)]
+mod names;
 mod no_params;
 mod present;
 #[allow(missing_docs)]
