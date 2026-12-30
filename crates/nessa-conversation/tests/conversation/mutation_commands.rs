@@ -463,6 +463,15 @@ async fn hold_turn(
     target: &ConversationId,
     execution: &str,
 ) -> oneshot::Sender<()> {
+    hold_message(service, provider, target, execution, message("active")).await
+}
+async fn hold_message(
+    service: &ConversationService,
+    provider: &ProviderFactory,
+    target: &ConversationId,
+    execution: &str,
+    message: SubmittedMessage,
+) -> oneshot::Sender<()> {
     let (release, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     let started = provider.execution_started.notified();
@@ -470,7 +479,12 @@ async fn hold_turn(
         let service = service.clone();
         let target = target.clone();
         let execution = execution.to_owned();
-        tokio::spawn(async move { send(&service, &target, &execution, "active").await })
+        tokio::spawn(async move {
+            let by = caller(&execution);
+            let queued = SubmissionMode::Queue;
+            let sent = service.submit(target, by, execution, message, queued);
+            sent.await.unwrap();
+        })
     };
     if tokio::time::timeout(TURN_HOLD_HANG, started).await.is_err() {
         panic!(
@@ -2171,6 +2185,8 @@ impl PermissionRules for RecordingRules {
     }
 }
 
+#[path = "screen_use.rs"]
+mod screen_use;
 #[path = "stopped_source_report.rs"]
 mod stopped_source_report_tests;
 #[path = "window_control.rs"]

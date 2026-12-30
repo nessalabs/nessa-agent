@@ -1953,11 +1953,18 @@ pub struct SessionsListAllResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionScreen {
+    pub app: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub press: Option<SessionViewPress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<SessionScreen>,
     pub session_id: String,
     pub request_id: String,
     pub turn_id: String,

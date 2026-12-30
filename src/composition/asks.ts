@@ -1,5 +1,17 @@
-import { askNotSent, askPanelOpen, askPicture, askTaken, nextAsk, onAsked } from "../host"
+import {
+  askNotSent,
+  askPanelOpen,
+  askPicture,
+  askTaken,
+  nextAsk,
+  onAsked,
+  screenBegin,
+  screenOver,
+  screenRead,
+  screenType,
+} from "../host"
 import { askChat } from "../panel/adapters/ask-chat"
+import { askedPlace } from "../panel/adapters/asked-place"
 import { sendAsks, type AskSource } from "../panel/application/send-asks"
 import type { AppStore } from "../store"
 import type { AppDependencies } from "./dependencies"
@@ -21,14 +33,25 @@ const source: AskSource = {
 
 export function startAsks(
   store: AppStore,
-  { attachments, digest }: Pick<AppDependencies, "attachments" | "digest">,
+  {
+    attachments,
+    digest,
+    session,
+  }: Pick<AppDependencies, "attachments" | "digest" | "session">,
 ): void {
+  const place = askedPlace(session, {
+    begin: screenBegin,
+    over: screenOver,
+    read: screenRead,
+    type: screenType,
+  })
   const asked = sendAsks(
     source,
     askChat({
       store,
       resources: attachments,
       digest,
+      place,
       isPanelOpen: () =>
         askPanelOpen().catch((error: unknown) => {
           console.warn("Ask: whether the panel is open could not be read", error)

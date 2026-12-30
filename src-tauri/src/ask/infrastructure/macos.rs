@@ -33,7 +33,7 @@ fn voice_over_owns(keys: AskKeys) -> bool {
     keys == AskKeys::ControlOption && NSWorkspace::sharedWorkspace().isVoiceOverEnabled()
 }
 
-fn down() -> Modifiers {
+pub(crate) fn down() -> Modifiers {
     let flags = CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState);
     Modifiers {
         control: flags.contains(CGEventFlags::MaskControl),
@@ -43,7 +43,7 @@ fn down() -> Modifiers {
     }
 }
 
-fn presses() -> u32 {
+pub(crate) fn presses() -> u32 {
     CGEventSource::counter_for_event_type(
         CGEventSourceStateID::CombinedSessionState,
         CGEventType::KeyDown,

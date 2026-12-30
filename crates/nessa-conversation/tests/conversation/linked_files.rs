@@ -128,6 +128,7 @@ async fn attempt(
                     .collect(),
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

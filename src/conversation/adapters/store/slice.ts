@@ -106,6 +106,7 @@ export type SendDraftArg = {
   refused?: () => void
   answersAsk?: string
   press?: ViewPress
+  screen?: { readonly app: string }
   connected?: boolean
 }
 
@@ -237,6 +238,9 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
         ...(input.press === undefined ? {} : { press: input.press }),
+        ...(input.screen === undefined || effect.steering
+          ? {}
+          : { screen: input.screen }),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))

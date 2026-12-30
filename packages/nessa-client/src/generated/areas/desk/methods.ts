@@ -38,6 +38,8 @@ import type {
   TerminalsWriteParams,
   WindowAnswerParams,
   WindowAnswerResult,
+  WindowAnswerScreenParams,
+  WindowAnswerScreenResult,
   WindowArrangeParams,
   WindowClosePaneParams,
   WindowOpenTabParams,
@@ -106,6 +108,11 @@ export interface AreaMethods {
   "window.answer": {
     params: WindowAnswerParams
     result: WindowAnswerResult
+    errors: never
+  }
+  "window.answerScreen": {
+    params: WindowAnswerScreenParams
+    result: WindowAnswerScreenResult
     errors: never
   }
   "window.get": {
@@ -300,6 +307,7 @@ export const areaMethodNames = {
   GatewaySetAutoContinue: "gateway.setAutoContinue",
   WindowPublish: "window.publish",
   WindowAnswer: "window.answer",
+  WindowAnswerScreen: "window.answerScreen",
   WindowGet: "window.get",
   WindowArrange: "window.arrange",
   WindowClosePane: "window.closePane",
@@ -340,6 +348,7 @@ export const areaReadyMethods = [
   "gateway.setAutoContinue",
   "window.publish",
   "window.answer",
+  "window.answerScreen",
   "window.get",
   "window.arrange",
   "window.closePane",
@@ -381,6 +390,7 @@ export const areaMethodGrants = {
   "gateway.setAutoContinue": "machines.manage",
   "window.publish": "window.change",
   "window.answer": "window.change",
+  "window.answerScreen": "window.change",
   "window.get": "window.read",
   "window.arrange": "window.change",
   "window.closePane": "window.change",

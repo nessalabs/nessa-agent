@@ -2,6 +2,7 @@ import { sendAsk } from "../../conversation"
 import { canUseGateway } from "../../session"
 import type { AppStore } from "../../store"
 import type { Ask } from "../application/send-asks"
+import type { AskedPlace } from "./asked-place"
 import type { AttachmentResources } from "./attachment-resources"
 
 const KEY = "nessa.ask-chat"
@@ -13,6 +14,7 @@ export interface AskChatPorts {
   readonly storage: Pick<Storage, "getItem" | "setItem">
   readonly digest: (bytes: Blob) => Promise<string>
   readonly isPanelOpen: () => Promise<boolean>
+  readonly place: Pick<AskedPlace, "begin" | "over">
   readonly timers: {
     setTimeout(run: () => void, ms: number): unknown
     clearTimeout(handle: unknown): void
@@ -25,6 +27,7 @@ export function askChat({
   storage,
   digest,
   isPanelOpen,
+  place,
   timers,
 }: AskChatPorts) {
   let unsaved: string | null = null
@@ -70,6 +73,11 @@ export function askChat({
             bytes: picture,
             digest,
             resources: () => resources.add([picture]),
+          },
+          screen: ask.screen && {
+            ...ask.screen,
+            begin: (turn) => place.begin(ask.id, turn),
+            over: place.over,
           },
           isPanelOpen,
           isConnected,

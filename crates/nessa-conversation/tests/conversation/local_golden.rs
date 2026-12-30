@@ -216,6 +216,7 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
                 }],
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

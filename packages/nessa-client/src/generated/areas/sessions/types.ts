@@ -1981,12 +1981,19 @@ export interface SessionsListAllResult {
   /** Present when complete is false and another page can be asked. Absent when the pass is finished, or when this page cannot resume. */
   next?: SessionObserveCursor
 }
+/** The place on the person's screen a message was asked from. */
+export interface SessionScreen {
+  /** The app that was in front, by its name. */
+  app: string
+}
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {
   /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
   artifact?: SessionArtifactReference
   /** The button of a view this message presses. The text is that button's answer and the message carries nothing else. */
   press?: SessionViewPress
+  /** What the person had in front of them when they held the keys to ask. The gateway asks only the connection that sent this message about that place, only for this turn, and saves none of it. */
+  screen?: SessionScreen
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */

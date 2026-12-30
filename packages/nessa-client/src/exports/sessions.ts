@@ -107,6 +107,7 @@ export {
   type SessionAgentView,
   type SessionMessageDraft,
   type SessionViewAction,
+  type SessionScreen,
   type SessionViewPress,
   type SessionAttachmentEvidenceFailure,
   type SessionCapabilities,
