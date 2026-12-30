@@ -1,4 +1,4 @@
-import { configureStore } from "@reduxjs/toolkit"
+import { configureStore, createListenerMiddleware } from "@reduxjs/toolkit"
 import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -19,8 +19,11 @@ import "../../styles.css"
 
 const project = "default"
 const view = new URLSearchParams(location.search).get("view")
+const listener = createListenerMiddleware()
 const store = configureStore({
   reducer: { workspace: workspaceReducer, issues: issuesReducer },
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware().prepend(listener.middleware),
 })
 const memory = inMemoryIssues({ now: Date.now })
 const slotIssue =

@@ -31,7 +31,6 @@ impl Stream {
                 match socket.peek(&mut [0; 1]) {
                     Ok(0) => {}
                     Ok(_) => {
-                        socket.set_nonblocking(false)?;
                         return Ok(Self { socket, deadline });
                     }
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -45,10 +44,23 @@ impl Stream {
         }
     }
     pub(super) fn connect(address: SocketAddr, deadline: Instant) -> io::Result<Self> {
-        Ok(Self {
-            socket: TcpStream::connect_timeout(&address, left(deadline)?)?,
-            deadline,
-        })
+        let socket = TcpStream::connect_timeout(&address, left(deadline)?)?;
+        socket.set_nonblocking(true)?;
+        Ok(Self { socket, deadline })
+    }
+    fn once_ready(
+        &self,
+        mut attempt: impl FnMut(&TcpStream) -> io::Result<usize>,
+    ) -> io::Result<usize> {
+        loop {
+            let remaining = left(self.deadline)?;
+            match attempt(&self.socket) {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(remaining.min(Duration::from_millis(1)));
+                }
+                result => return result,
+            }
+        }
     }
     pub(super) fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
@@ -62,24 +74,12 @@ impl Stream {
 }
 impl Read for Stream {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        loop {
-            self.socket
-                .set_read_timeout(Some(left(self.deadline)?.min(Duration::from_millis(50))))?;
-            match self.socket.read(bytes) {
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                    ) => {}
-                result => return result,
-            }
-        }
+        self.once_ready(|mut socket| socket.read(bytes))
     }
 }
 impl Write for Stream {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.socket.set_write_timeout(Some(left(self.deadline)?))?;
-        self.socket.write(bytes)
+        self.once_ready(|mut socket| socket.write(bytes))
     }
     fn flush(&mut self) -> io::Result<()> {
         left(self.deadline)?;
@@ -115,6 +115,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let _silent = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (socket, _) = listener.accept().unwrap();
+        socket.set_nonblocking(true).unwrap();
         let mut stream = Stream {
             socket,
             deadline: Instant::now() + Duration::from_millis(30),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
 import type { ReplyFence, ReplyLink } from "@nessa-ui/react/reply-markdown"
@@ -105,14 +105,17 @@ export function AgentProse({
 }) {
   const [begun, setBegun] = useState(!(streaming && fresh))
   useEffect(() => setBegun(true), [])
-  const paced = useMessageStreamText(begun ? text : "")
   const streamed = useRef(streaming)
   if (streaming) streamed.current = true
+  const prefersReduced = reducedMotion()
+  const paceActive = !prefersReduced && (streaming || streamed.current)
+  const paced = useMessageStreamText(paceActive && begun ? text : "")
   const revealing =
-    !reducedMotion() &&
-    (streaming || (streamed.current && paced.staticLength < text.length))
+    paceActive && (streaming || (streamed.current && paced.staticLength < text.length))
   const source = useTerminalSource()
   const keys = useKeyNames()
+  const shownText = revealing ? paced.text : text
+  const content = useMemo(() => withNamesOutOfMaths(shownText, keys), [shownText, keys])
   const conversationId = runs?.conversationId
   const messageId = runs?.messageId
   const part = runs?.part
@@ -139,7 +142,7 @@ export function AgentProse({
       renderLink={ownLink}
       renderFence={source && runs ? renderFence : undefined}
     >
-      {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
+      {content}
     </AgentMarkdown>
   )
 }

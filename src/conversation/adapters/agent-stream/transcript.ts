@@ -35,7 +35,18 @@ function toolKind(kind: string): ToolKind {
       return "other"
   }
 }
-function structured(json: string | undefined): JsonValue {
+type ToolEntry = ConversationView["tools"][number]
+
+type ParsedToolCache = {
+  rawInput: string
+  input: JsonValue
+  rawStructured: string | undefined
+  structured: JsonValue
+}
+
+const parsedToolCache = new WeakMap<ToolEntry, ParsedToolCache>()
+
+function parseJsonValue(json: string | undefined): JsonValue {
   if (json === undefined) return null
   try {
     return JSON.parse(json) as JsonValue
@@ -43,23 +54,59 @@ function structured(json: string | undefined): JsonValue {
     return null
   }
 }
+
+function parseToolInput(raw: string): JsonValue {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as JsonValue
+  } catch {
+    return raw
+  }
+}
+
+function parsedToolPayloads(tool: ToolEntry): ParsedToolCache {
+  const cached = parsedToolCache.get(tool)
+  if (
+    cached &&
+    cached.rawInput === tool.input &&
+    cached.rawStructured === tool.structuredContent
+  ) {
+    return cached
+  }
+  const next: ParsedToolCache = {
+    rawInput: tool.input,
+    input: parseToolInput(tool.input),
+    rawStructured: tool.structuredContent,
+    structured: parseJsonValue(tool.structuredContent),
+  }
+  parsedToolCache.set(tool, next)
+  return next
+}
+
+type CachedTurnEvents = {
+  sessionId: string
+  joined: readonly UserTurn[] | undefined
+  usedTools: readonly (ToolEntry | undefined)[]
+  events: readonly AgentEvent[]
+}
+
+const turnEventsCache = new WeakMap<Turn, CachedTurnEvents>()
+
+function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 export function agentTranscript(
   sessionId: string,
   turns: readonly Turn[],
   tools: ConversationView["tools"],
 ): Transcript {
   const events: AgentEvent[] = []
-  const push = (id: string, payload: AgentEventPayload, raw: JsonValue = null) => {
-    events.push({
-      id,
-      sessionId,
-      seq: events.length,
-      ts: null,
-      agentPath: [],
-      payload,
-      raw,
-    })
-  }
   const answers = new Set<string>()
   for (const turn of turns) {
     if (
@@ -74,10 +121,7 @@ export function agentTranscript(
     turns.filter((turn): turn is UserTurn => turn.from === "user"),
     answers,
   )
-  const toolsByExecution = new Map<
-    string,
-    Map<string, ConversationView["tools"][number]>
-  >()
+  const toolsByExecution = new Map<string, Map<string, ToolEntry>>()
   for (const tool of tools) {
     if (isViewCall(tool)) continue
     let byToolId = toolsByExecution.get(tool.turnId)
@@ -91,20 +135,58 @@ export function agentTranscript(
     if (turn.from === "user") {
       if (turn.steeringTarget && answers.has(turn.steeringTarget)) continue
       if (turn.receipt !== "queued")
-        push(turn.id, {
-          type: "user_message",
-          text: contentText(turn.content),
-          synthetic: false,
+        events.push({
+          id: turn.id,
+          sessionId,
+          seq: events.length,
+          ts: null,
+          agentPath: [],
+          payload: {
+            type: "user_message",
+            text: contentText(turn.content),
+            synthetic: false,
+          },
+          raw: null,
         })
       continue
     }
     if (turn.status === "injected") continue
-    const runs = answerRuns(
-      turn.parts,
-      turn.turnId === undefined ? undefined : steeringByTarget.get(turn.turnId),
-    )
+    const joined =
+      turn.turnId === undefined ? undefined : steeringByTarget.get(turn.turnId)
     const turnTools =
       turn.turnId !== undefined ? toolsByExecution.get(turn.turnId) : undefined
+    const usedTools: (ToolEntry | undefined)[] = []
+    for (const part of turn.parts) {
+      if (part.kind === "tool") usedTools.push(turnTools?.get(part.toolId))
+    }
+    const cached = turnEventsCache.get(turn)
+    if (
+      cached &&
+      cached.sessionId === sessionId &&
+      sameList(cached.joined, joined) &&
+      sameList(cached.usedTools, usedTools)
+    ) {
+      for (const event of cached.events) {
+        events.push(
+          event.seq === events.length ? event : { ...event, seq: events.length },
+        )
+      }
+      continue
+    }
+    const turnEvents: AgentEvent[] = []
+    const push = (id: string, payload: AgentEventPayload, raw: JsonValue = null) => {
+      const event: AgentEvent = {
+        id,
+        sessionId,
+        seq: events.length + turnEvents.length,
+        ts: null,
+        agentPath: [],
+        payload,
+        raw,
+      }
+      turnEvents.push(event)
+    }
+    const runs = answerRuns(turn.parts, joined)
     let buffered = ""
     let bufferKind: "text" | "thought" = "text"
     let bufferOffset = 0
@@ -193,14 +275,7 @@ export function agentTranscript(
         }
         flush()
         const callId = JSON.stringify([tool.turnId, tool.toolId])
-        let input: JsonValue = tool.input || null
-        if (tool.input) {
-          try {
-            input = JSON.parse(tool.input) as JsonValue
-          } catch (ignored) {
-            void ignored
-          }
-        }
+        const { input, structured } = parsedToolPayloads(tool)
         push(
           `${callId}:start`,
           {
@@ -220,7 +295,7 @@ export function agentTranscript(
             result: {
               text: tool.details,
               isError: tool.status === "failed",
-              structured: structured(tool.structuredContent),
+              structured,
               images: [],
             },
           })
@@ -249,6 +324,13 @@ export function agentTranscript(
         execution,
       )
     }
+    turnEventsCache.set(turn, {
+      sessionId,
+      joined,
+      usedTools,
+      events: turnEvents,
+    })
+    for (const event of turnEvents) events.push(event)
   }
   const builder = new TranscriptBuilder({ sessionId })
   builder.push(events)
