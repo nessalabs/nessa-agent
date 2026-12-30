@@ -4,6 +4,7 @@ pub mod chats;
 mod far_turn;
 pub mod folders;
 mod heard;
+mod in_time;
 mod keeper;
 mod locks;
 mod own_copies;
@@ -16,6 +17,7 @@ pub use chats::{
     Handed, Handovers, Histories, InvitationDesk, MoveSettings, ParcelFiles, Received, SignedInAs,
 };
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
+pub(crate) use in_time::in_time;
 pub use own_copies::{
     AskForStart, NotDone, NotStarted, OwnCopies, StartsFrom, WorkDone, WorkStands, WorkStart,
     LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF,

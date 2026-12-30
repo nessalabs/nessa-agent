@@ -658,8 +658,10 @@ const workspaceSlice = createSlice({
       base.baseChosen(state, payload),
     baseAsked: (state, { payload }: Payload<{ sessionId: string }>) =>
       base.baseAsked(state, payload),
-    baseRefused: (state, { payload }: Payload<{ sessionId: string }>) =>
-      base.baseRefused(state, payload),
+    baseRefused: (
+      state,
+      { payload }: Payload<{ sessionId: string; messageId: string }>,
+    ) => base.baseRefused(state, payload),
     baseUnsure: (state, { payload }: Payload<{ sessionId: string }>) =>
       base.baseUnsure(state, payload),
     accessChanging: (

@@ -44,7 +44,7 @@ stateDiagram-v2
     Open --> Open: choose another place
     Open --> Asked: a message is sent with the place
     Asked --> Made: the gateway made the chat
-    Asked --> Open: the gateway refused the place
+    Asked --> Open: the gateway refused the place, and no other message is on its way
     Asked --> Unsure: no answer, or the app stopped
     Unsure --> Unsure: sent again with the same place
     Unsure --> Made: the gateway made the chat, or already had
@@ -55,6 +55,9 @@ Only the gateway's own refusal of the place opens the choice again: the folder i
 repository, the branch is not there, the folder is on another branch, Git could
 not make the worktree, or this gateway makes no worktrees. Any other failure leaves open whether the chat was made, so it is
 `Unsure`.
+
+A refusal doesn't open the choice while another message is on its way with the same
+place. That message's own answer does.
 
 After a restart the choice is `Unsure` while any message is still on its way, also when
 an earlier one was refused.
@@ -89,5 +92,6 @@ unit tests hold those.
 | Choose again while a message is on its way | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Treat no answer as a refusal | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Let a refusal answer for an earlier message | `ChatIsWhereShown` or `OnePlaceAsked` |
+| Open again while another message is on its way | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Forget the choice was sent when the app restarts | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Stay locked after a refusal | `LockHasReason` |

@@ -1,19 +1,11 @@
-use super::{NotStarted, OwnCopies};
+use super::{in_time, NotStarted, OwnCopies};
 use crate::{application::Project, domain::AwayError};
 use nessa_timer::clock;
-use std::{future::Future, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 pub const MOST_FILES_BY_ITSELF: usize = 50_000;
 pub const MOST_BYTES_BY_ITSELF: u64 = 1 << 30;
 pub const LONGEST_BY_ITSELF: Duration = Duration::from_secs(30);
-
-async fn in_time<T>(
-    until: clock::Instant,
-    looks: impl Future<Output = Result<T, AwayError>>,
-) -> Result<T, AwayError> {
-    let looked = clock::timeout_at(until, looks).await;
-    looked.unwrap_or_else(|_| Err(AwayError::Git("looking took too long".into())))
-}
 
 impl OwnCopies {
     pub(super) async fn starts_by_itself(
@@ -22,7 +14,8 @@ impl OwnCopies {
         folder: Option<PathBuf>,
         who: String,
     ) -> Result<(), NotStarted> {
-        let until = clock::now() + self.longest_by_itself;
+        let ends = || Some(clock::now() + self.longest_by_itself);
+        let until = ends();
         let looked = match folder.as_deref() {
             Some(folder) => in_time(until, self.worktrees.project(folder)).await,
             None => Err(AwayError::NoProject),
@@ -35,13 +28,14 @@ impl OwnCopies {
                     return Ok(self.records.save(&kept)?);
                 }
             }
-            self.make_way(&kept, "it is asked for again", &who).await?;
+            let makes_way = self.make_way(&kept, "it is asked for again", &who);
+            in_time(ends(), makes_way).await?;
         }
         let fits = match looked {
             Ok(project) => in_time(until, self.leaves_nothing_out(project)).await,
             Err(error) => Err(error),
         };
-        let (project, branch) = match fits {
+        let (project, branch, tip) = match fits {
             Ok(Some(fits)) => fits,
             Ok(None) => return Ok(()),
             Err(AwayError::NoProject | AwayError::NotGit | AwayError::NoCommit) => return Ok(()),
@@ -53,6 +47,7 @@ impl OwnCopies {
         match self
             .make(
                 self.copy_for(chat.clone(), project, branch, who),
+                &tip,
                 Some(self.longest_by_itself),
             )
             .await
@@ -68,12 +63,14 @@ impl OwnCopies {
     async fn leaves_nothing_out(
         &self,
         project: Project,
-    ) -> Result<Option<(Project, String)>, AwayError> {
+    ) -> Result<Option<(Project, String, String)>, AwayError> {
         let (trees, root) = (&self.worktrees, &project.root);
         let Some(branch) = trees.branch_there(root).await? else {
             return Ok(None);
         };
-        let tip = trees.tip(root, &branch).await?;
+        let Some(tip) = trees.tip(root, &branch).await? else {
+            return Ok(None);
+        };
         if !trees.has_folder(root, &branch, &project.within).await? {
             return Ok(None);
         }
@@ -87,7 +84,7 @@ impl OwnCopies {
         let is_left_out =
             trees.is_not_whole(root).await?.is_some() || trees.has_open_changes(root).await?;
         let is_still_there = trees.branch_there(root).await?.as_ref() == Some(&branch)
-            && trees.tip(root, &branch).await? == tip;
-        Ok((!is_left_out && is_still_there).then_some((project, branch)))
+            && trees.tip(root, &branch).await?.as_ref() == Some(&tip);
+        Ok((!is_left_out && is_still_there).then_some((project, branch, tip)))
     }
 }

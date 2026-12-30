@@ -221,7 +221,13 @@ describe("drafts after a restart", () => {
       store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
       void send(store, draftId)
       await settle(20)
-      if (wasRefused) store.dispatch(workspaceActions.baseRefused({ sessionId: draftId }))
+      if (wasRefused)
+        store.dispatch(
+          workspaceActions.baseRefused({
+            sessionId: draftId,
+            messageId: outboxOf(store, draftId)[0].id,
+          }),
+        )
       await settle(20)
 
       const later = await opened(disk)
@@ -244,7 +250,12 @@ describe("drafts after a restart", () => {
     void send(store, draftId)
     await settle(20)
     expect(outboxOf(store, draftId)).toHaveLength(2)
-    store.dispatch(workspaceActions.baseRefused({ sessionId: draftId }))
+    store.dispatch(
+      workspaceActions.baseRefused({
+        sessionId: draftId,
+        messageId: outboxOf(store, draftId)[0].id,
+      }),
+    )
     await settle(20)
 
     const later = await opened(disk)

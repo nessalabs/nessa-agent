@@ -6,6 +6,7 @@ pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
 use super::{
     aways::{now_ms, NESSA},
+    in_time,
     locks::Locks,
     AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, Project, ThreadStands, Threads,
     Worktrees,
@@ -146,7 +147,8 @@ impl OwnCopies {
             self.make_way(&kept, "it is asked for again", &copy.made_by)
                 .await?;
         }
-        self.make(copy, None).await
+        let tip = format!("refs/heads/{}", copy.from);
+        self.make(copy, &tip, None).await
     }
 
     fn copy_for(&self, chat: String, project: Project, from: String, who: String) -> OwnCopy {
@@ -190,14 +192,20 @@ impl OwnCopies {
         }
     }
 
-    async fn make(&self, mut copy: OwnCopy, longest: Option<Duration>) -> Result<(), NotStarted> {
+    async fn make(
+        &self,
+        mut copy: OwnCopy,
+        commit: &str,
+        longest: Option<Duration>,
+    ) -> Result<(), NotStarted> {
+        let ends = || longest.map(|longest| clock::now() + longest);
         if let Some(kept) = self.records.read_kept(&copy.chat)? {
             self.end_if_gone(&kept).await?;
         }
-        let is_free = self
+        let looks = self
             .worktrees
-            .is_free(&copy.project, &copy.folder, &copy.branch)
-            .await?;
+            .is_free(&copy.project, &copy.folder, &copy.branch);
+        let is_free = in_time(ends(), looks).await?;
         if !is_free {
             return Err(AwayError::Git(format!(
                 "there is already a folder {} or a branch {}",
@@ -209,13 +217,7 @@ impl OwnCopies {
         self.records.save(&copy)?;
         let made = self
             .worktrees
-            .make_from(
-                &copy.project,
-                &copy.folder,
-                &copy.branch,
-                &copy.from,
-                longest,
-            )
+            .make_from(&copy.project, &copy.folder, &copy.branch, commit, longest)
             .await;
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
@@ -225,7 +227,8 @@ impl OwnCopies {
         });
         if let Err(error) = kept {
             let cause = error.to_string();
-            if let Err(stays) = self.take_back(&copy, &cause, &copy.made_by).await {
+            let takes_back = self.take_back(&copy, &cause, &copy.made_by);
+            if let Err(stays) = in_time(ends(), takes_back).await {
                 tracing::warn!(%stays, chat = copy.chat, "a chat's own copy was not cleaned up");
                 return Err(NotStarted::LeftBehind(error));
             }

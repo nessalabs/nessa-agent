@@ -34,8 +34,8 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-002**: A chat with its own worktree is made with the chosen branch and works in a new folder. A chat in the project's folder names no place, so it is made as it always was.
   Required scenarios: own-worktree-is-sent, project-folder-sends-nothing, gateway-gets-the-place, own-worktree-in-the-window
 
-- **BASECHOICE-003**: All tries of a first message name the place that is shown. The place can't change while one is on its way, opens again only when the gateway refuses the place itself, and stays after no answer, also when a later try is refused.
-  Required scenarios: held-while-asked, refused-opens-again, no-answer-keeps-the-place, closed-while-asked, project-joined
+- **BASECHOICE-003**: All tries of a first message name the place that is shown. The place can't change while one is on its way, opens again only when the gateway refuses the place itself and no other message is on its way, and stays after no answer, also when a later try is refused.
+  Required scenarios: held-while-asked, refused-opens-again, another-message-on-its-way, no-answer-keeps-the-place, closed-while-asked, project-joined
 
 - **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to that project's folder.
   Required scenarios: comes-back, second-message-on-its-way, failed-before-it-was-asked, kept-without-a-place, another-project

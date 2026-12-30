@@ -1,7 +1,7 @@
 mod work;
 
 use crate::{
-    application::{Cleared, DroppedBranch, HeldWork, Holds, Project, Worktrees},
+    application::{in_time, Cleared, DroppedBranch, HeldWork, Holds, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -274,7 +274,7 @@ impl GitWorktrees {
         folder: &Path,
         branch: &str,
         from: &str,
-        longest: Option<Duration>,
+        until: Option<clock::Instant>,
     ) -> Result<(), AwayError> {
         if let Some(parent) = folder.parent() {
             nessa_local_storage::create_directory(parent).map_err(git_failed)?;
@@ -288,34 +288,34 @@ impl GitWorktrees {
             folder.as_os_str(),
             OsStr::new(from),
         ];
-        self.run(project, None, worktree("add", &new)).await?;
-        self.fill_from_its_branch(folder, longest).await
+        let adds = worktree("add", &new);
+        self.run_until(until, project, &adds).await?;
+        let fills = words(["reset", "--quiet", "--hard", "--no-recurse-submodules"]);
+        self.run_until(until, folder, &fills).await
     }
 
-    async fn fill_from_its_branch(
+    async fn run_until(
         &self,
-        folder: &Path,
-        longest: Option<Duration>,
+        until: Option<clock::Instant>,
+        at: &Path,
+        args: &[OsString],
     ) -> Result<(), AwayError> {
         let mut told = tempfile::tempfile().map_err(git_failed)?;
-        let mut fills = self
-            .git(folder)
-            .args(["reset", "--quiet", "--hard", "--no-recurse-submodules"])
+        let mut runs = self
+            .git(at)
+            .args(args)
             .stdout(Stdio::null())
             .stderr(told.try_clone().map_err(git_failed)?)
             .spawn()
             .map_err(git_failed)?;
-        let ended = match longest {
-            None => fills.wait().await,
-            Some(longest) => match clock::timeout(longest, fills.wait()).await {
-                Ok(ended) => ended,
-                Err(_) => {
-                    fills.kill().await.map_err(git_failed)?;
-                    return Err(AwayError::Git("copying the files took too long".into()));
-                }
-            },
+        let ended = match in_time(until, async { runs.wait().await.map_err(git_failed) }).await {
+            Ok(ended) => ended,
+            Err(error) => {
+                runs.kill().await.map_err(git_failed)?;
+                return Err(error);
+            }
         };
-        if ended.map_err(git_failed)?.success() {
+        if ended.success() {
             return Ok(());
         }
         let mut why = Vec::new();
@@ -467,15 +467,9 @@ impl Worktrees for GitWorktrees {
         from: &str,
         longest: Option<Duration>,
     ) -> Result<(), AwayError> {
-        self.add(
-            project,
-            folder,
-            branch,
-            &format!("refs/heads/{from}"),
-            longest,
-        )
-        .await?;
-        for path in self.secrets_missing(project, folder).await? {
+        let until = longest.map(|longest| clock::now() + longest);
+        self.add(project, folder, branch, from, until).await?;
+        for path in in_time(until, self.secrets_missing(project, folder)).await? {
             if let Err(error) = put_beside(project, folder, &path) {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");
             }

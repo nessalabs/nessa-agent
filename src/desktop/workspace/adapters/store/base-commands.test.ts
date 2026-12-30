@@ -179,6 +179,25 @@ describe("where a new chat works", () => {
     expect(await sent).toBe("sent")
   })
 
+  it("[BASECHOICE-003|unit|another-message-on-its-way] stays closed after a refusal while another message is on its way", async () => {
+    const chat = await newChat()
+    chat.byItself(true)
+    chat.source.hold("send")
+    void chat.send()
+    void chat.send()
+    await settle()
+    const [first, second] = chat.store.getState().workspace.outbox[chat.sessionId] ?? []
+    if (!first || !second) throw new Error("two messages are on their way")
+    const { sessionId } = chat
+    chat.store.dispatch(workspaceActions.baseRefused({ sessionId, messageId: first.id }))
+    chat.byItself(false)
+    void chat.send()
+    await settle()
+    const bases = chat.starts().map((start) => start?.base)
+    expect(bases.length).toBeGreaterThan(1)
+    expect(new Set(bases.map((base) => JSON.stringify(base)))).toHaveLength(1)
+  })
+
   it.each([
     "not_a_repository",
     "branch_not_found",

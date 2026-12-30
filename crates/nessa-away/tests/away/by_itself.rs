@@ -205,10 +205,16 @@ async fn spec_chatbase_010_never_refused_for_it() {
                 MOST_BYTES_BY_ITSELF + 1
             ),
         ),
-        ("status", "git commit -q --allow-empty -m Later".to_owned()),
+        (
+            "status",
+            "git -c user.name=N -c user.email=n@example.com commit -q --allow-empty -m Later"
+                .to_owned(),
+        ),
         ("status", "git checkout -qb later".to_owned()),
         ("--show-toplevel", "exec sleep 60".to_owned()),
         ("status", "exec sleep 60".to_owned()),
+        ("add", "exec sleep 60".to_owned()),
+        ("check-ignore", "exec sleep 60".to_owned()),
         ("reset", "exit 9".to_owned()),
         ("reset", "exec sleep 60".to_owned()),
         (
@@ -243,4 +249,27 @@ async fn spec_chatbase_010_what_can_not_be_cleaned_up() {
     std::fs::remove_file(&held).unwrap();
     assert_eq!(project.starts_in(folder()).await, Ok(None));
     assert_eq!(project.own.keeps(CHAT), Ok(false));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_010_what_takes_too_long_to_clean_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = Project::with(git_that(dir.path(), "worktree", "exec sleep 60"));
+    let folder = Some(project.world.project.clone());
+    let started = clock::timeout(Duration::from_secs(30), project.starts_in(folder)).await;
+    assert!(matches!(started, Ok(Err(NotStarted::LeftBehind(_)))));
+    assert_eq!(project.own.keeps(CHAT), Ok(true));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_010_a_branch_that_moves_after_the_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let empties = "commit=$(git -c user.name=N -c user.email=n@example.com commit-tree -m Empty \"$(git mktree </dev/null)\"); git update-ref refs/heads/main \"$commit\"";
+    let project = Project::with(git_that(dir.path(), "add", empties));
+    let app = project.world.project.join("app");
+    let copy = project.starts_in(Some(app)).await.unwrap().unwrap();
+    assert_eq!(project.git(&["ls-tree", "-r", "main"]), "");
+    assert_eq!(read(&copy, "a.txt"), "one\n");
 }

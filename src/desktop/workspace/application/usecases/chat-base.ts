@@ -85,10 +85,13 @@ export function startsByItselfSet(
 
 export function baseRefused(
   state: WorkspaceState,
-  { sessionId }: { sessionId: string },
+  { sessionId, messageId }: { sessionId: string; messageId: string },
 ): WorkspaceState {
   const held = entry(state.baseChoices, sessionId)
-  return held?.state === "asked"
+  const isTheLastOne = (entry(state.outbox, sessionId) ?? []).every(
+    ({ id, delivery }) => id === messageId || delivery?.state === "failed",
+  )
+  return held?.state === "asked" && isTheLastOne
     ? withBase(state, sessionId, { ...held, state: "open" })
     : state
 }
