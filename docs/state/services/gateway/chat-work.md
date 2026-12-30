@@ -13,7 +13,7 @@ sources:
   - crates/nessa-away/src/infrastructure/working_copies.rs
   - crates/nessa-conversation/src/application/service/creating/chat_work.rs
   - crates/nessa-gateway-chat-work/src/handlers.rs
-sourceRevision: "2964f20baa52ca93b784bd51cd875c223bac0681"
+sourceRevision: "5e1bf7deac790f37ef822145de5dc95cc8073a66"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWork.tla
@@ -76,7 +76,8 @@ that it landed. So after a stop halfway there is nothing to repair but the audit
 Nessa knows which steps have their audit event. One that landed without it gets it
 before the next step, or the next time Nessa looks at its copies. When Nessa saw the step
 land, that is written down too, so the event does not depend on what happens to the
-branch later. A copy that owes an event is not cleaned up.
+branch later. A copy that owes an event, or has a step Git could not be asked about, is
+not cleaned up.
 
 ## Adding again after an undo
 
