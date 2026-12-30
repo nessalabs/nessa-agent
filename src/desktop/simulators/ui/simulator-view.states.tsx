@@ -113,6 +113,13 @@ const allOn = {
 const heldAs = (phoneId: string, held: Partial<Held>) =>
   showing(allOn, {}, phoneId, undefined, held)
 export const Lying = heldAs("17", { orientation: "landscape_left" })
+const duoOnly = (power: Phone["power"]) => ({
+  phones: samplePhones
+    .filter(({ phoneId }) => phoneId === "duo")
+    .map((phone) => ({ ...phone, power })),
+})
+export const FoldOff = showing(duoOnly("off"), {}, "duo")
+export const FoldStarting = showing(duoOnly("starting"), {}, "duo")
 export const FoldClosed = heldAs("duo", { hinge: 0 })
 export const FoldSlid: State = {
   ...heldAs("duo", { hinge: 180 }),

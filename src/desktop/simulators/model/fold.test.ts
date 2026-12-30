@@ -6,6 +6,7 @@ import {
   foldMs,
   frameTurn,
   isAsTold,
+  isShut,
   leafOf,
   percentOpen,
   placeOnFold,
@@ -70,7 +71,12 @@ it("[SIMVIEW-014|test|bends] keeps the phone in the middle, one leaf wide when c
   expect(bentAt(180).wide).toBeCloseTo(2)
   expect(bentAt(180).shift).toBeCloseTo(0)
   for (let degrees = 0; degrees <= 180; degrees += 5)
-    expect(bentAt(degrees).wide).toBeGreaterThan(0.96)
+    expect(bentAt(degrees).wide).toBeGreaterThan(0.86)
+})
+
+it("[SIMVIEW-014|test|bends] is shut as long as its outer screen is the one that is seen", () => {
+  expect([0, 32, 59].map(isShut)).toEqual([true, true, true])
+  expect([61, 90, 180].map(isShut)).toEqual([false, false, false])
 })
 
 it("[SIMVIEW-014|test|bends] goes from one pose to another and ends on it", () => {

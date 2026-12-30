@@ -22,7 +22,7 @@ export function PhoneDock({
 }) {
   const percent = folding ? percentOpen(folding.degrees) : 0
   return (
-    <div className="phone-controls">
+    <div className="phone-controls" data-folds={folding !== undefined || undefined}>
       <div className="phone-dock" role="toolbar" aria-label="Phone buttons">
         <IconButton
           {...button}
@@ -68,14 +68,14 @@ export function PhoneDock({
               type="range"
               className="desktop-slider phone-fold-slider"
               aria-label="How far it is open"
-              aria-valuetext={`${percent} %`}
+              aria-valuetext={`${percent}%`}
               min={0}
               max={flat}
               step={1}
               value={Math.round(folding.degrees)}
               onChange={(event) => folding.drag(Number(event.target.value))}
             />
-            <output className="phone-fold-percent">{percent} %</output>
+            <output className="phone-fold-percent">{percent}%</output>
           </div>
         ) : null}
       </div>

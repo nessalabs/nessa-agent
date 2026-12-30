@@ -290,7 +290,11 @@ export function SimulatorView({
                 phone.start(shown.phone?.phoneId)
               }}
             />
-            <div className="phone-controls" aria-hidden="true" />
+            <div
+              className="phone-controls"
+              data-folds={shown.phone?.model?.folds || undefined}
+              aria-hidden="true"
+            />
           </>
         )
     }

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode, RefObject } from "react"
 import type { FoldFaces } from "../adapters/browser/fold-faces"
-import { bentAt, eyeAway, leafOf, type Side } from "../model/fold"
+import { bentAt, eyeAway, isShut, leafOf, type Side } from "../model/fold"
 import type { PhoneModel } from "../model/phones"
 
 type Style = CSSProperties & Record<`--${string}`, number | string>
@@ -45,8 +45,8 @@ export function FoldBody({
   degrees: number
   roll: number
   side: Side
-  faces: RefObject<FoldFaces>
-  leaf: RefObject<HTMLDivElement | null>
+  faces?: RefObject<FoldFaces>
+  leaf?: RefObject<HTMLDivElement | null>
   children: ReactNode
 }) {
   const { yaw, raise, shift, wide } = bentAt(degrees)
@@ -61,12 +61,17 @@ export function FoldBody({
     rotate: `${roll}deg`,
   }
   const take = (part: keyof FoldFaces) => (canvas: HTMLCanvasElement | null) => {
-    faces.current[part] = canvas
+    if (faces) faces.current[part] = canvas
   }
   const on = (part: keyof FoldFaces) =>
     (part === "outside") === (side === "outside") ? children : null
   return (
-    <div className="phone-fold" data-bent={raise > 90 ? "shut" : "spread"} style={style}>
+    <div
+      className="phone-fold"
+      data-bent={isShut(degrees) ? "shut" : "spread"}
+      style={style}
+    >
+      <span className="fold-shadow" />
       <div
         className="fold-turner"
         style={{

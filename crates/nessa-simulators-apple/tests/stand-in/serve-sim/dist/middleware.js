@@ -37,9 +37,19 @@ const packet = (kind, bytes) => {
 
 const large = Buffer.alloc(3_000_000, 7)
 
-function stream(answer, note) {
-  const picture = join(folder, "picture.jpg")
-  if (existsSync(picture)) return void answer.write(packet(4, readFileSync(picture)))
+const still = (isInner) => {
+  const inner = join(folder, "inner.jpg")
+  const picture = isInner && existsSync(inner) ? inner : join(folder, "picture.jpg")
+  return existsSync(picture) ? packet(4, readFileSync(picture)) : undefined
+}
+
+function stream(answer, note, isInner, watching) {
+  const shown = still(isInner)
+  if (shown) {
+    watching.add(answer)
+    answer.on("close", () => watching.delete(answer))
+    return void answer.write(shown)
+  }
   const start = Buffer.concat([
     packet(4, Buffer.from("seed")),
     packet(1, Buffer.from("how")),
@@ -74,11 +84,13 @@ export function simMiddleware({ basePath, device, authToken }) {
   const seen = new Set()
   const now = {}
   const lines = new Set()
+  const watching = new Set()
+  const isInner = () => Boolean(world().folds) && (now.hinge ?? 0) >= 90
   const config = () => {
     const { width, height, orientation, folds } = { ...world(), ...now }
     if (!folds) return { width, height, orientation }
     const hinge = now.hinge ?? 0
-    const inner = hinge >= 90
+    const inner = isInner()
     return {
       width: inner ? 2007 : 1398,
       height: inner ? 2853 : 2034,
@@ -118,7 +130,7 @@ export function simMiddleware({ basePath, device, authToken }) {
         "content-type": "application/octet-stream",
         connection: "keep-alive",
       })
-      return stream(answer, note)
+      return stream(answer, note, isInner(), watching)
     }
     if (asked.url === `${helper}/ax/act`) {
       const ref = `@${JSON.parse(await text(asked)).ref}`
@@ -154,7 +166,10 @@ export function simMiddleware({ basePath, device, authToken }) {
         if (data[0] === 0x0e) {
           const ok = Boolean(world().folds)
           if (ok) {
+            const was = isInner()
             now.hinge = message.hinge
+            const shown = was === isInner() ? undefined : still(isInner())
+            if (shown) for (const each of watching) each.write(shown)
             note({ folded: message.hinge })
             tellAll()
           }

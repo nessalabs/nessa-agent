@@ -107,6 +107,8 @@ what the person is doing.
   Required scenarios: added, refused
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, and puts a picture of it in the message.
+  Required scenarios: person-folds-the-phone
 
 ## Who owns what
 
@@ -134,6 +136,7 @@ what the person is doing.
 - SIMVIEW-007: `model/touch.test.ts`, `model/phone-inputs.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-008: `ui/simulator-view.test.tsx` and `chat-views.test.tsx`.
 - SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
+- SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts`, with the same stand-in.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-014: `model/fold.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.

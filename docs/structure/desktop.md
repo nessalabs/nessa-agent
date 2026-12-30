@@ -249,6 +249,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,
+  `model/fold.ts` places the halves of a phone that folds and finds what is under
+  the pointer on them,
   `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
   draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
   beside the chat.

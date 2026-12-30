@@ -30,6 +30,11 @@ export function bentAt(degrees: number): Bent {
   return { yaw, raise, shift: -(least + most) / 2, wide: most - least }
 }
 
+export function isShut(degrees: number): boolean {
+  const { yaw, raise } = bentAt(degrees)
+  return raise + yaw > 90
+}
+
 export interface Leaf {
   readonly shape: number
   readonly rim: number
@@ -59,7 +64,7 @@ export function placeOnFold(
   side: Side,
 ): Part | undefined {
   const { yaw, raise, shift } = bentAt(degrees)
-  const isCoverSeen = Math.cos(radians(raise + yaw)) < 0
+  const isCoverSeen = isShut(degrees)
   if (isCoverSeen !== (side === "outside")) return undefined
   const turned = radians(isCoverSeen || at.x < shift ? raise + yaw : yaw)
   const along = (at.x - shift) / (Math.cos(turned) - (at.x * Math.sin(turned)) / eyeAway)

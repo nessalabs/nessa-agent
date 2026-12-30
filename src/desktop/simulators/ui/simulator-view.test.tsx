@@ -671,7 +671,7 @@ it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the p
   const { source, readers, inputs } = phones(duo)
   await show(source, "duo")
   await act(async () => readers[0]?.reader.draw(holds(0)))
-  expect(percent()).toBe("0 %")
+  expect(percent()).toBe("0%")
   const slider = host.querySelector<HTMLInputElement>("[type=range]")
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
@@ -681,12 +681,12 @@ it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the p
     slider?.dispatchEvent(new Event("input", { bubbles: true }))
   })
   expect(inputs).toEqual([{ kind: "fold", degrees: 92 }])
-  expect(percent()).toBe("51 %")
+  expect(percent()).toBe("51%")
   await act(async () => readers[0]?.reader.draw(holds(40)))
-  expect(percent()).toBe("51 %")
+  expect(percent()).toBe("51%")
   await act(async () => readers[0]?.reader.draw(holds(92)))
   await act(async () => readers[0]?.reader.draw(holds(36)))
-  expect(percent()).toBe("20 %")
+  expect(percent()).toBe("20%")
 })
 
 it("[SIMVIEW-014|test|refused] shows how the phone really is when it never folds", async () => {
@@ -696,9 +696,9 @@ it("[SIMVIEW-014|test|refused] shows how the phone really is when it never folds
   document.documentElement.dataset.motion = "reduced"
   await press("Closed")
   delete document.documentElement.dataset.motion
-  expect(percent()).toBe("0 %")
+  expect(percent()).toBe("0%")
   await pass(4_000)
-  expect(percent()).toBe("100 %")
+  expect(percent()).toBe("100%")
 })
 
 it("[SIMVIEW-014|test|bends] bends to a pose and presses its button in", async () => {
