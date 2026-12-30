@@ -679,7 +679,7 @@ Kani proofs. `crates/nessa-services/` runs one task for each service and owns th
 programs through Shepherd, the rows and the record in `services.sqlite3`, and the logs.
 `crates/nessa-gateway-services/` answers the `services.*` calls and gives agents the built-in
 `nessa-services` tools.
-`nessa-server/src/composition/services.rs` wires all of it and ends the services of a chat that is gone.
+`nessa-server/src/composition/project_tools.rs` wires all of it, and `nessa-gateway-services` ends the services of a chat that is gone.
 `nessa-conversation` knows only its port `ChatServices`: what to show beside a chat,
 whether its services stay still while it moves, and that a chat left or goes.
 

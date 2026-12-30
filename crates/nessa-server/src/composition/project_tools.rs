@@ -15,37 +15,34 @@ mod for_agents {
     use std::sync::Arc;
 
     use nessa_conversation::application::ConversationService;
-    use nessa_gateway_databases::infrastructure::{ProgramReader, RecordFiles};
-    use nessa_gateway_databases::{reading::Reading, DatabaseTools};
+    use nessa_gateway_databases::infrastructure::by_this_program;
+    use nessa_gateway_databases::DatabaseTools;
     use nessa_gateway_machines::agents::application::HostEnvironment;
-    use nessa_gateway_services::ServiceTools;
+    use nessa_gateway_services::{keep_told, BesideChats, ServiceTools};
 
     use super::super::{
         leader::Leader,
         local_auth::{conversation_root, SystemClock},
-        services::{self, BesideChats},
+        mcp_servers::server_environment,
+        startup_capture::StartupSearchPath,
     };
     use super::{ProjectTools, Services};
     use crate::conversation::application::ChatServices;
     use crate::mcp_servers::application::BuiltInServer;
-
-    fn databases(namespace: &Path) -> Option<Arc<Reading>> {
-        let reader = ProgramReader::of_this_program()
-            .inspect_err(|why| tracing::error!(%why, "databases can't be read this run"))
-            .ok()?;
-        let record = conversation_root(namespace).join("audit").join("databases");
-        let record = RecordFiles::new(record, Arc::new(SystemClock));
-        Some(Reading::new(Arc::new(reader), Arc::new(record)))
-    }
 
     impl ProjectTools {
         pub(in crate::composition) async fn compose(
             namespace: &Path,
             host_environment: Arc<dyn HostEnvironment>,
         ) -> Self {
+            let environment = server_environment(|key| std::env::var_os(key));
+            let environment = environment.into_iter().collect();
+            let search_path = StartupSearchPath::of(host_environment, std::env::var_os("PATH"));
+            let services = nessa_services_host::open(namespace, environment, search_path).await;
+            let record = conversation_root(namespace).join("audit").join("databases");
             Self {
-                services: services::compose(namespace, host_environment).await,
-                databases: databases(namespace),
+                services,
+                databases: by_this_program(record, Arc::new(SystemClock)),
             }
         }
 
@@ -78,7 +75,7 @@ mod for_agents {
         pub(in crate::composition) fn attach(self, chats: &ConversationService, leader: &Leader) {
             if let Some((tools, services)) = self.services {
                 tools.attach(chats.clone());
-                let told = services::keep_told(services, chats.clone());
+                let told = keep_told(services, chats.clone());
                 leader.scheduler().spawn("services", Box::pin(told));
             }
             if let Some(tools) = self.databases {

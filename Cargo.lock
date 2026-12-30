@@ -6132,6 +6132,7 @@ dependencies = [
  "nessa-product-values",
  "nessa-services",
  "nessa-services-host",
+ "nessa-session-view",
  "serde",
  "serde_json",
  "tempfile",

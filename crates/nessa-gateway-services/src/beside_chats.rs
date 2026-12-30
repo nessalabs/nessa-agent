@@ -1,72 +1,17 @@
-use std::{
-    collections::{HashMap, HashSet},
-    ffi::OsString,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::collections::{HashMap, HashSet};
 
 use nessa_conversation::application::{
     derived_id, ChatServices, CompanionWords, ConversationError, ConversationFuture,
     ConversationService, Still, StillFuture,
 };
-use nessa_gateway_machines::agents::application::HostEnvironment;
-use nessa_sdk::search_path::LaunchSearchPath;
+use nessa_conversation_core::ConversationId;
 use nessa_services::{
     application::Services,
     domain::{Service, State},
 };
-use nessa_services_host::{LogFiles, LoopbackPorts, ShepherdKeeper, SqlServices};
-use nessa_session_view::{domain::ConversationId, view::CompanionLends};
+use nessa_session_view::view::CompanionLends;
 
-use super::startup_capture::StartupSearchPath;
-
-const OLD_GATEWAY_GOES_WITHIN: Duration = Duration::from_secs(10);
-
-pub(super) async fn compose(
-    namespace: &Path,
-    host_environment: Arc<dyn HostEnvironment>,
-) -> Option<Services> {
-    let environment = super::mcp_servers::server_environment(|key| std::env::var_os(key));
-    let search_path = StartupSearchPath::of(host_environment, std::env::var_os("PATH"));
-    compose_from(namespace, environment.into_iter().collect(), search_path).await
-}
-
-async fn compose_from(
-    namespace: &Path,
-    environment: Vec<(OsString, OsString)>,
-    search_path: Arc<dyn LaunchSearchPath>,
-) -> Option<Services> {
-    let opened = open(namespace.join("services"), environment, search_path).await;
-    opened
-        .inspect_err(|why| tracing::error!(%why, "services are off this run"))
-        .ok()
-}
-
-async fn open(
-    root: PathBuf,
-    environment: Vec<(OsString, OsString)>,
-    search_path: Arc<dyn LaunchSearchPath>,
-) -> Result<Services, String> {
-    nessa_local_storage::create_directory(&root).map_err(|error| error.to_string())?;
-    let logs = LogFiles::new(root.join("logs"));
-    let records = root.join("kept");
-    let keeper = ShepherdKeeper::new(records, logs.clone(), environment, search_path)
-        .map_err(|why| format!("{why:?}"))?;
-    let store = SqlServices::open(&root.join("services.sqlite3"), OLD_GATEWAY_GOES_WITHIN)
-        .await
-        .map_err(|problem| problem.0)?;
-    Services::open(
-        Arc::new(keeper),
-        Arc::new(store),
-        Arc::new(LoopbackPorts),
-        Arc::new(logs),
-    )
-    .await
-    .map_err(|problem| problem.0)
-}
-
-pub(super) struct BesideChats(pub(super) Services);
+pub struct BesideChats(pub Services);
 
 fn counted(count: usize, word: &str) -> String {
     format!("{count} {word}")
@@ -147,7 +92,7 @@ impl ChatServices for BesideChats {
     }
 }
 
-pub(super) async fn keep_told(services: Services, chats: ConversationService) {
+pub async fn keep_told(services: Services, chats: ConversationService) {
     tokio::join!(
         end_of_gone_chats(&services, &chats),
         tell(&services, &chats)
@@ -187,5 +132,5 @@ async fn tell(services: &Services, chats: &ConversationService) {
 }
 
 #[cfg(test)]
-#[path = "../../tests/composition/services.rs"]
+#[path = "../tests/beside_chats/mod.rs"]
 mod tests;
