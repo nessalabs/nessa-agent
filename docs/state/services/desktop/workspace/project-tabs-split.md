@@ -3,7 +3,7 @@ id: desktop-workspace-project-tabs-split
 title: Keep a project's tabs still beside a split
 kind: statechart
 status: implemented
-sourceRevision: "6f1b323c0086e34f8558b04bc5a09cee0dcb3efe"
+sourceRevision: "474596adb11f44dea463e15324f0903373d13fc3"
 parent: desktop-workspace
 summary: In the tabs view a chat can open beside the one a tab draws, and focus
   can move between the two. The tabs, and the project the sidebar marks, follow
@@ -103,6 +103,9 @@ stateDiagram-v2
     Held --> Closed: its pane closes, or the tab holding it closes
     OwnTab --> Closed: its tab closes
 ```
+
+Splits end with the app: when Nessa starts again a page that stood in another
+tab's split is a tab of its own in the place that held it.
 
 A page may stand beside the coordinator, whose tab keeps a chat of the same
 project out: that chat gets a tab of its own. `page-slot.tsx` moves the page's
