@@ -31,6 +31,7 @@ const unknown: ChatKeys = {}
 export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
   let names: Names = new Set()
   let asked = 0
+  let listed = false
   let heard = 0
   let turned = 0
   const listeners = new Set<() => void>()
@@ -45,6 +46,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
     for (const listener of listeners) listener()
   }
   const list = async (sessionId?: string) => {
+    listed = true
     const mine = ++asked
     const told = await gateway.list(sessionId)
     if (told.ok) learn(told.value, mine)
@@ -55,17 +57,18 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
     answer: () => Promise<Answered<SavedSecrets>>,
     sessionId?: string,
   ) => {
+    const mine = ++asked
     const told = await answer()
     turned++
     if (!told.ok) {
       for (const chat of chats.values()) chat.look()
       return told
     }
-    const mine = ++asked
-    learn(told.value, mine)
-    for (const [id, chat] of chats)
-      if (id === sessionId) chat.hears(told, mine)
-      else chat.look()
+    if (asked === mine) {
+      learn(told.value, mine)
+      if (sessionId !== undefined) chats.get(sessionId)?.hears(told, mine)
+    } else void list(sessionId)
+    for (const [id, chat] of chats) if (id !== sessionId) chat.look()
     return told
   }
 
@@ -116,7 +119,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
       snapshot: () => names,
       subscribe: (listener) => {
         listeners.add(listener)
-        if (asked === 0) void list()
+        if (!listed && heard === 0) void list()
         return () => void listeners.delete(listener)
       },
     },

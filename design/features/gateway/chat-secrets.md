@@ -81,7 +81,8 @@ This is the second of the project tools, after
 - **A window goes by the gateway's answer, not by its own copy of the list.** The copy can be
   old: a day ends, the gateway restarts, another window takes a key back. So the list is read
   again when an ask appears and after every refusal, and "Tell the agent" asks the gateway
-  first.
+  first. The list that comes back with a change counts as old as the moment the change was
+  sent. When anything else was asked since, it is dropped and the list is read again.
 - **While the page is open, the card in the chat only says "Asked for in Keys".** One ask has
   one field.
 - **"Ask me first" of the mock is not built.** It is a question for each command, which the
@@ -186,6 +187,8 @@ When the agent asks again, that is another view. The model is on the [state page
   see the truth, so it could not show that. Now each window has a copy that may be old. They
   also found that a chat could be shown another key than the one it uses when two are kept
   under one name.
+- A review of the pull request found that a window took the list that was answered last for
+  the newest one. Two keys given at once could leave one out.
 - An independent review of the first plan found that a press is no proof of a key, that a
   view opens again after its turn and would have asked for ever, and that `show_view` would
   have asked for keys in chats that can't use one. The tool moved to the server for keys,
