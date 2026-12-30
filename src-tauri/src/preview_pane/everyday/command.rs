@@ -1,7 +1,6 @@
-use nessa_browser_contracts::everyday::Hold;
+use nessa_browser_contracts::everyday::{Hold, VisitRowWire, VisitWire};
 use serde::{Deserialize, Serialize};
 
-use super::journal::{VisitRowWire, VisitWire};
 use super::store::{DownloadWire, PermissionWire, Travel};
 use crate::platform::TrackpadTap;
 

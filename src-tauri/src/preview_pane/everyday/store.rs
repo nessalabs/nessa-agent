@@ -4,16 +4,15 @@ use std::path::{Path, PathBuf};
 
 use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
 use nessa_browser_contracts::everyday::{
-    DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStack,
-    HistoryStore, PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore,
-    SitePrompt,
+    DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, Found, History, HistoryStack,
+    HistoryStore, Journal, Listed, PermissionAnswer, Recorded, SavedDownload, SiteOrigin,
+    SitePermissionStore, SitePrompt,
 };
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::journal::{Found, Journal, Listed};
 use super::menu::{Armed, MenuLine};
 use super::message::Settle;
 
