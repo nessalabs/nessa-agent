@@ -58,7 +58,9 @@ stateDiagram-v2
 ```
 
 The chat does not add while a turn runs in it or in a thread that shares its copy, and
-no turn starts in any of them until it is done. One chat adds at a time in a repository.
+no turn starts in any of them until it is done. None of them is deleted or moved to
+another machine meanwhile either: Nessa reads who asks, whether the chat still stands and
+where it works again once it holds them all. One chat adds at a time in a repository.
 
 Saving is a step of its own on the chat's branch: it is written down, the branch moves
 from the commit the save was made for, and the audit event is written.

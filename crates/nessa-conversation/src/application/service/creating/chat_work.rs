@@ -48,13 +48,15 @@ impl ConversationService {
         let _threads = self.thread_admission(id).await;
         let _admission = self.admit().await?;
         self.owner_asks(id, caller).await?;
+        let family = self.thread_family(id);
+        let chats = self.all_in(&family, id)?;
+        let _held = self.nothing_starts_in(&chats).await?;
+        self.owner_asks(id, caller).await?;
+        self.still_stands(&family).await?;
         let copies = match self.inner.environment.working_copies() {
             Some(copies) if !self.works_elsewhere(id)? => copies,
             _ => return Ok(WorkOutcome::NoWorktree),
         };
-        let family = self.thread_family(id);
-        let chats = self.all_in(&family, id)?;
-        let _starts = self.no_turn_starts_in(&chats).await?;
         for chat in &chats {
             if self.holds_work(chat).await? {
                 return Err(ConversationError::TurnRunning);
@@ -81,6 +83,13 @@ impl ConversationService {
         Ok(())
     }
 
+    async fn still_stands(&self, family: &ConversationId) -> Result<(), ConversationError> {
+        match load_conversation(self.inner.metadata.as_ref(), family).await? {
+            Some(record) if record.deletion().is_none() => Ok(()),
+            _ => Err(ConversationError::Deleted),
+        }
+    }
+
     fn works_elsewhere(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let Some(machines) = self.inner.environment.other_machines() else {
             return Ok(false);
@@ -89,7 +98,7 @@ impl ConversationService {
         Ok(machines.own_folder(id)?.is_some() || machines.own_folder(&family)?.is_some())
     }
 
-    async fn no_turn_starts_in(
+    async fn nothing_starts_in(
         &self,
         chats: &[ConversationId],
     ) -> Result<Vec<OwnedMutexGuard<()>>, ConversationError> {

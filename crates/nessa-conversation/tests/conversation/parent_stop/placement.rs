@@ -992,6 +992,51 @@ async fn spec_chatwork_007_a_chat_that_stays_busy() {
 }
 
 #[tokio::test]
+async fn spec_chatwork_007_a_chat_that_is_deleted_meanwhile() {
+    for by_thread in [false, true] {
+        let family = Family::new().await;
+        let (service, parent) = (&family.service, &family.parent);
+        let work = hold_turn(service, &family.provider, parent, "parent").await;
+        let child = id();
+        family.starts("child", child.clone(), None).await;
+        work.send(()).unwrap();
+        family.adds_when_all_are_idle(parent).await;
+        family.copies.asked.lock().unwrap().clear();
+        let asking = if by_thread { &child } else { parent };
+        let gate = service.inner.records.mode_changes().lock(parent).await;
+        let mut delete = Box::pin(service.delete(parent.clone(), caller("delete")));
+        let mut add = Box::pin(family.adds(asking));
+        let early = tokio::time::timeout(Duration::from_millis(300), &mut delete).await;
+        assert!(early.is_err());
+        let early = tokio::time::timeout(Duration::from_millis(300), &mut add).await;
+        assert!(early.is_err());
+        drop(gate);
+        let (_deleted, added) = tokio::join!(delete, add);
+        assert!(
+            matches!(added, Err(ConversationError::Deleted)),
+            "{added:?}"
+        );
+        assert!(family.copies.asked.lock().unwrap().is_empty());
+        family.end().await;
+    }
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_a_chat_that_moves_away_meanwhile() {
+    let family = Family::new().await;
+    let gates = family.service.inner.records.mode_changes();
+    let gate = gates.lock(&family.parent).await;
+    let mut add = Box::pin(family.adds(&family.parent));
+    let early = tokio::time::timeout(Duration::from_millis(300), &mut add).await;
+    assert!(early.is_err());
+    *family.places.returned.lock().unwrap() = Some(family.parent.clone());
+    drop(gate);
+    assert_eq!(add.await.unwrap(), WorkOutcome::NoWorktree);
+    assert!(family.copies.asked.lock().unwrap().is_empty());
+    family.end().await;
+}
+
+#[tokio::test]
 async fn spec_chatwork_009_only_the_owner_asks() {
     let family = Family::new().await;
     let (service, parent) = (&family.service, &family.parent);
