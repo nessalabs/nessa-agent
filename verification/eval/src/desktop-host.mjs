@@ -181,7 +181,6 @@ export function gatewayHost({
     return cannot ? refused(cannot) : screenRead(turn, "typed")
   }
   const ask = (command, args) => {
-    if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
     const waiting = asksWaiting.find((each) => each.id === args?.id)
     switch (command) {
       case "ask_keys":
@@ -320,6 +319,7 @@ export function gatewayHost({
     invoke(command, args, options) {
       if (command.startsWith("ask_") || command === "set_ask_keys")
         return ask(command, args)
+      if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
       if (command.startsWith("speech_")) return speech(command, args, options)
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"

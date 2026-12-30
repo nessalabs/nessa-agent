@@ -18,9 +18,9 @@ use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workspace_windows::{
-    OpenPlace, PublishedWindow, ScreenAction, ScreenAnswer, ScreenField, ScreenTold, WidgetRef,
-    WindowAction, WindowAnswer, WindowCannot, WindowCommand, WindowPublished, WindowSide,
-    WindowView, WorkspaceWindow,
+    OpenPlace, PublishedWindow, ScreenAnswer, ScreenField, ScreenTold, WidgetRef, WindowAction,
+    WindowAnswer, WindowCannot, WindowCommand, WindowPublished, WindowSide, WindowView,
+    WorkspaceWindow,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;

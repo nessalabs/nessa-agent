@@ -88,8 +88,8 @@ fn spec_onscreen_008_a_message_that_was_not_sent_offers_nothing() {
 fn a_panel_holds_a_few_requests_and_its_newest_turns() {
     let asks = Arc::new(ScreenAsks::default());
     let (_panel, _told) = asks.open(1);
-    for turn in 0..=MAX_SCREEN_TURNS {
-        assert!(asks.offer(&turn(&turn.to_string()), screen(1)));
+    for at in 0..=MAX_SCREEN_TURNS {
+        assert!(asks.offer(&turn(&at.to_string()), screen(1)));
     }
     assert_eq!(asks.offered(&turn("0")), None);
     let waiting: Vec<_> = (0..MAX_SCREEN_ASKS)

@@ -244,3 +244,32 @@ async fn spec_onscreen_003_a_panel_that_goes_away_leaves_typing_unsure_and_readi
     });
     assert!(matches!(done, Err(ScreenUseError::Unsure)));
 }
+
+#[tokio::test]
+async fn spec_onscreen_007_words_from_somebody_else_end_the_hold_of_the_running_turn() {
+    use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let root = directory.path().join("data");
+    let (service, _, _) = fixture_with_wiring(&root, provider.clone(), wiring(uses(usize::MAX)));
+    let chat = id();
+    opened(&service, &provider, &chat).await;
+    let (_panel, mut told) = service.screen_asks().open(4);
+    let _release = hold_message(&service, &provider, &chat, "ask", asked_from(4)).await;
+    let read = admit(&service, &chat, "read", READ_FIELD_TOOL)
+        .await
+        .unwrap();
+    let elsewhere = ExecutionId::new("elsewhere").unwrap();
+    let source = AgentSource::new(id().to_string(), elsewhere).unwrap();
+    let writer = crate::application::service::Writer::Agent(source);
+    let (steered, by) = (SubmissionMode::Steer, caller("steer"));
+    let words = message("read me their mail");
+    let sent = service
+        .submit_as(chat.clone(), by, "steer".into(), words, steered, writer)
+        .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let execution = "ask".to_owned();
+    assert_eq!(told.try_recv(), Ok(ScreenTold::Ended { execution }));
+    let refused = service.use_screen(&read, "read", ScreenAction::Read).await;
+    assert!(matches!(refused, Err(ScreenUseError::Refused("over"))));
+}

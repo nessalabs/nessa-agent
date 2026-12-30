@@ -1148,3 +1148,73 @@ async fn an_access_request_for_access_the_chat_has_is_not_asked() {
     drop(live);
     fixture.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_onscreen_007_a_message_sent_again_inside_the_gateway_keeps_its_field() {
+    let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
+    fixture.live().await;
+    let caller_ = caller("live");
+    let live = fixture.service.live_now(&fixture.id, &caller_).await;
+    let live = live.unwrap().expect("the conversation is open");
+    let (panel, mut told) = fixture.service.screen_asks().open(4);
+    let (release_turn, turn_gate) = oneshot::channel();
+    *fixture.provider.execution_gate.lock().unwrap() = Some(turn_gate);
+    let (release, gate) = oneshot::channel();
+    *fixture.audit.release.lock().unwrap() = Some(gate);
+    let sending = tokio::spawn({
+        let (service, id) = (fixture.service.clone(), fixture.id.clone());
+        async move {
+            let message = SubmittedMessage {
+                text: "make it six".into(),
+                files: vec![SubmittedFile {
+                    path: "/tmp/asked.md".into(),
+                }],
+                screen: Some(crate::application::SubmittedScreen {
+                    app: "Mail".into(),
+                    connection: 4,
+                }),
+                ..SubmittedMessage::default()
+            };
+            let queued = SubmissionMode::Queue;
+            service
+                .submit(id, caller("ask"), "ask".into(), message, queued)
+                .await
+        }
+    });
+    tokio::time::timeout(BOUND, fixture.audit.entered.notified())
+        .await
+        .expect("the message reaches its audit");
+    let closed = live
+        .agent
+        .close(nessa_agent_engine::handles::Close::Now)
+        .await;
+    closed.unwrap();
+    drop(live);
+    release.send(()).unwrap();
+    let closing = fixture
+        .service
+        .close(fixture.id.clone(), caller("close"))
+        .await;
+    closing.unwrap();
+    tokio::time::timeout(BOUND, sending)
+        .await
+        .expect("the message is sent")
+        .unwrap()
+        .unwrap();
+    assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), 2);
+
+    let turn = crate::application::ScreenTurn {
+        conversation: fixture.id.clone(),
+        execution: "ask".into(),
+    };
+    assert!(told.try_recv().is_err(), "the panel let go of the field");
+    assert!(fixture.service.screen_asks().offered(&turn).is_some());
+    release_turn.send(()).unwrap();
+    let ended = tokio::time::timeout(BOUND, told.recv()).await.unwrap();
+    let execution = "ask".to_owned();
+    assert_eq!(
+        ended,
+        Some(nessa_workspace_windows::ScreenTold::Ended { execution })
+    );
+    drop(panel);
+}
