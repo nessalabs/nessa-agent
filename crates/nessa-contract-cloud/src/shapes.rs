@@ -778,12 +778,32 @@ impl PageAccessFixed {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageFollows {
+    #[serde(rename = "following")]
+    Following,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl PageFollows {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Following => "following",
+            Self::Waiting => "waiting",
+            Self::Stopped => "stopped",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageLive {
     pub together: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anyone: Option<PageAnyoneRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<PageFollows>,
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]

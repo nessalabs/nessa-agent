@@ -169,6 +169,12 @@ impl SharedDocs {
         self.running().get(page).map(|one| one.status.clone())
     }
 
+    pub fn doc_status(&self, page: &str) -> Option<Carried> {
+        let running = self.running();
+        let one = running.get(page)?;
+        matches!(one.shared, Shared::Doc(_)).then(|| *one.status.borrow())
+    }
+
     fn ask(&self, page: Option<&str>, ask: impl Fn() -> Ask) {
         for (id, one) in &*self.running() {
             if page.is_none_or(|page| page == id) {

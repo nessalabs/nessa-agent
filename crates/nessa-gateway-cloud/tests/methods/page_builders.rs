@@ -52,6 +52,7 @@ impl PageViews for Views {
             live: PageLive {
                 together: false,
                 anyone: None,
+                follows: None,
                 revision: 1,
             },
             access_fixed: None,

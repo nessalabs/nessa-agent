@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 use nessa_cloud_contract::{LivePage, PageRecord as Page};
 use nessa_publish::{
-    application::{Session, SharedContent},
+    application::{Follows, Session, SharedContent},
     domain::{PageProblem, PageRecord},
 };
 use nessa_shared_docs::{
-    application::{NotKnown, SettleProblem, SharedDocs},
+    application::{Carried, NotKnown, SettleProblem, SharedDocs},
     domain::Rest,
 };
 
@@ -32,6 +32,14 @@ fn problem(problem: SettleProblem) -> PageProblem {
     }
 }
 
+pub(super) const fn follows(carried: Carried) -> Follows {
+    match carried {
+        Carried::InStep | Carried::Behind => Follows::Following,
+        Carried::Away => Follows::Waiting,
+        Carried::SignedOut | Carried::Resting(_) => Follows::Stopped,
+    }
+}
+
 pub(super) async fn ready(pages: &LedgerPages, record: &PageRecord) -> Result<(), PageProblem> {
     let shared = pages.content(record).await;
     let shared = shared.map_err(|NotKnown| PageProblem::StorageUnavailable)?;
@@ -54,6 +62,10 @@ pub(super) async fn settle(
 impl SharedContent for PagesContent {
     fn stays(&self, _page: &Page, _live: &LivePage) -> bool {
         false
+    }
+
+    fn follows(&self, page: &str) -> Option<Follows> {
+        self.documents.docs.doc_status(page).map(follows)
     }
 
     async fn ready(&self, record: &PageRecord) -> Result<(), PageProblem> {

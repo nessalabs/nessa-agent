@@ -2,6 +2,7 @@
 
 pub mod bounds;
 pub mod content;
+pub mod pace;
 mod publish;
 
 #[cfg(kani)]

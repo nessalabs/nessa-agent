@@ -4,7 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
 import { updateStep } from "../model/building"
 import type { PageClash } from "../model/clash"
-import type { PublishedPage } from "../model/page"
+import { keepsUp, type PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SwitchRow } from "./access-rows"
@@ -100,6 +100,9 @@ export function LiveDoc({
       />
       <PageLinkRow {...live} />
       <ReadyVersion {...live} />
+      <div className="publish-rows">
+        <DocRules {...live} />
+      </div>
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} email={email} />
       <div className="publish-foot">
@@ -108,6 +111,35 @@ export function LiveDoc({
       </div>
     </ShareFrame>
   )
+}
+
+export function DocRules({ sharing, page }: Pick<LiveProps, "sharing" | "page">) {
+  const { together } = pageAsPressed(page, openChange(sharing.change))
+  const note = followNote(page)
+  return (
+    <SwitchRow
+      name="Show changes as you make them"
+      {...(note === undefined ? {} : { note })}
+      on={together.on}
+      disabled={isBusy(sharing)}
+      onChange={(on) =>
+        sharing.send({
+          kind: "set_together",
+          pageId: page.pageId,
+          on,
+          overTogether: page.together.change,
+        })
+      }
+    />
+  )
+}
+
+function followNote(page: PublishedPage): string | undefined {
+  if (keepsUp(page) === "waiting")
+    return "Nessa is reconnecting. People see your changes once it’s back."
+  const isCut =
+    page.state === "live" && page.together.on && page.together.follows === "stopped"
+  return isCut ? "Your changes aren’t reaching people right now." : undefined
 }
 
 export function shareNote({ access }: PublishedPage): string {

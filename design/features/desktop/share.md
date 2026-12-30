@@ -86,7 +86,7 @@ stateDiagram-v2
   Required scenarios: make-public, asked-first
 - **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. A lost press that is shown away from where it was made says what it was, can always be put aside, and is forgotten once the page shows how it ended. Closing a question puts a refused or lost press aside. A press that ends refused, lost or halfway while no screen shows it is told once, in a notice that names the page and what was asked. Each change names the state it was made over. When the page cannot be read again, the screen says so.
   Required scenarios: two-windows-on-one-page, told-after-closing, one-read, put-aside, settled-anywhere, one-owner, refusal-stays-behind, own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
-- **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
+- **PAGEUI-006**: A newer version of an app is never live by itself, nor is one of a document that doesn't follow what is typed (PAGEUI-014). The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
   Required scenarios: merged-over-stale-ready, down-with-newer, clash-first, draft-above-app, ready-version, updated
 - **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost. It promises a copy only when there is one on this computer.
   Required scenarios: only-copy, delete-asks, delete-done, delete-other-artifact
@@ -100,6 +100,8 @@ stateDiagram-v2
   Required scenarios: typed-email-stays
 - **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, and copies it whole. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies, and no opens, which the cloud counts only for public pages. Making the page public says that the link stops working.
   Required scenarios: first-by-link, make-link-only, new-link, link-ends-with-the-choice, link-not-here
+- **PAGEUI-014**: While a live document follows what is typed in it, the box and the toolbar offer no Update and name no version people are behind on. A switch turns following off and on without touching who can open the page. With it off, Update is back. When the gateway is joining the page again, or what is typed isn't reaching people, the box says so.
+  Required scenarios: no-update-while-it-follows, edited-note, turned-off, says-when-it-does-not
 
 ## Alternatives
 

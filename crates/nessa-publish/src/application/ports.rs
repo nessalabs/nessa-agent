@@ -210,9 +210,18 @@ pub trait Builders: Send + Sync {
     async fn page_is_gone(&self, page: &str) -> Result<(), LedgerUnavailable>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follows {
+    Following,
+    Waiting,
+    Stopped,
+}
+
 #[async_trait]
 pub trait SharedContent: Send + Sync {
     fn stays(&self, page: &Page, live: &LivePage) -> bool;
+
+    fn follows(&self, page: &str) -> Option<Follows>;
 
     async fn ready(&self, page: &PageRecord) -> Result<(), PageProblem>;
 
@@ -227,6 +236,10 @@ pub struct AppsStay;
 impl SharedContent for AppsStay {
     fn stays(&self, page: &Page, live: &LivePage) -> bool {
         page.kind == PageKind::App && live.has_content.unwrap_or(true)
+    }
+
+    fn follows(&self, _page: &str) -> Option<Follows> {
+        None
     }
 
     async fn ready(&self, _page: &PageRecord) -> Result<(), PageProblem> {
