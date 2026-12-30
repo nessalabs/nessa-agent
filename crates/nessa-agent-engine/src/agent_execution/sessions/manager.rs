@@ -3003,8 +3003,8 @@ fn forks_into(snapshot: &SessionSnapshot, actor: &ActionContext) -> bool {
     }
 }
 
-#[cfg(feature = "test-support")]
 mod posts;
+#[cfg(feature = "test-support")]
 pub(super) mod probe;
 mod views;
 
