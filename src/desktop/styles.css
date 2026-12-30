@@ -1295,15 +1295,15 @@ html:not(.dark) [data-surface] {
   width: 248px;
 }
 
-.desktop-composer-base-menu :has(> .desktop-composer-base-words) {
+.desktop-composer-base-menu .desktop-composer-base-place {
   align-items: flex-start;
 }
 
-.desktop-composer-base-menu :has(> .desktop-composer-base-words) > svg {
+.desktop-composer-base-place > svg {
   margin-top: 2px;
 }
 
-.desktop-composer-base-menu :has(> .desktop-composer-base-words) > :has(svg) {
+.desktop-composer-base-place > [data-slot$="item-indicator"] {
   margin-top: 3px;
 }
 

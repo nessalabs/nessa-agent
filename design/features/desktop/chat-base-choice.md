@@ -37,7 +37,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: held-while-asked, refused-opens-again, no-answer-keeps-the-place, closed-while-asked, project-joined
 
 - **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to that project's folder.
-  Required scenarios: comes-back, second-message-on-its-way, kept-without-a-place, another-project
+  Required scenarios: comes-back, second-message-on-its-way, failed-before-it-was-asked, kept-without-a-place, another-project
 
 - **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When an earlier worktree is in the way of a chat in the project's folder, the words say that instead.
   Required scenarios: refusal-words, earlier-worktree-in-the-way, refused-branch-in-the-window

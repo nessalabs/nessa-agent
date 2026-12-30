@@ -20,6 +20,14 @@ export function baseChoiceOf(
   return held?.channelId === channelId ? held : { channelId, state: "open" }
 }
 
+export function choicesAtStart(
+  state: WorkspaceState,
+  sessionId: string,
+): WorkspaceState["baseChoices"] {
+  const choice = baseChoiceOf(state, sessionId)
+  return choice ? { ...state.baseChoices, [sessionId]: choice } : state.baseChoices
+}
+
 export function baseIsOpen(state: WorkspaceState, sessionId: string): boolean {
   return (
     baseChoiceOf(state, sessionId)?.state === "open" &&

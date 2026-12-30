@@ -231,6 +231,28 @@ describe("drafts after a restart", () => {
     expect(selectBaseFrom(later.store.getState(), draftId)).toBe("older")
   })
 
+  it("[BASECHOICE-004|unit|failed-before-it-was-asked] stays open after a restart when the message never left the window", async () => {
+    const disk: Disk = new Map()
+    const { store } = await opened(disk)
+    store.dispatch(newSession({ channelId: "empty" }))
+    const [draftId] = shown(store).slice(-1)
+    store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
+    const sent = send(store, draftId)
+    store.dispatch(
+      workspaceActions.sendFailed({
+        sessionId: draftId,
+        messageId: outboxOf(store, draftId)[0].id,
+        reason: "not-supported",
+        diagnostic: { code: "profile_required", message: "Choose a profile." },
+      }),
+    )
+    await sent
+    await settle(20)
+
+    const later = await opened(disk)
+    expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(true)
+  })
+
   it("[BASECHOICE-004|unit|kept-without-a-place] keeps the project's folder for a message an older window sent", async () => {
     const disk: Disk = new Map()
     const { store, source } = await opened(disk)

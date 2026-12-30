@@ -40,6 +40,7 @@ import {
   type ComposerSelection,
   type WorkspaceState,
 } from "../workspace-state"
+import { choicesAtStart } from "./chat-base"
 import { draftHome } from "./panes"
 
 function startingRun(state: WorkspaceState, sessionId: string): WorkspaceState {
@@ -97,6 +98,7 @@ export function messageSent(
             chosenModels: draft.model
               ? { ...state.chosenModels, [sessionId]: draft.model }
               : state.chosenModels,
+            baseChoices: choicesAtStart(state, sessionId),
           },
           startSession(
             draft,

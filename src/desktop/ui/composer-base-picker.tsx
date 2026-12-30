@@ -69,11 +69,15 @@ export function ComposerBasePicker({
             onChange(next === ownWorktree ? startsFrom : undefined)
           }
         >
-          <MenuRadioItem value={projectFolder}>
+          <MenuRadioItem value={projectFolder} className="desktop-composer-base-place">
             <DesktopIcon name="folder" />
             <PlaceWords name="Project folder" detail="Changes your files directly" />
           </MenuRadioItem>
-          <MenuRadioItem value={ownWorktree} disabled={startsFrom === undefined}>
+          <MenuRadioItem
+            value={ownWorktree}
+            disabled={startsFrom === undefined}
+            className="desktop-composer-base-place"
+          >
             <DesktopIcon name="branch" />
             <PlaceWords name="Own worktree" detail="Keeps your files as they are" />
           </MenuRadioItem>

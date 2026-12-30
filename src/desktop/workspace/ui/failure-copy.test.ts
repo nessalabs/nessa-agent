@@ -88,5 +88,6 @@ it("[BASECHOICE-005|unit|refusal-words] names a refused place in a few words", (
   expect(label("not_a_repository")).toBe("Not a Git repository")
   expect(label("branch_not_found")).toBe("Branch not found")
   expect(label("own_copy_not_made")).toBe("Worktree not made")
+  expect(label("earlier_worktree_in_the_way")).toBe("Old worktree in the way")
   expect(label("own_worktree_not_offered")).toBe("No worktrees here")
 })
