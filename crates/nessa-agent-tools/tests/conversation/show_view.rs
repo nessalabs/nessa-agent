@@ -206,7 +206,7 @@ async fn an_answered_view_opens_again_when_its_turn_ends() {
 }
 
 #[tokio::test]
-async fn a_view_is_refused_with_what_is_wrong() {
+async fn spec_chatview_011_a_view_past_the_turns_four_or_of_another_kind_is_refused() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;

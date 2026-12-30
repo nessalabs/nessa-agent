@@ -3024,7 +3024,7 @@ fn only_the_owners_agent_writes_the_plan() {
 }
 
 #[test]
-fn only_the_owners_agent_shows_a_view() {
+fn spec_chatview_011_only_the_owners_agent_shows_a_view() {
     only_the_owners_agent_may(AccessAction::ViewShow);
 }
 

@@ -62,7 +62,7 @@ fn a_body_past_the_records_bound_is_too_long() {
 }
 
 #[test]
-fn the_tool_offers_every_kind_that_is_drawn() {
+fn spec_chatview_011_the_tool_offers_every_kind_that_is_drawn() {
     assert_eq!(definition()["name"], VIEW_TOOL);
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],

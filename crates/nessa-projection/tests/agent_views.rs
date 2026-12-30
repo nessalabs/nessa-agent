@@ -105,6 +105,30 @@ fn a_view_stays_with_the_turn_that_showed_it_as_it_is_now() {
 }
 
 #[test]
+fn spec_chatview_010_a_saved_view_that_breaks_its_rules_is_not_drawn() {
+    let actions = serde_json::json!([{"id": "Send it", "label": "Send", "answer": "Send it."}]);
+    let misnamed = serde_json::json!({
+        "kind": "message", "message": {"to": "Mia", "text": "Hi"},
+        "actions": actions, "fallback": "A message.",
+    });
+    for body in [
+        "not json",
+        "[]",
+        r#"{"kind":"steps"}"#,
+        &misnamed.to_string(),
+    ] {
+        let mut snapshot = chat(&[("turn-0", Turn::Over)]);
+        snapshot.views.push(ViewRecord {
+            body: ViewBody::new(body).unwrap(),
+            ..shown("turn-0", 2, "Hi")
+        });
+        let view = view_of(&snapshot, &[]);
+        assert!(view.messages[0].views.is_empty(), "{body}");
+        assert!(view.changed_views.is_empty(), "{body}");
+    }
+}
+
+#[test]
 fn a_press_answers_the_view_until_its_turn_ends() {
     let mut snapshot = chat(&[("turn-0", Turn::Over), ("turn-1", Turn::Over)]);
     snapshot.views.push(shown("turn-0", 1, "Hi"));

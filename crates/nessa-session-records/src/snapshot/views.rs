@@ -98,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_round_trips_through_the_semantic_stream() {
+    fn spec_chatview_010_a_view_round_trips_through_the_semantic_stream() {
         let record = view("input-0");
         let encoded = encode_batch(&[SessionChange::View(record.clone())]).unwrap();
         let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
@@ -106,7 +106,7 @@ mod tests {
     }
 
     #[test]
-    fn a_checkpoint_keeps_its_views_and_the_press_on_them() {
+    fn spec_chatview_010_a_checkpoint_keeps_its_views_and_the_press_on_them() {
         let mut snapshot = history_fixture(2);
         let plain = checkpoint(&snapshot);
         assert!(!plain.contains("views"));
@@ -129,15 +129,14 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_view_its_rules_refuse_is_corrupt() {
+    fn spec_chatview_010_a_stored_view_its_rules_refuse_is_corrupt() {
         let wire = serde_json::to_value(WireView::from(&view("input-0"))).unwrap();
         for (key, value) in [
             ("view", serde_json::json!("7")),
             ("turn", serde_json::json!("")),
             ("changed_by", serde_json::json!("")),
             ("revision", serde_json::json!(0)),
-            ("body", serde_json::json!("[]")),
-            ("body", serde_json::json!("not json")),
+            ("body", serde_json::json!("")),
             (
                 "body",
                 serde_json::json!(format!(
@@ -162,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_past_its_bounds_is_refused_before_it_is_built() {
+    fn spec_chatview_010_a_view_past_its_bounds_is_refused_before_it_is_built() {
         let mut snapshot = history_fixture(2);
         snapshot.views = vec![view("input-0")];
         let wire: serde_json::Value = serde_json::from_str(&checkpoint(&snapshot)).unwrap();
