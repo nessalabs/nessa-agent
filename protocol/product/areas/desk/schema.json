@@ -992,7 +992,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 140,
-          "description": "The line of this step. Absent in the first, whose line is the card's text."
+          "description": "The line of this step. Absent in the first, whose line is the card's text, and with a guess in the second, whose line is right, low or high."
         },
         "hidden": {
           "type": "array",

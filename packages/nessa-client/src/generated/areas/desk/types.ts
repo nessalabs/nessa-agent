@@ -472,7 +472,7 @@ export interface DrawnPart {
 }
 /** Where everything is in one step. A part it does not name is visible and where it was given. */
 export interface DrawingStep {
-  /** The line of this step. Absent in the first, whose line is the card's text. */
+  /** The line of this step. Absent in the first, whose line is the card's text, and with a guess in the second, whose line is right, low or high. */
   text?: string
   /** The parts that do not show. */
   hidden?: string[]
