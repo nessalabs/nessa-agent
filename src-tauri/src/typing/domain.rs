@@ -5,6 +5,7 @@ pub const MOST_READ: usize = 8 * 1024;
 pub const MOST_NAME: usize = 200;
 const FEW_LETTERS: usize = 8;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lines {
     One,
@@ -19,6 +20,7 @@ pub struct Look {
     pub lines: Lines,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cannot {
     NotAllowed,
