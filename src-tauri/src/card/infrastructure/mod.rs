@@ -79,6 +79,14 @@ impl Surface for NativeCard {
         None
     }
 
+    fn app_of(&self, turn: &str) -> Option<i32> {
+        self.fields.process_of(turn)
+    }
+
+    fn is_in_front(&self, app: i32) -> bool {
+        self.fields.is_in_front(app)
+    }
+
     fn draw(&self, card: Option<&Card>) {
         self.tell(CARD_WINDOW, host::CARD, card.cloned().map(CardWire::from));
     }

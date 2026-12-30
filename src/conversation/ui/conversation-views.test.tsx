@@ -10,6 +10,7 @@ vi.mock("../adapters/store/hooks", () => ({ useConversationDispatch: () => dispa
 vi.mock("../adapters/store/slice", () => ({ sendDraft: (input: unknown) => input }))
 
 const { ConversationViews } = await import("./conversation-views")
+const { OpenNessa } = await import("./open-nessa")
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -94,4 +95,44 @@ it("becomes a small card without buttons once answered or ended (CHATVIEW-007)",
   show({ ...view, state: "ended" })
   expect(buttons()).toEqual([])
   expect(host.textContent).toContain("Running late.")
+})
+
+const keyAsk: AgentView = {
+  ...view,
+  kind: "key",
+  message: undefined,
+  key: { name: "STRIPE_SECRET_KEY", service: "Stripe", why: "to take payments" },
+  actions: [
+    { id: "ready", label: "It is ready", answer: "$STRIPE_SECRET_KEY is ready." },
+    { id: "not_now", label: "Not now", answer: "Not now." },
+  ],
+}
+
+it("[CHATSECRET-007|test|panel-opens-nessa] shows what is asked for without a field and opens Nessa", () => {
+  const open = vi.fn()
+  act(() =>
+    root.render(
+      <OpenNessa value={open}>
+        <ConversationViews
+          conversation={conversation("tab")}
+          views={[keyAsk]}
+          gatewayAvailable
+        />
+      </OpenNessa>,
+    ),
+  )
+  expect(host.textContent).toContain("Stripe key")
+  expect(host.querySelector("input")).toBeNull()
+  const [later, give] = buttons()
+  act(() => give?.click())
+  expect(open).toHaveBeenCalledOnce()
+  expect(dispatch).not.toHaveBeenCalled()
+  act(() => later?.click())
+  expect(dispatch.mock.lastCall?.[0].press).toEqual({ ...press, action: "not_now" })
+})
+
+it("[CHATSECRET-007|test|words-only] is words only where Nessa can't be opened", () => {
+  show(keyAsk)
+  expect(host.textContent).toContain("STRIPE_SECRET_KEY")
+  expect(host.querySelector("button, input")).toBeNull()
 })

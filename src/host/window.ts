@@ -34,6 +34,7 @@ import type {
   HostCard,
   HostCardPlace,
   HostCardTold,
+  HostSize,
   HostPoint,
   HostScreenAnswer,
   PreviewPaneAction,
@@ -756,9 +757,9 @@ export function onCardMouse(
 
 export function cardSized(
   number: number,
-  size: { width: number; height: number },
+  sizes: { card: HostSize; labels: readonly (HostSize | null)[] },
 ): Promise<HostCardPlace | null> {
-  return invokeHost("card_sized", { number, size })
+  return invokeHost("card_sized", { number, sizes })
 }
 
 export function closeCard(number: number): Promise<void> {
@@ -767,6 +768,10 @@ export function closeCard(number: number): Promise<void> {
 
 export function pickOnCard(number: number, label: string): Promise<void> {
   return invokeHost("card_pick", { number, label })
+}
+
+export function stepOnCard(number: number, to: "next" | "back"): Promise<void> {
+  return invokeHost("card_step", { number, to })
 }
 
 export function copyFromCard(number: number): Promise<void> {

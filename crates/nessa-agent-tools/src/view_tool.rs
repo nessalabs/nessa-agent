@@ -6,7 +6,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::agent_view::{
-    self, ViewKind, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
+    self, ViewKind, ViewRefusal, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
     MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
     MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
 };
@@ -20,7 +20,10 @@ pub(super) fn is_view_tool(tool: &str) -> bool {
 }
 
 pub(super) fn definition() -> Value {
-    let kinds: Vec<_> = ViewKind::ALL.iter().map(|kind| kind.name()).collect();
+    let kinds: Vec<_> = ViewKind::SHOWN_BY_AGENTS
+        .iter()
+        .map(|kind| kind.name())
+        .collect();
     json!({
         "name": VIEW_TOOL,
         "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. timer: a countdown the person asked for. It runs by itself, rings once and tells them, and they can pause it, cancel it or add time; you are not told when it rings, so use schedule_message instead when you have something to do then. A timer takes no actions, and its length cannot be changed: end it, which cancels it, and show a new one. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", ViewRecord::MAX_PER_TURN),
@@ -111,6 +114,9 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
             .ok_or_else(refused);
     }
     let content = agent_view::checked(Value::Object(fields)).map_err(|error| error.code())?;
+    if !ViewKind::SHOWN_BY_AGENTS.contains(&content.kind) {
+        return Err(ViewRefusal::Kind.code().to_owned());
+    }
     let encoded = serde_json::to_string(&content).map_err(|_| refused())?;
     let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
     Ok(match view {

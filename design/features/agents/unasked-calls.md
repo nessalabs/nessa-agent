@@ -27,7 +27,7 @@ chart and the model.
 
 ## Requirements
 
-- **OWNCALL-001**: In a turn the owner's own message started, these go through with no question: a single message for later to this chat, the list of schedules, the list of bookmarks, and reading or moving Nessa's windows, panels and panes. The answer is recorded as Nessa's rule `nessa.harmless`.
+- **OWNCALL-001**: In a turn the owner's own message started, these go through with no question: a single message for later to this chat, the list of schedules, the list of bookmarks, asking the person for a key in the chat ([CHATSECRET-001](../gateway/chat-secrets.md)), and reading or moving Nessa's windows, panels and panes. The answer is recorded as Nessa's rule `nessa.harmless`.
   Required scenarios: harmless-calls-in-the-owners-turn
 - **OWNCALL-002**: A message for later still asks when it repeats, goes to another chat, changes a schedule, or carries an argument Nessa doesn't know. So does any call whose arguments can't be read, any other tool, and a tool of the same name on another server.
   Required scenarios: what-still-asks

@@ -37,7 +37,8 @@ export function secretsGateway(
     }
   }
   return {
-    list: () => ask((account) => account.listSecrets()),
+    list: (sessionId) =>
+      ask((account) => account.listSecrets(sessionId ? { sessionId } : {})),
     keep: ({ name, value, service }, keptIn, sessionId) =>
       ask((account) =>
         account.setSecret({
@@ -49,6 +50,10 @@ export function secretsGateway(
         }),
       ),
     lend: (name, sessionId) => ask((account) => account.lendSecret({ name, sessionId })),
+    replace: (name, value, sessionId) =>
+      ask((account) => account.replaceSecret({ name, value, sessionId })),
+    revoke: (name, sessionId) =>
+      ask((account) => account.revokeSecret({ name, sessionId })),
     forget: (name) => ask((account) => account.deleteSecret({ name })),
   }
 }

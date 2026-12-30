@@ -7,14 +7,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
     SecretsDelete, SecretsDeleteError, SecretsLend, SecretsLendError, SecretsList,
-    SecretsListError, SecretsSet, SecretsSetError,
+    SecretsListError, SecretsReplace, SecretsReplaceError, SecretsRevoke, SecretsRevokeError,
+    SecretsSet, SecretsSetError,
 };
 use nessa_contract_machines::shapes::{
-    Secret, SecretDeleteParams, SecretErrorCode, SecretLendParams, SecretSetParams, Secrets,
+    Secret, SecretDeleteParams, SecretErrorCode, SecretLendParams, SecretListParams,
+    SecretReplaceParams, SecretRevokeParams, SecretSetParams, Secrets,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
-use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_product_values::SharedRefusal;
 use zeroize::Zeroizing;
 
 use crate::refusing::already_changed;
@@ -32,17 +34,20 @@ impl NamedSecretsArea {
             .on::<SecretsList, _>(&area)
             .on::<SecretsSet, _>(&area)
             .on::<SecretsLend, _>(&area)
+            .on::<SecretsReplace, _>(&area)
+            .on::<SecretsRevoke, _>(&area)
             .on::<SecretsDelete, _>(&area)
     }
 
-    async fn listed(&self, caller: &Caller) -> Result<Secrets, SecretError> {
-        let listing = self.secrets.list(caller.principal().as_str()).await?;
+    async fn listed(&self, caller: &Caller, chat: Option<&str>) -> Result<Secrets, SecretError> {
+        let listing = self.secrets.list(caller.principal().as_str(), chat).await?;
         let items = listing.items.into_iter().map(|one| Secret {
             name: one.name.into(),
             service: one.service.map(String::from),
             last_four: one.last_four,
             kept_in: one.kept_in.word().to_owned(),
             ends_at_ms: one.ends_at_ms,
+            in_session: one.in_chat,
         });
         Ok(Secrets {
             items: items.collect(),
@@ -119,8 +124,18 @@ from_secrets! {
         never { SecretNotFound }
     SecretsLendError { AuditUnavailable SecretNotFound VaultLocked }
         never { SecretLimitReached SecretNameTaken }
+    SecretsReplaceError { AuditUnavailable SecretLimitReached SecretNotFound VaultLocked }
+        never { SecretNameTaken }
+    SecretsRevokeError { AuditUnavailable SecretNotFound VaultLocked }
+        never { SecretLimitReached SecretNameTaken }
     SecretsDeleteError { AuditUnavailable SecretNotFound VaultLocked }
         never { SecretLimitReached SecretNameTaken }
+}
+
+impl From<Odd> for Refused<SecretsListError> {
+    fn from(Odd: Odd) -> Self {
+        Self::Shared(SharedRefusal::InvalidRequest)
+    }
 }
 
 impl From<SecretError> for Refused<SecretsListError> {
@@ -134,9 +149,10 @@ impl Handle<SecretsList> for NamedSecretsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        _: NoParams,
+        params: SecretListParams,
     ) -> Result<Secrets, Refused<SecretsListError>> {
-        Ok(self.listed(caller).await?)
+        let chat = params.session_id.as_deref().map(chat).transpose()?;
+        Ok(self.listed(caller, chat.as_deref()).await?)
     }
 }
 
@@ -149,16 +165,17 @@ impl Handle<SecretsSet> for NamedSecretsArea {
     ) -> Result<Secrets, Refused<SecretsSetError>> {
         let value = SecretValue::new(Zeroizing::new(params.value)).ok_or(Odd)?;
         let service = params.service.map(|name| ServiceName::new(name).ok_or(Odd));
+        let chat = chat(&params.session_id)?;
         let new = NewSecret {
             name: SecretName::new(params.name).ok_or(Odd)?,
             value,
             service: service.transpose()?,
-            chat: chat(&params.session_id)?,
+            chat: chat.clone(),
             keep_in: KeptIn::parse(&params.kept_in).ok_or(Odd)?,
         };
         let asked = asked(&params.request_id, caller)?;
         self.secrets.keep(new, asked).await?;
-        let now = self.listed(caller).await;
+        let now = self.listed(caller, Some(&chat)).await;
         now.map_err(|error| already_changed(error.into()))
     }
 }
@@ -174,7 +191,42 @@ impl Handle<SecretsLend> for NamedSecretsArea {
         let chat = chat(&params.session_id)?;
         let asked = asked(&params.request_id, caller)?;
         self.secrets.give(&name, &chat, asked).await?;
-        let now = self.listed(caller).await;
+        let now = self.listed(caller, Some(&chat)).await;
+        now.map_err(|error| already_changed(error.into()))
+    }
+}
+
+#[async_trait]
+impl Handle<SecretsReplace> for NamedSecretsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SecretReplaceParams,
+    ) -> Result<Secrets, Refused<SecretsReplaceError>> {
+        let value = SecretValue::new(Zeroizing::new(params.value)).ok_or(Odd)?;
+        let name = SecretName::new(params.name).ok_or(Odd)?;
+        let chat = params.session_id.as_deref().map(chat).transpose()?;
+        let asked = asked(&params.request_id, caller)?;
+        self.secrets
+            .replace(&name, value, chat.as_deref(), asked)
+            .await?;
+        let now = self.listed(caller, chat.as_deref()).await;
+        now.map_err(|error| already_changed(error.into()))
+    }
+}
+
+#[async_trait]
+impl Handle<SecretsRevoke> for NamedSecretsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SecretRevokeParams,
+    ) -> Result<Secrets, Refused<SecretsRevokeError>> {
+        let name = SecretName::new(params.name).ok_or(Odd)?;
+        let chat = chat(&params.session_id)?;
+        let asked = asked(&params.request_id, caller)?;
+        self.secrets.revoke(&name, &chat, asked).await?;
+        let now = self.listed(caller, Some(&chat)).await;
         now.map_err(|error| already_changed(error.into()))
     }
 }
@@ -189,7 +241,7 @@ impl Handle<SecretsDelete> for NamedSecretsArea {
         let name = SecretName::new(params.name).ok_or(Odd)?;
         let asked = asked(&params.request_id, caller)?;
         self.secrets.delete(&name, asked).await?;
-        let now = self.listed(caller).await;
+        let now = self.listed(caller, None).await;
         now.map_err(|error| already_changed(error.into()))
     }
 }

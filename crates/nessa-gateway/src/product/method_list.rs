@@ -161,6 +161,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "secrets.list",
     "secrets.set",
     "secrets.lend",
+    "secrets.replace",
+    "secrets.revoke",
     "secrets.delete",
     "vault.getStatus",
     "vault.create",
@@ -180,6 +182,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agent37.disconnect",
     "boxes.getProvider",
     "boxes.setProvider",
+    "worktrees.getSettings",
+    "worktrees.setSettings",
     "machineFolders.listPlaces",
     "machineFolders.list",
     "machineFolders.search",
@@ -726,6 +730,8 @@ pub enum ProductMethod {
     SecretsList,
     SecretsSet,
     SecretsLend,
+    SecretsReplace,
+    SecretsRevoke,
     SecretsDelete,
     VaultGetStatus,
     VaultCreate,
@@ -745,6 +751,8 @@ pub enum ProductMethod {
     Agent37Disconnect,
     BoxesGetProvider,
     BoxesSetProvider,
+    WorktreesGetSettings,
+    WorktreesSetSettings,
     MachineFoldersListPlaces,
     MachineFoldersList,
     MachineFoldersSearch,
@@ -1289,6 +1297,8 @@ impl ProductMethod {
         ProductMethod::SecretsList,
         ProductMethod::SecretsSet,
         ProductMethod::SecretsLend,
+        ProductMethod::SecretsReplace,
+        ProductMethod::SecretsRevoke,
         ProductMethod::SecretsDelete,
         ProductMethod::VaultGetStatus,
         ProductMethod::VaultCreate,
@@ -1308,6 +1318,8 @@ impl ProductMethod {
         ProductMethod::Agent37Disconnect,
         ProductMethod::BoxesGetProvider,
         ProductMethod::BoxesSetProvider,
+        ProductMethod::WorktreesGetSettings,
+        ProductMethod::WorktreesSetSettings,
         ProductMethod::MachineFoldersListPlaces,
         ProductMethod::MachineFoldersList,
         ProductMethod::MachineFoldersSearch,
@@ -1854,6 +1866,8 @@ impl ProductMethod {
             "secrets.list" => Some(ProductMethod::SecretsList),
             "secrets.set" => Some(ProductMethod::SecretsSet),
             "secrets.lend" => Some(ProductMethod::SecretsLend),
+            "secrets.replace" => Some(ProductMethod::SecretsReplace),
+            "secrets.revoke" => Some(ProductMethod::SecretsRevoke),
             "secrets.delete" => Some(ProductMethod::SecretsDelete),
             "vault.getStatus" => Some(ProductMethod::VaultGetStatus),
             "vault.create" => Some(ProductMethod::VaultCreate),
@@ -1873,6 +1887,8 @@ impl ProductMethod {
             "agent37.disconnect" => Some(ProductMethod::Agent37Disconnect),
             "boxes.getProvider" => Some(ProductMethod::BoxesGetProvider),
             "boxes.setProvider" => Some(ProductMethod::BoxesSetProvider),
+            "worktrees.getSettings" => Some(ProductMethod::WorktreesGetSettings),
+            "worktrees.setSettings" => Some(ProductMethod::WorktreesSetSettings),
             "machineFolders.listPlaces" => Some(ProductMethod::MachineFoldersListPlaces),
             "machineFolders.list" => Some(ProductMethod::MachineFoldersList),
             "machineFolders.search" => Some(ProductMethod::MachineFoldersSearch),
@@ -2419,6 +2435,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => "secrets.list",
             ProductMethod::SecretsSet => "secrets.set",
             ProductMethod::SecretsLend => "secrets.lend",
+            ProductMethod::SecretsReplace => "secrets.replace",
+            ProductMethod::SecretsRevoke => "secrets.revoke",
             ProductMethod::SecretsDelete => "secrets.delete",
             ProductMethod::VaultGetStatus => "vault.getStatus",
             ProductMethod::VaultCreate => "vault.create",
@@ -2438,6 +2456,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => "agent37.disconnect",
             ProductMethod::BoxesGetProvider => "boxes.getProvider",
             ProductMethod::BoxesSetProvider => "boxes.setProvider",
+            ProductMethod::WorktreesGetSettings => "worktrees.getSettings",
+            ProductMethod::WorktreesSetSettings => "worktrees.setSettings",
             ProductMethod::MachineFoldersListPlaces => "machineFolders.listPlaces",
             ProductMethod::MachineFoldersList => "machineFolders.list",
             ProductMethod::MachineFoldersSearch => "machineFolders.search",
@@ -2983,6 +3003,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => Some("account.manage"),
             ProductMethod::SecretsSet => Some("account.manage"),
             ProductMethod::SecretsLend => Some("account.manage"),
+            ProductMethod::SecretsReplace => Some("account.manage"),
+            ProductMethod::SecretsRevoke => Some("account.manage"),
             ProductMethod::SecretsDelete => Some("account.manage"),
             ProductMethod::VaultGetStatus => Some("account.manage"),
             ProductMethod::VaultCreate => Some("account.manage"),
@@ -3002,6 +3024,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => Some("machines.manage"),
             ProductMethod::BoxesGetProvider => Some("machines.manage"),
             ProductMethod::BoxesSetProvider => Some("machines.manage"),
+            ProductMethod::WorktreesGetSettings => Some("machines.manage"),
+            ProductMethod::WorktreesSetSettings => Some("machines.manage"),
             ProductMethod::MachineFoldersListPlaces => Some("machines.manage"),
             ProductMethod::MachineFoldersList => Some("machines.manage"),
             ProductMethod::MachineFoldersSearch => Some("machines.manage"),
@@ -3627,6 +3651,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => None,
             ProductMethod::SecretsSet => None,
             ProductMethod::SecretsLend => None,
+            ProductMethod::SecretsReplace => None,
+            ProductMethod::SecretsRevoke => None,
             ProductMethod::SecretsDelete => None,
             ProductMethod::VaultGetStatus => None,
             ProductMethod::VaultCreate => None,
@@ -3650,6 +3676,16 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::BoxesSetProvider => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Machines,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorktreesGetSettings => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Machines,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorktreesSetSettings => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Machines,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4805,6 +4841,8 @@ impl ProductMethod {
                 | Self::RemoteGatewaysGetCredential
                 | Self::SecretsSet
                 | Self::SecretsLend
+                | Self::SecretsReplace
+                | Self::SecretsRevoke
                 | Self::SecretsDelete
                 | Self::VaultCreate
                 | Self::VaultUnlock
@@ -4820,6 +4858,7 @@ impl ProductMethod {
                 | Self::Agent37Connect
                 | Self::Agent37Disconnect
                 | Self::BoxesSetProvider
+                | Self::WorktreesSetSettings
                 | Self::MachineFoldersCreate
                 | Self::AwsSetupBegin
                 | Self::AwsSetupPlan
@@ -5105,6 +5144,8 @@ impl ProductMethod {
                 | Self::PairingsSetAccountDevices
                 | Self::SecretsSet
                 | Self::SecretsLend
+                | Self::SecretsReplace
+                | Self::SecretsRevoke
                 | Self::SecretsDelete
                 | Self::MachineFoldersCreate
                 | Self::AwsSignInBegin
@@ -5399,6 +5440,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => ProductLane::Requests,
             ProductMethod::SecretsSet => ProductLane::Requests,
             ProductMethod::SecretsLend => ProductLane::Requests,
+            ProductMethod::SecretsReplace => ProductLane::Requests,
+            ProductMethod::SecretsRevoke => ProductLane::Requests,
             ProductMethod::SecretsDelete => ProductLane::Requests,
             ProductMethod::VaultGetStatus => ProductLane::Requests,
             ProductMethod::VaultCreate => ProductLane::Requests,
@@ -5418,6 +5461,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => ProductLane::Requests,
             ProductMethod::BoxesGetProvider => ProductLane::Requests,
             ProductMethod::BoxesSetProvider => ProductLane::Requests,
+            ProductMethod::WorktreesGetSettings => ProductLane::Requests,
+            ProductMethod::WorktreesSetSettings => ProductLane::Requests,
             ProductMethod::MachineFoldersListPlaces => ProductLane::Requests,
             ProductMethod::MachineFoldersList => ProductLane::Requests,
             ProductMethod::MachineFoldersSearch => ProductLane::Requests,
@@ -6719,6 +6764,12 @@ impl ProductMethod {
             ProductMethod::SecretsLend => {
                 decodes::<nessa_contract_machines::methods::SecretsLend>(params)
             }
+            ProductMethod::SecretsReplace => {
+                decodes::<nessa_contract_machines::methods::SecretsReplace>(params)
+            }
+            ProductMethod::SecretsRevoke => {
+                decodes::<nessa_contract_machines::methods::SecretsRevoke>(params)
+            }
             ProductMethod::SecretsDelete => {
                 decodes::<nessa_contract_machines::methods::SecretsDelete>(params)
             }
@@ -6775,6 +6826,12 @@ impl ProductMethod {
             }
             ProductMethod::BoxesSetProvider => {
                 decodes::<nessa_contract_machines::methods::BoxesSetProvider>(params)
+            }
+            ProductMethod::WorktreesGetSettings => {
+                decodes::<nessa_contract_machines::methods::WorktreesGetSettings>(params)
+            }
+            ProductMethod::WorktreesSetSettings => {
+                decodes::<nessa_contract_machines::methods::WorktreesSetSettings>(params)
             }
             ProductMethod::MachineFoldersListPlaces => {
                 decodes::<nessa_contract_machines::methods::MachineFoldersListPlaces>(params)

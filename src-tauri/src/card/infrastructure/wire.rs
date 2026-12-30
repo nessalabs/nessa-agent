@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::card::application::{Card, Face};
-use crate::card::domain::{Place, Point, Size};
+use crate::card::application::{Card, Face, Mark, MarkKind, Sizes};
+use crate::card::domain::{Place, Point, PutMark, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct PointWire {
@@ -33,11 +33,61 @@ impl From<SizeWire> for Size {
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct SizesWire {
+    card: SizeWire,
+    labels: Vec<Option<SizeWire>>,
+}
+
+impl From<SizesWire> for Sizes {
+    fn from(SizesWire { card, labels }: SizesWire) -> Self {
+        Self {
+            card: card.into(),
+            labels: labels
+                .into_iter()
+                .map(|size| size.map(Into::into))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct MarkWire {
+    kind: MarkKind,
+    from: PointWire,
+    to: PointWire,
+    label: Option<String>,
+}
+
+impl From<Mark> for MarkWire {
+    fn from(mark: Mark) -> Self {
+        Self {
+            kind: mark.kind,
+            from: mark.from.into(),
+            to: mark.to.into(),
+            label: mark.label,
+        }
+    }
+}
+
+impl From<MarkWire> for Mark {
+    fn from(mark: MarkWire) -> Self {
+        Self {
+            kind: mark.kind,
+            from: mark.from.into(),
+            to: mark.to.into(),
+            label: mark.label,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CardWire {
     number: u64,
+    turn: String,
     near: PointWire,
     at: Option<PointWire>,
+    marks: Vec<MarkWire>,
     face: Face,
 }
 
@@ -45,8 +95,10 @@ impl From<Card> for CardWire {
     fn from(card: Card) -> Self {
         Self {
             number: card.number,
+            turn: card.turn,
             near: card.near.into(),
             at: card.at.map(Into::into),
+            marks: card.marks.into_iter().map(Into::into).collect(),
             face: card.face,
         }
     }
@@ -56,9 +108,31 @@ impl From<CardWire> for Card {
     fn from(card: CardWire) -> Self {
         Self {
             number: card.number,
+            turn: card.turn,
             near: card.near.into(),
             at: card.at.map(Into::into),
+            marks: card.marks.into_iter().map(Into::into).collect(),
             face: card.face,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PutMarkWire {
+    from: PointWire,
+    to: PointWire,
+    label: Option<PointWire>,
+    is_label_turned: bool,
+}
+
+impl From<PutMark> for PutMarkWire {
+    fn from(mark: PutMark) -> Self {
+        Self {
+            from: mark.from.into(),
+            to: mark.to.into(),
+            label: mark.label.map(Into::into),
+            is_label_turned: mark.is_label_turned,
         }
     }
 }
@@ -68,6 +142,7 @@ impl From<CardWire> for Card {
 pub(crate) struct PlaceWire {
     corner: PointWire,
     tip: Option<PointWire>,
+    marks: Vec<PutMarkWire>,
     is_left: bool,
     is_above: bool,
 }
@@ -77,6 +152,7 @@ impl From<Place> for PlaceWire {
         Self {
             corner: place.corner.into(),
             tip: place.tip.map(Into::into),
+            marks: place.marks.into_iter().map(Into::into).collect(),
             is_left: place.is_left,
             is_above: place.is_above,
         }

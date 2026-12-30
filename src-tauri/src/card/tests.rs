@@ -1,7 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use super::application::{Card, Cards, Choice, Face, Surface, Told, LEAVING_TICKS};
-use super::domain::{place, Place, Point, Rect, Screen, Size, PARTS, REACH};
+use super::application::{
+    Card, Cards, Choice, Face, Mark, MarkKind, Sizes, StepTo, Surface, Told, LEAVING_TICKS,
+};
+use super::domain::{place, Marked, Place, Point, Rect, Screen, Size, PARTS, REACH};
 
 fn at(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -45,8 +47,8 @@ fn spec_onscreen_013_the_card_stays_on_the_screen_and_off_the_spot() {
             for x in 0..=40 {
                 for y in 0..=40 {
                     let spot = at(f64::from(x) * 25.0, f64::from(y) * 25.0);
-                    let put = place(&all, near, Some(spot), Size { width, height }).unwrap();
-                    let Place { card, window, .. } = put;
+                    let put = place(&all, near, Some(spot), &[], Size { width, height }).unwrap();
+                    let Place { card, window, .. } = put.clone();
                     let tip = put.tip.unwrap();
                     let real = at(window.x + tip.x, window.y + tip.y);
                     assert_eq!(real.x, whole.x + whole.width * spot.x / 1_000.0);
@@ -78,13 +80,13 @@ fn spec_onscreen_013_a_card_without_a_spot_opens_by_the_mouse_and_without_a_poin
         width: 200.0,
         height: 60.0,
     };
-    let put = place(&all, at(-400.0, 300.0), None, size).unwrap();
+    let put = place(&all, at(-400.0, 300.0), None, &[], size).unwrap();
     assert_eq!((put.card.x, put.card.y), (-400.0 + REACH, 300.0 + REACH));
     assert_eq!(put.tip, None);
-    let gone = place(&all, at(9_000.0, 0.0), Some(at(1.0, 1.0)), size).unwrap();
+    let gone = place(&all, at(9_000.0, 0.0), Some(at(1.0, 1.0)), &[], size).unwrap();
     assert_eq!(gone.tip, None);
     assert!(all[0].free.holds(at(gone.card.x, gone.card.y)));
-    assert_eq!(place(&[], at(0.0, 0.0), None, size), None);
+    assert_eq!(place(&[], at(0.0, 0.0), None, &[], size), None);
 }
 
 #[derive(Default)]
@@ -92,6 +94,7 @@ struct Fake {
     did: Mutex<Vec<String>>,
     told: Mutex<Vec<Told>>,
     mouse: Mutex<Option<Point>>,
+    front: Mutex<i32>,
 }
 
 impl Fake {
@@ -113,8 +116,18 @@ impl Surface for Fake {
     fn mouse(&self) -> Option<Point> {
         *self.mouse.lock().unwrap()
     }
+    fn app_of(&self, turn: &str) -> Option<i32> {
+        (turn == "turn").then_some(0)
+    }
+    fn is_in_front(&self, app: i32) -> bool {
+        *self.front.lock().unwrap() == app
+    }
     fn draw(&self, card: Option<&Card>) {
-        self.wrote(card.map_or("clear".into(), |card| format!("draw {}", card.number)));
+        self.wrote(match card {
+            None => "clear".into(),
+            Some(card) if card.marks.is_empty() => format!("draw {}", card.number),
+            Some(card) => format!("draw {} marked", card.number),
+        });
     }
     fn put(&self, _: Rect) {
         self.wrote("put");
@@ -145,16 +158,23 @@ fn line(number: u64, copy: Option<&str>) -> Card {
         number,
         near: at(300.0, 300.0),
         at: None,
+        turn: "turn".into(),
+        marks: Vec::new(),
         face: Face::Line {
             text: "Here".into(),
             copy: copy.map(Into::into),
+            drawing: None,
+            step: 0,
         },
     }
 }
 
-const SIZE: Size = Size {
-    width: 100.0,
-    height: 50.0,
+const SIZE: &Sizes = &Sizes {
+    card: Size {
+        width: 100.0,
+        height: 50.0,
+    },
+    labels: Vec::new(),
 };
 
 fn bench() -> (Arc<Fake>, Cards) {
@@ -319,4 +339,258 @@ fn spec_onscreen_013_a_spot_means_the_same_on_the_wire_and_on_the_screen() {
         let most = &shapes["$defs"]["ScreenSpot"]["properties"][part]["maximum"];
         assert_eq!(most.as_f64(), Some(PARTS));
     }
+}
+
+fn marked(number: u64) -> Card {
+    let mark = Mark {
+        kind: MarkKind::Box,
+        from: at(200.0, 200.0),
+        to: at(400.0, 300.0),
+        label: Some("Here".into()),
+    };
+    Card {
+        marks: vec![mark],
+        ..line(number, None)
+    }
+}
+
+#[test]
+fn spec_onscreen_016_marks_leave_for_good_when_another_app_is_in_front() {
+    let (fake, cards) = bench();
+    let gone = |number| Told::MovedOn { number };
+    cards.show(marked(1));
+    let labels = vec![Some(SIZE.card)];
+    let put = cards
+        .sized(
+            1,
+            &Sizes {
+                card: SIZE.card,
+                labels,
+            },
+        )
+        .unwrap();
+    assert_eq!(put.marks.len(), 1);
+    cards.tick();
+    assert_eq!(fake.told(), []);
+    *fake.front.lock().unwrap() = 7;
+    cards.tick();
+    cards.tick();
+    assert_eq!(fake.told(), [gone(1)]);
+    assert_eq!(fake.did(), ["draw 1 marked", "put", "show", "draw 1"]);
+    assert_eq!(cards.shown(), Some(line(1, None)));
+    cards.show(marked(2));
+    assert_eq!(fake.did(), ["draw 2"]);
+    assert_eq!(fake.told(), [gone(2)]);
+    *fake.front.lock().unwrap() = 0;
+    cards.tick();
+    assert_eq!(cards.shown(), Some(line(2, None)));
+    cards.show(Card {
+        turn: "over".into(),
+        ..marked(3)
+    });
+    assert_eq!(fake.told(), [gone(3)]);
+}
+
+#[test]
+fn spec_onscreen_016_marks_stay_when_the_turn_of_their_card_is_over() {
+    let (fake, cards) = bench();
+    cards.show(marked(1));
+    cards.show(Card {
+        turn: "over".into(),
+        ..marked(1)
+    });
+    assert_eq!(fake.did(), ["draw 1 marked", "draw 1 marked"]);
+    assert_eq!(fake.told(), []);
+}
+
+#[test]
+fn spec_onscreen_019_a_press_on_a_step_goes_to_the_panel_with_its_card() {
+    let (fake, cards) = bench();
+    cards.step(4, StepTo::Next);
+    cards.step(4, StepTo::Back);
+    let told = |to| Told::Stepped { number: 4, to };
+    assert_eq!(fake.told(), [told(StepTo::Next), told(StepTo::Back)]);
+}
+
+fn touch(a: Rect, b: Rect) -> bool {
+    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+}
+
+#[test]
+fn spec_onscreen_017_the_card_and_the_labels_keep_off_the_marks_and_the_spot() {
+    let all = screens();
+    let label = Size {
+        width: 110.0,
+        height: 24.0,
+    };
+    let mut covered = 0;
+    for screen in &all {
+        let near = at(screen.all.x + 5.0, screen.all.y + 5.0);
+        for (width, height) in SIZES {
+            for step in 0..13_u32 * 13 * 4 {
+                let from = at(
+                    f64::from(step % 13) * 80.0,
+                    f64::from(step / 13 % 13) * 80.0,
+                );
+                let wide = f64::from(step / 169) * 90.0 + 30.0;
+                let to = at((from.x + wide).min(1_000.0), (from.y + wide).min(1_000.0));
+                if from.x == to.x || from.y == to.y {
+                    continue;
+                }
+                for is_underline in [true, false] {
+                    let mark = Marked {
+                        from,
+                        to,
+                        is_underline,
+                        label: Some(label),
+                    };
+                    let size = Size { width, height };
+                    let put = place(&all, near, Some(to), &[mark], size).unwrap();
+                    let real = |spot: Point| at(spot.x + put.window.x, spot.y + put.window.y);
+                    let (start, end) = (real(put.marks[0].from), real(put.marks[0].to));
+                    let corner = real(put.marks[0].label.unwrap());
+                    let ink = Rect {
+                        x: start.x,
+                        y: start.y,
+                        width: end.x - start.x,
+                        height: end.y - start.y,
+                    };
+                    let text = Rect {
+                        x: corner.x,
+                        y: corner.y,
+                        width: label.width,
+                        height: label.height,
+                    };
+                    let free = screen.free;
+                    assert!(!touch(ink, text) || is_underline, "{put:?}");
+                    assert!(text.x >= free.x && text.right() <= free.right(), "{put:?}");
+                    assert!(
+                        text.y >= free.y && text.bottom() <= free.bottom(),
+                        "{put:?}"
+                    );
+                    let card = put.card;
+                    assert!(card.x >= free.x && card.right() <= free.right(), "{put:?}");
+                    assert!(
+                        card.y >= free.y && card.bottom() <= free.bottom(),
+                        "{put:?}"
+                    );
+                    let around = Rect {
+                        x: card.x - 10.0,
+                        y: card.y - 10.0,
+                        width: card.width + 20.0,
+                        height: card.height + 20.0,
+                    };
+                    assert!(!around.holds(end), "{put:?}");
+                    for each in [ink, text] {
+                        assert!(put.window.holds(at(each.x, each.y)), "{put:?}");
+                        assert!(put.window.holds(at(each.right(), each.bottom())), "{put:?}");
+                    }
+                    if touch(around, ink) || touch(around, text) {
+                        let room = 26.0;
+                        let left = ink.x.min(text.x) - free.x;
+                        let right = free.right() - ink.right().max(text.right());
+                        let above = ink.y.min(text.y) - free.y;
+                        let below = free.bottom() - ink.bottom().max(text.bottom());
+                        assert!(left.max(right) < width + room, "{put:?}");
+                        assert!(above.max(below) < height + room, "{put:?}");
+                        covered += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(covered > 0 && covered < 100, "{covered}");
+}
+
+#[test]
+fn spec_onscreen_017_a_card_that_must_cover_a_mark_covers_the_least() {
+    let all = screens();
+    let mark = |from, to| Marked {
+        from,
+        to,
+        is_underline: false,
+        label: None,
+    };
+    let whole = mark(at(0.0, 0.0), at(1_000.0, 1_000.0));
+    let small = mark(at(520.0, 520.0), at(600.0, 600.0));
+    let spot = at(500.0, 500.0);
+    let put = |marks: &[Marked]| place(&all, at(5.0, 5.0), Some(spot), marks, SIZE.card).unwrap();
+    assert_eq!(put(&[whole]).card, put(&[]).card);
+    let card = put(&[whole, small]).card;
+    assert_ne!(card, put(&[]).card);
+    assert!(put(&[]).card.holds(at(760.0, 480.0)));
+    assert!(!card.holds(at(760.0, 480.0)));
+}
+
+#[test]
+fn spec_onscreen_016_marks_are_left_out_when_their_screen_is_gone() {
+    let marks = [Marked {
+        from: at(1.0, 1.0),
+        to: at(9.0, 9.0),
+        is_underline: false,
+        label: None,
+    }];
+    let put = place(&screens(), at(9_000.0, 0.0), None, &marks, SIZE.card).unwrap();
+    assert_eq!(put.marks, []);
+}
+
+#[test]
+fn spec_onscreen_017_the_card_beside_a_mark_never_covers_a_spot_somewhere_else() {
+    let all = screens();
+    let size = Size {
+        width: 262.0,
+        height: 110.0,
+    };
+    let spots = (0..=20).flat_map(|x| (0..=20).map(move |y| (x, y)));
+    for (x, y) in spots {
+        let spot = at(f64::from(x) * 50.0, f64::from(y) * 50.0);
+        for (left, top) in [(0.0, 0.0), (400.0, 0.0), (200.0, 500.0)] {
+            let mark = Marked {
+                from: at(left, top),
+                to: at(left + 300.0, top + 300.0),
+                is_underline: false,
+                label: None,
+            };
+            let put = place(&all, at(5.0, 5.0), Some(spot), &[mark], size).unwrap();
+            let tip = put.tip.unwrap();
+            let real = at(tip.x + put.window.x, tip.y + put.window.y);
+            assert!(!put.card.holds(real), "{put:?}");
+        }
+    }
+}
+
+#[test]
+fn spec_onscreen_017_a_label_goes_beside_its_mark_and_under_an_underline() {
+    let (_, cards) = bench();
+    let label = Size {
+        width: 80.0,
+        height: 24.0,
+    };
+    let put = |kind, from: Point, to: Point| {
+        let mut card = marked(1);
+        card.marks[0] = Mark {
+            kind,
+            from,
+            to,
+            label: Some("Here".into()),
+        };
+        cards.show(card);
+        let labels = vec![Some(label)];
+        let sizes = Sizes {
+            card: SIZE.card,
+            labels,
+        };
+        let put = cards.sized(1, &sizes).unwrap();
+        let mark = put.marks[0];
+        let words = mark.label.unwrap();
+        let (from, to) = (mark.from, mark.to);
+        let down = (words.y - to.y, from.y - (words.y + label.height));
+        (words.x - to.x, words.x - from.x, down)
+    };
+    let (beside, _, _) = put(MarkKind::Box, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!(beside, 10.0);
+    let (_, start, (below, _)) = put(MarkKind::Underline, at(200.0, 200.0), at(400.0, 300.0));
+    assert_eq!((start, below), (0.0, 6.0));
+    let (_, _, (_, above)) = put(MarkKind::Underline, at(200.0, 860.0), at(400.0, 900.0));
+    assert_eq!(above, 6.0);
 }

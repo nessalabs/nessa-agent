@@ -1,5 +1,6 @@
 mod actions;
 mod commands;
+mod drawing;
 mod refusals;
 mod screen;
 mod shapes;

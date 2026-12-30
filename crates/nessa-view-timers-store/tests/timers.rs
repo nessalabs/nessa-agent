@@ -285,3 +285,35 @@ async fn spec_chatview_004_a_deleted_chat_leaves_no_timer_and_no_alarm() {
     assert!(gateway.clock.armed().is_empty());
     assert!(gateway.timers.of_chat("chat").await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn spec_chatview_015_a_chats_timers_are_read_with_the_last_changed_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let gateway = gateway(folder.path(), 0);
+    for view in ["one", "two", "three"] {
+        let id = TimerId {
+            chat: "chat".into(),
+            view: view.into(),
+        };
+        let new = NewTimer {
+            id,
+            label: view.into(),
+            length: Length::new(20 * MINUTE).unwrap(),
+        };
+        gateway.timers.start(new, by(view)).await.unwrap();
+    }
+    let order = || async {
+        let kept = gateway.timers.of_chat("chat").await.unwrap();
+        kept.into_iter()
+            .map(|kept| kept.id.view)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order().await, ["three", "two", "one"]);
+    let one = TimerId {
+        chat: "chat".into(),
+        view: "one".into(),
+    };
+    let paused = gateway.timers.press(&one, Control::Pause, 1, by("pause"));
+    paused.await.unwrap();
+    assert_eq!(order().await, ["one", "three", "two"]);
+}

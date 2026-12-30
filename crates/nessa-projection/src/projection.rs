@@ -852,6 +852,7 @@ impl Projection {
                 companions: Vec::new(),
                 changed_views: snapshot
                     .map_or_else(Vec::new, |snapshot| changed_views(snapshot, &shown_views)),
+                timer_clocks: Vec::new(),
                 artifacts: Vec::new(),
                 artifacts_total: 0,
                 artifacts_unread: false,

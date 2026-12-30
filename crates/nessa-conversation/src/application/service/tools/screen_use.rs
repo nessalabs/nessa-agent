@@ -64,13 +64,10 @@ impl ConversationService {
         let audit = self.inner.tools.screen_use_audit.clone();
         let audit = audit.ok_or(ScreenUseError::Conversation(ConversationError::Audit))?;
         let asks = &self.inner.tools.screen_asks;
-        let (letters, timeout) = match &action {
-            ScreenAction::Read => (0, SCREEN_READ_TIMEOUT),
-            ScreenAction::Type { text, .. } => (text.chars().count(), SCREEN_TYPE_TIMEOUT),
-            ScreenAction::Show { text, copy, .. } => {
-                let copied = copy.as_deref().map_or(0, |copy| copy.chars().count());
-                (text.chars().count() + copied, SCREEN_READ_TIMEOUT)
-            }
+        let letters = action.letters();
+        let timeout = match &action {
+            ScreenAction::Read | ScreenAction::Show { .. } => SCREEN_READ_TIMEOUT,
+            ScreenAction::Type { .. } => SCREEN_TYPE_TIMEOUT,
         };
         let turn = ScreenTurn {
             conversation: admitted.conversation().clone(),

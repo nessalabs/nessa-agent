@@ -71,6 +71,9 @@ stateDiagram-v2
 - **The timer's state, end and time left**: the timer record.
 - **The alarm**: the gateway's one alarm owner. It is rebuilt from the records
   when the gateway starts, so it holds no fact of its own.
+- **How a timer stands on a turn the chat no longer lists**: the gateway's own
+  record. It sends the clocks of the sixteen timers that changed last, apart
+  from the cards, and a window gives them to the cards it still shows.
 - **Whether the timer has ended**: the gateway. A window that reaches zero
   shows zero and waits to be told.
 

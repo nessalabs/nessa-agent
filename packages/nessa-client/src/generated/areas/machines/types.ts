@@ -1476,13 +1476,20 @@ export interface Secret {
   keptIn: "memory" | "vault"
   /** When a key kept in memory is forgotten, in Unix milliseconds. Left out for one in the vault. */
   endsAtMs?: number
+  /** Whether the session that was asked about may use it now. Left out when none was. */
+  inSession?: boolean
 }
-/** The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.delete). */
+/** The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.replace, secrets.revoke, secrets.delete). */
 export interface Secrets {
   /** Each key, those in memory first. */
   items: Secret[]
-  /** The vault is locked or not set up, so the keys in it are missing here. */
+  /** The vault is locked, so the keys in it are missing here. False when it was never set up: then it has none. */
   vaultLocked: boolean
+}
+/** Which session to say of each key whether it may use it (secrets.list). */
+export interface SecretListParams {
+  /** The session to say inSession for. */
+  sessionId?: string
 }
 /** Keep a key under a name and give it to one session (secrets.set). The same name with the same key again only gives it to the session, or moves it to the vault. The same name with another key is refused. */
 export interface SecretSetParams {
@@ -1506,6 +1513,26 @@ export interface SecretLendParams {
   /** The key. */
   name: string
   /** The session that may use it from now on. */
+  sessionId: string
+}
+/** Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one that sessionId may use is replaced. Without sessionId, or when that session may use neither, it is the one in memory. */
+export interface SecretReplaceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+  /** The new key. Never returned, recorded or logged. */
+  value: string
+  /** The session whose key this is. It picks which one is replaced when two are kept under the name, and inSession in the answer is for it. */
+  sessionId?: string
+}
+/** Take a key back from one session (secrets.revoke). It stays kept. A command that is running with it goes on. */
+export interface SecretRevokeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+  /** The session that may not use it any more. */
   sessionId: string
 }
 /** Forget a key (secrets.delete). A command that is running with it goes on. */
@@ -3246,6 +3273,11 @@ export interface PhoneAlertsSetParams {
 export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
+}
+/** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
+export interface WorktreeSettings {
+  /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
+  shareDiskSpace: boolean
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

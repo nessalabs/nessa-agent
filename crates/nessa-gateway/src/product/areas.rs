@@ -299,6 +299,8 @@ answered_by_areas! {
     Agent37Disconnect
     BoxesGetProvider
     BoxesSetProvider
+    WorktreesGetSettings
+    WorktreesSetSettings
     AwsSetupListProfiles
     AwsSetupBegin
     AwsSetupGet
@@ -462,6 +464,8 @@ answered_by_areas! {
     SecretsList
     SecretsSet
     SecretsLend
+    SecretsReplace
+    SecretsRevoke
     SecretsDelete
     BudgetsList
     BudgetsSet

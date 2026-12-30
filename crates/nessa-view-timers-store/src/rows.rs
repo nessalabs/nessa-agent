@@ -172,7 +172,12 @@ pub fn one(connection: &Connection, id: &TimerId) -> Result<Option<Kept>, StoreP
 }
 
 pub fn of_chat(connection: &Connection, chat: &str) -> Result<Vec<Kept>, StoreProblem> {
-    readable(connection, "WHERE chat = ?1 ORDER BY view", params![chat])
+    readable(
+        connection,
+        "WHERE chat = ?1 ORDER BY (SELECT max(number) FROM changes
+            WHERE changes.chat = timers.chat AND changes.view = timers.view) DESC",
+        params![chat],
+    )
 }
 
 pub fn running(connection: &Connection) -> Result<Vec<Kept>, StoreProblem> {

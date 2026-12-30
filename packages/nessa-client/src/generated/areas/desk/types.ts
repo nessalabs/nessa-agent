@@ -378,6 +378,10 @@ export interface ScreenAction {
   at?: ScreenSpot
   /** For show: words the person can copy from the card. */
   copy?: string
+  /** For show: what is drawn over the app. Not with drawing. */
+  marks?: ScreenMark[]
+  /** For show: a drawing on the card. Not with copy or marks. */
+  drawing?: ScreenDrawing
 }
 /** A spot in the picture of the screen, from its top left corner. */
 export interface ScreenSpot {
@@ -385,6 +389,104 @@ export interface ScreenSpot {
   x: number
   /** Thousandths of its height. */
   y: number
+}
+/** What is drawn over the screen. */
+export const ScreenMarkKind = {
+  Circle: "circle",
+  Box: "box",
+  Underline: "underline",
+  Arrow: "arrow",
+  Bracket: "bracket",
+} as const
+export type ScreenMarkKind = (typeof ScreenMarkKind)[keyof typeof ScreenMarkKind]
+/** One mark over the app the ask was about. */
+export interface ScreenMark {
+  /** Which. */
+  kind: ScreenMarkKind
+  /** One corner, or where an arrow starts. */
+  from: ScreenSpot
+  /** The other corner, or where an arrow points. */
+  to: ScreenSpot
+  /** A word or two beside it. */
+  label?: string
+}
+/** What a part of a drawing is. */
+export const DrawnKind = {
+  Line: "line",
+  Arrow: "arrow",
+  Box: "box",
+  Circle: "circle",
+  Shape: "shape",
+  Word: "word",
+} as const
+export type DrawnKind = (typeof DrawnKind)[keyof typeof DrawnKind]
+/** The colors a drawing has. */
+export const DrawnColor = {
+  Ink: "ink",
+  Gray: "gray",
+  White: "white",
+  Blue: "blue",
+  Green: "green",
+  Yellow: "yellow",
+  Red: "red",
+  Brown: "brown",
+} as const
+export type DrawnColor = (typeof DrawnColor)[keyof typeof DrawnColor]
+/** A place in a drawing, from its top left corner. */
+export interface DrawnSpot {
+  /** Along its width. */
+  x: number
+  /** Down its height. */
+  y: number
+}
+/** How far parts stand from where they were given. */
+export interface DrawnMove {
+  /** The parts that move together. */
+  names: string[]
+  /** To the right. */
+  x: number
+  /** Down. */
+  y: number
+}
+/** A box with another height, measured from its bottom. */
+export interface DrawnHeight {
+  /** The box. */
+  name: string
+  /** How high it stands. */
+  height: number
+}
+/** One part of a drawing. A line has 2 to 24 points, an arrow 2, a box and a circle their 2 corners, a shape 3 to 24, and a word the 1 where it starts. */
+export interface DrawnPart {
+  /** What steps call it. */
+  name: string
+  /** Which. */
+  kind: DrawnKind
+  /** Its color. */
+  color: DrawnColor
+  /** Where it is. */
+  points: DrawnSpot[]
+  /** For a word: what it says. */
+  word?: string
+  /** Whether a box, a circle or a shape is filled. Absent is not. */
+  filled?: boolean
+}
+/** Where everything is in one step. A part it does not name is visible and where it was given. */
+export interface DrawingStep {
+  /** The line of this step. Absent in the first, whose line is the card's text. */
+  text?: string
+  /** The parts that do not show. */
+  hidden?: string[]
+  /** The parts that stand elsewhere. */
+  moved?: DrawnMove[]
+  /** The boxes with another height. */
+  heights?: DrawnHeight[]
+}
+/** A drawing on a card, 1600 by 900, one step at a time. */
+export interface ScreenDrawing {
+  /** What it is made of, later ones on top. */
+  parts: DrawnPart[]
+  /** Its steps. */
+  steps: DrawingStep[]
 }
 /** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
 export interface ScreenAsk {

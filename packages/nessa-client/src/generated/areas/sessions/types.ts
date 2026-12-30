@@ -1140,6 +1140,8 @@ export interface SessionView {
   companions?: SessionCompanion[]
   /** Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed. */
   changedViews?: SessionAgentView[]
+  /** How timers stand whose views are on turns before the first one listed, the last changed first. A reader that holds those turns gives each view its clock. */
+  timerClocks?: SessionTimerClock[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -2981,24 +2983,35 @@ export interface SessionMessageDraft {
   /** The message as it will be sent. */
   text: string
 }
+/** A key the agent asked for, for the person to give or not. */
+export interface SessionKeyAsk {
+  /** The name the agent will use it by. */
+  name: string
+  /** Whose key it is. */
+  service: string
+  /** What the agent needs it for, in its words. */
+  why: string
+}
 /** A small card an agent shows in the chat, on the turn that first showed it. */
 export interface SessionAgentView {
   /** The view, kept through every change. */
   viewId: string
-  /** Which showing of the view this is. It moves when the agent changes the view and when the turn a press started ends. */
+  /** Which showing of the view this is. The first number counts what the agent made of it. The second counts the presses on that whose turn has ended, so it is 0 until a button was pressed. */
   version: string
   /** open: a button can be pressed. answered: one was, and the turn it started is not over. ended: the agent settled it, and it never opens again. */
   state: "open" | "answered" | "ended"
   /** The button pressed, while answered. */
   pressed?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it. */
-  kind: "message" | "timer"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key. */
+  kind: "message" | "timer" | "key"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
   timer?: SessionTimerFacts
   /** For kind timer: how it stands. Absent when the gateway no longer keeps the timer. */
   clock?: SessionViewClock
+  /** For kind key. */
+  key?: SessionKeyAsk
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
@@ -3025,6 +3038,13 @@ export interface SessionViewClock {
   leftMs?: number
   /** Until when a cancelled timer can be brought back, or a finished one is up. Absent once the chat went on. */
   openUntilMs?: number
+}
+/** One timer's clock, apart from the view that shows it. */
+export interface SessionTimerClock {
+  /** The view whose timer it is. */
+  viewId: string
+  /** How the timer stands. */
+  clock: SessionViewClock
 }
 /** A timer that rang and that the person has not put away. */
 export interface SessionRing {

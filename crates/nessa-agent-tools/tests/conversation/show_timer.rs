@@ -245,3 +245,47 @@ async fn spec_chatview_014_a_timer_the_turn_has_no_room_for_never_runs() {
     assert_eq!(fixture.timer_clock.armed().len(), 4);
     let _ = release.send(());
 }
+
+#[tokio::test]
+async fn spec_chatview_015_a_timer_the_view_no_longer_lists_sends_its_clock() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    called(&mut tools, tea(), false).await;
+    let timer = look(&fixture).await.1.view_id;
+    let _ = release.send(());
+    for name in ["one", "two", "three", "four"] {
+        let long = message(&name.repeat(6_000));
+        let chat = fixture.source.clone();
+        let sent =
+            fixture
+                .service
+                .submit(chat, caller(name), name.into(), long, SubmissionMode::Queue);
+        sent.await.unwrap();
+    }
+    let read = || {
+        let chat = fixture.source.clone();
+        async { fixture.service.read(chat, caller("read")).await.unwrap() }
+    };
+    let passed = async {
+        loop {
+            let view = read().await;
+            if view.earlier && view.messages.iter().all(|turn| turn.views.is_empty()) {
+                break view;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    let before = tokio::time::timeout(TURN_HOLD_HANG, passed).await.unwrap();
+    let clocks: Vec<_> = before.timer_clocks.iter().map(|it| &it.view_id).collect();
+    assert_eq!(clocks, [&timer]);
+    let (chat, by) = (fixture.source.clone(), caller("pause"));
+    let paused = fixture
+        .service
+        .press_view_timer(chat, by, timer, Control::Pause, 1);
+    paused.await.unwrap();
+    let after = read().await;
+    assert_ne!(after.revision, before.revision);
+    let clock = after.timer_clocks[0].clock;
+    assert_eq!((clock.state, clock.revision), (ClockState::Paused, 2));
+}

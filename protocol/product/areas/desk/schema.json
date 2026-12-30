@@ -792,6 +792,19 @@
           "minLength": 1,
           "maxLength": 20000,
           "description": "For show: words the person can copy from the card."
+        },
+        "marks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ScreenMark"
+          },
+          "description": "For show: what is drawn over the app. Not with drawing."
+        },
+        "drawing": {
+          "$ref": "#/$defs/ScreenDrawing",
+          "description": "For show: a drawing on the card. Not with copy or marks."
         }
       },
       "required": ["kind"]
@@ -815,6 +828,230 @@
         }
       },
       "required": ["x", "y"]
+    },
+    "ScreenMarkKind": {
+      "type": "string",
+      "enum": ["circle", "box", "underline", "arrow", "bracket"],
+      "description": "What is drawn over the screen."
+    },
+    "ScreenMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One mark over the app the ask was about.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ScreenMarkKind",
+          "description": "Which."
+        },
+        "from": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "One corner, or where an arrow starts."
+        },
+        "to": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "The other corner, or where an arrow points."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "A word or two beside it."
+        }
+      },
+      "required": ["kind", "from", "to"]
+    },
+    "DrawnKind": {
+      "type": "string",
+      "enum": ["line", "arrow", "box", "circle", "shape", "word"],
+      "description": "What a part of a drawing is."
+    },
+    "DrawnColor": {
+      "type": "string",
+      "enum": ["ink", "gray", "white", "blue", "green", "yellow", "red", "brown"],
+      "description": "The colors a drawing has."
+    },
+    "DrawnSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A place in a drawing, from its top left corner.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Along its width."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900,
+          "description": "Down its height."
+        }
+      },
+      "required": ["x", "y"]
+    },
+    "DrawnMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far parts stand from where they were given.",
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "A part."
+          },
+          "description": "The parts that move together."
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -1600,
+          "maximum": 1600,
+          "description": "To the right."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -900,
+          "maximum": 900,
+          "description": "Down."
+        }
+      },
+      "required": ["names", "x", "y"]
+    },
+    "DrawnHeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A box with another height, measured from its bottom.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "The box."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900,
+          "description": "How high it stands."
+        }
+      },
+      "required": ["name", "height"]
+    },
+    "DrawnPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One part of a drawing. A line has 2 to 24 points, an arrow 2, a box and a circle their 2 corners, a shape 3 to 24, and a word the 1 where it starts.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "What steps call it."
+        },
+        "kind": {
+          "$ref": "#/$defs/DrawnKind",
+          "description": "Which."
+        },
+        "color": {
+          "$ref": "#/$defs/DrawnColor",
+          "description": "Its color."
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/DrawnSpot"
+          },
+          "description": "Where it is."
+        },
+        "word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "For a word: what it says."
+        },
+        "filled": {
+          "type": "boolean",
+          "description": "Whether a box, a circle or a shape is filled. Absent is not."
+        }
+      },
+      "required": ["name", "kind", "color", "points"]
+    },
+    "DrawingStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where everything is in one step. A part it does not name is visible and where it was given.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "The line of this step. Absent in the first, whose line is the card's text."
+        },
+        "hidden": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "A part."
+          },
+          "description": "The parts that do not show."
+        },
+        "moved": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnMove"
+          },
+          "description": "The parts that stand elsewhere."
+        },
+        "heights": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnHeight"
+          },
+          "description": "The boxes with another height."
+        }
+      },
+      "required": []
+    },
+    "ScreenDrawing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A drawing on a card, 1600 by 900, one step at a time.",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/DrawnPart"
+          },
+          "description": "What it is made of, later ones on top."
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/DrawingStep"
+          },
+          "description": "Its steps."
+        }
+      },
+      "required": ["parts", "steps"]
     },
     "ScreenAsk": {
       "type": "object",

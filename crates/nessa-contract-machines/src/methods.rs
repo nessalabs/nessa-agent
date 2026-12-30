@@ -74,6 +74,8 @@ pub mod names {
     pub const SECRETS_LIST: &str = "secrets.list";
     pub const SECRETS_SET: &str = "secrets.set";
     pub const SECRETS_LEND: &str = "secrets.lend";
+    pub const SECRETS_REPLACE: &str = "secrets.replace";
+    pub const SECRETS_REVOKE: &str = "secrets.revoke";
     pub const SECRETS_DELETE: &str = "secrets.delete";
     pub const VAULT_GET_STATUS: &str = "vault.getStatus";
     pub const VAULT_CREATE: &str = "vault.create";
@@ -93,6 +95,8 @@ pub mod names {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const BOXES_GET_PROVIDER: &str = "boxes.getProvider";
     pub const BOXES_SET_PROVIDER: &str = "boxes.setProvider";
+    pub const WORKTREES_GET_SETTINGS: &str = "worktrees.getSettings";
+    pub const WORKTREES_SET_SETTINGS: &str = "worktrees.setSettings";
     pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
     pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
     pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
@@ -229,6 +233,8 @@ pub mod names {
         SECRETS_LIST,
         SECRETS_SET,
         SECRETS_LEND,
+        SECRETS_REPLACE,
+        SECRETS_REVOKE,
         SECRETS_DELETE,
         VAULT_GET_STATUS,
         VAULT_CREATE,
@@ -248,6 +254,8 @@ pub mod names {
         AGENT37_DISCONNECT,
         BOXES_GET_PROVIDER,
         BOXES_SET_PROVIDER,
+        WORKTREES_GET_SETTINGS,
+        WORKTREES_SET_SETTINGS,
         MACHINE_FOLDERS_LIST_PLACES,
         MACHINE_FOLDERS_LIST,
         MACHINE_FOLDERS_SEARCH,
@@ -1243,6 +1251,40 @@ impl ErrorCode for SecretsLendError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsReplaceError {
+    AuditUnavailable,
+    SecretLimitReached,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsReplaceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretLimitReached => "secret_limit_reached",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsRevokeError {
+    AuditUnavailable,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretsDeleteError {
     AuditUnavailable,
     SecretNotFound,
@@ -1581,6 +1623,22 @@ impl ErrorCode for BoxesSetProviderError {
             Self::VaultLocked => "vault_locked",
             Self::BoxProviderNotConnected => "box_provider_not_connected",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesGetSettingsError {}
+impl ErrorCode for WorktreesGetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesSetSettingsError {}
+impl ErrorCode for WorktreesSetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -4014,7 +4072,7 @@ impl Method for SecretsList {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
+    type Params = shapes::SecretListParams;
     type Answer = shapes::Secrets;
     type Error = SecretsListError;
 }
@@ -4039,6 +4097,28 @@ impl Method for SecretsLend {
     type Params = shapes::SecretLendParams;
     type Answer = shapes::Secrets;
     type Error = SecretsLendError;
+}
+pub struct SecretsReplace;
+impl Method for SecretsReplace {
+    const NAME: &'static str = names::SECRETS_REPLACE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretReplaceParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsReplaceError;
+}
+pub struct SecretsRevoke;
+impl Method for SecretsRevoke {
+    const NAME: &'static str = names::SECRETS_REVOKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretRevokeParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsRevokeError;
 }
 pub struct SecretsDelete;
 impl Method for SecretsDelete {
@@ -4248,6 +4328,28 @@ impl Method for BoxesSetProvider {
     type Params = shapes::BoxesSetProviderParams;
     type Answer = shapes::CloudChoice;
     type Error = BoxesSetProviderError;
+}
+pub struct WorktreesGetSettings;
+impl Method for WorktreesGetSettings {
+    const NAME: &'static str = names::WORKTREES_GET_SETTINGS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesGetSettingsError;
+}
+pub struct WorktreesSetSettings;
+impl Method for WorktreesSetSettings {
+    const NAME: &'static str = names::WORKTREES_SET_SETTINGS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreeSettings;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesSetSettingsError;
 }
 pub struct MachineFoldersListPlaces;
 impl Method for MachineFoldersListPlaces {

@@ -10,8 +10,11 @@ pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
 pub const MAX_VIEW_FALLBACK_CHARS: usize = 400;
 pub const MAX_VIEW_LABEL_CHARS: usize = 24;
 pub const MAX_VIEW_ACTIONS: usize = 3;
+pub const MAX_TIMER_CLOCKS: usize = 16;
 pub const MAX_TIMER_LABEL_CHARS: usize = 60;
 pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
+pub const KEY_READY: &str = "ready";
+pub const KEY_NOT_NOW: &str = "not_now";
 
 fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -72,20 +75,38 @@ pub struct ViewClock {
     pub open_until_ms: Option<u64>,
 }
 
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerClock {
+    pub view_id: String,
+    pub clock: ViewClock,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct KeyAsk {
+    pub name: String,
+    pub service: String,
+    pub why: String,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
     Message,
     Timer,
+    Key,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 2] = [Self::Message, Self::Timer];
+    pub const ALL: [Self; 3] = [Self::Message, Self::Timer, Self::Key];
+    pub const SHOWN_BY_AGENTS: [Self; 2] = [Self::Message, Self::Timer];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Message => "message",
             Self::Timer => "timer",
+            Self::Key => "key",
         }
     }
 }
@@ -106,6 +127,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub timer: Option<TimerFacts>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub key: Option<KeyAsk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -205,6 +232,42 @@ fn length(timer: TimerFacts) -> Option<TimerFacts> {
     })
 }
 
+fn key_ask(ask: KeyAsk) -> Option<KeyAsk> {
+    Some(KeyAsk {
+        name: line(&ask.name, MAX_VIEW_LINE_CHARS)?,
+        service: line(&ask.service, MAX_VIEW_LINE_CHARS)?,
+        why: line(&ask.why, MAX_VIEW_LINE_CHARS)?,
+    })
+}
+
+pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
+    let KeyAsk { name, service, why } = key_ask(ask).ok_or(ViewRefusal::Text)?;
+    let button = |id: &str, label: &str, answer: String| ViewAction {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        answer,
+    };
+    Ok(ViewContent {
+        kind: ViewKind::Key,
+        message: None,
+        timer: None,
+        actions: vec![
+            button(
+                KEY_READY,
+                "It is ready",
+                format!("${name} is ready. Run commands that need it with run_with_secrets."),
+            ),
+            button(
+                KEY_NOT_NOW,
+                "Not now",
+                format!("Not now. Go on without ${name} as far as you can."),
+            ),
+        ],
+        fallback: format!("This chat needs {name}, a key from {service}: {why}"),
+        key: Some(KeyAsk { name, service, why }),
+    })
+}
+
 pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let named = content
         .get("kind")
@@ -215,12 +278,15 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     }
     let content: ViewContent =
         serde_json::from_value(content).map_err(|_| ViewRefusal::InvalidRequest)?;
-    let (message, timer) = match (content.kind, content.message, content.timer) {
-        (ViewKind::Message, Some(message), None) => {
-            (Some(draft(message).ok_or(ViewRefusal::Text)?), None)
+    let (message, timer, key) = match (content.kind, content.message, content.timer, content.key) {
+        (ViewKind::Message, Some(message), None, None) => {
+            (Some(draft(message).ok_or(ViewRefusal::Text)?), None, None)
         }
-        (ViewKind::Timer, None, Some(timer)) => {
-            (None, Some(length(timer).ok_or(ViewRefusal::Text)?))
+        (ViewKind::Timer, None, Some(timer), None) => {
+            (None, Some(length(timer).ok_or(ViewRefusal::Text)?), None)
+        }
+        (ViewKind::Key, None, None, Some(key)) => {
+            (None, None, Some(key_ask(key).ok_or(ViewRefusal::Text)?))
         }
         _ => return Err(ViewRefusal::InvalidRequest),
     };
@@ -248,6 +314,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         kind: content.kind,
         message,
         timer,
+        key,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

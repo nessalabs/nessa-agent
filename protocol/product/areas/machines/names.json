@@ -191,6 +191,12 @@
       "many": "vault",
       "area": "machines",
       "client": "account"
+    },
+    "worktrees": {
+      "one": "worktree",
+      "many": "worktrees",
+      "area": "machines",
+      "client": "machines"
     }
   },
   "methods": {
@@ -872,6 +878,18 @@
       "permission": "account.manage",
       "right": null
     },
+    "secrets.replace": {
+      "area": "machines",
+      "client": "account.replaceSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.revoke": {
+      "area": "machines",
+      "client": "account.revokeSecret",
+      "permission": "account.manage",
+      "right": null
+    },
     "secrets.delete": {
       "area": "machines",
       "client": "account.deleteSecret",
@@ -1117,6 +1135,18 @@
       "client": "simulators.cancelInstall",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
+    },
+    "worktrees.getSettings": {
+      "area": "machines",
+      "client": "machines.getWorktreeSettings",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "worktrees.setSettings": {
+      "area": "machines",
+      "client": "machines.setWorktreeSettings",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
     }
   },
   "events": {

@@ -240,8 +240,42 @@ export function gatewayHost({
     window.__fakeHostCard.drawn.push(card)
     window.__fakeHostEmit("nessa://card", card)
   }
-  window.__fakeHostShowCard = (face, at) =>
-    cardDrawn(face && { number: (cardNow?.number ?? 0) + 1, face, at })
+  window.__fakeHostShowCard = (face, at, marks = []) =>
+    cardDrawn(
+      face && {
+        number: (cardNow?.number ?? 0) + 1,
+        face: { drawing: null, step: 0, ...face },
+        at,
+        marks,
+      },
+    )
+  window.__fakeHostOtherApp = () => {
+    const { number } = cardNow
+    cardWire.postMessage({ told: { kind: "movedOn", number } })
+  }
+  const placedMarks = ({ at, marks }, { labels }) => {
+    const spot = ({ x, y }) => ({
+      x: (x * innerWidth) / 1000,
+      y: (y * innerHeight) / 1000,
+    })
+    const tip = at && spot(at)
+    const put = marks.map((mark, index) => {
+      const [from, to] = [spot(mark.from), spot(mark.to)]
+      const label = labels[index]
+      const isUnder = mark.kind === "underline"
+      return {
+        from,
+        to,
+        label: label && {
+          x: isUnder ? Math.min(from.x, to.x) : Math.max(from.x, to.x) + 10,
+          y: isUnder ? to.y + 6 : (from.y + to.y - label.height) / 2,
+        },
+        isLabelTurned: false,
+      }
+    })
+    const corner = tip ? { x: tip.x + 20, y: tip.y + 20 } : { x: 44, y: 44 }
+    return { corner, tip, marks: put, isLeft: false, isAbove: false }
+  }
   cardWire.addEventListener("message", ({ data }) => {
     if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
     if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
@@ -279,19 +313,21 @@ export function gatewayHost({
         return Promise.resolve(cardNow)
       case "card_sized": {
         if (args.number !== cardNow?.number) return Promise.resolve(null)
-        const { at } = cardNow
+        const { at, marks } = cardNow
+        const { card } = args.sizes
+        if (marks.length > 0) return Promise.resolve(placedMarks(cardNow, args.sizes))
         const isLeft = at !== null && at.x > 700
         const isAbove = at !== null && at.y > 700
         const side = (isFar, length) => (isFar ? length + 64 : 44)
         const tip = at && {
-          x: side(isLeft, args.size.width),
-          y: side(isAbove, args.size.height),
+          x: side(isLeft, card.width),
+          y: side(isAbove, card.height),
         }
         const corner = {
           x: at === null || isLeft ? 44 : 64,
           y: at === null || isAbove ? 44 : 64,
         }
-        return Promise.resolve({ corner, tip, isLeft, isAbove })
+        return Promise.resolve({ corner, tip, marks: [], isLeft, isAbove })
       }
       case "card_close":
         cardWire.postMessage({ told: { kind: "closed", number: args.number } })
@@ -299,6 +335,11 @@ export function gatewayHost({
       case "card_pick":
         cardWire.postMessage({
           told: { kind: "picked", number: args.number, label: args.label },
+        })
+        return Promise.resolve(null)
+      case "card_step":
+        cardWire.postMessage({
+          told: { kind: "stepped", number: args.number, to: args.to },
         })
         return Promise.resolve(null)
       case "card_copy":

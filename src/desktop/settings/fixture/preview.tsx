@@ -799,7 +799,11 @@ const teamsPreview = alonePreview
   : showPeoplePreview
     ? previewTeamsGateway(view === "people")
     : undefined
-if (showPeoplePreview || view === "terminal-overflow") {
+if (
+  showPeoplePreview ||
+  view === "terminal-overflow" ||
+  view === "environments-worktrees"
+) {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 

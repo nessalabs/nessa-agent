@@ -303,6 +303,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "worktrees.getSettings": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "worktrees.setSettings": {
+    "readOnly": false,
+    "destructive": false
+  },
   "machineFolders.listPlaces": {
     "readOnly": true,
     "destructive": false

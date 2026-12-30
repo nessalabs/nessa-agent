@@ -418,6 +418,23 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
   },
+  "secrets.replace": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "audit_unavailable",
+      "secret_limit_reached",
+      "secret_not_found",
+      "vault_locked",
+    ],
+  },
+  "secrets.revoke": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
+  },
   "secrets.delete": {
     changes: true,
     repeat: "once",
@@ -600,6 +617,18 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["vault_locked", "box_provider_not_connected"],
     answeredWithin: { ms: 60000 },
+  },
+  "worktrees.getSettings": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "worktrees.setSettings": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: [],
   },
   "machineFolders.listPlaces": {
     changes: false,

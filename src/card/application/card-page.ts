@@ -1,3 +1,5 @@
+import type { HostDrawing, HostMark } from "../../host"
+
 export interface Point {
   readonly x: number
   readonly y: number
@@ -9,7 +11,13 @@ export interface CardChoice {
 }
 
 export type CardFace =
-  | { readonly kind: "line"; readonly text: string; readonly copy: string | null }
+  | {
+      readonly kind: "line"
+      readonly text: string
+      readonly copy: string | null
+      readonly drawing: HostDrawing | null
+      readonly step: number
+    }
   | {
       readonly kind: "question"
       readonly question: string
@@ -18,27 +26,49 @@ export type CardFace =
       readonly isFailed: boolean
     }
 
+export interface PageMark {
+  readonly kind: HostMark["kind"]
+  readonly label: string | null
+}
+
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
+
+export interface Sizes {
+  readonly card: Size
+  readonly labels: readonly (Size | null)[]
+}
+
+export interface PutMark {
+  readonly from: Point
+  readonly to: Point
+  readonly label: Point | null
+  readonly isLabelTurned: boolean
+}
+
 export interface PageCard {
   readonly number: number
+  readonly marks: readonly PageMark[]
   readonly face: CardFace
 }
 
 export interface CardPlace {
   readonly corner: Point
   readonly tip: Point | null
+  readonly marks: readonly PutMark[]
   readonly isLeft: boolean
   readonly isAbove: boolean
 }
 
 export interface CardPageHost {
   now(): Promise<PageCard | null>
-  sized(
-    number: number,
-    size: { readonly width: number; readonly height: number },
-  ): Promise<CardPlace | null>
+  sized(number: number, sizes: Sizes): Promise<CardPlace | null>
   close(number: number): Promise<void>
   pick(number: number, label: string): Promise<void>
   copy(number: number): Promise<void>
+  step(number: number, to: "next" | "back"): Promise<void>
 }
 
 export interface CardPageShown {
@@ -102,10 +132,10 @@ export function cardPage(host: CardPageHost) {
     mouse(at: Point | null): void {
       if (shown.card && !shown.isLeaving) set({ mouse: at })
     },
-    measured(number: number, size: { width: number; height: number }): void {
+    measured(number: number, sizes: Sizes): void {
       if (!isStill(number)) return
       void host
-        .sized(number, size)
+        .sized(number, sizes)
         .then((place) => {
           if (place && isStill(number)) set({ place })
         })
@@ -114,6 +144,8 @@ export function cardPage(host: CardPageHost) {
     close: (number: number) => void host.close(number).catch(wrong("be closed")),
     pick: (number: number, label: string) =>
       void host.pick(number, label).catch(wrong("take the choice")),
+    step: (number: number, to: "next" | "back") =>
+      void host.step(number, to).catch(wrong("change its step")),
     copy(number: number): void {
       void host
         .copy(number)

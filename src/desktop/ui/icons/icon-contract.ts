@@ -33,6 +33,7 @@ const desktopRoles = [
   "foldOpen",
   "cloudDevice",
   "server",
+  "key",
   "update",
   "openInBrowser",
   "sessionList",

@@ -9,15 +9,19 @@ use nessa_contract_sessions::shapes::SessionRing;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
 use nessa_session_view::agent_view::{
-    ClockState, ConversationAgentView, TimerFacts, ViewClock, MAX_TIMER_SECONDS,
+    ClockState, ConversationAgentView, TimerClock, TimerFacts, ViewClock, MAX_TIMER_CLOCKS,
+    MAX_TIMER_SECONDS,
 };
-use nessa_session_view::view::{ConversationEarlier, ConversationView};
+use nessa_session_view::view::{ConversationEarlier, ConversationMessage, ConversationView};
 use nessa_view_timers::application::{
-    By, ChangeProblem, Kept, NewTimer, StoreProblem, TimerId, ViewTimers,
+    By, ChangeProblem, NewTimer, StoreProblem, TimerId, ViewTimers,
 };
 use nessa_view_timers::domain::{Control, Length, Standing, Timer};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use tokio::sync::watch;
 
 #[derive(Debug)]
@@ -235,32 +239,21 @@ impl ConversationService {
             })
     }
 
-    async fn set_clocks<'a>(
-        &self,
-        id: &ConversationId,
-        views: impl Iterator<Item = &'a mut ConversationAgentView> + Send,
-    ) -> Option<Sha256> {
-        let shown: Vec<_> = views.filter(|view| view.content.timer.is_some()).collect();
-        let timers = self.view_timers().filter(|_| !shown.is_empty())?;
-        let kept = match timers.of_chat(&id.to_string()).await {
-            Ok(kept) => kept,
-            Err(problem) => {
-                tracing::warn!(?problem, "a chat's timers could not be read");
-                return None;
-            }
+    async fn timer_clocks(&self, id: &ConversationId) -> Vec<TimerClock> {
+        let Some(timers) = self.view_timers() else {
+            return Vec::new();
         };
-        let mut digest = Sha256::new();
-        for shown in shown {
-            let mine = |kept: &&Kept| kept.id.view == shown.view_id;
-            if let Some(kept) = kept.iter().find(mine) {
-                let clock = clock(&kept.timer);
-                digest.update(shown.view_id.as_bytes());
-                digest.update(clock.revision.to_be_bytes());
-                digest.update([u8::from(clock.open_until_ms.is_some())]);
-                shown.clock = Some(clock);
-            }
-        }
-        Some(digest)
+        let kept = timers.of_chat(&id.to_string()).await;
+        kept.unwrap_or_else(|problem| {
+            tracing::warn!(?problem, "a chat's timers could not be read");
+            Vec::new()
+        })
+        .into_iter()
+        .map(|kept| TimerClock {
+            clock: clock(&kept.timer),
+            view_id: kept.id.view,
+        })
+        .collect()
     }
 
     pub(in crate::application::service) async fn with_view_timers(
@@ -268,16 +261,37 @@ impl ConversationService {
         id: &ConversationId,
         mut view: ConversationView,
     ) -> ConversationView {
+        if !view.earlier && !shows_timer(&view.messages) {
+            return view;
+        }
+        let mut clocks = self.timer_clocks(id).await;
+        if clocks.is_empty() {
+            return view;
+        }
         let messages = view.messages.iter_mut();
         let views = messages.flat_map(|message| message.views.iter_mut());
-        let set = self.set_clocks(id, views.chain(view.changed_views.iter_mut()));
-        let Some(mut digest) = set.await else {
-            return view;
-        };
+        set_clocks(&clocks, views.chain(view.changed_views.iter_mut()));
+        let mut digest = Sha256::new();
+        for TimerClock { view_id, clock } in &clocks {
+            digest.update(view_id.as_bytes());
+            digest.update(clock.revision.to_be_bytes());
+            digest.update([u8::from(clock.open_until_ms.is_some())]);
+        }
         digest.update(view.revision.as_bytes());
         digest.update(b"view-timers");
         view.revision = Sha256Digest::from_bytes(digest.finalize().into()).to_hex();
-        bound_view(view)
+        clocks.truncate(MAX_TIMER_CLOCKS);
+        view.timer_clocks = clocks;
+        let mut view = bound_view(view);
+        let listed: HashSet<&str> = view
+            .messages
+            .iter()
+            .flat_map(|message| &message.views)
+            .map(|view| view.view_id.as_str())
+            .collect();
+        view.timer_clocks
+            .retain(|timer| !listed.contains(timer.view_id.as_str()));
+        view
     }
 
     pub(in crate::application::service) async fn with_earlier_timers(
@@ -285,10 +299,34 @@ impl ConversationService {
         id: &ConversationId,
         mut page: ConversationEarlier,
     ) -> ConversationEarlier {
+        if !shows_timer(&page.messages) {
+            return page;
+        }
+        let clocks = self.timer_clocks(id).await;
         let messages = page.messages.iter_mut();
-        let views = messages.flat_map(|message| message.views.iter_mut());
-        self.set_clocks(id, views).await;
+        set_clocks(
+            &clocks,
+            messages.flat_map(|message| message.views.iter_mut()),
+        );
         page
+    }
+}
+
+fn shows_timer(messages: &[ConversationMessage]) -> bool {
+    let mut views = messages.iter().flat_map(|message| &message.views);
+    views.any(|view| view.content.timer.is_some())
+}
+
+fn set_clocks<'a>(
+    clocks: &[TimerClock],
+    views: impl Iterator<Item = &'a mut ConversationAgentView>,
+) {
+    let of: HashMap<&str, &ViewClock> = clocks
+        .iter()
+        .map(|timer| (timer.view_id.as_str(), &timer.clock))
+        .collect();
+    for shown in views.filter(|view| view.content.timer.is_some()) {
+        shown.clock = of.get(shown.view_id.as_str()).map(|clock| **clock);
     }
 }
 

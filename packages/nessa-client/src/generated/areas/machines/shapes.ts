@@ -204,6 +204,7 @@ export type AreaShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "WorktreeSettings"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
@@ -521,7 +522,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   RemoteGatewaysListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"RemoteGateway"},"maxItems":64}},"required":["items"]}',
   Secret:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","lastFour","keptIn"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"inSession":{"type":["boolean"]}},"required":["name","lastFour","keptIn"]}',
   Secrets:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":128,"items":{"$ref":"Secret"}},"vaultLocked":{"type":["boolean"]}},"required":["items","vaultLocked"]}',
   SessionCard:
@@ -579,6 +580,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  WorktreeSettings:
+    '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
@@ -658,6 +661,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "secrets.list": ["Secrets"],
   "secrets.set": ["Secrets"],
   "secrets.lend": ["Secrets"],
+  "secrets.replace": ["Secrets"],
+  "secrets.revoke": ["Secrets"],
   "secrets.delete": ["Secrets"],
   "vault.getStatus": ["VaultStatus"],
   "vault.create": ["VaultStatus"],
@@ -677,6 +682,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agent37.disconnect": ["Agent37Status"],
   "boxes.getProvider": ["CloudChoice"],
   "boxes.setProvider": ["CloudChoice"],
+  "worktrees.getSettings": ["WorktreeSettings"],
+  "worktrees.setSettings": ["WorktreeSettings"],
   "machineFolders.listPlaces": ["MachineFoldersListPlacesResult"],
   "machineFolders.list": ["MachineFoldersListResult"],
   "machineFolders.search": ["MachineFoldersSearchResult"],

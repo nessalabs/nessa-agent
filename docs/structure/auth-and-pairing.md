@@ -450,6 +450,8 @@ in this repository, and physical-device execution remains unverified.
   the composer (`model/secret-step.ts`, `application/secret-step-run.ts`, `ui`) and the
   gateway adapter. All of the step loads after the window opens (`ui/secret-step-parts.ts`);
   `application/secret-step-door.ts` holds a message sent before that. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
+  `ui/key-ask-view.tsx` is the key an agent asks for in the chat, `ui/chat-keys-view.tsx` the
+  keys of one chat ([plan](../../design/features/gateway/chat-secrets.md)).
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this

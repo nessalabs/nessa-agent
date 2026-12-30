@@ -20,7 +20,7 @@ fn spec_onscreen_009_a_call_reads_or_types_at_a_reading() {
     ] {
         assert_eq!(
             checked(TYPE_TEXT_TOOL, wrong),
-            Err("invalid_request".into())
+            Err("invalid_request".to_owned().into())
         );
     }
     assert!(checked(READ_FIELD_TOOL, json!({"app": "Mail"})).is_err());
@@ -39,7 +39,7 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
     }
     for part in ["x", "y"] {
         let spot = &shapes["$defs"]["ScreenSpot"]["properties"][part];
-        assert_eq!(spot["maximum"], SPOTS);
+        assert_eq!(spot["maximum"], limits::SPOTS);
     }
     for code in codes {
         let code = code.as_str().unwrap();
@@ -52,8 +52,10 @@ fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
     let shown = json!({"text": " Click\n here ", "at": {"x": 0, "y": 1000}, "copy": "Hi"});
     let action = ScreenAction::Show {
         text: "Click here".into(),
-        at: Some(ScreenSpot { x: 0, y: 1_000 }),
+        at: Some(nessa_workspace_windows::ScreenSpot { x: 0, y: 1_000 }),
         copy: Some("Hi".into()),
+        marks: Vec::new(),
+        drawing: None,
     };
     assert_eq!(checked(SHOW_CARD_TOOL, shown), Ok(action));
     let most = "é".repeat(MAX_LINE_CHARS);
@@ -69,6 +71,6 @@ fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
         json!({"text": "a", "buttons": ["OK"]}),
     ] {
         let said = checked(SHOW_CARD_TOOL, wrong.clone());
-        assert_eq!(said, Err("invalid_request".into()), "{wrong}");
+        assert_eq!(said, Err("invalid_request".to_owned().into()), "{wrong}");
     }
 }

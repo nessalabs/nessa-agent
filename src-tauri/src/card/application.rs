@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-use super::domain::{place, Place, Point, Rect, Screen, Size};
+use super::domain::{place, Marked, Place, Point, Rect, Screen, Size};
 
 pub const LEAVING_TICKS: u8 = 5;
 
@@ -22,6 +22,8 @@ pub enum Face {
     Line {
         text: String,
         copy: Option<String>,
+        drawing: Option<serde_json::Value>,
+        step: u32,
     },
     Question {
         question: String,
@@ -31,11 +33,31 @@ pub enum Face {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkKind {
+    Circle,
+    Box,
+    Underline,
+    Arrow,
+    Bracket,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub kind: MarkKind,
+    pub from: Point,
+    pub to: Point,
+    pub label: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub number: u64,
+    pub turn: String,
     pub near: Point,
     pub at: Option<Point>,
+    pub marks: Vec<Mark>,
     pub face: Face,
 }
 
@@ -49,11 +71,27 @@ pub enum Told {
     Closed { number: u64 },
     Picked { number: u64, label: String },
     Mouse { number: u64, is_over: bool },
+    Stepped { number: u64, to: StepTo },
+    MovedOn { number: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepTo {
+    Next,
+    Back,
+}
+
+pub struct Sizes {
+    pub card: Size,
+    pub labels: Vec<Option<Size>>,
 }
 
 pub trait Surface: Send + Sync {
     fn screens(&self) -> Vec<Screen>;
     fn mouse(&self) -> Option<Point>;
+    fn app_of(&self, turn: &str) -> Option<i32>;
+    fn is_in_front(&self, app: i32) -> bool;
     fn draw(&self, card: Option<&Card>);
     fn put(&self, window: Rect);
     fn show(&self);
@@ -67,6 +105,7 @@ pub trait Surface: Send + Sync {
 #[derive(Default)]
 struct Desk {
     card: Option<Card>,
+    app: Option<i32>,
     place: Option<Place>,
     is_over: bool,
     is_up: bool,
@@ -99,7 +138,7 @@ impl Cards {
         self.desk().takes_clicks
     }
 
-    pub fn show(&self, card: Card) {
+    pub fn show(&self, mut card: Card) {
         let mut desk = self.desk();
         let is_same = desk
             .card
@@ -108,22 +147,46 @@ impl Cards {
         if !is_same {
             self.off(&mut desk);
             desk.place = None;
+            desk.app = self.surface.app_of(&card.turn);
         }
         desk.leaving = 0;
+        self.leave_the_app(&mut card, desk.app);
         self.surface.draw(Some(&card));
         desk.card = Some(card);
+    }
+
+    fn leave_the_app(&self, card: &mut Card, app: Option<i32>) -> bool {
+        if card.marks.is_empty() || app.is_some_and(|app| self.surface.is_in_front(app)) {
+            return false;
+        }
+        card.marks.clear();
+        let number = card.number;
+        self.surface.tell_panel(Told::MovedOn { number });
+        true
     }
 
     pub fn shown(&self) -> Option<Card> {
         self.desk().card.clone()
     }
 
-    pub fn sized(&self, number: u64, size: Size) -> Option<Place> {
+    pub fn sized(&self, number: u64, sizes: &Sizes) -> Option<Place> {
         let screens = self.surface.screens();
         let mut desk = self.desk();
         let card = desk.card.as_ref().filter(|card| card.number == number)?;
-        let place = place(&screens, card.near, card.at, size)?;
-        desk.place = Some(place);
+        let labels = sizes.labels.iter().copied().chain(std::iter::repeat(None));
+        let marks: Vec<Marked> = card
+            .marks
+            .iter()
+            .zip(labels)
+            .map(|(mark, label)| Marked {
+                from: mark.from,
+                to: mark.to,
+                is_underline: mark.kind == MarkKind::Underline,
+                label,
+            })
+            .collect();
+        let place = place(&screens, card.near, card.at, &marks, sizes.card)?;
+        desk.place = Some(place.clone());
         self.surface.put(place.window);
         if !std::mem::replace(&mut desk.is_up, true) {
             self.surface.show();
@@ -161,6 +224,10 @@ impl Cards {
 
     pub fn pick(&self, number: u64, label: String) {
         self.surface.tell_panel(Told::Picked { number, label });
+    }
+
+    pub fn step(&self, number: u64, to: StepTo) {
+        self.surface.tell_panel(Told::Stepped { number, to });
     }
 
     pub fn copy(&self, number: u64) -> Result<(), String> {
@@ -208,6 +275,12 @@ impl Cards {
                 self.take_down(&mut desk);
             }
             return;
+        }
+        let app = desk.app;
+        if let Some(card) = &mut desk.card {
+            if self.leave_the_app(card, app) {
+                self.surface.draw(Some(card));
+            }
         }
         let (Some(card), Some(place)) = (&desk.card, &desk.place) else {
             return;

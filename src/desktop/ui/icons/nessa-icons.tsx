@@ -182,6 +182,12 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M6.5 6.5h.01M6.5 13.5h.01" />
     </>,
   ),
+  key: drawn(
+    <g transform="translate(1 1) scale(.75)" strokeWidth="1.87">
+      <path d="M2.59 17.41A2 2 0 0 0 2 18.83V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.17a2 2 0 0 0 1.42-.59l.81-.81a6.5 6.5 0 1 0-4-4Z" />
+      <path d="M16.5 7.5h.01" />
+    </g>,
+  ),
   update: drawn(<path d="M10 13V4.5M6.75 7.75 10 4.5l3.25 3.25M4.5 15.5h11" />),
   downloads: drawn(<path d="M10 3.75v8.5M6.5 8.75L10 12.25l3.5-3.5M4.25 15.75h11.5" />),
   desktopPlace: drawn(

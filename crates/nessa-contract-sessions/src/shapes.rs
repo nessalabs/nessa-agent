@@ -1206,6 +1206,8 @@ pub struct SessionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_views: Option<Vec<SessionAgentView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timer_clocks: Option<Vec<SessionTimerClock>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SessionLease>,
     pub artifacts: Vec<SessionArtifact>,
     pub artifacts_total: u64,
@@ -3100,6 +3102,13 @@ pub struct SessionMessageDraft {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionKeyAsk {
+    pub name: String,
+    pub service: String,
+    pub why: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionAgentView {
     pub view_id: String,
     pub version: String,
@@ -3113,6 +3122,8 @@ pub struct SessionAgentView {
     pub timer: Option<SessionTimerFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock: Option<SessionViewClock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<SessionKeyAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
@@ -3135,6 +3146,12 @@ pub struct SessionViewClock {
     pub left_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_until_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionTimerClock {
+    pub view_id: String,
+    pub clock: SessionViewClock,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

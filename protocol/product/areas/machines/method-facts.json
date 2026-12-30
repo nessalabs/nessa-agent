@@ -442,6 +442,21 @@
       "repeat": "once",
       "errors": ["audit_unavailable", "secret_not_found", "vault_locked"]
     },
+    "secrets.replace": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "audit_unavailable",
+        "secret_limit_reached",
+        "secret_not_found",
+        "vault_locked"
+      ]
+    },
+    "secrets.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "secret_not_found", "vault_locked"]
+    },
     "secrets.delete": {
       "changes": true,
       "repeat": "once",
@@ -609,6 +624,16 @@
       "changes": true,
       "repeat": "once",
       "errors": ["vault_locked", "box_provider_not_connected"]
+    },
+    "worktrees.getSettings": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.setSettings": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
     },
     "machineFolders.listPlaces": {
       "changes": false,

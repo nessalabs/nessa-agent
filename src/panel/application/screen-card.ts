@@ -17,6 +17,8 @@ export type CardPress =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
   | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
+  | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
+  | { readonly kind: "movedOn"; readonly number: number }
 
 export interface ScreenCardPorts {
   draw(card: CardShown | null): Promise<void>

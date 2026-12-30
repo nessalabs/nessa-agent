@@ -56,7 +56,9 @@ it("[ONSCREEN-011|test|leaves-by-itself] a line leaves after its time, and waits
   const { card, drawn } = bench()
   await card.said(from, { text: "Here" })
   const number = drawn[0]?.number ?? 0
-  expect(drawn).toEqual([{ kind: "line", number, near, text: "Here" }])
+  expect(drawn).toEqual([
+    { kind: "line", number, turn: "turn", near, text: "Here", step: 0 },
+  ])
   await vi.advanceTimersByTimeAsync(4_000)
   card.pressed({ kind: "mouse", number, isOver: true })
   await vi.advanceTimersByTimeAsync(60_000)

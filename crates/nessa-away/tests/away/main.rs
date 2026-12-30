@@ -10,4 +10,5 @@ mod keys;
 mod own_copies;
 mod provider;
 mod rules;
+mod share_disk;
 mod support;

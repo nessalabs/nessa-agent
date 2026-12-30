@@ -4,15 +4,18 @@ export type AgentViewAction = { id: string; label: string; answer: string }
 
 export type MessageDraft = { to: string; subject?: string; text: string }
 
+export type KeyAsk = { name: string; service: string; why: string }
+
 export type AgentView = {
   viewId: string
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
-  kind: "message" | "timer"
+  kind: "message" | "timer" | "key"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
+  key?: KeyAsk
   actions?: AgentViewAction[]
   fallback: string
 }
@@ -36,6 +39,14 @@ export const pressOn = (view: AgentView, action: string): ViewPress => ({
   version: view.version,
   action,
 })
+
+export const KEY_READY = "ready"
+export const KEY_NOT_NOW = "not_now"
+
+export const waitsForKey = (
+  view: AgentView,
+): view is AgentView & { kind: "key"; key: KeyAsk } =>
+  view.key !== undefined && view.state === "open" && view.version.endsWith(".0")
 
 export function pressOnItsWay(
   view: AgentView,
@@ -68,12 +79,15 @@ export function sameAgentViews(
   })
 }
 
-export const VIEW_TOOLS = { server: "nessa-agents", tool: "show_view" } as const
+const viewCalls: ReadonlySet<string> = new Set([
+  "nessa-agents/show_view",
+  "nessa-secrets/ask_for_secret",
+])
 
 export const isViewCall = (tool: {
   readonly mcp?: { readonly server: string; readonly tool: string }
   readonly status?: string
 }): boolean =>
-  tool.mcp?.server === VIEW_TOOLS.server &&
-  tool.mcp.tool === VIEW_TOOLS.tool &&
+  tool.mcp !== undefined &&
+  viewCalls.has(`${tool.mcp.server}/${tool.mcp.tool}`) &&
   tool.status !== "failed"

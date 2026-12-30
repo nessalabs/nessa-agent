@@ -31,9 +31,13 @@ export interface Companion extends CompanionRef {
 
 export const simulatorView = "simulator"
 export const servicesView = "services"
+export const keysView = "keys"
 
 export const isServices = ({ appId, view }: CompanionRef) =>
   appId === null && view === servicesView
+
+export const isKeys = ({ appId, view }: CompanionRef) =>
+  appId === null && view === keysView
 
 export function companionKey({ appId, view }: CompanionRef): string {
   return `${appId ?? ""}/${view}`
