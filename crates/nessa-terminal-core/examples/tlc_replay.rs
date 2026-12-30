@@ -259,7 +259,6 @@ struct ReplayHarness {
     stop: String,
     shown: String,
     last_shown_effect: Option<String>,
-    saved_rename_committed: bool,
     asked: bool,
     accepted: bool,
     settled_ended: bool,
@@ -359,7 +358,6 @@ impl ReplayHarness {
             stop,
             shown,
             last_shown_effect: None,
-            saved_rename_committed: false,
             asked,
             accepted,
             settled_ended: false,
@@ -387,10 +385,8 @@ impl ReplayHarness {
             let normalized = normalize_title(title).to_owned();
             self.shown = normalized.clone();
             self.last_shown_effect = Some(normalized);
-        } else if !self.saved_rename_committed {
-            if let Some(row) = self.record.row() {
-                self.shown = normalize_title(&row.title).to_owned();
-            }
+        } else if let Some(row) = self.record.row() {
+            self.shown = normalize_title(&row.title).to_owned();
         }
     }
 
@@ -422,14 +418,13 @@ impl ReplayHarness {
                 let effects = self.run_step(&RecordEvent::Exited)?;
                 self.noted = "applied".to_owned();
                 self.stop = "exit".to_owned();
-                if self.title != "owed" {
-                    let cause = audit_cause(&effects);
-                    self.audit = match cause {
-                        Some(ResumeCause::Person) => "person".to_owned(),
-                        Some(ResumeCause::Helper | ResumeCause::Reconnect) | None => {
-                            "helper".to_owned()
-                        }
-                    };
+                match audit_cause(&effects) {
+                    Some(ResumeCause::Person) => self.audit = "person".to_owned(),
+                    Some(ResumeCause::Helper | ResumeCause::Reconnect) => {
+                        self.audit = "helper".to_owned();
+                    }
+                    None if self.title != "owed" => self.audit = "helper".to_owned(),
+                    None => {}
                 }
             }
             "ApplySettledExit" => {
@@ -499,10 +494,11 @@ impl ReplayHarness {
                     title,
                     initiator: "person".to_owned(),
                 })?;
+                self.record_shown_from_core(&effects);
                 if audit_cause(&effects) == Some(ResumeCause::Person) {
                     self.audit = "person".to_owned();
                     self.title = "owed".to_owned();
-                    self.saved_rename_committed = true;
+                    self.accepted = true;
                 }
             }
             "SettleTitle" => {
@@ -537,7 +533,6 @@ impl ReplayHarness {
                     title,
                     initiator: "person".to_owned(),
                 })?;
-                self.saved_rename_committed = false;
                 self.record_shown_from_core(&effects);
                 self.apply_audit_effect(&effects);
                 self.accepted = true;
@@ -553,7 +548,6 @@ impl ReplayHarness {
                 let effects = self.run_step(&RecordEvent::InventoryRunning {
                     helper_title: "new".to_owned(),
                 })?;
-                self.saved_rename_committed = false;
                 self.record_shown_from_core(&effects);
                 self.accepted = true;
             }
@@ -587,11 +581,7 @@ impl ReplayHarness {
             }
             "Reconnect" => {
                 self.run_step(&RecordEvent::Reconnect { bring_back: true })?;
-                let row_title = if self.title == "owed" || self.saved_rename_committed {
-                    "new".to_owned()
-                } else {
-                    self.shown.clone()
-                };
+                let row_title = self.shown.clone();
                 let (_row, file, pending, retention) = self.record.clone().into_parts();
                 let row = Some(RowState {
                     title: row_title,
@@ -659,13 +649,11 @@ impl ReplayHarness {
         };
         let shown = if let Some(effect_title) = self.last_shown_effect.as_deref() {
             effect_title
-        } else if !self.saved_rename_committed && self.title != "owed" {
+        } else {
             self.record
                 .row()
                 .map(|row| normalize_title(&row.title))
                 .unwrap_or(self.shown.as_str())
-        } else {
-            self.shown.as_str()
         };
         format!(
             "{{\"step\":{},\"bound\":{},\"life\":{},\"pending\":{},\"audit\":{},\"noted\":{},\"title\":{},\"person\":{},\"file\":{},\"stop\":{},\"shown\":{},\"asked\":{},\"accepted\":{},\"resume\":{},\"savedTitle\":{}}}",

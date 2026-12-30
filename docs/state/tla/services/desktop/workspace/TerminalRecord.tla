@@ -199,8 +199,10 @@ WriteTitle ==
   /\ title' = "owed"
   /\ audit' = "person"
   /\ savedTitle' = "new"
+  /\ shown' = "new"
+  /\ accepted' = TRUE
   /\ pending' = "title"
-  /\ UNCHANGED <<step, bound, life, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED <<step, bound, life, noted, person, file, stop, asked>>
 
 \* RenameAck Ok, stored. The helper now holds the committed title.
 \* The audit is not rewritten.
@@ -295,7 +297,7 @@ SaveReport ==
   /\ resume = "on"
   /\ life = "running"
   /\ file' = "kept"
-  /\ savedTitle' = IF title = "owed" \/ savedTitle = "new" THEN "new" ELSE shown
+  /\ savedTitle' = shown
   /\ pending' = IF pending = "person" THEN "person" ELSE IF pending = "title" THEN "title" ELSE "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>

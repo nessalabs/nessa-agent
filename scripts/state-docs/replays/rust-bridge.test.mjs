@@ -437,6 +437,8 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     title: "owed",
     audit: "person",
     savedTitle: "new",
+    shown: "new",
+    accepted: true,
     pending: "title",
   })
   const t4 = { ...t3 }
@@ -493,6 +495,8 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     title: "owed",
     audit: "person",
     savedTitle: "new",
+    shown: "new",
+    accepted: true,
     pending: "title",
   })
   const u2 = baseState({
@@ -504,26 +508,32 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
   })
   const u3 = baseState({
     ...u2,
-    shown: "new",
-    accepted: true,
-  })
-  const u4 = baseState({
-    ...u3,
     file: "kept",
     savedTitle: "new",
   })
-  const u5 = baseState({
-    ...u4,
+  const u4 = baseState({
+    ...u3,
     pending: "person",
     person: true,
   })
-  const u6 = baseState({
-    ...u5,
+  const u5 = baseState({
+    ...u4,
     pending: "none",
     stop: "refused",
     person: false,
   })
-  const clearAndRefuse = { index: 12, states: [u0, u1, u2, u3, u4, u5, u6] }
+  const clearAndRefuse = { index: 12, states: [u0, u1, u2, u3, u4, u5] }
+
+  const v0 = baseState({
+    step: 2,
+    bound: true,
+    life: "running",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const v1 = baseState({ ...v0, asked: true })
+  const v2 = baseState({ ...v1, asked: false, shown: "new", accepted: true })
+  const unsavedAsk = { index: 13, states: [v0, v1, v2] }
 
   const out1 = replayTrace(terminalRecordReplay, closeAndSettledExit)
   assert.equal(out1.ok, true, JSON.stringify(out1))
@@ -556,7 +566,7 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     "AskLive",
     "RefuseLive",
     "AskLive",
-    "AcceptLive",
+    "RefuseLive",
     "SaveReport",
     "ClearResume",
   ])
@@ -567,18 +577,22 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     "Init",
     "WriteTitle",
     "ClearResumeTitle",
-    "InventoryTitle",
     "SaveReport",
     "WriteIntent",
     "RefuseClose",
   ])
 
+  const out4 = replayTrace(terminalRecordReplay, unsavedAsk)
+  assert.equal(out4.ok, true, JSON.stringify(out4))
+  assert.deepEqual(out4.actions, ["Init", "AskLive", "AcceptLive"])
+
   const controls = await verifyNegativeControls(
     terminalRecordReplay,
-    { seed: 167101, traces: [closeAndSettledExit, renameAndResume] },
+    { seed: 167101, traces: [closeAndSettledExit, renameAndResume, unsavedAsk] },
     [
       [closeAndSettledExit.index, out1],
       [renameAndResume.index, out2],
+      [unsavedAsk.index, out4],
     ],
   )
   assert.equal(controls.length, 4)
