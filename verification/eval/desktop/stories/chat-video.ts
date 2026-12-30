@@ -32,7 +32,7 @@ export default story(
     assert.equal(still.at, 0)
     assert.ok(Math.abs(still.duration - FILM_SECONDS) < 0.2, `${still.duration} s long`)
 
-    const box = await page.evaluate((cardAt) => {
+    const box = await page.evaluate((cardAt: string) => {
       const column = document.querySelector(".workspace-transcript")
       const shown = document.querySelector(cardAt)
       const player = shown?.querySelector("video")

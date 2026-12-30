@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url"
 import type { World } from "../src/index.ts"
-import type { People } from "../src/person.ts"
+import type { Person } from "../src/api.ts"
 import { createChatInWindow } from "./pages/workspace.ts"
 
 const FILM = fileURLToPath(
@@ -16,7 +16,7 @@ export async function publishFilm({
   abort,
 }: {
   readonly world: World
-  readonly people: People
+  readonly people: Readonly<Record<string, Person>>
   readonly abort: AbortSignal
 }) {
   const client = await people.owner.app()
