@@ -26,7 +26,7 @@ export function troubleOf(
     case "touchOff":
       return {
         words: "Touch stopped working. Repairing closes open apps",
-        reason: "Another app on this Mac, such as Claude, may be using this phone",
+        reason: "Another app on this Mac may be using this phone",
         isTouchOff: true,
       }
     case "unanswered":
