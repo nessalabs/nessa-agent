@@ -23,10 +23,14 @@ const row = (left: number, top: number, width: number, height: number): Rect => 
 })
 const over = (a: Rect, b: Rect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-const placed = (anchor: CardAnchor, window = windows[0]) => {
-  if (!window) throw new Error("no window")
+const placedIn = (anchor: CardAnchor, window: (typeof windows)[number]) => {
   const spot = placeChatCard(anchor, card, window)
-  return { ...row(spot.x, spot.y, card.width, card.height), origin: spot.origin }
+  return spot && { ...row(spot.x, spot.y, card.width, card.height), origin: spot.origin }
+}
+const placed = (anchor: CardAnchor) => {
+  const box = placedIn(anchor, windows[0])
+  if (!box) throw new Error("no room")
+  return box
 }
 
 describe("where a chat’s card opens", () => {
@@ -43,7 +47,8 @@ describe("where a chat’s card opens", () => {
             { place: "pointer", at, titleRight: at.right, pointer: null },
           ]
           for (const anchor of anchors) {
-            const box = placed(anchor, window)
+            const box = placedIn(anchor, window)
+            if (box === null) continue
             expect(box.left).toBeGreaterThanOrEqual(cardMargin)
             expect(box.top).toBeGreaterThanOrEqual(cardMargin)
             expect(box.right).toBeLessThanOrEqual(window.width - cardMargin)
@@ -74,6 +79,41 @@ describe("where a chat’s card opens", () => {
           const room = Math.max(pointer - 280, 1280 - pointer) > card.width + 40
           if (room) expect(inWay, `${width} ${pointer} ${title}`).toBe(false)
         }
+  })
+
+  it("[CHATCARD-003|unit|narrow] no window is so narrow that the card covers the pointer or a chat", () => {
+    const seen = { shown: 0, none: 0 }
+    for (let width = 300; width <= 1300; width += 20) {
+      const window = { width, height: 700 }
+      const list = row(8, 0, Math.min(240, width - 16), 700)
+      const side = placedIn({ place: "side", at: row(8, 100, 240, 28) }, window)
+      expect(side !== null && over(side, list), `side ${width}`).toBe(false)
+      expect(side === null).toBe(width < 248 + 8 + card.width + cardMargin)
+      const at = row(8, 300, width - 16, 52)
+      for (let pointer = at.left + 1; pointer < at.right; pointer += 7)
+        for (const title of [40, 200, width - 16]) {
+          const anchor = { place: "pointer", at, titleRight: 8 + title, pointer } as const
+          const box = placedIn(anchor, window)
+          if (box === null) {
+            seen.none += 1
+            const room = Math.max(pointer, width - pointer)
+            expect(room, `${width} ${pointer}`).toBeLessThan(card.width + 28)
+            continue
+          }
+          seen.shown += 1
+          const inWay = pointer > box.left - 4 && pointer < box.right + 4
+          expect(inWay, `${width} ${pointer} ${title}`).toBe(false)
+        }
+    }
+    expect(Math.min(seen.shown, seen.none)).toBeGreaterThan(0)
+  })
+
+  it("[CHATCARD-003|unit|column] beside the pointer over a narrow list with a wide pane after it", () => {
+    const at = row(270, 160, 284, 44)
+    for (let pointer = at.left + 1; pointer < at.right; pointer += 7) {
+      const box = placed({ place: "pointer", at, titleRight: 340, pointer })
+      expect(box.left).toBeGreaterThan(pointer)
+    }
   })
 
   it("[CHATCARD-003|unit|text] beside the words, else beside the links, else under the link", () => {

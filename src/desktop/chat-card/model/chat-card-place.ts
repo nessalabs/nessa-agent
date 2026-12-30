@@ -41,8 +41,13 @@ const pointerRoom = 12
 const fit = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(value, high))
 
-export function placeChatCard(anchor: CardAnchor, card: Size, window: Size): CardPlace {
+export function placeChatCard(
+  anchor: CardAnchor,
+  card: Size,
+  window: Size,
+): CardPlace | null {
   const spot = wanted(anchor, card, window)
+  if (spot === null) return null
   return {
     origin: spot.origin,
     x: fit(
@@ -58,7 +63,11 @@ export function placeChatCard(anchor: CardAnchor, card: Size, window: Size): Car
   }
 }
 
-function wanted(anchor: CardAnchor, { width, height }: Size, window: Size): CardPlace {
+function wanted(
+  anchor: CardAnchor,
+  { width, height }: Size,
+  window: Size,
+): CardPlace | null {
   const { at } = anchor
   const beside = { y: at.top - rowPadding, origin: "left 20px" }
   const fits = (x: number) => x + width <= window.width - cardMargin
@@ -70,8 +79,10 @@ function wanted(anchor: CardAnchor, { width, height }: Size, window: Size): Card
       : { x, y, origin: "24px top" }
   }
   switch (anchor.place) {
-    case "side":
-      return { ...beside, x: at.right + 8 }
+    case "side": {
+      const x = at.right + 8
+      return fits(x) ? { ...beside, x } : null
+    }
     case "under":
       return under(at.left)
     case "text": {
@@ -81,11 +92,15 @@ function wanted(anchor: CardAnchor, { width, height }: Size, window: Size): Card
     case "pointer": {
       const { pointer } = anchor
       const clear = Math.max(pointer ?? 0, anchor.titleRight) + pointerGap
-      const x =
-        clear + width > at.right - cardMargin ? Math.min(clear, at.right - width) : clear
-      if (pointer !== null && x < pointer + pointerRoom)
-        return { ...beside, x: pointer - width - pointerGap, origin: "right 20px" }
-      return { ...beside, x }
+      const inRow = Math.min(clear, at.right - width)
+      const first = clear + width > at.right - cardMargin ? inRow : clear
+      if (pointer === null) return { ...beside, x: first }
+      const after = [first, clear, pointer + pointerGap].find(
+        (x) => x >= pointer + pointerRoom && fits(x),
+      )
+      if (after !== undefined) return { ...beside, x: after }
+      const before = pointer - width - pointerGap
+      return before >= cardMargin ? { ...beside, x: before, origin: "right 20px" } : null
     }
   }
 }

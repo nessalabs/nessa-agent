@@ -36,7 +36,7 @@ function anchorOf({ anchor, place, pointer }: PointedChat): CardAnchor {
   }
 }
 
-export function placeBeside(shown: PointedChat, card: HTMLElement): CardPlace {
+export function placeBeside(shown: PointedChat, card: HTMLElement): CardPlace | null {
   return placeChatCard(
     anchorOf(shown),
     { width: card.offsetWidth, height: card.offsetHeight },

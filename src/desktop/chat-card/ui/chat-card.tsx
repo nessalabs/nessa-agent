@@ -49,7 +49,7 @@ export function ChatCard({
       role="group"
       aria-label={`About ${title}`}
       className="chat-card"
-      data-chat-card-surface=""
+      data-chat-card-surface={place ? "" : undefined}
       data-browser-card=""
       data-instant={instant || undefined}
       style={
