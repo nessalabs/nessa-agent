@@ -28,6 +28,7 @@ const CRATES = [
   "nessa-peer-gateways",
   "nessa-publish",
   "nessa-server",
+  "nessa-services-host",
   "nessa-shared-docs",
 ]
 

@@ -54,6 +54,7 @@ pub enum NotDone {
     NoSuchService,
     StillRuns,
     NotRecorded,
+    EndNotRecorded,
     Unavailable,
 }
 
@@ -70,6 +71,7 @@ impl NotDone {
             Self::NoSuchService => "no-such-service",
             Self::StillRuns => "still-runs",
             Self::NotRecorded => "not-recorded",
+            Self::EndNotRecorded => "end-not-recorded",
             Self::Unavailable => "unavailable",
         }
     }
@@ -299,6 +301,13 @@ async fn finish<T: Send + 'static>(
         .unwrap_or(Err(NotDone::Unavailable))
 }
 
+async fn written(parts: &Parts, slot: &Slot, ended: Service) -> Result<Service, NotDone> {
+    match slot.settle(parts).await {
+        Ok(()) => Ok(ended),
+        Err(_) => Err(NotDone::EndNotRecorded),
+    }
+}
+
 impl Parts {
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<ServiceId, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
@@ -447,18 +456,17 @@ impl Parts {
             run,
         };
         let entry = keeping::entry(&service, by, What::StartAsked);
-        self.store
-            .put(&service, Some(entry))
+        let slot = match before {
+            Some(slot) => slot.clone(),
+            None => Arc::new(Slot::new(service.clone())),
+        };
+        slot.begin(self, service.clone(), entry)
             .await
             .map_err(|_| NotDone::NotRecorded)?;
-        let slot = match before {
-            Some(slot) => {
-                slot.replace(service.clone());
-                slot.clone()
-            }
-            None => self.keep(service.clone()),
-        };
-        self.changed();
+        if before.is_none() {
+            self.slots().insert(service.id.clone(), slot.clone());
+            self.changed();
+        }
         keeping::start(self.clone(), slot);
         Ok(Started::Now(service))
     }
@@ -468,13 +476,16 @@ impl Parts {
         let asked = slot.now();
         let number = asked.run.number();
         if asked.run.state().is_over() {
-            return Ok(asked);
+            return written(self, slot, asked).await;
         }
         let entry = keeping::entry(&asked, by, What::StopAsked);
         slot.apply(self, number, Event::StopAsked, Some(entry))
             .await
             .map_err(|_| NotDone::NotRecorded)?;
-        let ended = self.ended(&mut seen, asked, number);
+        let ended = async {
+            let ended = self.ended(&mut seen, asked, number).await?;
+            written(self, slot, ended).await
+        };
         clock::timeout(LONGEST_STOP, ended)
             .await
             .unwrap_or(Err(NotDone::StillRuns))
@@ -511,13 +522,16 @@ impl Parts {
             return Err(NotDone::StillRuns);
         }
         let entry = keeping::entry(&service, by, What::Removed);
-        self.store
-            .remove(&service.id, entry)
+        slot.remove(self, entry)
             .await
             .map_err(|_| NotDone::NotRecorded)?;
         self.logs.remove(&service.id).await;
-        self.slots().remove(&service.id);
-        self.changed();
+        self.forget(&service.id);
         Ok(())
+    }
+
+    pub(super) fn forget(&self, id: &ServiceId) {
+        self.slots().remove(id);
+        self.changed();
     }
 }

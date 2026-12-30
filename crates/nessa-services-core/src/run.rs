@@ -95,6 +95,16 @@ impl Run {
         Some(Self { state, ..self })
     }
 
+    pub fn joined(self, saved: Self) -> Self {
+        if self.state.stop_wanted() && !saved.state.is_over() {
+            return Self {
+                state: self.state,
+                ..saved
+            };
+        }
+        saved
+    }
+
     pub fn taken_back(self, still_runs: bool) -> Self {
         let state = match (self.state, still_runs) {
             (state, _) if state.is_over() => state,

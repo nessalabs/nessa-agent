@@ -25,15 +25,17 @@ model:
   spec: tla/services/gateway/ProjectServices.tla
   config: tla/services/gateway/ProjectServices.cfg
 modelCheck:
+  sourceRevision: "0aab6f87ab8c52faa5d5a05b62b3e5955da807e8"
   checker: tlc-1.7.4
-  date: 2026-12-30T03:45:18.322Z
+  date: 2026-12-30T08:35:22.459Z
   config: tla/services/gateway/ProjectServices.cfg
-  modelDigest: cc225ff40346ca171aa40a4de4466d503ef5769ea81d68812e0cb0012a10123b
-  states: 351
+  modelDigest: 81a2d453d7f26e4be48c6290dac0d4d57efcb0973d4316eb886b608728cbe914
+  states: 919
   held:
     - OneProgram
     - OverIsOver
     - StopIsKept
+    - StoppedIsWritten
     - NoneAfterTheChat
   broke: []
   unchecked: []
@@ -79,6 +81,17 @@ Shepherd writes its own record before a program may run, so the next gateway fin
 one that runs by its name. It goes on under the same run, and a wish to stop is carried
 out. One that is not found is over. Nothing is started again.
 
+In an update the old gateway may still hold the program for a moment, and may still be
+asked to stop it. The next one waits, and reads what is saved again once it has the
+program. That decides, not what it read when it came up. A stop it was asked for itself
+while it waited is kept too.
+
+## When the end can't be written down
+
+The program is gone, so the window says so. The end stays in memory and is written as soon
+as it can be, before anything else about that service. Until then a stop does not answer
+that it is stopped, and the service can't be started again or removed.
+
 ## Late reports
 
 Each start is the next run. What an older run reports is dropped, so an exit that is
@@ -86,8 +99,10 @@ heard late can't end the service that took its place.
 
 ## What the model covers
 
-Two runs of one name, one chat, and a gateway that may go twice at any step. It holds that
+Two runs of one name, one chat, and a gateway that may go twice at any step. What is saved
+and what the gateway knows are kept apart, the end may fail to be saved, and a stop may come
+to either gateway while the next one waits. It holds that
 one name never has two programs, that nothing runs which is shown as over, that a wish to
-stop is never lost, and that nothing runs for a chat that is gone. It does not cover how
+stop is never lost, that no stop is answered as stopped before that is saved, and that nothing runs for a chat that is gone. It does not cover how
 long anything takes, what a program starts in a group of its own, or a chat that moves.
 The tests of `spec_services_012` cover the move.

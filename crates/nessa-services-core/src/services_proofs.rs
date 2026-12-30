@@ -90,6 +90,23 @@ fn proof_services_009_a_returning_gateway_keeps_the_wish_to_stop() {
 }
 
 #[kani::proof]
+fn proof_services_009_what_is_saved_wins_except_over_a_wish_to_stop() {
+    let known = Run::saved(kani::any(), any_state());
+    let saved = Run::saved(kani::any(), any_state());
+    let joined = known.joined(saved);
+    assert!(joined.number() == saved.number());
+    assert!(joined.state().is_over() == saved.state().is_over());
+    if saved.state().is_over() || !known.state().stop_wanted() {
+        assert!(joined == saved);
+        kani::cover!(saved.state().is_over());
+        kani::cover!(saved.state().stop_wanted());
+    } else {
+        assert!(joined.state().stop_wanted());
+        kani::cover!(!saved.state().stop_wanted());
+    }
+}
+
+#[kani::proof]
 fn proof_services_009_a_start_is_for_what_does_not_run() {
     let now = kani::any::<bool>().then(any_state);
     let asked = Asked {

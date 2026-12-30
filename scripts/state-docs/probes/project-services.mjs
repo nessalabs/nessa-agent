@@ -22,25 +22,31 @@ export const probes = [
   },
   {
     document,
-    name: "The next gateway forgets the wish to stop",
+    name: "The next gateway goes by what it read before it had the program",
     expectedRules: ["StopIsKept"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "held' = run /\\ saved' = saved",
-        "held' = run /\\ saved' = \"Wanted\"",
+        "known' = Merged /\\ saved' \\in {saved, Merged}",
+        "saved' = known /\\ UNCHANGED known",
+      ),
+  },
+  {
+    document,
+    name: "A stop is answered before its end is written down",
+    expectedRules: ["StoppedIsWritten"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'run \\in asked /\\ known = "Over" /\\ saved = "Over"',
+        'run \\in asked /\\ known = "Over"',
       ),
   },
   {
     document,
     name: "A service starts while its last program still runs",
     expectedRules: ["OneProgram"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        'chat = "Here" /\\ saved \\in {"None", "Over"} /\\ run < 2',
-        'chat = "Here" /\\ run < 2',
-      ),
+    mutate: (spec) => replaceExactlyOnce(spec, "IsOver(known) /\\ run < 2", "run < 2"),
   },
   {
     document,
@@ -49,7 +55,7 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'chat = "Deleting" /\\ saved \\in {"None", "Over"}',
+        'chat = "Deleting" /\\ IsOver(known) /\\ IsOver(saved)',
         'chat = "Deleting"',
       ),
   },

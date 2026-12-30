@@ -63,10 +63,11 @@ impl LogFiles {
     }
 }
 
-fn read_from(file: &mut File, at: u64) -> io::Result<Vec<u8>> {
-    file.seek(SeekFrom::Start(at))?;
+fn read_between(file: &mut File, start: u64, end: u64) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    file.take(end.saturating_sub(start))
+        .read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -77,10 +78,11 @@ fn after_a_line(bytes: &[u8]) -> &[u8] {
 
 fn cut(path: &Path, limit: u64) -> io::Result<()> {
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;
-    let Some(skipped) = nessa_services_core::cut(file.metadata()?.len(), limit) else {
+    let length = file.metadata()?.len();
+    let Some(skipped) = nessa_services_core::cut(length, limit) else {
         return Ok(());
     };
-    let kept = read_from(&mut file, skipped)?;
+    let kept = read_between(&mut file, skipped, length)?;
     let kept = after_a_line(&kept);
     file.seek(SeekFrom::Start(0))?;
     file.write_all(CUT.as_bytes())?;
@@ -96,7 +98,7 @@ fn tail(path: &Path) -> io::Result<LogPart> {
     };
     let length = file.metadata()?.len();
     let start = length.saturating_sub(TAIL);
-    let bytes = read_from(&mut file, start)?;
+    let bytes = read_between(&mut file, start, length)?;
     let shown = if start == 0 {
         &bytes[..]
     } else {
@@ -161,5 +163,18 @@ impl Logs for LogFiles {
                 tracing::warn!(%error, service = service.as_str(), "a service's log could not be removed");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_stops_where_the_log_ended_when_it_began() {
+        let mut file = tempfile::tempfile().expect("a file");
+        file.write_all(b"first\nsecond\nwritten meanwhile\n")
+            .expect("lines");
+        assert_eq!(read_between(&mut file, 6, 13).expect("read"), b"second\n");
     }
 }

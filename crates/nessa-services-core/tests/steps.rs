@@ -87,6 +87,17 @@ fn a_returning_gateway_never_starts_and_never_forgets() {
 }
 
 #[test]
+fn a_returning_gateway_goes_by_what_is_saved_and_by_what_it_was_asked() {
+    for known in STATES {
+        for saved in STATES {
+            let joined = Run::saved(1, known).joined(Run::saved(2, saved));
+            let asked = known.stop_wanted() && !saved.is_over();
+            assert_eq!(joined, Run::saved(2, if asked { known } else { saved }));
+        }
+    }
+}
+
+#[test]
 fn a_start_is_answered_by_what_runs() {
     let asked = |now, same_command| Asked {
         now,

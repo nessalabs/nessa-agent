@@ -150,9 +150,10 @@ fn not_started(why: NotDone) -> Refused<ServicesStartError> {
         NotDone::TooMany => Code::ServicesTooMany,
         NotDone::ChatIsGoing => Code::SessionNotFound,
         NotDone::NoSuchService => Code::ServiceNotFound,
-        NotDone::StillRuns | NotDone::NotRecorded | NotDone::Unavailable => {
-            return Refused::Shared(SharedRefusal::Unavailable)
-        }
+        NotDone::StillRuns
+        | NotDone::NotRecorded
+        | NotDone::EndNotRecorded
+        | NotDone::Unavailable => return Refused::Shared(SharedRefusal::Unavailable),
     })
 }
 

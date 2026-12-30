@@ -123,6 +123,7 @@ fn not_done(why: &NotDone) -> String {
         NotDone::NoSuchService => "This chat has no service with that name.",
         NotDone::StillRuns => "It still runs. Stop it, or ask for that again.",
         NotDone::NotRecorded => "Nothing was done, because it could not be written down.",
+        NotDone::EndNotRecorded => "It has stopped, but that could not be written down yet. Nessa tries that again.",
         NotDone::Unavailable => UNAVAILABLE,
     }
     .to_owned()

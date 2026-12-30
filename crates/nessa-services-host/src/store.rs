@@ -169,14 +169,15 @@ fn service(row: Row) -> Option<Service> {
     })
 }
 
-fn all(connection: &Connection) -> Result<Vec<Service>, StoreProblem> {
-    let mut read = connection
+fn read(connection: &Connection, only: Option<&ServiceId>) -> Result<Vec<Service>, StoreProblem> {
+    let mut asked = connection
         .prepare(
-            "SELECT id, chat, name, command, folder, port, run, state, left_over FROM services",
+            "SELECT id, chat, name, command, folder, port, run, state, left_over FROM services
+             WHERE ?1 IS NULL OR id = ?1",
         )
         .map_err(unavailable)?;
-    let rows = read
-        .query_map([], |row| {
+    let rows = asked
+        .query_map(params![only.map(ServiceId::as_str)], |row| {
             Ok(Row {
                 id: row.get(0)?,
                 chat: row.get(1)?,
@@ -232,19 +233,28 @@ impl SqlServices {
 #[async_trait]
 impl ServiceStore for SqlServices {
     async fn all(&self) -> Result<Vec<Service>, StoreProblem> {
-        self.with(|connection| all(connection)).await
+        self.with(|connection| read(connection, None)).await
     }
 
-    async fn put(&self, service: &Service, entry: Option<Entry>) -> Result<(), StoreProblem> {
+    async fn one(&self, service: &ServiceId) -> Result<Option<Service>, StoreProblem> {
+        let id = service.clone();
+        self.with(move |connection| read(connection, Some(&id)))
+            .await
+            .map(|found| found.into_iter().next())
+    }
+
+    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem> {
         let service = service.clone();
         self.write(move |transaction| {
             put(transaction, &service)?;
-            entry.map_or(Ok(()), |entry| write_down(transaction, &entry))
+            entries
+                .iter()
+                .try_for_each(|entry| write_down(transaction, entry))
         })
         .await
     }
 
-    async fn remove(&self, service: &ServiceId, entry: Entry) -> Result<(), StoreProblem> {
+    async fn remove(&self, service: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem> {
         let service = service.clone();
         self.write(move |transaction| {
             transaction
@@ -253,7 +263,9 @@ impl ServiceStore for SqlServices {
                     params![service.as_str()],
                 )
                 .map_err(unavailable)?;
-            write_down(transaction, &entry)
+            entries
+                .iter()
+                .try_for_each(|entry| write_down(transaction, entry))
         })
         .await
     }

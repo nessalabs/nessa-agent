@@ -40,9 +40,11 @@ pub struct StoreProblem(pub String);
 pub trait ServiceStore: Send + Sync {
     async fn all(&self) -> Result<Vec<Service>, StoreProblem>;
 
-    async fn put(&self, service: &Service, entry: Option<Entry>) -> Result<(), StoreProblem>;
+    async fn one(&self, service: &ServiceId) -> Result<Option<Service>, StoreProblem>;
 
-    async fn remove(&self, service: &ServiceId, entry: Entry) -> Result<(), StoreProblem>;
+    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem>;
+
+    async fn remove(&self, service: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem>;
 
     async fn note(&self, entry: Entry) -> Result<(), StoreProblem>;
 }

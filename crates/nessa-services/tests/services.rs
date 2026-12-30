@@ -14,6 +14,7 @@ use nessa_services::{
     },
     domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, State, What},
 };
+use nessa_services_core::Event;
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -39,6 +40,7 @@ struct World {
     entries: Mutex<Vec<Entry>>,
     store_fails: Mutex<bool>,
     removed_logs: Mutex<Vec<ServiceId>>,
+    trimmed: Mutex<Vec<(ServiceId, u32, bool)>>,
     said: Mutex<Vec<String>>,
 }
 
@@ -148,7 +150,14 @@ impl ServiceStore for Host {
         Ok(self.0.rows.lock().unwrap().values().cloned().collect())
     }
 
-    async fn put(&self, service: &Service, entry: Option<Entry>) -> Result<(), StoreProblem> {
+    async fn one(&self, id: &ServiceId) -> Result<Option<Service>, StoreProblem> {
+        if *self.0.store_fails.lock().unwrap() {
+            return Err(StoreProblem("the disk is full".into()));
+        }
+        Ok(self.0.rows.lock().unwrap().get(id).cloned())
+    }
+
+    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem> {
         if *self.0.store_fails.lock().unwrap() {
             return Err(StoreProblem("the disk is full".into()));
         }
@@ -157,13 +166,13 @@ impl ServiceStore for Host {
             .lock()
             .unwrap()
             .insert(service.id.clone(), service.clone());
-        self.0.entries.lock().unwrap().extend(entry);
+        self.0.entries.lock().unwrap().extend(entries);
         Ok(())
     }
 
-    async fn remove(&self, id: &ServiceId, entry: Entry) -> Result<(), StoreProblem> {
+    async fn remove(&self, id: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem> {
         self.0.rows.lock().unwrap().remove(id);
-        self.0.entries.lock().unwrap().push(entry);
+        self.0.entries.lock().unwrap().extend(entries);
         Ok(())
     }
 
@@ -204,7 +213,11 @@ impl Logs for Host {
         self.0.said.lock().unwrap().push(line.to_owned());
     }
 
-    async fn keep_within_limit(&self, _: &ServiceId, _: u32) {}
+    async fn keep_within_limit(&self, id: &ServiceId, run: u32) {
+        let is_gone = self.0.running() == 0;
+        let trimmed = (id.clone(), run, is_gone);
+        self.0.trimmed.lock().unwrap().push(trimmed);
+    }
 
     async fn remove(&self, id: &ServiceId) {
         self.0.removed_logs.lock().unwrap().push(id.clone());
@@ -736,4 +749,139 @@ async fn spec_services_006_a_removal_and_a_late_stop_are_written_once() {
         .into_iter()
         .filter(|what| *what == What::Removed);
     assert_eq!(removed.count(), 1);
+}
+
+fn ends(world: &World) -> usize {
+    let whats = world.whats();
+    let ends = whats
+        .iter()
+        .filter(|what| matches!(what, What::Came { to, .. } if to.is_over()));
+    ends.count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_a_stop_saved_while_the_next_gateway_waited() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    *world.busy.lock().unwrap() = 3;
+    let after = gateway(&world).await;
+    let mut saved = world.rows.lock().unwrap()[&web.id].clone();
+    let number = saved.run.number();
+    saved.run = saved.run.after(number, Event::StopAsked).unwrap();
+    world.rows.lock().unwrap().insert(web.id.clone(), saved);
+    comes_to(&after, &web.id, State::Stopped { left_over: false }).await;
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_a_stop_asked_of_the_gateway_that_waits() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    *world.busy.lock().unwrap() = 3;
+    let after = gateway(&world).await;
+    let stopped = after.stop(&web.id, person()).await.unwrap();
+    assert_eq!(stopped.run.state(), State::Stopped { left_over: false });
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_ended_or_removed_while_the_next_gateway_waited() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    let api = started(&before, asked("chat-1", "api", "run", None)).await;
+    comes_to(&before, &web.id, State::Running).await;
+    comes_to(&before, &api.id, State::Running).await;
+    *world.busy.lock().unwrap() = 6;
+    let after = gateway(&world).await;
+    before.stop(&web.id, person()).await.unwrap();
+    before.stop(&api.id, person()).await.unwrap();
+    before.remove(&api.id, person()).await.unwrap();
+    comes_to(&after, &web.id, State::Stopped { left_over: false }).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert!(after.find(&api.id).is_none());
+    assert!(!world.rows.lock().unwrap().contains_key(&api.id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_a_row_that_cannot_be_read_is_read_again() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    let after = gateway(&world).await;
+    *world.store_fails.lock().unwrap() = true;
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    *world.store_fails.lock().unwrap() = false;
+    tokio::time::sleep(Duration::from_secs(40)).await;
+    after.stop(&web.id, person()).await.unwrap();
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_an_end_that_cannot_be_written_yet() {
+    let world = Arc::new(World::default());
+    *world.slow_start.lock().unwrap() = Some(Duration::from_secs(3));
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    let asks = services.clone();
+    let id = web.id.clone();
+    let stop = tokio::spawn(async move { asks.stop(&id, person()).await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    *world.store_fails.lock().unwrap() = true;
+    assert_eq!(stop.await.unwrap(), Err(NotDone::EndNotRecorded));
+    assert_eq!(world.running(), 0);
+    let again = services.stop(&web.id, person()).await;
+    assert_eq!(again, Err(NotDone::EndNotRecorded));
+    let refused = services.start(crate::web(), agent()).await;
+    assert_eq!(refused, Err(NotDone::NotRecorded));
+    assert_eq!(ends(&world), 0);
+    *world.store_fails.lock().unwrap() = false;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(ends(&world), 1);
+    assert!(world.rows.lock().unwrap()[&web.id].run.state().is_over());
+    assert!(services.stop(&web.id, person()).await.is_ok());
+    assert_eq!(ends(&world), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_an_unwritten_end_comes_before_the_next_start() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    *world.store_fails.lock().unwrap() = true;
+    world.exit(&web.id, false);
+    comes_to(&services, &web.id, State::Ended { left_over: false }).await;
+    *world.store_fails.lock().unwrap() = false;
+    started(&services, crate::web()).await;
+    let whats = world.whats();
+    let end = whats
+        .iter()
+        .position(|what| matches!(what, What::Came { to, .. } if to.is_over()));
+    let start = whats.iter().rposition(|what| *what == What::StartAsked);
+    assert!(end.unwrap() < start.unwrap());
+    assert_eq!(ends(&world), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_007_cut_once_more_at_the_end() {
+    for stops in [true, false] {
+        let world = Arc::new(World::default());
+        let services = gateway(&world).await;
+        let web = started(&services, web()).await;
+        comes_to(&services, &web.id, State::Running).await;
+        if stops {
+            services.stop(&web.id, person()).await.unwrap();
+        } else {
+            world.exit(&web.id, false);
+            comes_to(&services, &web.id, State::Ended { left_over: false }).await;
+        }
+        let trimmed = world.trimmed.lock().unwrap();
+        assert_eq!(trimmed.last(), Some(&(web.id.clone(), 1, true)));
+    }
 }

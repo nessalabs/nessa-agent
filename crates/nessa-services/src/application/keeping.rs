@@ -6,7 +6,7 @@ use tokio::sync::{watch, Mutex};
 
 use super::services::Parts;
 use super::{Ending, Kept, KeptFailure, StoreProblem};
-use crate::domain::{Actor, Entry, Service, What};
+use crate::domain::{Actor, Entry, Service, ServiceId, What};
 
 const LOOK_AT_PORT: Duration = Duration::from_secs(1);
 const LOOK_AT_LOG: Duration = Duration::from_secs(5);
@@ -15,7 +15,7 @@ const TRY_AGAIN_AT_MOST: Duration = Duration::from_secs(30);
 
 pub(super) struct Slot {
     service: watch::Sender<Service>,
-    steps: Mutex<()>,
+    unwritten: Mutex<Vec<Entry>>,
 }
 
 pub(super) fn entry(service: &Service, by: Actor, what: What) -> Entry {
@@ -28,11 +28,26 @@ pub(super) fn entry(service: &Service, by: Actor, what: What) -> Entry {
     }
 }
 
+async fn write(
+    parts: &Parts,
+    service: &Service,
+    unwritten: &mut Vec<Entry>,
+    asked: Option<Entry>,
+) -> Result<(), StoreProblem> {
+    let entries: Vec<_> = unwritten.iter().cloned().chain(asked).collect();
+    if entries.is_empty() {
+        return Ok(());
+    }
+    parts.store.put(service, entries).await?;
+    unwritten.clear();
+    Ok(())
+}
+
 impl Slot {
     pub(super) fn new(service: Service) -> Self {
         Self {
             service: watch::Sender::new(service),
-            steps: Mutex::new(()),
+            unwritten: Mutex::default(),
         }
     }
 
@@ -44,8 +59,61 @@ impl Slot {
         self.service.subscribe()
     }
 
-    pub(super) fn replace(&self, service: Service) {
+    pub(super) async fn begin(
+        &self,
+        parts: &Parts,
+        service: Service,
+        entry: Entry,
+    ) -> Result<(), StoreProblem> {
+        let mut unwritten = self.unwritten.lock().await;
+        write(parts, &service, &mut unwritten, Some(entry)).await?;
+        self.show(parts, service);
+        Ok(())
+    }
+
+    pub(super) async fn remove(&self, parts: &Parts, entry: Entry) -> Result<(), StoreProblem> {
+        let mut unwritten = self.unwritten.lock().await;
+        let entries = unwritten.iter().cloned().chain([entry]).collect();
+        parts.store.remove(&self.now().id, entries).await?;
+        unwritten.clear();
+        Ok(())
+    }
+
+    pub(super) async fn settle(&self, parts: &Parts) -> Result<(), StoreProblem> {
+        let mut unwritten = self.unwritten.lock().await;
+        write(parts, &self.now(), &mut unwritten, None).await
+    }
+
+    async fn settled(&self, parts: &Parts) {
+        let mut wait = TRY_AGAIN;
+        while self.settle(parts).await.is_err() {
+            clock::sleep(wait).await;
+            wait = (wait * 2).min(TRY_AGAIN_AT_MOST);
+        }
+    }
+
+    fn show(&self, parts: &Parts, service: Service) {
         self.service.send_replace(service);
+        parts.changed();
+    }
+
+    async fn came(
+        &self,
+        parts: &Parts,
+        unwritten: &mut Vec<Entry>,
+        service: Service,
+        entry: Entry,
+    ) {
+        unwritten.push(entry);
+        if let Err(problem) = write(parts, &service, unwritten, None).await {
+            tracing::warn!(
+                service = service.id.as_str(),
+                run = service.run.number(),
+                problem = %problem.0,
+                "what became of a service could not be written down, and is tried again"
+            );
+        }
+        self.show(parts, service);
     }
 
     pub(super) async fn apply(
@@ -55,38 +123,25 @@ impl Slot {
         event: Event,
         first: Option<Entry>,
     ) -> Result<(), StoreProblem> {
-        let _one = self.steps.lock().await;
+        let mut unwritten = self.unwritten.lock().await;
         let mut service = self.now();
         let from = service.run.state();
         let Some(run) = service.run.after(number, event) else {
             return Ok(());
         };
         service.run = run;
-        let asked = first.is_some();
-        let what = What::Came {
-            from,
-            to: run.state(),
-        };
-        let written = match (event, first) {
-            (Event::PortAnswers(_), _) => None,
-            (_, Some(first)) => Some(first),
-            _ => Some(entry(&service, Actor::Itself, what)),
-        };
-        if let Some(written) = written {
-            let put = parts.store.put(&service, Some(written)).await;
-            if asked {
-                put?;
-            } else if let Err(problem) = put {
-                tracing::warn!(
-                    service = service.id.as_str(),
-                    run = number,
-                    problem = %problem.0,
-                    "what became of a service could not be written down"
-                );
+        let to = run.state();
+        match (event, first) {
+            (Event::PortAnswers(_), _) => self.show(parts, service),
+            (_, Some(first)) => {
+                write(parts, &service, &mut unwritten, Some(first)).await?;
+                self.show(parts, service);
+            }
+            _ => {
+                let came = entry(&service, Actor::Itself, What::Came { from, to });
+                self.came(parts, &mut unwritten, service, came).await;
             }
         }
-        self.replace(service);
-        parts.changed();
         Ok(())
     }
 
@@ -100,7 +155,8 @@ pub(super) fn start(parts: Arc<Parts>, slot: Arc<Slot>) {
         let service = slot.now();
         let number = service.run.number();
         if service.run.state().stop_wanted() {
-            return slot.told(&parts, number, Event::CouldNotStart).await;
+            slot.told(&parts, number, Event::CouldNotStart).await;
+            return slot.settled(&parts).await;
         }
         match parts.keeper.start(&service).await {
             Ok(kept) => {
@@ -120,6 +176,7 @@ pub(super) fn start(parts: Arc<Parts>, slot: Arc<Slot>) {
                 slot.told(&parts, number, Event::CouldNotStart).await;
             }
         }
+        slot.settled(&parts).await;
     });
 }
 
@@ -156,33 +213,62 @@ pub(super) fn take_back(parts: Arc<Parts>, slot: Arc<Slot>) {
             }
             clock::sleep(wait).await;
         };
-        slot.came_back(&parts, kept.is_some()).await;
-        if let Some(kept) = kept {
-            watch_over(&parts, &slot, service.run.number(), kept).await;
+        let saved = saved_now(&parts, &service.id).await;
+        let Some(saved) = saved else {
+            end_unlisted(kept).await;
+            parts.forget(&service.id);
+            return;
+        };
+        if saved.run.state().is_over() {
+            end_unlisted(kept).await;
+            slot.show(&parts, saved);
+            return;
         }
+        let number = saved.run.number();
+        if kept.is_none() {
+            parts.logs.keep_within_limit(&service.id, number).await;
+        }
+        slot.came_back(&parts, saved, kept.is_some()).await;
+        if let Some(kept) = kept {
+            watch_over(&parts, &slot, number, kept).await;
+        }
+        slot.settled(&parts).await;
     });
 }
 
-impl Slot {
-    async fn came_back(&self, parts: &Parts, still_runs: bool) {
-        let _one = self.steps.lock().await;
-        let mut service = self.now();
-        let from = service.run.state();
-        service.run = service.run.taken_back(still_runs);
-        let what = What::Came {
-            from,
-            to: service.run.state(),
-        };
-        let written = entry(&service, Actor::GatewayCameBack, what);
-        if let Err(problem) = parts.store.put(&service, Some(written)).await {
-            tracing::warn!(
-                service = service.id.as_str(),
+async fn saved_now(parts: &Parts, id: &ServiceId) -> Option<Service> {
+    let mut wait = TRY_AGAIN;
+    loop {
+        match parts.store.one(id).await {
+            Ok(saved) => return saved,
+            Err(problem) => tracing::warn!(
+                service = id.as_str(),
                 problem = %problem.0,
-                "a service that was taken back could not be written down"
-            );
+                "a service that was taken back could not be read, and is read again"
+            ),
         }
-        self.replace(service);
-        parts.changed();
+        clock::sleep(wait).await;
+        wait = (wait * 2).min(TRY_AGAIN_AT_MOST);
+    }
+}
+
+async fn end_unlisted(kept: Option<Box<dyn Kept>>) {
+    let Some(mut kept) = kept else { return };
+    while kept.end().await == Ending::StillRuns {
+        clock::sleep(TRY_AGAIN_AT_MOST).await;
+    }
+}
+
+impl Slot {
+    async fn came_back(&self, parts: &Parts, saved: Service, still_runs: bool) {
+        let mut unwritten = self.unwritten.lock().await;
+        let mut service = saved;
+        let joined = self.now().run.joined(service.run);
+        let from = joined.state();
+        service.run = joined.taken_back(still_runs);
+        let to = service.run.state();
+        let came = entry(&service, Actor::GatewayCameBack, What::Came { from, to });
+        self.came(parts, &mut unwritten, service, came).await;
     }
 }
 
@@ -191,20 +277,16 @@ async fn watch_over(parts: &Parts, slot: &Slot, number: u32, mut kept: Box<dyn K
     let mut seen = slot.watch();
     let mut look_at_port = clock::interval(LOOK_AT_PORT);
     let mut look_at_log = clock::interval(LOOK_AT_LOG);
-    loop {
+    let left_over = loop {
         if seen.borrow_and_update().run.state() == State::Stopping {
             match kept.end().await {
-                Ending::Gone { left_over } => {
-                    return slot.told(parts, number, Event::Gone { left_over }).await;
-                }
+                Ending::Gone { left_over } => break left_over,
                 Ending::StillRuns => slot.told(parts, number, Event::DidNotEnd).await,
             }
             continue;
         }
         tokio::select! {
-            left_over = kept.exited() => {
-                return slot.told(parts, number, Event::Gone { left_over }).await;
-            }
+            left_over = kept.exited() => break left_over,
             changed = seen.changed() => {
                 if changed.is_err() {
                     return;
@@ -218,7 +300,10 @@ async fn watch_over(parts: &Parts, slot: &Slot, number: u32, mut kept: Box<dyn K
             }
             _ = look_at_log.tick() => {
                 parts.logs.keep_within_limit(&service.id, number).await;
+                let _ = slot.settle(parts).await;
             }
         }
-    }
+    };
+    parts.logs.keep_within_limit(&service.id, number).await;
+    slot.told(parts, number, Event::Gone { left_over }).await;
 }
