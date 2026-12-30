@@ -1,7 +1,3 @@
-//! Kaldi log-mel filterbank as sherpa-onnx computes it for Zipformer models (kaldi-native-fbank defaults):
-//! 25 ms povey window every 10 ms, DC offset removed, pre-emphasis 0.97, 512-point power spectrum, 80 mel bins
-//! between 20 Hz and 7600 Hz, no dither, `snip_edges = false` (frame i is centred on sample 160 i + 80, samples
-//! before the start are mirrored). Streaming: frames come out as soon as their window is complete.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -62,19 +58,14 @@ impl Fbank {
         Fbank { window, mel, tw }
     }
 
-    /// Number of frames for `n` samples once the input is complete.
     pub fn num_frames(n: usize) -> usize {
         (n + SHIFT / 2) / SHIFT
     }
 
-    /// Frames that only need samples already received (streaming: the last few wait for more audio).
     pub fn num_ready(n: usize) -> usize {
-        // frame i covers [160 i - 120, 160 i + 280)
         if n < 280 { 0 } else { (n - 280) / SHIFT + 1 }
     }
 
-    /// Frame `i` of the audio whose samples from `off` on are `x` (n = off + x.len() samples so far; mirrored past
-    /// either end as Kaldi does). Reads samples from 160 i - 120 on (frame 0: from 0).
     pub fn frame(&self, x: &[f32], off: usize, i: usize, out: &mut [f32]) {
         let n = (off + x.len()) as isize;
         let start = (i * SHIFT) as isize + (SHIFT / 2) as isize - (LEN / 2) as isize;
@@ -97,7 +88,6 @@ impl Fbank {
             w[j] -= 0.97 * w[j - 1];
         }
         w[0] -= 0.97 * w[0];
-        // Real 512-point FFT via 256-point complex FFT: pack even samples in re, odd samples in im.
         const H: usize = FFT / 2;
         let mut re = [0f32; H];
         let mut im = [0f32; H];
@@ -130,15 +120,12 @@ impl Fbank {
         }
     }
 
-    /// Frames lo..hi of `x` (BINS each).
     pub fn frames(&self, x: &[f32], lo: usize, hi: usize) -> Vec<f32> {
         self.frames_at(x, 0, lo, hi)
     }
 
-    /// Frames lo..hi of the audio whose samples from `off` on are `x` (see `frame`).
     pub fn frames_at(&self, x: &[f32], off: usize, lo: usize, hi: usize) -> Vec<f32> {
         let mut out = vec![0.0; (hi - lo) * BINS];
-        // frames are independent: blocks of 64, one task each (~10k operations a frame)
         crate::par::chunks_mut(&mut out, 64 * BINS, (hi - lo) * 10_000, |b, o| {
             for (j, f) in o.chunks_exact_mut(BINS).enumerate() {
                 self.frame(x, off, lo + b * 64 + j, f);
@@ -147,7 +134,6 @@ impl Fbank {
         out
     }
 
-    /// In-place radix-2 FFT of length FFT / 2 (256), reusing even-indexed twiddles from `self.tw`.
     fn fft_half(&self, re: &mut [f32; FFT / 2], im: &mut [f32; FFT / 2]) {
         const H: usize = FFT / 2;
         let mut j = 0;

@@ -1,11 +1,3 @@
-//! Zipformer2 (icefall, causal) encoder, stateless RNN-T decoder and joiner.
-//!
-//! Activations are row-major `t x channels`. One set of weights runs both ways:
-//! - full context (`Model::full`): the second pass over a finished segment, no attention mask, each depthwise
-//!   convolution sees the whole segment;
-//! - streaming (`Stream`): 32-frame chunks at 50 Hz (64 feature frames, 640 ms) with 128 frames of left context,
-//!   carrying the attention keys/values, the nonlinear-attention input and the convolution tails between chunks,
-//!   as icefall's `streaming_forward` and the sherpa-onnx export do.
 
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -19,7 +11,6 @@ use crate::fbank::{BINS, Fbank};
 use crate::pool::{copy, give, zeros};
 use crate::kernels::{Linear, Packed, Quant, QuantF, Weight, exp, gemm_attn_qk, gemm_attn_wv, ln, sigmoid, tanh};
 
-// ---------------------------------------------------------------------------------------------- weights
 
 enum Source<'a> {
     Bytes(&'a [u8]),
@@ -66,29 +57,26 @@ enum TensorMeta {
 
 pub struct Tensors<'a> {
     pub(crate) cfg: BTreeMap<String, i32>,
-    pub(crate) text: BTreeMap<String, String>, // TZF3: text settings (language codes and rules)
+    pub(crate) text: BTreeMap<String, String>,
     t: BTreeMap<String, (Vec<usize>, TensorMeta)>,
     src: Source<'a>,
     pub pieces: Vec<String>,
 }
 
-/// A tensor as stored: f32 values, or integer codes with one scale per `group` weights of a row (TZF2).
 pub(crate) enum Data<'a> {
     F32(Vec<f32>),
     Int(Ints<'a>),
 }
 
-/// Integer codes, still as in the file (read where needed, never unpacked whole).
 pub(crate) struct Ints<'a> {
     pub(crate) bits: u8,
     pub(crate) group: usize,
-    pub(crate) row: usize, // padded row length (multiple of group)
+    pub(crate) row: usize,
     scale: Vec<f32>,
-    raw: Cow<'a, [u8]>, // rows x row codes: int8, or int4 offset by 8, two per byte (low nibble first)
+    raw: Cow<'a, [u8]>,
 }
 
 impl Ints<'_> {
-    /// Code (r, c): int8, or int4 in -8..=7.
     #[inline(always)]
     pub(crate) fn code(&self, r: usize, c: usize) -> i8 {
         let i = r * self.row + c;
@@ -100,26 +88,22 @@ impl Ints<'_> {
         }
     }
 
-    /// Scale of (r, c).
     #[inline(always)]
     pub(crate) fn scale(&self, r: usize, c: usize) -> f32 {
         self.scale[r * (self.row / self.group) + c / self.group]
     }
 
-    /// Code (r, c) times its scale: the f32 weight.
     #[inline(always)]
     fn value(&self, r: usize, c: usize) -> f32 {
         self.code(r, c) as f32 * self.scale(r, c)
     }
 
-    /// Whether every row has one scale (rows of k values, no padding): kept as int8 rows (`QuantF`, `Emb`).
     pub(crate) fn per_row(&self, k: usize) -> bool {
         self.bits == 8 && self.row == k && self.group == k
     }
 }
 
 impl Data<'_> {
-    /// f32 values (rows x k, padding dropped).
     pub(crate) fn f32(self, dims: &[usize]) -> Vec<f32> {
         match self {
             Data::F32(v) => v,
@@ -144,7 +128,6 @@ fn f16(h: u16) -> f32 {
         if m == 0 {
             s << 31
         } else {
-            // subnormal: normalize
             let mut e = 127 - 15 + 1;
             let mut m = m;
             while m & 0x400 == 0 {
@@ -269,9 +252,6 @@ impl<'a> Cursor<'a> {
 }
 
 impl<'a> Tensors<'a> {
-    /// The `.tzf` file written by `export_tzf.py` (TZF1: f32) or `export_tzf2.py` (TZF2: integer weights; TZF3: as
-    /// TZF2 plus text settings after the integer ones). Every size is checked against the file, so a corrupted file is
-    /// an error here, never a crash.
     #[cold]
     pub fn parse(b: &'a [u8]) -> R<Tensors<'a>> {
         Self::parse_cursor(Cursor::Bytes(b, 0))
@@ -291,12 +271,6 @@ impl<'a> Tensors<'a> {
         let (v2, v3) = match &magic {
             b"TZF1" => (false, false),
             b"TZF2" => (true, false),
-            // TZF4 (tinyasr 4): TZF3 + lang_dec (a version 3 library refuses it); TZF5 (tinyasr 5): may set
-            // "first_block_all" = 0, which a version 4 library would ignore and decode wrongly, so it refuses TZF5;
-            // TZF6 (tinyasr 6): the writing rules "lang.K.units" / "lang.K.ends" / "lang.K.trim" (Chinese: one unit per
-            // character, 。？！ end a sentence), which a version 5 library would ignore (a sentence as one word);
-            // TZF7 (tinyasr 7): optional VAD speech thresholds "vad_on" / "vad_off" (e.g. Arabic: ultra-soft 0.10 / 0.06),
-            // which a version 6 library would ignore
             b"TZF3" | b"TZF4" | b"TZF5" | b"TZF6" | b"TZF7" => (true, true),
             _ => return Err("not a tinyasr model file (TZF1/TZF2/TZF3/TZF4/TZF5/TZF6/TZF7)"),
         };
@@ -351,7 +325,6 @@ impl<'a> Tensors<'a> {
         Ok(Tensors { cfg, text, t, src: r.into_source(), pieces })
     }
 
-    /// A setting, which must lie in lo..=hi.
     pub(crate) fn c(&self, k: &str, lo: usize, hi: usize) -> R<usize> {
         let v = *self.cfg.get(k).ok_or(SETTING)?;
         usize::try_from(v).ok().filter(|v| (lo..=hi).contains(v)).ok_or(SETTING)
@@ -359,17 +332,15 @@ impl<'a> Tensors<'a> {
 
     fn get(&mut self, k: &str) -> R<(Vec<usize>, Vec<f32>)> {
         let (d, v) = self.take(k)?;
-        let v = v.f32(&d); // integer tensors always have a row dimension (parse)
+        let v = v.f32(&d);
         Ok((d, v))
     }
 
-    /// A tensor of exactly n values.
     pub(crate) fn vec(&mut self, k: &str, n: usize) -> R<Vec<f32>> {
         let v = self.get(k)?.1;
         if v.len() == n { Ok(v) } else { Err(SHAPE) }
     }
 
-    /// A tensor of lo..=hi values.
     fn vec_in(&mut self, k: &str, lo: usize, hi: usize) -> R<Vec<f32>> {
         let v = self.get(k)?.1;
         if (lo..=hi).contains(&v.len()) { Ok(v) } else { Err(SHAPE) }
@@ -379,7 +350,6 @@ impl<'a> Tensors<'a> {
         Ok(self.vec(k, 1)?[0])
     }
 
-    /// The tensor itself (f32 or integer codes), removed and read from the backing source.
     pub(crate) fn take(&mut self, k: &str) -> R<(Vec<usize>, Data<'a>)> {
         let (dims, meta) = self.t.remove(k).ok_or(MISSING)?;
         let data = match meta {
@@ -406,16 +376,11 @@ impl<'a> Tensors<'a> {
         self.t.contains_key(k)
     }
 
-    /// `k`.weight (n x kk; n None: any n >= 1) and, with `bias`, `k`.bias (n). Integer weights stay integer (`Quant`)
-    /// when the groups tile the row exactly; otherwise f32.
     pub(crate) fn linear(&mut self, k: &str, bias: bool, n: Option<usize>, kk: usize) -> R<Linear> {
         let b = if bias { Some(crate::compat::cat2(k, ".bias")) } else { None };
         self.linear_named(&crate::compat::cat2(k, ".weight"), b.as_deref(), n, kk)
     }
 
-    /// A 3x3 convolution `k` (cout x cin x 3 x 3, with bias) as a Linear over im2col rows with tap-major columns:
-    /// column (a * 3 + b) * cin + ci is PyTorch's ci * 9 + a * 3 + b. Integer weights stay integer when one group
-    /// spans the row (the reordering keeps every group's set of weights); otherwise f32.
     pub(crate) fn conv_linear(&mut self, k: &str, cout: usize, cin: usize) -> R<Linear> {
         let kk = 9 * cin;
         let (d, data) = self.take(&crate::compat::cat2(k, ".weight"))?;
@@ -437,7 +402,6 @@ impl<'a> Tensors<'a> {
         Ok(Linear { w, b })
     }
 
-    /// As `linear`, for tensors not named X.weight / X.bias (the LSTM's weight_ih_l0 ...).
     #[cold]
     fn linear_named(&mut self, name: &str, bias: Option<&str>, n: Option<usize>, kk: usize) -> R<Linear> {
         let (d, data) = self.take(name)?;
@@ -451,7 +415,6 @@ impl<'a> Tensors<'a> {
             None => None,
         };
         let w = match data {
-            // integer weights stay integer (int4 packed two per byte) when the groups tile the row in steps of 16
             Data::Int(q) if q.row == kk && q.group % 16 == 0 => {
                 Weight::Int(Quant::new(rows, kk, q.group, q.bits == 4, |j, p| q.code(j, p), |j, c| q.scale(j, c * q.group)))
             }
@@ -461,9 +424,7 @@ impl<'a> Tensors<'a> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- pieces
 
-/// log(1 + e^x), stable.
 #[inline(always)]
 fn softplus(x: f32) -> f32 {
     x.max(0.0) + ln(1.0 + exp(-x.abs()))
@@ -477,7 +438,6 @@ fn swoosh_r(x: &mut [f32]) {
     swoosh(x, 1.0, 0.313_261_7);
 }
 
-/// softplus(v - shift) - 0.08 v - c, in place.
 fn swoosh(x: &mut [f32], shift: f32, c: f32) {
     #[cfg(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128")))]
     let x = {
@@ -488,7 +448,6 @@ fn swoosh(x: &mut [f32], shift: f32, c: f32) {
     crate::kernels::map(x, |v| softplus(v - shift) - 0.08 * v - c);
 }
 
-/// BiasNorm: x * exp(log_scale) / rms(x - bias), per row.
 struct BiasNorm {
     bias: Vec<f32>,
     scale: f32,
@@ -509,7 +468,6 @@ impl BiasNorm {
     }
 }
 
-/// orig + (x - orig) * scale, per channel, into x.
 fn bypass(orig: &[f32], x: &mut [f32], scale: &[f32]) {
     let d = scale.len();
     for (xr, or) in x.chunks_exact_mut(d).zip(orig.chunks_exact(d)) {
@@ -519,8 +477,6 @@ fn bypass(orig: &[f32], x: &mut [f32], scale: &[f32]) {
     }
 }
 
-/// x (t rows) += f(x rows, first row, rows) for blocks of rows, one task each: a module's output added to the residual
-/// where it is computed (no separate pass). f may read the block's rows of x (row-wise modules) or ignore them.
 fn add_rows(x: &mut [f32], t: usize, work: usize, f: impl Fn(&[f32], usize, usize) -> Vec<f32> + Sync) {
     let d = x.len() / t;
     let rb = crate::par::block_rows(t, RB);
@@ -535,7 +491,6 @@ fn add(x: &mut [f32], y: &[f32]) {
     x.iter_mut().zip(y).for_each(|(a, b)| *a += b);
 }
 
-/// Compact relative positional encoding (CompactRelPositionalEncoding) of relative position v.
 fn rel_pe(v: f32, dim: usize, out: &mut [f32]) {
     let cl = (dim as f32).sqrt();
     let xc = cl * v.signum() * ((v.abs() + cl).ln() - cl.ln());
@@ -555,7 +510,6 @@ struct FeedForward {
 }
 
 impl FeedForward {
-    /// x += FF(x).
     fn add_to(&self, x: &mut [f32], t: usize) {
         let k = x.len() / t;
         add_rows(x, t, 2 * t * k * self.inp.n(), |xb, _, r| {
@@ -568,7 +522,6 @@ impl FeedForward {
     }
 }
 
-/// Rows `keep` from the end of cat(cache, new) become the new cache; returns the concatenation.
 fn cat_cache(cache: Option<&mut Vec<f32>>, new: Vec<f32>) -> Vec<f32> {
     match cache {
         None => new,
@@ -591,9 +544,6 @@ struct AttnWeights {
 }
 
 impl AttnWeights {
-    /// Attention weights heads x t x (left + t). `keys`: cached keys (left x heads*qd), updated.
-    /// `masked`: key slots to ignore (len left + t).
-    /// `pe`: encodings of the relative positions -(left + t - 1) ..= t - 1 (`rel_pes`, the same for every layer).
     fn apply(&self, x: &[f32], t: usize, keys: Option<&mut Vec<f32>>, left: usize, masked: &[bool], pe: &[f32]) -> Vec<f32> {
         let (h, qd, pd) = (self.heads, self.qd, self.pd);
         let y = self.in_proj.apply(x, t);
@@ -605,22 +555,17 @@ impl AttnWeights {
         }
         let k = cat_cache(keys, k);
         let tk = left + t;
-        // projected encodings of relative positions -(left + t - 1) ..= t - 1
         let np = left + 2 * t - 1;
         let p = self.pos.apply(pe, np);
         let mut out = zeros(h * t * tk);
-        // heads: one task each
         crate::par::chunks_mut(&mut out, t * tk, h * t * tk * (qd + pd), |hh, out| {
             let (mut qh, mut pt) = (zeros(t * qd), zeros(pd * np));
-            // content scores: Q_h (t x qd) K_h^T, as one product
             for i in 0..t {
                 qh[i * qd..(i + 1) * qd].copy_from_slice(&y[i * w + hh * qd..i * w + (hh + 1) * qd]);
             }
             let sc = gemm_attn_qk(&qh, t, &k, tk, qd, qdim, hh * qd);
             out.copy_from_slice(&sc);
             give(sc);
-            // position scores: query i, key j sees relative position row n = t - 1 - i + j; with P_h transposed
-            // (pd x np) each query adds pd contiguous runs
             for n in 0..np {
                 for c in 0..pd {
                     pt[c * np + n] = p[n * h * pd + hh * pd + c];
@@ -647,7 +592,6 @@ impl AttnWeights {
     }
 }
 
-/// y += w * x, elementwise.
 #[inline(always)]
 fn axpy(y: &mut [f32], w: &[f32], x: &[f32]) {
     for ((y, w), x) in y.iter_mut().zip(w).zip(x) {
@@ -655,13 +599,8 @@ fn axpy(y: &mut [f32], w: &[f32], x: &[f32]) {
     }
 }
 
-/// Rows processed at a time by the row-wise parts of a layer (feed-forward, front end): their intermediate buffers
-/// stay small (cache-resident, and under the size allocators recycle instead of mapping fresh pages each call).
 const RB: usize = 64;
 
-/// out[c] = init[c] + sum over taps of w_tap[c] * x_tap[c] (in tap order), for every channel; channels in blocks of
-/// 64 (then 16) held in registers across all taps (the same sums, in the same order, as one axpy per tap; several
-/// blocks of 16 so the adds are not one dependent chain).
 #[inline(always)]
 fn taps<'a>(out: &mut [f32], init: &[f32], taps: impl Iterator<Item = (&'a [f32], &'a [f32])> + Clone) {
     #[inline(always)]
@@ -695,7 +634,6 @@ fn taps<'a>(out: &mut [f32], init: &[f32], taps: impl Iterator<Item = (&'a [f32]
     });
 }
 
-/// (rows x cols) -> (cols x rows).
 fn transpose(x: &[f32], rows: usize, cols: usize) -> Vec<f32> {
     let mut t = vec![0.0; x.len()];
     for r in 0..rows {
@@ -706,11 +644,9 @@ fn transpose(x: &[f32], rows: usize, cols: usize) -> Vec<f32> {
     t
 }
 
-/// out (t x heads*d): per head, weights (t x tk) times values (tk x heads*d, head slice).
 fn weighted(wts: &[f32], heads: usize, t: usize, tk: usize, v: &[f32], d: usize) -> Vec<f32> {
     let vd = v.len() / tk;
     let mut out = zeros(t * heads * d);
-    // heads: one task each
     let per_head = crate::par::map(heads, heads * t * tk * d, |hh| {
         gemm_attn_wv(&wts[hh * t * tk..(hh + 1) * t * tk], t, tk, v, d, vd, hh * d)
     });
@@ -730,7 +666,6 @@ struct SelfAttn {
 }
 
 impl SelfAttn {
-    /// x += SelfAttn(x).
     fn add_to(&self, x: &mut [f32], t: usize, wts: &[f32], tk: usize, cache: Option<&mut Vec<f32>>) {
         let v = cat_cache(cache, self.inp.apply(x, t));
         let d = self.inp.n() / self.heads;
@@ -749,7 +684,6 @@ struct NonlinAttn {
 }
 
 impl NonlinAttn {
-    /// x += NonlinAttn(x). Uses head 0 of the attention weights.
     fn add_to(&self, x: &mut [f32], t: usize, wts: &[f32], tk: usize, cache: Option<&mut Vec<f32>>) {
         let hid = self.hid;
         let z = self.inp.apply(x, t);
@@ -782,23 +716,20 @@ impl NonlinAttn {
 
 struct Conv {
     inp: Linear,
-    // weights tap-major (tap x dim), so the inner loops run over contiguous channels
-    causal_w: Vec<f32>, // half x dim
+    causal_w: Vec<f32>,
     causal_b: Vec<f32>,
-    chunk_w: Vec<f32>, // kernel x dim
+    chunk_w: Vec<f32>,
     chunk_b: Vec<f32>,
-    scale: Vec<f32>, // 2 x kernel x dim
+    scale: Vec<f32>,
     out: Linear,
     dim: usize,
     kernel: usize,
 }
 
 impl Conv {
-    /// x += Conv(x). `cache`: the last kernel/2 rows of gated input before this chunk (streaming), updated.
     fn add_to(&self, x: &mut [f32], t: usize, cache: Option<&mut Vec<f32>>) {
         let (d, k) = (self.dim, self.kernel);
         let lp = k / 2;
-        // input projection and gate, row blocks: one task each
         let mut g = zeros(t * d);
         let rb = crate::par::block_rows(t, RB);
         crate::par::chunks_mut(&mut g, rb * d, 2 * t * d * d, |b, o| {
@@ -813,7 +744,6 @@ impl Conv {
             });
             give(z);
         });
-        // causal part over (left pad or cache) + this input
         let mut pad = match &cache {
             Some(c) => copy(c),
             None => zeros(lp * d),
@@ -823,14 +753,12 @@ impl Conv {
             *c = pad[pad.len() - lp * d..].to_vec();
         }
         let half = lp + 1;
-        // depthwise, output projection and the residual, row blocks: one task each
         add_rows(x, t, t * d * (half + k + d), |_, r0, rows| {
             let mut yo = zeros(rows * d);
             let mut b = vec![0.0; d];
             for i in r0..r0 + rows {
                 let a = &mut yo[(i - r0) * d..(i - r0 + 1) * d];
                 taps(a, &self.causal_b, (0..half).map(|u| (&self.causal_w[u * d..(u + 1) * d], &pad[(i + u) * d..(i + u + 1) * d])));
-                // chunkwise part: centred kernel inside this chunk, zero outside, edge-scaled
                 let (u0, u1) = (lp.saturating_sub(i), k.min(t + lp - i));
                 taps(&mut b, &self.chunk_b, (u0..u1).map(|u| (&self.chunk_w[u * d..(u + 1) * d], &g[(i + u - lp) * d..(i + u - lp + 1) * d])));
                 let (l, r) = if t < k { (Some(i), Some(k - t + i)) } else { ((i < k).then_some(i), (i >= t - k).then(|| i - (t - k))) };
@@ -869,7 +797,6 @@ impl Conv {
     }
 }
 
-/// Streaming state of one layer.
 #[derive(Clone)]
 pub struct LayerState {
     key: Vec<f32>,
@@ -933,7 +860,7 @@ struct Stack {
     layers: Vec<Layer>,
     dim: usize,
     ds: usize,
-    down: Vec<f32>, // softmax of the downsample bias
+    down: Vec<f32>,
     combine: Vec<f32>,
 }
 
@@ -944,7 +871,6 @@ fn softmax(b: &[f32]) -> Vec<f32> {
     e.iter().map(|v| v / s).collect()
 }
 
-/// SimpleDownsample: weighted sum of `w.len()` consecutive rows (the last row repeated as padding).
 fn downsample(x: &[f32], t: usize, d: usize, w: &[f32]) -> (Vec<f32>, usize) {
     let ds = w.len();
     let dt = t.div_ceil(ds);
@@ -959,7 +885,6 @@ fn downsample(x: &[f32], t: usize, d: usize, w: &[f32]) -> (Vec<f32>, usize) {
 }
 
 impl Stack {
-    /// x: t x dim. `masked`: left-context slots at 50 Hz (len left_full) that hold no audio yet.
     fn forward(&self, x: &mut Vec<f32>, t: usize, st: Option<&mut [LayerState]>, left_full: usize, masked_full: &[bool], pos_dim: usize) {
         let d = self.dim;
         let left = left_full / self.ds;
@@ -985,7 +910,6 @@ impl Stack {
 }
 
 fn run(layers: &[Layer], x: &mut Vec<f32>, t: usize, st: Option<&mut [LayerState]>, left: usize, masked: &[bool], pos_dim: usize) {
-    // the relative-position encodings depend on (left, t) alone: once for all the layers of the stack
     let np = left + 2 * t - 1;
     let mut pe = vec![0.0; np * pos_dim];
     crate::par::chunks_mut(&mut pe, 64 * pos_dim, np * pos_dim * 16, |b, o| {
@@ -999,27 +923,22 @@ fn run(layers: &[Layer], x: &mut Vec<f32>, t: usize, st: Option<&mut [LayerState
     }
 }
 
-// ---------------------------------------------------------------------------------------------- front end
 
-/// Conv2dSubsampling + ConvNeXt, channels-last images (t x f x c).
 struct Embed {
-    c0: Linear, // 1 -> 8, 3x3 (im2col)
-    c1: Linear, // 8 -> 32, 3x3 stride 2
-    c2: Linear, // 32 -> 128, 3x3 stride (1, 2)
-    dw_w: Vec<f32>, // 7 x 7 x 128 (tap-major)
+    c0: Linear,
+    c1: Linear,
+    c2: Linear,
+    dw_w: Vec<f32>,
     dw_b: Vec<f32>,
     pw1: Linear,
     pw2: Linear,
-    out: Linear, // input order (f, c) (permuted at load from PyTorch's (c, f))
+    out: Linear,
     norm: BiasNorm,
 }
 
-const FW: usize = 19; // frequency width after the convolutions
+const FW: usize = 19;
 const C3: usize = 128;
 
-/// 3x3 convolution of a channels-last image (t x f x cin), no time padding, `pf` frequency padding; the output has
-/// `pad` rows of zeros before and after (what the next step wants around it, without a copy).
-/// The front end's 3 convolutions have 1, 8 and 32 input channels: a constant, so the copies of each tap unroll.
 #[allow(clippy::too_many_arguments)]
 fn conv3(x: &[f32], t: usize, f: usize, cin: usize, lin: &Linear, st: usize, sf: usize, pf: usize, pad: usize) -> (Vec<f32>, usize, usize) {
     match cin {
@@ -1035,18 +954,15 @@ fn conv3c<const CIN: usize>(x: &[f32], t: usize, f: usize, lin: &Linear, st: usi
     let cin = CIN;
     let to = (t - 3) / st + 1;
     let fo = (f + 2 * pf - 3) / sf + 1;
-    // output time rows per block: about 256 Ki values of im2col at a time
     let tb = ((1 << 18) / (fo * 9 * cin)).max(1);
     let n = lin.n();
     let mut y = zeros((to + 2 * pad) * fo * n);
-    // blocks of tb output time rows: one task each
     crate::par::chunks_mut(&mut y[pad * fo * n..(pad + to) * fo * n], tb * fo * n, to * fo * 9 * cin * n, |blk, yo| {
         let (i0, nb) = (blk * tb, yo.len() / (fo * n));
         let mut col = zeros(nb * fo * 9 * cin);
         for i in i0..i0 + nb {
             for j in 0..fo {
                 let row = &mut col[((i - i0) * fo + j) * 9 * cin..((i - i0) * fo + j + 1) * 9 * cin];
-                // tap-major columns (a * 3 + b) * cin + ci (`Tensors::conv_linear`): each tap is cin contiguous inputs
                 for a in 0..3 {
                     for b in 0..3 {
                         let (tt, ff) = (i * st + a, (j * sf + b) as isize - pf as isize);
@@ -1071,10 +987,7 @@ fn conv3c<const CIN: usize>(x: &[f32], t: usize, f: usize, lin: &Linear, st: usi
 }
 
 impl Embed {
-    /// Convolutions up to (not including) ConvNeXt: features (t x 80) -> (t' x 19 x 128), t' = (t - 7) / 2 + 1.
-    /// `pad` rows of zeros before and after the output.
     fn convs(&self, feats: &[f32], t: usize, pad: usize) -> (Vec<f32>, usize) {
-        // each output goes once the next convolution has read it
         let (x0, t, f) = conv3(feats, t, 80, 1, &self.c0, 1, 1, 1, 0);
         let (x1, t, f) = conv3(&x0, t, f, 8, &self.c1, 2, 2, 0, 0);
         give(x0);
@@ -1083,12 +996,10 @@ impl Embed {
         (x, t)
     }
 
-    /// ConvNeXt over `rows` (t_in x 19 x 128) giving rows `[3, t_in - 3)` of the time-padded result: the caller
-    /// supplies 3 rows of context (zeros or cache) on each side.
     fn convnext(&self, rows: &[f32], t_in: usize) -> Vec<f32> {
         let t = t_in - 6;
         let row = FW * C3;
-        let tb = (RB / FW).max(1); // time rows per block (x 19 frequency rows each): one task each
+        let tb = (RB / FW).max(1);
         let mut z = zeros(t * row);
         let work = t * FW * (2 * C3 * self.pw1.n() + 49 * C3);
         crate::par::chunks_mut(&mut z, tb * row, work, |blk, zo| {
@@ -1122,9 +1033,7 @@ impl Embed {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- model
 
-/// A recognized token: vocabulary id, output frame (40 ms) and log-probability.
 #[derive(Clone, Copy, Debug)]
 pub struct Token {
     pub id: u32,
@@ -1136,22 +1045,19 @@ pub struct Token {
 struct Joiner {
     enc: Linear,
     dec: Linear,
-    out: Vec<(Linear, Vec<u32>)>, // per language: output rows of the allowed ids (shared + English + own), the ids
+    out: Vec<(Linear, Vec<u32>)>,
 }
 
-/// End-of-turn head (eou_head.py): P(the speaker has finished) from the second pass's last `HEAD_K` encoder frames
-/// (attention pooled + the last one) and the decoder output after the last text tokens. Optional in the file.
 pub const HEAD_K: usize = 50;
 struct Head {
     e: Linear,
-    pos: Vec<f32>, // HEAD_K x hidden
+    pos: Vec<f32>,
     att: Linear,
     d: Linear,
     out0: Linear,
     out2: Linear,
 }
 
-/// erf (Abramowitz & Stegun 7.1.26, |error| < 1.5e-7), for the exact GELU the head was trained with.
 fn erf(x: f32) -> f32 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
     let y = 1.0 - (((((1.061_405_4 * t - 1.453_152_1) * t) + 1.421_413_7) * t - 0.284_496_74) * t + 0.254_829_6) * t * exp(-x * x);
@@ -1163,7 +1069,6 @@ fn gelu(x: &mut [f32]) {
 }
 
 impl Head {
-    /// `enc_dim`: encoder output width, `dec_dim`: decoder output width (before the joiner).
     fn load(w: &mut Tensors, enc_dim: usize, dec_dim: usize) -> R<Option<Head>> {
         if !w.has("eou_head.e.0.weight") {
             return Ok(None);
@@ -1182,7 +1087,6 @@ impl Head {
         }))
     }
 
-    /// enc: HEAD_K x 512 right-aligned (the first HEAD_K - valid rows unused), dec: decoder output before the joiner.
     fn prob(&self, enc: &[f32], valid: usize, dec: &[f32]) -> f32 {
         let k = HEAD_K;
         let valid = valid.clamp(1, k);
@@ -1212,18 +1116,15 @@ impl Head {
     }
 }
 
-/// v5.9t hybrid decoder: an LSTM over the whole token history, added to the stateless output through a scalar gate
-/// (decoder.py: embedding_out + gate * lstm_proj(lstm(embedding(y)))). One step per emitted token.
 struct Lstm {
-    ih: Linear, // 4H x D, bias = b_ih + b_hh
-    hh: Linear, // 4H x H
-    proj: Linear, // D x H
+    ih: Linear,
+    hh: Linear,
+    proj: Linear,
     gate: f32,
     hidden: usize,
 }
 
 impl Lstm {
-    /// One step of torch.nn.LSTM (gate order i, f, g, o) on input x; updates h, c.
     fn step(&self, x: &[f32], h: &mut [f32], c: &mut [f32]) {
         let n = self.hidden;
         let mut g = self.ih.apply(x, 1);
@@ -1239,14 +1140,12 @@ impl Lstm {
     }
 }
 
-/// The decoder's token embeddings (vocabulary x d): f32, or int8 rows with one scale each (as in the file).
 enum Emb {
     F32(Vec<f32>, usize),
     I8 { q: Vec<i8>, s: Vec<f32>, d: usize },
 }
 
 impl Emb {
-    /// The embedding of token `id` (f32).
     fn row(&self, id: u32) -> Vec<f32> {
         let d = match self {
             Emb::F32(_, d) | Emb::I8 { d, .. } => *d,
@@ -1256,7 +1155,6 @@ impl Emb {
         out
     }
 
-    /// Writes the embedding of token `id` into `out[..d]`.
     fn row_into(&self, id: u32, out: &mut [f32]) {
         let id = id as usize;
         match self {
@@ -1271,7 +1169,6 @@ impl Emb {
     }
 }
 
-/// LSTM input products (W_ih x + b) by token, for one beam-search pass (a few hundred KiB at most).
 #[derive(Default)]
 struct IhCache {
     ids: Vec<u32>,
@@ -1289,7 +1186,6 @@ impl IhCache {
         &self.rows[self.ids.iter().position(|&i| i == id).expect("cached")]
     }
 
-    /// Keeps the newest MAX (the oldest goes: a beam search moves on through the text).
     fn put(&mut self, id: u32, row: &[f32]) {
         if self.ids.len() == Self::MAX {
             self.ids.remove(0);
@@ -1300,25 +1196,23 @@ impl IhCache {
     }
 }
 
-/// Most zero-duration tokens on one frame in TDT greedy before it is forced on (the server scorer's max_sym).
 const TDT_MAX_SYM: usize = 5;
 
-/// One beam-search hypothesis: decoder state, total log-probability, tokens, context graph state.
 #[derive(Clone)]
 pub struct Hyp {
     dec: Decoding,
     logp: f32,
     toks: Vec<Token>,
-    pending: bool, // TDT beam: the last token is not yet in `dec` (advanced only if the hypothesis survives pruning)
-    ctx: u16,      // Aho-Corasick context biasing state (0 when unused)
+    pending: bool,
+    ctx: u16,
 }
 
 struct DecConv2 {
     k2: usize,
-    dw_w: Vec<f32>, // dec_dim x k2
-    dw_b: Vec<f32>, // dec_dim
-    lin_in: Linear, // dec_dim -> dec_dim (chunked into v, g)
-    lin_out: Linear, // dec_dim/2 -> dec_dim
+    dw_w: Vec<f32>,
+    dw_b: Vec<f32>,
+    lin_in: Linear,
+    lin_out: Linear,
     gate: f32,
 }
 
@@ -1329,58 +1223,39 @@ pub struct Model {
     out_down: Vec<f32>,
     zap: Option<crate::zapformer::ZapEncoder>,
     lang_vec: Vec<Vec<f32>>,
-    /// tinyasr 4: per-language vector added to the decoder output (empty in older files), so the language code
-    /// reaches the joiner at every step and not only the encoder input
     lang_dec: Vec<Vec<f32>>,
     dec_emb: Emb,
-    dec_conv: Vec<f32>, // dim x 4 x k1 (groups of 4 channels)
+    dec_conv: Vec<f32>,
     dec_conv2: Option<DecConv2>,
     dec_dim: usize,
     context: usize,
     joiner: Joiner,
     lstm: Option<Lstm>,
-    dur: Option<Linear>, // TDT duration head (durations 0..n-1) on the joiner hidden; None = RNN-T
+    dur: Option<Linear>,
     pos_dim: usize,
     pub left: usize,
     pub chunk: usize,
     pub pieces: Vec<String>,
-    /// The languages, in the model's order (its lang_embed rows and output blocks).
     pub langs: Vec<LangInfo>,
-    /// VAD speech hysteresis thresholds: speech starts above `vad_on` and ends at or below `vad_off` (TZF7: "vad_on" /
-    /// "vad_off" text settings; default 0.5 / 0.35).
     pub vad_on: f32,
     pub vad_off: f32,
 }
 
-/// A language of the model: its code and how its text is written, all from the model file (TZF3: "lang.K" = code,
-/// "lang.K.full_stop", "lang.K.quotes", "lang.K.own", "lang.K.syllables"; TZF6: "lang.K.units", "lang.K.ends",
-/// "lang.K.trim"; older files: [`legacy_langs`]).
 pub struct LangInfo {
     pub code: String,
-    /// `code` NUL-terminated (the C API hands it out).
     pub code0: String,
-    /// The full stop a sentence gets when the model wrote none.
     pub full_stop: char,
-    /// What the model's « » are shown as (None: as written).
     pub quotes: Option<(char, char)>,
-    /// Letters of the shared token block only this language may write (another language's tokens with them are left out).
     pub own: String,
-    /// The timed units of a word ("lang.K.units": "word", "char", "khmer"; the TZF3 "lang.K.syllables" = 1 is Khmer).
     pub units: Units,
-    /// Marks that end a sentence besides . ? ! … ។ ؟ ("lang.K.ends", Chinese 。？！).
     pub ends: String,
-    /// Trailing marks dropped before an added full stop besides , ; : — – - ، ؛ ("lang.K.trim", Chinese ，、；：).
     pub trim: String,
 }
 
-/// How a word is cut into timed units for the output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
-    /// Whole words (spaces between words).
     Word,
-    /// One unit per character of a script written without spaces (Chinese).
     Char,
-    /// Khmer syllables (no spaces inside a phrase).
     Khmer,
 }
 
@@ -1391,8 +1266,6 @@ impl LangInfo {
     }
 }
 
-/// The languages of a TZF1/TZF2 file (library version 2): "lang.K" = index into the codes of that version (files from
-/// en-ru-uz on), older files by their count; the writing rules of those models.
 fn legacy_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
     const V2: [&str; 9] = ["en", "ru", "uk", "es", "it", "pt", "uz", "fa", "km"];
     let codes: Vec<&str> = if w.cfg.contains_key("lang.0") {
@@ -1418,7 +1291,6 @@ fn legacy_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
         .collect())
 }
 
-/// The languages of a TZF3 file: every rule from its text settings.
 #[cold]
 fn file_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
     let one = |k: usize, key: &str| w.text.get(&crate::compat::cat2(&crate::compat::cat_idx("lang.", k, "."), key)).and_then(|s| s.chars().next());
@@ -1432,7 +1304,6 @@ fn file_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
                 Some((c.next()?, c.next()?))
             });
             l.own = w.text.get(&crate::compat::cat_idx("lang.", k, ".own")).cloned().unwrap_or_default();
-            // Khmer files (en-km) set only the TZF3 syllable flag; a TZF6 file names its units
             if w.cfg.get(&crate::compat::cat_idx("lang.", k, ".syllables")).is_some_and(|&v| v != 0) {
                 l.units = Units::Khmer;
             }
@@ -1453,7 +1324,6 @@ fn file_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
 impl Model {
 }
 
-/// Most tokens emitted on one encoder frame in greedy search (from the MAX_SYMBOLS env var in std builds).
 #[cfg(feature = "std")]
 static MAX_SYMBOLS_ENV: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 #[cfg(feature = "std")]
@@ -1466,16 +1336,11 @@ fn max_symbols() -> usize {
 }
 
 impl Model {
-    /// The recognizer from its .tzf file. Every shape the model runs with is checked here against the settings and
-    /// the other tensors, so a corrupted file or one for another version of the library is an error, never a crash
-    /// later.
     #[cold]
     pub fn from_bytes(b: &[u8]) -> Result<Model, &'static str> {
         Self::from_tensors(Tensors::parse(b)?)
     }
 
-    /// Load a `.tzf` model directly from disk, reading one tensor at a time (~1 MiB scratch buffer)
-    /// instead of holding the full raw file in RAM alongside the packed model.
     #[cfg(feature = "std")]
     #[cold]
     pub fn from_file(path: &std::path::Path) -> Result<Model, &'static str> {
@@ -1570,7 +1435,6 @@ impl Model {
                     bypass: w.vec(&crate::compat::cat2(&p, ".bypass.bypass_scale"), dim)?,
                     bypass_mid: w.vec(&crate::compat::cat2(&p, ".bypass_mid.bypass_scale"), dim)?,
                 };
-                // the streaming state of every layer is laid out as layer 0's
                 if let Some(l0) = layers.first() {
                     if layer.sa1.inp.n() != l0.sa1.inp.n() || layer.sa2.inp.n() != l0.sa2.inp.n() {
                         return Err(SHAPE);
@@ -1586,15 +1450,13 @@ impl Model {
             stacks.push(Stack { layers, dim, ds, down, combine });
         }
         let d0 = stacks[0].dim;
-        let enc_dim = stacks.iter().map(|s| s.dim).max().unwrap_or(d0); // the full-dim output (`encode`)
+        let enc_dim = stacks.iter().map(|s| s.dim).max().unwrap_or(d0);
         let out_down = softmax(&w.vec_in("encoder.downsample_output.bias", 1, 64)?);
-        // front end: im2col weights stay PyTorch (cout, cin*9); `out` takes (f, c) instead of (c, f)
         let (od, odata) = w.take("encoder_embed.out.weight")?;
         let ok = FW * C3;
         if od.first() != Some(&d0) || od[1..].iter().product::<usize>() != ok {
             return Err(SHAPE);
         }
-        // column f * C3 + c reads PyTorch's c * FW + f
         let perm = |p: usize| (p % C3) * FW + p / C3;
         let out_w = match odata {
             Data::Int(q) if q.per_row(ok) => Weight::I8(QuantF::new(d0, ok, |j, p| q.code(j, perm(p)), |j| q.scale(j, 0))),
@@ -1618,7 +1480,6 @@ impl Model {
             };
             (Some(embed), stacks, out_down, None, d0, enc_dim, pos_dim)
         };
-        // the languages: the file's own codes and rules (TZF3), or those of the version 2 codes
         let n = w.c("n_langs", 1, 256)?;
         let langs = if w.text.is_empty() { legacy_langs(&w, n)? } else { file_langs(&w, n)? };
         let le = w.get("lang_embed.weight")?.1;
@@ -1626,7 +1487,6 @@ impl Model {
             return Err(SHAPE);
         }
         let lang_vec = (0..n).map(|k| le[k * d0..(k + 1) * d0].to_vec()).collect();
-        // decoder: embedding (vocabulary x dec_dim, dec_dim in groups of 4) and its convolution over `context` tokens
         let (dd, demb) = w.take("decoder.embedding.weight")?;
         let dec_dim: usize = dd.get(1..).map_or(0, |r| r.iter().product());
         if dd.len() < 2 || dec_dim == 0 || dec_dim % 4 != 0 || dd[0] == 0 {
@@ -1651,7 +1511,6 @@ impl Model {
             context
         };
         let dec_conv_raw = w.vec("decoder.conv.weight", dec_dim * 4 * k1)?;
-        // Pack dec_conv into ((g * k1 + k) * 4 + i) * 4 + (o % 4) when dec_dim % 4 == 0 for fast NEON 4x4 grouped conv.
         let dec_conv = if dec_dim % 4 == 0 {
             let ng = dec_dim / 4;
             let mut packed = vec![0.0f32; ng * k1 * 16];
@@ -1691,7 +1550,6 @@ impl Model {
         } else {
             Vec::new()
         };
-        // joiner: every id a language can emit (< shared + n * lang_size) has an output row and a decoder embedding
         let shared = w.c("shared", 0, 1 << 16)?;
         let size = w.c("lang_size", 0, 1 << 16)?;
         let enc = w.linear("joiner.encoder_proj", true, None, enc_dim)?;
@@ -1701,21 +1559,15 @@ impl Model {
         if vocab == 0 || jd[1..].iter().product::<usize>() != jdim || shared + size == 0 || shared + n * size > vocab || vocab > dd[0] {
             return Err(SHAPE);
         }
-        // int8 rows stay int8 (multiplied in f32: `QuantF`)
         let jw = match jdata {
             Data::Int(q) if q.per_row(jdim) => Ok(q),
             data => Err(data.f32(&jd)),
         };
         let jb = w.vec("joiner.output_linear.bias", vocab)?;
         let (shared, size) = (shared as u32, size as u32);
-        // "first_block_all" (TZF5, 2026-11-23, fr-de): 0 = block 0 is the first language's own, not English for every
-        // language (the fr-de model has no English block: its de must not write fr pieces); absent or 1: as before
         let first_all = w.cfg.get("first_block_all").is_none_or(|&v| v != 0);
         let out = (0..n as u32)
             .map(|k| {
-                // shared block + English + the language's own block; a piece with a letter another language owns (ґ:
-                // Ukrainian; TZF6 Chinese: zh owns the Simplified-only characters, zh_tw the Traditional-only ones, so
-                // each code writes one script) only for the languages that own it
                 let mine: BTreeSet<char> = langs[k as usize].own.chars().collect();
                 let theirs: BTreeSet<char> = langs.iter().flat_map(|l| l.own.chars()).filter(|c| !mine.contains(c)).collect();
                 let first = if first_all || k == 0 { shared + size } else { shared };
@@ -1741,7 +1593,7 @@ impl Model {
             })
             .collect::<Vec<_>>();
         if out.iter().any(|(_, ids)| ids.first() != Some(&0)) {
-            return Err(SHAPE); // the blank (0) is every language's first output
+            return Err(SHAPE);
         }
         let joiner = Joiner { enc, dec: w.linear("joiner.decoder_proj", true, Some(jdim), dec_dim)?, out };
         let dur = if w.has("joiner.duration_linear.weight") { Some(w.linear("joiner.duration_linear", true, None, jdim)?) } else { None };
@@ -1791,7 +1643,6 @@ impl Model {
         })
     }
 
-    /// Stacks + output combination: x (t x dim0) at 50 Hz -> (ceil(t / 2) x 512) at 25 Hz.
     fn encode(&self, x: Vec<f32>, t: usize, mut states: Option<&mut [Vec<LayerState>]>, masked: &[bool]) -> (Vec<f32>, usize) {
         let mut outs: Vec<Vec<f32>> = Vec::new();
         let mut cur = x;
@@ -1799,7 +1650,6 @@ impl Model {
         let left = if states.is_some() { self.left } else { 0 };
         for (s, st) in self.stacks.iter().enumerate() {
             if st.dim != cd {
-                // convert_num_channels: truncate or zero-pad to this stack's width
                 let mut y = zeros(t * st.dim);
                 let m = st.dim.min(cd);
                 for i in 0..t {
@@ -1812,7 +1662,6 @@ impl Model {
             st.forward(&mut cur, t, ls, left, masked, self.pos_dim);
             outs.push(copy(&cur));
         }
-        // full-dim output: the last stack, then the extra channels of earlier, wider stacks
         let last = self.stacks.len() - 1;
         let mut pieces = vec![(last, 0, self.stacks[last].dim)];
         let mut od = self.stacks[last].dim;
@@ -1839,7 +1688,6 @@ impl Model {
         r
     }
 
-    /// Full-context encoder output (frames at 25 Hz x 512) for fbank features (t x 80).
     pub fn encode_full(&self, feats: &[f32], t: usize, lang: usize) -> (Vec<f32>, usize) {
         if let Some(z) = &self.zap {
             return z.encode(feats, t, &self.lang_vec[lang], 0, 0);
@@ -1847,9 +1695,7 @@ impl Model {
         let Some(emb) = &self.embed else {
             return (Vec::new(), 0);
         };
-        // the front end's buffers (each t x 19 x 128) go as soon as they are used, before the encoder runs
         let (mut e, tc) = {
-            // with ConvNeXt's 3 rows of zero context on each side
             let (rows, tc) = emb.convs(feats, t, 3);
             let x = emb.convnext(&rows, tc + 6);
             drop(rows);
@@ -1872,8 +1718,6 @@ impl Model {
         self.joiner.dec.apply(&y, 1)
     }
 
-    /// `advance` for several hypotheses at once: the LSTM, its projection and the joiner's decoder projection run as
-    /// one batch.
     fn advance_batch(&self, decs: &mut [&mut Decoding], ids: &[u32], ihc: &mut IhCache) {
         let n = decs.len();
         if n == 0 {
@@ -1881,7 +1725,6 @@ impl Model {
         }
         let d = self.dec_dim;
         let mut ys: Vec<f32> = if let Some(c2) = &self.dec_conv2 {
-            // Batch c2.lin_in and c2.lin_out across all `n` hypotheses instead of running m=1 per hypothesis.
             let mut dws = vec![0.0f32; n * d];
             let mut last_h1s = vec![0.0f32; n * d];
             for (b, (dec, &id)) in decs.iter_mut().zip(ids).enumerate() {
@@ -1919,8 +1762,6 @@ impl Model {
             for dec in decs.iter() {
                 hp.extend_from_slice(&dec.h);
             }
-            // the input part depends on the token alone: computed once per token in this pass (row-wise, so the
-            // same values as in a batch)
             let mut new: Vec<u32> = Vec::new();
             for &id in ids {
                 if !ihc.has(id) && !new.contains(&id) {
@@ -1976,7 +1817,6 @@ impl Model {
         }
     }
 
-    /// Joiner hidden of every hypothesis at encoder frame i (rows), from the projected encoder output `ep`.
     fn joint_rows(&self, ep: &[f32], i: usize, decs: &[&Decoding]) -> Vec<f32> {
         let jd = self.joiner.enc.n();
         let mut h = Vec::with_capacity(decs.len() * jd);
@@ -1989,7 +1829,6 @@ impl Model {
         h
     }
 
-    /// Emit `id`: extend the history, advance the LSTM, recompute the decoder output.
     fn advance(&self, dec: &mut Decoding, id: u32) {
         dec.ctx.push(id);
         if let Some(l) = &self.lstm {
@@ -1998,7 +1837,6 @@ impl Model {
         dec.out = self.decoder_out(&dec.ctx, &dec.h, dec.lang);
     }
 
-    /// Make `dec` decode for `lang` (its decoder output carries the language vector; a stream may switch language).
     fn ensure_lang(&self, dec: &mut Decoding, lang: usize) {
         if dec.lang != lang {
             dec.lang = lang;
@@ -2007,8 +1845,6 @@ impl Model {
     }
 
 
-    /// Computes the first grouped conv + depthwise conv2 stage of `decoder_y` for one context,
-    /// writing `dw[..d]` and `last_h1[..d]`.
     fn decoder_conv2_pre(&self, ctx: &[u32], c2: &DecConv2, dw: &mut [f32], last_h1: &mut [f32]) {
         let d = self.dec_dim;
         let c = self.context;
@@ -2048,7 +1884,6 @@ impl Model {
         last_h1.copy_from_slice(&h1[(k2 - 1) * d..k2 * d]);
     }
 
-    /// Decoder output before the joiner's projection (dec_dim), for the last `context` tokens of `ctx`.
     fn decoder_y(&self, ctx: &[u32]) -> Vec<f32> {
         let d = self.dec_dim;
         let c = self.context;
@@ -2091,7 +1926,6 @@ impl Model {
         y
     }
 
-    /// Greedy RNN-T over encoder frames, continuing from `dec`.
     fn greedy(&self, enc: &[f32], t: usize, lang: usize, dec: &mut Decoding, frame0: u32) -> Vec<Token> {
         self.ensure_lang(dec, lang);
         if let Some(dur) = &self.dur {
@@ -2103,7 +1937,6 @@ impl Model {
         let mut toks = Vec::new();
         let mut h = vec![0.0; jd];
         for i in 0..t {
-            // up to max_symbols() tokens per 40 ms frame (fast speech needs more than one)
             for _ in 0..max_symbols() {
                 let e = &ep[i * jd..(i + 1) * jd];
                 crate::kernels::vector(#[inline(always)] || h.iter_mut().zip(e).zip(&dec.out).for_each(|((v, e), o)| *v = tanh(e + o)));
@@ -2121,21 +1954,16 @@ impl Model {
         toks
     }
 
-    /// Build a per-language context biasing graph from raw prioritized text sources `(text, weight)`.
     pub fn build_context(&self, lang: usize, sources: &[(&str, f32)], score: f32) -> Option<crate::context::ContextGraph> {
         let (_, ids) = self.joiner.out.get(lang)?;
         crate::context::ContextGraph::from_sources(&self.pieces, ids, sources, score)
     }
 
-    /// Build a per-language context biasing graph from explicit hotword phrases.
     pub fn build_context_phrases(&self, lang: usize, phrases: &[&str], score: f32) -> Option<crate::context::ContextGraph> {
         let (_, ids) = self.joiner.out.get(lang)?;
         crate::context::ContextGraph::from_phrases(&self.pieces, ids, phrases, score)
     }
 
-    /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the
-    /// language's tokens; the `beam` best (hypothesis, token) pairs survive, blank keeping the text; at most one token
-    /// per frame; hypotheses with the same tokens are merged (log-add). Continues from `hyps`.
     fn beam_rnnt(
         &self,
         enc: &[f32],
@@ -2152,7 +1980,7 @@ impl Model {
         let ep = self.joiner.enc.apply(enc, t);
         let mut ihc = IhCache::default();
         let (out, ids) = &self.joiner.out[lang];
-        let mut cand: Vec<(f32, usize, usize, f32)> = Vec::with_capacity(beam + 1); // (score, hyp, output index, token logp)
+        let mut cand: Vec<(f32, usize, usize, f32)> = Vec::with_capacity(beam + 1);
         let mut pend: Vec<u32> = Vec::with_capacity(beam);
         for i in 0..t {
             cand.clear();
@@ -2228,7 +2056,6 @@ impl Model {
             dst.extend(v.iter().map(|x| x - lse));
         };
         let same = |a: &Hyp, b: &Hyp| a.toks.len() == b.toks.len() && a.toks.iter().zip(&b.toks).all(|(x, y)| x.id == y.id);
-        // merge `hy` into `list` (log-add on equal text)
         let push = |list: &mut Vec<Hyp>, hy: Hyp| {
             if let Some(o) = list.iter_mut().find(|o| same(o, &hy)) {
                 let (a, b) = (o.logp.max(hy.logp), o.logp.min(hy.logp));
@@ -2265,13 +2092,13 @@ impl Model {
                     cur.swap(j, best);
                 }
                 cur.truncate(keep);
-                {  // decoder step for the survivors only, as one batch
+                {
                     pend.clear();
                     pend.extend(cur.iter().filter(|h| h.pending).map(|h| h.toks.last().unwrap().id));
                     let mut decs: Vec<&mut Decoding> = cur.iter_mut().filter(|h| h.pending).map(|h| { h.pending = false; &mut h.dec }).collect();
                     self.advance_batch(&mut decs, &pend, &mut ihc);
                 }
-                let mut stay: Vec<Hyp> = Vec::new(); // zero-duration tokens: same frame, next round
+                let mut stay: Vec<Hyp> = Vec::new();
                 let nh = cur.len();
                 let hrows = self.joint_rows(&ep, i, &cur.iter().map(|h| &h.dec).collect::<Vec<_>>());
                 let lgall = out.apply(&hrows, nh);
@@ -2280,7 +2107,6 @@ impl Model {
                 for (hi, hy) in cur.iter().enumerate() {
                     lsm_into(&lgall[hi * vn..(hi + 1) * vn], &mut lt);
                     lsm_into(&ldall[hi * dn..(hi + 1) * dn], &mut ld);
-                    // this hypothesis' best `beam` (token, duration) pairs
                     let kk = beam.min(lt.len());
                     top.clear();
                     for (idx, &val) in lt.iter().enumerate() {
@@ -2336,7 +2162,7 @@ impl Model {
                 }
                 cur = stay;
             }
-            for mut hy in cur {  // still on this frame after TDT_MAX_SYM zero-duration rounds: forced on by one frame
+            for mut hy in cur {
                 if hy.pending {
                     let id = hy.toks.last().map(|x| x.id).unwrap_or(0);
                     self.advance(&mut hy.dec, id);
@@ -2361,9 +2187,6 @@ impl Model {
         hyps.iter().max_by(|a, b| a.logp.total_cmp(&b.logp)).map(|h| h.toks.clone()).unwrap_or_default()
     }
 
-    /// TDT greedy (tdt_decode.py): after a token or blank the frame pointer moves on by the predicted duration (a blank
-    /// by at least 1; after TDT_MAX_SYM zero-duration tokens in a row by 1). A jump past this chunk's last frame is
-    /// carried into the next chunk (`dec.skip`).
     fn greedy_tdt(&self, dur: &Linear, enc: &[f32], t: usize, lang: usize, dec: &mut Decoding, frame0: u32) -> Vec<Token> {
         let ep = self.joiner.enc.apply(enc, t);
         let jd = self.joiner.enc.n();
@@ -2381,7 +2204,7 @@ impl Model {
             let id = ids[best];
             let mut d;
             if id == 0 {
-                d = argmax(&dl, 1); // a blank always moves on
+                d = argmax(&dl, 1);
                 dec.run = 0;
             } else {
                 d = argmax(&dl, 0);
@@ -2402,11 +2225,6 @@ impl Model {
     }
 
 
-    /// Second pass: full-context transcription of a finished segment (16 kHz); beam > 1: beam search of that width
-    /// (RNN-T: modified_beam_search; TDT: over tokens and durations), else greedy. `serial_dec`: the search runs on
-    /// this thread alone (the encoder still on all): its steps are small, and the other threads sleep through it
-    /// instead of spinning between them (live re-decodes on a phone: ~10% fewer cycles, words ~7 ms later). The same
-    /// results either way.
     pub fn full(&self, audio: &[f32], lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
         match self.encode_audio(audio, lang) {
             Some((enc, te)) => self.search(&enc, te, lang, beam, serial_dec, ctx),
@@ -2414,7 +2232,6 @@ impl Model {
         }
     }
 
-    /// The full-context encoder output of `audio` (frames at 25 Hz x 512, their count); None if it is too short.
     pub fn encode_audio(&self, audio: &[f32], lang: usize) -> Option<(Vec<f32>, usize)> {
         let t = Fbank::num_frames(audio.len());
         if t < 16 {
@@ -2424,7 +2241,6 @@ impl Model {
         Some(self.encode_full(&feats, t, lang))
     }
 
-    /// The decoding of an encoder output (`te` frames): beam search, or greedy for `beam` 1.
     pub fn search(&self, enc: &[f32], te: usize, lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
         let search = || {
             if beam > 1 {
@@ -2446,8 +2262,6 @@ impl Model {
         if serial_dec { crate::par::serial(search) } else { search() }
     }
 
-    /// Second pass + P(the speaker has finished) from the end-of-turn head (None if the file has no head): the last
-    /// HEAD_K encoder frames and the decoder output after the last text tokens (<eou>, id 12, skipped).
     pub fn full_head(&self, audio: &[f32], lang: usize) -> (Vec<Token>, Option<f32>) {
         match self.encode_audio(audio, lang) {
             Some((enc, te)) => self.head_on(&enc, te, lang),
@@ -2455,8 +2269,6 @@ impl Model {
         }
     }
 
-    /// `full_head` on an encoder output (`te` frames): greedy tokens, P(the speaker has finished). The output can then
-    /// be decoded with `search` too (`file.rs`).
     pub fn head_on(&self, enc: &[f32], te: usize, lang: usize) -> (Vec<Token>, Option<f32>) {
         if te == 0 {
             return (Vec::new(), None);
@@ -2476,7 +2288,7 @@ impl Model {
             let mut ctx = vec![0u32; self.context];
             ctx.extend(&ids);
             let mut y = self.decoder_y(&ctx);
-            if let Some(l) = &self.lstm {  // hybrid decoder: + the LSTM output after [blank] + the text (eou_head.py)
+            if let Some(l) = &self.lstm {
                 let (mut hs, mut cs) = (vec![0.0; l.hidden], vec![0.0; l.hidden]);
                 for &i in [0].iter().chain(&ids) {
                     l.step(&self.dec_emb.row(i), &mut hs, &mut cs);
@@ -2499,16 +2311,15 @@ impl Model {
 
 }
 
-/// Decoder context (last `context` tokens) and its projected output.
 #[derive(Clone)]
 pub struct Decoding {
     ctx: Vec<u32>,
     out: Vec<f32>,
-    h: Vec<f32>, // LSTM state (empty without the LSTM)
+    h: Vec<f32>,
     c: Vec<f32>,
-    lang: usize, // tinyasr 4: the language its decoder output is for (lang_dec)
-    skip: usize, // TDT: frames of the next chunk already jumped over
-    run: usize,  // TDT: zero-duration tokens in a row on the current frame
+    lang: usize,
+    skip: usize,
+    run: usize,
 }
 
 impl Decoding {
@@ -2516,7 +2327,7 @@ impl Decoding {
         let ctx = vec![0; m.context];
         let n = m.lstm.as_ref().map_or(0, |l| l.hidden);
         let (mut h, mut c) = (vec![0.0; n], vec![0.0; n]);
-        if let Some(l) = &m.lstm {  // training runs the LSTM over [blank] + labels: the start state has seen blank
+        if let Some(l) = &m.lstm {
             l.step(&m.dec_emb.row(0), &mut h, &mut c);
         }
         let out = m.decoder_out(&ctx, &h, lang);
@@ -2524,29 +2335,25 @@ impl Decoding {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- streaming
 
-/// Feature frames per chunk window and per step: 2 * chunk + 13 (7 for the convolutions, 6 for ConvNeXt), and
-/// 2 * chunk.
 pub struct Stream<'m> {
     m: &'m Model,
     lang: usize,
     fb: Fbank,
-    audio: Vec<f32>, // samples from `audio0` on (what the next feature frames read)
+    audio: Vec<f32>,
     audio0: usize,
-    feats: Vec<f32>, // feature frames from `feat0` on (what the next chunks read)
+    feats: Vec<f32>,
     feat0: usize,
-    nfeat: usize, // feature frames computed so far
+    nfeat: usize,
     chunks: usize,
-    embed_cache: Vec<f32>, // 3 x 19 x 128
+    embed_cache: Vec<f32>,
     states: Vec<Vec<LayerState>>,
-    processed: usize, // 50 Hz frames through the encoder
+    processed: usize,
     dec: Decoding,
     finished: bool,
-    /// Encoder output of every chunk so far (frames x 512), kept when `keep_enc` is set (tests).
     pub keep_enc: bool,
     pub enc: Vec<f32>,
-    zap_feats: Vec<f32>, // sliding fbank window for Zapformer live streaming
+    zap_feats: Vec<f32>,
 }
 
 impl<'m> Stream<'m> {
@@ -2594,7 +2401,6 @@ impl<'m> Stream<'m> {
         2 * self.m.chunk + 13
     }
 
-    /// Feed 16 kHz audio; returns the tokens decoded from the chunks it completed.
     pub fn accept(&mut self, x: &[f32]) -> Vec<Token> {
         self.audio.extend_from_slice(x);
         let n = self.audio0 + self.audio.len();
@@ -2612,7 +2418,6 @@ impl<'m> Stream<'m> {
             out.extend(t);
             self.chunks += 1;
         }
-        // keep only what the next frames and chunks read: memory stays flat however long the stream runs
         let f0 = self.chunks * step;
         if f0 > self.feat0 {
             self.feats.drain(..(f0 - self.feat0) * BINS);
@@ -2626,7 +2431,6 @@ impl<'m> Stream<'m> {
         out
     }
 
-    /// End of input: pad with silence so the last audio goes through (like sherpa-onnx's tail padding).
     pub fn finish(&mut self) -> Vec<Token> {
         let pad = vec![0.0; (self.window() * 160).max(16000)];
         let mut out = self.accept(&pad);
@@ -2639,7 +2443,6 @@ impl<'m> Stream<'m> {
         let m = self.m;
         let win = self.window();
         if let Some(z) = &m.zap {
-            // Sliding causal chunked window for Zapformer live streaming (memory-bounded to ~left_context + chunk)
             let step = 2 * m.chunk;
             let max_f = 2 * (m.left + m.chunk) + 16;
             if self.zap_feats.is_empty() {
@@ -2674,8 +2477,7 @@ impl<'m> Stream<'m> {
         let row = FW * C3;
         let mut rows = core::mem::take(&mut self.embed_cache);
         rows.extend_from_slice(&x);
-        let t = tc - 3; // = chunk
-        // cache (3 rows) + 35 new rows: the 7x7 time context comes from the window itself (13 frames overlap)
+        let t = tc - 3;
         let y = emb.convnext(&rows, tc + 3);
         self.embed_cache = rows[t * row..(t + 3) * row].to_vec();
         let mut e = emb.finish(&y, t);
@@ -2693,7 +2495,6 @@ impl<'m> Stream<'m> {
     }
 }
 
-/// Optional per-model VAD hysteresis thresholds (TZF7): `"vad_on"` / `"vad_off"` in [0, 1], with `vad_off <= vad_on`.
 fn vad_thresholds(text: &BTreeMap<String, String>) -> R<(f32, f32)> {
     let parse_prob = |k: &str| -> R<Option<f32>> {
         match text.get(k) {
@@ -2738,13 +2539,11 @@ mod tests {
         assert!(Model::from_bytes(&[]).is_err());
         assert!(Model::from_bytes(b"TZF7").is_err());
         assert!(Model::from_bytes(b"NOT_A_TZF_FILE_AT_ALL").is_err());
-        // Crafted TZF7 with arch=1 (Zapformer) and bad/missing settings (must return Err, never panic!)
         let mut bad = b"TZF7".to_vec();
         let push_str = |b: &mut Vec<u8>, s: &str| {
             b.extend_from_slice(&(s.len() as u16).to_le_bytes());
             b.extend_from_slice(s.as_bytes());
         };
-        // cfg: arch=1, left_context=128, chunk=16, context=6, dec_conv2_k=-1, output_downsampling_factor=0, n_stacks=1
         bad.extend_from_slice(&7u32.to_le_bytes());
         for (k, v) in [
             ("arch", 1i32),
@@ -2758,9 +2557,9 @@ mod tests {
             push_str(&mut bad, k);
             bad.extend_from_slice(&v.to_le_bytes());
         }
-        bad.extend_from_slice(&0u32.to_le_bytes()); // text
-        bad.extend_from_slice(&0u32.to_le_bytes()); // tensors
-        bad.extend_from_slice(&0u32.to_le_bytes()); // pieces
+        bad.extend_from_slice(&0u32.to_le_bytes());
+        bad.extend_from_slice(&0u32.to_le_bytes());
+        bad.extend_from_slice(&0u32.to_le_bytes());
         assert!(Model::from_bytes(&bad).is_err());
     }
 }

@@ -1,7 +1,3 @@
-//! Zapformer (`zapformer_v10`, causal) encoder for tinyasr.
-//!
-//! Shares the TZF weight format, SIMD `Linear` / `gemm` kernels, Fbank front-end, and TDT + LSTM
-//! decoder/joiner with Zipformer2. Activations are row-major `t x channels`.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -12,8 +8,8 @@ use crate::kernels::{Linear, Packed, Quant, QuantF, Weight, exp, gemm, gemm_attn
 use crate::model::{Data, R, SHAPE, Tensors};
 use crate::pool::{any, copy, give, zeros};
 
-const FW: usize = 19; // frequency width after the 3 front-end 3x3 convolutions
-const C3: usize = 128; // channels out of conv.5 / into ConvNeXt
+const FW: usize = 19;
+const C3: usize = 128;
 const NUM_FREQS: usize = 64;
 
 #[inline(always)]
@@ -21,7 +17,6 @@ fn softplus(x: f32) -> f32 {
     x.max(0.0) + ln(1.0 + exp(-x.abs()))
 }
 
-/// Swash(x) = 0.25 * softplus(4*x - 1.0) - 0.08 * x - 0.07831542175, in place.
 fn swash(x: &mut [f32]) {
     #[cfg(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128")))]
     let x = {
@@ -32,7 +27,6 @@ fn swash(x: &mut [f32]) {
     map(x, |v| 0.25 * softplus(4.0 * v - 1.0) - 0.08 * v - 0.078_315_42);
 }
 
-/// SiLU(x) = x * sigmoid(x), in place.
 fn silu(x: &mut [f32]) {
     #[cfg(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128")))]
     let x = {
@@ -60,7 +54,6 @@ fn transpose_2d(x: &[f32], rows: usize, cols: usize) -> Vec<f32> {
     y
 }
 
-/// Depthwise tap accumulation: `a[c] = bias[c] + sum_k w_k[c] * x_k[c]`, register-blocked in chunks of 64/16 channels.
 #[inline(always)]
 fn taps<'a>(a: &mut [f32], b: Option<&[f32]>, it: impl Iterator<Item = (&'a [f32], &'a [f32])> + Clone) {
     #[inline(always)]
@@ -102,7 +95,6 @@ fn taps<'a>(a: &mut [f32], b: Option<&[f32]>, it: impl Iterator<Item = (&'a [f32
     });
 }
 
-// ---------------------------------------------------------------------------------------------- norms
 
 struct RmsNorm {
     scale: f32,
@@ -167,17 +159,16 @@ impl CausalSeqNorm {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- frontend
 
 struct ZapEmbed {
-    c0: Linear,     // 1 -> 16, 3x3 stride (1,1) pad (0,1)
-    c1: Linear,     // 16 -> 64, 3x3 stride (2,2) pad (0,0)
-    c2: Linear,     // 64 -> 128, 3x3 stride (1,2) pad (0,0)
-    dw_w: Vec<f32>, // 7 x 7 x 128 (tap-major)
+    c0: Linear,
+    c1: Linear,
+    c2: Linear,
+    dw_w: Vec<f32>,
     dw_b: Vec<f32>,
     pw1: Linear,
     pw2: Linear,
-    out: Linear, // input order (f, c) permuted at load from PyTorch's (c, f)
+    out: Linear,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -256,12 +247,10 @@ impl ZapEmbed {
         })
     }
 
-    /// Features (t x 80) -> (t' x d0), t' = (t - 7) / 2.
     fn forward(&self, feats: &[f32], t: usize) -> (Vec<f32>, usize) {
         let (x0, t0, f0) = conv3_swash::<1>(feats, t, 80, &self.c0, 1, 1, 1, 0);
         let (x1, t1, f1) = conv3_swash::<16>(&x0, t0, f0, &self.c1, 2, 2, 0, 0);
         give(x0);
-        // ConvNeXt uses symmetric padding (3, 3) in time and freq.
         let (rows, tc, _) = conv3_swash::<64>(&x1, t1, f1, &self.c2, 1, 2, 0, 3);
         give(x1);
 
@@ -304,10 +293,7 @@ impl ZapEmbed {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- relpos basis
 
-/// Triangular angular-frequency basis for relative lags `-(t-1)..=(t-1)`.
-/// Returns row-major `(2*t - 1) x (2 * NUM_FREQS)` where each row is `[re[0..64], im[0..64]]`.
 fn angular_freq_basis(t: usize) -> Vec<f32> {
     let low = 0.001f64;
     let lo = low.ln();
@@ -333,7 +319,6 @@ fn angular_freq_basis(t: usize) -> Vec<f32> {
     for k in 0..NUM_FREQS {
         basis[zero_idx * nf2 + k] = 1.0;
     }
-    // Exact symmetry: re(-dt) = re(dt), im(-dt) = -im(dt) -> half the cos/sin evaluations.
     for d in 1..t {
         let dt = d as f64;
         let t2 = dt * dt;
@@ -356,11 +341,10 @@ fn angular_freq_basis(t: usize) -> Vec<f32> {
     basis
 }
 
-// ---------------------------------------------------------------------------------------------- blocks
 
 struct ZapFfn {
     in_proj: Linear,
-    out_proj: Linear, // ActivationAndLinear(SiLU)
+    out_proj: Linear,
 }
 
 impl ZapFfn {
@@ -381,9 +365,9 @@ impl ZapFfn {
 
 struct ZapConv {
     in_proj: Linear,
-    dw_w: Vec<f32>, // kernel x dim (tap-major)
-    wm_w: Vec<f32>, // dim
-    out_proj: Linear, // ActivationAndLinear(SiLU)
+    dw_w: Vec<f32>,
+    wm_w: Vec<f32>,
+    out_proj: Linear,
     dim: usize,
     kernel: usize,
 }
@@ -404,7 +388,6 @@ impl ZapConv {
         let d = self.dim;
         let k = self.kernel;
         let left_pad = k - 1;
-        // input_scale = 3.0
         let mut xs = copy(x);
         for v in xs.iter_mut() {
             *v *= 3.0;
@@ -412,7 +395,6 @@ impl ZapConv {
         let xy = self.in_proj.apply(&xs, t);
         give(xs);
 
-        // Split (x_part, y_gate) and vectorize sigmoid on y_gate
         let mut x_part = any(t * d);
         let mut y_gate = any(t * d);
         for i in 0..t {
@@ -423,7 +405,6 @@ impl ZapConv {
         give(xy);
         sigmoid_inplace(&mut y_gate);
 
-        // Causal depthwise conv1d + causal weighted mean, then multiply by y_gate
         let mut h = any(t * d);
         let mut cumsum = vec![0.0f32; d];
         for i in 0..t {
@@ -433,7 +414,6 @@ impl ZapConv {
             }
             let inv_n = 1.0 / (i + 1) as f32;
             let dst = &mut h[i * d..(i + 1) * d];
-            // tap j in 0..k reads time (i + j - left_pad); valid when i + j >= left_pad
             let j0 = left_pad.saturating_sub(i);
             taps(
                 dst,
@@ -461,9 +441,9 @@ impl ZapConv {
 struct ZapAttn {
     in_norm: RmsNorm,
     qkp_in_proj: Linear,
-    rel_w: Vec<f32>, // heads * pd * (2*NUM_FREQS)
+    rel_w: Vec<f32>,
     vg_in_proj: Linear,
-    wm_w: Vec<f32>, // heads * vd
+    wm_w: Vec<f32>,
     out_proj: Linear,
     heads: usize,
     qd: usize,
@@ -494,8 +474,8 @@ impl ZapAttn {
         x_vg: &[f32],
         t: usize,
         dim: usize,
-        basis_p: &Packed, // packed (2*t - 1) x (2*NUM_FREQS)
-        chunk_s: usize, // 0 = full context, >0 = chunk size at this stack's rate
+        basis_p: &Packed,
+        chunk_s: usize,
         left_chunks: usize,
     ) -> Vec<f32> {
         let (h, qd, pd, vd) = (self.heads, self.qd, self.pd, self.vd);
@@ -509,10 +489,8 @@ impl ZapAttn {
         let qkp = self.qkp_in_proj.apply(&xq, t);
         give(xq);
 
-        // Precompute rel_w_basis = rel_w @ basis.T: (h * pd) x n_lags
         let rwb = gemm(&self.rel_w, h * pd, basis_p, None);
 
-        // Value & gates: vg_in_proj(x_vg) -> (t x 3*vdim), vectorized sigmoid
         let vg = self.vg_in_proj.apply(x_vg, t);
         let mut v_all = any(t * vdim);
         let mut g_in = any(t * vdim);
@@ -531,7 +509,6 @@ impl ZapAttn {
         }
         give(g_in);
 
-        // Causal weighted mean over gated v_all
         let mut wm = any(t * vdim);
         let mut cumsum = vec![0.0f32; vdim];
         for i in 0..t {
@@ -544,7 +521,6 @@ impl ZapAttn {
             }
         }
 
-        // Per-head Q, K*scale, P, V -> attention -> out_v (t x vdim)
         let k_scale = 1.0 / (qd as f32).sqrt();
         let mut out_v = any(t * vdim);
 
@@ -562,15 +538,12 @@ impl ZapAttn {
                 ph[i * pd..(i + 1) * pd].copy_from_slice(&row[2 * qdim + hi * pd..2 * qdim + (hi + 1) * pd]);
             }
 
-            // scores = (qh * k_scale) @ kh^T: (t x t)
             let mut scores = gemm_attn_qk(&qh, t, &qkp, t, qd, qkp_dim, qdim + hi * qd);
 
-            // pos_all = ph @ rwb_h: ph is (t x pd), rwb_h is (pd x n_lags)
             let rwb_h = &rwb[hi * pd * n_lags..(hi + 1) * pd * n_lags];
             let rwb_p = Packed::from_cols(rwb_h, pd, n_lags);
             let pos_all = gemm(&ph, t, &rwb_p, None);
 
-            // Add strided pos_scores, apply chunk mask if streaming, softmax each row
             for i in 0..t {
                 let srow = &mut scores[i * t..(i + 1) * t];
                 let prow = &pos_all[i * n_lags + (t - 1 - i)..i * n_lags + (t - 1 - i) + t];
@@ -593,7 +566,6 @@ impl ZapAttn {
                 crate::kernels::softmax_inplace(srow);
             }
 
-            // out_h = scores (t x t) @ vh (t x vd)
             let oh = gemm_attn_wv(&scores, t, t, &v_all, vd, vdim, hi * vd);
             out_h.copy_from_slice(&oh);
             give(oh);
@@ -644,17 +616,14 @@ impl ZapLayer {
     ) {
         let src_orig = copy(src);
 
-        // ff1
         let f1 = self.ff1.forward(src, t);
         add(src, &f1);
         give(f1);
 
-        // self_attn(src_pre_ff1 = src_orig, src)
         let sa = self.attn.forward(&src_orig, src, t, dim, basis_p, chunk_s, left_chunks);
         add(src, &sa);
         give(sa);
 
-        // optional conv + ff2
         if let Some(conv) = &self.conv {
             let cv = conv.forward(src, t);
             add(src, &cv);
@@ -666,7 +635,6 @@ impl ZapLayer {
             }
         }
 
-        // src = src_orig + 0.25 * (src - src_orig)
         for (s, &o) in src.iter_mut().zip(&src_orig) {
             *s = o + 0.25 * (*s - o);
         }
@@ -682,10 +650,10 @@ impl ZapLayer {
 struct ZapStack {
     ds: usize,
     dim: usize,
-    proj: Linear,   // (dim x d0*ds)
-    proj_t: Linear, // (d0*ds x dim)
+    proj: Linear,
+    proj_t: Linear,
     input_scale: f32,
-    residual_scales: Vec<f32>, // nl + 1
+    residual_scales: Vec<f32>,
     layers: Vec<ZapLayer>,
 }
 
@@ -696,7 +664,6 @@ impl ZapStack {
         let dim = self.dim;
         let chunk_s = if chunk_size >= self.ds { chunk_size / self.ds } else { 0 };
 
-        // Zero-copy downsample_by: x_full (t_pad x d0) is ALREADY row-major (t x (ds * d0))!
         let mut src = self.proj.apply(x_full, t);
         let mut bypass = vec![0.0f32; t * dim];
         let r0 = self.residual_scales[0];
@@ -721,11 +688,9 @@ impl ZapStack {
         debug_assert_eq!(delta.len(), t * full_dim);
         add(x_full, &delta);
         give(delta);
-        // Zero-copy upsample_by: x_full is back to (t_pad x d0)!
     }
 }
 
-// ---------------------------------------------------------------------------------------------- encoder
 
 pub struct ZapEncoder {
     embed: ZapEmbed,
@@ -765,7 +730,6 @@ impl ZapEncoder {
 
             let base = crate::compat::cat_idx("encoder.encoders.", s, "");
             let full_dim = d0.checked_mul(ds).ok_or(SHAPE)?;
-            // Load proj.weight once as f32 (or dequantized) and pack BOTH proj and proj_t
             let (pd_dims, pdata) = w.take(&crate::compat::cat2(&base, ".proj.weight"))?;
             if pd_dims.first() != Some(&dim) || pd_dims[1..].iter().product::<usize>() != full_dim {
                 return Err(SHAPE);
@@ -822,8 +786,6 @@ impl ZapEncoder {
         Ok(Self { embed, stacks, out_norm, d0, enc_dim, ds_max, out_ds })
     }
 
-    /// Encode fbank features `(t x 80)` -> `(t_out x enc_dim)`.
-    /// `chunk_size == 0` runs full-context; `chunk_size > 0` runs causal chunked streaming with `left_frames`.
     pub fn encode(&self, feats: &[f32], t: usize, lang_vec: &[f32], chunk_size: usize, left_frames: usize) -> (Vec<f32>, usize) {
         if t < 7 || feats.len() < t * 80 || lang_vec.len() != self.d0 {
             return (Vec::new(), 0);
@@ -835,7 +797,6 @@ impl ZapEncoder {
         let d0 = self.d0;
         e.chunks_exact_mut(d0).for_each(|r| add(r, lang_vec));
 
-        // Pad to multiple of ds_max by repeating the last frame
         let t_pad = tc.div_ceil(self.ds_max) * self.ds_max;
         if t_pad > tc {
             let last = e[(tc - 1) * d0..tc * d0].to_vec();
@@ -850,7 +811,6 @@ impl ZapEncoder {
             st.forward(&mut e, t_pad, d0, chunk_size, left_chunks);
         }
 
-        // Output downsample_by(out_ds) + truncate to ceil(tc / out_ds) + out_norm
         let t_out = tc.div_ceil(self.out_ds);
         let enc_dim = self.enc_dim;
         e.truncate(t_out * enc_dim);

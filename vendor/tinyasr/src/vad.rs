@@ -1,7 +1,3 @@
-//! Silero VAD v5 / v6 (16 kHz branch of silero_vad.onnx): speech probability per 512-sample chunk.
-//!
-//! STFT as a convolution (256-sample window, hop 128) -> magnitude -> 4 convolutions (k=3) with ReLU -> LSTM cell
-//! (128) -> ReLU -> linear -> sigmoid. The model sees 64 samples of the previous chunk before each chunk.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,22 +13,21 @@ const CTX: usize = 64;
 const H: usize = 128;
 
 struct Conv {
-    w: Packed, // out x (in * 3), [in channel][tap]
+    w: Packed,
     b: Vec<f32>,
     stride: usize,
 }
 
 pub struct Vad {
-    basis: Packed, // 258 x 256: rows 0..129 real, 129..258 imaginary
+    basis: Packed,
     convs: Vec<Conv>,
     w_ih: Packed,
     w_hh: Packed,
-    b: Vec<f32>, // b_ih + b_hh
+    b: Vec<f32>,
     out_w: Vec<f32>,
     out_b: f32,
 }
 
-/// The running state of one audio stream.
 #[derive(Clone)]
 pub struct VadState {
     h: Vec<f32>,
@@ -56,7 +51,6 @@ impl Vad {
     #[cold]
     pub fn from_onnx(b: &[u8]) -> Result<Vad, &'static str> {
         let g = Graph::parse(b)?;
-        // weights of the 16 kHz branch: v6 prefixes them with "16k/", v5 with "If_0_then_branch__Inline_0__"
         let pfx = if g.tensor("16k/stft.forward_basis_buffer").is_ok() {
             "16k/"
         } else {
@@ -67,7 +61,6 @@ impl Vad {
             key.push_str(name);
             Ok(g.tensor(&key).map_err(|_| "silero_vad.onnx: weights not found (Silero VAD v5 or v6 expected)")?.f32s())
         };
-        // a weight of exactly n values
         let wn = |name: &str, n: usize| -> Result<Vec<f32>, &'static str> {
             let v = w(name)?;
             if v.len() == n { Ok(v) } else { Err("silero_vad.onnx: a weight has an unexpected size (Silero VAD v5 or v6 expected)") }
@@ -90,10 +83,8 @@ impl Vad {
         })
     }
 
-    /// Speech probability of the next 512 samples.
     pub fn chunk(&self, st: &mut VadState, x: &[f32]) -> f32 {
         assert_eq!(x.len(), CHUNK);
-        // context + chunk, reflect-padded by 64 on the right
         let n = CTX + CHUNK;
         let mut a = vec![0.0; n + 64];
         a[..CTX].copy_from_slice(&st.ctx);
@@ -102,7 +93,6 @@ impl Vad {
             a[n + i] = a[n - 2 - i];
         }
         st.ctx.copy_from_slice(&x[CHUNK - CTX..]);
-        // STFT magnitudes: 4 frames x 129 bins (time-major)
         let t = (a.len() - 256) / 128 + 1;
         let mut frames = vec![0.0; t * 256];
         for (i, f) in frames.chunks_exact_mut(256).enumerate() {
@@ -118,7 +108,6 @@ impl Vad {
             h.iter_mut().for_each(|v| *v = v.max(0.0));
             (frames, ch) = (out_t, c.w.n);
         }
-        // one frame of 128 left: LSTM cell (gates i, f, g, o)
         let gi = gemm(&h[..H], 1, &self.w_ih, Some(&self.b));
         let gh = gemm(&st.h, 1, &self.w_hh, None);
         for j in 0..H {
@@ -132,7 +121,6 @@ impl Vad {
     }
 }
 
-/// Rows of [channel][tap] for a k=3, pad=1 convolution over time-major input (frames x ch).
 pub fn im2col(x: &[f32], frames: usize, ch: usize, out_frames: usize, stride: usize) -> Vec<f32> {
     let mut col = vec![0.0; out_frames * ch * 3];
     for (t, row) in col.chunks_exact_mut(ch * 3).enumerate() {

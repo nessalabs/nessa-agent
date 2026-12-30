@@ -1,5 +1,3 @@
-//! Just enough of the ONNX format (protobuf) to take weights out of a model file: every tensor of the file
-//! (initializers and Constant nodes, subgraphs included), by name.
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -18,7 +16,6 @@ pub enum Data {
 }
 
 impl Tensor {
-    /// The values as f32 (integers converted).
     pub fn f32s(&self) -> Vec<f32> {
         match &self.data {
             Data::F32(v) => v.clone(),
@@ -55,7 +52,6 @@ impl Graph {
         self.tensors.get(name).ok_or("ONNX model: a weight is missing")
     }
 
-    /// `depth`: how deep in subgraphs (bounded, so a crafted file cannot exhaust the stack).
     fn graph(&mut self, b: &[u8], depth: usize) -> Result<(), &'static str> {
         if depth > 8 {
             return Err("ONNX model: subgraphs nested too deep");
@@ -74,7 +70,6 @@ impl Graph {
         Ok(())
     }
 
-    /// NodeProto (output 2, op_type 4, attribute 5): a Constant's value, and the tensors of subgraphs (If branches).
     fn node(&mut self, b: &[u8], depth: usize) -> Result<(), &'static str> {
         let (mut op, mut output, mut value) = (String::new(), None, None);
         for f in Fields(b) {
@@ -83,7 +78,6 @@ impl Graph {
                 2 if output.is_none() => output = Some(v.string()?),
                 4 => op = v.string()?,
                 5 => {
-                    // AttributeProto: t 5, g 6
                     for a in Fields(v.bytes()?) {
                         let (an, av) = a?;
                         match an {
@@ -103,7 +97,6 @@ impl Graph {
     }
 }
 
-/// TensorProto: dims 1, data_type 2, float_data 4, int32_data 5, int64_data 7, name 8, raw_data 9.
 fn tensor(b: &[u8]) -> Result<(String, Tensor), &'static str> {
     let (mut dims, mut ty, mut name) = (Vec::new(), 0, String::new());
     let (mut raw, mut floats, mut i32s, mut i64s): (&[u8], Vec<f32>, Vec<i64>, Vec<i64>) = (&[], Vec::new(), Vec::new(), Vec::new());
@@ -141,7 +134,6 @@ fn tensor(b: &[u8]) -> Result<(String, Tensor), &'static str> {
             Data::I64(raw.chunks_exact(8).map(|c| i64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])).collect())
         }
         7 => Data::I64(i64s),
-        // other types (bool, strings) are never weights here
         _ => Data::U8(Vec::new()),
     };
     let t = Tensor { data };
@@ -158,7 +150,6 @@ fn tensor(b: &[u8]) -> Result<(String, Tensor), &'static str> {
     Ok((name, t))
 }
 
-// ---- protobuf wire format
 
 enum Value<'a> {
     Varint(u64),
@@ -186,7 +177,6 @@ impl<'a> Value<'a> {
         }
     }
 
-    /// A repeated integer field, packed or one value.
     fn ints(&self, out: &mut Vec<i64>) -> Result<(), &'static str> {
         match self {
             Value::Varint(v) => out.push(*v as i64),
@@ -224,7 +214,6 @@ fn varint(b: &[u8], p: &mut usize) -> Result<u64, &'static str> {
     Err("ONNX model: bad varint")
 }
 
-/// The fields of one message: (field number, value).
 struct Fields<'a>(&'a [u8]);
 
 impl<'a> Iterator for Fields<'a> {

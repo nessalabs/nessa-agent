@@ -1,4 +1,3 @@
-//! Words out of tokens, and the demo's text touches: sentence ends, capitals, paired quotes.
 
 #[cfg(not(feature = "std"))]
 use crate::compat::F64Ext;
@@ -7,10 +6,6 @@ use alloc::vec::Vec;
 
 use crate::model::{LangInfo, Token, Units};
 
-/// A word with the times (s) of its first and last token; `tw`: of its last token with a letter or digit (the model
-/// often writes trailing punctuation only once it has heard the pause after it); `lp`: log-probability of the last
-/// token; `ts`: each token's byte offset in `w` and time (for units inside a word, [`units`]); `join`: no space before
-/// it (a unit inside a word).
 #[derive(Clone, Debug, Default)]
 pub struct W {
     pub w: String,
@@ -22,10 +17,8 @@ pub struct W {
     pub join: bool,
 }
 
-/// The model's end-of-utterance token (v5.6): not text.
 pub const EOU_TOKEN: u32 = 12;
 
-/// Pieces -> words; "▁" starts a word, punctuation sticks to the word before. `t0`: time of frame 0 (s).
 pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
     let mut out: Vec<W> = Vec::new();
     for k in tk.iter().filter(|k| k.id != EOU_TOKEN) {
@@ -48,13 +41,6 @@ pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
     out
 }
 
-/// Timed units inside words, as the model file says for the language ([`Units`]): whole words; one per character
-/// (Chinese: [`char_units`]); or Khmer syllables. Khmer writes no spaces inside a phrase, so a "word" can be a whole
-/// phrase: split each word with Khmer letters into syllables, each timed by the tokens it falls in. First clusters (a consonant or independent vowel with its coeng
-/// subscripts and signs; ៗ ។ and closing punctuation stay with the cluster before; a Latin or digit run is one unit),
-/// then, from the right, a bare consonant cluster (no vowel sign, no subscript) becomes the final consonant of the
-/// syllable before it when that one has none yet: ម|ក|ដ|ល់ -> មក|ដល់, ម្ម|ក|រ -> ម្ម|ករ. Units after the first of a
-/// word have `join` (no space before). Other words pass unchanged.
 pub fn units(ws: Vec<W>, mode: Units) -> Vec<W> {
     match mode {
         Units::Word => ws,
@@ -69,7 +55,6 @@ pub fn units(ws: Vec<W>, mode: Units) -> Vec<W> {
     }
 }
 
-/// Khmer syllables (see [`units`]).
 fn khmer_units(ws: Vec<W>) -> Vec<W> {
     let khmer = |c: char| ('\u{1780}'..='\u{17FF}').contains(&c);
     let latin = |c: char| c.is_ascii_alphanumeric() || c.is_alphabetic() && !khmer(c);
@@ -80,7 +65,6 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
             continue;
         }
         let ch: Vec<(usize, char)> = w.w.char_indices().collect();
-        // clusters: [start, end) char ranges
         let mut cl: Vec<(usize, usize)> = Vec::new();
         let mut a = 0;
         for i in 1..=ch.len() {
@@ -99,22 +83,18 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
                 a = i;
             }
         }
-        // a bare consonant: one consonant and only non-vowel signs (់ ៍ ...), no coeng, no vowel sign
         let bare = |(x, y): (usize, usize)| {
             ('\u{1780}'..='\u{17A2}').contains(&ch[x].1)
                 && ch[x + 1..y].iter().all(|&(_, c)| matches!(c, '\u{17C9}'..='\u{17D1}' | '\u{17D3}' | '\u{17DD}'))
         };
         let has = |(x, y): (usize, usize), c: char| ch[x..y].iter().any(|&(_, d)| d == c);
-        // a cluster with the bantoc ់ is itself a final: it takes none
         let mut fin: Vec<bool> = cl.iter().map(|&r| has(r, '\u{17CB}')).collect();
         let mut keep = vec![true; cl.len()];
         for i in (1..cl.len()).rev() {
-            // before a subscript cluster, between two vowel-less consonants, a bare consonant starts its own syllable
-            // (រោង|ច|ក្រ); after a written vowel it is the final (ពឹង|ផ្អែក); with the bantoc ់ it is always a final
             let before_sub = cl.get(i + 1).is_some_and(|&r| keep[i + 1] && has(r, '\u{17D2}'));
             let own = before_sub && bare(cl[i - 1]) && !has(cl[i], '\u{17CB}');
             if keep[i] && bare(cl[i]) && !own && !fin[i - 1] && khmer(ch[cl[i - 1].1 - 1].1) && !matches!(ch[cl[i - 1].1 - 1].1, '\u{17D4}'..='\u{17DC}') {
-                cl[i - 1].1 = cl[i].1; // the final consonant of the syllable before
+                cl[i - 1].1 = cl[i].1;
                 fin[i - 1] = true;
                 keep[i] = false;
             }
@@ -130,14 +110,10 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
     out
 }
 
-/// A letter of a script written without spaces, one unit per character (CJK ideographs, kana and later blocks).
 fn wide(c: char) -> bool {
     c >= '\u{2E80}' && c.is_alphabetic()
 }
 
-/// No spaces (Chinese, [`Units::Char`]): each character is a unit, timed by the token it falls in; a run of other
-/// letters or digits (with . , : % inside or after it) is one unit; punctuation stays with the unit before, an opening
-/// quote or bracket goes with the unit after. Units after the first of a word have `join`.
 fn char_units(w: W, out: &mut Vec<W>) {
     let ch: Vec<(usize, char)> = w.w.char_indices().collect();
     let run = |c: char| c.is_alphanumeric() && !wide(c);
@@ -164,15 +140,10 @@ fn char_units(w: W, out: &mut Vec<W>) {
     }
 }
 
-/// Word times (s) for the output, from emission times. A transducer writes a word as its sound ends, not as it begins
-/// (its first emission is ~0.2–0.4 s after the word's start): so a word ends at its last emission and begins where the
-/// previous word ended (`from` for the first), with the unvoiced frames at both ends cut off — a word after a pause
-/// begins where the speech does. `voiced(frame)`: the VAD flag of a 40 ms frame, None when not known (kept).
 pub fn spans(ws: &[W], mut from: f64, voiced: impl Fn(i64) -> Option<bool>) -> Vec<(f32, f32)> {
     let lag = lag();
     let mut out: Vec<(i64, i64)> = Vec::with_capacity(ws.len());
     for w in ws {
-        // the emissions, moved back by the model's delay; never before the previous word
         let a0 = (((w.t - lag) / 0.04).round() as i64).max((from / 0.04).round() as i64);
         let mut b = ((w.tw.max(w.t) + 0.04 - lag) / 0.04).round() as i64;
         let mut a = a0;
@@ -192,7 +163,6 @@ pub fn spans(ws: &[W], mut from: f64, voiced: impl Fn(i64) -> Option<bool>) -> V
         out.push((a, b));
         from = b as f64 * 0.04;
     }
-    // words a short gap apart touch (no flicker between them in a highlight)
     for i in 1..out.len() {
         if out[i].0 - out[i - 1].1 <= 3 {
             out[i - 1].1 = out[i].0;
@@ -210,29 +180,21 @@ fn lag() -> f64 {
     LAG
 }
 
-/// The word was decoded from audio that stops at `t` (s), sooner after its sound than the model's delay: its last
-/// emission came early, so it counts as written at the audio's end (`spans` then ends it with the speech).
 pub fn heard_until(w: &mut W, t: f64) {
     w.tw = w.tw.max(t + lag() - 0.04);
 }
 
-/// How late the transducer writes a word after its sound (s): measured on FLEURS against the speech's own starts and ends.
 const LAG: f64 = 0.32;
 
-/// Ends a sentence: . ? ! … (Khmer ។, Persian ؟) or one of the language's own ends from the model file
-/// ("lang.K.ends", Chinese 。？！), optionally followed by a closing quote.
 pub fn is_end(w: &str, lang: &LangInfo) -> bool {
     let w = w.strip_suffix(['"', '»']).unwrap_or(w);
     w.ends_with(['.', '?', '!', '…', '។', '؟']) || w.chars().next_back().is_some_and(|c| lang.ends.contains(c))
 }
 
-/// The full stop a sentence gets when the model wrote none (the language's, from the model file).
 pub fn end_mark(lang: &crate::model::LangInfo) -> char {
     lang.full_stop
 }
 
-/// The quote marks as the language writes them: the model writes « » (two shared tokens), shown as the model file
-/// says for the language (Khmer: “ ”).
 pub fn show_quotes(w: String, lang: &crate::model::LangInfo) -> String {
     match lang.quotes {
         Some((a, b)) if w.contains(['«', '»']) => w.replace('«', a.encode_utf8(&mut [0; 4])).replace('»', b.encode_utf8(&mut [0; 4])),
@@ -240,13 +202,10 @@ pub fn show_quotes(w: String, lang: &crate::model::LangInfo) -> String {
     }
 }
 
-/// Without trailing , ; : — – - (Persian ، ؛) or the language's own marks from the model file ("lang.K.trim",
-/// Chinese ，、；：).
 pub fn trim_trail<'a>(w: &'a str, lang: &LangInfo) -> &'a str {
     w.trim_end_matches(|c: char| matches!(c, ',' | ';' | ':' | '—' | '–' | '-' | '،' | '؛') || lang.trim.contains(c))
 }
 
-/// The first letter in upper case (not after a digit: "20th").
 pub fn cap(w: &str) -> String {
     match w.char_indices().find(|(_, c)| c.is_alphanumeric()) {
         Some((i, c)) if c.is_alphabetic() => {
@@ -259,17 +218,12 @@ pub fn cap(w: &str) -> String {
     }
 }
 
-/// Lower case, letters and digits only (to compare words).
 pub fn norm(w: &str) -> String {
     w.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// A frozen sentence keeps only quotes that pair up. The model (v5.6) puts quote marks in the right places but often picks
-/// the wrong direction, so the direction comes from the position first: a mark in front of a word opens, one after it
-/// closes; then unmatched marks are dropped.
 pub fn balance_quotes(ws: Vec<W>) -> Vec<W> {
     let edge = |s: &str, front: bool| -> usize {
-        // bytes of the leading (front) or trailing run of non-letters / non-digits
         if front {
             s.char_indices().find(|(_, c)| c.is_alphanumeric()).map_or(s.len(), |(i, _)| i)
         } else {

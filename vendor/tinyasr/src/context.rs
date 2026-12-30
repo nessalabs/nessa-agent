@@ -1,43 +1,27 @@
-//! Shallow-fusion context biasing for RNN-T / TDT beam search.
-//!
-//! Given raw context text (chat title, description/bio, video caption) or explicit phrases:
-//! 1. Filters out common words the model already knows as a single SentencePiece BPE token (zero stopword lists,
-//!    works across all 75 languages using the loaded model's own vocabulary).
-//! 2. Ranks rare / OOV / proper-noun candidates by BPE fertility, piece rarity, source weight, and orthographic cues.
-//! 3. Compiles the top phrases into a compact Aho-Corasick automaton over BPE token IDs with exact partial-match
-//!    refund on failure fallback (Icefall / Sherpa-ONNX ContextGraph semantics).
 
 use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// Default per-BPE-token log-probability bonus for context biasing.
-/// Partial matches are 100% refunded on failure fallback; 1.3 sits in the sweet spot for beam=4
-/// (strong enough to rescue rare / cross-script words without crowding out true paths).
 pub const DEFAULT_CONTEXT_SCORE: f32 = 1.3;
 
-/// Maximum number of extracted phrases kept in a context graph.
 const MAX_PHRASES: usize = 32;
 
 #[derive(Clone, Debug)]
 struct Node {
-    edges: Vec<(u32, u16)>, // sorted by token id
+    edges: Vec<(u32, u16)>,
     fail: u16,
-    pending: f32, // uncommitted bonus along current partial prefix (0 at root and at complete-match nodes)
-    output: f32,  // bonus committed when entering this node (non-zero at complete-match nodes)
+    pending: f32,
+    output: f32,
 }
 
-/// Compact Aho-Corasick context graph over BPE token IDs for one language.
 #[derive(Clone, Debug)]
 pub struct ContextGraph {
     nodes: Vec<Node>,
-    /// Fast O(1) root transition table indexed by token id (`0` = no root edge).
     root: Vec<u16>,
 }
 
 impl ContextGraph {
-    /// Build a context graph from raw prioritized text sources `(text, weight)` using `pieces` and `allowed_ids`.
-    /// Returns `None` if no biasable phrases are extracted.
     pub fn from_sources(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], score: f32) -> Option<Self> {
         let phrases = extract_phrases(pieces, allowed_ids, sources, MAX_PHRASES);
         if phrases.is_empty() {
@@ -47,8 +31,6 @@ impl ContextGraph {
         Self::from_phrases(pieces, allowed_ids, &refs, score)
     }
 
-    /// Build a context graph from explicit phrases using `pieces` and `allowed_ids`.
-    /// Returns `None` if none of the phrases encode into >= 2 valid tokens.
     pub fn from_phrases(pieces: &[String], allowed_ids: &[u32], phrases: &[&str], score: f32) -> Option<Self> {
         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
         let bpe = BpeEncoder::new(pieces, allowed_ids);
@@ -58,7 +40,6 @@ impl ContextGraph {
             if trimmed.is_empty() {
                 continue;
             }
-            // Add original casing, lowercase, and title-case variants so cased models match mid-sentence & sentence-start.
             let mut variants: Vec<String> = Vec::with_capacity(3);
             variants.push(String::from(trimmed));
             let lower = to_lower(trimmed);
@@ -83,12 +64,10 @@ impl ContextGraph {
         Some(Self::from_token_seqs(&seqs, pieces.len(), score))
     }
 
-    /// Build the Aho-Corasick automaton directly from token ID sequences (also used by unit tests).
     pub(crate) fn from_token_seqs(seqs: &[Vec<u32>], vocab_size: usize, score: f32) -> Self {
         let mut nodes = vec![Node { edges: Vec::new(), fail: 0, pending: 0.0, output: 0.0 }];
         let mut is_end = vec![false];
 
-        // 1. Insert all sequences into trie.
         for seq in seqs {
             if seq.is_empty() {
                 continue;
@@ -115,7 +94,6 @@ impl ContextGraph {
             n.edges.sort_unstable_by_key(|&(t, _)| t);
         }
 
-        // 2. BFS: compute pending/output scores and Aho-Corasick failure links.
         let mut q = VecDeque::new();
         let root_edges = nodes[0].edges.clone();
         for &(_, child) in &root_edges {
@@ -151,7 +129,6 @@ impl ContextGraph {
             }
         }
 
-        // 3. Build O(1) root transition lookup table.
         let mut root = vec![0u16; vocab_size.max(1)];
         for &(tok, child) in &nodes[0].edges {
             if (tok as usize) < root.len() {
@@ -162,7 +139,6 @@ impl ContextGraph {
         ContextGraph { nodes, root }
     }
 
-    /// Advance from `state` on emitted non-blank `token_id`, returning `(next_state, logp_delta)`.
     #[inline]
     pub fn step(&self, state: u16, token_id: u32) -> (u16, f32) {
         if state == 0 {
@@ -201,13 +177,11 @@ impl ContextGraph {
         }
     }
 
-    /// Score delta only (used in inner beam loop before creating a surviving hypothesis).
     #[inline]
     pub fn delta(&self, state: u16, token_id: u32) -> f32 {
         self.step(state, token_id).1
     }
 
-    /// Score adjustment at end of utterance: refunds any uncommitted partial prefix bonus.
     #[inline]
     pub fn finalize(&self, state: u16) -> f32 {
         -self.nodes.get(state as usize).map_or(0.0, |n| n.pending)
@@ -223,8 +197,6 @@ fn find_edge(edges: &[(u32, u16)], tok: u32) -> Option<u16> {
     }
 }
 
-/// Optimal SentencePiece BPE encoder (minimum pieces, tie-broken by lowest piece-ID sum = highest
-/// training frequency) restricted to one language's allowed token IDs.
 struct BpeEncoder<'a> {
     pieces: &'a [String],
     allowed: Vec<u32>,
@@ -247,8 +219,6 @@ impl<'a> BpeEncoder<'a> {
         BpeEncoder { pieces, allowed, vocab_size: pieces.len().max(1) }
     }
 
-    /// Encode a single word (prepends SentencePiece `▁`) using DP to find the minimum-piece,
-    /// highest-frequency segmentation. Returns `None` if any byte cannot be covered.
     fn encode_word(&self, word: &str) -> Option<Vec<u32>> {
         if word.is_empty() {
             return None;
@@ -257,7 +227,6 @@ impl<'a> BpeEncoder<'a> {
         s.push('▁');
         s.push_str(word);
         let n = s.len();
-        // dp[i] = (piece_count, piece_id_sum, prev_byte_pos, piece_id)
         let mut dp: Vec<(usize, u64, usize, u32)> = vec![(usize::MAX, u64::MAX, 0, 0); n + 1];
         dp[0] = (0, 0, 0, 0);
         for pos in 0..n {
@@ -302,7 +271,6 @@ impl<'a> BpeEncoder<'a> {
         Some(out)
     }
 
-    /// Encode a single word or multi-word phrase (space-separated).
     fn encode_phrase(&self, phrase: &str) -> Option<Vec<u32>> {
         let mut out = Vec::new();
         for w in phrase.split_whitespace() {
@@ -313,16 +281,12 @@ impl<'a> BpeEncoder<'a> {
     }
 }
 
-/// Extract the top rare / OOV words and title bigrams from prioritized raw text sources using the model's BPE vocab.
-///
-/// Drops common words that encode to a single BPE token (meaning the model already knows them well),
-/// URLs, emails, pure numbers, short (<3 char) tokens, and unpronounceable strings.
 pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], max_phrases: usize) -> Vec<String> {
     if max_phrases == 0 || sources.is_empty() || pieces.is_empty() {
         return Vec::new();
     }
     let bpe = BpeEncoder::new(pieces, allowed_ids);
-    let mut best: Vec<(String, String, f32)> = Vec::new(); // (lower_key, display_form, score)
+    let mut best: Vec<(String, String, f32)> = Vec::new();
 
     let mut add_cand = |key: String, display: String, score: f32| {
         if let Some(entry) = best.iter_mut().find(|e| e.0 == key) {
@@ -363,9 +327,6 @@ pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str,
             let (is_mid_cap, is_camel, is_acronym) = ortho_flags(cleaned, !prev_sent_end);
             let n_pieces = lower_ids.len();
 
-            // Core BPE-fertility filter:
-            // Single-token words are common words the model already knows -> reject them
-            // (except CamelCase / acronym brand names explicitly in the chat title).
             let keep = if n_pieces <= 1 {
                 is_title && (is_camel || is_acronym) && char_len >= 3
             } else {
@@ -382,8 +343,6 @@ pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str,
                 add_cand(lower.clone(), String::from(cleaned), score);
             }
 
-            // For chat/contact titles (e.g. "Pavel Durov"), also consider adjacent 2-word names
-            // when at least one word is rare or capitalized.
             if is_title && n_pieces <= 6 {
                 if let Some((ref prev_w, prev_n)) = prev_title_word {
                     if prev_n + n_pieces >= 3 && prev_n + n_pieces <= 9 {
@@ -497,10 +456,8 @@ mod tests {
 
     #[test]
     fn aho_corasick_complete_and_partial_refund() {
-        // Phrase [10, 20, 30] with score 1.5
         let cg = ContextGraph::from_token_seqs(&[vec![10, 20, 30]], 64, 1.5);
 
-        // Complete match: 10 -> 20 -> 30 -> 99
         let (s1, d1) = cg.step(0, 10);
         let (s2, d2) = cg.step(s1, 20);
         let (s3, d3) = cg.step(s2, 30);
@@ -508,14 +465,12 @@ mod tests {
         let total_complete = d1 + d2 + d3 + d4 + cg.finalize(s4);
         assert!((total_complete - 4.5).abs() < 1e-5, "expected +4.5, got {total_complete}");
 
-        // Abandoned partial match: 10 -> 20 -> 99 (must refund to exact 0.0!)
         let (p1, pd1) = cg.step(0, 10);
         let (p2, pd2) = cg.step(p1, 20);
         let (p3, pd3) = cg.step(p2, 99);
         let total_abandoned = pd1 + pd2 + pd3 + cg.finalize(p3);
         assert!(total_abandoned.abs() < 1e-5, "expected 0.0 refund, got {total_abandoned}");
 
-        // Partial match cut off at EOF: 10 -> 20 -> finalize (must refund to exact 0.0!)
         let total_eof_partial = pd1 + pd2 + cg.finalize(p2);
         assert!(total_eof_partial.abs() < 1e-5, "expected 0.0 at EOF, got {total_eof_partial}");
     }
@@ -573,7 +528,6 @@ mod tests {
             let _ = ContextGraph::from_phrases(&pieces, &allowed, &[s], 0.0);
         }
         if let Some(cg) = ContextGraph::from_phrases(&pieces, &allowed, &["добрый"], 1.5) {
-            // Out-of-bounds state and token IDs must never panic.
             let _ = cg.step(u16::MAX, u32::MAX);
             let _ = cg.delta(u16::MAX, u32::MAX);
             let _ = cg.finalize(u16::MAX);
@@ -582,8 +536,6 @@ mod tests {
 
     #[test]
     fn dp_bpe_finds_minimum_piece_segmentation() {
-        // Greedy longest-match on "Aviasales" would pick "▁Avia" + "s" + "a" + "l" + "e" + "s" (6 pieces),
-        // or "▁Avias" + "a" + "l" + "e" + "s" (5 pieces), whereas DP finds "▁Avia" + "sales" (2 pieces)!
         let pieces: Vec<String> = vec![
             "<blk>", "▁Avias", "▁Avia", "sales", "a", "l", "e", "s",
         ]

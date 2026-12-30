@@ -1,7 +1,3 @@
-//! Float math that lives in `std` because it lowers to libm calls.
-//!
-//! In `std` builds this module is empty and the inherent methods are used; `no_std` builds call the host's C libm
-//! (on wasm32, Rust's compiler-builtins provides these symbols).
 
 #[cfg(not(feature = "std"))]
 pub(crate) use libm_shim::{F32Ext, F64Ext};
@@ -28,7 +24,6 @@ mod libm_shim {
         fn ceil(x: f64) -> f64;
     }
 
-    /// The libm-backed `f32` methods tinyasr uses.
     pub(crate) trait F32Ext: Sized {
         fn log10(self) -> Self;
         fn sqrt(self) -> Self;
@@ -70,7 +65,6 @@ mod libm_shim {
         }
     }
 
-    /// The libm-backed `f64` methods tinyasr uses (tables built once at load).
     pub(crate) trait F64Ext {
         fn sin(self) -> Self;
         fn cos(self) -> Self;
@@ -106,7 +100,6 @@ mod libm_shim {
     }
 }
 
-/// Lightweight string concatenation helpers so `no_std` builds don't pull in `core::fmt`.
 #[inline(never)]
 pub(crate) fn cat2(a: &str, b: &str) -> alloc::string::String {
     let mut s = alloc::string::String::with_capacity(a.len() + b.len());

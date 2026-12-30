@@ -1,12 +1,6 @@
-//! Reuse of the big temporary buffers of a pass. A pass allocates and frees hundreds of buffers of 16 KiB to a few MiB;
-//! allocators hand such sizes back to the system at once (Android: every use then faults its pages in again, ~15% of
-//! the time of a pass on a phone), so they are kept here instead: `zeros` / `copy` take one, `give` returns it. At most
-//! `CAP` values are kept, and none after the outermost call returns (`clear`): memory at rest is unchanged.
-//! Which buffer a caller gets never changes a result (they are zeroed or overwritten whole).
 
 use alloc::vec::Vec;
 
-/// A buffer of n zeros.
 pub fn zeros(n: usize) -> Vec<f32> {
     if let Some(mut v) = imp::take(n) {
         v.clear();
@@ -16,7 +10,6 @@ pub fn zeros(n: usize) -> Vec<f32> {
     alloc::vec![0.0; n]
 }
 
-/// A buffer of n values the caller writes whole before reading any (a reused one keeps its old contents).
 pub fn any(n: usize) -> Vec<f32> {
     if let Some(mut v) = imp::take(n) {
         v.resize(n, 0.0);
@@ -25,7 +18,6 @@ pub fn any(n: usize) -> Vec<f32> {
     alloc::vec![0.0; n]
 }
 
-/// A copy of x.
 pub fn copy(x: &[f32]) -> Vec<f32> {
     if let Some(mut v) = imp::take(x.len()) {
         v.clear();
@@ -35,7 +27,6 @@ pub fn copy(x: &[f32]) -> Vec<f32> {
     x.to_vec()
 }
 
-/// A buffer of n `i8` zeros.
 pub fn zeros_i8(n: usize) -> Vec<i8> {
     if let Some(mut v) = imp::take_i8(n) {
         v.clear();
@@ -45,7 +36,6 @@ pub fn zeros_i8(n: usize) -> Vec<i8> {
     alloc::vec![0; n]
 }
 
-/// A buffer of n `i8` values the caller writes whole before reading any.
 pub fn any_i8(n: usize) -> Vec<i8> {
     if let Some(mut v) = imp::take_i8(n) {
         v.resize(n, 0);
@@ -60,14 +50,12 @@ pub use imp::{clear, give, give_i8};
 mod imp {
     use std::sync::Mutex;
 
-    /// Smaller buffers are the allocator's business (values).
     const MIN: usize = 4096;
-    /// Values kept at most (12 MiB).
     const CAP: usize = 3 << 20;
 
     struct Pool {
         free: Vec<Vec<f32>>,
-        kept: usize, // sum of their capacities
+        kept: usize,
         free_i8: Vec<Vec<i8>>,
         kept_i8: usize,
     }
@@ -78,7 +66,6 @@ mod imp {
         POOL.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The smallest kept buffer that holds n values (and at most 2n: a big one is not spent on a small need).
     pub fn take(n: usize) -> Option<Vec<f32>> {
         if n < MIN {
             return None;
@@ -90,7 +77,6 @@ mod imp {
         Some(v)
     }
 
-    /// A buffer no longer needed.
     pub fn give(v: Vec<f32>) {
         let c = v.capacity();
         if c < MIN {
@@ -103,7 +89,6 @@ mod imp {
         }
     }
 
-    /// The smallest kept `i8` buffer that holds n values (and at most 2n).
     pub fn take_i8(n: usize) -> Option<Vec<i8>> {
         if n < MIN {
             return None;
@@ -115,7 +100,6 @@ mod imp {
         Some(v)
     }
 
-    /// An `i8` buffer no longer needed.
     pub fn give_i8(v: Vec<i8>) {
         let c = v.capacity();
         if c < MIN {
@@ -128,7 +112,6 @@ mod imp {
         }
     }
 
-    /// Frees every kept buffer.
     pub fn clear() {
         let (free, free_i8) = {
             let mut p = lock();

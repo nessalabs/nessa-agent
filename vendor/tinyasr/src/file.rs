@@ -1,13 +1,3 @@
-//! A finished recording: only the full-context pass, piece by piece, fed in chunks.
-//!
-//! Audio is fed via [`Transcription::push`] in arbitrary chunks (and ended with [`Transcription::finish`]). Silero VAD
-//! runs incrementally as audio arrives, and already-decoded audio is drained behind a sliding window so long
-//! recordings (tens of minutes or hours) use constant RAM (~2–3 MiB). Each piece runs from the end of the last one to
-//! the end of the sentence: a pause where the end-of-turn head says the speaker has finished (asked at 0.24 s into
-//! each pause, as live), or 3 s of silence; at most 20 s. It is decoded with the live session's pause compression and
-//! left context (a piece the head ended: from the encoder output the head read, `next_here`); a piece cut at 20 s
-//! keeps its words up to the last . ? ! (else up to its longest pause) and the rest is decoded again with the next
-//! piece, as the live session does.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -19,41 +9,33 @@ use crate::text::{W, balance_quotes, cap, end_mark, heard_until, is_end, show_qu
 use crate::vad::{CHUNK, VadState};
 use crate::{Models, Word};
 
-/// Frames of silence that end a sentence.
 const LONG: usize = 75;
-/// Maximum left context frames a subsequent piece may request (4 s).
 const MAX_CTX: usize = (4 * SR / FR) as usize;
 
-/// Recognition of a recording fed in chunks; pull decoded pieces with [`Self::next`] (or `Iterator`).
 pub struct Transcription<'m> {
     m: &'m Models,
-    audio: Vec<f32>, // sliding window from `base_frame * FR` onward (may end with a partial frame before `finish`)
-    vf: Vec<bool>,   // speech flags per frame from `base_frame` onward (as far as needed; see `heard_to`)
+    audio: Vec<f32>,
+    vf: Vec<bool>,
     base_frame: usize,
-    total_samples: usize, // total samples pushed so far (excluding final zero-padding)
-    audio_eof: bool,      // true after `finish()`
-    vad: VadState,        // where the VAD is: its state, whether it's in speech, the global samples it has heard
+    total_samples: usize,
+    audio_eof: bool,
+    vad: VadState,
     vad_in: bool,
     vad_done: usize,
-    lang: usize, // its place among the model's languages
+    lang: usize,
     beam: usize,
-    open0: usize,        // global frame where the next piece starts
-    ctx: usize,          // frames of left context for it
-    eou_tried_to: usize, // global frame up to which EOU was already checked for the current `open0`
+    open0: usize,
+    ctx: usize,
+    eou_tried_to: usize,
     ended: bool,
-    last_end: f64, // end of the last word given out (s)
+    last_end: f64,
     para: crate::tinypar::ParaState,
-    pending: alloc::collections::VecDeque<Vec<Word>>, // multi-piece lookahead (~4 pieces) when tinypar is bound
-    ctx_graph: Option<crate::context::ContextGraph>, // context biasing
+    pending: alloc::collections::VecDeque<Vec<Word>>,
+    ctx_graph: Option<crate::context::ContextGraph>,
     eof: bool,
 }
 
 impl<'m> Transcription<'m> {
-    /// Start a chunked full-context transcription. Feed 16 kHz mono audio with [`Self::push`], call [`Self::finish`]
-    /// at end-of-audio, and pull decoded pieces via [`Iterator::next`].
-    /// `lang`: the one language to recognize in, as for [`crate::Session::new`] (a list is an error: choose with
-    /// [`crate::lid::Model::detect`] first).
-    /// `beam`: beam width of the decoding ([`crate::DEFAULT_BEAM`]; 1: greedy, fastest).
     pub fn new(m: &'m Models, lang: &str, beam: usize) -> Result<Transcription<'m>, String> {
         let lang = m.one_lang(lang)?;
         Ok(Transcription {
@@ -65,10 +47,6 @@ impl<'m> Transcription<'m> {
         })
     }
 
-    /// Bias beam search toward rare / OOV words automatically extracted from prioritized raw text sources
-    /// `(text, weight)` (e.g. chat title = 2.0, video caption = 1.3, chat description/bio = 1.0).
-    /// Common words that the model already knows as a single BPE token are filtered out automatically.
-    /// Pass `score <= 0.0` for [`crate::DEFAULT_CONTEXT_SCORE`], or empty `sources` to clear biasing.
     pub fn set_context(&mut self, sources: &[(&str, f32)], score: f32) {
         if sources.is_empty() || sources.iter().all(|(s, w)| s.trim().is_empty() || *w <= 0.0) {
             self.ctx_graph = None;
@@ -77,7 +55,6 @@ impl<'m> Transcription<'m> {
         self.ctx_graph = self.m.asr.build_context(self.lang, sources, score);
     }
 
-    /// Bias beam search toward explicit hotword phrases. Pass empty `phrases` to clear biasing.
     pub fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
         if phrases.is_empty() {
             self.ctx_graph = None;
@@ -86,7 +63,6 @@ impl<'m> Transcription<'m> {
         self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
     }
 
-    /// Append a chunk of 16 kHz mono f32 samples. Ignored after [`Self::finish`].
     pub fn push(&mut self, pcm: &[f32]) {
         if self.audio_eof || pcm.is_empty() {
             return;
@@ -95,7 +71,6 @@ impl<'m> Transcription<'m> {
         self.total_samples += pcm.len();
     }
 
-    /// Mark end-of-audio: pads any trailing partial 40 ms frame with zeros and allows remaining pieces to flush.
     pub fn finish(&mut self) {
         if self.audio_eof {
             return;
@@ -107,7 +82,6 @@ impl<'m> Transcription<'m> {
         }
     }
 
-    /// Global count of complete 40 ms frames available so far.
     #[inline]
     fn total_frames(&self) -> usize {
         self.base_frame + self.audio.len() / FR as usize
@@ -132,8 +106,6 @@ impl<'m> Transcription<'m> {
         f.checked_sub(self.base_frame).and_then(|i| self.vf.get(i).copied()).unwrap_or(false)
     }
 
-    /// Drop audio and VAD flags behind the active sliding window, always keeping at least
-    /// `MAX_CTX` (4 s) before `open0` so a subsequent cut requesting 4 s of left context never underflows.
     fn drain_old(&mut self) {
         let keep = self.open0.saturating_sub(self.ctx.max(MAX_CTX)).min(self.vad_done / FR as usize);
         if keep > self.base_frame {
@@ -146,9 +118,6 @@ impl<'m> Transcription<'m> {
         }
     }
 
-    /// The speech flags (per 40 ms frame, from p > vad_on until p <= vad_off, as live) up to global frame `to`:
-    /// the VAD goes on from where it stopped, so they are the same as heard all at once, and a long recording's first
-    /// piece doesn't wait for all of it to be heard.
     fn heard_to(&mut self, to: usize) {
         let to = to.min(self.total_frames());
         let (vad_on, vad_off) = (self.m.asr.vad_on, self.m.asr.vad_off);
@@ -168,9 +137,8 @@ impl<'m> Transcription<'m> {
         }
     }
 
-    /// The first global frame of speech from `from` on, if any (heard as far as available).
     fn speech_from(&mut self, from: usize) -> Option<usize> {
-        const STEP: usize = 250; // 10 s heard at a time
+        const STEP: usize = 250;
         let n = self.total_frames();
         let mut i = from;
         while i < n {
@@ -184,27 +152,23 @@ impl<'m> Transcription<'m> {
         None
     }
 
-    /// The transcription's language: the model's own code for the one given.
     pub fn lang(&self) -> &str {
         self.m.code(self.lang)
     }
 
-    /// Audio length fed so far (s).
     pub fn duration(&self) -> f32 {
         let padded = self.total_samples.div_ceil(FR as usize) * FR as usize;
         padded as f32 / SR as f32
     }
 
-    /// Where the next piece starts (s): progress.
     pub fn position(&self) -> f32 {
         (self.open0 as i64 * FR) as f32 / SR as f32
     }
 
-    /// The words out, timed by [`spans`] from the last word given out.
     fn out(&mut self, ws: &[W]) -> Vec<Word> {
         let vf = &self.vf;
         let base = self.base_frame;
-        let ws = units(ws.to_vec(), self.m.asr.langs[self.lang].units); // Khmer syllables, Chinese characters
+        let ws = units(ws.to_vec(), self.m.asr.langs[self.lang].units);
         let sp = spans(&ws, self.last_end, |f| usize::try_from(f).ok().and_then(|i| i.checked_sub(base)).and_then(|i| vf.get(i).copied()));
         if let Some(&(_, e)) = sp.last() {
             self.last_end = e as f64;
@@ -231,10 +195,7 @@ impl Iterator for Transcription<'_> {
                     }
                 }
             }
-            // a piece tinypar asks nothing about (a recording's first ~300 characters…) reads no lookahead: it's out
-            // at once, the same as after the pieces below are decoded
             let ready = self.pending.front().is_some_and(|w| !self.para.reads_lookahead(w));
-            // Buffer up to 4 upcoming pieces (~10-16 sentences) so tinypar has rich bidirectional future context!
             while !ready && !self.eof && self.pending.len() < 5 {
                 match m.with_threads(|| self.next_here()) {
                     Some(w) => self.pending.push_back(w),
@@ -263,42 +224,31 @@ impl Transcription<'_> {
     fn next_here(&mut self) -> Option<Vec<Word>> {
         let n = self.total_frames();
         let tail_pad = (SR / FR) as usize;
-        // when the end-of-turn head ends the sentence, the piece is decoded from the encoder output the
-        // head has just read: one encoder pass, not two. That audio ends 0.24 s into the pause, with no silence added
-        // (the head needs it so: with 0.8 s more silence heard, its P falls from ~0.95 to ~0.4); the words come out
-        // the same or better (FLEURS, LibriSpeech, Golos, VOA: WER within +-0.3 of decoding the piece again with the
-        // silence added, no last words lost)
         let share = self.m.asr.has_head();
         loop {
             let Some(first) = self.speech_from(self.open0) else {
                 if !self.audio_eof && self.ctx == 0 {
-                    // Discard pure silence behind `open0` so long silent stretches don't grow the buffer.
                     self.open0 = n;
                     self.eou_tried_to = 0;
                     self.drain_old();
                 }
                 return None;
             };
-            // the piece: up to 3 s of silence, at most CAP of audio from its first speech
             let cap_end = first + (CAP / FR) as usize;
-            // its flags, the 0.24 s looked into after it, and some for the words' times (see `out`)
             self.heard_to(cap_end + 6 + tail_pad);
             let (mut b, mut quiet, mut eou) = (first, 0, false);
-            let mut pre = None; // the frame map and encoder output the head read
-            let mut heard = None; // and where its audio stops (s)
+            let mut pre = None;
+            let mut heard = None;
             while b < n && b < cap_end && quiet < LONG {
                 quiet = if self.vf_at(b) { 0 } else { quiet + 1 };
                 b += 1;
-                // 0.24 s into a pause: has the speaker finished? (the turn so far, <= 30 s; ended at 0.48 s of silence)
                 if quiet == 6 && self.m.asr.has_head() {
                     if !self.audio_eof && b + 6 + tail_pad > n {
-                        // Need 0.24 s to confirm the pause + 1.0 s lookahead for `spans` before running EOU.
                         return None;
                     }
                     if b > self.eou_tried_to && self.vf_slice(b, (b + 6).min(n)).iter().all(|v| !v) {
                         self.eou_tried_to = b;
                         let p = if share && self.ctx == 0 {
-                            // the turn as a decoding hears it (long silences cut), up to this point of the pause
                             let (mut x, map) = compress(self.audio_slice(self.open0, b), self.vf_slice(self.open0, b), self.open0 as i64);
                             x.truncate(map.len() * FR as usize);
                             let e = self.m.asr.encode_audio(&x, self.lang);
@@ -320,16 +270,14 @@ impl Transcription<'_> {
                     }
                 }
             }
-            let end = eou || quiet >= LONG; // the sentence is over: a dot if the model wrote none
+            let end = eou || quiet >= LONG;
             if !self.audio_eof {
-                // Before EOF, wait until the piece reaches a boundary (EOU, 3 s silence, or 20 s cap)
-                // plus 1 s of VAD lookahead for `spans`.
                 if (!end && b < cap_end) || b + tail_pad > n {
                     return None;
                 }
             }
-            let full = !end && b >= cap_end && (b < n || !self.audio_eof); // cut short: more speech may follow
-            let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
+            let full = !end && b >= cap_end && (b < n || !self.audio_eof);
+            let last = !end && self.audio_eof && b >= n;
             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
             let cg = self.ctx_graph.as_ref();
             let (tk, map) = match pre {
@@ -344,14 +292,12 @@ impl Transcription<'_> {
             } else {
                 tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect()
             };
-            // the left context's own words are dropped
             let o0 = (self.open0 as i64 * FR) as f64 / SR as f64 - 0.02;
             let mut ws: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| w.t >= o0).collect();
             if let (Some(t), Some(w)) = (heard, ws.last_mut()) {
                 heard_until(w, t);
             }
             let (keep, next, ctx) = if !full || ws.len() < 2 {
-                // a sentence end or the end of the audio
                 if end {
                     if let Some(last) = ws.last_mut() {
                         if !is_end(&last.w, &self.m.asr.langs[self.lang]) {
@@ -359,9 +305,6 @@ impl Transcription<'_> {
                         }
                     }
                 } else if last && ws.last().is_some_and(|w| open_end(&w.w, &self.m.asr.langs[self.lang])) {
-                    // the audio ends inside the sentence, with no mark or a plain full stop: the end-of-turn head (as
-                    // live, on the turn with at least 0.24 s of silence after it) gives a full stop if the speaker had
-                    // finished, "..." if not
                     let from = self.open0.max(b.saturating_sub(750));
                     let mut turn = self.audio_slice(from, b).to_vec();
                     turn.resize(turn.len() + (PAD as usize - quiet.min(PAD as usize)) * FR as usize, 0.0);
@@ -400,7 +343,6 @@ impl Transcription<'_> {
     }
 }
 
-/// Frame halfway between word j and j + 1.
 fn cut(ws: &[W], j: usize) -> usize {
     ((ws[j].te + ws[j + 1].t) / 2.0 / 0.04 + 0.5) as usize
 }

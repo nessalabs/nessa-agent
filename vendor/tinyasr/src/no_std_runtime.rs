@@ -1,8 +1,3 @@
-//! The lang items a `no_std` static/shared library has to carry.
-//!
-//! A Rust library normally leaves both to the final binary, but a C or C++ host cannot define Rust
-//! lang items, so the build without `std` provides them itself. `std` builds don't have
-//! this module. The allocator forwards to the C runtime the host already links; panics abort.
 
 #![allow(unsafe_code)]
 
@@ -14,9 +9,6 @@ unsafe extern "C" {
     fn abort() -> !;
 }
 
-/// Forwards to the host C allocator. Only pointer alignment is assumed from `malloc`; stricter
-/// alignments are over-allocated and aligned by hand, with the original
-/// pointer stored in the word just below the returned address.
 struct HostAlloc;
 
 const MALLOC_ALIGN: usize = core::mem::align_of::<usize>();
@@ -55,10 +47,8 @@ static ALLOCATOR: HostAlloc = HostAlloc;
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    // No message: formatting would pull in core::fmt, which a no_std build tries to leave out.
     unsafe { abort() }
 }
 
-/// Builds abort on panic, but Android's precompiled `core`/`alloc` still reference this symbol.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_eh_personality() {}

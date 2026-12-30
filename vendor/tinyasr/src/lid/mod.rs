@@ -1,24 +1,3 @@
-//! Spoken language identification (tinylid, moved here from its own crate: the same model files, results and C API,
-//! include/tinylid.h), beside the recognizer it picks the language for.
-//!
-//! Model: Whisper-tiny encoder (4 layers, d=384) + attention pooling + linear head over the
-//! model's languages (now: 78 languages + `other`; v15: 58 + yue + `other`; v12: 15 + `other`; v7: 125 +
-//! `nospeech`), weights
-//! stored as 4-bit integers with one fp16 scale per 32 weights (~4.4 MB file).
-//! Weights are dequantized to f32 on load (~31 MB RAM).
-//!
-//! `no_std` + `alloc` without the default `std` feature; no I/O, no internal threads unless the host
-//! allows them (`Model::set_threads`, std only) and asks for them (`Model::predict_parallel`).
-//!
-//! ```no_run
-//! let model = tinyasr::lid::Model::from_bytes(&std::fs::read("tinylid.bin").unwrap()).unwrap();
-//! let audio_16k: Vec<f32> = vec![0.0; 16000];
-//! let probs = model.predict(&audio_16k, tinyasr::lid::Mode::Fast);
-//! for (lang, p) in model.top(&probs, 3) { println!("{lang} {p:.3}"); }
-//!
-//! // the one language to give the recognizer, of those the host can use
-//! if let Some((lang, p)) = model.detect(&audio_16k, &["en", "ru", "uz-Cyrl"]) { println!("{lang} {p:.3}"); }
-//! ```
 
 #[cfg(feature = "c-api")]
 mod ffi;
@@ -34,44 +13,38 @@ use crate::kernels::{Linear, Packed, Quant, Weight, gelu_inplace, gemm, gemm_att
 use crate::par;
 use crate::pool::{clear, give};
 
-/// Sample rate `predict` expects.
 
 pub const SAMPLE_RATE: u32 = 16_000;
 const N_FFT: usize = 400;
 const HOP: usize = 160;
 const N_BINS: usize = N_FFT / 2 + 1;
 const MAX_SAMPLES: usize = 30 * SAMPLE_RATE as usize;
-const MAX_POS: usize = MAX_SAMPLES / HOP / 2; // 1500 encoder frames (50 per second)
+const MAX_POS: usize = MAX_SAMPLES / HOP / 2;
 
-/// How the clip is fed to the encoder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Only the real audio (rounded up to 20 ms). Cost grows with clip length; a 5 s clip is
-    /// ~8x cheaper than `Exact`. Accuracy is 0-2.5 points lower because training padded to 30 s.
     Fast,
-    /// Zero-pad to 30 s exactly as in training. Fixed cost (~18 GMAC).
     Exact,
 }
 
 struct Layer {
     ln1: (Vec<f32>, Vec<f32>),
-    qkv: Linear, // fused [q * (1/sqrt(dh)); k; v] (3d x d)
+    qkv: Linear,
     o: Linear,
     ln2: (Vec<f32>, Vec<f32>),
     fc1: Linear,
     fc2: Linear,
 }
 
-/// A loaded model. Immutable after loading, so one instance can serve concurrent `predict` calls.
 pub struct Model {
     n_mels: usize,
     d: usize,
     heads: usize,
     langs: Vec<String>,
-    sisters: Vec<Vec<usize>>, // per language: its close languages (see `restrict`)
-    mel_filters: Packed, // n_mels x N_BINS
-    fft: Fft400,         // 400-point Hann-windowed FFT (16 x 25 Cooley-Tukey)
-    pos: Vec<f32>,       // MAX_POS x d sinusoids
+    sisters: Vec<Vec<usize>>,
+    mel_filters: Packed,
+    fft: Fft400,
+    pos: Vec<f32>,
     conv1: Linear,
     conv2: Linear,
     layers: Vec<Layer>,
@@ -82,17 +55,14 @@ pub struct Model {
     head: Linear,
     #[cfg(feature = "std")]
     exec: Option<alloc::sync::Arc<par::Exec>>,
-    vad: Option<crate::Vad>, // for `speech` (`set_vad`)
+    vad: Option<crate::Vad>,
 }
 
-// `speech`: Silero VAD's speech probability per 512 samples (32 ms) → stretches of speech, as Silero's own
-// get_speech_timestamps: one begins above VAD_ON and ends after VAD_MIN_SILENCE at or below VAD_OFF; shorter than
-// VAD_MIN_SPEECH: dropped (a click, a cough); each kept with VAD_PAD around it (tinylid hears a word's edges).
 const VAD_ON: f32 = 0.5;
 const VAD_OFF: f32 = 0.35;
-const VAD_MIN_SPEECH: usize = SAMPLE_RATE as usize / 4; // 250 ms
-const VAD_MIN_SILENCE: usize = SAMPLE_RATE as usize / 10; // 100 ms
-const VAD_PAD: usize = SAMPLE_RATE as usize / 5; // 200 ms
+const VAD_MIN_SPEECH: usize = SAMPLE_RATE as usize / 4;
+const VAD_MIN_SILENCE: usize = SAMPLE_RATE as usize / 10;
+const VAD_PAD: usize = SAMPLE_RATE as usize / 5;
 
 struct Reader<'a> {
     buf: &'a [u8],
@@ -119,7 +89,6 @@ impl<'a> Reader<'a> {
         Ok(self.take(n.checked_mul(4).ok_or("model file truncated")?)?.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
     }
 
-    /// A tensor as written by export_rust.py: f32, or 4-bit with an fp16 scale per `group` weights.
     fn mat(&mut self, rows: usize, cols: usize) -> Result<Vec<f32>, &'static str> {
         let kind = self.u8()?;
         if self.u32()? != rows || self.u32()? != cols {
@@ -146,8 +115,6 @@ impl<'a> Reader<'a> {
         Ok(data)
     }
 
-    /// Load a linear weight (rows x cols): keeps INT4 weights quantized (`Quant`) when group divides cols and is a
-    /// multiple of 16, else packs as f32.
     #[cold]
     fn weight(&mut self, rows: usize, cols: usize) -> Result<Weight, &'static str> {
         let kind = self.u8()?;
@@ -198,8 +165,6 @@ impl<'a> Reader<'a> {
         Ok(Linear { w, b })
     }
 
-    /// Read `q` (d x d), `q_b` (d), `k` (d x d, no bias), `v` (d x d), `v_b` (d),
-    /// baking `q_scale = 1/sqrt(dh)` into `q` and fusing all three into one (3d x d) `Linear`.
     #[cold]
     fn linear_qkv(&mut self, d: usize, q_scale: f32) -> Result<Linear, &'static str> {
         let read_raw = |r: &mut Self| -> Result<(u8, usize, Vec<f32>, &'a [u8], Vec<f32>), &'static str> {
@@ -231,7 +196,6 @@ impl<'a> Reader<'a> {
         let (k1, g1, s1, p1, f1) = read_raw(self)?;
         let (k2, g2, s2, p2, f2) = read_raw(self)?;
         let v_b = self.vec(d)?;
-        // Bake q_scale into q weights and q_b.
         s0.iter_mut().for_each(|v| *v *= q_scale);
         f0.iter_mut().for_each(|v| *v *= q_scale);
         let mut bias = vec![0.0f32; 3 * d];
@@ -296,7 +260,6 @@ fn f16_to_f32(h: u16) -> f32 {
     let bits = match exp {
         0 if man == 0 => sign,
         0 => {
-            // subnormal: renormalize
             let (mut e, mut m) = (127 - 15 + 1, man);
             while m & 0x400 == 0 {
                 m <<= 1;
@@ -311,7 +274,6 @@ fn f16_to_f32(h: u16) -> f32 {
 }
 
 impl Model {
-    /// Load a model directly from a file path.
     #[cfg(feature = "std")]
     #[cold]
     pub fn from_file(path: impl AsRef<std::path::Path>) -> Result<Model, &'static str> {
@@ -319,7 +281,6 @@ impl Model {
         Self::from_bytes(&buf)
     }
 
-    /// Parse a model file produced by `export_rust.py`.
     #[cold]
     pub fn from_bytes(buf: &[u8]) -> Result<Model, &'static str> {
         let mut r = Reader { buf, pos: 0 };
@@ -334,8 +295,6 @@ impl Model {
         if ffn.iter().any(|&f| f > 65536) {
             return Err("bad model header");
         }
-        // A code may carry its close languages after a NUL ("uk\0ru"): older runtimes hand codes out NUL-terminated
-        // (C ABI, wasm), so they still see "uk" and the file stays loadable everywhere.
         let mut langs = Vec::with_capacity(n_langs);
         let mut sister_names = Vec::with_capacity(n_langs);
         for _ in 0..n_langs {
@@ -346,7 +305,7 @@ impl Model {
             sister_names.push(rest.split(',').filter(|c| !c.is_empty()).map(|c| String::from(renamed(c))).collect::<Vec<_>>());
         }
         let sisters = resolve_sisters(&langs, &sister_names);
-        let mel_filters = Packed::from_rows(&r.f32s(n_mels * N_BINS)?, n_mels, N_BINS); // n_mels <= 1024: no overflow
+        let mel_filters = Packed::from_rows(&r.f32s(n_mels * N_BINS)?, n_mels, N_BINS);
         let conv1 = r.linear(d, n_mels * 3, true)?;
         let conv2 = r.linear(d, d * 3, true)?;
         let q_scale = 1.0 / ((d / heads) as f32).sqrt();
@@ -392,27 +351,21 @@ impl Model {
         })
     }
 
-    /// Silero VAD (silero_vad.onnx, v5 or v6: the file tinyasr's recognizer takes) for `speech`. Call it before the
-    /// model is shared.
     pub fn set_vad(&mut self, silero_onnx: &[u8]) -> Result<(), &'static str> {
         self.vad = Some(crate::Vad::from_onnx(silero_onnx)?);
         Ok(())
     }
 
-    /// Whether `set_vad` gave the model a VAD: `speech` works.
     pub fn has_vad(&self) -> bool {
         self.vad.is_some()
     }
 
-    /// The stretches of speech in mono 16 kHz audio, as Silero VAD hears it (sample ranges, in order, apart; see
-    /// `VAD_ON` for how): music, noise and silence are not speech. None without `set_vad`. ~1.3 ms per second of
-    /// audio on a phone's big core, on the calling thread.
     pub fn speech_ranges(&self, audio: &[f32]) -> Option<Vec<(usize, usize)>> {
         let vad = self.vad.as_ref()?;
         let chunk = crate::vad::CHUNK;
         let mut st = crate::VadState::new();
         let mut ranges: Vec<(usize, usize)> = Vec::new();
-        let (mut start, mut quiet) = (None::<usize>, None::<usize>); // the stretch heard; where it went quiet
+        let (mut start, mut quiet) = (None::<usize>, None::<usize>);
         let mut end = 0;
         for at in (0..audio.len() / chunk).map(|i| i * chunk) {
             let p = vad.chunk(&mut st, &audio[at..at + chunk]);
@@ -438,7 +391,6 @@ impl Model {
                 ranges.push((s, e));
             }
         }
-        // padded, and joined where the padding meets
         let mut out: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
         for (s, e) in ranges {
             let (s, e) = (s.saturating_sub(VAD_PAD), (e + VAD_PAD).min(audio.len()));
@@ -450,8 +402,6 @@ impl Model {
         Some(out)
     }
 
-    /// Only the speech in mono 16 kHz audio (`speech_ranges`, end to end): what to hand to `predict`, which then hears
-    /// a language and not the music or the silence around it. None without `set_vad`.
     pub fn speech(&self, audio: &[f32]) -> Option<Vec<f32>> {
         let ranges = self.speech_ranges(audio)?;
         let mut out = Vec::with_capacity(ranges.iter().map(|(s, e)| e - s).sum());
@@ -461,25 +411,16 @@ impl Model {
         Some(out)
     }
 
-    /// Lets `predict_parallel` split its bigger steps over up to `threads` threads (1, the default: only the calling
-    /// one). The extra threads start on the first parallel prediction, from the thread that calls it, and inherit its
-    /// CPU affinity (Linux, Android): pin that thread to the cores you want them on. Results are the same for any
-    /// number of threads. Call it before the model is shared.
     #[cfg(feature = "std")]
     pub fn set_threads(&mut self, threads: usize) {
         self.exec = (threads > 1).then(|| alloc::sync::Arc::new(par::Exec::Pool(par::Pool::new(threads))));
     }
 
-    /// Runs `predict_parallel`'s steps through the host's parallel-for instead: `f(n, task)` must call `task(i)` for
-    /// every i in 0..n, possibly at the same time, and return when all have finished. `threads`: how many it runs at
-    /// once.
     #[cfg(feature = "std")]
     pub fn set_parallel_for(&mut self, threads: usize, f: impl Fn(usize, &(dyn Fn(usize) + Sync)) + Send + Sync + 'static) {
         self.exec = (threads > 1).then(|| alloc::sync::Arc::new(par::Exec::Host(alloc::boxed::Box::new(f), threads)));
     }
 
-    /// `predict` on the threads `set_threads` allows (one at a time: a second parallel prediction while one runs
-    /// runs on its own thread). The same result as `predict`.
     pub fn predict_parallel(&self, audio: &[f32], mode: Mode) -> Vec<f32> {
         #[cfg(feature = "std")]
         return par::enter(self.exec.as_ref(), || self.predict(audio, mode));
@@ -487,7 +428,6 @@ impl Model {
         self.predict(audio, mode)
     }
 
-    /// `predict_resampled` on the threads `set_threads` allows (see `predict_parallel`).
     pub fn predict_resampled_parallel(&self, audio: &[f32], sample_rate: u32, mode: Mode) -> Vec<f32> {
         #[cfg(feature = "std")]
         return par::enter(self.exec.as_ref(), || self.predict_resampled(audio, sample_rate, mode));
@@ -495,15 +435,12 @@ impl Model {
         self.predict_resampled(audio, sample_rate, mode)
     }
 
-    /// Language codes (ISO 639-1 where one exists), in the order of `predict`'s output.
     pub fn languages(&self) -> &[String] {
         &self.langs
     }
 
-    /// Language probabilities for mono 16 kHz audio in [-1, 1]. Only the first 30 s are used.
     pub fn predict(&self, audio: &[f32], mode: Mode) -> Vec<f32> {
         let n = audio.len().min(MAX_SAMPLES);
-        // Whole encoder frames (2 mel hops = 20 ms); at least one.
         let padded = match mode {
             Mode::Exact => MAX_SAMPLES,
             Mode::Fast => n.div_ceil(2 * HOP).max(1) * 2 * HOP,
@@ -518,7 +455,6 @@ impl Model {
         probs
     }
 
-    /// Like `predict` for audio at any sample rate in [`RATES`] (resampled to 16 kHz first); empty for another rate.
     pub fn predict_resampled(&self, audio: &[f32], sample_rate: u32, mode: Mode) -> Vec<f32> {
         if sample_rate == SAMPLE_RATE {
             self.predict(audio, mode)
@@ -529,8 +465,6 @@ impl Model {
         }
     }
 
-    /// Log-mel of the first 30 s of 16 kHz audio, zero-padded, channel-major (n_mels x 3000):
-    /// the input of Whisper-style models such as Ear.
     pub fn log_mel_30s(&self, audio: &[f32]) -> Vec<f32> {
         let n = audio.len().min(MAX_SAMPLES);
         let mut x = vec![0.0; MAX_SAMPLES];
@@ -546,7 +480,6 @@ impl Model {
         out
     }
 
-    /// The `n` most likely languages, best first.
     pub fn top<'a>(&'a self, probs: &[f32], n: usize) -> Vec<(&'a str, f32)> {
         let len = probs.len().min(self.langs.len());
         let k = n.min(len);
@@ -567,35 +500,14 @@ impl Model {
         best.into_iter().map(|i| (self.langs[i].as_str(), probs[i])).collect()
     }
 
-    /// The close languages of language `i` (indexes into `languages()`): what `restrict` hands its probability to.
     pub fn sisters(&self, i: usize) -> &[usize] {
         self.sisters.get(i).map_or(&[], |v| v.as_slice())
     }
 
-    /// `probs` (from `predict`) limited to the languages the host can use, e.g. the user's keyboard languages.
-    /// A language outside `allowed` gives its probability to its most likely allowed close language
-    /// (Ukrainian speech with only "ru" allowed counts as Russian), else to `other` if the model has it, else
-    /// it is dropped; the result sums to 1 over the allowed languages (and `other`). Codes match by their base
-    /// subtag, case-insensitively ("uz-Cyrl" allows "uz", "ku" allows "ku-Sorani" and "ku-Kurmanji"); unknown codes
-    /// are ignored. An empty `allowed` (or
-    /// one naming no language of the model) returns `probs` unchanged.
     pub fn restrict(&self, probs: &[f32], allowed: &[&str]) -> Vec<f32> {
         restrict_probs(&self.langs, &self.sisters, probs, allowed)
     }
 
-    /// Which of `candidates` is spoken in mono 16 kHz audio, and how sure that is (its probability among them, 0..1):
-    /// the one language to hand to [`crate::Session::new`] / [`crate::Transcription::new`], which take no list.
-    /// `candidates`: codes as those take them, e.g. [`crate::Models::langs`] or the languages of all the models the
-    /// host ships; empty: every language of this model. The answer is always one of them, the likeliest, even when
-    /// the speech is in none (its probability is then low); a language outside them counts for its close ones, as
-    /// in [`Self::restrict`].
-    ///
-    /// Spelling variants sound the same, so tinylid can't tell them apart: the first listed is the answer (list the
-    /// one the user writes: only "uz-Cyrl", not every "uz-..."). A plain code for several languages gives the
-    /// one heard ("ku": "ku-Sorani" or "ku-Kurmanji").
-    ///
-    /// Only the speech is heard if the model has a VAD ([`Self::set_vad`]), and only its first 30 s: a minute from
-    /// the start of a recording is enough. None: no speech, or no candidate this model knows.
     pub fn detect(&self, audio: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
         let speech = self.speech(audio);
         let x = speech.as_deref().unwrap_or(audio);
@@ -605,7 +517,6 @@ impl Model {
         pick(&self.langs, &self.sisters, &self.predict_parallel(x, Mode::Fast), candidates)
     }
 
-    /// Whisper log-mel: (frames x n_mels), frames = audio.len() / HOP.
     fn log_mel(&self, audio: &[f32]) -> Vec<f32> {
         let frames = audio.len() / HOP;
         let last = audio.len() as isize - 1;
@@ -652,12 +563,10 @@ impl Model {
 
     fn classify(&self, mel: &[f32], frames: usize, valid: usize) -> Vec<f32> {
         let d = self.d;
-        // conv1 (k=3, pad 1) + GELU, as a matmul over [mel channel][tap] columns
         let col = im2col(mel, frames, self.n_mels, frames, 1);
         let mut h = self.conv1.apply(&col, frames);
         give(col);
         gelu_inplace(&mut h);
-        // conv2 (k=3, stride 2, pad 1) + GELU + positions
         let t = frames / 2;
         let col = im2col(&h, frames, d, t, 2);
         give(h);
@@ -668,7 +577,6 @@ impl Model {
             *v += p;
         }
         for (i, layer) in self.layers.iter().enumerate() {
-            // pooling reads only the first `valid` frames: the last layer computes just those rows
             let rows = if i + 1 == self.layers.len() { valid } else { t };
             let next = self.layer(&x, t, rows, layer);
             give(x);
@@ -676,7 +584,6 @@ impl Model {
         }
         layer_norm(&mut x, d, &self.ln_out.0, &self.ln_out.1);
 
-        // attention pooling over the frames that saw real audio
         let mut score: Vec<f32> =
             x.chunks_exact(d).take(valid).map(|r| dot(r, &self.pool) + self.pool_b[0]).collect();
         softmax(&mut score);
@@ -691,8 +598,6 @@ impl Model {
         probs
     }
 
-    /// Pre-LN transformer layer (Whisper encoder) over x (t x d). Returns the first `rows` output
-    /// rows only (all t rows still serve as keys/values).
     fn layer(&self, x: &[f32], t: usize, rows: usize, l: &Layer) -> Vec<f32> {
         let (d, heads) = (self.d, self.heads);
         let dh = d / heads;
@@ -701,7 +606,6 @@ impl Model {
         let qkv = l.qkv.apply(&h, t);
         give(h);
 
-        // the heads: independent, each on one thread
         let heads_out = par::map(heads, 2 * rows * t * dh * heads, |hd| {
             let col0 = hd * dh;
             let mut qh = crate::pool::any(rows * dh);
@@ -745,7 +649,6 @@ impl Model {
     }
 }
 
-/// Rows of [channel][tap] for a k=3, pad=1 convolution over time-major input (frames x ch).
 fn im2col(x: &[f32], frames: usize, ch: usize, out_frames: usize, stride: usize) -> Vec<f32> {
     let mut col = vec![0.0; out_frames * ch * 3];
     for (t, row) in col.chunks_exact_mut(ch * 3).enumerate() {
@@ -763,7 +666,6 @@ fn im2col(x: &[f32], frames: usize, ch: usize, out_frames: usize, stride: usize)
     col
 }
 
-/// 400-point real-input Hann-windowed FFT via 16 x 25 Cooley-Tukey (25 = 5 x 5).
 struct Fft400 {
     hann: [f32; N_FFT],
     tw16: [(f32, f32); 8],
@@ -797,10 +699,10 @@ impl Fft400 {
 
     #[inline(always)]
     fn fft5(r: &mut [f32; 5], i: &mut [f32; 5]) {
-        const C1: f32 = 0.309_017; // cos(2pi/5)
-        const S1: f32 = 0.951_056_5; // sin(2pi/5)
-        const C2: f32 = -0.809_017; // cos(4pi/5)
-        const S2: f32 = 0.587_785_24; // sin(4pi/5)
+        const C1: f32 = 0.309_017;
+        const S1: f32 = 0.951_056_5;
+        const C2: f32 = -0.809_017;
+        const S2: f32 = 0.587_785_24;
         let (t1r, t1i) = (r[1] + r[4], i[1] + i[4]);
         let (t2r, t2i) = (r[2] + r[3], i[2] + i[3]);
         let (t3r, t3i) = (r[1] - r[4], i[1] - i[4]);
@@ -824,7 +726,6 @@ impl Fft400 {
 
     fn power(&self, x: &[f32; N_FFT], out: &mut [f32]) {
         const BITREV16: [usize; 16] = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
-        // Stage 1: 25 x 16-point radix-2 FFTs over n = 25*n1 + n2, then twiddle by W_400^(k1*n2).
         let mut gr = [[0.0f32; 25]; 16];
         let mut gi = [[0.0f32; 25]; 16];
         for n2 in 0..25 {
@@ -862,12 +763,10 @@ impl Fft400 {
                 gi[k1][n2] = rr[k1] * d + ii[k1] * c;
             }
         }
-        // Stage 2: 16 x 25-point (5 x 5) FFTs; output bin k = 16*k2 + k1 for k < N_BINS (201).
         for k1 in 0..16 {
             let (ar, ai) = (&gr[k1], &gi[k1]);
             let mut tr = [[0.0f32; 5]; 5];
             let mut ti = [[0.0f32; 5]; 5];
-            // 5 x 5-pt FFTs along m1 (stride 5)
             for m2 in 0..5 {
                 let mut r = [ar[m2], ar[5 + m2], ar[10 + m2], ar[15 + m2], ar[20 + m2]];
                 let mut i = [ai[m2], ai[5 + m2], ai[10 + m2], ai[15 + m2], ai[20 + m2]];
@@ -878,7 +777,6 @@ impl Fft400 {
                     ti[q1][m2] = r[q1] * d + i[q1] * c;
                 }
             }
-            // 5 x 5-pt FFTs along m2
             for q1 in 0..5 {
                 Self::fft5(&mut tr[q1], &mut ti[q1]);
                 for q2 in 0..5 {
@@ -893,7 +791,6 @@ impl Fft400 {
     }
 }
 
-/// Whisper's fixed sinusoidal positions: [sin | cos].
 fn sinusoids(len: usize, d: usize) -> Vec<f32> {
     let half = d / 2;
     let inc = (10000f64).ln() / (half - 1) as f64;
@@ -908,19 +805,13 @@ fn sinusoids(len: usize, d: usize) -> Vec<f32> {
     p
 }
 
-/// Sample rates `resample` and `predict_resampled` take (the filter length grows with the ratio of the rates).
 pub const RATES: core::ops::RangeInclusive<u32> = 1_000..=768_000;
 
-/// The input samples that the first 30 s of 16 kHz output (all `predict` uses) depend on, plus a margin beyond the
-/// filter's reach (so the result is the same as resampling everything).
 pub fn first_30s(audio: &[f32], rate: u32) -> &[f32] {
     let n = MAX_SAMPLES as u64 * rate as u64 / SAMPLE_RATE as u64 + 1024;
     &audio[..audio.len().min(n as usize)]
 }
 
-/// Windowed-sinc resampler (Hann window, 16 zero crossings), good enough for LID front ends. Empty if a rate is outside
-/// [`RATES`].
-/// Filter taps are precomputed per phase (rates reduced by their gcd, e.g. 48k -> 16k has one phase).
 pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     if from == to || input.is_empty() {
         return input.to_vec();
@@ -930,10 +821,9 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     }
     let g = gcd(from as u64, to as u64);
     let (up, down) = ((to as u64 / g) as usize, (from as u64 / g) as usize);
-    let cutoff = (to as f64 / from as f64).min(1.0); // relative to the input Nyquist
-    let half = (16.0 / cutoff).ceil() as usize; // taps per side, in input samples
+    let cutoff = (to as f64 / from as f64).min(1.0);
+    let half = (16.0 / cutoff).ceil() as usize;
     let taps = 2 * half;
-    // table[phase][j]: weight of input sample (c - half + 1 + j) for output position c + phase/up
     let phases = up.min(4096);
     let mut table = vec![0f32; phases * taps];
     for (ph, row) in table.chunks_exact_mut(taps).enumerate() {
@@ -955,7 +845,7 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     let out_len = (input.len() as u64 * up as u64 / down as u64) as usize;
     let mut out = Vec::with_capacity(out_len);
     for o in 0..out_len {
-        let pos = o as u64 * down as u64; // in units of 1/up input samples
+        let pos = o as u64 * down as u64;
         let c = (pos / up as u64) as isize;
         let ph = ((pos % up as u64) as usize * phases) / up;
         let row = &table[ph * taps..(ph + 1) * taps];
@@ -963,7 +853,6 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
         let acc: f32 = if start >= 0 && (start as usize + taps) <= input.len() {
             dot(&input[start as usize..start as usize + taps], row)
         } else {
-            // edges: drop taps outside the signal and renormalize
             let (mut acc, mut norm) = (0.0, 0.0);
             for (j, w) in row.iter().enumerate() {
                 let i = start + j as isize;
@@ -983,7 +872,6 @@ fn gcd(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-/// Close-language groups for model files that carry none (written before the groups were stored in the file).
 const DEFAULT_GROUPS: &[&[&str]] = &[
     &["uk", "ru", "be"],
     &["id", "ms"],
@@ -1015,8 +903,6 @@ fn base(code: &str) -> &str {
     code.split(['-', '_']).next().unwrap_or(code)
 }
 
-/// Codes model files carry that tinyasr's models name otherwise: Kurdish's two languages are variants of one
-/// ("ku-Sorani", "ku-Kurmanji"), as in ku.tzf.
 fn renamed(code: &str) -> &str {
     match code {
         "ckb" => "ku-Sorani",
@@ -1025,8 +911,6 @@ fn renamed(code: &str) -> &str {
     }
 }
 
-/// `allowed` names model language `lang`: the same code, its base ("ku" allows "ku-Sorani"), or a variant of it
-/// ("uz-Cyrl" allows "uz"); case-insensitively.
 fn allows(allowed: &str, lang: &str) -> bool {
     allowed.eq_ignore_ascii_case(lang)
         || base(allowed).eq_ignore_ascii_case(lang)
@@ -1058,7 +942,6 @@ fn restrict_probs(langs: &[String], sisters: &[Vec<usize>], probs: &[f32], allow
     out
 }
 
-/// See [`Model::detect`]: the likeliest of `candidates`, by its code as listed.
 fn pick(langs: &[String], sisters: &[Vec<usize>], probs: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
     let probs = restrict_probs(langs, sisters, probs, candidates);
     let listed = |l: &str| candidates.iter().copied().find(|c| allows(c, l));
@@ -1066,7 +949,6 @@ fn pick(langs: &[String], sisters: &[Vec<usize>], probs: &[f32], candidates: &[&
         .filter(|&i| if candidates.is_empty() { langs[i] != "other" && langs[i] != "nospeech" } else { listed(&langs[i]).is_some() })
         .max_by(|&a, &b| probs[a].total_cmp(&probs[b]))?;
     let lang = langs[best].as_str();
-    // the more exact of the two codes: "uz-Cyrl" listed for "uz", "ku-Sorani" heard for "ku"
     let code = listed(lang).filter(|c| c.len() >= lang.len()).unwrap_or(lang);
     Some((code.into(), probs[best]))
 }
@@ -1084,7 +966,6 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
     acc.iter().sum::<f32>() + (k8..k).map(|p| a[p] * b[p]).sum::<f32>()
 }
 
-/// LayerNorm (eps 1e-5) over each row of length d, in place.
 fn layer_norm(x: &mut [f32], d: usize, w: &[f32], b: &[f32]) {
     layer_norm_inplace(x, d, w, b);
 }
@@ -1104,12 +985,11 @@ mod restrict_tests {
         let langs: Vec<String> = ["ku-Sorani", "ku-Kurmanji", "uz", "other"].iter().map(|s| s.to_string()).collect();
         let sisters = vec![Vec::new(); 4];
         let p = restrict_probs(&langs, &sisters, &[0.3, 0.3, 0.2, 0.2], &["ku"]);
-        assert!(p[0] > 0.29 && p[1] > 0.29 && p[2] == 0.0); // uz: to "other"
+        assert!(p[0] > 0.29 && p[1] > 0.29 && p[2] == 0.0);
         let p = restrict_probs(&langs, &sisters, &[0.3, 0.3, 0.2, 0.2], &["ku-Sorani", "uz-Cyrl"]);
         assert!(p[0] > 0.0 && p[1] == 0.0 && p[2] > 0.0);
     }
 
-    /// One language out, always a listed one, by a code the recognizer takes.
     #[test]
     fn pick_is_one_of_the_candidates() {
         let l = langs(&["en", "ru", "uk", "uz", "sr", "ku-Sorani", "ku-Kurmanji", "other"]);
@@ -1117,14 +997,14 @@ mod restrict_tests {
         let code = |p: [f32; 8], c: &[&str]| pick(&l, &s, &p, c).map(|(c, _)| c);
         let uk = [0.1, 0.2, 0.6, 0.0, 0.0, 0.0, 0.0, 0.1];
         assert_eq!(code(uk, &["en", "ru", "uk"]).as_deref(), Some("uk"));
-        assert_eq!(code(uk, &["en", "ru"]).as_deref(), Some("ru")); // the close language
-        assert_eq!(code(uk, &["en"]).as_deref(), Some("en")); // never "other"
+        assert_eq!(code(uk, &["en", "ru"]).as_deref(), Some("ru"));
+        assert_eq!(code(uk, &["en"]).as_deref(), Some("en"));
         assert_eq!(code(uk, &[]).as_deref(), Some("uk"));
         assert_eq!(code(uk, &["xx"]), None);
         assert_eq!(code([0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.9], &[]).as_deref(), Some("uz"));
         let uz = [0.1, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.0];
         assert_eq!(code(uz, &["en", "uz-Cyrl"]).as_deref(), Some("uz-Cyrl"));
-        assert_eq!(code(uz, &["en", "uz-Latn", "uz-Cyrl"]).as_deref(), Some("uz-Latn")); // the first listed
+        assert_eq!(code(uz, &["en", "uz-Latn", "uz-Cyrl"]).as_deref(), Some("uz-Latn"));
         let sr = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
         assert_eq!(code(sr, &["sr_latn", "en"]).as_deref(), Some("sr_latn"));
         let ku = [0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.3, 0.0];
@@ -1172,8 +1052,6 @@ mod restrict_tests {
 mod parallel_tests {
     use super::*;
 
-    /// The same probabilities on any number of threads (the model file in $TINYLID_MODEL, else tinylid.bin next to
-    /// the crate; skipped without one).
     #[test]
     fn parallel_matches_serial() {
         let path = std::env::var("TINYLID_MODEL").unwrap_or_else(|_| String::from(concat!(env!("CARGO_MANIFEST_DIR"), "/models/tinylid.bin")));
