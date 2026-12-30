@@ -16,6 +16,7 @@ type AskWindow = Window & {
   __fakeHostAsk: { barDone: number; notSent: number }
   __fakeHostScreen: (field: Screen | null) => void
   __fakeHostScreenNow: () => { text: string | null; turns: number }
+  __fakeHostOtherApp: () => void
   __fakeHostCard: {
     copied: string | null
     drawn: ({ at: { x: number; y: number } | null } | null)[]
@@ -39,6 +40,9 @@ export const cardPlace = (card: Page) =>
     const drawn = (window as unknown as AskWindow).__fakeHostCard.drawn.at(-1)
     return drawn?.at ?? null
   })
+
+export const anotherAppComes = (card: Page) =>
+  card.evaluate(() => (window as unknown as AskWindow).__fakeHostOtherApp())
 
 export const cardLeaves = (card: Page) =>
   card

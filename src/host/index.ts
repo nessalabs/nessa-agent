@@ -84,6 +84,7 @@ export {
   closeCard,
   pickOnCard,
   copyFromCard,
+  stepOnCard,
   screenRead,
   screenType,
   askPicture,
@@ -213,3 +214,4 @@ export {
   runSshHost,
   type SshForward,
 } from "./window"
+export type { HostDrawing, HostMark } from "./ipc-contract"

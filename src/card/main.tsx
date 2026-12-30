@@ -12,6 +12,7 @@ import {
   onCard,
   onCardMouse,
   pickOnCard,
+  stepOnCard,
 } from "../host"
 import { cardPage } from "./application/card-page"
 import { ScreenCard } from "./ui/screen-card"
@@ -24,6 +25,7 @@ const page = cardPage({
   close: closeCard,
   pick: pickOnCard,
   copy: copyFromCard,
+  step: stepOnCard,
 })
 
 const container = document.getElementById("root")

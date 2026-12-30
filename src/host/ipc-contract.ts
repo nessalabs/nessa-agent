@@ -2,6 +2,8 @@ import type {
   ScreenField,
   ScreenRefusal,
   ShortcutsDocument,
+  ScreenDrawing,
+  ScreenMarkKind,
 } from "@nessa/client/internal"
 import type { ApiKeyAgent } from "../onboarding/application/ports"
 import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
@@ -274,13 +276,21 @@ export interface HostCommands {
   card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
   card_now: { args: undefined; result: HostCard | null; role: "panel" }
   card_sized: {
-    args: { number: number; size: { width: number; height: number } }
+    args: {
+      number: number
+      sizes: { card: HostSize; labels: readonly (HostSize | null)[] }
+    }
     result: HostCardPlace | null
     role: "panel"
   }
   card_close: { args: { number: number }; result: void; role: "panel" }
   card_pick: { args: { number: number; label: string }; result: void; role: "panel" }
   card_copy: { args: { number: number }; result: void; role: "panel" }
+  card_step: {
+    args: { number: number; to: "next" | "back" }
+    result: void
+    role: "panel"
+  }
   ask_panel_open: { args: undefined; result: boolean; role: "panel" }
   ask_not_sent: { args: undefined; result: void; role: "panel" }
   speech_model_read: { args: undefined; result: unknown; role: "both" }
@@ -357,12 +367,36 @@ export interface HostPoint {
   readonly y: number
 }
 
+export interface HostSize {
+  readonly width: number
+  readonly height: number
+}
+
+export interface HostMark {
+  readonly kind: ScreenMarkKind
+  readonly from: HostPoint
+  readonly to: HostPoint
+  readonly label: string | null
+}
+
+type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
+
+export type HostDrawing = Fixed<ScreenDrawing>
+
 export interface HostCard {
   readonly number: number
+  readonly turn: string
   readonly near: HostPoint
   readonly at: HostPoint | null
+  readonly marks: readonly HostMark[]
   readonly face:
-    | { readonly kind: "line"; readonly text: string; readonly copy: string | null }
+    | {
+        readonly kind: "line"
+        readonly text: string
+        readonly copy: string | null
+        readonly drawing: HostDrawing | null
+        readonly step: number
+      }
     | {
         readonly kind: "question"
         readonly question: string
@@ -375,6 +409,12 @@ export interface HostCard {
 export interface HostCardPlace {
   readonly corner: HostPoint
   readonly tip: HostPoint | null
+  readonly marks: readonly {
+    readonly from: HostPoint
+    readonly to: HostPoint
+    readonly label: HostPoint | null
+    readonly isLabelTurned: boolean
+  }[]
   readonly isLeft: boolean
   readonly isAbove: boolean
 }
@@ -383,6 +423,8 @@ export type HostCardTold =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
   | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
+  | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
+  | { readonly kind: "movedOn"; readonly number: number }
 
 export interface HostAsk {
   readonly id: number

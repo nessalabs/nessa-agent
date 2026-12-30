@@ -41,6 +41,7 @@ pub struct Front {
 
 pub trait Mac: Send + Sync {
     fn front(&self) -> Option<Front>;
+    fn front_process(&self) -> Option<i32>;
     fn runs(&self, process: i32) -> bool;
     fn presses(&self) -> u32;
     fn copies(&self) -> u64;
@@ -234,6 +235,14 @@ impl Fields {
         let desk = held(&self.desk);
         let turn = desk.turns.iter().find(|each| each.id == turn);
         turn.map(|turn| turn.front.clone()).ok_or(Cannot::Over)
+    }
+
+    pub fn process_of(&self, turn: &str) -> Option<i32> {
+        self.front_of(turn).ok().map(|front| front.process)
+    }
+
+    pub fn is_in_front(&self, process: i32) -> bool {
+        self.mac.front_process() == Some(process)
     }
 
     fn runs(&self, turn: &str) -> bool {

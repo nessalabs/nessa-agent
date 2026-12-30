@@ -371,10 +371,24 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
             "read_field" | "type_text" | "show_card" => {
-                super::super::screen_tools::checked(tool, arguments).map(|_| ())
+                super::super::screen_tools::checked(tool, arguments)
+                    .map(|_| ())
+                    .map_err(|refusal| refusal.code)
             }
             "list_threads" => super::super::project_tools::checked(arguments).map(|_| ()),
             _ => panic!("uncovered published tool: {tool}"),
+        }
+    }
+    fn sample(field: &str, shape: &Value) -> Value {
+        let spot = |x, y| json!({"x": x, "y": y});
+        match field {
+            "marks" => json!([{"kind": "box", "from": spot(1, 1), "to": spot(9, 9)}]),
+            "drawing" => {
+                let points = [spot(1, 1), spot(9, 9)];
+                let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
+                json!({"parts": [part], "steps": [{}]})
+            }
+            _ => example(shape),
         }
     }
     fn example(shape: &Value) -> Value {
@@ -432,12 +446,12 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
         }
         for (field, shape) in properties {
             let mut arguments = base.clone();
-            arguments.insert(field.clone(), example(shape));
+            arguments.insert(field.clone(), sample(field, shape));
             assert!(
                 decode(name, Value::Object(arguments.clone())).is_ok(),
                 "valid {name}.{field}"
             );
-            let valid = example(shape);
+            let valid = sample(field, shape);
             let key = valid
                 .as_str()
                 .map_or_else(|| valid.to_string(), str::to_owned);

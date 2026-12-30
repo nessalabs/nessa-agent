@@ -56,12 +56,18 @@ export function askedPlace(
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
-    const { kind, text, reading, replace, at, copy } = action
+    const { kind, text, reading, replace, at, copy, marks, drawing } = action
     const held = turns.get(turn)
     if (!held) return { outcome: "refused", code: "over" }
     if (kind === "show") {
       if (text === undefined) return { outcome: "unsure" }
-      const line = { text, ...(at ? { at } : {}), ...(copy ? { copy } : {}) }
+      const line = {
+        text,
+        ...(at ? { at } : {}),
+        ...(copy ? { copy } : {}),
+        ...(marks?.length ? { marks } : {}),
+        ...(drawing ? { drawing } : {}),
+      }
       return card.said({ turn, near: held.near }, line).then(
         () => ({ outcome: "shown" }),
         () => ({ outcome: "unsure" }),

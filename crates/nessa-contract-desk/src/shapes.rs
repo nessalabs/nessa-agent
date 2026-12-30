@@ -569,12 +569,158 @@ pub struct ScreenAction {
     pub at: Option<ScreenSpot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Vec<ScreenMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<ScreenDrawing>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenSpot {
     pub x: u64,
     pub y: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenMarkKind {
+    #[serde(rename = "circle")]
+    Circle,
+    #[serde(rename = "box")]
+    Box,
+    #[serde(rename = "underline")]
+    Underline,
+    #[serde(rename = "arrow")]
+    Arrow,
+    #[serde(rename = "bracket")]
+    Bracket,
+}
+impl ScreenMarkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Circle => "circle",
+            Self::Box => "box",
+            Self::Underline => "underline",
+            Self::Arrow => "arrow",
+            Self::Bracket => "bracket",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenMark {
+    pub kind: ScreenMarkKind,
+    pub from: ScreenSpot,
+    pub to: ScreenSpot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DrawnKind {
+    #[serde(rename = "line")]
+    Line,
+    #[serde(rename = "arrow")]
+    Arrow,
+    #[serde(rename = "box")]
+    Box,
+    #[serde(rename = "circle")]
+    Circle,
+    #[serde(rename = "shape")]
+    Shape,
+    #[serde(rename = "word")]
+    Word,
+}
+impl DrawnKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Line => "line",
+            Self::Arrow => "arrow",
+            Self::Box => "box",
+            Self::Circle => "circle",
+            Self::Shape => "shape",
+            Self::Word => "word",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DrawnColor {
+    #[serde(rename = "ink")]
+    Ink,
+    #[serde(rename = "gray")]
+    Gray,
+    #[serde(rename = "white")]
+    White,
+    #[serde(rename = "blue")]
+    Blue,
+    #[serde(rename = "green")]
+    Green,
+    #[serde(rename = "yellow")]
+    Yellow,
+    #[serde(rename = "red")]
+    Red,
+    #[serde(rename = "brown")]
+    Brown,
+}
+impl DrawnColor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ink => "ink",
+            Self::Gray => "gray",
+            Self::White => "white",
+            Self::Blue => "blue",
+            Self::Green => "green",
+            Self::Yellow => "yellow",
+            Self::Red => "red",
+            Self::Brown => "brown",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawnSpot {
+    pub x: u64,
+    pub y: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawnMove {
+    pub names: Vec<String>,
+    pub x: i64,
+    pub y: i64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawnHeight {
+    pub name: String,
+    pub height: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawnPart {
+    pub name: String,
+    pub kind: DrawnKind,
+    pub color: DrawnColor,
+    pub points: Vec<DrawnSpot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filled: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawingStep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<Vec<DrawnMove>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heights: Option<Vec<DrawnHeight>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenDrawing {
+    pub parts: Vec<DrawnPart>,
+    pub steps: Vec<DrawingStep>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

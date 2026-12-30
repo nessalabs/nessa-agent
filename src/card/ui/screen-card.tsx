@@ -9,6 +9,8 @@ import type {
   PageCard,
 } from "../application/card-page"
 import { CardChoices } from "./choices"
+import { CardDrawing } from "./drawing"
+import { Marks } from "./marks"
 import { Pointer } from "./pointer"
 import "./screen-card.css"
 
@@ -28,8 +30,13 @@ function valueUnder(at: CardPageShown["mouse"]): string | null {
   return found?.closest<HTMLButtonElement>(".screen-card-choices button")?.value ?? null
 }
 
+const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
+  width: offsetWidth,
+  height: offsetHeight,
+})
+
 function Shown({
-  card: { number, face },
+  card: { number, marks, face },
   shown: { place, mouse, isLeaving, copied },
   page,
 }: {
@@ -38,13 +45,14 @@ function Shown({
   page: CardPage
 }) {
   const view = useRef<HTMLElement>(null)
+  const labels = useRef<(HTMLElement | null)[]>([])
   useLayoutEffect(() => {
     const element = view.current
     if (!element) return
     const measure = () =>
       page.measured(number, {
-        width: element.offsetWidth,
-        height: element.offsetHeight,
+        card: sizeOf(element),
+        labels: labels.current.map((label) => label && sizeOf(label)),
       })
     measure()
     const sizes = new ResizeObserver(measure)
@@ -55,6 +63,7 @@ function Shown({
   const { corner = { x: 0, y: 0 }, isLeft = false, isAbove = false } = place ?? {}
   return (
     <div data-in={(place !== null && !isLeaving) || undefined} className="screen-card-in">
+      <Marks marks={marks} put={place?.marks ?? []} labels={labels} />
       {place ? <Pointer place={place} /> : null}
       <MiniView
         ref={view}
@@ -73,6 +82,7 @@ function Shown({
           copied={copied}
           onPick={(label) => page.pick(number, label)}
           onCopy={() => page.copy(number)}
+          onStep={(to) => page.step(number, to)}
         />
         <button
           type="button"
@@ -94,12 +104,14 @@ function Face({
   copied,
   onPick,
   onCopy,
+  onStep,
 }: {
   face: CardFace
   under: string | null
   copied: CardPageShown["copied"]
   onPick: (label: string) => void
   onCopy: () => void
+  onStep: (to: "next" | "back") => void
 }) {
   if (face.kind === "question") {
     const { question, choices, picked, isFailed } = face
@@ -121,7 +133,9 @@ function Face({
       </>
     )
   }
-  const { text, copy } = face
+  const { text, copy, drawing, step } = face
+  if (drawing)
+    return <CardDrawing drawing={drawing} step={step} text={text} onStep={onStep} />
   return (
     <>
       <p role="status">{text}</p>

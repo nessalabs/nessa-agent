@@ -1,3 +1,5 @@
+use crate::drawing::{Drawing, Mark};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenAction {
     Read,
@@ -10,6 +12,8 @@ pub enum ScreenAction {
         text: String,
         at: Option<ScreenSpot>,
         copy: Option<String>,
+        marks: Vec<Mark>,
+        drawing: Option<Drawing>,
     },
 }
 
@@ -20,6 +24,25 @@ pub struct ScreenSpot {
 }
 
 impl ScreenAction {
+    pub fn letters(&self) -> usize {
+        match self {
+            Self::Read => 0,
+            Self::Type { text, .. } => text.chars().count(),
+            Self::Show {
+                text,
+                copy,
+                marks,
+                drawing,
+                ..
+            } => {
+                text.chars().count()
+                    + copy.as_deref().map_or(0, |copy| copy.chars().count())
+                    + marks.iter().map(Mark::letters).sum::<usize>()
+                    + drawing.as_ref().map_or(0, Drawing::letters)
+            }
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Self::Read => "read",

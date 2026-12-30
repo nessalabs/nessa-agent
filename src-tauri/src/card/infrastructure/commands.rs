@@ -1,8 +1,9 @@
 use tauri::{State, WebviewWindow};
 
-use super::wire::{CardWire, PlaceWire, SizeWire};
+use super::wire::{CardWire, PlaceWire, SizesWire};
 use super::CARD_WINDOW;
 use crate::ask::infrastructure::AskDeps;
+use crate::card::application::StepTo;
 use crate::panel::MAIN_WINDOW;
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -50,10 +51,10 @@ pub(crate) fn card_sized(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     number: u64,
-    size: SizeWire,
+    sizes: SizesWire,
 ) -> Result<Option<PlaceWire>, String> {
     only(&window, CARD_WINDOW)?;
-    Ok(deps.cards.sized(number, size.into()).map(Into::into))
+    Ok(deps.cards.sized(number, &sizes.into()).map(Into::into))
 }
 
 #[tauri::command]
@@ -87,4 +88,16 @@ pub(crate) fn card_copy(
 ) -> Result<(), String> {
     only(&window, CARD_WINDOW)?;
     deps.cards.copy(number)
+}
+
+#[tauri::command]
+pub(crate) fn card_step(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+    to: StepTo,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.step(number, to);
+    Ok(())
 }

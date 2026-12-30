@@ -65,6 +65,9 @@ mod elsewhere {
         fn front(&self) -> Option<Front> {
             None
         }
+        fn front_process(&self) -> Option<i32> {
+            None
+        }
         fn runs(&self, _: i32) -> bool {
             false
         }
