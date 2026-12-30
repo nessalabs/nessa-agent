@@ -14,14 +14,14 @@ pub struct CopySignIns {
 #[async_trait]
 impl SignIns for CopySignIns {
     async fn current(&self) -> Result<Option<SignedIn>, SignInProblem> {
-        let Some(holding) = self
-            .signed_in
-            .hold_current()
-            .await
-            .map_err(|problem| match problem {
-                StoreProblem::Locked => SignInProblem::VaultLocked,
-                StoreProblem::Unavailable => SignInProblem::StorageUnavailable,
-            })?
+        let Some(holding) =
+            self.signed_in
+                .hold_current()
+                .await
+                .map_err(|problem| match problem {
+                    StoreProblem::Locked => SignInProblem::VaultLocked,
+                    StoreProblem::Unavailable => SignInProblem::StorageUnavailable,
+                })?
         else {
             return Ok(None);
         };

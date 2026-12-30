@@ -192,6 +192,7 @@ import type {
   VaultRecoveryCodeParams,
   VaultStatus,
   WorktreeSettings,
+  WorktreeSettingsChange,
 } from "./types.js"
 import type { EmptyResult } from "../shared/types.js"
 
@@ -766,8 +767,9 @@ export interface AreaMethods {
     errors: never
   }
   "worktrees.setSettings": {
-    params: WorktreeSettings
+    params: Omit<WorktreeSettingsChange, "requestId">
     result: WorktreeSettings
+    requestId: true
     errors: never
   }
   "machineFolders.listPlaces": {
