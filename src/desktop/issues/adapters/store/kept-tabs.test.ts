@@ -368,9 +368,42 @@ describe("[PROJ-023|unit] tabs after Nessa starts again", () => {
         apps: [{ appId: "workflows", project: "desktop", keepsChats: true }],
       }),
     )
+    const app = appSpaceOf("workflows")
+    store.dispatch(placesActions.leadShown({ project: app, draftId: "d" }))
+    const { panes } = store.getState().workspace
     list(store, summary("late", "desktop", 900))
     expect(tabs("desktop")).toEqual([])
-    expect(tabs(appSpaceOf("workflows"))).toEqual([chatTabId("late")])
+    expect(tabs(app)).toEqual([chatTabId("late")])
+    expect(tabsOf(store.getState().issues.places, app).front).toBe(leadTab)
+    expect(store.getState().workspace.panes).toBe(panes)
+  })
+
+  it("ends the wait of a project's tab when the app that took it over is closed", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat("desktop", "late")] })
+    const { store, places } = await started(kept)
+    store.dispatch(
+      placesActions.appsListed({
+        apps: [{ appId: "workflows", project: "desktop", keepsChats: true }],
+      }),
+    )
+    store.dispatch(placesActions.appClosed({ appId: "workflows" }))
+    expect(places().waiting).toEqual([])
+  })
+
+  it("moves what waits in a row along when the row is merged into another", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({
+      places: [
+        keptChat(loose, "late", [{ kind: "history" }], 1),
+        { place: "~general/two", front: 0, tabs: [{ kind: "bookmarks" }] },
+      ],
+    })
+    const { store, tabs } = await started(kept)
+    store.dispatch(placesActions.spaceMerged({ from: loose, into: "~general/two" }))
+    list(store, summary("late", "desktop", 900))
+    expect(tabs(loose)).toEqual([])
+    expect(tabs("~general/two")).toContain(chatTabId("late"))
   })
 
   it("lets go of what waits in the Library when it is closed", async () => {

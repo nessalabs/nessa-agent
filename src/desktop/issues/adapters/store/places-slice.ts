@@ -4,7 +4,7 @@ import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project
 import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
-import { isGeneral, spacesOf } from "../../model/general-tabs"
+import { isGeneral, spacesOf, waitingSpacesOf } from "../../model/general-tabs"
 import { isDefaultChannel } from "../../../workspace/model/gateway-id"
 import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
@@ -108,18 +108,19 @@ export function waitingLetIn(
   const shown = state.shown.kind === "project" ? state.shown.project : null
   const emptyOnScreen =
     shown !== null && !hasHome(shown) && tabsOf(state, shown).tabs.length === 0
+  const homeNow = ({ place }: WaitingTab) => placeOfProject(place, state.appProjects)
   const kept = state.waiting.some(
-    (each) => each.place === shown && each.insteadOf !== null,
+    (each) => each.insteadOf !== null && homeNow(each) === shown,
   )
     ? state.waiting.map((each) =>
-        each.place === shown ? { ...each, insteadOf: null } : each,
+        homeNow(each) === shown ? { ...each, insteadOf: null } : each,
       )
     : state.waiting
   const arrived = new Set(
-    kept.filter(({ place, tab }) => {
-      const { project, session } = needsOf(place, tab)
+    kept.filter((each) => {
+      const { project, session } = needsOf(each.place, each.tab)
       return (
-        !(emptyOnScreen && place === shown) &&
+        !(emptyOnScreen && homeNow(each) === shown) &&
         (project === null || listed.project(project)) &&
         (session === null || listed.session(session))
       )
@@ -130,7 +131,7 @@ export function waitingLetIn(
   const { projects, parked } = letIn(
     { projects: state.projects, parked: state.parking.parked },
     [...arrived].flatMap((each) => {
-      const place = placeOfProject(each.place, state.appProjects)
+      const place = homeNow(each)
       return place === each.place || mayOpen(place, each.tab.kind, state)
         ? [{ ...each, place }]
         : []
@@ -315,14 +316,14 @@ export function tabsMovedBetween(
 }
 
 function tabsRemoved(
-  { projects, parking, waiting }: PlacesState,
+  { projects, parking, waiting, appProjects }: PlacesState,
   space: string,
 ): Pick<PlacesState, "projects" | "parking" | "waiting"> {
   return {
     projects: without(projects, space),
     parking: parkedWithout(parking, (_, home) => home === space),
-    waiting: waiting.some(({ place }) => place === space)
-      ? waiting.filter(({ place }) => place !== space)
+    waiting: waiting.some(({ place }) => placeOfProject(place, appProjects) === space)
+      ? waiting.filter(({ place }) => placeOfProject(place, appProjects) !== space)
       : waiting,
   }
 }
@@ -611,13 +612,27 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
-    spaceMerged: (state, { payload }: PayloadAction<{ from: string; into: string }>) =>
-      tabsMovedBetween(
+    spaceMerged: (
+      state,
+      { payload: { from, into } }: PayloadAction<{ from: string; into: string }>,
+    ) => {
+      const next = tabsMovedBetween(
         state,
-        payload.from,
-        payload.into,
-        tabsOf(state, payload.from).tabs.map((tab) => tab.id),
-      ),
+        from,
+        into,
+        tabsOf(state, from).tabs.map((tab) => tab.id),
+      )
+      return next === state || !state.waiting.some(({ place }) => place === from)
+        ? next
+        : {
+            ...next,
+            waiting: state.waiting.map((each) =>
+              each.place === from && mayOpen(into, each.tab.kind, state)
+                ? { ...each, place: into }
+                : each,
+            ),
+          }
+    },
     tabSpunOff: (
       state,
       { payload }: PayloadAction<Project & { tab: string; into: string }>,
@@ -645,7 +660,7 @@ const placesSlice = createSlice({
     ) => {
       const open = [
         ...spacesOf(state.projects, state.parking),
-        ...state.waiting.map(({ place }) => place),
+        ...waitingSpacesOf(state.waiting),
       ]
       const pinned = pinSpace(state.pinned, open, payload.space, payload.pinned)
       return pinned === state.pinned ? state : { ...state, pinned }

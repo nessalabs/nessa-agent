@@ -199,9 +199,10 @@ one look per waiting tab when the lists or the places change, and nothing once
 none waits. A place that was opened keeps the front the person left it with. A
 draft kept on this device counts as a listed chat.
 
-A private page stays private in the slice until its view is closed and its
-address cleared, so there is no moment in which its address belongs to a page
-that is written down.
+A browser view is private or normal for its whole life. Turning Private off ends
+the view and starts an empty normal one (`BrowserView`), and the address is
+cleared before the tab is marked normal, so a private address never belongs to a
+page that is written down, also when the page was still opening or failed.
 
 A page that came back is a page out of sight that was never opened, which
 `BrowserView` draws nothing for, so memory and the network are used only from the click on.

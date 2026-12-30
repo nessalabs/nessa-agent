@@ -84,9 +84,24 @@ export function BrowserView({
   active = true,
   ...region
 }: BrowserProps) {
-  const [owner, setOwner] = useState({ source: forwardSource, generation: 0 })
+  const [owner, setOwner] = useState<{
+    readonly source: BrowserForwardSource | undefined
+    readonly generation: number
+    readonly start?: { readonly url: string; readonly private: boolean }
+  }>({ source: forwardSource, generation: 0 })
   if (owner.source !== forwardSource) {
     setOwner({ source: forwardSource, generation: owner.generation + 1 })
+  }
+  const start = owner.start ?? { url: initialUrl, private: privateTab === true }
+  const turnPrivate = (url: string) => {
+    const priv = !start.private
+    setOwner({
+      source: forwardSource,
+      generation: owner.generation + 1,
+      start: { url, private: priv },
+    })
+    if (!priv) onLocationChange?.({ url: "", favicon: null, title: null, audible: false })
+    onPrivateChange?.(priv)
   }
   return (
     <BrowserBoundary
@@ -100,7 +115,7 @@ export function BrowserView({
         <OwnedBrowser
           {...region}
           forwardSource={forwardSource}
-          initialUrl={initialUrl}
+          initialUrl={start.url}
           onLocationChange={onLocationChange}
           onPicture={onPicture}
           onPageGone={onPageGone}
@@ -110,12 +125,12 @@ export function BrowserView({
           peek={peek}
           trailing={trailing}
           bar={bar}
-          privateTab={privateTab}
+          privateTab={start.private}
           onOpenTab={onOpenTab}
           onOpenPreview={onOpenPreview}
           onPagePress={onPagePress}
           onPageKey={onPageKey}
-          onPrivateChange={onPrivateChange}
+          onPrivate={turnPrivate}
           onOpenHistory={onOpenHistory}
           onOpenBookmarks={onOpenBookmarks}
           onAsk={onAsk}
@@ -145,13 +160,13 @@ function OwnedBrowser({
   onOpenPreview,
   onPagePress,
   onPageKey,
-  onPrivateChange,
+  onPrivate,
   onOpenHistory,
   onOpenBookmarks,
   onAsk,
   pageAsk,
   ...region
-}: BrowserProps) {
+}: Omit<BrowserProps, "onPrivateChange"> & { onPrivate: (url: string) => void }) {
   const [disconnect, setDisconnect] = useState(0)
   const address = useRef(initialUrl)
   const generation = useRef(0)
@@ -291,7 +306,7 @@ function OwnedBrowser({
             onOpenPreview={onOpenPreview}
             onPagePress={onPagePress}
             onPageKey={onPageKey}
-            onPrivateChange={onPrivateChange}
+            onPrivate={onPrivate}
             onOpenHistory={onOpenHistory}
             onOpenBookmarks={onOpenBookmarks}
             {...(onAsk ? { onAsk } : {})}

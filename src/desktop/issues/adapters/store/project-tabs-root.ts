@@ -326,6 +326,10 @@ function stillShown(root: Root, drawn: Drawn): boolean {
     : shown.includes(lead)
 }
 
+const isListed = (workspace: WorkspaceState, sessionId: string): boolean =>
+  sessionOf(workspace, sessionId) !== undefined ||
+  Object.hasOwn(workspace.drafts, sessionId)
+
 function openDrawn(
   reducer: RootReducer,
   root: Root,
@@ -345,12 +349,9 @@ function openDrawn(
         draftId: draftId ?? leadOf(root.workspace, drawn.project),
       }),
     )
-  const listed =
-    sessionOf(root.workspace, drawn.sessionId) !== undefined ||
-    Object.hasOwn(root.workspace.drafts, drawn.sessionId)
   return reducer(
     root,
-    listed
+    isListed(root.workspace, drawn.sessionId)
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
@@ -1039,8 +1040,7 @@ function lettingIn(reducer: RootReducer): RootReducer {
       after,
       waitingLetIn(issues.places, {
         project: (id) => projects.has(id),
-        session: (id) =>
-          sessionOf(workspace, id) !== undefined || Object.hasOwn(workspace.drafts, id),
+        session: (id) => isListed(workspace, id),
       }),
     )
   }

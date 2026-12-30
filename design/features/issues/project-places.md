@@ -108,7 +108,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Tier: full
 - **PROJ-023**: The tabs open in projects, Recents, the Library and apps are there again after Nessa quits or updates, in the same order, with each place's own tab in front, parked tabs on their pill and pinned rows pinned (Saurav, 2026-12-30: "Yes, bring all tabs back"). Nessa opens on Tasks as before, and a page loads only when its tab is opened. A private page is never written down. A terminal, a New tab and an empty browser end with the app, and so does which tabs stood side by side. A chat's tab, and every tab in a project, shows again once that chat or project is listed, in the spot it had, and never opens by itself or takes the front from what the person chose meanwhile. Damaged or missing storage gives no tabs, never a window that fails.
   Required scenarios: tabs-come-back-after-a-restart
-  Check: `src/desktop/issues/model/kept-tabs.test.ts`, `src/desktop/issues/adapters/store/kept-tabs.test.ts`.
+  Check: `src/desktop/issues/model/kept-tabs.test.ts`, `src/desktop/issues/adapters/store/kept-tabs.test.ts`, `src/desktop/browser/browser-view.test.tsx` (a private page never gives its address away).
   Tier: full
 
 ### Which tabs come back

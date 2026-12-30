@@ -1,4 +1,4 @@
-import type { ParkedTab } from "./parked-tabs"
+import { parkedKey, type ParkedTab } from "./parked-tabs"
 import { close, noTabs, type ProjectTab, type ProjectTabs } from "./project-tabs"
 import { spaceOf } from "./space"
 
@@ -60,7 +60,7 @@ export function letIn<T extends TabsInPlaces>(
       return {
         ...held,
         projects: { ...held.projects, [place]: at },
-        parked: [...held.parked, { key: `${place}/${tab.id}`, project: place, tab }],
+        parked: [...held.parked, { key: parkedKey(place, tab.id), project: place, tab }],
       }
     const index = at.tabs.reduce(
       (after, each, position) => (behind.includes(each.id) ? position + 1 : after),

@@ -42,7 +42,13 @@ import {
   selectTab,
   showProject,
 } from "../adapters/store/project-tabs-commands"
-import { cloudAddressOf, isGeneral, lonePage, spacesOf } from "../model/general-tabs"
+import {
+  cloudAddressOf,
+  isGeneral,
+  lonePage,
+  spacesOf,
+  waitingSpacesOf,
+} from "../model/general-tabs"
 import { pinnedFirst } from "../model/pinned-spaces"
 import { librarySpace } from "../model/space"
 import {
@@ -118,9 +124,9 @@ export function GeneralTabs({ active }: { active: boolean }) {
             type="button"
             className="issues-side-clear"
             onClick={() => {
-              const unseen = waiting
-                .map(({ place }) => place)
-                .filter((place) => isGeneral(place) && !pinned.includes(place))
+              const unseen = waitingSpacesOf(waiting).filter(
+                (space) => !pinned.includes(space),
+              )
               for (const space of new Set([librarySpace, ...loose, ...unseen]))
                 closeSpace(space)
             }}

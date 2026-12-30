@@ -2,6 +2,7 @@ import { isLoopback } from "../../browser/browser-forwards"
 import { parseRemoteQualifiedId } from "../../workspace/model/gateway-id"
 import type { Parking } from "./parked-tabs"
 import type { BrowserTab, ProjectTabs } from "./project-tabs"
+import type { WaitingTab } from "./waiting-tabs"
 
 const generalPrefix = "~general"
 
@@ -26,6 +27,10 @@ export function spacesOf(
       ((projects[project]?.tabs.length ?? 0) > 0 || parkedIn.has(project)),
   )
   return spaces.length > 0 ? spaces : emptySpaces
+}
+
+export function waitingSpacesOf(waiting: readonly WaitingTab[]): readonly string[] {
+  return waiting.map(({ place }) => place).filter(isGeneral)
 }
 
 export function cloudAddressOf(page: BrowserTab): string | null {
