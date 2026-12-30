@@ -1,9 +1,10 @@
 use super::*;
 use crate::workspaces::domain::BoatConnection;
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Caller, Clock, ObservationClock},
     domain::Passphrase,
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 struct Time;
 impl Clock for Time {

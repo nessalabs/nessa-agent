@@ -1,9 +1,10 @@
-//! One monotonic timer for absolute deadlines.
+//! Shared time and cryptographic entropy seams at the process boundary.
 //!
-//! The SDK's protocol clock and the server's environment waits share this
-//! implementation. Wall-clock reads stay with the caller that already captured
-//! the instant. `within` polls the operation first and does not let a spent
-//! cooperative budget hide an expired deadline.
+//! The SDK's protocol clock and the server's environment waits share [`Timer`].
+//! Wall-clock timestamps use [`WallClock`] / [`SystemWallClock`], and
+//! cryptographic randomness uses [`Entropy`] / [`OsEntropy`]. `within` polls
+//! the operation first and does not let a spent cooperative budget hide an
+//! expired deadline.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
@@ -47,6 +48,36 @@ impl Add<Duration> for Moment {
 }
 
 pub mod clock;
+mod entropy;
+
+pub use entropy::{Entropy, EntropyError, OsEntropy};
+
+/// Wall-clock time for timestamps people read and records keep.
+///
+/// Never use a wall clock to measure a wait or deadline; use [`Timer`] for
+/// monotonic time.
+pub trait WallClock: Send + Sync {
+    /// Milliseconds since the Unix epoch.
+    fn now_ms(&self) -> u64;
+
+    /// Seconds since the Unix epoch.
+    fn now_secs(&self) -> u64 {
+        self.now_ms() / 1_000
+    }
+}
+
+/// The process wall clock, reading [`clock::wall_now`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemWallClock;
+
+impl WallClock for SystemWallClock {
+    fn now_ms(&self) -> u64 {
+        clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+            .unwrap_or(0)
+    }
+}
 
 /// Resolves once the timer has reached the moment it was asked to wait for.
 pub type Sleep = Pin<Box<dyn Future<Output = ()> + Send>>;

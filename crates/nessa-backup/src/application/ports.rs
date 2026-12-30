@@ -83,10 +83,6 @@ pub struct PublishedRecord {
     pub bytes: Vec<u8>,
 }
 
-pub trait ExportClock: Send + Sync {
-    fn unix_ms(&self) -> u64;
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MacError {
     Key,

@@ -4,7 +4,7 @@ use nessa_auth_pairing::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
 };
 use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
-use nessa_timer::TokioTimer;
+use nessa_timer::{OsEntropy, TokioTimer};
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream as StdStream},
@@ -28,7 +28,7 @@ async fn a_gateway_and_a_reader_on_blocking_sockets_are_joined_over_tcp_and_stop
     let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
     let relay = Relay::new(
         timer.clone(),
-        Arc::new(OsRelayEntropy),
+        Arc::new(OsEntropy),
         Arc::new(Ed25519Proofs),
         RelayLimits::default(),
     );

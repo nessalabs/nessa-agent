@@ -853,13 +853,12 @@ fn run_script(shell: &std::path::Path) -> &'static str {
 mod tests {
     use super::clock;
     use crate::terminal::{
-        GridSize, OpenRequest, SystemTerminalClock, TerminalError, TerminalHub, TerminalKind,
-        TerminalLink, TerminalOwner, TerminalSignal, TerminalSignals,
+        GridSize, OpenRequest, TerminalError, TerminalHub, TerminalKind, TerminalLink,
+        TerminalOwner, TerminalSignal, TerminalSignals,
     };
+    use nessa_timer::SystemWallClock;
     use pty_runtime::{ProcessError, Runtime, RuntimeError, RuntimeOptions, SessionId};
-    use std::path::Path;
-    use std::sync::Arc;
-    use std::time::Duration;
+    use std::{path::Path, sync::Arc, time::Duration};
 
     #[test]
     fn a_failed_start_is_certain_only_when_the_program_never_ran() {
@@ -973,7 +972,7 @@ mod tests {
             .expect("pty runtime"),
         );
         let engine = Arc::new(super::GhosttyEngine::new(Arc::clone(&runtime)));
-        let hub = TerminalHub::with_resume(Some(engine), Arc::new(SystemTerminalClock), resume);
+        let hub = TerminalHub::with_resume(Some(engine), Arc::new(SystemWallClock), resume);
         let person = TerminalOwner {
             organization: "org".into(),
             principal: "p".into(),

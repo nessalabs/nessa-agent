@@ -1,12 +1,12 @@
 use super::*;
 use crate::relay::{
-    application::{Relay, RelayEntropy, RelayLimits, RelayProofs},
+    application::{Relay, RelayLimits, RelayProofs},
     infrastructure::Ed25519Proofs,
 };
 use nessa_auth_pairing::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
 };
-use nessa_timer::manual::ManualTimer;
+use nessa_timer::{manual::ManualTimer, Entropy, EntropyError};
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use tokio::{
     io::{duplex, AsyncReadExt, AsyncWriteExt, DuplexStream},
@@ -74,10 +74,11 @@ impl RelayDial<DuplexStream> for Scripted {
 
 #[derive(Default)]
 struct Counting(AtomicU8);
-impl RelayEntropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) {
+impl Entropy for Counting {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), EntropyError> {
         let next = self.0.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         bytes.fill(next);
+        Ok(())
     }
 }
 

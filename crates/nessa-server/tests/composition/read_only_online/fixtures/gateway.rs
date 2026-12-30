@@ -843,7 +843,7 @@ async fn live_control(
 async fn serve_relay(root: &Path) -> RelayAddress {
     use crate::relay::{
         application::{Relay, RelayLimits},
-        infrastructure::{serve_tcp, Ed25519Proofs, OsRelayEntropy},
+        infrastructure::{serve_tcp, Ed25519Proofs},
     };
     use crate::timer::{Timer, TokioTimer};
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -852,7 +852,7 @@ async fn serve_relay(root: &Path) -> RelayAddress {
     let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
     let relay = Relay::new(
         timer.clone(),
-        Arc::new(OsRelayEntropy),
+        Arc::new(nessa_timer::OsEntropy),
         Arc::new(Ed25519Proofs),
         RelayLimits::default(),
     );

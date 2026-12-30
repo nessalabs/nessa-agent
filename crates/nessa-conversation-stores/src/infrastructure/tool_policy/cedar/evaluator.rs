@@ -1,4 +1,4 @@
-use cedar_policy::{Authorizer, Context, Entity, PolicySet, RestrictedExpression};
+use cedar_policy::{Context, Entity, PolicySet, RestrictedExpression};
 use std::sync::Arc;
 
 use crate::application::{ToolDecision, ToolInitiator, ToolPolicyEvaluator, ToolPolicyUnavailable};
@@ -14,7 +14,6 @@ pub(super) const TOOL_CALL: &str = "tool.call";
 
 pub struct CedarToolPolicyEvaluator {
     bundle: Bundle,
-    authorizer: Authorizer,
     grants: Validated<String, ToolRules, Result<Arc<PolicySet>, ToolPolicyUnavailable>>,
 }
 
@@ -26,7 +25,6 @@ impl CedarToolPolicyEvaluator {
     fn with_bundle(bundle: Bundle) -> Self {
         Self {
             bundle,
-            authorizer: Authorizer::new(),
             grants: Validated::new(),
         }
     }
@@ -58,7 +56,7 @@ impl CedarToolPolicyEvaluator {
             others: Vec::new(),
             context: Context::empty(),
         };
-        decide(&self.authorizer, &self.bundle, policies, ask)
+        decide(&self.bundle, policies, ask)
     }
 }
 

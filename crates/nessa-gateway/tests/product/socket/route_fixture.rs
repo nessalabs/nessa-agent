@@ -12,7 +12,7 @@ use nessa_contract_desk::shapes::{
     ServerHealthResult,
 };
 use nessa_conversation_stores::infrastructure::{
-    LocalConversationStore, MonotonicReviewNoticeClock,
+    LocalConversationStore,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -357,7 +357,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     .with_build_version("0.0.0-test")
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
         Arc::new(conversation_support::RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     )))
     .with_areas(about_this_gateway(authority.clone()));
     (state, authority)

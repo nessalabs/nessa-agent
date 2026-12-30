@@ -20,17 +20,17 @@ mod windows_backend;
 #[cfg(all(test, unix))]
 use nessa_local_storage::publish_new;
 use nessa_local_storage::{create_directory, OpenMode};
+use nessa_timer::WallClock;
 use serde_json::{json, Value};
-
 use sha2::Digest;
 
 use crate::application::{
     current_journal_is_live, current_journal_is_trusted, current_staging_id, AnchoredRoot,
-    CutMaterializer, DecisionAuditError, DeferredSessionSource, ExportClock, FetchProgress,
-    JournalFields, LoadedTree, MacKey, PreparedCut, Promoted, PublicationIds, PublishedSession,
-    QuarantineLayout, RestoreAudit, RestoreEvidence, RestoreHold, SealFields,
-    SealedInventoryReader, SessionAttempt, SessionCut, SessionSourceError, StagedTreeOwner,
-    Staging, StagingIds, TreeId, VerificationFormat, VerificationLimits, VerificationSource,
+    CutMaterializer, DecisionAuditError, DeferredSessionSource, FetchProgress, JournalFields,
+    LoadedTree, MacKey, PreparedCut, Promoted, PublicationIds, PublishedSession, QuarantineLayout,
+    RestoreAudit, RestoreEvidence, RestoreHold, SealFields, SealedInventoryReader, SessionAttempt,
+    SessionCut, SessionSourceError, StagedTreeOwner, Staging, StagingIds, TreeId,
+    VerificationFormat, VerificationLimits, VerificationSource,
 };
 use crate::domain::{
     conversation_is_fenced, credential_is_fenced, encode_deferred, encode_identity, fresher_fences,
@@ -3512,7 +3512,7 @@ pub struct FileRestoreAudit<C> {
     gate: Mutex<()>,
 }
 
-impl<C: ExportClock> FileRestoreAudit<C> {
+impl<C: WallClock> FileRestoreAudit<C> {
     pub fn open(directory: impl Into<PathBuf>, clock: C) -> std::io::Result<Self> {
         let directory = directory.into();
         create_directory(&directory)?;
@@ -3525,7 +3525,7 @@ impl<C: ExportClock> FileRestoreAudit<C> {
     }
 }
 
-impl<C: ExportClock> RestoreAudit for FileRestoreAudit<C> {
+impl<C: WallClock> RestoreAudit for FileRestoreAudit<C> {
     fn append(&self, evidence: &RestoreEvidence<'_>) -> Result<(), DecisionAuditError> {
         let _gate = self
             .gate
@@ -3546,7 +3546,7 @@ impl<C: ExportClock> RestoreAudit for FileRestoreAudit<C> {
             "attestations": evidence.attestations,
             "journalDigest": evidence.journal_digest,
             "rootGeneration": evidence.root_generation,
-            "observedAtMs": self.clock.unix_ms(),
+            "observedAtMs": self.clock.now_ms(),
         }))
         .map_err(|_| DecisionAuditError::NotStored)?;
         let mut text = if self.path.is_file() {
@@ -4113,8 +4113,8 @@ fn a_restore_audit_waits_for_the_directory_lock() {
     use std::time::Duration;
 
     struct Clock;
-    impl ExportClock for Clock {
-        fn unix_ms(&self) -> u64 {
+    impl WallClock for Clock {
+        fn now_ms(&self) -> u64 {
             1
         }
     }
@@ -4180,8 +4180,8 @@ fn a_restore_audit_waits_for_the_directory_lock() {
 #[test]
 fn a_sealed_audit_names_the_journal_digest() {
     struct Clock;
-    impl ExportClock for Clock {
-        fn unix_ms(&self) -> u64 {
+    impl WallClock for Clock {
+        fn now_ms(&self) -> u64 {
             1
         }
     }
@@ -4244,8 +4244,8 @@ fn a_sealed_audit_names_the_journal_digest() {
 #[test]
 fn journal_trust_survives_audit_reopen_and_tracks_the_latest_generation() {
     struct Clock;
-    impl ExportClock for Clock {
-        fn unix_ms(&self) -> u64 {
+    impl WallClock for Clock {
+        fn now_ms(&self) -> u64 {
             1
         }
     }

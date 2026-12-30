@@ -10,9 +10,7 @@ use nessa_auth::application::{
     ports::{Clock, CredentialEvidence},
     session::AuthenticateSession,
 };
-use nessa_conversation_stores::infrastructure::{
-    DurableReviewNoticeAudit, MonotonicReviewNoticeClock,
-};
+use nessa_conversation_stores::infrastructure::DurableReviewNoticeAudit;
 use nessa_sdk::{executions::ExecutionId, permissions::PermissionId};
 use std::{future::Ready, pin::Pin, sync::Condvar};
 use tokio::sync::{Notify, Semaphore};
@@ -22,7 +20,7 @@ async fn review_audit_admission_is_fenced_and_pending_metadata_prevents_confirma
     let fixture = HostProductFixture::new().await;
     let auditor = Arc::new(ReviewNoticeAuditor::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     ));
     let admitted = auditor.admit().await.unwrap();
     let state = fixture.state().with_review_notice_auditor(auditor.clone());
@@ -62,7 +60,7 @@ async fn review_audit_admission_is_fenced_and_pending_metadata_prevents_confirma
 async fn review_audit_ready_completion_wins_expired_deadline() {
     let auditor = ReviewNoticeAuditor::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     );
     let admitted = auditor.admit().await.unwrap();
     auditor.close();
@@ -153,7 +151,7 @@ async fn review_audit_host_shutdown_joins_physical_write_and_queued_selection() 
     });
     let auditor = Arc::new(ReviewNoticeAuditor::new(
         sink.clone(),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     ));
     let fixture = HostProductFixture::new().await;
     let state = fixture.state().with_review_notice_auditor(auditor);
@@ -273,7 +271,7 @@ async fn review_audit_host_shutdown_joins_physical_write_and_queued_selection() 
 async fn review_audit_cancelled_cleanup_retains_unknown_outcome() {
     let auditor = ReviewNoticeAuditor::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     );
     let admitted = auditor.admit().await.unwrap();
     auditor.close();
@@ -303,7 +301,7 @@ async fn review_audit_cancelled_cleanup_retains_unknown_outcome() {
 async fn review_audit_ready_at_zero_deadline_confirms() {
     let auditor = ReviewNoticeAuditor::new(
         Arc::new(RecordingReviewNoticeAudit::default()),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     );
     auditor.close();
     let slot = Mutex::new(None);
@@ -337,7 +335,7 @@ async fn review_audit_host_deadline_preserves_first_delivery_failure() {
     let fixture = HostProductFixture::new().await;
     let auditor = Arc::new(ReviewNoticeAuditor::new(
         Arc::new(RejectAudit),
-        Arc::new(MonotonicReviewNoticeClock::new()),
+        Arc::new(nessa_timer::TokioTimer::new()),
     ));
     let state = fixture.state().with_review_notice_auditor(auditor.clone());
     let session = AuthenticateSession {

@@ -47,7 +47,8 @@ async fn answer(
     serving: watch::Receiver<Serving>,
     timing: RelayTiming,
 ) {
-    let admitted = super::within(timing.handshake, admit_one(stream, identity, serving)).await;
+    let admitted =
+        nessa_timer::clock::timeout(timing.handshake, admit_one(stream, identity, serving)).await;
     let (tls, router) = match admitted {
         Ok(Ok(Some(admitted))) => admitted,
         Ok(Ok(None)) => return,

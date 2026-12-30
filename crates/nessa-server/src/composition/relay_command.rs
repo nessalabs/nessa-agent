@@ -3,7 +3,7 @@ use crate::{
     core::RunError,
     relay::{
         application::{Relay, RelayLimits},
-        infrastructure::{serve_tcp, Ed25519Proofs, OrgStatements, OsRelayEntropy},
+        infrastructure::{serve_tcp, Ed25519Proofs, OrgStatements},
     },
     timer::{Timer, TokioTimer},
 };
@@ -25,14 +25,14 @@ pub(super) async fn execute(listen: &str, org: Option<RelayOrg>) -> Result<(), R
     let relay = match org {
         Some(org) => Relay::for_org(
             timer.clone(),
-            Arc::new(OsRelayEntropy),
+            Arc::new(nessa_timer::OsEntropy),
             Arc::new(Ed25519Proofs),
             Arc::new(org),
             RelayLimits::default(),
         ),
         None => Relay::new(
             timer.clone(),
-            Arc::new(OsRelayEntropy),
+            Arc::new(nessa_timer::OsEntropy),
             Arc::new(Ed25519Proofs),
             RelayLimits::default(),
         ),

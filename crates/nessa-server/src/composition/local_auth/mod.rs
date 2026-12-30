@@ -156,8 +156,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
-    LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-    NessaRecordReadSource,
+    LocalReceiverAuthority, NessaCatalogueReadSource, NessaRecordReadSource,
 };
 use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
@@ -1685,7 +1684,7 @@ pub(super) async fn product_state(
             .with_passive_read(receivers, metadata, share_grants, access_policy)
             .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
                 Arc::new(review_audit),
-                Arc::new(MonotonicReviewNoticeClock::new()),
+                Arc::new(nessa_timer::TokioTimer::new()),
             )))
             .with_change_watches(record_watches, catalogue_watches)
             .with_record_source(reader)

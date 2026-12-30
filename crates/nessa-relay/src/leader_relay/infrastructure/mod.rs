@@ -26,19 +26,6 @@ impl RelayTiming {
     }
 }
 
-struct TimedOut;
-
-async fn within<T>(
-    period: Duration,
-    operation: impl std::future::Future<Output = T>,
-) -> Result<T, TimedOut> {
-    tokio::select! {
-        biased;
-        finished = operation => Ok(finished),
-        () = nessa_timer::clock::sleep(period) => Err(TimedOut),
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../tests/leader_relay/relay.rs"]
 mod tests;

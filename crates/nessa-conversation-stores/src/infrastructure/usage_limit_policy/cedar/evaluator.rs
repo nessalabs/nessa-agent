@@ -1,55 +1,24 @@
 use crate::application::{
     UsageLimitPreferenceDecision, UsageLimitPreferenceFacts, UsageLimitPreferencePolicyEvaluator,
 };
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, Schema, ValidationMode, Validator,
-};
 use nessa_auth_ports::application::ports::AccessError;
-use std::str::FromStr;
+use nessa_cedar::{entity_uid, CedarBundle};
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
 pub struct CedarUsageLimitPreferencePolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 impl CedarUsageLimitPreferencePolicy {
     pub fn new() -> Result<Self, AccessError> {
-        let schema = Schema::from_json_str(SCHEMA).map_err(|_| AccessError::Unavailable)?;
-        let parsed = PolicySet::from_str(POLICIES).map_err(|_| AccessError::Unavailable)?;
-        let mut policies = PolicySet::new();
-        for policy in parsed.policies() {
-            let id = policy
-                .annotation("id")
-                .filter(|id| !id.is_empty())
-                .ok_or(AccessError::Unavailable)?;
-            policies
-                .add(policy.new_id(PolicyId::new(id)))
-                .map_err(|_| AccessError::Unavailable)?;
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            tracing::warn!(
-                ?validation,
-                "the usage-limit preference policy did not validate"
-            );
-            return Err(AccessError::Unavailable);
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(SCHEMA, POLICIES).map_err(|error| {
+            tracing::warn!(%error, "the usage-limit preference policy did not validate");
+            AccessError::Unavailable
+        })?;
+        Ok(Self { bundle })
     }
-}
-
-fn uid(kind: &str, id: &str) -> Result<EntityUid, AccessError> {
-    let kind = EntityTypeName::from_str(kind).map_err(|_| AccessError::Unavailable)?;
-    Ok(EntityUid::from_type_name_and_id(kind, EntityId::new(id)))
 }
 
 impl UsageLimitPreferencePolicyEvaluator for CedarUsageLimitPreferencePolicy {
@@ -68,8 +37,9 @@ impl UsageLimitPreferencePolicyEvaluator for CedarUsageLimitPreferencePolicy {
                 })
             })
             .collect();
-        let entities = Entities::from_json_value(
-            serde_json::json!([
+        let entities = self
+            .bundle
+            .entities_from_json(serde_json::json!([
                 {
                     "uid": {"type": "NessaUsageLimit::Caller", "id": facts.principal_id},
                     "attrs": {
@@ -88,33 +58,34 @@ impl UsageLimitPreferencePolicyEvaluator for CedarUsageLimitPreferencePolicy {
                     },
                     "parents": []
                 }
-            ]),
-            Some(&self.schema),
-        )
-        .map_err(|_| AccessError::Unavailable)?;
-        let action = uid("NessaUsageLimit::Action", "preference.set")?;
-        let context =
-            Context::from_json_value(serde_json::json!({}), Some((&self.schema, &action)))
-                .map_err(|_| AccessError::Unavailable)?;
-        let principal = uid("NessaUsageLimit::Caller", &facts.principal_id)?;
-        let resource = uid("NessaUsageLimit::Gateway", &facts.gateway_id)?;
-        let request = Request::new(principal, action, resource, context, Some(&self.schema))
+            ]))
             .map_err(|_| AccessError::Unavailable)?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if response.diagnostics().errors().next().is_some() {
-            return Err(AccessError::Unavailable);
-        }
-        let mut policies: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .map(ToString::to_string)
-            .collect();
-        policies.sort();
-        Ok(match response.decision() {
-            Decision::Allow => UsageLimitPreferenceDecision::Allow { policies },
-            Decision::Deny => UsageLimitPreferenceDecision::Deny { policies },
+        let action = entity_uid("NessaUsageLimit::Action", "preference.set")
+            .map_err(|_| AccessError::Unavailable)?;
+        let context = self
+            .bundle
+            .context_from_json(serde_json::json!({}), &action)
+            .map_err(|_| AccessError::Unavailable)?;
+        let principal = entity_uid("NessaUsageLimit::Caller", &facts.principal_id)
+            .map_err(|_| AccessError::Unavailable)?;
+        let resource = entity_uid("NessaUsageLimit::Gateway", &facts.gateway_id)
+            .map_err(|_| AccessError::Unavailable)?;
+        let request = self
+            .bundle
+            .request(principal, action, resource, context)
+            .map_err(|_| AccessError::Unavailable)?;
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|_| AccessError::Unavailable)?;
+        Ok(if outcome.allowed {
+            UsageLimitPreferenceDecision::Allow {
+                policies: outcome.reasons,
+            }
+        } else {
+            UsageLimitPreferenceDecision::Deny {
+                policies: outcome.reasons,
+            }
         })
     }
 }

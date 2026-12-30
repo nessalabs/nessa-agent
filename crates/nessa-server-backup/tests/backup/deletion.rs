@@ -8,7 +8,7 @@ use crate::backup::capture_namespace;
 use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_backup::application::{
-    capture_fences, DeletionLogStore, ExportClock, FenceSource, InventoryFailure, LogStoreError,
+    capture_fences, DeletionLogStore, FenceSource, InventoryFailure, LogStoreError,
     MutationAdmission,
 };
 use nessa_backup::domain::{CredentialKind, DeletionFence, DeletionLog, Fingerprint, GrantRole};
@@ -22,6 +22,7 @@ use nessa_conversation_stores::infrastructure::{
     ExportSkip, LocalConversationStore, MetadataSnapshot,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_timer::WallClock;
 use nessa_types::agents::AgentId;
 
 #[tokio::test]
@@ -395,8 +396,8 @@ impl nessa_backup::application::AdmissionLease for FenceHold {
 
 struct FenceClock;
 
-impl ExportClock for FenceClock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for FenceClock {
+    fn now_ms(&self) -> u64 {
         1
     }
 }

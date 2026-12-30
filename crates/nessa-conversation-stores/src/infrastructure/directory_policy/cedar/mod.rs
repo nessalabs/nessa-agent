@@ -1,7 +1,5 @@
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, EntityUid, Policy, PolicyId, PolicySet, Request,
-    Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entities, EntityUid, Policy, PolicyId, PolicySet};
+use nessa_cedar::CedarBundle;
 use serde_json::{json, Value};
 use std::sync::{Arc, LazyLock};
 
@@ -29,30 +27,15 @@ struct DirectoryPolicyFacts<'a> {
 pub struct CedarDirectoryPolicyEvaluator;
 
 struct DirectoryBundle {
-    schema: Schema,
-    base: PolicySet,
+    bundle: CedarBundle,
     rule_sets: RuleSets,
 }
 
 impl DirectoryBundle {
     fn from_sources(schema: &str, policy: &str) -> Result<Self, ()> {
-        let (schema, _) = Schema::from_cedarschema_str(schema).map_err(|_| ())?;
-        let base: PolicySet = policy.parse().map_err(|_| ())?;
-        if base
-            .policies()
-            .any(|policy| policy.annotation("id").is_none())
-        {
-            return Err(());
-        }
-        if !Validator::new(schema.clone())
-            .validate(&base, ValidationMode::Strict)
-            .validation_passed()
-        {
-            return Err(());
-        }
+        let bundle = CedarBundle::from_cedar_schema(schema, policy).map_err(|_| ())?;
         Ok(Self {
-            schema,
-            base,
+            bundle,
             rule_sets: Validated::new(),
         })
     }
@@ -149,11 +132,10 @@ static BASE: LazyLock<Result<DirectoryBundle, ()>> = LazyLock::new(|| {
 });
 
 fn evaluate(
-    bundle: &DirectoryBundle,
+    directory: &DirectoryBundle,
     constraint: Option<&DirectoryConstraint>,
     facts: &DirectoryPolicyFacts<'_>,
 ) -> Result<DirectoryPolicyAnswer, ()> {
-    let (schema, base) = (&bundle.schema, &bundle.base);
     let (capabilities, rules) = match constraint {
         Some(DirectoryConstraint::Live { grant, .. }) => (
             crate::for_stores::directory_facts(grant.capabilities()),
@@ -161,9 +143,9 @@ fn evaluate(
         ),
         _ => ([false; 3], &[][..]),
     };
-    let policies = bundle
+    let policies = directory
         .rule_sets
-        .get(&(), rules, || command_policies(schema, base, rules))?;
+        .get(&(), rules, || command_policies(&directory.bundle, rules))?;
     let mut context = json!({
         "subject":facts.subject,
         "within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
@@ -180,48 +162,38 @@ fn evaluate(
             .map_or("", |argument| argument.as_ref()));
     }
     let entity = |value: &str| -> Result<EntityUid, ()> { value.parse().map_err(|_| ()) };
-    let request = Request::new(
-        entity("DirectorySubject::\"selected\"")?,
-        entity("Action::\"directory\"")?,
-        entity("DirectoryResource::\"selected\"")?,
-        Context::from_json_value(context, None).map_err(|_| ())?,
-        Some(schema),
-    )
-    .map_err(|_| ())?;
-    let answer = Authorizer::new().is_authorized(&request, &policies, &Entities::empty());
-    if answer.diagnostics().errors().next().is_some() {
-        return Err(());
-    }
-    let mut policy_ids: Vec<Box<str>> = answer
-        .diagnostics()
-        .reason()
-        .map(|id| {
-            policies
-                .policy(id)
-                .and_then(|policy| policy.annotation("id"))
-                .map_or_else(|| id.to_string(), str::to_owned)
-                .into_boxed_str()
-        })
+    let request = directory
+        .bundle
+        .request(
+            entity("DirectorySubject::\"selected\"")?,
+            entity("Action::\"directory\"")?,
+            entity("DirectoryResource::\"selected\"")?,
+            Context::from_json_value(context, None).map_err(|_| ())?,
+        )
+        .map_err(|_| ())?;
+    let outcome = directory
+        .bundle
+        .evaluate_with_policies(&policies, &request, &Entities::empty())
+        .map_err(|_| ())?;
+    let policy_ids: Box<[Box<str>]> = outcome
+        .reasons
+        .into_iter()
+        .map(String::into_boxed_str)
         .collect();
-    policy_ids.sort_unstable();
-    let policy_ids = policy_ids.into_boxed_slice();
-    Ok(match answer.decision() {
-        Decision::Allow => DirectoryPolicyAnswer::Permit { policy_ids },
-        Decision::Deny if policy_ids.is_empty() => {
-            DirectoryPolicyAnswer::Deny(DirectoryDenialReason::DefaultDeny)
-        }
-        Decision::Deny => {
-            DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
-        }
+    Ok(if outcome.allowed {
+        DirectoryPolicyAnswer::Permit { policy_ids }
+    } else if policy_ids.is_empty() {
+        DirectoryPolicyAnswer::Deny(DirectoryDenialReason::DefaultDeny)
+    } else {
+        DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
     })
 }
 
 fn command_policies(
-    schema: &Schema,
-    base: &PolicySet,
+    bundle: &CedarBundle,
     rules: &[DirectoryCommandRule],
 ) -> Result<Arc<PolicySet>, ()> {
-    let mut policies = base.clone();
+    let mut extra = Vec::with_capacity(rules.len());
     for (index, rule) in rules.iter().enumerate() {
         let effect = match rule.effect() {
             DirectoryRuleEffect::Allow => "permit",
@@ -254,14 +226,9 @@ fn command_policies(
             "principal": {"op":"All"}, "action": {"op":"All"}, "resource": {"op":"All"},
             "conditions":conditions.into_iter().map(|body|json!({"kind":"when","body":body})).collect::<Vec<_>>()
         })).map_err(|_| ())?;
-        policies.add(policy).map_err(|_| ())?;
+        extra.push(policy);
     }
-    if !Validator::new(schema.clone())
-        .validate(&policies, ValidationMode::Strict)
-        .validation_passed()
-    {
-        return Err(());
-    }
+    let policies = bundle.with_extra_policies(extra).map_err(|_| ())?;
     Ok(Arc::new(policies))
 }
 

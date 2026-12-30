@@ -1,10 +1,9 @@
 use nessa_local_storage::PrivateTempFile;
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Audit, AuditRecord, Caller, Clock, ObservationClock, Session, Vault},
     domain::{ChangePublication, EntryName, Failure, Passphrase, RecoveryCode, Secret},
-    infrastructure::{
-        EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication, OsEntropy,
-    },
+    infrastructure::{EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication},
     test_support::{KeyStoreMood, StandInDeviceKeys},
 };
 use std::{

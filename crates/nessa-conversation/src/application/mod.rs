@@ -112,7 +112,7 @@ mod review_notice_audit;
 pub(crate) mod turn_telemetry;
 pub use review_notice_audit::{
     ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
-    ReviewNoticeAuditor, ReviewNoticeClock, ReviewNoticeSleep,
+    ReviewNoticeAuditor,
 };
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};

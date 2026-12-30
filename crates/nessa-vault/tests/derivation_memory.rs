@@ -1,8 +1,6 @@
+use nessa_timer::OsEntropy;
 use nessa_vault::{
-    application::Repository,
-    contract,
-    domain::Passphrase,
-    infrastructure::{EncryptedFileVault, OsEntropy},
+    application::Repository, contract, domain::Passphrase, infrastructure::EncryptedFileVault,
 };
 use std::{
     alloc::{GlobalAlloc, Layout, System},

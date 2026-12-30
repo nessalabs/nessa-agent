@@ -13,9 +13,8 @@ use nessa_mcp_authorization::infrastructure::central_callback::{
 use nessa_mcp_authorization::infrastructure::connector_credentials::{
     KeySeal, SqlConnectorCredentials,
 };
-use nessa_mcp_authorization::infrastructure::{
-    FileAuthorizationAudit, HttpsOAuth, OsEntropy, SystemAuthClock,
-};
+use nessa_mcp_authorization::infrastructure::{FileAuthorizationAudit, HttpsOAuth};
+use nessa_timer::{OsEntropy, SystemWallClock};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -103,7 +102,7 @@ async fn connect(
     let owner = Arc::new(TeamConnectorOwner::new(
         Arc::new(SqlConnectorCredentials::new(opened.store, Arc::new(seal))),
         Arc::new(http),
-        Arc::new(SystemAuthClock),
+        Arc::new(SystemWallClock),
         Arc::new(OsEntropy),
         audit.clone(),
         site.clone(),

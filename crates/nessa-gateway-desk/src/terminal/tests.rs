@@ -202,7 +202,7 @@ impl TerminalEngine for FakeEngine {
 }
 
 struct Fixed;
-impl TerminalClock for Fixed {
+impl nessa_timer::WallClock for Fixed {
     fn now_ms(&self) -> u64 {
         1_000
     }

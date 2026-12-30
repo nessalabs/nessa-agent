@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 
 use nessa_backup::application::{
-    capture_export, AdmissionFailure, AdmissionLease, Authenticator, DeletionLogStore, ExportClock,
+    capture_export, AdmissionFailure, AdmissionLease, Authenticator, DeletionLogStore,
     ExportFailure, ExportRequest, ExportSource, LogStoreError, MacError, ManifestPublisher,
     MutationAdmission, PinnedStore, PublishedRecord,
 };
@@ -13,6 +13,7 @@ use nessa_backup::domain::{
     AuthenticatedManifest, CapturedRecord, DeletionLog, Fingerprint, Sensitivity, SkipReason,
     SkippedRecord, SourceCut, StoreKind, Watermark, WRITER_INVENTORY,
 };
+use nessa_timer::WallClock;
 
 #[tokio::test]
 async fn an_admitted_mutation_is_in_the_cut() {
@@ -964,8 +965,8 @@ impl Authenticator for FailMac {
 
 struct Clock(u64);
 
-impl ExportClock for Clock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for Clock {
+    fn now_ms(&self) -> u64 {
         self.0
     }
 }

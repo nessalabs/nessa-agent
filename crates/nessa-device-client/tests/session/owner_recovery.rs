@@ -246,7 +246,7 @@ impl EnrollmentConnector for Connector {
 }
 struct NoEntropy(AtomicUsize);
 impl EnrollmentEntropyFactory for NoEntropy {
-    fn create(&self) -> Box<dyn EnrollmentEntropy> {
+    fn create(&self) -> Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy> {
         if self.0.fetch_add(1, Ordering::SeqCst) > 0 {
             panic!("recovery generated entropy");
         }

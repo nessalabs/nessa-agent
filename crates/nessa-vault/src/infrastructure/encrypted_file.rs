@@ -5,7 +5,7 @@ use super::{
     recovery_key::RecoveryKey,
 };
 use crate::{
-    application::{DeviceKeyStore, Entropy, ObservationClock, Repository, Tries, TriesChange},
+    application::{DeviceKeyStore, ObservationClock, Repository, Tries, TriesChange},
     contract,
     domain::{
         ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, RecoveryLock,
@@ -19,6 +19,7 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
 };
 use nessa_local_storage::{create_directory, open, OpenMode, PrivateTempFile};
+use nessa_timer::Entropy;
 use nessa_vault_core::protection::Protection;
 use std::{
     collections::BTreeMap,
@@ -30,12 +31,6 @@ use std::{
 use zeroize::Zeroizing;
 const RECOVERY_USE: &[u8] = b"nessa vault recovery lock v1";
 type Entries = BTreeMap<EntryName, Secret>;
-pub struct OsEntropy;
-impl Entropy for OsEntropy {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), Failure> {
-        getrandom::fill(bytes).map_err(|_| Failure::Unavailable)
-    }
-}
 pub trait FilePublication: Send + Sync {
     fn prepare(&self, directory: &Path, bytes: &[u8]) -> Result<PrivateTempFile, Failure>;
     fn replace(&self, temporary: PrivateTempFile, destination: &Path) -> Result<(), Failure>;
@@ -132,7 +127,9 @@ impl EncryptedFileVault {
     }
     fn random<const N: usize>(&self) -> Result<Zeroizing<[u8; N]>, Failure> {
         let mut bytes = Zeroizing::new([0; N]);
-        self.entropy.fill(bytes.as_mut())?;
+        self.entropy
+            .fill(bytes.as_mut())
+            .map_err(|_| Failure::Unavailable)?;
         Ok(bytes)
     }
     fn derive(
