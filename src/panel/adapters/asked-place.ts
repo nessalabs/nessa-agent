@@ -8,7 +8,8 @@ import type {
 import type { ScreenCard } from "../application/screen-card"
 import type { Spot } from "../model/card"
 
-type Answer = Omit<WindowAnswerScreenParams, "commandId">
+type Answered = Omit<WindowAnswerScreenParams, "requestId">
+type Answer = Omit<Answered, "commandId">
 
 export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
@@ -22,7 +23,7 @@ export interface ScreenHost {
 }
 
 export interface ScreenClient {
-  readonly window: { answerScreen(params: WindowAnswerScreenParams): Promise<unknown> }
+  readonly window: { answerScreen(params: Answered): Promise<unknown> }
   on(event: "window.screenAsked", handler: (ask: ScreenAsk) => void): () => void
   on(event: "window.screenEnded", handler: (ended: ScreenEnded) => void): () => void
 }

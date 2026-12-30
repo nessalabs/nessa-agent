@@ -9,6 +9,7 @@ const didNot = {
   install: "The download didn’t begin",
   cancel: "The download couldn’t be cancelled",
   input: "The phone didn’t take that",
+  look: "The phone didn’t change its look",
   repair: "Touch couldn’t be repaired",
 } as const
 

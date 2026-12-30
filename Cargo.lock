@@ -7278,6 +7278,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-simulators",
  "nessa-timer",
+ "plist",
  "serde",
  "serde_json",
  "sha2 0.10.9",

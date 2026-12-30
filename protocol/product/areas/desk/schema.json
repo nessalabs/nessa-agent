@@ -949,6 +949,13 @@
       "additionalProperties": false,
       "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither.",
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier; a request is settled by its first answer only."
+        },
         "commandId": {
           "type": "integer",
           "minimum": 0,
@@ -968,7 +975,7 @@
           "description": "Why, for refused."
         }
       },
-      "required": ["commandId", "outcome"]
+      "required": ["requestId", "commandId", "outcome"]
     },
     "WindowAnswerScreenResult": {
       "type": "object",

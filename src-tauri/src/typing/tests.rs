@@ -139,6 +139,7 @@ impl World {
             Event::Copies => {
                 self.clipboard = "new".into();
                 self.newest_copy = "new".into();
+                self.copies_card = false;
                 self.copies += 1;
             }
             Event::TurnEnds => self.ended = true,

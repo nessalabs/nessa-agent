@@ -462,6 +462,8 @@ export const ScreenRefusal = {
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
 /** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. */
 export interface WindowAnswerScreenParams {
+  /** Stable action identifier; a request is settled by its first answer only. */
+  requestId: string
   /** The request answered. */
   commandId: number
   /** What happened. */

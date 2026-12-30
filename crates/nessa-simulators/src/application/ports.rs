@@ -3,7 +3,7 @@ use std::future::pending;
 use async_trait::async_trait;
 use tokio::sync::watch;
 
-use crate::domain::{Ask, Mac, Missing, Part, Power, SimulatorId, Told};
+use crate::domain::{Ask, Look, Mac, Missing, Part, Power, SimulatorId, Told};
 
 use super::requests::Request;
 
@@ -52,6 +52,8 @@ pub trait Apple: Send + Sync + 'static {
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
     async fn touch_is_off(&self, id: &SimulatorId) -> Result<bool, SimulatorError>;
     async fn repair_touch(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
+    async fn read_look(&self, id: &SimulatorId) -> Result<Look, SimulatorError>;
+    async fn set_look(&self, id: &SimulatorId, look: Look) -> Result<(), SimulatorError>;
     async fn picture(&self, id: &SimulatorId, most_bytes: usize)
         -> Result<Vec<u8>, SimulatorError>;
 }

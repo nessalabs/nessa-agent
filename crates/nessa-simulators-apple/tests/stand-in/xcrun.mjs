@@ -32,17 +32,19 @@ const models = [
   ["iPhone-Air", "iPhone Air", "iPhone", 26],
   ["iPad-Pro", "iPad Pro", "iPad", 26],
   ["iPhone-19", "iPhone 19", "iPhone", 27],
+  ["iPhone-Duo", "iPhone Duo", "iPhone", 27],
 ].map(([identifier, name, productFamily, minRuntimeVersion]) => ({
   identifier,
   name,
   productFamily,
   minRuntimeVersion: minRuntimeVersion * 65536,
+  bundlePath: join(import.meta.dirname, "DeviceTypes", `${name}.simdevicetype`),
 }))
 const runtime = (version) => ({
   identifier: `com.apple.CoreSimulator.SimRuntime.iOS-${version}`,
   isAvailable: true,
   supportedDeviceTypes: models
-    .filter((model) => model.name !== "iPhone 19")
+    .filter(({ name }) => name !== "iPhone 19" && name !== "iPhone Duo")
     .map(({ minRuntimeVersion: _, ...model }) => model),
 })
 if (world.noXcode) refuse('xcrun: error: unable to find utility "simctl"', 72)
@@ -163,6 +165,18 @@ if (action === "list" && rest[0] === "runtimes") {
   if (inside.startsWith("launchctl kickstart")) {
     const { shadowed: _, said: __, ...now } = screen
     writeFileSync(screenFile, JSON.stringify(now))
+  }
+} else if (action === "ui") {
+  if (phone.state === "Shutdown") refuse("Unable to change the look", 1)
+  const [, part, to] = rest
+  if (to !== undefined && to === world.noLook) refuse("Could not change the look", 1)
+  const now = read()
+  const looks = (now.looks ??= {})
+  const look = (looks[id] ??= { appearance: "light", content_size: "large" })
+  if (to === undefined) process.stdout.write(`${look[part]}\n`)
+  else {
+    look[part] = to
+    write(now)
   }
 } else if (action === "io") {
   const asked =

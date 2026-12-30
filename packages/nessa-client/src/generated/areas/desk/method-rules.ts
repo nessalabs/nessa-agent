@@ -24,7 +24,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   },
   "window.publish": { changes: true, repeat: "once", requestId: false, errors: [] },
   "window.answer": { changes: true, repeat: "once", requestId: false, errors: [] },
-  "window.answerScreen": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "window.answerScreen": { changes: true, repeat: "once", requestId: true, errors: [] },
   "window.get": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "window.arrange": {
     changes: true,

@@ -6716,9 +6716,42 @@
         "power": {
           "$ref": "#/$defs/SimulatorPower",
           "description": "Whether it is on."
+        },
+        "model": {
+          "$ref": "#/$defs/SimulatorModel",
+          "description": "Which phone or tablet it is. Left out when Apple’s files don’t say."
         }
       },
       "required": ["simulatorId", "name", "system", "power"]
+    },
+    "SimulatorModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which of Apple’s phones or tablets a simulator is.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Apple’s name for it, such as iPhone 17, whatever the simulator itself is called."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "How many pixels its screen is wide, held upright. For one that folds, the screen on its outside."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "How many pixels that screen is high."
+        },
+        "folds": {
+          "type": "boolean",
+          "description": "Whether it has a hinge, and a second screen inside."
+        }
+      },
+      "required": ["name", "width", "height", "folds"]
     },
     "Simulators": {
       "type": "object",
@@ -6757,7 +6790,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen, simulators.watch).",
+      "description": "One simulator (simulators.getScreen, simulators.getLook, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -7030,6 +7063,134 @@
         }
       },
       "required": ["requestId", "simulatorId", "touchId", "step", "spot", "lifted"]
+    },
+    "SimulatorFoldParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far a phone with a hinge is to be open (simulators.fold).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "degrees": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "The angle between its two halves: 0 is closed, 180 is open and flat."
+        }
+      },
+      "required": ["requestId", "simulatorId", "degrees"]
+    },
+    "SimulatorOrientation": {
+      "type": "string",
+      "enum": ["portrait", "portrait_upside_down", "landscape_left", "landscape_right"],
+      "description": "How a phone is held: upright, upside down, or with its top to the left or to the right, as Apple names them."
+    },
+    "SimulatorTurnParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a phone is to be held (simulators.turn).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "orientation": {
+          "$ref": "#/$defs/SimulatorOrientation",
+          "description": "How it is held after the call."
+        }
+      },
+      "required": ["requestId", "simulatorId", "orientation"]
+    },
+    "SimulatorAppearance": {
+      "type": "string",
+      "enum": ["light", "dark"],
+      "description": "Light or dark, as in the phone’s settings."
+    },
+    "SimulatorTextSize": {
+      "type": "string",
+      "enum": [
+        "extra_small",
+        "small",
+        "medium",
+        "large",
+        "extra_large",
+        "extra_extra_large",
+        "extra_extra_extra_large",
+        "accessibility_medium",
+        "accessibility_large",
+        "accessibility_extra_large",
+        "accessibility_extra_extra_large",
+        "accessibility_extra_extra_extra_large"
+      ],
+      "description": "The size of the text, from the smallest to the largest, as Apple names them. large is what a new phone has."
+    },
+    "SimulatorLook": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator looks (simulators.getLook). A part the phone doesn’t say is left out.",
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": []
+    },
+    "SimulatorSetLookParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator is to look (simulators.setLook). At least one of the two.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": ["requestId", "simulatorId"]
     },
     "SimulatorTypeParams": {
       "type": "object",

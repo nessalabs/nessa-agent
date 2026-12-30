@@ -19,10 +19,10 @@ use nessa_conversation::application::{
     answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
-    ReportRegistration, RequestedAgent, RequestedConversation, ScreenTurn, SourcePermits,
-    SubmissionMode, SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords,
-    ThreadEvent, ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia,
-    WindowReading, WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
+    ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
+    SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords, ThreadEvent,
+    ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
+    WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use nessa_conversation::application::{
     format_stale_rule_basis, rule_told_to_agent, AccessRequestOutcome, ChainEnd,

@@ -18,7 +18,7 @@ const watch = async () => {
   let count = 0
   client.live.open(ticket, {
     packet: (packet) => {
-      if (++count > 5) return
+      if (++count > 6) return
       const row = document.createElement("li")
       row.textContent = packet[0] + ":" + packet.length
       list.append(row)
@@ -60,12 +60,12 @@ export default story(
           packets: await shown.locator("li").allTextContents(),
           note: await shown.locator("p").textContent(),
         }),
-        ({ packets, note }) => packets.length === 5 || Boolean(note),
+        ({ packets, note }) => packets.length === 6 || Boolean(note),
         abort,
         "the first packets of the picture",
       )
       assert.deepEqual(texts, {
-        packets: ["4:5", "1:4", "2:3000001", "3:5", "3:5"],
+        packets: ["5:36", "4:5", "1:4", "2:3000001", "3:5", "3:5"],
         note: "",
       })
       await owner.simulators.stop({ simulatorId: PHONE }, { requestId: randomUUID() })

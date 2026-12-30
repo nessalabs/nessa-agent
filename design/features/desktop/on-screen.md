@@ -141,7 +141,7 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `type {text, reading, replace?}`, or
   `show {text, at?, copy?}`. `at` is a spot in the picture, 0 to 1000 each way.
-- `window.answerScreen {commandId, answer}` answers it with the field, with
+- `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
   `shown`, or with why not.
 - `window.screenEnded {turnId, askId?}` says that the turn is over, and which question it asked.
 - `read_field` gives the text, the selection, whether it has several lines, and

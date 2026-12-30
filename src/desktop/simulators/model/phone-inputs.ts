@@ -1,3 +1,5 @@
+import type { Orientation } from "./held"
+
 export interface Spot {
   readonly x: number
   readonly y: number
@@ -16,9 +18,12 @@ export type PhoneInput =
   | { readonly kind: "type"; readonly text: string }
   | { readonly kind: "paste"; readonly text: string }
   | { readonly kind: "press"; readonly button: PhoneButton }
+  | { readonly kind: "fold"; readonly degrees: number }
+  | { readonly kind: "turn"; readonly to: Orientation }
 
 export function provesTouch(input: PhoneInput): boolean {
   if (input.kind === "touch") return input.isLifted
+  if (input.kind === "fold" || input.kind === "turn") return false
   return input.kind !== "press" || input.button !== "home"
 }
 
@@ -44,6 +49,8 @@ export function withInput(
     last.text.length + input.text.length <= keys
   )
     return [...waiting.slice(0, -1), { kind: "type", text: last.text + input.text }]
+  if (input.kind === "fold" && last?.kind === "fold")
+    return [...waiting.slice(0, -1), input]
   if (
     input.kind === "touch" &&
     last?.kind === "touch" &&

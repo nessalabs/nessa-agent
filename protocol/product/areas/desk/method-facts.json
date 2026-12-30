@@ -67,8 +67,8 @@
       "errors": []
     },
     "window.answerScreen": {
-      "changes": false,
-      "repeat": "safe",
+      "changes": true,
+      "repeat": "once",
       "errors": []
     },
     "window.arrange": {

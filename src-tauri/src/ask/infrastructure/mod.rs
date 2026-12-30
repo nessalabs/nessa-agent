@@ -3,6 +3,7 @@ pub(crate) mod commands;
 pub(crate) mod macos;
 
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 

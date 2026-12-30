@@ -718,6 +718,7 @@ impl ScreenRefusal {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowAnswerScreenParams {
+    pub request_id: String,
     pub command_id: u64,
     pub outcome: ScreenOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
