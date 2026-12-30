@@ -1,5 +1,6 @@
 use super::{
-    not_admitted, trying::Patience, visible_route::follow_visible_route, FollowDoor, LiveRoute,
+    moved, not_admitted, trying::Patience, visible_route::follow_visible_route, FollowDoor,
+    LiveRoute,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
@@ -209,16 +210,10 @@ impl Followed for ChatView {
         let Ok(kept) = &mut self.kept else {
             return Woken::Closed;
         };
-        let shared = async {
-            match &mut kept.shared {
-                Some(shared) => shared.changed().await,
-                None => std::future::pending().await,
-            }
-        };
         let changed = tokio::select! {
             records = kept.records.changed() => records == ChangeWatchState::Dirty,
             live = kept.live.changed() => live.is_ok(),
-            shared = shared => shared.is_ok(),
+            goes_on = moved(&mut kept.shared) => goes_on,
         };
         if changed {
             Woken::Changed

@@ -33,6 +33,7 @@ nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-view-timers = { path = "../nessa-view-timers" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }

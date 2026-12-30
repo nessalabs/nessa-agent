@@ -146,6 +146,7 @@ pub use sending::turn_origins::{
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
+pub use sending::view_timers::TimerPressError;
 pub use sending::views::{ViewWrite, ViewWriteError};
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
@@ -1347,6 +1348,7 @@ impl ConversationService {
             note_gate,
             unfinished_turns,
             named_file_nudges,
+            view_timers,
             agent_tool_audit,
             window_control_audit,
             screen_use_audit,
@@ -1467,6 +1469,7 @@ impl ConversationService {
                         note_gate,
                         unfinished_turns,
                         named_file_nudges,
+                        view_timers.clone(),
                     ),
                     tools: tools::ToolsState::new(
                         mcp_apps,
@@ -1511,6 +1514,7 @@ impl ConversationService {
                 }
             }),
         };
+        service.hear_view_timers();
         if has_shared_use {
             service.start_shared_use_settler();
         }

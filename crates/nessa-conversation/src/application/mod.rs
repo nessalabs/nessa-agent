@@ -333,8 +333,8 @@ pub use service::{
     SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, ViewWrite, ViewWriteError,
-    MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,
+    ViewWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};

@@ -56,6 +56,7 @@ pub(crate) fn turn_views(
                 version,
                 state,
                 pressed,
+                clock: None,
                 content,
             });
     }

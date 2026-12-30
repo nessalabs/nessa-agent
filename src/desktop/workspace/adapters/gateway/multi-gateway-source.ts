@@ -1,3 +1,4 @@
+import type { TimerPress } from "../../../../conversation"
 import type { Companion, CompanionToRemove } from "../../model/companion"
 import type { ChatFate } from "../../model/session-lifecycle"
 import { chatRoutes, knownAs, runsOn, type ChatRoutes } from "../../model/chat-place"
@@ -598,6 +599,15 @@ export function multiGatewaySource(
     ): Promise<void> {
       const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.removeCompanion(rawId, companion, initiator)
+    },
+
+    async pressTimer(
+      sessionId: string,
+      press: TimerPress,
+      initiator: Initiator,
+    ): Promise<void> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      await gateway.workspace.pressTimer(rawId, press, initiator)
     },
 
     async fork(sessionId: string, initiator: Initiator): Promise<string> {

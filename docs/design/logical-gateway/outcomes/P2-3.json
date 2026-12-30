@@ -607,5 +607,19 @@
     ],
     "text": "Port workflow store (deployment scope), P2-3",
     "note": "Workflows, their runs, what the engine remembers of each run, and who changed what, in one file so that a change and its record are one write."
+  },
+  {
+    "id": "S42",
+    "item": "`view-timers.sqlite3` `SqlViewTimers` (the timers shown in chats, and who changed what) **[new]**",
+    "sites": ["crates/nessa-view-timers-store/src/lib.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["TimerStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port timer store (deployment scope), P2-3",
+    "note": "Each timer, the presses on it and what each one changed, in one file so that a change and its record are one write. A timer is read by its chat, so it follows the chat."
   }
 ]

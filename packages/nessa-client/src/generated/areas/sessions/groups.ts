@@ -20,6 +20,7 @@ export const areaProductGroups = {
     readQuestion: "questions.read",
     answerQuestion: "questions.answer",
     cancelReview: "reviews.cancel",
+    pressTimer: "timers.press",
     close: "sessions.close",
     archive: "sessions.archive",
     unarchive: "sessions.unarchive",

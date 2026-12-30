@@ -4,7 +4,8 @@ mod sql;
 
 use std::{future::Future, pin::Pin};
 
-pub use keel::{KeelEngine, KeelTimes, WallClock};
+pub use keel::{KeelEngine, KeelTimes};
+pub use nessa_alarms::WallClock;
 pub use scripts::{run_workflow_script, ProcessScripts, ScriptLimits, SCRIPT_COMMAND};
 pub use sql::{SqlWorkflows, WorkflowDatabase};
 

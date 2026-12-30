@@ -206,11 +206,19 @@ function joinedTurn(head: HeldTurn, rest: HeldTurn): HeldTurn {
 }
 
 function takeChangedViews(view: SessionView, turns: Map<number, HeldTurn>): void {
-  if (!view.changedViews) return
-  const changed = new Map(view.changedViews.map((each) => [each.viewId, each]))
+  if (!view.changedViews && !view.timerClocks) return
+  const changed = new Map(view.changedViews?.map((each) => [each.viewId, each]))
+  const clocks = new Map(view.timerClocks?.map((each) => [each.viewId, each.clock]))
   for (const [place, turn] of turns) {
-    if (!turn.message.views?.some((held) => changed.has(held.viewId))) continue
-    const views = turn.message.views.map((held) => changed.get(held.viewId) ?? held)
+    if (
+      !turn.message.views?.some(({ viewId }) => changed.has(viewId) || clocks.has(viewId))
+    )
+      continue
+    const views = turn.message.views.map((held) => {
+      const now = changed.get(held.viewId) ?? held
+      const clock = now.timer && clocks.get(held.viewId)
+      return clock ? { ...now, clock } : now
+    })
     const now = { ...turn, message: { ...turn.message, views } }
     if (!sameHeld(turn, now)) turns.set(place, now)
   }

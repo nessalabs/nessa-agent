@@ -153,6 +153,7 @@ import type {
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
+  TimersPressParams,
   TranscriptAttachmentRange,
   TranscriptPage,
   TurnFollowed,
@@ -704,6 +705,18 @@ export interface AreaMethods {
       | "submission_unresolved"
       | "revoked"
       | "share_comment_only"
+  }
+  "timers.press": {
+    params: Omit<TimersPressParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
   }
   "sessions.close": {
     params: Omit<SessionsCloseParams, "requestId">
@@ -1554,6 +1567,7 @@ export const areaMethodNames = {
   QuestionsRead: "questions.read",
   QuestionsAnswer: "questions.answer",
   ReviewsCancel: "reviews.cancel",
+  TimersPress: "timers.press",
   SessionsClose: "sessions.close",
   SessionsArchive: "sessions.archive",
   SessionsUnarchive: "sessions.unarchive",
@@ -1653,6 +1667,7 @@ export const areaReadyMethods = [
   "questions.read",
   "questions.answer",
   "reviews.cancel",
+  "timers.press",
   "sessions.close",
   "sessions.archive",
   "sessions.unarchive",
@@ -1752,6 +1767,7 @@ export const areaMethodGrants = {
   "questions.read": "sessions.read",
   "questions.answer": "sessions.change",
   "reviews.cancel": "sessions.change",
+  "timers.press": "sessions.change",
   "sessions.close": "sessions.change",
   "sessions.archive": "sessions.change",
   "sessions.unarchive": "sessions.change",

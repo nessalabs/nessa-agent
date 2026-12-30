@@ -7,11 +7,10 @@ use super::super::{
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
 use super::message_room::passed_on;
-use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::{owner_wrote, TurnOrigin};
-use super::views::check_press;
+use super::{mutation::SubmissionPermit, view_timers::said_by, views::check_press};
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -415,9 +414,8 @@ impl ConversationService {
     ) {
         let service = self.clone();
         let asked = Arc::new(AtomicBool::new(false));
-        let asking = asked.clone();
-        let refused_for = writer.clone();
-        let asked_when_refused = asked.clone();
+        let (asking, asked_when_refused) = (asked.clone(), asked.clone());
+        let (refused_for, said_at) = (writer.clone(), self.said_at());
         let submission = async move {
             let _admission = if held {
                 None
@@ -1168,6 +1166,8 @@ impl ConversationService {
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
             if !known && !writer.is_internal() && shows {
+                let person = settler_principal.as_deref();
+                service.chat_goes_on(&id, said_at, said_by(&message, person, &caller));
                 let said_at = service
                     .summarize_message(
                         &id,
@@ -1175,7 +1175,7 @@ impl ConversationService {
                         answered
                             .as_ref()
                             .map(|(ask, settler)| (ask.as_str(), *settler)),
-                        settler_principal.as_deref(),
+                        person,
                         answer_writes,
                     )
                     .await;

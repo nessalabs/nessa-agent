@@ -126,7 +126,10 @@ export type {
   UsageGetSummaryParams,
   UsageGetSummaryResult,
 } from "../generated/product.js"
-export { heldConversationList } from "../protocol/held-conversation-list.js"
+export {
+  heldConversationList,
+  type HeldSession,
+} from "../protocol/held-conversation-list.js"
 export type { SessionsListFollowed } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
 export { TabKind, VoiceCallPlace } from "../generated/product.js"

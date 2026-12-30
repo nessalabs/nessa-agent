@@ -162,6 +162,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `reviews.answer` | `conversation` | Control | Controls | Request(Drive) |
 | `questions.answer` | `conversation` | Control | Controls | Request(Drive) |
 | `reviews.cancel` | `conversation` | Control | Controls | Request(Drive) |
+| `timers.press` | `conversation` | Control | Controls | Request(Drive) |
 | `sessions.close` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.archive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.unarchive` | `conversation` | Control | Controls | Request(CatalogueWrite) |

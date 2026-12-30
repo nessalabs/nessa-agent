@@ -27,6 +27,7 @@ pub mod names {
     pub const QUESTIONS_READ: &str = "questions.read";
     pub const QUESTIONS_ANSWER: &str = "questions.answer";
     pub const REVIEWS_CANCEL: &str = "reviews.cancel";
+    pub const TIMERS_PRESS: &str = "timers.press";
     pub const SESSIONS_CLOSE: &str = "sessions.close";
     pub const SESSIONS_ARCHIVE: &str = "sessions.archive";
     pub const SESSIONS_UNARCHIVE: &str = "sessions.unarchive";
@@ -125,6 +126,7 @@ pub mod names {
         QUESTIONS_READ,
         QUESTIONS_ANSWER,
         REVIEWS_CANCEL,
+        TIMERS_PRESS,
         SESSIONS_CLOSE,
         SESSIONS_ARCHIVE,
         SESSIONS_UNARCHIVE,
@@ -1860,6 +1862,41 @@ impl ReadBack for ReviewsCancelError {
             "submission_unresolved" => Some(Self::SubmissionUnresolved),
             "revoked" => Some(Self::Revoked),
             "share_comment_only" => Some(Self::ShareCommentOnly),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimersPressError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for TimersPressError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for TimersPressError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
             _ => None,
         }
     }
@@ -4409,6 +4446,17 @@ impl Method for ReviewsCancel {
     type Params = shapes::ReviewsCancelParams;
     type Answer = nessa_product_values::shapes::SessionMutationResult;
     type Error = ReviewsCancelError;
+}
+pub struct TimersPress;
+impl Method for TimersPress {
+    const NAME: &'static str = names::TIMERS_PRESS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::TimersPressParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = TimersPressError;
 }
 pub struct SessionsClose;
 impl Method for SessionsClose {

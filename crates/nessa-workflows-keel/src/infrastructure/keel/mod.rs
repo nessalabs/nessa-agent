@@ -4,4 +4,4 @@ mod state;
 mod times;
 
 pub use engine::KeelEngine;
-pub use times::{KeelTimes, WallClock};
+pub use times::KeelTimes;

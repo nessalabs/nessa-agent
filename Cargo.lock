@@ -4321,6 +4321,8 @@ dependencies = [
  "nessa-session-view",
  "nessa-timer",
  "nessa-types",
+ "nessa-view-timers",
+ "nessa-view-timers-store",
  "nessa-workspace-windows",
  "serde",
  "serde_json",
@@ -4328,6 +4330,17 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nessa-alarms"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "keel-rt",
+ "keel-rt-schedule",
+ "nessa-timer",
+ "tokio",
 ]
 
 [[package]]
@@ -5195,6 +5208,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-view-timers",
  "nessa-workspace-windows",
  "regex",
  "serde",
@@ -5591,6 +5605,7 @@ dependencies = [
  "nessa-gateway-people",
  "nessa-gateway-project-files",
  "nessa-gateway-sessions",
+ "nessa-gateway-timers",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-access",
@@ -6109,6 +6124,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-timers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-product-values",
+ "nessa-session-view",
+ "nessa-view-timers",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -7025,6 +7055,7 @@ dependencies = [
  "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
+ "nessa-gateway-timers",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-access",
@@ -7070,6 +7101,8 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-view-timers",
+ "nessa-view-timers-store",
  "nessa-webhook-delivery",
  "nessa-webhooks",
  "nessa-workflows",
@@ -7381,6 +7414,31 @@ name = "nessa-vault-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-view-timers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-view-timers-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-alarms",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-view-timers",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-webhook-delivery"
 version = "0.1.0"
 dependencies = [
@@ -7469,6 +7527,7 @@ dependencies = [
  "futures-util",
  "keel-rt",
  "keel-rt-schedule",
+ "nessa-alarms",
  "nessa-data",
  "nessa-telemetry",
  "nessa-timer",

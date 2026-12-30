@@ -108,6 +108,7 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-suppo
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions", features = ["contract-tests"] }
+nessa-gateway-timers = { path = "../nessa-gateway-timers" }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.

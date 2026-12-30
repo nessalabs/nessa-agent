@@ -384,6 +384,8 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         transcripts.set(sessionId, next)
         emit({ kind: "transcript", transcript: next })
       }),
+    pressTimer: (sessionId, press, initiator) =>
+      answer("pressTimer", [sessionId, press, initiator], () => {}),
     removeCompanion: (sessionId, companion, initiator) =>
       answer("removeCompanion", [sessionId, companion, initiator], () => {
         const transcript = transcripts.get(sessionId)

@@ -1,0 +1,60 @@
+.timer-card {
+  position: relative;
+  width: 100%;
+  max-width: 26rem;
+}
+
+.timer-card-controls {
+  display: contents;
+}
+
+.timer-card .timer-card-left {
+  flex: 1 1 11rem;
+  gap: 0;
+  align-items: flex-end;
+  text-align: end;
+}
+
+.timer-card-left > [data-slot="stat-caption"] {
+  max-width: 100%;
+}
+
+.timer-card-long [data-slot="stat-value"] {
+  font-size: 2.2em;
+}
+
+.timer-card-rung {
+  padding-inline-end: 16px;
+}
+
+.timer-card-bell {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+}
+
+.timer-card-words {
+  display: flex;
+  flex: 1 1 5.5rem;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.timer-card-words > strong {
+  font-weight: 600;
+}
+
+.timer-card-words > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted-foreground);
+}
+
+.timer-card-failed {
+  margin: 0;
+  padding: 6px 12px 0;
+  color: var(--muted-foreground);
+}

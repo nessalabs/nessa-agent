@@ -10,6 +10,8 @@ use nessa_conversation_stores::conversation_test_support::{
     artifact_store_wiring, memory_chat_artifacts_wiring, BuiltArtifacts,
 };
 use nessa_conversation_stores::infrastructure::LocalFolderFiles;
+use nessa_view_timers::{application::ViewTimers, test_support::HandClock};
+use nessa_view_timers_store::SqlViewTimers;
 use sha2::{Digest, Sha256};
 use std::fs;
 
@@ -38,6 +40,8 @@ struct Published {
     source: ConversationId,
     metadata: Arc<LocalConversationStore>,
     store: ArtifactStore,
+    timers: Arc<ViewTimers>,
+    timer_clock: Arc<HandClock>,
     _data: tempfile::TempDir,
 }
 
@@ -118,6 +122,13 @@ async fn published_over_with(
     provider_sessions.register(nessa_types::agents::AgentId::CLAUDE, Arc::new(Erased));
     let audit = Arc::new(Audit::default());
     let (store, chat_parts, built_artifacts) = build();
+    let timer_clock = Arc::new(HandClock::default());
+    let timers = ViewTimers::new(
+        Arc::new(SqlViewTimers::open(&root.join("view-timers.sqlite3")).unwrap()),
+        timer_clock.clone(),
+    );
+    let keeps = timers.clone();
+    tokio::spawn(async move { keeps.keep_time().await });
     let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
@@ -149,6 +160,7 @@ async fn published_over_with(
             agent_tool_audit: Some(audit.clone()),
             chat_parts: Some(chat_parts),
             agent_pages,
+            view_timers: Some(timers.clone()),
             ..nessa_conversation::application::ConversationWiring::default()
         },
     )
@@ -170,6 +182,8 @@ async fn published_over_with(
         source,
         metadata,
         store,
+        timers,
+        timer_clock,
         _data: data,
     }
 }
@@ -1980,3 +1994,7 @@ async fn spec_artstore_012_half_finished_chat_deletion_recovers_via_finish_delet
 #[cfg(unix)]
 #[path = "show_view.rs"]
 mod show_view_tests;
+
+#[cfg(unix)]
+#[path = "show_timer.rs"]
+mod show_timer_tests;

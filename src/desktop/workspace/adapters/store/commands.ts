@@ -121,6 +121,7 @@ export {
   removeComposerImage,
   renameSession,
   putCompanion,
+  pressTimer,
   removeCompanion,
   forkSession,
   startSideChat,

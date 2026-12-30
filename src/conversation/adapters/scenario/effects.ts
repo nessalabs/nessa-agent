@@ -307,6 +307,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       )
     },
     async cancel() {},
+    async pressTimer() {},
     async stop(target) {
       const id = executionTargetConversation(target)
       const executionId = target.turnId

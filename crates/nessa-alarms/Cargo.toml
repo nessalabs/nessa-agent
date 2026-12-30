@@ -1,0 +1,19 @@
+[package]
+name = "nessa-alarms"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+publish = false
+description = "The gateway's one way to be told when a wall-clock time has come"
+
+[dependencies]
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+keel-rt = { git = "https://github.com/nessalabs/keel-rt", rev = "569cccd82133150d3d8cf8d3ca8e7a367c0b0d30" }
+keel-rt-schedule = { git = "https://github.com/nessalabs/keel-rt", rev = "569cccd82133150d3d8cf8d3ca8e7a367c0b0d30" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true
