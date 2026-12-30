@@ -2963,6 +2963,9 @@ async fn conversations(
                                 artifacts: chat_artifacts.clone(),
                                 builders_store: pages.builders_store,
                                 approvers: pages.approvers,
+                                signed_in: shared_docs
+                                    .as_ref()
+                                    .map(|inputs| inputs.account.signed_in.clone()),
                             },
                             |ledger| match shared_docs
                                 .and_then(|inputs| super::shared_docs::start(inputs, ledger))
@@ -2986,7 +2989,7 @@ async fn conversations(
         },
     )
     .map_err(|error| RunError::Agent(error.to_string()))?;
-    let (chat_artifacts, documents, composed_pages) = built_chat_out
+    let (chat_artifacts, documents, mut composed_pages) = built_chat_out
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take()
@@ -2997,6 +3000,14 @@ async fn conversations(
             "live_docs_versions",
             Box::pin(async move { docs_runner.run_live_versions().await }),
         );
+    }
+    if let Some(follow) = composed_pages
+        .as_mut()
+        .and_then(|composed| composed.follow.take())
+    {
+        leader
+            .scheduler()
+            .spawn("pages_follow", Box::pin(follow.run()));
     }
     service
         .resume_owned_threads()

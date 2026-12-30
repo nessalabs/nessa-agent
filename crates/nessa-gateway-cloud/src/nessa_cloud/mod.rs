@@ -32,6 +32,9 @@ mod device_introduction;
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/one_sign_in.rs"]
 mod one_sign_in_tests;
+#[cfg(test)]
+#[path = "../../tests/nessa_cloud/pages_follow.rs"]
+mod pages_follow_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/usage.rs"]

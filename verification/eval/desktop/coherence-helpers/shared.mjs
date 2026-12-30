@@ -778,6 +778,10 @@ const sharingScreens = [
     pressShare,
   ],
   ["doc", "doc-share", shareBox, openNotes, pressShare],
+  ["doc-first", "doc-first", shareBox, openNotes, pressShare],
+  ["doc-waiting", "doc-waiting", shareBox, openNotes, pressShare],
+  ["doc-stopped", "doc-cut", shareBox, openNotes, pressShare],
+  ["doc-settings", "doc-edited", ".publish-page", openNotes, pressShare, allSettings],
   ["draft", "build-draft", ".building-strip", openTrip],
   ["settings", "page-general", ".publish-page", openTrip, pressShare, allSettings],
   [

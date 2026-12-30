@@ -492,12 +492,21 @@ export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole
 /** Why a page can't be switched between public and private. */
 export const PageAccessFixed = { SharedContent: "shared_content" } as const
 export type PageAccessFixed = (typeof PageAccessFixed)[keyof typeof PageAccessFixed]
+/** How a doc's page follows the document here. following: what is typed reaches people as it is typed. waiting: the gateway is joining the page again and sends what was typed then. stopped: it doesn't reach them, so they keep what they last got. */
+export const PageFollows = {
+  Following: "following",
+  Waiting: "waiting",
+  Stopped: "stopped",
+} as const
+export type PageFollows = (typeof PageFollows)[keyof typeof PageFollows]
 /** How a page is used together. */
 export interface PageLive {
   /** Whether people use it together, live. Off: only the owner is live on it. */
   together: boolean
   /** What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link. */
   anyone?: PageAnyoneRole
+  /** Absent when the page doesn't follow a document on this gateway: an app, or somebody else's page. */
+  follows?: PageFollows
   /** Counts changes to these settings alone at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   revision: number
 }

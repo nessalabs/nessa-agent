@@ -70,17 +70,19 @@ export function AccessRow({
 
 export function SwitchRow({
   name,
+  note,
   on,
   disabled,
   onChange,
 }: {
   name: string
+  note?: string
   on: boolean
   disabled: boolean
   onChange: (on: boolean) => void
 }) {
   return (
-    <SettingRow name={name}>
+    <SettingRow name={name} {...(note === undefined ? {} : { note })}>
       <Switch
         aria-label={name}
         checked={on}

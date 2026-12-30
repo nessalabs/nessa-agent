@@ -6,7 +6,7 @@ use nessa_builders::{
     domain::{BuildersProblem, PagesProblem},
 };
 use nessa_publish::{
-    application::{Caller as PagesCaller, Pages, ReleaseAsk},
+    application::{By, Caller as PagesCaller, Pages, ReleaseAsk},
     domain::PageProblem,
 };
 
@@ -25,7 +25,7 @@ pub fn person(caller: &Caller) -> PagesCaller {
         organization: caller.organization_id.clone(),
         principal: caller.principal_id.clone(),
         credential: caller.credential_id.clone(),
-        agent: None,
+        by: By::Person,
     }
 }
 

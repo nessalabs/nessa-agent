@@ -13,9 +13,11 @@ sources:
   - crates/nessa-publish/src/application/switching.rs
   - crates/nessa-publish/src/application/first.rs
   - crates/nessa-publish/src/application/requests.rs
+  - crates/nessa-publish/src/application/keeping_up.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/publish/following.rs
   - crates/nessa-publish-core/src/publish.rs
   - protocol/product/v1.json
-sourceRevision: "e766a1a8625db5fd5c8d7c8a3293b4cc6e04f713"
+sourceRevision: 52e6e985a827e9f58f9263480da7a78cfa438bcb
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PagePublish.tla
@@ -77,6 +79,11 @@ stateDiagram-v2
 - **No answer stays no answer.** The person is told that it is not known.
 - **A refusal after a lost call settles nothing.** The first call may have made
   the page, so its request id stays saved and the next try uses it again.
+- **A followed document asks by itself.** While typing is carried to a document's
+  page, the gateway asks for each newer version through this same machine, over
+  the revision it just read. It reads the page's live switch before sending and
+  again before the switch to the new version, and stops when it is off. After
+  going back, it asks only for a version saved later (PAGEPUB-025).
 - Work for one artifact takes turns, in memory. Any call may still arrive late
   or twice.
 

@@ -11,6 +11,7 @@ import {
   pageLink,
   tidyAddressName,
   type PageSummary,
+  type PageTogether,
   type PublishedPage,
   type PublishOffer,
   type PublishStop,
@@ -84,6 +85,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     const draft = draftOf(held)
     return {
       ...page,
+      together: followed(page),
       ...(draft ? { draft } : {}),
       releaseId,
       publishedAt: at,
@@ -298,6 +300,11 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     change: part.change,
     follow: part.follow,
   }
+}
+
+function followed({ kind, state, together }: HeldPage["page"]): PageTogether {
+  const isCarried = kind === "doc" && state === "live" && together.on
+  return isCarried ? { follows: "following", ...together } : together
 }
 
 function summaryOf(page: PublishedPage): PageSummary {
