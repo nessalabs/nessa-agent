@@ -4302,3 +4302,8 @@ pub struct PhoneAlertsSetParams {
 pub struct PhoneAlertsRemoveParams {
     pub request_id: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeSettings {
+    pub share_disk_space: bool,
+}

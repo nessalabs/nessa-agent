@@ -94,6 +94,7 @@ import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
@@ -313,6 +314,7 @@ const probes = [
   ...awayPlace,
   ...ownCopies,
   ...placeByItself,
+  ...sharedFiles,
   ...chatWork,
   ...chatBaseChoice,
   ...chatWorkCard,

@@ -37,6 +37,7 @@ impl Project {
             Arc::new(git),
             Arc::new(FileCopyRecords::new(root.join("records"))),
             Arc::new(Notes::default()),
+            sharing_in(&root),
         )
         .waiting_at_most(Duration::from_secs(3));
         own.bind_chats(chat.clone());

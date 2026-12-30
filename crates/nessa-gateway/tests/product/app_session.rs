@@ -22,7 +22,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 168);
+    assert_eq!(open.len(), 170);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -181,6 +181,8 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "remoteGateways.remove",
         "boxes.getProvider",
         "boxes.setProvider",
+        "worktrees.getSettings",
+        "worktrees.setSettings",
         "boxes.list",
         "boxes.wake",
         "boxes.sleep",

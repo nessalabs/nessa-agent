@@ -188,6 +188,7 @@ import type {
   VaultRecoveryCode,
   VaultRecoveryCodeParams,
   VaultStatus,
+  WorktreeSettings,
 } from "./types.js"
 import type { EmptyResult } from "../shared/types.js"
 
@@ -742,6 +743,16 @@ export interface AreaMethods {
     params: BoxesSetProviderParams
     result: CloudChoice
     errors: "vault_locked" | "box_provider_not_connected"
+  }
+  "worktrees.getSettings": {
+    params: Record<string, never>
+    result: WorktreeSettings
+    errors: never
+  }
+  "worktrees.setSettings": {
+    params: WorktreeSettings
+    result: WorktreeSettings
+    errors: never
   }
   "machineFolders.listPlaces": {
     params: Record<string, never>
@@ -1552,6 +1563,8 @@ export const areaMethodNames = {
   Agent37Disconnect: "agent37.disconnect",
   BoxesGetProvider: "boxes.getProvider",
   BoxesSetProvider: "boxes.setProvider",
+  WorktreesGetSettings: "worktrees.getSettings",
+  WorktreesSetSettings: "worktrees.setSettings",
   MachineFoldersListPlaces: "machineFolders.listPlaces",
   MachineFoldersList: "machineFolders.list",
   MachineFoldersSearch: "machineFolders.search",
@@ -1708,6 +1721,8 @@ export const areaReadyMethods = [
   "agent37.disconnect",
   "boxes.getProvider",
   "boxes.setProvider",
+  "worktrees.getSettings",
+  "worktrees.setSettings",
   "machineFolders.listPlaces",
   "machineFolders.list",
   "machineFolders.search",
@@ -1864,6 +1879,8 @@ export const areaMethodGrants = {
   "agent37.disconnect": "machines.manage",
   "boxes.getProvider": "machines.manage",
   "boxes.setProvider": "machines.manage",
+  "worktrees.getSettings": "machines.manage",
+  "worktrees.setSettings": "machines.manage",
   "machineFolders.listPlaces": "machines.manage",
   "machineFolders.list": "machines.manage",
   "machineFolders.search": "machines.manage",

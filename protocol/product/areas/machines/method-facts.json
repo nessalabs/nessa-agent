@@ -610,6 +610,16 @@
       "repeat": "once",
       "errors": ["vault_locked", "box_provider_not_connected"]
     },
+    "worktrees.getSettings": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.setSettings": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "machineFolders.listPlaces": {
       "changes": false,
       "repeat": "safe",

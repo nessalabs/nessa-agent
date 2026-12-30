@@ -37,6 +37,7 @@ impl Project {
             Arc::new(trees),
             Arc::new(FileCopyRecords::new(root.join("records"))),
             notes.clone(),
+            sharing_in(&root),
         );
         let stands = Arc::new(Standing(Mutex::new(ThreadStands::Open)));
         own.bind_chats(stands.clone());

@@ -3247,5 +3247,10 @@ export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
+/** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
+export interface WorktreeSettings {
+  /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
+  shareDiskSpace: boolean
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

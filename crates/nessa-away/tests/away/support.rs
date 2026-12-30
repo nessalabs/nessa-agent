@@ -6,12 +6,12 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, FarMachine, Files,
-        Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told, Turn,
-        Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, DiskSharing,
+        FarMachine, Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands,
+        Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
-    infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
+    infrastructure::{Carrier, FileAwayRecords, FileSharingChoice, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
 use nessa_contract_machines::shapes as machines;
@@ -791,4 +791,12 @@ pub fn git_that(dir: &Path, when: &str, does: &str) -> nessa_away::infrastructur
     std::fs::write(&program, script).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     nessa_away::infrastructure::GitWorktrees::running(program)
+}
+
+pub fn sharing_in(root: &Path) -> Arc<DiskSharing> {
+    let choice = FileSharingChoice::new(root.to_owned());
+    Arc::new(DiskSharing::new(
+        Arc::new(choice),
+        Arc::new(Notes::default()),
+    ))
 }
