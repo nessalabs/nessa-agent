@@ -11,15 +11,15 @@ sources:
   - crates/nessa-away/src/application/own_copies.rs
   - crates/nessa-conversation/src/application/service/creating/create.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
+sourceRevision: "915d3de78657ec4b784e5ce18243b0132775ad97"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PlaceByItself.tla
   config: tla/services/gateway/PlaceByItself.cfg
 modelCheck:
-  sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
+  sourceRevision: "915d3de78657ec4b784e5ce18243b0132775ad97"
   checker: tlc-1.7.4
-  date: 2026-12-30T14:47:21.358Z
+  date: 2026-12-30T14:58:38.347Z
   config: tla/services/gateway/PlaceByItself.cfg
   modelDigest: b021e4b41fdffa446076c89ee15c38ab79f9bd5cf7944c69673ea54ddec36d11
   states: 96
