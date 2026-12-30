@@ -2,6 +2,7 @@ use super::super::{
     conversation_session, load_conversation, ConversationCaller, ConversationError, ConversationId,
     ConversationService, RequestedAgent, RequestedConversation,
 };
+use crate::application::Base;
 use nessa_agent_domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
 use nessa_agent_engine::agent_execution::commands::CreationCoordinator;
 use nessa_agent_engine::handles::{Phase, StartFault};
@@ -443,12 +444,13 @@ fn binding(
         digest.update(level.as_str());
     }
     if let Some(base) = &requested.base {
-        digest.update(if base.own_copy {
-            b"\0own-copy-of\0".as_slice()
-        } else {
-            b"\0on-branch\0".as_slice()
-        });
-        digest.update(&base.branch);
+        let (place, branch) = match base {
+            Base::Branch { branch, own_copy } if *own_copy => ("\0own-copy-of\0", branch.as_str()),
+            Base::Branch { branch, .. } => ("\0on-branch\0", branch.as_str()),
+            Base::ByItself => ("\0by-itself\0", ""),
+        };
+        digest.update(place);
+        digest.update(branch);
     }
     if let Some(source) = &requested.side_of {
         digest.update(b"\0beside\0");

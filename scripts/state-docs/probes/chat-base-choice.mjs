@@ -28,8 +28,14 @@ export const probes = [
   control(
     "Let a refusal answer for an earlier message",
     ["ChatIsWhereShown", "OnePlaceAsked"],
-    `IF lock = "asked" THEN "open" ELSE lock`,
+    `IF lock = "asked" /\\ waits' = {} THEN "open" ELSE lock`,
     `"open"`,
+  ),
+  control(
+    "Open again while another message is on its way",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `lock = "asked" /\\ waits' = {}`,
+    `lock = "asked"`,
   ),
   control(
     "Forget the choice was sent when the app restarts",
@@ -40,7 +46,7 @@ export const probes = [
   control(
     "Stay locked after a refusal",
     ["LockHasReason"],
-    `IF lock = "asked" THEN "open" ELSE lock`,
+    `IF lock = "asked" /\\ waits' = {} THEN "open" ELSE lock`,
     `lock`,
   ),
 ]

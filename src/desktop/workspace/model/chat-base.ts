@@ -7,13 +7,14 @@ export interface ProjectBranches {
 }
 
 export interface ChatBase {
-  readonly branch: string
+  readonly branch?: string
   readonly ownCopy: true
 }
 
 export interface BaseChoice {
   readonly channelId: string
   readonly from?: string
+  readonly byItself?: true
   readonly state: "open" | "asked" | "unsure"
 }
 
@@ -51,8 +52,8 @@ const refusals: Readonly<Record<string, FailureDiagnostic>> = {
 }
 
 const earlierNotCleared: FailureDiagnostic = {
-  code: "earlier_worktree_in_the_way",
-  message: "An earlier worktree of this chat could not be cleared yet. Try again soon.",
+  code: "earlier_try_in_the_way",
+  message: "What an earlier try left could not be cleared yet. Try again soon.",
 }
 
 export function baseDiagnostic(
@@ -60,14 +61,18 @@ export function baseDiagnostic(
   diagnostic: FailureDiagnostic | undefined,
 ): FailureDiagnostic | undefined {
   const code = diagnostic?.code
-  if (!base && code === "own_copy_not_made") return earlierNotCleared
-  return base && code !== undefined && Object.hasOwn(refusals, code)
+  if (base?.branch === undefined && code === "own_copy_not_made") return earlierNotCleared
+  return base?.branch !== undefined && code !== undefined && Object.hasOwn(refusals, code)
     ? refusals[code]
     : diagnostic
 }
 
 export const baseOf = (choice: BaseChoice | undefined): ChatBase | undefined =>
-  choice?.from === undefined ? undefined : { branch: choice.from, ownCopy: true }
+  choice?.from !== undefined
+    ? { branch: choice.from, ownCopy: true }
+    : choice?.byItself
+      ? { ownCopy: true }
+      : undefined
 
 export function baseAfterRestart(
   choice: BaseChoice | undefined,

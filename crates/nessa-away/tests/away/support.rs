@@ -780,3 +780,15 @@ pub fn turn(id: &str) -> Turn {
         mode: "full".into(),
     }
 }
+
+#[cfg(unix)]
+pub fn git_that(dir: &Path, when: &str, does: &str) -> nessa_away::infrastructure::GitWorktrees {
+    use std::os::unix::fs::PermissionsExt;
+    let program = dir.join("git-that");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = {when} ]; then\n    {does}\n    break\n  fi\ndone\nexec git \"$@\"\n"
+    );
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    nessa_away::infrastructure::GitWorktrees::running(program)
+}
