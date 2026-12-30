@@ -1,4 +1,5 @@
 use crate::drawing::{Drawing, Mark};
+use crate::trips::Trips;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenAction {
@@ -13,7 +14,8 @@ pub enum ScreenAction {
         at: Option<ScreenSpot>,
         copy: Option<String>,
         marks: Vec<Mark>,
-        drawing: Option<Drawing>,
+        drawing: Option<Box<Drawing>>,
+        trips: Option<Box<Trips>>,
         reply: Option<CardReply>,
     },
 }
@@ -46,12 +48,14 @@ impl ScreenAction {
                 copy,
                 marks,
                 drawing,
+                trips,
                 ..
             } => {
                 text.chars().count()
                     + copy.as_deref().map_or(0, |copy| copy.chars().count())
                     + marks.iter().map(Mark::letters).sum::<usize>()
-                    + drawing.as_ref().map_or(0, Drawing::letters)
+                    + drawing.as_ref().map_or(0, |drawing| drawing.letters())
+                    + trips.as_ref().map_or(0, |trips| trips.letters())
             }
         }
     }

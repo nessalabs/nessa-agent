@@ -26,6 +26,7 @@ export type AreaShapeName =
   | "GatewayRuntimeStatus"
   | "GatewaySetAutoContinueResult"
   | "GuessWay"
+  | "LineLetters"
   | "LocalPageHeader"
   | "LocalPagesReadResult"
   | "LocalPagesRequestResult"
@@ -39,6 +40,7 @@ export type AreaShapeName =
   | "ScreenMarkKind"
   | "ScreenReply"
   | "ScreenSpot"
+  | "ScreenTrips"
   | "ServerHealthResult"
   | "TabKind"
   | "TerminalId"
@@ -54,6 +56,7 @@ export type AreaShapeName =
   | "TerminalsListResult"
   | "TerminalsOpenResult"
   | "TerminalsSetResumeSettingsParams"
+  | "TripRow"
   | "WebhookNativeMutations"
   | "WebhookPendingOutcome"
   | "WebhookRefusal"
@@ -130,6 +133,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   GatewaySetAutoContinueResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"enabled":{"type":["boolean"]}},"required":["requestId","enabled"]}',
   GuessWay: '{"type":["string"],"enum":["height","across"]}',
+  LineLetters: '{"type":["string"],"enum":["white","black"]}',
   LocalPageHeader:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
   LocalPagesReadResult:
@@ -139,7 +143,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"reply":{"$ref":"ScreenReply"}},"required":["kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"trips":{"$ref":"ScreenTrips"},"reply":{"$ref":"ScreenReply"}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
@@ -155,6 +159,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"tried":{"type":["boolean"]}},"required":[]}',
   ScreenSpot:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
+  ScreenTrips:
+    '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":40},"rows":{"type":["array"],"minItems":1,"maxItems":4,"items":{"$ref":"TripRow"}},"source":{"type":["string"],"minLength":1,"maxLength":60}},"required":["title","rows","source"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   TabKind:
@@ -185,6 +191,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"terminal":{"$ref":"TerminalSummary"}},"required":["terminal"]}',
   TerminalsSetResumeSettingsParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"rules":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalResumeRule"}}},"required":["enabled","rules"]}',
+  TripRow:
+    '{"type":["object"],"additionalProperties":false,"properties":{"line":{"type":["string"],"minLength":1,"maxLength":5},"color":{"type":["string"],"minLength":7,"maxLength":7,"pattern":"^#[0-9a-fA-F]{6}$"},"letters":{"$ref":"LineLetters"},"text":{"type":["string"],"minLength":1,"maxLength":32},"time":{"type":["string"],"minLength":1,"maxLength":8},"note":{"type":["string"],"minLength":1,"maxLength":8}},"required":["line","color","text"]}',
   WebhookNativeMutations:
     '{"type":["string"],"enum":["available","temporarily-unavailable","stopped"]}',
   WebhookPendingOutcome: '{"type":["string"],"enum":["none","unposted","response"]}',

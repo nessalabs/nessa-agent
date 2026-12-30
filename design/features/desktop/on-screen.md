@@ -99,8 +99,8 @@ keys, the pointer and the cards are the ways he picked for it.
 
 The agent fills in a card and never lays one out. The card is one component
 with fixed places: a line of text, one body, and a cross. Its bodies are
-ready-made too: words to copy, choices, a drawing, a guess, and an answer to say
-or type. The host puts the card on the screen. So spacing,
+ready-made too: words to copy, choices, a drawing, a guess, a station sign, and an
+answer to say or type. The host puts the card on the screen. So spacing,
 buttons, closing and leaving are done once.
 
 - A line is up to 280 characters. It may point at a spot, and it may carry
@@ -111,7 +111,7 @@ buttons, closing and leaving are done once.
   list, with what each means under it.
 - A line stays for four seconds and 60 ms more for each character, at most
   twenty. With words to copy it stays for twenty. A question stays for a
-  minute, since its text waits in the panel anyway. The time starts again when
+  minute, since its text waits in the panel anyway, and so does a station sign. The time starts again when
   the mouse leaves the card.
 - A question of who may use what, and one where a folder has to be picked, stay
   in the panel only.
@@ -260,6 +260,31 @@ words to copy with it, and the agent ends its turn after it.
 - Words that can't be sent stay in the field, and the card says so. They live in
   the card's page only, so a reload of that page loses them.
 
+### A station sign
+
+For a train, a bus or a ferry a line may bring `trips: {title, rows, source}`. It
+takes no words to copy, marks, drawing or reply with it. Saurav asked for "the
+actual train sign colors".
+
+- The card shows a black sign like New York's, with a title of up to 40
+  characters and one to four rows. Everything wraps and nothing is cut.
+- A row is `{line, color, letters?, text, time?, note?}`: the line's name, up to 5
+  characters, on a bullet in the line's own color, then up to 32 characters of
+  text, and a time and a note of up to 8 each.
+- `color` and `letters` are what the city publishes, in the open timetable data
+  most cities have (GTFS `route_color` and `route_text_color`). `letters` is
+  `white` or `black`, and white when the agent doesn't know. The card keeps it as
+  long as it can be told from the color (a contrast of 2, since New York's own
+  white on orange is under 3), and otherwise takes the other one.
+- A line as dark as the sign gets a thin light ring.
+- The sign looks official, but the agent fills it in, and a page it read may be
+  wrong. So the card always says "Found by Nessa on" and the `source`. The tool
+  asks for the word timetable unless the times are live, for the day unless it is
+  today, and for a plain line when nothing can be looked up.
+- It stays for a minute, and nothing on it can be pressed but the cross.
+- The mock also showed the pages while the agent reads them, and a drawing of the
+  way. Neither is built.
+
 ## Who owns what
 
 | Fact | Owner |
@@ -278,7 +303,8 @@ words to copy with it, and the agent ends its turn after it.
 | The words being written | The card's page, until they are sent |
 | Whether the card has the keyboard | The host. The model only hears that the card is being used |
 | Which chat a reply goes to | The panel, kept with the turn when its ask is sent, and carried with the field |
-| How many parts, steps and letters | The protocol's schema, which the tool is checked against |
+| Which letters a line on the sign gets, and its ring | The card's page, from the color |
+| How many parts, rows, steps and letters | The protocol's schema, which the tool is checked against |
 | Whether a step names a part there is | The tool, before anything is sent |
 | Which app is in front | macOS, asked by the host while marks show |
 | How large the card is | The card's page, which measures it |
@@ -290,7 +316,7 @@ words to copy with it, and the agent ends its turn after it.
   It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `type {text, reading, replace?}`, or
-  `show {text, at?, copy?, marks?, drawing?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
+  `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
   `shown`, or with why not.
 - `window.screenEnded {turnId, askId?, isTaken?}` says that the turn is over and which question it asked, or that
@@ -348,6 +374,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | Another app comes to the front | marks show, or are on their way | Only the line shows, and the marks don't come back, also not after the card's page reloads |
 | The card's page reloads | a drawing shows a later step | The same step shows again |
 | Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
+| Another line is shown | the card holds a station sign | It leaves with the card it came with |
 | The mouse is on the card | its time is up | It stays, and its time starts again when the mouse leaves |
 | Copy is pressed on a card | words are being typed | The words to copy are what comes back on the clipboard once the typing is over |
 | A choice is pressed | the answer is on its way | The other choices can't be pressed, and the card leaves once it is taken |
@@ -400,6 +427,9 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-023** [test]: The card has the keyboard only after a press in an open reply, for ten minutes at the most, and gives it back however the card ends. Nessa types nothing while the card has it.
 - **ONSCREEN-024**: Asked to teach, the agent asks the person to say it back in their own words, and gives a hint before the answer.
   Required scenarios: say-it-back
+- **ONSCREEN-025** [test]: A station sign is taken whole or refused whole, with the row named, and reaches the card as it was given. A line's name can be told from its color and its color from the sign, whatever colors come. It stays a minute.
+- **ONSCREEN-026**: A station sign the agent gives shows beside the spot in the lines' own colors, with its times and where they are from.
+  Required scenarios: station-sign
 
 ## Plan
 
@@ -425,8 +455,10 @@ that step's pull request, so that no rule is on main without its check.
   Before it counts as done, it is tried on a Mac: the keyboard comes back to the
   field in Mail, Slack and Chrome, a full-screen app stays, and with Nessa's own
   panel open the keyboard doesn't go to its composer.
-- [ ] `click` Click and browse for the person, with the train card in the
-  colours each city publishes.
+- [ ] `trips` ONSCREEN-025 and 026: the station sign. Before it counts as done, an
+  agent is asked for a real trip in two cities, by hand: it looks the times and
+  the colors up, and says so when it can't.
+- [ ] `click` Press a button or a link for the person. Planned next.
 
 ## Adversarial review
 
