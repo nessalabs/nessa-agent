@@ -1,5 +1,6 @@
 mod answering;
 mod changes;
+mod chat_work;
 mod companions;
 mod decisions;
 mod permission_rules;
@@ -21,6 +22,7 @@ use nessa_product_values::Applied;
 
 pub use answering::ServiceAnswers;
 pub use changes::ServiceChanges;
+pub use chat_work::ServiceChatWork;
 pub use companions::ServiceCompanions;
 pub use permission_rules::CatalogRules;
 pub use project_rules::ServiceProjectRules;

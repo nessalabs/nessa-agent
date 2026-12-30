@@ -161,6 +161,8 @@ impl TimeLimit {
             | "handovers.end"
             | "projects.packFolder"
             | "projects.writeFolderPack"
+            | "sessions.addWork"
+            | "sessions.undoWork"
             | "mcpServers.authorize"
             | "github.listRepositories"
             | "github.getFeed"

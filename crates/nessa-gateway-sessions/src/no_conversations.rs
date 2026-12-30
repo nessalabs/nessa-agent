@@ -16,7 +16,7 @@ use nessa_conversation::application::{
     HelperSettingsChange, ListedPermissionRule, PlacedChannel, PlacedCompanion, ProjectRulesRead,
     QuestionChoiceInput, RequestedConversation, RuleChangeOutcome, RuleChangeRequest,
     RulePrincipal, SeedChunk, SeedState, StoredHelperQueue, StoredHelperSettings, SubmissionMode,
-    SubmittedMessage, VoiceRead, VoiceReadAnswer,
+    SubmittedMessage, VoiceRead, VoiceReadAnswer, WorkChange, WorkOutcome, WorkStanding,
 };
 use nessa_conversation::domain::{
     Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
@@ -36,6 +36,7 @@ use serde_json::Value;
 
 use crate::answering::{Asked, Questions, Range, Reviews, Shown};
 use crate::changes::{ChangesRefused, ChatChanges};
+use crate::chat_work::ChatWork;
 use crate::companions::{ChatCompanions, CompanionFailed};
 use crate::decisions::{ChatDecisions, DecisionHelper, DecisionHistory, Explanation, LogPage};
 use crate::door::{Commanded, Opened};
@@ -61,6 +62,17 @@ const NOT_CONFIGURED: Failed = Failed {
     code: SessionErrorCode::NotSupported,
     applied: Applied::No,
 };
+
+#[async_trait]
+impl ChatWork for NoConversations {
+    async fn standing(&self, _: Opened) -> Result<Option<WorkStanding>, Failed> {
+        Err(NOT_CONFIGURED)
+    }
+
+    async fn change(&self, _: Opened, _: WorkChange) -> Result<WorkOutcome, Failed> {
+        Err(NOT_CONFIGURED)
+    }
+}
 
 #[async_trait]
 impl ChatUpkeep for NoConversations {

@@ -267,6 +267,7 @@
       "tap": "Touch something on a screen once.",
       "type": "Put text where the cursor is.",
       "unarchive": "Bring back from the archive.",
+      "undo": "Take back what was done last.",
       "uninstall": "Take a plugin and all it holds away.",
       "unlink": "Undo a link.",
       "unlock": "Open with a secret.",

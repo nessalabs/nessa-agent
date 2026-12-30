@@ -1,8 +1,9 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, AskForPlace, BaseRefused, ConversationAgentFuture,
+    AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationFolder, ConversationPlaces,
-    Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError, WorkingCopies,
+    Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError, WorkChange,
+    WorkOutcome, WorkStanding, WorkingCopies,
 };
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -721,7 +722,7 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     retire(service, storage, metadata).await;
 }
 
-struct OneCopy(ConversationId, PathBuf);
+struct OneCopy(ConversationId, PathBuf, Mutex<Vec<AskForWork>>);
 impl WorkingCopies for OneCopy {
     fn start(&self, _: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
         Box::pin(async { Ok(()) })
@@ -731,6 +732,29 @@ impl WorkingCopies for OneCopy {
     }
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         Ok((*chat == self.0).then(|| self.1.clone()))
+    }
+    fn work(
+        &self,
+        chat: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
+        Box::pin(async move { Ok((chat == self.0).then(new_work)) })
+    }
+    fn change_work(
+        &self,
+        ask: AskForWork,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async move {
+            self.2.lock().unwrap().push(ask);
+            Ok(WorkOutcome::Done)
+        })
+    }
+}
+
+fn new_work() -> WorkStanding {
+    WorkStanding {
+        into: "main".into(),
+        can_add: true,
+        can_undo: false,
     }
 }
 
@@ -758,63 +782,177 @@ impl ConversationAgentSource for AnyFolder {
     }
 }
 
-#[tokio::test]
-async fn spec_chatbase_006_a_chats_threads_work_where_it_works() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
-    let places = Arc::new(Places::default());
-    let parent = id();
-    let copy = directory.path().join("copy");
-    std::fs::create_dir(&copy).unwrap();
-    let copies = OneCopy(parent.clone(), copy.clone());
-    let agents = only(Arc::new(Provider::new(provider.clone())));
-    let (ownership, _built) = ownership_wiring(&root, true, 32, None);
-    let (service, storage, metadata) = fixture_in_with_agents_and_wiring(
-        &root,
-        ConversationAgents::from_source(
-            [AgentId::CLAUDE].into(),
-            AgentId::CLAUDE,
-            Arc::new(AnyFolder(agents)),
-        )
-        .unwrap(),
-        Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
-            .with_other_machines(places.clone())
-            .with_working_copies(Arc::new(copies)),
-        |_, _| crate::application::ConversationWiring {
-            ownership: Some(ownership),
-            ..Default::default()
-        },
-    );
-    recover_owned(&service, &root).await;
-    opened(&service, &provider, &parent).await;
-    let work = hold_turn(&service, &provider, &parent, "parent").await;
-    let start = |request: &'static str, thread: ConversationId, environment: Option<String>| {
-        let (service, from) = (service.clone(), source(&parent, "parent", request));
+struct Family {
+    service: ConversationService,
+    provider: Arc<ProviderFactory>,
+    places: Arc<Places>,
+    copies: Arc<OneCopy>,
+    storage: Arc<RecordStorage>,
+    metadata: Arc<LocalConversationStore>,
+    parent: ConversationId,
+    copy: PathBuf,
+    _directory: tempfile::TempDir,
+}
+
+impl Family {
+    async fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("data");
+        let provider = Arc::new(ProviderFactory::default());
+        let places = Arc::new(Places::default());
+        let parent = id();
+        let copy = directory.path().join("copy");
+        std::fs::create_dir(&copy).unwrap();
+        let copies = Arc::new(OneCopy(parent.clone(), copy.clone(), Mutex::default()));
+        let agents = only(Arc::new(Provider::new(provider.clone())));
+        let (ownership, _built) = ownership_wiring(&root, true, 32, None);
+        let (service, storage, metadata) = fixture_in_with_agents_and_wiring(
+            &root,
+            ConversationAgents::from_source(
+                [AgentId::CLAUDE].into(),
+                AgentId::CLAUDE,
+                Arc::new(AnyFolder(agents)),
+            )
+            .unwrap(),
+            Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
+                .with_other_machines(places.clone())
+                .with_working_copies(copies.clone()),
+            |_, _| crate::application::ConversationWiring {
+                ownership: Some(ownership),
+                ..Default::default()
+            },
+        );
+        recover_owned(&service, &root).await;
+        opened(&service, &provider, &parent).await;
+        Self {
+            service,
+            provider,
+            places,
+            copies,
+            storage,
+            metadata,
+            parent,
+            copy,
+            _directory: directory,
+        }
+    }
+
+    async fn starts(&self, request: &str, thread: ConversationId, environment: Option<&str>) {
         let requested = RequestedConversation {
-            environment,
+            environment: environment.map(Into::into),
             ..RequestedConversation::default()
         };
-        async move { service.create_owned_thread(from, thread, requested).await }
-    };
+        self.service
+            .create_owned_thread(source(&self.parent, "parent", request), thread, requested)
+            .await
+            .unwrap();
+    }
+
+    async fn works_in(&self, chat: &ConversationId) -> ConversationFolder {
+        self.service.conversation_folder(chat).await.unwrap()
+    }
+
+    async fn adds(&self, chat: &ConversationId) -> Result<WorkOutcome, ConversationError> {
+        self.service
+            .change_work(chat.clone(), caller("add"), WorkChange::Add)
+            .await
+    }
+
+    async fn adds_when_all_are_idle(&self, chat: &ConversationId) {
+        let done = tokio::time::timeout(TURN_HOLD_HANG, async {
+            loop {
+                match self.adds(chat).await {
+                    Err(ConversationError::TurnRunning) => tokio::task::yield_now().await,
+                    done => return done,
+                }
+            }
+        });
+        assert_eq!(done.await.unwrap().unwrap(), WorkOutcome::Done);
+    }
+
+    async fn end(self) {
+        retire(self.service, self.storage, self.metadata).await;
+    }
+}
+
+#[tokio::test]
+async fn spec_chatbase_006_a_chats_threads_work_where_it_works() {
+    let family = Family::new().await;
+    let parent = family.parent.clone();
+    let work = hold_turn(&family.service, &family.provider, &parent, "parent").await;
     let here = id();
-    start("here", here.clone(), None).await.unwrap();
-    let away = start("away", id(), Some("new".into())).await;
-    away.unwrap();
-    assert_eq!(*places.from.lock().unwrap(), [Some(copy.clone())]);
-    let works_in = |chat| {
-        let service = service.clone();
-        async move { service.conversation_folder(&chat).await.unwrap() }
-    };
+    family.starts("here", here.clone(), None).await;
+    family.starts("away", id(), Some("new")).await;
     assert_eq!(
-        works_in(here.clone()).await,
-        ConversationFolder::Folder(copy)
+        *family.places.from.lock().unwrap(),
+        [Some(family.copy.clone())]
     );
-    *places.returned.lock().unwrap() = Some(parent.clone());
-    for chat in [parent, here] {
+    assert_eq!(
+        family.works_in(&here).await,
+        ConversationFolder::Folder(family.copy.clone())
+    );
+    *family.places.returned.lock().unwrap() = Some(parent.clone());
+    for chat in [&parent, &here] {
         let returned = ConversationFolder::Folder("/returned".into());
-        assert_eq!(works_in(chat).await, returned);
+        assert_eq!(family.works_in(chat).await, returned);
     }
     drop(work);
-    retire(service, storage, metadata).await;
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_while_a_turn_runs() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, &family.parent);
+    let work = hold_turn(service, &family.provider, parent, "parent").await;
+    let child = id();
+    family.starts("child", child.clone(), None).await;
+    for chat in [parent, &child] {
+        let refused = family.adds(chat).await;
+        assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    }
+    work.send(()).unwrap();
+    family.adds_when_all_are_idle(parent).await;
+    let work = hold_turn(service, &family.provider, &child, "child").await;
+    for chat in [parent, &child] {
+        let refused = family.adds(chat).await;
+        assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    }
+    work.send(()).unwrap();
+    family.adds_when_all_are_idle(&child).await;
+    let asked = family.copies.2.lock().unwrap().clone();
+    let added = AskForWork {
+        chat: parent.clone(),
+        change: WorkChange::Add,
+        initiator: "person".into(),
+    };
+    assert_eq!(asked, [added.clone(), added]);
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_009_only_the_owner_asks() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, &family.parent);
+    let mut other = caller("other");
+    other.principal_id = PrincipalId::new("other").unwrap();
+    assert!(service.work(parent, &other).await.is_err());
+    let refused = service.change_work(parent.clone(), other, WorkChange::Undo);
+    assert!(refused.await.is_err());
+    assert!(family.copies.2.lock().unwrap().is_empty());
+    let mine = service.work(parent, &caller("look")).await.unwrap();
+    assert_eq!(mine, Some(new_work()));
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
+    let family = Family::new().await;
+    *family.places.returned.lock().unwrap() = Some(family.parent.clone());
+    let done = family.adds(&family.parent).await.unwrap();
+    assert_eq!(done, WorkOutcome::NoWorktree);
+    let stands = family.service.work(&family.parent, &caller("look")).await;
+    assert_eq!(stands.unwrap(), None);
+    assert!(family.copies.2.lock().unwrap().is_empty());
+    family.end().await;
 }
