@@ -7,16 +7,18 @@ use nessa_auth_ports::{
     domain::{AuthContext, MembershipRole, Owner},
 };
 use nessa_conversation_core::ConversationId;
+use nessa_timer::Timer;
 use std::{
     future::Future,
     panic::AssertUnwindSafe,
     pin::Pin,
     sync::{Arc, Mutex, PoisonError},
+    time::Duration,
 };
 use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit, Semaphore};
 
 const MAX_ATTEMPTS: usize = 32;
-const ATTEMPT_BUDGET_MS: u64 = 5_000;
+const ATTEMPT_BUDGET: Duration = Duration::from_millis(5_000);
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReviewNoticeAuditRecord {
@@ -107,22 +109,15 @@ pub trait ReviewNoticeAudit: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<(), ReviewNoticeAuditFailure>> + Send + '_>>;
 }
 
-pub type ReviewNoticeSleep = Pin<Box<dyn Future<Output = ()> + Send>>;
-
-pub trait ReviewNoticeClock: Send + Sync {
-    fn now(&self) -> u64;
-    fn sleep_until(&self, deadline: u64) -> ReviewNoticeSleep;
-}
-
 pub struct ReviewNoticeAuditor {
     audit: Arc<dyn ReviewNoticeAudit>,
-    clock: Arc<dyn ReviewNoticeClock>,
+    clock: Arc<dyn Timer>,
     attempts: Arc<Semaphore>,
     pending: Arc<PendingAudits>,
 }
 
 impl ReviewNoticeAuditor {
-    pub fn new(audit: Arc<dyn ReviewNoticeAudit>, clock: Arc<dyn ReviewNoticeClock>) -> Self {
+    pub fn new(audit: Arc<dyn ReviewNoticeAudit>, clock: Arc<dyn Timer>) -> Self {
         Self {
             audit,
             clock,
@@ -133,7 +128,7 @@ impl ReviewNoticeAuditor {
 
     pub async fn admit(&self) -> Result<ReviewNoticeAuditAdmission, ReviewNoticeAuditFailure> {
         let attempt = async {
-            let deadline = self.clock.now().saturating_add(ATTEMPT_BUDGET_MS);
+            let deadline = self.clock.now() + ATTEMPT_BUDGET;
             let permit = tokio::select! { biased;
                 permit = self.attempts.clone().acquire_owned() => permit.map_err(|_| ReviewNoticeAuditFailure::Unavailable)?,
                 () = self.clock.sleep_until(deadline) => return Err(ReviewNoticeAuditFailure::TimedOut),
@@ -202,7 +197,7 @@ impl ReviewNoticeAuditor {
 
 pub struct ReviewNoticeAuditAdmission {
     audit: Arc<dyn ReviewNoticeAudit>,
-    clock: Arc<dyn ReviewNoticeClock>,
+    clock: Arc<dyn Timer>,
     attempt: PendingAudit,
 }
 
@@ -215,7 +210,7 @@ impl ReviewNoticeAuditAdmission {
         self.attempt.unacknowledged = true;
         tokio::spawn(async move {
             let attempt = async {
-                let deadline = self.clock.now().saturating_add(ATTEMPT_BUDGET_MS);
+                let deadline = self.clock.now() + ATTEMPT_BUDGET;
                 tokio::select! { biased;
                     result = self.audit.record(record) => result,
                     () = self.clock.sleep_until(deadline) => Err(ReviewNoticeAuditFailure::TimedOut),

@@ -221,6 +221,9 @@
     "nessa-timer": {
       "layer": "ports"
     },
+    "nessa-cedar": {
+      "layer": "helpers"
+    },
     "nessa-hpke": {
       "layer": "helpers"
     },
@@ -533,7 +536,13 @@
     },
     "nessa-bookmarks-store": {
       "layer": "adapters",
-      "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+      "only": [
+        "nessa-bookmarks",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
     },
     "nessa-services-host": {
       "layer": "adapters",

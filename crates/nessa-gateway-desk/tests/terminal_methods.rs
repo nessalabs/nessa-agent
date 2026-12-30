@@ -8,9 +8,9 @@ use nessa_contract_desk::methods::*;
 use nessa_gateway_desk::terminal::{
     EngineCommand, EngineEvents, MemoryResumeStore, ProcessFacts, Processes, RecordedRename,
     ResumeParts, ResumeRecord, ResumeSettings, ResumeStore, ResumeWrite, RunningTerminal,
-    SavedKind, SavedRecord, SavedTerminal, SessionClose, StartSpec, TerminalClock, TerminalEngine,
-    TerminalError, TerminalHost, TerminalHub, TerminalSignal, ViewKey, ViewSender,
-    MAX_TERMINALS_PER_OWNER, MAX_VIEWS_PER_TERMINAL,
+    SavedKind, SavedRecord, SavedTerminal, SessionClose, StartSpec, TerminalEngine, TerminalError,
+    TerminalHost, TerminalHub, TerminalSignal, ViewKey, ViewSender, MAX_TERMINALS_PER_OWNER,
+    MAX_VIEWS_PER_TERMINAL,
 };
 use nessa_gateway_desk::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
 use nessa_gateway_frame::testing::{
@@ -22,7 +22,7 @@ use nessa_gateway_frame::{
     OnConnection, Refused, UntilItEnds, WayIn,
 };
 use nessa_product_values::{ErrorCode, Method};
-use nessa_timer::clock;
+use nessa_timer::{clock, WallClock};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
@@ -30,7 +30,7 @@ const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
 struct Now;
 
-impl TerminalClock for Now {
+impl WallClock for Now {
     fn now_ms(&self) -> u64 {
         1_000
     }

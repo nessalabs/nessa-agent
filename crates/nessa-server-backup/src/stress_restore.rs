@@ -25,9 +25,10 @@ use nessa_sdk::{
 };
 
 use crate::backup::capture_namespace;
-use nessa_backup::application::{AdmissionFailure, AdmissionLease, ExportClock, MutationAdmission};
+use nessa_backup::application::{AdmissionFailure, AdmissionLease, MutationAdmission};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
+use nessa_timer::WallClock;
 
 const HISTORY: &str = "restored-history";
 const TURN: &str = "restored turn text";
@@ -62,8 +63,8 @@ impl AdmissionLease for OpenHold {
 
 struct Clock;
 
-impl ExportClock for Clock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for Clock {
+    fn now_ms(&self) -> u64 {
         8
     }
 }

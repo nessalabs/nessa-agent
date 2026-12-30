@@ -29,8 +29,8 @@ pub use gateway_restore::{
 pub use ports::{
     current_journal_is_live, current_journal_is_trusted, current_staging_id,
     fetch_names_conversation, AdmissionFailure, AdmissionLease, Authenticator, CopiedStore,
-    DecisionAuditError, DeferredSessionSource, DeletionLogStore, ExportClock, ExportSource,
-    FenceSource, FetchProgress, InventoryAction, InventoryCapturePolicyEvaluator, InventoryCause,
+    DecisionAuditError, DeferredSessionSource, DeletionLogStore, ExportSource, FenceSource,
+    FetchProgress, InventoryAction, InventoryCapturePolicyEvaluator, InventoryCause,
     InventoryDecision, InventoryDecisionAudit, InventoryDenial, InventoryFacts,
     InventoryReconciliationLease, JournalFields, LogStoreError, MacError, MacKey,
     ManifestPublisher, MutationAdmission, PinnedStore, PublicationIds, PublishedRecord,

@@ -6,10 +6,10 @@ use super::super::domain::{
 };
 use super::deletion_inventory::capture_fences;
 use super::ports::{
-    AdmissionFailure, AdmissionLease, Authenticator, CopiedStore, DeletionLogStore, ExportClock,
-    ExportSource, FenceSource, MacError, ManifestPublisher, MutationAdmission, PinnedStore,
-    PublishedRecord,
+    AdmissionFailure, AdmissionLease, Authenticator, CopiedStore, DeletionLogStore, ExportSource,
+    FenceSource, MacError, ManifestPublisher, MutationAdmission, PinnedStore, PublishedRecord,
 };
+use nessa_timer::WallClock;
 
 pub struct ExportRequest<'a> {
     pub admission: &'a dyn MutationAdmission,
@@ -17,7 +17,7 @@ pub struct ExportRequest<'a> {
     pub fences: &'a [&'a dyn FenceSource],
     pub inventory: &'a dyn DeletionLogStore,
     pub publisher: &'a dyn ManifestPublisher,
-    pub clock: &'a dyn ExportClock,
+    pub clock: &'a dyn WallClock,
     pub authenticator: &'a dyn Authenticator,
 }
 
@@ -63,7 +63,7 @@ pub async fn capture_export(
         .filter_map(|kind| cuts.remove(kind))
         .collect();
     let manifest =
-        Manifest::new(request.clock.unix_ms(), stores).map_err(|_| ExportFailure::Inventory)?;
+        Manifest::new(request.clock.now_ms(), stores).map_err(|_| ExportFailure::Inventory)?;
     let mac = request
         .authenticator
         .mac(&manifest.canonical())

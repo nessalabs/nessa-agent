@@ -62,6 +62,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
+nessa-cedar = { path = "../nessa-cedar" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }

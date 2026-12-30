@@ -37,7 +37,7 @@ use crate::application::{
     BrowserPolicyEvaluator, BrowserSend, OpenBrowserBridge,
 };
 use crate::domain::{AgentAccess, BrowserTool, GrantBasis, GrantInitiator, Site};
-use crate::timer::{clock, Moment};
+use crate::timer::{Timer, TokioTimer};
 use nessa_conversation_core::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,31 +140,9 @@ pub struct BrowserActs {
     sites: Mutex<BrowserSiteSet>,
     audit: Arc<dyn BrowserAudit>,
     budget: Mutex<Duration>,
-    clock: Arc<dyn ActClock>,
+    clock: Arc<dyn Timer>,
     events: broadcast::Sender<BrowserAgentSignal>,
     link: Option<Arc<dyn EffectLink>>,
-}
-
-pub trait ActClock: Send + Sync {
-    fn now(&self) -> Moment;
-}
-
-pub struct RuntimeActClock {
-    origin: clock::Instant,
-}
-
-impl RuntimeActClock {
-    pub fn new() -> Self {
-        Self {
-            origin: clock::now(),
-        }
-    }
-}
-
-impl ActClock for RuntimeActClock {
-    fn now(&self) -> Moment {
-        Moment::from_origin(clock::now().saturating_duration_since(self.origin))
-    }
 }
 
 pub struct BrowserRequest {
@@ -406,7 +384,7 @@ impl BrowserActs {
     pub fn new(
         policy: Arc<dyn BrowserPolicyEvaluator>,
         rules: Arc<dyn PermissionRules>,
-        clock: Arc<dyn ActClock>,
+        clock: Arc<dyn Timer>,
         audit: Arc<dyn BrowserAudit>,
     ) -> Self {
         let (events, _) = broadcast::channel(64);
@@ -432,7 +410,7 @@ impl BrowserActs {
     pub fn connected(
         policy: Arc<dyn BrowserPolicyEvaluator>,
         rules: Arc<dyn PermissionRules>,
-        clock: Arc<dyn ActClock>,
+        clock: Arc<dyn Timer>,
         audit: Arc<dyn BrowserAudit>,
         link: Arc<dyn EffectLink>,
     ) -> Self {
@@ -1172,7 +1150,7 @@ impl BrowserActs {
         Arc::new(Self::connected(
             wiring.policy,
             wiring.rules,
-            Arc::new(RuntimeActClock::new()),
+            Arc::new(TokioTimer::new()),
             wiring.audit,
             wiring.link,
         ))
@@ -1319,12 +1297,12 @@ mod tests {
     use nessa_browser_contracts::bridge::PageFault;
     use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
     use nessa_browser_contracts::page::PageUrl;
-    use nessa_timer::Moment;
+    use nessa_timer::{Moment, Sleep, Timer};
     use tokio::sync::watch;
 
     use super::{
-        ActClock, BrowserActs, BrowserEffect, BrowserSiteSet, BrowserTool, GrantInitiator,
-        RulePrincipal, Site,
+        BrowserActs, BrowserEffect, BrowserSiteSet, BrowserTool, GrantInitiator, RulePrincipal,
+        Site,
     };
     use crate::application::{
         AuditedBasis, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer,
@@ -1441,9 +1419,13 @@ mod tests {
         now: std::sync::Mutex<Moment>,
     }
 
-    impl ActClock for Manual {
+    impl Timer for Manual {
         fn now(&self) -> Moment {
             *self.now.lock().unwrap()
+        }
+
+        fn sleep_until(&self, _: Moment) -> Sleep {
+            Box::pin(std::future::pending())
         }
     }
 

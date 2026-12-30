@@ -14,7 +14,7 @@ pub use engine::{asked_what, cause_text, CopyHost, KeptCopies};
 pub use files::digest_of;
 pub use nessa_sync::publishing::application::Turn;
 pub use ports::{
-    CopiesStore, CopyClock, CopyPorts, CopyService, CopySource, NewPart, OwnedArtifact, SignIns,
+    CopiesStore, CopyPorts, CopyService, CopySource, NewPart, OwnedArtifact, SignIns,
     SourceArtifact, SourceVersion,
 };
 pub use reading::{CopyComputer, CopyReader, CopyRow, CopyRows, ReadProblem, MOST_READ_BYTES};

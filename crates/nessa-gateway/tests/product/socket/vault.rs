@@ -2,10 +2,11 @@ use super::*;
 use nessa_gateway_machines::local_vault::{
     KeptVault, LegacyGithubMigration, Migration, MigrationSnapshot, VaultArea,
 };
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Clock as VaultClock, Vault},
     domain::Status,
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 static VAULT_FIXTURE_CAPACITY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 

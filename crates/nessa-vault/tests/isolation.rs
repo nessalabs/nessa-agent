@@ -1,7 +1,8 @@
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Audit, AuditRecord, Caller, Clock, Repository, Vault},
     domain::{EntryName, Failure, Passphrase, Status},
-    infrastructure::{EncryptedFileVault, OsEntropy},
+    infrastructure::EncryptedFileVault,
 };
 use std::sync::Arc;
 struct ClockZero;

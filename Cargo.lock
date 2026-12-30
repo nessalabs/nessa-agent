@@ -4415,6 +4415,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "nessa-apps-core",
+ "nessa-cedar",
  "nessa-data",
  "nessa-local-storage",
  "nessa-policy-table",
@@ -4479,6 +4480,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-gateway-cloud",
  "nessa-postgres",
+ "nessa-timer",
  "tempfile",
  "tokio",
 ]
@@ -4541,6 +4543,7 @@ dependencies = [
  "nessa-auth-adapters",
  "nessa-auth-core",
  "nessa-auth-pairing",
+ "nessa-cedar",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-policy-table",
@@ -4695,6 +4698,7 @@ dependencies = [
  "hmac 0.12.1",
  "libc",
  "nessa-auth-ports",
+ "nessa-cedar",
  "nessa-data",
  "nessa-local-storage",
  "nessa-timer",
@@ -4728,8 +4732,8 @@ name = "nessa-bookmarks-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "cedar-policy",
  "nessa-bookmarks",
+ "nessa-cedar",
  "nessa-data",
  "nessa-local-storage",
  "nessa-policy-table",
@@ -4858,6 +4862,14 @@ dependencies = [
 [[package]]
 name = "nessa-catalog-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-cedar"
+version = "0.1.0"
+dependencies = [
+ "cedar-policy",
+ "serde_json",
+]
 
 [[package]]
 name = "nessa-changes"
@@ -5170,6 +5182,7 @@ dependencies = [
  "nessa-auth-pairing",
  "nessa-auth-ports",
  "nessa-browser-contracts",
+ "nessa-cedar",
  "nessa-changes",
  "nessa-chat-artifacts",
  "nessa-chat-ports",
@@ -5275,6 +5288,7 @@ dependencies = [
  "nessa-auth-pairing",
  "nessa-auth-ports",
  "nessa-browser-contracts",
+ "nessa-cedar",
  "nessa-changes",
  "nessa-chat-artifacts",
  "nessa-conversation",
@@ -5497,6 +5511,7 @@ dependencies = [
  "jsonschema",
  "nessa-auth",
  "nessa-auth-pairing",
+ "nessa-cedar",
  "nessa-data",
  "nessa-deployment",
  "nessa-deployment-core",
@@ -6323,6 +6338,7 @@ version = "0.1.0"
 dependencies = [
  "cedar-policy",
  "nessa-auth-ports",
+ "nessa-cedar",
  "nessa-data",
  "nessa-issues-core",
  "nessa-local-storage",
@@ -6788,7 +6804,6 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "getrandom 0.3.4",
  "hyper-util",
  "nessa-auth-pairing",
  "nessa-auth-ports",
@@ -7346,6 +7361,7 @@ dependencies = [
 name = "nessa-timer"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "pin-project-lite",
  "tokio",
 ]
@@ -7364,9 +7380,9 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
- "getrandom 0.3.4",
  "nessa-hpke",
  "nessa-local-storage",
+ "nessa-timer",
  "nessa-vault",
  "nessa-vault-core",
  "ring",

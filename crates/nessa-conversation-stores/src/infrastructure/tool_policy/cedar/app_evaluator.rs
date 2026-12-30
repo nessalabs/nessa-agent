@@ -1,4 +1,4 @@
-use cedar_policy::{Authorizer, Context, Entity, RestrictedExpression};
+use cedar_policy::{Context, Entity, RestrictedExpression};
 
 use crate::application::{
     AppCallPolicyEvaluator, AppQuestion, ToolDecision, ToolPolicyUnavailable, UnreviewedMessage,
@@ -16,7 +16,6 @@ const APP_SEND_UNREVIEWED: &str = "app.sendUnreviewed";
 
 pub struct CedarAppCallPolicyEvaluator {
     bundle: Bundle,
-    authorizer: Authorizer,
 }
 
 impl CedarAppCallPolicyEvaluator {
@@ -25,10 +24,7 @@ impl CedarAppCallPolicyEvaluator {
     }
 
     fn with_bundle(bundle: Bundle) -> Self {
-        Self {
-            bundle,
-            authorizer: Authorizer::new(),
-        }
+        Self { bundle }
     }
 }
 
@@ -85,7 +81,7 @@ impl AppCallPolicyEvaluator for CedarAppCallPolicyEvaluator {
             others,
             context: Context::empty(),
         };
-        decide(&self.authorizer, &self.bundle, self.bundle.policies(), ask)
+        decide(&self.bundle, self.bundle.policies(), ask)
     }
 
     fn message_unreviewed(
@@ -123,7 +119,7 @@ impl AppCallPolicyEvaluator for CedarAppCallPolicyEvaluator {
             others,
             context,
         };
-        decide(&self.authorizer, &self.bundle, self.bundle.policies(), ask)
+        decide(&self.bundle, self.bundle.policies(), ask)
     }
 }
 

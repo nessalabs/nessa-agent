@@ -2,51 +2,22 @@ use crate::application::{VisitorDecision, VisitorPolicyEvaluator};
 use crate::domain::{
     VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
 };
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, EntityUid, RestrictedExpression};
+use nessa_cedar::{entity_uid, CedarBundle};
 use std::collections::HashSet;
-use std::str::FromStr;
 
 const VISITOR_SCHEMA: &str = include_str!("visitor_schema.json");
 const VISITOR_POLICIES: &str = include_str!("visitor_policies.cedar");
 
 pub struct CedarVisitorPolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 impl CedarVisitorPolicy {
     pub fn new() -> Result<Self, String> {
-        let schema = Schema::from_json_str(VISITOR_SCHEMA)
-            .map_err(|error| format!("visitor policy schema does not parse: {error}"))?;
-        let policies = PolicySet::from_str(VISITOR_POLICIES)
-            .map_err(|error| format!("visitor policies do not parse: {error}"))?;
-        if let Some(unnamed) = policies
-            .policies()
-            .find(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(format!("visitor policy has no @id: {}", unnamed.id()));
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            let found: Vec<String> = validation
-                .validation_errors()
-                .map(ToString::to_string)
-                .chain(validation.validation_warnings().map(ToString::to_string))
-                .collect();
-            return Err(format!(
-                "visitor policies do not validate: {}",
-                found.join("; ")
-            ));
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(VISITOR_SCHEMA, VISITOR_POLICIES)
+            .map_err(|error| format!("visitor policy bundle failed: {error}"))?;
+        Ok(Self { bundle })
     }
 
     pub fn evaluate_vouch(&self, facts: &VisitorVouchFacts) -> VisitorDecision {
@@ -180,41 +151,27 @@ impl CedarVisitorPolicy {
         let Ok(resource) = uid("NessaEnterprise::Resource", "target") else {
             return VisitorDecision::Deny("unavailable".to_owned());
         };
-        let Ok(entities) = Entities::from_entities(
-            [
-                Entity::new_no_attrs(principal.clone(), HashSet::new()),
-                Entity::new_no_attrs(resource.clone(), HashSet::new()),
-            ],
-            Some(&self.schema),
-        ) else {
+        let Ok(entities) = self.bundle.entities([
+            Entity::new_no_attrs(principal.clone(), HashSet::new()),
+            Entity::new_no_attrs(resource.clone(), HashSet::new()),
+        ]) else {
             return VisitorDecision::Deny("unavailable".to_owned());
         };
-        let Ok(request) =
-            Request::new(principal, action_uid, resource, context, Some(&self.schema))
+        let Ok(request) = self
+            .bundle
+            .request(principal, action_uid, resource, context)
         else {
             return VisitorDecision::Deny("unavailable".to_owned());
         };
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        match response.decision() {
-            Decision::Allow => VisitorDecision::Allow,
-            Decision::Deny => {
-                let ids: Vec<&str> = response
-                    .diagnostics()
-                    .reason()
-                    .filter_map(|policy_id| {
-                        self.policies
-                            .policy(policy_id)
-                            .and_then(|policy| policy.annotation("id"))
-                    })
-                    .collect();
-                if ids.len() == 1 {
-                    VisitorDecision::Deny(ids[0].to_owned())
-                } else {
-                    VisitorDecision::Deny("denied".to_owned())
-                }
-            }
+        let Ok(outcome) = self.bundle.evaluate(&request, &entities) else {
+            return VisitorDecision::Deny("unavailable".to_owned());
+        };
+        if outcome.allowed {
+            VisitorDecision::Allow
+        } else if outcome.reasons.len() == 1 {
+            VisitorDecision::Deny(outcome.reasons[0].clone())
+        } else {
+            VisitorDecision::Deny("denied".to_owned())
         }
     }
 
@@ -237,33 +194,22 @@ impl CedarVisitorPolicy {
         ) else {
             return Vec::new();
         };
-        let Ok(entities) = Entities::from_entities(
-            [
-                Entity::new_no_attrs(principal.clone(), HashSet::new()),
-                Entity::new_no_attrs(resource.clone(), HashSet::new()),
-            ],
-            Some(&self.schema),
-        ) else {
+        let Ok(entities) = self.bundle.entities([
+            Entity::new_no_attrs(principal.clone(), HashSet::new()),
+            Entity::new_no_attrs(resource.clone(), HashSet::new()),
+        ]) else {
             return Vec::new();
         };
-        let Ok(request) =
-            Request::new(principal, action_uid, resource, context, Some(&self.schema))
+        let Ok(request) = self
+            .bundle
+            .request(principal, action_uid, resource, context)
         else {
             return Vec::new();
         };
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        response
-            .diagnostics()
-            .reason()
-            .filter_map(|policy_id| {
-                self.policies
-                    .policy(policy_id)
-                    .and_then(|policy| policy.annotation("id"))
-                    .map(ToOwned::to_owned)
-            })
-            .collect()
+        self.bundle
+            .evaluate(&request, &entities)
+            .map(|outcome| outcome.reasons)
+            .unwrap_or_default()
     }
 }
 
@@ -364,7 +310,5 @@ impl VisitorPolicyEvaluator for CedarVisitorPolicy {
 }
 
 fn uid(entity_type: &str, id: &str) -> Result<EntityUid, String> {
-    let ty = EntityTypeName::from_str(entity_type).map_err(|error| error.to_string())?;
-    let eid = EntityId::new(id);
-    Ok(EntityUid::from_type_name_and_id(ty, eid))
+    entity_uid(entity_type, id).map_err(|error| error.to_string())
 }

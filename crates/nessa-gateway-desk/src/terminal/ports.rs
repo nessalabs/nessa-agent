@@ -99,21 +99,6 @@ pub trait TerminalEngine: Send + Sync {
     }
 }
 
-pub trait TerminalClock: Send + Sync {
-    fn now_ms(&self) -> u64;
-}
-
-pub struct SystemTerminalClock;
-
-impl TerminalClock for SystemTerminalClock {
-    fn now_ms(&self) -> u64 {
-        nessa_timer::clock::wall_now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_millis() as u64)
-            .unwrap_or(0)
-    }
-}
-
 pub trait TerminalHost: Send + Sync {
     fn folder(&self, folder: &Path) -> Option<PathBuf>;
     fn login_shell(&self) -> PathBuf;

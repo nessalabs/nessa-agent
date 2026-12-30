@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Caller, Clock, ObservationClock, Vault},
     domain::{Failure, Passphrase},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 
 use super::world::{github, World, ACCOUNT, CHAT_B, SENDER_SECRET};

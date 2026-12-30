@@ -1,9 +1,6 @@
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression,
-};
+use cedar_policy::{Context, Entity, EntityUid, PolicySet, RestrictedExpression};
+use nessa_cedar::entity_uid;
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
 use crate::application::{ToolDecision, ToolPolicyUnavailable};
 use crate::domain::{ToolChoice, ToolPolicy, ToolPreset};
@@ -25,46 +22,40 @@ pub(super) struct Ask {
 }
 
 pub(super) fn decide(
-    authorizer: &Authorizer,
     bundle: &Bundle,
     policies: &PolicySet,
     ask: Ask,
 ) -> Result<ToolDecision, ToolPolicyUnavailable> {
-    let schema = bundle.schema();
-    let request = Request::new(
-        ask.principal.uid(),
-        uid(ACTION, ask.action)?,
-        ask.resource.uid(),
-        ask.context,
-        Some(schema),
-    )
-    .map_err(|_| ToolPolicyUnavailable)?;
+    let cedar = bundle.inner();
+    let request = cedar
+        .request(
+            ask.principal.uid(),
+            uid(ACTION, ask.action)?,
+            ask.resource.uid(),
+            ask.context,
+        )
+        .map_err(|_| ToolPolicyUnavailable)?;
     let mut entities = vec![ask.principal, ask.resource];
     entities.extend(ask.others);
-    let entities =
-        Entities::from_entities(entities, Some(schema)).map_err(|_| ToolPolicyUnavailable)?;
-    let response = authorizer.is_authorized(&request, policies, &entities);
-    if response.diagnostics().errors().next().is_some() {
-        return Err(ToolPolicyUnavailable);
-    }
-    let mut rules: Vec<String> = response
-        .diagnostics()
-        .reason()
-        .map(ToString::to_string)
-        .collect();
-    rules.sort();
-    Ok(match response.decision() {
-        Decision::Allow => ToolDecision::Allow { rules },
-        Decision::Deny => ToolDecision::Refuse { rules },
+    let entities = cedar
+        .entities(entities)
+        .map_err(|_| ToolPolicyUnavailable)?;
+    let outcome = cedar
+        .evaluate_with_policies(policies, &request, &entities)
+        .map_err(|_| ToolPolicyUnavailable)?;
+    Ok(if outcome.allowed {
+        ToolDecision::Allow {
+            rules: outcome.reasons,
+        }
+    } else {
+        ToolDecision::Refuse {
+            rules: outcome.reasons,
+        }
     })
 }
 
 pub(super) fn uid(entity_type: &str, id: &str) -> Result<EntityUid, ToolPolicyUnavailable> {
-    let entity_type = EntityTypeName::from_str(entity_type).map_err(|_| ToolPolicyUnavailable)?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
+    entity_uid(entity_type, id).map_err(|_| ToolPolicyUnavailable)
 }
 
 pub(super) fn entity(

@@ -6,7 +6,7 @@ mod source;
 mod store;
 mod words;
 
-use super::{CopyClock, CopyPorts, MOST_READ_BYTES};
+use super::{CopyPorts, MOST_READ_BYTES};
 use crate::application::SignedIn;
 use crate::domain::{ByPerson, SignInProblem};
 use nessa_cloud_contract::{CopyDetails, CopyPart};
@@ -15,6 +15,7 @@ use nessa_sync::publishing::application::{
     Host, Ports, ReadSettings, Requests, Settings, ShelfReader,
 };
 use nessa_sync::publishing::domain::Id;
+use nessa_timer::WallClock;
 pub(super) use opening::same_span;
 use packing::{ArtifactPacking, Contents, Piece};
 pub(super) use session::Session;
@@ -89,7 +90,7 @@ impl Requests for RandomIds {
     }
 }
 
-pub struct EngineClock(Arc<dyn CopyClock>);
+pub struct EngineClock(Arc<dyn WallClock>);
 
 impl Clock for EngineClock {
     fn now_ms(&self) -> u64 {

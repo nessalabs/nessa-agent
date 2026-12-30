@@ -11,11 +11,11 @@ adapter = true
 
 [dependencies]
 nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-cedar = { path = "../nessa-cedar" }
 nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
-cedar-policy = { version = "=4.12.0", default-features = false }
 serde_json = "1"
 tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"

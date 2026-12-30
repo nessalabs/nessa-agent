@@ -10,8 +10,8 @@ use nessa_backup::application::{
     accepted_tree_matches, QuarantineLayout, RestoreAudit, RestoreEvidence,
 };
 use nessa_backup::application::{
-    verify_bundle, ExportClock, ExportFailure, ManifestPublisher, MutationAdmission,
-    PublishedRecord, VerificationLimits,
+    verify_bundle, ExportFailure, ManifestPublisher, MutationAdmission, PublishedRecord,
+    VerificationLimits,
 };
 use nessa_backup::domain::{
     audit_path, encode_accepted_restore, encode_deferred, encode_journal, outbox_watermark,
@@ -30,6 +30,7 @@ use nessa_conversation::domain::{
 };
 use nessa_conversation_stores::infrastructure::LocalChannelStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_timer::WallClock;
 use nessa_types::agents::AgentId;
 
 #[test]
@@ -2122,8 +2123,8 @@ impl nessa_backup::application::AdmissionLease for OpenHold {
 
 struct Clock(u64);
 
-impl ExportClock for Clock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for Clock {
+    fn now_ms(&self) -> u64 {
         self.0
     }
 }

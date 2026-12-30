@@ -1,0 +1,13 @@
+[package]
+name = "nessa-cedar"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Shared Cedar bundle loading, strict validation, and fail-closed evaluation harness; per-context schemas and policies stay with each bounded context."
+
+[dependencies]
+cedar-policy = { version = "=4.12.0", default-features = false }
+serde_json = "1"
+
+[lints]
+workspace = true

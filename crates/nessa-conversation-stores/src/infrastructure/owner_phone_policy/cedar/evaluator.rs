@@ -1,19 +1,14 @@
 use crate::application::{OwnerPhoneDecision, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts};
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, Schema, ValidationMode, Validator,
-};
+use cedar_policy::Context;
 use nessa_auth_ports::application::ports::AccessError;
+use nessa_cedar::{entity_uid, CedarBundle};
 use sha2::{Digest, Sha256};
-use std::str::FromStr;
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
 pub struct CedarOwnerPhonePolicyEvaluator {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 impl CedarOwnerPhonePolicyEvaluator {
     pub fn receiver_profile_digest(auth_profile: &str, conversation_sources: &[&str]) -> String {
@@ -32,32 +27,10 @@ impl CedarOwnerPhonePolicyEvaluator {
         Self::from_sources(SCHEMA, POLICIES)
     }
     fn from_sources(schema: &str, policies: &str) -> Result<Self, AccessError> {
-        let schema = Schema::from_json_str(schema).map_err(|_| AccessError::Unavailable)?;
-        let parsed = PolicySet::from_str(policies).map_err(|_| AccessError::Unavailable)?;
-        let mut policies = PolicySet::new();
-        for policy in parsed.policies() {
-            let id = policy
-                .annotation("id")
-                .filter(|id| !id.is_empty())
-                .ok_or(AccessError::Unavailable)?;
-            policies
-                .add(policy.new_id(PolicyId::new(id)))
-                .map_err(|_| AccessError::Unavailable)?;
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            return Err(AccessError::Unavailable);
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(schema, policies)
+            .map_err(|_| AccessError::Unavailable)?;
+        Ok(Self { bundle })
     }
-}
-fn uid(kind: &str, id: &str) -> Result<EntityUid, AccessError> {
-    let kind = EntityTypeName::from_str(kind).map_err(|_| AccessError::Unavailable)?;
-    Ok(EntityUid::from_type_name_and_id(kind, EntityId::new(id)))
 }
 impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
     fn evaluate(
@@ -101,41 +74,36 @@ impl CedarOwnerPhonePolicyEvaluator {
             .as_str()
             .ok_or(AccessError::Unavailable)?
             .to_owned();
-        let principal = uid("NessaPhone::Phone", &credential)?;
-        let scope = uid("NessaPhone::Scope", gateway)?;
-        let entities = Entities::from_json_value(
-            serde_json::json!([
+        let principal =
+            entity_uid("NessaPhone::Phone", &credential).map_err(|_| AccessError::Unavailable)?;
+        let scope =
+            entity_uid("NessaPhone::Scope", gateway).map_err(|_| AccessError::Unavailable)?;
+        let entities = self
+            .bundle
+            .entities_from_json(serde_json::json!([
                 {"uid": {"type": "NessaPhone::Phone", "id": credential}, "attrs": phone, "parents": []},
                 {"uid": {"type": "NessaPhone::Scope", "id": gateway},
                  "attrs": {"gatewayId": gateway, "organization": organization}, "parents": []}
-            ]),
-            Some(&self.schema),
-        )
-        .map_err(|_| AccessError::Unavailable)?;
-        let action = uid("NessaPhone::Action", "phone.act")?;
-        let request = Request::new(
-            principal,
-            action,
-            scope,
-            Context::empty(),
-            Some(&self.schema),
-        )
-        .map_err(|_| AccessError::Unavailable)?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if response.diagnostics().errors().next().is_some() {
-            return Err(AccessError::Unavailable);
-        }
-        let mut rules: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .map(ToString::to_string)
-            .collect();
-        rules.sort();
-        Ok(match response.decision() {
-            Decision::Allow => OwnerPhoneDecision::Allow { rules },
-            Decision::Deny => OwnerPhoneDecision::Deny { rules },
+            ]))
+            .map_err(|_| AccessError::Unavailable)?;
+        let action =
+            entity_uid("NessaPhone::Action", "phone.act").map_err(|_| AccessError::Unavailable)?;
+        let request = self
+            .bundle
+            .request(principal, action, scope, Context::empty())
+            .map_err(|_| AccessError::Unavailable)?;
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|_| AccessError::Unavailable)?;
+        Ok(if outcome.allowed {
+            OwnerPhoneDecision::Allow {
+                rules: outcome.reasons,
+            }
+        } else {
+            OwnerPhoneDecision::Deny {
+                rules: outcome.reasons,
+            }
         })
     }
 }

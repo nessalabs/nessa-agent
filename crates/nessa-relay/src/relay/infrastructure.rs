@@ -1,4 +1,4 @@
-use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
+use super::application::{OrgAdmission, Relay, RelayProofs};
 use nessa_auth_pairing::{
     adapters::{
         org_statement::open,
@@ -24,14 +24,6 @@ use tokio::{
 
 const KEEPALIVE: Duration = Duration::from_secs(60);
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
-
-pub struct OsRelayEntropy;
-
-impl RelayEntropy for OsRelayEntropy {
-    fn fill(&self, bytes: &mut [u8]) {
-        getrandom::fill(bytes).expect("the operating system's random source failed");
-    }
-}
 
 pub struct Ed25519Proofs;
 

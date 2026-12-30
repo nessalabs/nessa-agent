@@ -917,7 +917,7 @@ mod tests {
         BrowserSessionOrigin, BrowserSessionState,
     };
     use nessa_conversation_stores::infrastructure::{
-        LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
+        LocalConversationStore, NessaRecordReadSource,
     };
 
     use base64::engine::general_purpose::STANDARD;
@@ -1911,7 +1911,7 @@ mod tests {
         );
         let state = state.with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
             audit.clone(),
-            Arc::new(MonotonicReviewNoticeClock::new()),
+            Arc::new(nessa_timer::TokioTimer::new()),
         )));
         let session = authenticate(&state).await;
         let (authority_send, authority_updates) = watch::channel(session.auth_revision());

@@ -9,6 +9,7 @@ description = "Issues: durable pieces of work in a project, who works on them (o
 
 [dependencies]
 nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-cedar = { path = "../nessa-cedar" }
 nessa-issues-core = { path = "../nessa-issues-core" }
 nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer" }
