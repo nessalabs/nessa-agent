@@ -40,7 +40,7 @@ const choice = (label: string): HTMLElement => {
   return found
 }
 
-it("offers every choice again when the gateway did not take the answer", async () => {
+it("offers every choice again when the gateway did not take the answer (CHATVIEW-013)", async () => {
   const sent: [string, string][] = []
   let settle!: (outcome: AnswerOutcome) => void
   act(() => {
@@ -69,7 +69,7 @@ it("offers every choice again when the gateway did not take the answer", async (
   ])
 })
 
-it("says a gone question is gone, and never marks the question that replaced it", async () => {
+it("says a gone question is gone, and never marks the question that replaced it (CHATVIEW-013)", async () => {
   const settles: ((outcome: AnswerOutcome) => void)[] = []
   const draw = (shown: typeof ask) =>
     act(() =>

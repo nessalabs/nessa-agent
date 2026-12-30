@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import type { ApprovalModeChoice } from "../../conversation"
 import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MissedPreview } from "./missed-preview"
+import { PlanPreview } from "./plan-preview"
 import { PermissionPreview } from "./permission-preview"
 import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
@@ -24,6 +25,7 @@ const quiet = new URLSearchParams(window.location.search).has("quiet")
 const ask = new URLSearchParams(window.location.search).get("ask")
 const permission = new URLSearchParams(window.location.search).get("permission")
 const missed = new URLSearchParams(window.location.search).get("missed")
+const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
 
@@ -34,6 +36,11 @@ createRoot(element).render(
     {missed ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MissedPreview name={missed} />
+      </ClockProvider>
+    ) : null}
+    {plan ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <PlanPreview name={plan} />
       </ClockProvider>
     ) : null}
     {ask ? (

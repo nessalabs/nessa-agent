@@ -1,13 +1,4 @@
-import { Badge } from "@nessa-ui/react/badge"
-import {
-  Questionnaire,
-  QuestionnaireChoice,
-  QuestionnaireChoices,
-  QuestionnaireDescription,
-  QuestionnaireHeader,
-  QuestionnaireItem,
-  QuestionnaireTitle,
-} from "@nessa-ui/react/questionnaire"
+import { MiniView } from "@nessa-ui/react/mini-view"
 import type { ReactNode } from "react"
 import "./owner-ask-card.css"
 import {
@@ -23,19 +14,19 @@ export function OwnerAskScreening({
   ask: Pick<OwnerAskShown, "askId" | "question">
 }) {
   return (
-    <Questionnaire
-      aria-label={ask.question}
+    <MiniView
+      label={ask.question}
       className="conversation-owner-ask"
       data-owner-ask={ask.askId}
       data-owner-ask-screening=""
     >
-      <QuestionnaireHeader>
-        <QuestionnaireTitle>{ask.question}</QuestionnaireTitle>
-        <QuestionnaireDescription role="status">
+      <header className="conversation-owner-ask-head">
+        <p className="conversation-owner-ask-question">{ask.question}</p>
+        <p role="status" className="conversation-owner-ask-more nessa-text-4">
           {screeningLabel}
-        </QuestionnaireDescription>
-      </QuestionnaireHeader>
-    </Questionnaire>
+        </p>
+      </header>
+    </MiniView>
   )
 }
 
@@ -52,78 +43,80 @@ export function OwnerAskCard({
   onChoose: (label: string) => void
   aside?: ReactNode
 }) {
-  const recommended = ask.choices[ask.recommended]
   const undo = undoDiffers(ask)
   return (
-    <Questionnaire
-      aria-label={ask.question}
+    <MiniView
+      label={ask.question}
+      tone="blue"
       aria-busy={sending !== null}
       className="conversation-owner-ask"
       data-owner-ask={ask.askId}
     >
-      <QuestionnaireHeader>
-        <div className="conversation-owner-ask-question">
-          <QuestionnaireTitle>{ask.question}</QuestionnaireTitle>
-          {ask.summary ? (
-            <QuestionnaireDescription data-owner-ask-summary>
-              {ask.summary}
-            </QuestionnaireDescription>
-          ) : null}
-        </div>
-        {recommended ? (
-          <QuestionnaireDescription data-owner-ask-reason>
-            Recommended: {recommended.label}. {ask.reason}
-          </QuestionnaireDescription>
+      <header className="conversation-owner-ask-head">
+        <p className="conversation-owner-ask-question">{ask.question}</p>
+        {ask.summary ? (
+          <p className="conversation-owner-ask-more nessa-text-4" data-owner-ask-summary>
+            {ask.summary}
+          </p>
         ) : null}
-      </QuestionnaireHeader>
-      <QuestionnaireItem name={`ask-${ask.askId}`}>
-        <QuestionnaireChoices
-          value={sending === null ? [] : [sending]}
-          onValueChange={(value) => {
-            const label = value[0]
-            if (label !== undefined && sending === null) onChoose(label)
-          }}
-        >
-          {ask.choices.map((choice, index) => (
-            <QuestionnaireChoice
-              key={choice.label}
-              value={choice.label}
-              disabled={sending !== null || choice.picks !== undefined}
-              data-owner-ask-choice={choice.label}
-            >
-              <span className="conversation-owner-ask-label">
-                {choice.label}
-                {index === ask.recommended ? (
-                  <Badge variant="secondary" data-owner-ask-recommended>
-                    Recommended
-                  </Badge>
-                ) : null}
-                {undo && choice.undo ? (
-                  <Badge variant="outline" data-owner-ask-undo={choice.undo}>
-                    {undoLabels[choice.undo]}
-                  </Badge>
-                ) : null}
+      </header>
+      <div className="conversation-owner-ask-choices">
+        {ask.choices.map((choice, index) => (
+          <button
+            key={choice.label}
+            type="button"
+            className="conversation-owner-ask-choice"
+            disabled={sending !== null || choice.picks !== undefined}
+            data-owner-ask-choice={choice.label}
+            data-chosen={sending === choice.label ? "" : undefined}
+            onClick={() => onChoose(choice.label)}
+          >
+            <span className="conversation-owner-ask-label">
+              {choice.label}
+              {index === ask.recommended ? (
+                <span
+                  className="conversation-owner-ask-mark nessa-text-3"
+                  data-owner-ask-recommended
+                >
+                  Recommended
+                </span>
+              ) : null}
+            </span>
+            <span className="conversation-owner-ask-more nessa-text-4">
+              {choice.consequence}
+              {choice.picks
+                ? " Pick it in Nessa's window, or write the folder's path below."
+                : null}
+            </span>
+            {index === ask.recommended && ask.reason ? (
+              <span
+                className="conversation-owner-ask-more nessa-text-4"
+                data-owner-ask-reason
+              >
+                {ask.reason}
               </span>
-              <QuestionnaireDescription>
-                {choice.consequence}
-                {choice.picks
-                  ? " Pick it in Nessa's window, or write the folder's path below."
-                  : null}
-              </QuestionnaireDescription>
-            </QuestionnaireChoice>
-          ))}
-        </QuestionnaireChoices>
-      </QuestionnaireItem>
+            ) : null}
+            {undo && choice.undo ? (
+              <span
+                className="conversation-owner-ask-more nessa-text-4"
+                data-owner-ask-undo={choice.undo}
+              >
+                {undoLabels[choice.undo]}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
       {aside}
       {failure ? (
-        <QuestionnaireDescription role="status" data-owner-ask-failure>
+        <p
+          role="status"
+          className="conversation-owner-ask-more nessa-text-4"
+          data-owner-ask-failure
+        >
           {failure}
-        </QuestionnaireDescription>
-      ) : (
-        <QuestionnaireDescription>
-          Tap a choice to answer, or write your own reply.
-        </QuestionnaireDescription>
-      )}
-    </Questionnaire>
+        </p>
+      ) : null}
+    </MiniView>
   )
 }

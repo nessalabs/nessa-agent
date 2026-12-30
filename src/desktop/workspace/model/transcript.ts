@@ -16,7 +16,7 @@ import type {
 import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
 import type { RetryCaption } from "./retry"
-import type { AgentPlan } from "./agent-plan"
+import type { AgentPlan } from "../../../conversation"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"

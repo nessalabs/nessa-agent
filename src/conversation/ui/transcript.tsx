@@ -15,6 +15,7 @@ import {
 import { ConversationControls } from "./conversation-controls"
 import { ConversationQuestions } from "./conversation-questions"
 import { ConversationViews } from "./conversation-views"
+import { PlanCard } from "./plan-card"
 import * as React from "react"
 import {
   ChatBubble,
@@ -36,7 +37,6 @@ import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import {
   placeNotes,
   placePublished,
-  type AgentView,
   type AssistantTurn,
   type Conversation,
   type Note,
@@ -174,7 +174,7 @@ export const Transcript = React.memo(function Transcript({
   const provider = signInProvider(conversation.remote?.agent)
   const sentTurns = users.size
   const published = publishedByRow(conversation, rows)
-  const shownViews = viewsByRow(conversation, rows)
+  const answers = answersByRow(conversation, rows)
   const notes = notesByRow(conversation, rows, waitingUsers)
   const unreadable = unreadableByRow(conversation, rows, waitingUsers)
 
@@ -283,9 +283,10 @@ export const Transcript = React.memo(function Transcript({
                     conversationId={conversation.serverConversationId}
                     files={published.byRow.get(row.key) ?? []}
                   />
+                  <PlanCard plan={answers.get(row.key)?.plan} />
                   <ConversationViews
                     conversation={conversation}
-                    views={shownViews.get(row.key)}
+                    views={answers.get(row.key)?.views}
                     gatewayAvailable={gatewayAvailable}
                   />
                   {usageLimit ? (
@@ -480,10 +481,10 @@ function NotSent({
   )
 }
 
-function viewsByRow(
+function answersByRow(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
-): Map<string, readonly AgentView[]> {
+): Map<string, AssistantTurn> {
   const executionOf = new Map(conversation.turns.map((turn) => [turn.id, turn.turnId]))
   const rowOf = new Map<string, string>()
   for (const row of rows) {
@@ -494,9 +495,7 @@ function viewsByRow(
   return new Map(
     conversation.turns.flatMap((turn) => {
       const row = turn.turnId && rowOf.get(turn.turnId)
-      return row && turn.from === "assistant" && turn.views?.length
-        ? [[row, turn.views] as const]
-        : []
+      return row && turn.from === "assistant" ? [[row, turn] as const] : []
     }),
   )
 }

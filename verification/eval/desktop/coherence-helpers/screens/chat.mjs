@@ -1082,6 +1082,17 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],
   })),
+  ...["running", "done", "failed", "long"].map((state) => ({
+    name: `panel-plan-${state}`,
+    page: `/tray-preview.html?plan=${state}`,
+    ready: "[data-plan]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/plan-preview.tsx",
+      "src/conversation/ui/plan-card.",
+      "src/conversation/model/agent-plan.ts",
+    ],
+  })),
   ...["waiting", "screening"].map((state) => ({
     name: `panel-ask-${state}`,
     page: `/tray-preview.html?ask=${state}`,

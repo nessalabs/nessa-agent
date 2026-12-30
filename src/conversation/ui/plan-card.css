@@ -1,0 +1,98 @@
+.plan-card {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.plan-card-open {
+  gap: 14px;
+}
+
+.plan-card-marks {
+  display: flex;
+  gap: 5px;
+}
+
+.plan-card-mark {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--secondary);
+  transition: background-color 300ms var(--ease-out, ease-out);
+}
+
+.plan-card-mark[data-mark="done"],
+.plan-card-fill {
+  background: var(--nessa-view-ink);
+}
+
+.plan-card-mark[data-mark="live"] {
+  background: color-mix(in oklab, var(--nessa-view-ink) 45%, var(--secondary));
+}
+
+.plan-card-mark[data-mark="failed"] {
+  background: var(--destructive);
+}
+
+.plan-card-mark[data-mark="skipped"] {
+  background: var(--muted-foreground);
+}
+
+.plan-card-fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  transition: transform 300ms var(--ease-out, ease-out);
+}
+
+.plan-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.plan-card-now {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-card-step {
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.plan-card-place {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.plan-card-toggle {
+  flex: none;
+  margin-inline-end: -8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-card-mark,
+  .plan-card-fill {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .plan-card-mark {
+    border: 1px solid;
+  }
+
+  .plan-card-mark[data-mark="done"],
+  .plan-card-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
