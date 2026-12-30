@@ -374,6 +374,7 @@ export function ArtifactDocument({
     shownText === text ? undefined : shownText,
   )
   const loadedText = useRef<string | undefined>(undefined)
+  const loadedBaseRef = useRef<ArtifactBase | undefined>(undefined)
 
   const mounted = useRef(true)
   useEffect(() => {
@@ -382,8 +383,9 @@ export function ArtifactDocument({
       mounted.current = false
     }
   }, [])
-  const rememberLoaded = useCallback((loaded: string) => {
+  const rememberLoaded = useCallback((loaded: string, base: ArtifactBase | undefined) => {
     loadedText.current = loaded
+    loadedBaseRef.current = base
   }, [])
   const edit = useCallback(
     (next: string, base: ArtifactBase | undefined) => {
@@ -402,7 +404,8 @@ export function ArtifactDocument({
       if (!drafts) return
       if (!live && editing && editor.current) {
         const latest = editor.current.getMarkdown()
-        if (latest !== loadedText.current) edit(latest, shownBase)
+        if (latest !== loadedText.current)
+          edit(latest, loadedBaseRef.current ?? shownBase)
       }
       const outcome = await drafts.commit(key, cause)
       if (!mounted.current) return
@@ -433,6 +436,7 @@ export function ArtifactDocument({
     if (!editing || !draft || draft.phase === "conflict") return
     if (loadedText.current === undefined || loadedText.current === draft.text) return
     loadedText.current = draft.text
+    loadedBaseRef.current = draftBase(draft)
     editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
 
@@ -1059,7 +1063,7 @@ function MarkdownArtifact({
   editor: RefObject<Editor | null>
   onOpenLink: (url: string) => void
   onChange: (text: string, base: ArtifactBase | undefined) => void
-  onLoaded: (text: string) => void
+  onLoaded: (text: string, base: ArtifactBase | undefined) => void
   onComment: (draft: CommentDraft) => void
   asksOffered: boolean
   commentsOffered: boolean
@@ -1078,8 +1082,8 @@ function MarkdownArtifact({
   const [initial] = useState(text)
   const [loadedBase] = useState(base)
   useEffect(() => {
-    onLoaded(initial)
-  }, [initial, onLoaded])
+    onLoaded(initial, loadedBase)
+  }, [initial, loadedBase, onLoaded])
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useScrolledEdge(scroller)
