@@ -7,6 +7,7 @@ const settledMs = 2_000
 
 export interface Folding {
   readonly degrees: number
+  readonly isSettled: boolean
   readonly drag: (degrees: number) => void
   readonly go: (degrees: number) => void
 }
@@ -70,5 +71,5 @@ export function useFold(
       seen.current = asked
     },
   })
-  return { degrees, drag, go }
+  return { degrees, isSettled: asked === undefined, drag, go }
 }

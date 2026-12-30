@@ -20,7 +20,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { NotDone } from "./asked"
 import { Finger, quietMs } from "./finger"
 import { Simulator, spotsAfter } from "./simulator"
-import { Packets } from "./picture"
+import { Packets, Stills } from "./picture"
 import { edgeOf, poseOf, turnIsKnown, uprightSpot } from "./turned"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
@@ -255,10 +255,43 @@ it("[SIM-020|test|picture-says-how] says between the pieces of the picture how t
       { turn: 0, orientation: "landscape_right", hinge: 130 },
     ]),
   )
-  await vi.waitFor(() => expect(packets.length).toBeGreaterThan(7))
-  const rest = packets.filter(({ kind }) => kind !== 5)
-  expect(rest.slice(0, 5).map(({ kind }) => kind)).toEqual([4, 1, 2, 3, 3])
-  expect(rest[2]!.told).toHaveLength(3_000_000)
+  const stills = () => packets.filter(({ kind }) => kind !== 5)
+  await vi.waitFor(() => expect(stills()).toHaveLength(2))
+  expect(stills().map(({ kind }) => kind)).toEqual([4, 4])
+})
+
+it("[SIM-020|test|unfolded] goes from video to whole pictures once a phone turns out to fold, since the inner screen has no video", async () => {
+  const { ask, watch, showing } = await helper()
+  const { packets, poses } = watch()
+  await vi.waitFor(() => expect(packets.length).toBeGreaterThan(5))
+  expect(packets.slice(0, 5).map(({ kind }) => kind)).toEqual([5, 4, 1, 2, 3])
+  expect(packets[3]!.told).toHaveLength(3_000_000)
+  showing({ folds: true })
+  await ask({ ask: "fold", degrees: 180 })
+  await vi.waitFor(() => {
+    expect(packets.at(-1)?.told.toString("latin1", 0, 5)).toBe("inner")
+  })
+  expect(packets.at(-1)?.kind).toBe(4)
+  expect(poses().at(-1)).toMatchObject({ hinge: 180 })
+})
+
+it("[SIM-020|test|unfolded] finds each picture in the stream however it is cut", () => {
+  const shots = [Buffer.from("one\r\n\r\n"), Buffer.from("two"), Buffer.alloc(900, 3)]
+  const stream = Buffer.concat(
+    shots.flatMap((shot) => [
+      Buffer.from(`--frame\r\nContent-Length: ${shot.length}\r\n\r\n`),
+      shot,
+      Buffer.from("\r\n"),
+    ]),
+  )
+  for (const cut of [1, 3, 40, 5_000]) {
+    const stills = new Stills()
+    const found: Buffer[] = []
+    for (let at = 0; at < stream.length; at += cut)
+      found.push(...stills.next(stream.subarray(at, at + cut)))
+    expect(found, `${cut}`).toEqual(shots)
+  }
+  expect(() => new Stills().next(Buffer.from("--frame\r\n\r\n"))).toThrow()
 })
 
 it("[SIM-020|test|picture-says-how] finds where a piece of the picture ends however it is cut", () => {

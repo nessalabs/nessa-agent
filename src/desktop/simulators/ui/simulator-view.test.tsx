@@ -3,7 +3,12 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
-import type { Answered, PictureReader, SimulatorsSource } from "../application/ports"
+import type {
+  Answered,
+  DrawPictures,
+  PictureReader,
+  SimulatorsSource,
+} from "../application/ports"
 import type { AgentUse } from "../model/agent-touch"
 import type { Look } from "../model/look"
 import type { PhoneInput } from "../model/phone-inputs"
@@ -14,6 +19,7 @@ import { SimulatorView } from "./simulator-view"
 let root: Root
 let host: HTMLDivElement
 let now = 0
+let drawing: Parameters<DrawPictures>[1] | undefined
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -82,11 +88,14 @@ async function show(
           <SimulatorView
             here={{
               source,
-              draw: () => ({
-                draw: async () => {},
-                photo: async () => new Blob(["png"], { type: "image/png" }),
-                close: () => {},
-              }),
+              draw: (_, wanted) => {
+                drawing = wanted
+                return {
+                  draw: async () => {},
+                  photo: async () => new Blob(["png"], { type: "image/png" }),
+                  close: () => {},
+                }
+              },
             }}
             isChatKnown={isChatKnown}
             beside={at}
@@ -711,6 +720,36 @@ it("[SIMVIEW-014|test|bends] bends to a pose and presses its button in", async (
   expect(inputs.at(-1)).toEqual({ kind: "fold", degrees: 130 })
   expect(inputs.length).toBeGreaterThan(3)
   expect(the("Book")?.getAttribute("aria-pressed")).toBe("true")
+})
+
+it("[SIMVIEW-014|test|lit-side] turns to the screen that is lit when the bend alone would hide it", async () => {
+  const outer = { width: 1_398, height: 2_034 }
+  const inner = { width: 2_853, height: 2_007 }
+  const bent = () => host.querySelector(".phone-fold")?.getAttribute("data-bent")
+  const { source, readers } = phones(duo)
+  await show(source, "duo")
+  const lights = (size: typeof outer) => act(async () => drawing?.onSize(size))
+  const tells = (hinge: number) => act(async () => readers[0]?.reader.draw(holds(hinge)))
+  const settles = async () => {
+    for (let steps = 0; steps < 15; steps += 1) await pass(100)
+  }
+  await lights(outer)
+  await tells(104)
+  expect(bent()).toBe("spread")
+  await pass(500)
+  expect(bent()).toBe("spread")
+  await settles()
+  expect(bent()).toBe("shut")
+  expect(percent()).toBe("58%")
+  await lights(inner)
+  await settles()
+  expect(bent()).toBe("spread")
+  await tells(28)
+  await settles()
+  expect(bent()).toBe("spread")
+  await lights(outer)
+  await settles()
+  expect(bent()).toBe("shut")
 })
 
 it("[SIMVIEW-014|test|only-folding] has no fold buttons on a phone that doesn't fold", async () => {

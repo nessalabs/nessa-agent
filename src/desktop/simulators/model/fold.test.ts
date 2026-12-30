@@ -10,6 +10,7 @@ import {
   leafOf,
   percentOpen,
   placeOnFold,
+  seenAt,
   sideOf,
   uprightPart,
   type Part,
@@ -77,6 +78,14 @@ it("[SIMVIEW-014|test|bends] keeps the phone in the middle, one leaf wide when c
 it("[SIMVIEW-014|test|bends] is shut as long as its outer screen is the one that is seen", () => {
   expect([0, 32, 59].map(isShut)).toEqual([true, true, true])
   expect([61, 90, 180].map(isShut)).toEqual([false, false, false])
+})
+
+it("[SIMVIEW-014|test|lit-side] draws the lit screen where it is seen, and bends as told wherever that shows it", () => {
+  for (let degrees = 0; degrees <= 180; degrees += 1) {
+    expect(isShut(seenAt(degrees, "outside"))).toBe(true)
+    expect(isShut(seenAt(degrees, "inside"))).toBe(false)
+    expect(seenAt(degrees, isShut(degrees) ? "outside" : "inside")).toBe(degrees)
+  }
 })
 
 it("[SIMVIEW-014|test|bends] goes from one pose to another and ends on it", () => {

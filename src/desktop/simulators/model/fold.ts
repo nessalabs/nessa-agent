@@ -35,6 +35,14 @@ export function isShut(degrees: number): boolean {
   return raise + yaw > 90
 }
 
+const mostShut = 40
+const leastSpread = 80
+
+export function seenAt(degrees: number, side: Side): number {
+  if (isShut(degrees) === (side === "outside")) return degrees
+  return side === "outside" ? mostShut : leastSpread
+}
+
 export interface Leaf {
   readonly shape: number
   readonly rim: number

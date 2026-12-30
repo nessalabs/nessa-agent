@@ -74,7 +74,12 @@ async function open(library: string, device: string): Promise<Opened> {
   const server = createServer((asked, answer) => {
     if (isPicture(asked)) {
       void input.open().catch(() => {})
-      return sendPicture(answer, reach, `${helper}/stream.avcc`, poses)
+      return sendPicture(
+        answer,
+        reach,
+        { video: `${helper}/stream.avcc`, stills: `${helper}/stream.mjpeg` },
+        poses,
+      )
     }
     middleware(asked, answer, () => {
       answer.writeHead(404)
