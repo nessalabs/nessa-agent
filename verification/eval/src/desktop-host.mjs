@@ -115,6 +115,34 @@ export function gatewayHost({
     text: screenField?.text ?? null,
     turns: screenTurns.size,
   })
+  let thing = null
+  let clickWaits = null
+  let clicked = 0
+  window.__fakeHostThing = (next) => void (thing = next)
+  window.__fakeHostClicked = () => clicked
+  window.__fakeHostClickEnds = (by) => {
+    const { ends } = clickWaits
+    clickWaits = null
+    if (by === "nobody") return ends({ outcome: "refused", code: "stopped" })
+    clicked++
+    return ends({ outcome: "clicked", by })
+  }
+  const KINDS = ["asked", "unsure", "changes"]
+  const screenClick = (turn, { name, kind }) => {
+    if (!thing) return { outcome: "refused", code: "nothing_there", found: null }
+    const means = KINDS[Math.max(KINDS.indexOf(kind), KINDS.indexOf(thing.kind))]
+    const found = { name: thing.name, kind: means }
+    if (thing.name !== name) return { outcome: "refused", code: "other_name", found }
+    if (turn.hasClicked) return { outcome: "refused", code: "no_more_clicks", found }
+    turn.hasClicked = true
+    if (means !== "asked") {
+      const ended = new Promise((ends) => (clickWaits = { ends }))
+      clickWaits.ended = ended
+      return { outcome: "waits", click: 1, found }
+    }
+    clicked++
+    return { outcome: "clicked", by: "nessa", found }
+  }
   let askHeld = 0
   let askOpen = null
   let askKeys = "control-option"
@@ -180,7 +208,9 @@ export function gatewayHost({
       return null
     }
     const refused = (code) => ({ outcome: "refused", code })
+    if (command === "screen_click_ended") return clickWaits.ended
     if (!turn) return refused("over")
+    if (command === "screen_click") return screenClick(turn, args.ask)
     if (turn.field !== screenField) return refused("other_field")
     if (command === "screen_read") return screenRead(turn, "read")
     const cannot = screenTyped(turn, args)
@@ -281,6 +311,7 @@ export function gatewayHost({
   }
   cardWire.addEventListener("message", ({ data }) => {
     if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
+    if (data.clickEnds && isMainPage) window.__fakeHostClickEnds(data.clickEnds)
     if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
     if ("card" in data && !isMainPage) cardDrawn(data.card)
   })
@@ -309,7 +340,18 @@ export function gatewayHost({
     switch (command) {
       case "card_draw":
         cardNow = args.card
-        cardWire.postMessage({ card: args.card })
+        if (cardNow?.face.kind === "click") {
+          const { face, number } = cardNow
+          const seconds = face.counts ? 6 : null
+          const counted = (keys) => ({ ...face, count: { seconds, keys } })
+          cardNow = { ...cardNow, face: counted("soon") }
+          setTimeout(() => {
+            if (cardNow?.number !== number) return
+            cardNow = { ...cardNow, face: counted("taken") }
+            cardWire.postMessage({ card: cardNow })
+          }, 600)
+        }
+        cardWire.postMessage({ card: cardNow })
         return Promise.resolve(null)
       case "card_takes_clicks":
         return Promise.resolve(true)
@@ -340,6 +382,9 @@ export function gatewayHost({
         cardWire.postMessage({
           told: { kind: "picked", number: args.number, label: args.label },
         })
+        return Promise.resolve(null)
+      case "card_click":
+        cardWire.postMessage({ clickEnds: args.isYes ? "person" : "nobody" })
         return Promise.resolve(null)
       case "card_keys": {
         const { number, face } = cardNow ?? {}

@@ -15,6 +15,7 @@ sources:
   - src/panel/adapters/card-asks.ts
   - src/panel/adapters/card-replies.ts
   - src/card/application/card-page.ts
+  - src/card/ui/click.tsx
   - src/card/ui/drawing.tsx
   - src/card/ui/guess-line.tsx
   - src/card/ui/ink.ts
@@ -23,7 +24,7 @@ sources:
   - src/card/ui/trips.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "70495b9ed004e6317e7de845fe2b8b8dec808b0c"
+sourceRevision: "33fd1eb7f8c67a830df2d4deb3cba35807887006"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
@@ -113,6 +114,14 @@ go, so a drag that slips off neither starts the time nor loses the clicks.
 Next and Back name their card, like every other press. What a step shows is read
 from the drawing and the number of the step alone, so Back shows exactly what was
 there before.
+
+## A card that asks about a click
+
+This card has no time of its own. It stays until the click is decided, its turn
+ends, or another card or a new ask takes its place, and the host stops the click
+once its card is gone. The host also keeps the countdown, so the panel can draw the
+card again without starting it over
+([click once, when it is right](click-when-asked.md)).
 
 ## An answer in the person's own words
 

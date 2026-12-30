@@ -9,6 +9,7 @@ import type {
   PageCard,
 } from "../application/card-page"
 import { CardChoices } from "./choices"
+import { CardClick } from "./click"
 import { CardDrawing } from "./drawing"
 import { Marks } from "./marks"
 import { Pointer } from "./pointer"
@@ -86,6 +87,7 @@ function Shown({
           onPick={(label) => page.pick(number, label)}
           onCopy={() => page.copy(number)}
           onStep={(to) => page.step(number, to)}
+          onClick={(isYes) => page.click(number, isYes)}
           onGuess={(at) => page.guess(number, at)}
           onTakeKeys={() => page.takeKeys(number)}
           onReply={(words) => page.reply(number, words)}
@@ -96,7 +98,9 @@ function Shown({
           aria-label="Close"
           className="screen-card-close"
           data-left={isLeft || undefined}
-          onClick={() => page.close(number)}
+          onClick={() =>
+            face.kind === "click" ? page.click(number, false) : page.close(number)
+          }
         >
           <X aria-hidden="true" />
         </button>
@@ -113,6 +117,7 @@ function Face({
   onPick,
   onCopy,
   onStep,
+  onClick,
   onGuess,
   onTakeKeys,
   onReply,
@@ -125,6 +130,7 @@ function Face({
   onPick: (label: string) => void
   onCopy: () => void
   onStep: (to: "next" | "back") => void
+  onClick: (isYes: boolean) => void
   onGuess: (at: number) => void
   onTakeKeys: () => Promise<boolean>
   onReply: (words: string) => void
@@ -150,6 +156,7 @@ function Face({
       </>
     )
   }
+  if (face.kind === "click") return <CardClick face={face} onClick={onClick} />
   const { text, copy, drawing, trips, step, guess, reply } = face
   if (drawing)
     return (

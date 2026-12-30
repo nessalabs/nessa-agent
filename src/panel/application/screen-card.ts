@@ -166,6 +166,7 @@ export function screenCard(ports: ScreenCardPorts) {
       const { line } = state
       return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
     },
+    clickOver: (click: number) => void step({ kind: "click-over", click }),
     spoken: (turn: string) => void step({ kind: "spoken", turn }),
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),
     pressed: (press: CardPress) => void step(press),

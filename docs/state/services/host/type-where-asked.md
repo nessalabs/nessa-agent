@@ -13,11 +13,12 @@ sources:
   - src-tauri/src/ask/application/mod.rs
   - src-tauri/src/typing/application.rs
   - src-tauri/src/typing/domain.rs
+  - src-tauri/src/typing/infrastructure/element.rs
   - src-tauri/src/typing/infrastructure/macos.rs
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "0075e6fe657997c0b9e47038a1baf8fb27101bf7"
+sourceRevision: "33fd1eb7f8c67a830df2d4deb3cba35807887006"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla

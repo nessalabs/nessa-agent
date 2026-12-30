@@ -18,9 +18,9 @@ use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workspace_windows::{
-    OpenPlace, PublishedWindow, ScreenAnswer, ScreenField, ScreenTold, WidgetRef, WindowAction,
-    WindowAnswer, WindowCannot, WindowCommand, WindowPublished, WindowSide, WindowView,
-    WorkspaceWindow,
+    ClickBy, ClickFound, ClickKind, OpenPlace, PublishedWindow, ScreenAnswer, ScreenField,
+    ScreenTold, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
+    WindowPublished, WindowSide, WindowView, WorkspaceWindow,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -495,6 +495,9 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         json!({ "outcome": "refused" }),
         json!({ "outcome": "refused", "code": "made_up" }),
         json!({ "outcome": "unsure", "field": field }),
+        json!({ "outcome": "clicked" }),
+        json!({ "outcome": "clicked", "click": { "name": "Send", "kind": "changes" } }),
+        json!({ "outcome": "shown", "click": { "name": "Send", "kind": "changes" } }),
     ] {
         let told = desk
             .refusal("window.answerScreen", with(part.clone()))
@@ -522,10 +525,35 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         ),
         (
             json!({ "outcome": "refused", "code": "changed" }),
-            ScreenAnswer::Refused { code: "changed" },
+            ScreenAnswer::Refused {
+                code: "changed",
+                found: None,
+            },
         ),
-        (json!({ "outcome": "unsure" }), ScreenAnswer::Unsure),
+        (
+            json!({ "outcome": "unsure" }),
+            ScreenAnswer::Unsure { found: None },
+        ),
         (json!({ "outcome": "shown" }), ScreenAnswer::Shown),
+        (
+            json!({ "outcome": "clicked", "click": { "name": "Send", "kind": "changes", "by": "person" } }),
+            ScreenAnswer::Clicked(ClickFound {
+                name: "Send".into(),
+                kind: ClickKind::Changes,
+                by: Some(ClickBy::Person),
+            }),
+        ),
+        (
+            json!({ "outcome": "refused", "code": "stopped", "click": { "name": "Next", "kind": "unsure" } }),
+            ScreenAnswer::Refused {
+                code: "stopped",
+                found: Some(ClickFound {
+                    name: "Next".into(),
+                    kind: ClickKind::Unsure,
+                    by: None,
+                }),
+            },
+        ),
     ] {
         let settled = desk.answer("window.answerScreen", with(part)).await;
         assert_eq!(settled, json!({ "settled": true }));

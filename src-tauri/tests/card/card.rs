@@ -5,6 +5,7 @@ use super::application::{
     KEYS_TICKS, LEAVING_TICKS,
 };
 use super::domain::{place, Marked, Place, Point, Rect, Screen, Size, PARTS, REACH};
+use crate::clicking::application::{Count, Keys, Shows};
 
 fn at(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -775,4 +776,51 @@ fn spec_onscreen_011_a_card_is_attended_while_the_keys_are_held() {
     cards.asking(false);
     cards.tick();
     assert_eq!(fake.told(), [attended(false)]);
+}
+
+fn asks_to_click(number: u64, click: u64, counts: bool) -> Card {
+    Card {
+        face: Face::Click {
+            click,
+            app: "Mail".into(),
+            name: "Next".into(),
+            reason: "You asked me to go on.".into(),
+            counts,
+            count: Count::default(),
+        },
+        ..line(number, None)
+    }
+}
+
+#[test]
+fn spec_onscreen_028_a_click_waits_for_its_own_card_only() {
+    let (_, cards) = bench();
+    let counted = || match cards.shown().unwrap().face {
+        Face::Click { count, .. } => count,
+        _ => panic!("the card asks about a click"),
+    };
+    let shown = || cards.on_show().map(|shown| shown.click);
+    cards.show(asks_to_click(1, 7, true));
+    assert_eq!(shown(), None, "it has no place yet");
+    assert_eq!(counted(), Count::first(true));
+    cards.sized(1, SIZE);
+    assert_eq!(shown(), Some(7));
+    assert_eq!((cards.click_on(1), cards.click_on(2)), (Some(7), None));
+    let five = Count {
+        seconds: Some(5),
+        keys: Keys::Taken,
+    };
+    cards.count(6, five);
+    assert_eq!(counted(), Count::first(true));
+    cards.count(7, five);
+    assert_eq!(counted(), five);
+    cards.show(asks_to_click(1, 7, true));
+    assert_eq!(counted(), five, "drawn again, it goes on counting");
+    cards.show(asks_to_click(2, 8, false));
+    assert_eq!(counted(), Count::first(false));
+    assert_eq!((shown(), cards.click_on(1)), (None, None));
+    cards.sized(2, SIZE);
+    cards.show(line(3, None));
+    cards.sized(3, SIZE);
+    assert_eq!((shown(), cards.click_on(3)), (None, None));
 }
