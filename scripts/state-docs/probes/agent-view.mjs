@@ -52,6 +52,23 @@ const breaks = [
   },
   {
     document: page,
+    name: "Start a turn for a press that was refused",
+    expectedRules: ["TurnOnlyForAcceptedPress"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ receipt' = [receipt EXCEPT ![r] = "changed"]
+  /\\ UNCHANGED <<revision, status, answeredBy, everEnded, sent, admittedAt,
+                 pressedOn, turn, chat, gateway>>
+`,
+        `  /\\ receipt' = [receipt EXCEPT ![r] = "changed"]
+  /\\ turn' = [turn EXCEPT ![r] = IF chat = "live" THEN "owed" ELSE @]
+  /\\ UNCHANGED <<revision, status, answeredBy, everEnded, sent, admittedAt,
+                 pressedOn, chat, gateway>>
+`,
+      ),
+  },
+  {
+    document: page,
     name: "Leave the queued turns of a deleted chat",
     expectedRules: ["NothingRunsInADeletedChat"],
     mutate: (spec) =>

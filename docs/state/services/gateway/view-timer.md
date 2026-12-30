@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/ViewTimer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T02:08:17.449Z
+  date: 2026-12-30T02:48:29.964Z
   config: tla/services/gateway/ViewTimer.cfg
-  modelDigest: 2564fe0d6733aecc0aeb6f803ad76ddeface48ca546cf60e920d82fe62e35801
-  states: 1044
+  modelDigest: d0577ed10d0e1827dd1a17a29b7fc0c5be093f9b795cb3bcceecc1003eeeb01e
+  states: 1370
   held:
     - TypeOK
     - NeverRingsEarly
@@ -73,14 +73,14 @@ stateDiagram-v2
 | Pause or Cancel | the version the person saw, and that the end has not come | The time left is kept and the alarm is dropped |
 | Pause or Cancel at or after the end | the same | Refused as changed. The timer rings |
 | Resume, or Undo in time | the version the person saw | A new end from the time left, and a new alarm |
-| Undo too late | the time since Cancel | Refused as changed |
+| A message in the chat | a cancelled timer | Undo closes |
+| Undo too late | the time since Cancel, and whether a message came since | Refused as changed |
 | Alarm | that it was set for this version, and that the end has come | Finished, and one ring that says when it was due |
 | Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now |
 | Chat deleted | | The timer and its alarm go |
 
 A ring starts no agent turn. Undo closes with the next message in the chat or
-after ten minutes, whichever comes first. The model has one closing time for
-both.
+after ten minutes, whichever comes first.
 
 ## Rules the model checks
 
@@ -94,7 +94,7 @@ both.
 | `AlarmIsForTheRunningTimer` | While the gateway runs, a running timer has the alarm for its own version, and nothing else has one. |
 | `DeletedChatHasNoTimer` | A deleted chat leaves no timer and no alarm. |
 | `AppliedToWhatWasSeen` | A press is applied only to the version the person saw. |
-| `UndoOnlyInItsWindow` | Undo brings a timer back only in time. |
+| `UndoOnlyInItsWindow` | Undo brings a timer back only in time and before the next message in the chat. |
 | `RunsForItsWholeLength` | A timer runs for its whole length, not counting the time it was stopped. |
 | `RunningTimerEnds` | A running timer does not run for ever. |
 

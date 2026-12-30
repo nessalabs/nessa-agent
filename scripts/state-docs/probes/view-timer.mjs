@@ -3,12 +3,15 @@ const page = "gateway-view-timer"
 const safetyOnly = (spec) =>
   spec.replace(/^RunningTimerEnds ==[^]*?\n\n/m, "RunningTimerEnds == []TypeOK\n\n")
 
+const withoutMessages = (spec) => spec.replace("  \\/ NextMessage\n", "")
+
 const breaks = [
   {
     document: page,
     name: "Apply a press made on an older state of the timer",
     expectedRules: ["AppliedToWhatWasSeen"],
-    mutate: (spec) => spec.replace("  /\\ press.revision = revision\n", "  /\\ TRUE\n"),
+    mutate: (spec) =>
+      withoutMessages(spec).replace("  /\\ press.revision = revision\n", "  /\\ TRUE\n"),
   },
   {
     document: page,
@@ -42,8 +45,25 @@ const breaks = [
     expectedRules: ["UndoOnlyInItsWindow"],
     mutate: (spec) =>
       spec.replace(
-        'state = "cancelled" /\\ now - closedAt <= UndoWindow\n',
-        'state = "cancelled"\n',
+        'state = "cancelled" /\\ ~messaged /\\ now - closedAt <= UndoWindow\n',
+        'state = "cancelled" /\\ ~messaged\n',
+      ),
+  },
+  {
+    document: page,
+    name: "Undo a cancelled timer after the next message in the chat",
+    expectedRules: ["UndoOnlyInItsWindow"],
+    mutate: (spec) =>
+      spec.replace('state = "cancelled" /\\ ~messaged /\\', 'state = "cancelled" /\\'),
+  },
+  {
+    document: page,
+    name: "Ring a finished timer again",
+    expectedRules: ["RingsAtMostOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ alarm # 0\n  /\\ alarm = revision\n  /\\ state = "running"\n',
+        '  /\\ \\/ alarm = revision /\\ state = "running"\n     \\/ state = "finished" /\\ Cardinality(rings) = 1 /\\ revision <= MaxRevision\n',
       ),
   },
   {
