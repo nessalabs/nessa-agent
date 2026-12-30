@@ -25,17 +25,17 @@ export default story(
     rule: "CHATVIEW-012",
     scenario: "plan-shows-in-the-panel",
     needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
     const served = world.gateway
     assert.ok(served, "local gateway is running")
     const client = await people.owner.app()
-    const codex = world.agent("codex")
+    const kiro = world.agent("kiro")
     const { conversationId } = await seedConversation(
       client,
-      (turn) => codex.queueTurn(turn),
-      "codex",
+      (turn) => kiro.queueTurn(turn),
+      "kiro",
       "seed panel plan chat",
       abort,
     )
@@ -70,7 +70,7 @@ export default story(
         .first()
         .click({ timeout: STEP_MS })
 
-      await codex.queueTurn({
+      await kiro.queueTurn({
         steps: [
           plan(
             ["Read the test", "done"],
@@ -101,7 +101,7 @@ export default story(
       await over.getByText("Stopped at step 2 of 3").waitFor({ timeout: STEP_MS })
       assert.equal(await running.count(), 0)
 
-      await codex.queueTurn({
+      await kiro.queueTurn({
         steps: [
           plan(["Write the fix", "in_progress"], ["Run it", "pending"]),
           plan(["Write the fix", "done"], ["Run it", "done"]),
@@ -112,7 +112,15 @@ export default story(
       await sendText(client, conversationId, "finish it")
       await over.getByText("All 2 steps done").waitFor({ timeout: STEP_MS })
       assert.equal(await over.count(), 2)
-      assert.equal(await panel.getByText("Update plan").count(), 0)
+      assert.equal(await panel.getByText(/^(Ran|Running)/).count(), 0)
+      const again = over.last().getByRole("button")
+      await again.focus()
+      for (const words of ["Hide", "Show all"]) {
+        await panel.keyboard.press("Enter")
+        await panel.locator("button:focus", { hasText: words }).waitFor({
+          timeout: STEP_MS,
+        })
+      }
       assert.deepEqual(errors, [])
     } finally {
       await panel.close()

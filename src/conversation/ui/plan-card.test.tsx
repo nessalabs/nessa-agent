@@ -71,3 +71,19 @@ it("draws nothing without a plan or its steps (CHATVIEW-012)", () => {
   draw({ ...plan, steps: [] })
   expect(container.childElementCount).toBe(0)
 })
+
+it("keeps keyboard focus on its button when the card changes shape (CHATVIEW-012)", () => {
+  const over = { ...plan, running: false }
+  const held = () => container.ownerDocument.activeElement
+  draw(plan)
+  container.querySelector("button")?.focus()
+  draw(over)
+  expect(held()).toBe(container.querySelector("button"))
+  toggle()
+  expect(held()?.textContent).toBe("Hide")
+  toggle()
+  expect(held()?.textContent).toBe("Show all")
+  act(() => container.querySelector("button")?.blur())
+  draw(plan)
+  expect(held()).toBe(document.body)
+})

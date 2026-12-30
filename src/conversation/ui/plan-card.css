@@ -75,7 +75,7 @@
 
 .plan-card-toggle {
   flex: none;
-  margin-inline-end: -8px;
+  margin-inline-end: -14px;
 }
 
 @media (prefers-reduced-motion: reduce) {

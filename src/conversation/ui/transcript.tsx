@@ -174,7 +174,7 @@ export const Transcript = React.memo(function Transcript({
   const provider = signInProvider(conversation.remote?.agent)
   const sentTurns = users.size
   const published = publishedByRow(conversation, rows)
-  const answers = answersByRow(conversation, rows)
+  const cards = cardsByRow(conversation, rows)
   const notes = notesByRow(conversation, rows, waitingUsers)
   const unreadable = unreadableByRow(conversation, rows, waitingUsers)
 
@@ -205,6 +205,11 @@ export const Transcript = React.memo(function Transcript({
             <PublishedFiles
               conversationId={conversation.serverConversationId}
               files={published.before}
+            />
+            <TurnCards
+              conversation={conversation}
+              turns={cards.before}
+              gatewayAvailable={gatewayAvailable}
             />
             {rows.map((row) => {
               const user = row.promptId ? users.get(row.promptId) : undefined
@@ -283,10 +288,9 @@ export const Transcript = React.memo(function Transcript({
                     conversationId={conversation.serverConversationId}
                     files={published.byRow.get(row.key) ?? []}
                   />
-                  <PlanCard plan={answers.get(row.key)?.plan} />
-                  <ConversationViews
+                  <TurnCards
                     conversation={conversation}
-                    views={answers.get(row.key)?.views}
+                    turns={cards.byRow.get(row.key)}
                     gatewayAvailable={gatewayAvailable}
                   />
                   {usageLimit ? (
@@ -481,10 +485,34 @@ function NotSent({
   )
 }
 
-function answersByRow(
+function TurnCards({
+  conversation,
+  turns,
+  gatewayAvailable,
+}: {
+  conversation: Conversation
+  turns: readonly AssistantTurn[] | undefined
+  gatewayAvailable: boolean
+}) {
+  return turns?.map((turn) => (
+    <React.Fragment key={turn.id}>
+      <PlanCard plan={turn.plan} />
+      <ConversationViews
+        conversation={conversation}
+        views={turn.views}
+        gatewayAvailable={gatewayAvailable}
+      />
+    </React.Fragment>
+  ))
+}
+
+function cardsByRow(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
-): Map<string, AssistantTurn> {
+): {
+  before: readonly AssistantTurn[]
+  byRow: ReadonlyMap<string, readonly AssistantTurn[]>
+} {
   const executionOf = new Map(conversation.turns.map((turn) => [turn.id, turn.turnId]))
   const rowOf = new Map<string, string>()
   for (const row of rows) {
@@ -492,12 +520,16 @@ function answersByRow(
     const execution = shownBy && executionOf.get(shownBy)
     if (execution) rowOf.set(execution, row.key)
   }
-  return new Map(
-    conversation.turns.flatMap((turn) => {
-      const row = turn.turnId && rowOf.get(turn.turnId)
-      return row && turn.from === "assistant" ? [[row, turn] as const] : []
-    }),
-  )
+  const before: AssistantTurn[] = []
+  const byRow = new Map<string, AssistantTurn[]>()
+  let latest: string | undefined
+  for (const turn of conversation.turns) {
+    latest = (turn.turnId && rowOf.get(turn.turnId)) ?? latest
+    if (turn.from !== "assistant" || !(turn.plan || turn.views?.length)) continue
+    if (!latest) before.push(turn)
+    else byRow.set(latest, [...(byRow.get(latest) ?? []), turn])
+  }
+  return { before, byRow }
 }
 
 function publishedByRow(

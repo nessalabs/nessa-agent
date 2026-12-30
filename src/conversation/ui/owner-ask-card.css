@@ -1,5 +1,6 @@
 .conversation-owner-ask {
   gap: 14px;
+  margin-block-end: 8px;
 }
 
 .conversation-owner-ask-head {
@@ -102,7 +103,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .conversation-owner-ask-choice:not(:disabled):hover {
-    background: var(--accent);
+    background: color-mix(in oklab, var(--foreground) 12%, transparent);
   }
 }
 

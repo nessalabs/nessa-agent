@@ -5,8 +5,10 @@ import {
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
 import { PlanStepGlyph, PlanSteps, planProgress } from "@nessa-ui/react/plan-steps"
-import { useId, useState } from "react"
-import { planWords, type AgentPlan } from "../model"
+import { Check } from "lucide-react"
+import { useCallback, useId, useRef, useState } from "react"
+import type { AgentPlan } from "../model"
+import { planWords } from "./plan-words"
 import "./plan-card.css"
 
 const MARKED_STEPS = 12
@@ -14,11 +16,20 @@ const MARKED_STEPS = 12
 export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
   const [open, setOpen] = useState(false)
   const listId = useId()
+  const hadFocus = useRef(false)
+  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    if (hadFocus.current) button.focus({ preventScroll: true })
+    return () => {
+      hadFocus.current = button.ownerDocument.activeElement === button
+    }
+  }, [])
   if (!plan?.steps.length) return null
-  const { place, step, note } = planWords(plan)
+  const { place, step } = planWords(plan)
   const progress = planProgress(plan.steps, plan.running)
   const toggle = (
     <MiniViewAction
+      ref={keepFocus}
       size="small"
       emphasis="quiet"
       className="plan-card-toggle"
@@ -37,16 +48,18 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
         className="plan-card"
         leading={
           <MiniViewTile tone={progress.finished ? "blue" : "neutral"}>
-            <PlanStepGlyph
-              className="size-6"
-              status={
-                progress.finished ? "done" : progress.failed >= 0 ? "failed" : "pending"
-              }
-            />
+            {progress.finished ? (
+              <Check strokeWidth={2.5} />
+            ) : (
+              <PlanStepGlyph
+                className="size-6"
+                status={progress.failed >= 0 ? "failed" : "pending"}
+              />
+            )}
           </MiniViewTile>
         }
         title={place}
-        detail={note ?? step}
+        detail={step}
         action={toggle}
       />
     )
@@ -86,10 +99,7 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
       <div className="plan-card-head">
         <span className="plan-card-now">
           <span className="plan-card-place nessa-text-4">{place}</span>
-          {open ? null : <span className="plan-card-step">{step}</span>}
-          {open || note === undefined ? null : (
-            <span className="plan-card-place nessa-text-4">{note}</span>
-          )}
+          {open || !step ? null : <span className="plan-card-step">{step}</span>}
         </span>
         {plan.steps.length > 1 || open ? toggle : null}
       </div>
