@@ -30,6 +30,10 @@ export interface Companion extends CompanionRef {
 }
 
 export const simulatorView = "simulator"
+export const servicesView = "services"
+
+export const isServices = ({ appId, view }: CompanionRef) =>
+  appId === null && view === servicesView
 
 export function companionKey({ appId, view }: CompanionRef): string {
   return `${appId ?? ""}/${view}`
@@ -56,4 +60,11 @@ export function withCompanion(
   return companionNamed(all, companion)
     ? all.map((each) => (companionKey(each) === key ? companion : each))
     : [...all, companion]
+}
+
+export function opensFrom(
+  companions: readonly Companion[],
+  { services, isHere }: { services: boolean; isHere: boolean },
+): readonly Companion[] {
+  return companions.filter((each) => (isServices(each) ? services : isHere))
 }

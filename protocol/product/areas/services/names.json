@@ -1,0 +1,44 @@
+{
+  "nouns": {
+    "services": {
+      "one": "service",
+      "many": "services",
+      "area": "services",
+      "client": "services",
+      "permission": "terminals"
+    }
+  },
+  "methods": {
+    "services.list": {
+      "area": "services",
+      "client": "services.list",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.start": {
+      "area": "services",
+      "client": "services.start",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.stop": {
+      "area": "services",
+      "client": "services.stop",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.remove": {
+      "area": "services",
+      "client": "services.remove",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "services.getLog": {
+      "area": "services",
+      "client": "services.getLog",
+      "permission": "terminals.manage",
+      "right": null
+    }
+  },
+  "events": {}
+}
