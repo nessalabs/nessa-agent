@@ -64,6 +64,7 @@ impl RepositoryReader for Disk {
                 branch: Some("work".into()),
                 base_ref: Some("main".into()),
                 base_commit: ObjectId::parse(&"c".repeat(40)),
+                github: Some("nessalabs/nessa-agent".into()),
             })
         })
     }
@@ -645,6 +646,7 @@ fn at_most_sixteen_listings_are_kept_across_roots() {
                 branch: None,
                 base_ref: None,
                 base_commit: None,
+                github: Some("nessalabs/nessa-agent".into()),
             },
             listing: Listing::new(&[Some(&format!("/root{root}"))], None, Vec::new(), false),
         })

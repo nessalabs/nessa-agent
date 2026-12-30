@@ -13,7 +13,8 @@
   transition: background-color var(--desktop-fast) ease;
 }
 
-.desktop-list-row:hover {
+.desktop-list-row:hover,
+.desktop-list-row[data-chat-carded] {
   background: var(--desktop-hover);
 }
 

@@ -418,7 +418,7 @@
     opacity var(--desktop-base) ease;
 }
 
-.workspace-thread-row:is(:hover, [data-open]) {
+.workspace-thread-row:is(:hover, [data-chat-carded], [data-open]) {
   color: var(--foreground);
 }
 

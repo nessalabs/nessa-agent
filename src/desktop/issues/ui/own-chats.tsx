@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { useNow } from "../../../clock"
+import { chatCard } from "../../chat-card/model/chat-card-mark"
 import { ListRow } from "../../ui/list-row"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { sessionTime } from "../../workspace/model/time-labels"
@@ -30,6 +31,7 @@ export function OwnChats({
             as="button"
             className="project-new-tab-row"
             data-row="chat"
+            {...chatCard(session.id, "pointer")}
             leading={<AgentTile model={session.model} size={18} />}
             title={session.title.trim() ? session.title : "New chat"}
             meta={
