@@ -3,7 +3,7 @@ id: gateway-project-services
 title: A project's services
 kind: statechart
 status: implemented
-sourceRevision: "e7ac5ddec62998531fcc19bc305ca914ef10f633"
+sourceRevision: "0aab6f87ab8c52faa5d5a05b62b3e5955da807e8"
 summary: A server an agent starts is kept by Shepherd, outlives the gateway and
   ends with its chat.
 parent: gateway
