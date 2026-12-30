@@ -4,6 +4,7 @@ import {
   conversationHistoryReducer,
   attachmentResourceUsage,
   AttachmentResource,
+  createControlTurns,
   conversationReducer,
 } from "./conversation/adapters/store/slice"
 import { sessionReducer } from "./session/adapters/store/slice"
@@ -33,6 +34,7 @@ export function makeStore(dependencies: StoreDependencies = createDependencies()
             conversation: dependencies.conversation,
             canChoosePaths: dependencies.canChoosePaths,
             preparedOperations,
+            controlTurns: createControlTurns(),
           },
         },
       }),

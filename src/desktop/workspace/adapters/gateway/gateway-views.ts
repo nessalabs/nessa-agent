@@ -1,4 +1,20 @@
 import {
+  type BrowserAsk,
+  type PublishAsk,
+  answerRuns,
+  joinedByTurn,
+  referencedContent,
+  type AgentSource,
+  type UploadedFileReference,
+  historyExtent,
+  placeNotes,
+  placePublished,
+  shownNote,
+  usageLimitOnClientClock,
+  nudgeNames,
+  wordsAlone,
+} from "../../../../conversation"
+import {
   clientDueAtMs,
   type AgentsListResult,
   type SessionAgentSource,
@@ -16,20 +32,6 @@ import {
   type Project as WireChannel,
   type OwnerAsk as WireOwnerAsk,
 } from "@nessa/client/internal"
-import {
-  answerRuns,
-  joinedByTurn,
-  referencedContent,
-  type AgentSource,
-  type UploadedFileReference,
-  historyExtent,
-  placeNotes,
-  placePublished,
-  shownNote,
-  usageLimitOnClientClock,
-  nudgeNames,
-  wordsAlone,
-} from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
@@ -61,8 +63,6 @@ import {
 } from "../../model/transcript"
 import { inputId, replyId } from "../../model/message-turn"
 import { isScreeningAsk } from "../../model/waiting-decisions"
-import type { BrowserAsk } from "../../model/browser-ask"
-import type { PublishAsk } from "../../model/publish-ask"
 import {
   type AgentStart,
   type Channel,
@@ -77,7 +77,8 @@ import {
   type MachineSetup,
 } from "../../model/machine-setup"
 import type { ModelControl } from "../../model/model-choice"
-import { askedReason, toolStep } from "./gateway-steps"
+import { askedReason } from "../../../../conversation"
+import { toolStep } from "./gateway-steps"
 import { gatewayToolWidget } from "./tool-widget"
 
 const emptyModelControl: ModelControl = Object.freeze({})

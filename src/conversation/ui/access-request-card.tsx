@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useChatApproval, useChatApprovals } from "./access-approvals"
 import {
   atLeast,
@@ -22,6 +22,15 @@ interface AccessAsk {
   }
 }
 
+export interface AccessRequestDrawing {
+  readonly ask: AccessAsk
+  readonly state: AccessRequestState
+  readonly held: string | null
+  readonly failure: string | null
+  readonly onApprove: () => void
+  readonly onDecline: () => void
+}
+
 export function AccessRequestCard({
   ask,
   state,
@@ -29,14 +38,7 @@ export function AccessRequestCard({
   failure,
   onApprove,
   onDecline,
-}: {
-  ask: AccessAsk
-  state: AccessRequestState
-  held: string | null
-  failure: string | null
-  onApprove: () => void
-  onDecline: () => void
-}) {
+}: AccessRequestDrawing) {
   const [approve, decline] = ask.choices
   return (
     <AccessRequest
@@ -72,6 +74,8 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision,
   raise,
   answer,
+  approve = "Approve",
+  draw = (drawing) => <AccessRequestCard {...drawing} />,
 }: {
   chat: string
   ask: (Omit<Ask, "access"> & { readonly access?: Ask["access"] }) | undefined
@@ -81,6 +85,8 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision: string | number | undefined
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
   answer: (askId: string, text: string) => Promise<AnswerOutcome>
+  approve?: string
+  draw?: (drawing: AccessRequestDrawing) => ReactNode
 }) {
   const approvals = useChatApprovals()
   const approval = useChatApproval<Ask>(chat)
@@ -131,45 +137,46 @@ export function AccessRequestHost<Ask extends AccessAsk>({
             : null
   const failure =
     approval?.state === "ended"
-      ? endingCopy[approval.ending]
+      ? endingCopy[approval.ending](approve)
       : decline?.askId === shown.askId && declineFailed
         ? decline.outcome === "gone"
           ? questionGone
           : "Not now was not sent. Press it again, or write your answer."
         : null
-  return (
-    <AccessRequestCard
-      ask={shown}
-      state={state}
-      held={held}
-      failure={failure}
-      onApprove={() => {
-        const mode = shown.access.mode
-        dispatch({ kind: "approve", ask: shown, mode })
-        const raised = (outcome: RaiseOutcome) =>
-          dispatch({ kind: "raised", outcome, snapshot: latest.current })
-        if (atLeast(latest.current.runsAt, mode)) return raised("taken")
-        raise(mode).then(raised, () => raised("refused"))
-      }}
-      onDecline={() => {
-        const label = shown.choices[1]?.label
-        if (!label) return
-        const askId = shown.askId
-        const settled = (outcome: AnswerOutcome) =>
-          setDecline((now) => (now?.askId === askId ? { askId, outcome } : now))
-        setDecline({ askId, outcome: "sending" })
-        answer(askId, label).then(settled, () => settled("failed"))
-      }}
-    />
-  )
+  return draw({
+    ask: shown,
+    state,
+    held,
+    failure,
+    onApprove: () => {
+      const mode = shown.access.mode
+      dispatch({ kind: "approve", ask: shown, mode })
+      const raised = (outcome: RaiseOutcome) =>
+        dispatch({ kind: "raised", outcome, snapshot: latest.current })
+      if (atLeast(latest.current.runsAt, mode)) return raised("taken")
+      raise(mode).then(raised, () => raised("refused"))
+    },
+    onDecline: () => {
+      const label = shown.choices[1]?.label
+      if (!label) return
+      const askId = shown.askId
+      const settled = (outcome: AnswerOutcome) =>
+        setDecline((now) => (now?.askId === askId ? { askId, outcome } : now))
+      setDecline({ askId, outcome: "sending" })
+      answer(askId, label).then(settled, () => settled("failed"))
+    },
+  })
 }
 
 export const questionGone = "This question is no longer waiting."
 
-const endingCopy: Record<ApprovalEnding, string> = {
-  changing: "Another change to this chat is on its way. Press Approve once it settles.",
-  refused: "Access didn’t change. Press Approve again, or write your answer.",
-  "changed-elsewhere":
-    "Access didn’t change to this. Press Approve again, or write your answer.",
-  "not-sent": "Access changed, but your answer was not sent. Write it to the agent.",
+const endingCopy: Record<ApprovalEnding, (approve: string) => string> = {
+  changing: (approve) =>
+    `Another change to this chat is on its way. Press ${approve} once it settles.`,
+  refused: (approve) =>
+    `Access didn’t change. Press ${approve} again, or write your answer.`,
+  "changed-elsewhere": (approve) =>
+    `Access didn’t change to this. Press ${approve} again, or write your answer.`,
+  "not-sent": () =>
+    "Access changed, but your answer was not sent. Write it to the agent.",
 }

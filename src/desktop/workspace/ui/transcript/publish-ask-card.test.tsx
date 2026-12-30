@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PublishAsk } from "../../../../conversation"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -8,7 +9,6 @@ import { ShareBoxHost } from "../../../publish"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval } from "../../model/transcript"
-import type { PublishAsk } from "../../model/publish-ask"
 import { fakeSource, settle, testStore } from "../../testing"
 import { tripArtifacts } from "../../sample"
 import { PublishAskCard } from "./publish-ask-card"

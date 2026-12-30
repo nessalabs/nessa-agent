@@ -1,3 +1,4 @@
+import { Saying, shownCommand, spoken } from "../../../../conversation"
 import {
   memo,
   type CSSProperties,
@@ -35,7 +36,6 @@ import {
   publishAskLine,
   approvalRequest,
 } from "../transcript/approval-request"
-import { Saying, shownCommand, spoken } from "../transcript/said"
 import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
 import type { OnAnswer, Settling } from "./settling"

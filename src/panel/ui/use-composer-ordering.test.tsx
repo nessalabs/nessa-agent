@@ -32,7 +32,7 @@ function Surface({
   } as unknown as ReturnType<typeof useConversation>
   composer = useComposer(chat, () => false, sent)
   return (
-    <form onSubmit={composer.submit}>
+    <form onSubmit={composer.submit} onKeyDownCapture={composer.ignoreHeldReturn}>
       <button type="submit">Send</button>
       <output>{String(composer.expanded)}</output>
     </form>
@@ -107,4 +107,21 @@ it("keeps a refused send's editor open when its draft is cleared later", async (
   await render("A", "", submit)
   expect(composer.expanded).toBe(true)
   expect(sent).not.toHaveBeenCalled()
+})
+
+it("[PANELASK-002|test|a-held-key] a held Return key in the message box sends nothing more", async () => {
+  await render("A", "words", vi.fn())
+  const taken = (held: Partial<KeyboardEventInit>) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      ...held,
+    })
+    container.querySelector("button")?.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(taken({ repeat: true })).toBe(true)
+  expect(taken({ repeat: true, shiftKey: true })).toBe(false)
+  expect(taken({ repeat: false })).toBe(false)
 })

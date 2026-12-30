@@ -1,9 +1,10 @@
+import type { PublishAskAccess, PublishAskKind } from "../../../conversation"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { CloudRefusal } from "../../cloud/model/refusal"
 
-export type PageKind = "app" | "doc"
+export type PageKind = PublishAskKind
 
-export type PageAccess = "public" | "link" | "private"
+export type PageAccess = PublishAskAccess
 
 export type PageState = "unpublished" | "live" | "down" | "stopped"
 

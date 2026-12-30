@@ -1,4 +1,13 @@
 import {
+  answeredOf,
+  isBrowserTool,
+  lineDelta,
+  jsonObject,
+  mcpInput,
+  nessaShellNames,
+  reasonIn,
+} from "../../../../conversation"
+import {
   clientDueAtMs,
   type SessionTool,
   type SessionToolChange,
@@ -6,7 +15,6 @@ import {
 } from "@nessa/client/internal"
 import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
 import { answeredThreadId, isChatId } from "../../model/chat-id"
-import { answeredOf, isBrowserTool } from "../../model/browser-ask"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
 export function stepKind(kind: SessionTool["kind"]): StepKind {
@@ -49,46 +57,6 @@ export function stepDiff(changes: readonly SessionToolChange[]): StepDiff | unde
   )
 }
 
-export function lineDelta(diff: StepDiff): { added: number; removed: number } {
-  const lines = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
-  const before = new Map<string, number>()
-  for (const line of lines(diff.from)) before.set(line, (before.get(line) ?? 0) + 1)
-  let added = 0
-  for (const line of lines(diff.to)) {
-    const left = before.get(line) ?? 0
-    if (left > 0) before.set(line, left - 1)
-    else added++
-  }
-  let removed = 0
-  for (const left of before.values()) removed += left
-  return { added, removed }
-}
-
-function jsonObject(text: string | undefined): Record<string, unknown> | undefined {
-  if (!text) return undefined
-  try {
-    const value: unknown = JSON.parse(text)
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function mcpInput(
-  input: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
-  const inner = input?.arguments
-  return typeof input?.server === "string" &&
-    typeof input.tool === "string" &&
-    inner &&
-    typeof inner === "object" &&
-    !Array.isArray(inner)
-    ? (inner as Record<string, unknown>)
-    : input
-}
-
 function isNessaShell(tool: SessionTool): boolean {
   return tool.mcp
     ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
@@ -99,26 +67,6 @@ export function shellReason(tool: SessionTool): string | undefined {
   if (!isNessaShell(tool)) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
   return reasonIn(args)
-}
-
-function reasonIn(args: Record<string, unknown> | undefined): string | undefined {
-  const reason = args?.reason
-  return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
-}
-
-const nessaShellNames: ReadonlySet<string> = new Set([
-  "mcp__nessa__shell",
-  "mcp.nessa.shell",
-  "nessa.shell",
-  "nessa_shell",
-  "nessa/shell",
-])
-
-export function askedReason(toolName: string, argumentsJson: string): string | undefined {
-  const input = jsonObject(argumentsJson)
-  const wrapped =
-    !toolName.startsWith("mcp__") && input?.server === "nessa" && input.tool === "shell"
-  return wrapped || nessaShellNames.has(toolName) ? reasonIn(mcpInput(input)) : undefined
 }
 
 const threadTools: ReadonlySet<string> = new Set([
