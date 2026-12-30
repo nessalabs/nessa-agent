@@ -62,7 +62,7 @@ mod leader;
 mod lent_tools;
 #[cfg(unix)]
 mod linking_reserve;
-pub mod live_docs_ws;
+mod live_docs_ws;
 mod local_auth;
 mod machine_tools;
 mod model_offer_audit;
