@@ -9,7 +9,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips. The
   menu-bar panel offers the same pill and holds the quotes on its own draft.
-sourceRevision: "be2431b5e997ee4cdcf8c33b1338b1e01131b384"
+sourceRevision: "a99dadc654b2cef6d07a23928be93a969bd13ebd"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/conversation/model/quoted-selections.ts
@@ -128,10 +128,11 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 - `composer-quotes.test.ts` searches every state the real reducers reach from
   adding up to three quotes, editing, removing, typing, pressing Send with the
   rendered selection, and the Send being admitted or refused and let go. Each
-  quote shows at most once, no quote is lost, quotes stay well formed and within bounds.
+  quote shows at most once, no quote is lost, quotes stay well formed and
+  within bounds.
   Removing the id and text checks from `messageSent` fails it. A direct test
   checks forget, let go, rehome and panes carry quotes as they carry images.
-- `quoted_message.rs` in nessa-protocol reads the shared cases and checks
+- `quoted_message.rs` in nessa-session-view reads the shared cases and checks
   that a quoted message's title and preview are its line, never the tags.
 - The eval story `chat-quotes.ts` (QUOTE-002) selects a passage in a real
   window on the mock agent, comments, edits through the card, sends, and
