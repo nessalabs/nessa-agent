@@ -101,6 +101,7 @@ export {
 export {
   answerRuns,
   joinedByTurn,
+  joinsRunningAnswer,
   referencedContent,
   nudgeList,
   nudgeNames,

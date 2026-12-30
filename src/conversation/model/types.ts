@@ -204,6 +204,7 @@ type ConversationState = {
   draft: MessageContent
   draftReset?: number
   draftTurn?: string
+  sendsWhenReady?: true
   serverConversationId?: string
   serverReady?: boolean
   error?: string
