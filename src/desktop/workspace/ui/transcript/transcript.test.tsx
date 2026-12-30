@@ -24,6 +24,8 @@ import {
   type Transcript as TranscriptValue,
 } from "../../model/transcript"
 import { fakeSource, settle, testStore } from "../../testing"
+import type { WorkSource } from "../../application/ports"
+import { WorkProvider } from "../chrome/work-source"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { failureCopy, readFailureCopy } from "../failure-copy"
@@ -139,6 +141,7 @@ async function shown(
   shownConversation = conversation,
   onHeadingVisible: (visible: boolean) => void = () => {},
   limits: LimitsRead = noLimits,
+  work?: WorkSource,
 ) {
   source.transcripts.set("b", shownConversation)
   const store = testStore(source)
@@ -152,11 +155,13 @@ async function shown(
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
             <ClipboardProvider write={clipboardWrite}>
               <LimitsContext.Provider value={limits}>
-                <Transcript
-                  sessionId="b"
-                  scrollRef={createRef()}
-                  onHeadingVisible={onHeadingVisible}
-                />
+                <WorkProvider source={work}>
+                  <Transcript
+                    sessionId="b"
+                    scrollRef={createRef()}
+                    onHeadingVisible={onHeadingVisible}
+                  />
+                </WorkProvider>
               </LimitsContext.Provider>
               <WorkspaceSendFailure sessionId="b" />
             </ClipboardProvider>
@@ -315,6 +320,18 @@ describe("a bounded conversation", () => {
 })
 
 describe("a transcript", () => {
+  it("[WORKCARD-001|test|after-the-last-message] ends with the card of the chat's work", async () => {
+    await shown(undefined, { ...conversation, approvals: [] }, undefined, undefined, {
+      read: async () => ({ into: "main", canAdd: true, canUndo: false }),
+      change: async () => "settled",
+    })
+    await act(async () => settle())
+    const card = host.querySelector(".work-card")
+    const last = [...host.querySelectorAll(".workspace-message")].at(-1)
+    if (!card || !last) throw new Error("No card after a message")
+    expect(last.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
   it("draws prose, steps, code and lists, and says when a message was not sent", async () => {
     const source = fakeSource()
     source.refuse("send", "unavailable")
