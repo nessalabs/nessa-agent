@@ -1,0 +1,32 @@
+export interface Spot {
+  readonly x: number
+  readonly y: number
+}
+
+export interface Mark {
+  readonly kind: "circle" | "box" | "underline" | "arrow" | "bracket"
+  readonly from: Spot
+  readonly to: Spot
+  readonly label?: string
+}
+
+export interface DrawnPart {
+  readonly name: string
+  readonly kind: "line" | "arrow" | "box" | "circle" | "shape" | "word"
+  readonly color: "ink" | "gray" | "white" | "blue" | "green" | "yellow" | "red" | "brown"
+  readonly points: readonly Spot[]
+  readonly word?: string
+  readonly isFilled?: boolean
+}
+
+export interface DrawingStep {
+  readonly text?: string
+  readonly hidden?: readonly string[]
+  readonly moved?: readonly { readonly names: readonly string[]; readonly by: Spot }[]
+  readonly heights?: readonly { readonly name: string; readonly height: number }[]
+}
+
+export interface Drawing {
+  readonly parts: readonly DrawnPart[]
+  readonly steps: readonly DrawingStep[]
+}

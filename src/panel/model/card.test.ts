@@ -23,6 +23,14 @@ const ask = (askId: string): CardAsk => ({
 })
 const line = { text: "Here", at: { x: 1, y: 2 } }
 const STAYS = staysFor(line)
+const marked = {
+  text: "This one",
+  marks: [{ kind: "circle", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }],
+} as const
+const drawn = {
+  text: "First",
+  drawing: { parts: [], steps: [{}, { text: "Second" }, { text: "Third" }] },
+} as const
 
 interface World {
   readonly now: number
@@ -33,8 +41,8 @@ interface World {
 }
 
 type Step =
-  | Exclude<CardEvent, { kind: "closed" | "picked" }>
-  | { kind: "close" | "pick"; old: boolean }
+  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "moved-on" }>
+  | { kind: "close" | "pick" | "next" | "back" | "move-on"; old: boolean }
 
 const TURNS = ["one", "two"] as const
 
@@ -45,6 +53,8 @@ function steps({ fields, ended, sending, state }: World): Step[] {
       .filter((turn) => !ended.includes(turn))
       .flatMap((turn): Step[] => [
         { kind: "said", from: from(turn), line },
+        { kind: "said", from: from(turn), line: marked },
+        { kind: "said", from: from(turn), line: drawn },
         { kind: "ended", from: from(turn) },
         { kind: "ended", from: from(turn), askId: `ask-${turn}` },
       ]),
@@ -64,6 +74,10 @@ function steps({ fields, ended, sending, state }: World): Step[] {
     { kind: "close", old: true },
     { kind: "pick", old: false },
     { kind: "pick", old: true },
+    ...(["next", "back", "move-on"] as const).flatMap((kind): Step[] => [
+      { kind, old: false },
+      { kind, old: true },
+    ]),
     { kind: "mouse", number: state.number, isOver: !state.isUnderMouse },
     { kind: "mouse", number: state.number - 1, isOver: !state.isUnderMouse },
     { kind: "time" },
@@ -78,6 +92,11 @@ const eventOf = (step: Step, { number }: CardState): CardEvent => {
       return { kind: "closed", number: number - Number(step.old) }
     case "pick":
       return { kind: "picked", label: "M", number: number - Number(step.old) }
+    case "next":
+    case "back":
+      return { kind: "stepped", to: step.kind, number: number - Number(step.old) }
+    case "move-on":
+      return { kind: "moved-on", number: number - Number(step.old) }
     default:
       return step
   }
@@ -129,12 +148,46 @@ function walk(check: (before: World, step: Step, after: World) => void): number 
   return seen.size
 }
 
+const lineOf = (state: CardState) => {
+  const shown = shownCard(state)
+  return shown?.kind === "line" ? shown : null
+}
+
 describe("the card on the screen", () => {
+  it("[ONSCREEN-016|test] marks go with their card, and never come back to it", () => {
+    walk(({ state: before }, step, { state }) => {
+      const was = lineOf(before)
+      const is = lineOf(state)
+      if (is?.marks && is.number !== was?.number)
+        expect(step).toMatchObject({ kind: "said", line: marked })
+      if (is?.marks && is.number === was?.number) expect(was.marks).toBe(is.marks)
+      if (step.kind === "move-on" && !step.old && was) {
+        expect(is).toMatchObject({ number: was.number, text: was.text, step: was.step })
+        expect(is?.marks).toBeUndefined()
+      }
+    })
+  })
+
+  it("[ONSCREEN-019|test] a step shows the same however it was reached, on its own card", () => {
+    const texts = ["First", "Second", "Third"]
+    walk(({ state: before }, step, { state }) => {
+      const was = lineOf(before)
+      const is = lineOf(state)
+      if (is?.drawing) expect(is.text).toBe(texts[is.step])
+      if (is && is.number !== was?.number) expect(is.step).toBe(0)
+      if (!was || !("old" in step) || step.old) return
+      if (step.kind !== "next" && step.kind !== "back") return
+      expect(is?.number).toBe(was.number)
+      expect(state.isUnderMouse).toBe(before.isUnderMouse)
+      const to = step.kind === "next" ? (was.step + 1) % 3 : Math.max(0, was.step - 1)
+      expect(is?.step).toBe(was.drawing ? to : 0)
+    })
+  })
+
   it("[ONSCREEN-010|test] a cross closes only the card it is on", () => {
     walk(({ state: before }, step, { state }) => {
       const was = shownCard(before)
-      if ((step.kind === "close" || step.kind === "pick") && step.old)
-        expect(state).toEqual(before)
+      if ("old" in step && step.old) expect(state).toEqual(before)
       if (step.kind === "close" && !step.old && was)
         expect(shownCard(state)?.number).not.toBe(was.number)
       const is = shownCard(state)
@@ -201,6 +254,8 @@ describe("the card on the screen", () => {
     expect(staysFor({ text: "a".repeat(10) })).toBe(4_600)
     expect(staysFor({ text: "a".repeat(280) })).toBe(20_000)
     expect(staysFor({ text: "a", copy: "b" })).toBe(20_000)
+    expect(staysFor(marked)).toBe(20_000)
+    expect(staysFor(drawn)).toBe(20_000)
     const asked = cardNext(noCard, { kind: "ended", from: from("one"), askId: "a" }, 5)
     expect(leaves(asked.state)).toBe(5 + QUESTION_MS)
   })
