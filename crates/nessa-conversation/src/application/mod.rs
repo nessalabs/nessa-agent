@@ -10,6 +10,7 @@ pub use team_turn::{
     FactsError, StampRefusal, StartRefusal, TeamTurnFacts, TeamTurnStart, TurnBy, TurnPriceStamp,
 };
 mod audit_records;
+mod call_reach;
 mod callers_run;
 mod change_watch;
 mod stop_fault;
@@ -174,6 +175,7 @@ pub use browser_policy::{
     BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
     OpenBrowserBridge,
 };
+pub use call_reach::{asked_about, call_reach};
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
     CatalogueHead, CatalogueKey, CataloguePage, CataloguePageRequest, CatalogueValue,
@@ -222,7 +224,7 @@ pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, Receive
 pub use permission_rules::{
     rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
     PermissionRulePolicyEvaluator, PermissionRuleUnavailable, PublishedReview, RememberedRules,
-    ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement, RuleSubject,
+    ReviewBoard, RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement,
     StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};

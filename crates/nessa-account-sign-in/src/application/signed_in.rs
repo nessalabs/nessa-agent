@@ -351,6 +351,17 @@ impl SignedIn {
         Err(StoreProblem::Unavailable)
     }
 
+    pub async fn hold_current(&self) -> Result<Option<Arc<Holding>>, StoreProblem> {
+        let Some(pass) = self.pass().await? else {
+            return Ok(None);
+        };
+        match pass.holds() {
+            Ok(holding) => Ok(Some(holding)),
+            Err(Over::VaultLocked) => Err(StoreProblem::Locked),
+            Err(Over::SignedOut) => Ok(None),
+        }
+    }
+
     fn knows(
         &self,
         changes: u64,

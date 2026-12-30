@@ -2354,7 +2354,7 @@ export interface RemoteGatewaysGetCredentialResult {
 export interface BudgetChangeResult {
   revision: number
 }
-/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: RevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
 export const BudgetErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -2398,9 +2398,6 @@ export interface BudgetsDeleteParams {
   scope: BudgetScopeRef
   period: BudgetPeriod
 }
-export interface BudgetRevisionConflictDetails {
-  revision: number
-}
 /** Whose spend a limit caps. organization: every model request of the organization, whoever pays. team: requests of turns in chats the team owned directly when the turn started, whichever key pays. person: requests of turns the person started, whichever team pays. */
 export interface BudgetScopeRef {
   kind: "organization" | "team" | "person"
@@ -2441,7 +2438,7 @@ export interface ModelKeysDeleteParams {
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: RevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -2456,11 +2453,6 @@ export type ModelAccountErrorCode =
 export interface ModelKeysListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   groupId: string
-}
-/** Attached to a refusal coded revision_moved. */
-export interface ModelAccountRevisionConflictDetails {
-  /** The revision now. Call modelKeys.list again before making the change again. */
-  revision: number
 }
 /** Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request. */
 export interface ModelKeysSetParams {

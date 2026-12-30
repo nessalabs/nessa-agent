@@ -16,21 +16,33 @@ export type AnswerSent = "sent" | "gone" | "refused" | "unsure"
 export type CardPress =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
-  | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
+  | { readonly kind: "replied"; readonly number: number; readonly text: string }
+  | { readonly kind: "attended"; readonly number: number; readonly isAttended: boolean }
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
   | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }
+
+export interface CarriedPlace {
+  readonly app: string
+  readonly chat: string
+}
 
 export interface ScreenCardPorts {
   draw(card: CardShown | null): Promise<void>
   takesClicks(): Promise<boolean>
   letGo(turn: string): Promise<void>
-  carry(from: string, to: string): Promise<{ readonly app: string } | null>
+  carry(from: string, to: string): Promise<CarriedPlace | null>
   answer(answer: {
     readonly askId: string
     readonly label: string
     readonly turn: string
     readonly screen: { readonly app: string } | null
+  }): Promise<AnswerSent>
+  reply(reply: {
+    readonly chat: string
+    readonly text: string
+    readonly turn: string
+    readonly screen: { readonly app: string }
   }): Promise<AnswerSent>
   newTurn(): string
   readonly timers: {
@@ -38,6 +50,11 @@ export interface ScreenCardPorts {
     setTimeout(run: () => void, ms: number): unknown
     clearTimeout(handle: unknown): void
   }
+}
+
+export interface TurnEnd {
+  readonly askId?: string | undefined
+  readonly isTaken?: boolean | undefined
 }
 
 export type ScreenCard = ReturnType<typeof screenCard>
@@ -48,27 +65,57 @@ export function screenCard(ports: ScreenCardPorts) {
   let drawn = JSON.stringify(null)
   let timer: unknown
   let cleared = 0
+  const sending = new Map<string, (() => void)[]>()
+
+  async function handed(
+    from: string,
+    send: (turn: string, place: CarriedPlace | null) => Promise<AnswerSent>,
+  ): Promise<{ readonly sent: AnswerSent; readonly isBack: boolean }> {
+    const turn = ports.newTurn()
+    const early: (() => void)[] = []
+    sending.set(turn, early)
+    const place = await ports.carry(from, turn)
+    const sent = await send(turn, place).catch((error: unknown): AnswerSent => {
+      console.warn("Ask: whether the words were taken is not known", error)
+      return "unsure"
+    })
+    const isBack = sent === "refused" && (await ports.carry(turn, from)) !== null
+    sending.delete(turn)
+    if (sent === "sent") for (const end of early) end()
+    else if (sent !== "refused") await ports.letGo(turn)
+    return { sent, isBack }
+  }
 
   async function answer({
     askId,
     label,
     from,
   }: Extract<CardEffect, { do: "answer" }>): Promise<void> {
-    const turn = ports.newTurn()
-    const screen = await ports.carry(from.turn, turn)
-    const sent = await ports
-      .answer({ askId, label, turn, screen })
-      .catch((error: unknown): AnswerSent => {
-        console.warn("Ask: whether the answer was taken is not known", error)
-        return "unsure"
-      })
-    if (sent === "refused") {
-      await ports.carry(turn, from.turn)
-      step({ kind: "not-sent", askId, turn: from.turn })
-      return
-    }
-    step({ kind: "sent", askId })
-    if (sent === "unsure" || sent === "gone") await ports.letGo(turn)
+    const { sent } = await handed(from.turn, (turn, place) =>
+      ports.answer({ askId, label, turn, screen: place && { app: place.app } }),
+    )
+    void step(
+      sent === "refused"
+        ? { kind: "not-sent", askId, turn: from.turn }
+        : { kind: "sent", askId },
+    )
+  }
+
+  async function reply({
+    text,
+    from,
+  }: Extract<CardEffect, { do: "reply" }>): Promise<void> {
+    const { isBack } = await handed(from.turn, async (turn, place) =>
+      place
+        ? ports.reply({ chat: place.chat, text, turn, screen: { app: place.app } })
+        : "gone",
+    )
+    void step({ kind: isBack ? "reply-not-sent" : "reply-over", turn: from.turn })
+  }
+
+  function act(effect: CardEffect): Promise<void> {
+    if (effect.do === "answer") return answer(effect)
+    return effect.do === "reply" ? reply(effect) : ports.letGo(effect.turn)
   }
 
   function step(event: CardEvent): Promise<void> {
@@ -81,8 +128,7 @@ export function screenCard(ports: ScreenCardPorts) {
         () => void step({ kind: "time" }),
         Math.max(0, leavesAt - timers.now()),
       )
-    for (const effect of next.effects)
-      void (effect.do === "answer" ? answer(effect) : ports.letGo(effect.turn))
+    for (const effect of next.effects) void act(effect)
     const card = shownCard(state)
     const wanted = JSON.stringify(card)
     if (wanted === drawn) return Promise.resolve()
@@ -92,14 +138,35 @@ export function screenCard(ports: ScreenCardPorts) {
     return done
   }
 
+  async function finished(
+    from: HeldTurn,
+    { askId, isTaken = false }: TurnEnd,
+    before: number,
+  ): Promise<void> {
+    const takesClicks = await ports.takesClicks()
+    const isAsked = askId !== undefined && takesClicks && cleared === before
+    void step({
+      kind: "ended",
+      from,
+      ...(isAsked ? { askId } : {}),
+      isTaken: isTaken || !takesClicks,
+    })
+  }
+
   return {
     said: (from: HeldTurn, line: CardLine) => step({ kind: "said", from, line }),
-    async ended(from: HeldTurn, askId?: string): Promise<void> {
+    ended(from: HeldTurn, end: TurnEnd = {}): Promise<void> {
       const before = cleared
-      const canAnswer =
-        askId !== undefined && (await ports.takesClicks()) && cleared === before
-      void step({ kind: "ended", from, ...(canAnswer ? { askId } : {}) })
+      const early = sending.get(from.turn)
+      if (!early) return finished(from, end, before)
+      early.push(() => void finished(from, end, before))
+      return Promise.resolve()
     },
+    replying(): string | null {
+      const { line } = state
+      return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
+    },
+    spoken: (turn: string) => void step({ kind: "spoken", turn }),
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),
     pressed: (press: CardPress) => void step(press),
     newAsk() {

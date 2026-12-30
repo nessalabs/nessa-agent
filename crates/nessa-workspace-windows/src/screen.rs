@@ -14,7 +14,20 @@ pub enum ScreenAction {
         copy: Option<String>,
         marks: Vec<Mark>,
         drawing: Option<Drawing>,
+        reply: Option<CardReply>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CardReply {
+    pub is_tried: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScreenEnd {
+    Finished,
+    Asked(String),
+    Taken,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +74,7 @@ pub enum ScreenTold {
     },
     Ended {
         execution: String,
-        ask: Option<String>,
+        end: ScreenEnd,
     },
 }
 

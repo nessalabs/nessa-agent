@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use nessa_contract_desk::shapes::{
-    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, WindowAsk,
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, ScreenReply, WindowAsk,
 };
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_workspace_windows::{ScreenAction, ScreenTold, WindowCommand};
+use nessa_workspace_windows::{ScreenAction, ScreenEnd, ScreenTold, WindowCommand};
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
@@ -40,11 +40,15 @@ fn screen_event(told: ScreenTold) -> Event {
                 action: screen_action(action),
             }),
         ),
-        ScreenTold::Ended { execution, ask } => (
+        ScreenTold::Ended { execution, end } => (
             nessa_contract_desk::events::WINDOW_SCREEN_ENDED,
             serde_json::to_value(ScreenEnded {
                 turn_id: execution,
-                ask_id: ask,
+                is_taken: (end == ScreenEnd::Taken).then_some(true),
+                ask_id: match end {
+                    ScreenEnd::Asked(ask) => Some(ask),
+                    ScreenEnd::Finished | ScreenEnd::Taken => None,
+                },
             }),
         ),
     };
@@ -64,6 +68,7 @@ fn screen_action(action: ScreenAction) -> WireAction {
         copy: None,
         marks: None,
         drawing: None,
+        reply: None,
     };
     match action {
         ScreenAction::Read => bare(ScreenActionKind::Read),
@@ -83,12 +88,16 @@ fn screen_action(action: ScreenAction) -> WireAction {
             copy,
             marks,
             drawing,
+            reply,
         } => WireAction {
             text: Some(text),
             at: at.map(spot),
             copy,
             marks: marks_to_wire(marks),
             drawing: drawing.map(drawing_to_wire),
+            reply: reply.map(|reply| ScreenReply {
+                tried: reply.is_tried.then_some(true),
+            }),
             ..bare(ScreenActionKind::Show)
         },
     }
@@ -105,3 +114,7 @@ fn event(command: WindowCommand) -> Event {
         payload: serde_json::to_value(command).expect("a command is plain JSON"),
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/window_methods/commands.rs"]
+mod tests;

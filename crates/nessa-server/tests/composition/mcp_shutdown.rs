@@ -10,7 +10,7 @@ use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support
     config, entry, initiator, inspected_over, server, settings_for, settings_over, LeapingClock,
     ManualClock, MemoryFiles, RecordingAudit, ScriptedInspector,
 };
-use nessa_sdk::mcp::McpError;
+use nessa_sdk::mcp_servers::McpError;
 use std::sync::atomic::Ordering;
 
 fn save(name: &str) -> ServerEdit {

@@ -97,6 +97,11 @@ pub struct NotAllowedDetails {
     )]
     pub closed: Option<bool>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevisionConflictDetails {
+    pub revision: u64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConnectionCloseReason {
     #[serde(rename = "authentication_failed")]

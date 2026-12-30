@@ -1,4 +1,6 @@
 use super::*;
+use crate::application::{asked_about, call_reach};
+use nessa_agent_domain::agent_execution::permissions::{ReviewedCall, RuleSubject};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 
 fn granted() -> ActionContext {
@@ -12,10 +14,26 @@ fn rule(id: &str, effect: PermissionEffect, tool: &str, workspace: &str) -> Stor
         workspace: workspace.to_owned(),
         source: "claude".to_owned(),
         tool: tool.to_owned(),
-        site: None,
+        reach: reach_of(tool),
         effect,
         granted_by: granted(),
     }
+}
+
+fn reach_of(tool: &str) -> RuleReach {
+    match tool {
+        "Bash" => RuleReach::Command("ls".to_owned()),
+        _ => RuleReach::Tool,
+    }
+}
+
+fn asked(tool: &str) -> CallReach {
+    let call = ReviewedCall::named(tool, r#"{"command":"ls"}"#);
+    call_reach(&call, "/work")
+}
+
+fn on_site(tool: &str, site: &str) -> CallReach {
+    asked_about(RuleSubject::Site { tool, site }, "/work").unwrap()
 }
 
 #[test]
@@ -28,8 +46,7 @@ fn an_allow_rule_answers_only_that_tool_in_that_workspace() {
                 RulePrincipal::Owner,
                 "/work",
                 "claude",
-                "Bash",
-                None,
+                &asked("Bash"),
                 &rules
             )
             .unwrap(),
@@ -43,8 +60,7 @@ fn an_allow_rule_answers_only_that_tool_in_that_workspace() {
                 RulePrincipal::Owner,
                 "/other",
                 "claude",
-                "Bash",
-                None,
+                &asked("Bash"),
                 &rules
             )
             .unwrap(),
@@ -52,7 +68,13 @@ fn an_allow_rule_answers_only_that_tool_in_that_workspace() {
     );
     assert_eq!(
         evaluator
-            .settle(RulePrincipal::Grant, "/work", "codex", "Bash", None, &rules)
+            .settle(
+                RulePrincipal::Grant,
+                "/work",
+                "codex",
+                &asked("Bash"),
+                &rules
+            )
             .unwrap(),
         RuleSettlement::Ask
     );
@@ -62,8 +84,7 @@ fn an_allow_rule_answers_only_that_tool_in_that_workspace() {
                 RulePrincipal::Owner,
                 "/work",
                 "claude",
-                "Read",
-                None,
+                &asked("Read"),
                 &rules
             )
             .unwrap(),
@@ -81,8 +102,7 @@ fn a_deny_rule_denies_and_a_miss_asks() {
                 RulePrincipal::Grant,
                 "/work",
                 "claude",
-                "Bash",
-                None,
+                &asked("Bash"),
                 &rules
             )
             .unwrap(),
@@ -92,7 +112,7 @@ fn a_deny_rule_denies_and_a_miss_asks() {
     );
     assert_eq!(
         evaluator
-            .settle(RulePrincipal::Owner, "/work", "claude", "Bash", None, &[])
+            .settle(RulePrincipal::Owner, "/work", "claude", &asked("Bash"), &[])
             .unwrap(),
         RuleSettlement::Ask
     );
@@ -105,7 +125,13 @@ fn a_changed_rule_set_settles_by_its_own_rows() {
     let deny = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
     let settle = |rules: &[StoredPermissionRule]| {
         evaluator
-            .settle(RulePrincipal::Owner, "/work", "claude", "Bash", None, rules)
+            .settle(
+                RulePrincipal::Owner,
+                "/work",
+                "claude",
+                &asked("Bash"),
+                rules,
+            )
             .unwrap()
     };
     for _ in 0..2 {
@@ -128,7 +154,7 @@ fn a_changed_rule_set_settles_by_its_own_rows() {
 fn a_site_rule_answers_only_that_site() {
     let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
     let mut rule = rule("rule-s", PermissionEffect::Allow, "browser_read", "/work");
-    rule.site = Some("wiki.corp.example".to_owned());
+    rule.reach = RuleReach::Site("wiki.corp.example".to_owned());
     let rules = [rule];
     assert_eq!(
         evaluator
@@ -136,8 +162,7 @@ fn a_site_rule_answers_only_that_site() {
                 RulePrincipal::Owner,
                 "/work",
                 "claude",
-                "browser_read",
-                Some("wiki.corp.example"),
+                &on_site("browser_read", "wiki.corp.example"),
                 &rules,
             )
             .unwrap(),
@@ -151,8 +176,7 @@ fn a_site_rule_answers_only_that_site() {
                 RulePrincipal::Owner,
                 "/work",
                 "claude",
-                "browser_read",
-                Some("grafana.acme.example"),
+                &on_site("browser_read", "grafana.acme.example"),
                 &rules,
             )
             .unwrap(),
@@ -164,8 +188,7 @@ fn a_site_rule_answers_only_that_site() {
                 RulePrincipal::Owner,
                 "/work",
                 "claude",
-                "Bash",
-                None,
+                &asked("Bash"),
                 &rules
             )
             .unwrap(),
@@ -364,11 +387,12 @@ fn only_the_owner_may_change_rules() {
     }
 }
 
-fn grant_subject(change: RuleChange) -> Option<RuleSubject<'static>> {
+fn grant_subject(change: RuleChange) -> Option<RuleDraft<'static>> {
     match change {
-        RuleChange::Grant => Some(RuleSubject {
-            tool: "Bash",
-            site: None,
+        RuleChange::Grant => Some(RuleDraft {
+            tool: "mcp__linear__create",
+            reach: &RuleReach::Tool,
+            effect: PermissionEffect::Allow,
         }),
         RuleChange::Revoke | RuleChange::List => None,
     }
@@ -384,19 +408,21 @@ fn intended(who: RulePrincipal) -> nessa_policy_table::Decision {
 #[test]
 fn spec_review_007_only_owner_changes_rules() {
     use nessa_policy_table::{Decision, Row};
-    #[derive(Clone, Copy)]
+    #[derive(Clone)]
     enum Asked<'a> {
         Change(Ask),
         Own(TurnStanding, &'a OwnCall<'static>),
         Preset(RulePrincipal, ApprovalMode),
     }
-    #[derive(Clone, Copy)]
+    #[derive(Clone)]
     struct Ask {
         who: RulePrincipal,
         change: RuleChange,
         tool: &'static str,
-        site: Option<&'static str>,
+        reach: RuleReach,
+        effect: PermissionEffect,
     }
+    let allow = PermissionEffect::Allow;
     let mut rows = Vec::new();
     for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
         for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
@@ -405,14 +431,15 @@ fn spec_review_007_only_owner_changes_rules() {
                 Asked::Change(Ask {
                     who,
                     change,
-                    tool: "Bash",
-                    site: None,
+                    tool: "mcp__linear__create",
+                    reach: RuleReach::Tool,
+                    effect: allow,
                 }),
                 intended(who),
             ));
         }
     }
-    let wiki = Some("wiki.corp.example");
+    let wiki = || RuleReach::Site("wiki.corp.example".to_owned());
     for tool in [
         "browser_tabs",
         "browser_read",
@@ -426,7 +453,8 @@ fn spec_review_007_only_owner_changes_rules() {
                 who: RulePrincipal::Owner,
                 change: RuleChange::Grant,
                 tool,
-                site: None,
+                reach: RuleReach::Tool,
+                effect: allow,
             }),
             Decision::Deny,
         ));
@@ -438,7 +466,8 @@ fn spec_review_007_only_owner_changes_rules() {
                 who: RulePrincipal::Owner,
                 change: RuleChange::Grant,
                 tool,
-                site: wiki,
+                reach: wiki(),
+                effect: allow,
             }),
             Decision::Allow,
         ));
@@ -448,7 +477,8 @@ fn spec_review_007_only_owner_changes_rules() {
                 who: RulePrincipal::Grant,
                 change: RuleChange::Grant,
                 tool,
-                site: wiki,
+                reach: wiki(),
+                effect: allow,
             }),
             Decision::Deny,
         ));
@@ -460,7 +490,8 @@ fn spec_review_007_only_owner_changes_rules() {
                 who: RulePrincipal::Owner,
                 change: RuleChange::Grant,
                 tool,
-                site: wiki,
+                reach: wiki(),
+                effect: allow,
             }),
             Decision::Deny,
         ));
@@ -471,10 +502,87 @@ fn spec_review_007_only_owner_changes_rules() {
             who: RulePrincipal::Owner,
             change: RuleChange::Grant,
             tool: "Bash",
-            site: wiki,
+            reach: wiki(),
+            effect: allow,
         }),
         Decision::Deny,
     ));
+    let command = |text: &str| RuleReach::Command(text.to_owned());
+    let folder = || "/work".to_owned();
+    let run = "mcp__nessa-secrets__run_with_secrets";
+    let deny = PermissionEffect::Deny;
+    for (tool, reach, effect, expected) in [
+        ("Bash", RuleReach::Tool, allow, Decision::Deny),
+        ("Bash", RuleReach::Tool, deny, Decision::Allow),
+        ("Bash", command("npm test"), allow, Decision::Allow),
+        ("Bash", command("git push"), allow, Decision::Deny),
+        ("Bash", command("git push"), deny, Decision::Allow),
+        ("Read", RuleReach::Tool, allow, Decision::Deny),
+        ("Read", RuleReach::Reading(folder()), allow, Decision::Allow),
+        ("Edit", RuleReach::Tool, allow, Decision::Deny),
+        ("Edit", RuleReach::Changes(folder()), allow, Decision::Allow),
+        ("Grep", RuleReach::Tool, allow, Decision::Deny),
+        ("WebFetch", RuleReach::Tool, allow, Decision::Deny),
+        ("WebFetch", wiki(), allow, Decision::Allow),
+        (run, command("npm test"), allow, Decision::Deny),
+        (run, command("npm test"), deny, Decision::Allow),
+        (
+            "mcp__nessa__shell",
+            command("npm test"),
+            allow,
+            Decision::Allow,
+        ),
+        ("mcp__nessa__shell", RuleReach::Tool, allow, Decision::Deny),
+        ("mcp.nessa.shell", RuleReach::Tool, allow, Decision::Deny),
+        (
+            "mcp__nessa-bookmarks__change_bookmarks",
+            RuleReach::Tool,
+            allow,
+            Decision::Deny,
+        ),
+        (
+            "mcp__nessa-bookmarks__change_bookmarks",
+            RuleReach::Tool,
+            deny,
+            Decision::Allow,
+        ),
+        (
+            "mcp__other__run_with_secrets",
+            RuleReach::Tool,
+            allow,
+            Decision::Allow,
+        ),
+        (
+            "mcp__playwright__browser_navigate",
+            RuleReach::Tool,
+            allow,
+            Decision::Allow,
+        ),
+        (
+            "mcp__playwright__browser_tabs",
+            RuleReach::Tool,
+            deny,
+            Decision::Allow,
+        ),
+        ("browser_read", RuleReach::Tool, deny, Decision::Deny),
+        ("browser_navigate", RuleReach::Tool, deny, Decision::Deny),
+        ("browser_act", RuleReach::Tool, deny, Decision::Deny),
+        ("WebSearch", RuleReach::Tool, allow, Decision::Allow),
+        ("Agent", RuleReach::Tool, allow, Decision::Deny),
+        ("Agent", RuleReach::Tool, deny, Decision::Allow),
+    ] {
+        rows.push(Row::new(
+            format!("owner saves {effect:?} on {tool} for {reach:?}"),
+            Asked::Change(Ask {
+                who: RulePrincipal::Owner,
+                change: RuleChange::Grant,
+                tool,
+                reach,
+                effect,
+            }),
+            expected,
+        ));
+    }
     let own: Vec<OwnAsk> = history_asks().into_iter().chain(harmless_asks()).collect();
     for (standing, call, rule) in &own {
         rows.push(Row::new(
@@ -499,17 +607,17 @@ fn spec_review_007_only_owner_changes_rules() {
         |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),
         &rows,
         |evaluator, row| {
-            let ask = match row.request {
+            let ask = match &row.request {
                 Asked::Change(ask) => ask,
                 Asked::Preset(who, preset) => {
-                    return if evaluator.may_act_without_review(who, preset).unwrap() {
+                    return if evaluator.may_act_without_review(*who, *preset).unwrap() {
                         Decision::Allow
                     } else {
                         Decision::Deny
                     };
                 }
                 Asked::Own(standing, call) => {
-                    return if evaluator.own_call_rule(standing, call).unwrap().is_some() {
+                    return if evaluator.own_call_rule(*standing, call).unwrap().is_some() {
                         Decision::Allow
                     } else {
                         Decision::Deny
@@ -517,9 +625,10 @@ fn spec_review_007_only_owner_changes_rules() {
                 }
             };
             let subject = match ask.change {
-                RuleChange::Grant => Some(RuleSubject {
+                RuleChange::Grant => Some(RuleDraft {
                     tool: ask.tool,
-                    site: ask.site,
+                    reach: &ask.reach,
+                    effect: ask.effect,
                 }),
                 RuleChange::Revoke | RuleChange::List => None,
             };

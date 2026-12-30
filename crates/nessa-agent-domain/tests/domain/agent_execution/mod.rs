@@ -16,6 +16,7 @@ mod ownership;
 mod permissions;
 mod prompts;
 mod provider_context;
+mod reviewed_call;
 mod scheduling;
 mod session_identity;
 mod sessions;

@@ -15,9 +15,8 @@ owns the chart and the model.
 
 - The gateway decides what is asked and what an answer does. This feature changes
   only how the panel shows a review and answers it.
-- A saved "always" for an ordinary tool covers that whole tool in the project. Until
-  a rule can name a command or a folder, the panel does not offer one for commands
-  and files.
+- What a saved "always" covers is [the gateway's to say](../agents/lasting-permissions.md).
+  The panel offers one only when the gateway does.
 - A press that lands within half a second of a question appearing was meant for
   what was there before.
 - The agent program names its own tools and says which connected app a tool belongs
@@ -35,7 +34,7 @@ owns the chart and the model.
   Required scenarios: next-question-waits-again, late-questions-are-not-covered, press-too-soon, next-one-needs-its-own-press, hidden-does-not-count, allow-all-names-what-it-covers, allow-all-stops-at-a-failure, allowed-one-by-one, a-held-key
 - **PANELASK-003**: Every kind of permission has a plain sentence. A command is always in view, a push the gateway reads as one that can replace what is there says so, and every argument the agent sent, with the tool's own name, can be read under Details.
   Required scenarios: every-kind-in-plain-words, nothing-is-left-out, unreadable-arguments
-- **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app or a connected app's tool. For anything else one is offered only when the agent gives no other way to allow, in the agent's own words.
+- **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app, a connected app's tool, or [what the gateway would save](../agents/lasting-permissions.md). The agent's own lasting choice is offered for anything else only when it gives no other way to allow, in its own words.
   Required scenarios: lasting-choices, only-a-lasting-allow, the-agents-own-lasting-choice
 - **PANELASK-005**: Words sent while questions wait, by typing, Retry or Send again, turn down every one that has loaded first, and reach the agent after. An answer to the agent's own question turns down none, and neither does asking again after a message whose arrival is unknown: it may have arrived before the question. They stop an "Allow all" on its way before its next question, and wait for the answer already given. A second message waits for the first. A question still loading asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
   Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, two-messages-keep-their-order, every-way-of-sending, asked-again-after-a-lost-reply

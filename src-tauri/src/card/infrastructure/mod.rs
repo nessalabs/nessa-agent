@@ -123,6 +123,22 @@ impl Surface for NativeCard {
         });
     }
 
+    fn take_keys(&self) {
+        self.with("type on", |card| platform::current().take_keys(card));
+    }
+
+    fn has_keys(&self) -> bool {
+        self.app
+            .get_webview_window(CARD_WINDOW)
+            .is_some_and(|card| platform::current().has_keys(&card))
+    }
+
+    fn give_back_keys(&self) {
+        self.with("stop typing on", |card| {
+            platform::current().give_back_keys(card)
+        });
+    }
+
     fn mouse_at(&self, at: Option<Point>) {
         self.tell(CARD_WINDOW, host::CARD_MOUSE, at.map(PointWire::from));
     }

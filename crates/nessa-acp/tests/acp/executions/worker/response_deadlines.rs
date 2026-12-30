@@ -1092,12 +1092,12 @@ async fn cancelling_the_wires_clears_the_waiting_notice() {
         id.clone(),
         PermissionContext {
             execution: ExecutionId::new("turn").unwrap(),
-            tool: "Read".into(),
+            call: nessa_agent_domain::agent_execution::permissions::ReviewedCall::named(
+                "Read", "{}",
+            ),
             once_allow: None,
             once_deny: None,
-            specific: true,
             awaiting_consult: false,
-            mcp: None,
         },
     );
     promptly(worker.cancel_wire_requests())

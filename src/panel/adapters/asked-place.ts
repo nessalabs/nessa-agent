@@ -5,7 +5,7 @@ import type {
   WindowAnswerScreenParams,
 } from "@nessa/client/internal"
 
-import type { ScreenCard } from "../application/screen-card"
+import type { CarriedPlace, ScreenCard } from "../application/screen-card"
 import type { Spot } from "../model/card"
 
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
@@ -36,6 +36,7 @@ export interface ScreenSession {
 interface Held {
   readonly app: string
   readonly near: Spot
+  readonly chat: string
 }
 
 export type AskedPlace = ReturnType<typeof askedPlace>
@@ -56,7 +57,7 @@ export function askedPlace(
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
-    const { kind, text, reading, replace, at, copy, marks, drawing } = action
+    const { kind, text, reading, replace, at, copy, marks, drawing, reply } = action
     const held = turns.get(turn)
     if (!held) return { outcome: "refused", code: "over" }
     if (kind === "show") {
@@ -67,6 +68,7 @@ export function askedPlace(
         ...(copy ? { copy } : {}),
         ...(marks?.length ? { marks } : {}),
         ...(drawing ? { drawing } : {}),
+        ...(reply ? { reply } : {}),
       }
       return card.said({ turn, near: held.near }, line).then(
         () => ({ outcome: "shown" }),
@@ -103,9 +105,9 @@ export function askedPlace(
           console.warn("Ask: the agent was not told about the field", error),
         )
     })
-    const ended = client.on("window.screenEnded", ({ turnId: turn, askId }) => {
+    const ended = client.on("window.screenEnded", ({ turnId: turn, askId, isTaken }) => {
       const held = turns.get(turn)
-      if (held) void card.ended({ turn, near: held.near }, askId)
+      if (held) void card.ended({ turn, near: held.near }, { askId, isTaken })
     })
     unfollow = () => {
       asked()
@@ -122,7 +124,7 @@ export function askedPlace(
         console.warn("Ask: the field of an ask could not be kept", error)
       })
     },
-    async carry(from: string, to: string): Promise<{ app: string } | null> {
+    async carry(from: string, to: string): Promise<CarriedPlace | null> {
       const held = turns.get(from)
       if (!held) return null
       turns.delete(from)
@@ -130,7 +132,7 @@ export function askedPlace(
       await host.carry(from, to).catch((error: unknown) => {
         console.warn("Ask: a turn did not get the field", error)
       })
-      return turns.get(to) === held ? { app: held.app } : null
+      return turns.get(to) === held ? { app: held.app, chat: held.chat } : null
     },
     over,
     stop() {

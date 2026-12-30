@@ -618,10 +618,10 @@ test("Nessa Panel shares Nessa's page policy and dev server, loads no updater, a
   assert.equal(panel.identifier, `${nessa.identifier}.panel`)
   assert.deepEqual(
     panelWindows.map((window) => window.label),
-    ["main", "ask"],
+    ["main", "ask", "card"],
   )
   assert.deepEqual(
-    nessaWindows.filter((window) => ["main", "ask"].includes(window.label)),
+    nessaWindows.filter((window) => ["main", "ask", "card"].includes(window.label)),
     [],
   )
   assert.deepEqual(nessa.bundle.macOS.files, {

@@ -7,8 +7,8 @@ question. The person sees each ask once, where they are, answers it once, and
 the agent goes on with that answer. The sources:
 
 - A tool review offers the person's choices; the agent receives the provider
-  option of the same effect, and "Always allow in this project" remembers a
-  rule that answers later reviews of the same kind on its own
+  option of the same effect, and an "always" remembers a rule that
+  answers the later reviews it covers on its own
   ([permission answer receipts](../../../docs/design/permission-answer-receipts.md), #944, #846).
 - An answer counts only for the review it was given to
   ([permission choice and response delivery](../../../docs/state/services/sdk/reviews.md)).
@@ -65,7 +65,7 @@ the agent goes on with that answer. The sources:
 - **REVIEW-006**: An agent's question, native or through `ask_owner`, is one card in the chat that opens Decisions; each page is decided alone, nothing is sent before the last, one answer carries every pick, and the card and its row go away.
   Required scenarios: native-question-answered-in-decisions, ask-owner-choice-sent-as-the-person
   Tier: pr
-- **REVIEW-007**: A remembered "Always allow in this project" answers the next review of the same kind with no card, and only the owner may make, list or revoke such a rule.
+- **REVIEW-007**: A remembered "always" answers the next review it covers with no card ([what it covers](lasting-permissions.md)), and only the owner may make, list or revoke such a rule.
   Required scenarios: remembered-rule-answers-next-review, only-owner-changes-rules
   Tier: merge
 - **REVIEW-008**: A review shows the exact command in the order it runs, the same on the card and the peek, and no control character can reorder it. The list row shows the reason the agent gave Nessa’s shell, or the same command when there is none.

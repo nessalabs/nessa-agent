@@ -68,6 +68,7 @@ export type AreaShapeName =
   | "PermissionReviewWaiting"
   | "PermissionRule"
   | "PermissionRuleEffect"
+  | "PermissionRuleReach"
   | "PermissionRulesListResult"
   | "PermissionRulesRevokeResult"
   | "PolicyCloseAgentSessionSupport"
@@ -383,8 +384,10 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PermissionReviewWaiting:
     '{"type":["object"],"additionalProperties":false,"properties":{"reviews":{"type":["array"],"maxItems":128,"items":{"$ref":"PermissionReviewNotice"}}},"required":["reviews"]}',
   PermissionRule:
-    '{"type":["object"],"additionalProperties":false,"properties":{"ruleId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"workspace":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"source":{"type":["string"],"enum":["claude","codex"]},"tool":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"site":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253},"effect":{"$ref":"PermissionRuleEffect"}},"required":["ruleId","revision","workspace","source","tool","effect"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"ruleId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"workspace":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"source":{"type":["string"],"enum":["claude","codex"]},"tool":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"reach":{"$ref":"PermissionRuleReach"},"target":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024},"effect":{"$ref":"PermissionRuleEffect"}},"required":["ruleId","revision","workspace","source","tool","reach","effect"]}',
   PermissionRuleEffect: '{"type":["string"],"enum":["allow","deny"]}',
+  PermissionRuleReach:
+    '{"type":["string"],"enum":["tool","command","reading","changes","site"]}',
   PermissionRulesListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"items":{"type":["array"],"maxItems":256,"items":{"$ref":"PermissionRule"}}},"required":["requestId","items"]}',
   PermissionRulesRevokeResult:

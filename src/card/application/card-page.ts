@@ -10,6 +10,13 @@ export interface CardChoice {
   readonly means: string
 }
 
+export interface CardReply {
+  readonly isTried: boolean
+  readonly phase: "waiting" | "open" | "sending"
+  readonly isFailed: boolean
+  readonly longest: number
+}
+
 export type CardFace =
   | {
       readonly kind: "line"
@@ -18,6 +25,7 @@ export type CardFace =
       readonly drawing: HostDrawing | null
       readonly step: number
       readonly guess: number | null
+      readonly reply: CardReply | null
     }
   | {
       readonly kind: "question"
@@ -71,6 +79,9 @@ export interface CardPageHost {
   copy(number: number): Promise<void>
   step(number: number, to: "next" | "back"): Promise<void>
   guess(number: number, at: number): Promise<void>
+  takeKeys(number: number): Promise<boolean>
+  reply(number: number, words: string): Promise<void>
+  holdKeys(): Promise<string | null>
 }
 
 export interface CardPageShown {
@@ -79,6 +90,7 @@ export interface CardPageShown {
   readonly mouse: Point | null
   readonly isLeaving: boolean
   readonly copied: "no" | "yes" | "failed"
+  readonly holdKeys: string
 }
 
 const nothing: CardPageShown = {
@@ -87,7 +99,21 @@ const nothing: CardPageShown = {
   mouse: null,
   isLeaving: false,
   copied: "no",
+  holdKeys: "",
 }
+
+const SIGNS: Readonly<Record<string, string>> = {
+  control: "⌃",
+  option: "⌥",
+  shift: "⇧",
+  command: "⌘",
+}
+
+const signsOf = (keys: string | null): string =>
+  (keys ?? "")
+    .split("-")
+    .map((key) => (Object.hasOwn(SIGNS, key) ? SIGNS[key] : ""))
+    .join("")
 
 export type CardPage = ReturnType<typeof cardPage>
 
@@ -111,6 +137,12 @@ export function cardPage(host: CardPageHost) {
     }
     const isSame = isStill(card.number)
     set(isSame ? { card } : { ...nothing, card })
+    const { number, face } = card
+    if (isSame || face.kind !== "line" || !face.reply) return
+    void host
+      .holdKeys()
+      .then((keys) => isStill(number) && set({ holdKeys: signsOf(keys) }))
+      .catch(wrong("read the keys to hold"))
   }
 
   return {
@@ -150,6 +182,13 @@ export function cardPage(host: CardPageHost) {
       void host.step(number, to).catch(wrong("change its step")),
     guess: (number: number, at: number) =>
       void host.guess(number, at).catch(wrong("take the guess")),
+    takeKeys: (number: number): Promise<boolean> =>
+      host.takeKeys(number).catch((error: unknown) => {
+        wrong("take the keyboard")(error)
+        return false
+      }),
+    reply: (number: number, words: string) =>
+      void host.reply(number, words).catch(wrong("take the reply")),
     copy(number: number): void {
       void host
         .copy(number)

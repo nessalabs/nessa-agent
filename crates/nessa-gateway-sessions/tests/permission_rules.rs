@@ -4,11 +4,12 @@ use nessa_auth_ports::application::ports::{AccessError, Clock};
 use nessa_auth_ports::domain::MembershipRole;
 use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_contract_sessions::shapes::{
-    PermissionRuleEffect, PermissionRulesListParams, PermissionRulesListResult,
-    PermissionRulesRevokeParams, PermissionRulesRevokeResult,
+    PermissionRuleEffect, PermissionRuleReach, PermissionRulesListParams,
+    PermissionRulesListResult, PermissionRulesRevokeParams, PermissionRulesRevokeResult,
 };
 use nessa_conversation::application::stand_ins::StandInPermissionRules;
 use nessa_conversation::application::RuleCatalogError;
+use nessa_conversation::domain::RuleReach;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{CatalogRules, NoConversations, PermissionRulesArea, Standings};
@@ -31,7 +32,7 @@ struct Setup {
 fn setup(membership: Result<MembershipRole, AccessError>, now: u64) -> Setup {
     let mut denied = StandInPermissionRules::rule("denied", "codex");
     denied.effect = "deny";
-    denied.site = Some("example.com".to_owned());
+    denied.reach = RuleReach::Site("example.com".to_owned());
     let mut unreadable = StandInPermissionRules::rule("unreadable", "claude");
     unreadable.effect = "perhaps";
     let rules = Arc::new(StandInPermissionRules::holding(vec![
@@ -93,7 +94,8 @@ async fn spec_sessarea_010_owner_lists_and_revokes() {
             allowed.workspace.as_str(),
             allowed.source.as_str(),
             allowed.tool.as_str(),
-            allowed.site.as_deref(),
+            allowed.reach,
+            allowed.target.as_deref(),
             allowed.effect,
         ),
         (
@@ -102,12 +104,14 @@ async fn spec_sessarea_010_owner_lists_and_revokes() {
             "/work",
             "claude",
             "Bash",
+            PermissionRuleReach::Tool,
             None,
             PermissionRuleEffect::Allow
         )
     );
     assert_eq!(answer.items[1].effect, PermissionRuleEffect::Deny);
-    assert_eq!(answer.items[1].site.as_deref(), Some("example.com"));
+    assert_eq!(answer.items[1].reach, PermissionRuleReach::Site);
+    assert_eq!(answer.items[1].target.as_deref(), Some("example.com"));
     assert!(revoke(&setup.area, "revoke").await.ok().unwrap().applied);
 }
 

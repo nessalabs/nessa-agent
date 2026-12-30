@@ -13,18 +13,14 @@
       "LiveFeedEnd",
       "NotAllowedDetails",
       "RecordScope",
+      "RevisionConflictDetails",
       "SessionViewCursor"
     ],
     "people": [
-      "ConnectorRevisionConflictDetails",
-      "GroupRevisionConflictDetails",
-      "IdentityProviderDiscovery",
-      "ProfileRevisionConflictDetails"
+      "IdentityProviderDiscovery"
     ],
     "machines": [
       "BoatRuntimeSelection",
-      "BudgetRevisionConflictDetails",
-      "ModelAccountRevisionConflictDetails",
       "VmLifetimeMode",
       "VmLifetimeSeconds"
     ],

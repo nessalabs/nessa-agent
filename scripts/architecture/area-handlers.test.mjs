@@ -2,17 +2,22 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { AREAS, areaHandlerFailures } from "./area-handlers.mjs"
 
-const list = (...methods) => `
-macro_rules! answered_by_areas { ($($method:ident)*) => {} }
-answered_by_areas! {
-    ${methods.join("\n    ")}
+const nonAreaList = (...methods) => `
+pub(super) const fn answered_by_an_area(method: ProductMethod) -> bool {
+    !matches!(
+        method,
+        ${methods.map((method) => `ProductMethod::${method}`).join("\n            | ")}
+    )
 }
 `
 
-const failuresOf = (area, { listed = ["GroupsList"], waiting = {}, base, file } = {}) =>
+const failuresOf = (
+  area,
+  { nonArea = ["ConnectionGet", "FoldersList"], waiting = {}, base, file } = {},
+) =>
   areaHandlerFailures(
     new Map([
-      [AREAS, list(...listed)],
+      [AREAS, nonAreaList(...nonArea)],
       [file ?? "crates/gate-people/src/groups.rs", area],
     ]),
     ["crates/gate-people"],
@@ -28,11 +33,11 @@ const only = (failures, pattern) => {
 
 const handler = (method) => `impl Handle<${method}> for Area {}`
 
-test("[BORDER-012] a handler on the areas' list passes", () => {
+test("[BORDER-012] a handler routed through Areas passes", () => {
   assert.deepEqual(failuresOf(handler("GroupsList")), [])
 })
 
-test("[BORDER-012] a handler that is written or registered off the list is refused", () => {
+test("[BORDER-012] a handler written or registered for a non-area method is refused", () => {
   for (const area of [
     handler("FoldersList"),
     handler("methods::FoldersList"),
@@ -43,7 +48,7 @@ test("[BORDER-012] a handler that is written or registered off the list is refus
   ])
     only(
       failuresOf(area),
-      /^crates\/gate-people\/src\/groups\.rs: FoldersList has a handler here.*answered_by_areas!/,
+      /^crates\/gate-people\/src\/groups\.rs: FoldersList has a handler here.*answered_by_an_area/,
     )
 })
 
@@ -74,8 +79,28 @@ test("[BORDER-012] a comment, a text and a file outside the area's source don't 
   assert.deepEqual(failuresOf(`const A: &str = "${handler("FoldersList")}";`), [])
   for (const file of ["crates/gate-people/tests/it.rs", "crates/gate-people-2/src/a.rs"])
     assert.deepEqual(failuresOf(handler("FoldersList"), { file }), [])
-  const commented = { listed: ["GroupsList", "// FoldersList"] }
-  only(failuresOf(handler("FoldersList"), commented), /FoldersList has a handler/)
+  const commented = `
+pub(super) const fn answered_by_an_area(method: ProductMethod) -> bool {
+    !matches!(
+        method,
+        ProductMethod::ConnectionGet
+            // | ProductMethod::FoldersList
+    )
+}
+`
+  assert.deepEqual(
+    areaHandlerFailures(
+      new Map([
+        [AREAS, commented],
+        ["crates/gate-people/src/groups.rs", handler("FoldersList")],
+      ]),
+      ["crates/gate-people"],
+      {},
+      ["P"],
+      undefined,
+    ),
+    [],
+  )
 })
 
 test("[BORDER-012] a handler that waits passes until it is connected or gone", () => {
@@ -83,7 +108,7 @@ test("[BORDER-012] a handler that waits passes until it is connected or gone", (
   assert.deepEqual(failuresOf(handler("FoldersList"), { waiting }), [])
   only(failuresOf("", { waiting }), /FoldersList is connected or gone/)
   only(
-    failuresOf(handler("FoldersList"), { waiting, listed: ["FoldersList"] }),
+    failuresOf(handler("FoldersList"), { waiting, nonArea: ["ConnectionGet"] }),
     /FoldersList is connected or gone/,
   )
   only(
@@ -100,7 +125,7 @@ test("[BORDER-012] the handlers that wait only become fewer", () => {
   assert.equal(
     areaHandlerFailures(
       new Map([
-        [AREAS, list("GroupsList")],
+        [AREAS, nonAreaList("ConnectionGet", "constructor")],
         ["crates/gate-people/src/a.rs", handler("constructor")],
       ]),
       ["crates/gate-people"],
@@ -115,6 +140,6 @@ test("[BORDER-012] the handlers that wait only become fewer", () => {
 test("[BORDER-012] a list that can't be read fails instead of passing", () => {
   const read = (source) =>
     areaHandlerFailures(new Map([[AREAS, source]]), [], {}, ["P"], undefined)
-  for (const source of ["", list(), list("A") + list("B")])
-    only(read(source), /no one list of the methods/)
+  for (const source of ["", nonAreaList(), nonAreaList("A") + nonAreaList("B")])
+    only(read(source), /no one list of non-area methods/)
 })

@@ -631,7 +631,7 @@
       "travelSeconds": 5
     },
     "sharedErrorDetails": {
-      "revision_moved": "GroupRevisionConflictDetails"
+      "revision_moved": "RevisionConflictDetails"
     }
   }
 }

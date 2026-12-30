@@ -5,25 +5,72 @@ export function gatewayMethodsRust({ methods, facts, ready, names, rights }) {
   const crate = (method) => `nessa_contract_${names.methods[method].area}`
   const entries = Object.entries(methods)
   const variants = entries.map(([method]) => methodTypeName(method))
-  const isOneOf = (holds) => {
-    const those = entries.filter(holds).map(([method]) => methodTypeName(method))
-    return those.length === 0
-      ? "false"
-      : `matches!(self, ${those.map((variant) => `Self::${variant}`).join(" | ")})`
-  }
   if (new Set(variants).size !== variants.length)
     throw new Error("Two product methods share one Rust variant name")
-  return `use nessa_product_values::{Method, ProductLane, TimeLimit};
+  const metaRows = entries
+    .map(([method, spec]) => {
+      const variant = methodTypeName(method)
+      const contractMethod = `${crate(method)}::methods::${variant}`
+      const right = methodRightRust(rights.methods[method])
+      return `meta::<${contractMethod}>(${right}, ${spec.everyCaller}, ${spec.guest}, ${facts[method].requestId}),`
+    })
+    .join("\n    ")
+  return `use nessa_gateway_frame::Routes;
+use nessa_product_values::{Method, ProductLane, TimeLimit};
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[${ready.map((method) => JSON.stringify(method)).join(",")}];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
     ProductMethod::parse(method).and_then(ProductMethod::grant)
 }
+
+struct MethodMeta {
+    name: &'static str,
+    grant: Option<&'static str>,
+    right: Option<nessa_types::app_rights::AppMethodRight>,
+    every_caller: bool,
+    guest: bool,
+    changes: bool,
+    takes_a_request_id: bool,
+    lane: ProductLane,
+    answered_within: TimeLimit,
+    not_set_up: fn(Routes) -> Routes,
+    #[cfg(test)]
+    decodes: fn(serde_json::Value) -> bool,
+}
+
+const fn meta<M: Method>(
+    right: Option<nessa_types::app_rights::AppMethodRight>,
+    every_caller: bool,
+    guest: bool,
+    takes_a_request_id: bool,
+) -> MethodMeta {
+    MethodMeta {
+        name: M::NAME,
+        grant: M::GRANT,
+        right,
+        every_caller,
+        guest,
+        changes: M::CHANGES,
+        takes_a_request_id,
+        lane: M::LANE,
+        answered_within: M::ANSWERED_WITHIN,
+        not_set_up: not_set_up_route::<M>,
+        #[cfg(test)]
+        decodes: decodes::<M>,
+    }
+}
+
+const META: &[MethodMeta] = &[
+    ${metaRows}
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `${methodTypeName(method)},`).join("\n    ")}
+    ${variants.map((variant) => `${variant},`).join("\n    ")}
 }
+
+const _: () = assert!(META.len() == ProductMethod::ALL.len());
 
 impl ProductMethod {
     pub const ALL: &'static [ProductMethod] = &[${variants.map((variant) => `ProductMethod::${variant}`).join(", ")}];
@@ -36,68 +83,53 @@ impl ProductMethod {
     }
 
     pub const fn as_str(self) -> &'static str {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${JSON.stringify(method)},`).join("\n            ")}
-        }
+        META[self as usize].name
     }
 
     pub const fn grant(self) -> Option<&'static str> {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
-        }
+        META[self as usize].grant
     }
 
     pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${methodRightRust(rights.methods[method])},`).join("\n            ")}
-        }
+        META[self as usize].right
     }
 
     pub const fn every_caller(self) -> bool {
-        ${isOneOf(([, spec]) => spec.everyCaller)}
+        META[self as usize].every_caller
     }
 
     pub const fn guest(self) -> bool {
-        ${isOneOf(([, spec]) => spec.guest)}
+        META[self as usize].guest
     }
 
     pub const fn changes(self) -> bool {
-        ${isOneOf(([method]) => facts[method].changes)}
+        META[self as usize].changes
     }
 
     pub const fn takes_a_request_id(self) -> bool {
-        ${isOneOf(([method]) => facts[method].requestId)}
+        META[self as usize].takes_a_request_id
     }
 
     pub const fn lane(self) -> ProductLane {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ProductLane::${methodTypeName(spec.lane)},`).join("\n            ")}
-        }
+        META[self as usize].lane
     }
 
     pub const fn answered_within(self) -> TimeLimit {
-        match self {
-            ${entries
-              .filter(([method]) => facts[method].answeredWithin !== undefined)
-              .map(
-                ([method]) =>
-                  `ProductMethod::${methodTypeName(method)} => within::<${crate(method)}::methods::${methodTypeName(method)}>(),`,
-              )
-              .join("\n            ")}
-            _ => TimeLimit::Ordinary,
-        }
+        META[self as usize].answered_within
+    }
+
+    pub fn not_set_up(self, routes: Routes) -> Routes {
+        (META[self as usize].not_set_up)(routes)
     }
 
     #[cfg(test)]
     pub fn takes(self, params: serde_json::Value) -> bool {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => decodes::<${crate(method)}::methods::${methodTypeName(method)}>(params),`).join("\n            ")}
-        }
+        (META[self as usize].decodes)(params)
     }
 }
 
-const fn within<M: Method>() -> TimeLimit {
-    M::ANSWERED_WITHIN
+fn not_set_up_route<M: Method>(routes: Routes) -> Routes {
+    routes.not_set_up::<M>()
 }
 
 #[cfg(test)]
