@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use crate::app_grant_audit::FileGrantAudit;
 use crate::app_launchers::AppLaunchers;
 use crate::composition::InstalledAppDeps;
-use crate::desktop_window::DESKTOP_WINDOW;
+use crate::desktop_window::{only_desktop, DESKTOP_WINDOW};
 use crate::host;
 
 const WATCH_EVERY: Duration = Duration::from_millis(750);
@@ -646,14 +646,6 @@ pub fn native_installed_apps(
     ));
     apps.watch();
     Some(apps)
-}
-
-pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == DESKTOP_WINDOW {
-        Ok(())
-    } else {
-        Err(format!("only the {DESKTOP_WINDOW} window may call this"))
-    }
 }
 
 fn installed(deps: &InstalledAppDeps) -> Result<Arc<InstalledApps>, String> {

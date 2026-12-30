@@ -4,7 +4,12 @@ import type { TurnMessage } from "../../model/transcript"
 import { emptyTranscript } from "../../model/transcript"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { astra, shownIn, summary, testIndex, listedWorkspace } from "../../testing"
-import { modelForNextTurn, type WorkspaceState } from "../workspace-state"
+import {
+  modelForNextTurn,
+  speakingSession,
+  type WorkspaceState,
+} from "../workspace-state"
+import { speechBegan, speechEnded, spokenMark } from "./composer-speech"
 import { createDraft, openSession } from "./panes"
 import {
   approvalAnswering,
@@ -493,6 +498,26 @@ describe("what the person changes", () => {
       chooseModel(discarded, { sessionId: "new", model: astra }).drafts.new.model,
     ).toEqual(astra)
     expect(shown(discarded)).toEqual(["new"])
+  })
+
+  it("keeps listening when a refused first message is discarded", () => {
+    const drafted = createDraft(loaded(), { draftId: "new" })
+    const refused = sendFailed(
+      messageSent(drafted, {
+        initiator: "person",
+        sessionId: "new",
+        message: message("m1", "hi"),
+      }),
+      { sessionId: "new", messageId: "m1", reason: "unavailable" },
+    )
+    const typed = composerTextChanged(refused, { sessionId: "new", text: "And" })
+    const mark = spokenMark(typed, "new", 3)
+    const speaking = speechBegan(typed, { sessionId: "new", mark })
+    const discarded = unsentDiscarded(speaking, { sessionId: "new", messageId: "m1" })
+    expect(discarded.sessions.new).toBeUndefined()
+    expect(speakingSession(discarded)).toBe("new")
+    const ended = speechEnded(discarded, { sessionId: "new", words: "More." })
+    expect(ended.composerText.new?.text).toBe("And more.")
   })
 
   it("lets a session the source never began go from the lists when no pane shows it", () => {

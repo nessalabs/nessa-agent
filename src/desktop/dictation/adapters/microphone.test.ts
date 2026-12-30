@@ -103,7 +103,7 @@ it.each(["ends", "fails"])(
       })
     const opening = dictationMicrophone(capture).open(attempt.signal, heard())
     const refused = expect(opening).rejects.toMatchObject({
-      reason: how === "ends" ? "ended" : "refused",
+      reason: how === "ends" ? "ended" : "setup",
     })
     await vi.waitFor(() => expect(contexts).toHaveLength(1))
     if (how === "ends") attempt.abort()
@@ -112,5 +112,35 @@ it.each(["ends", "fails"])(
     expect(track.readyState).toBe("ended")
     expect(contexts[0]!.closed).toBe(true)
     expect(capture.tryReserve().kind).toBe("reserved")
+  },
+)
+
+it.each([
+  [
+    "while it listens",
+    async (open: Promise<{ close: () => boolean }>) => {
+      expect((await open).close()).toBe(false)
+    },
+  ],
+  [
+    "while sound is set up",
+    async (open: Promise<unknown>, end: () => void) => {
+      await vi.waitFor(() => expect(contexts).toHaveLength(1))
+      end()
+      await open.catch(() => {})
+    },
+  ],
+] as const)(
+  "[DICTATE-004|unit|unconfirmed-close-is-told] tells once that it may still be on, closed %s",
+  async (_, closes) => {
+    track.stop = () => {}
+    const mayStillBeOn = vi.fn()
+    const capture = createCaptureArbiter(mayStillBeOn)
+    const attempt = new AbortController()
+    await closes(dictationMicrophone(capture).open(attempt.signal, heard()), () =>
+      attempt.abort(),
+    )
+    expect(mayStillBeOn).toHaveBeenCalledOnce()
+    expect(capture.tryReserve().kind).toBe("busy")
   },
 )

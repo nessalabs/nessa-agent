@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type Ref } from "react"
 import { useNow } from "../../clock"
 import { composerFieldAttribute } from "../model/composer-field"
-import { clockOf, type HeardWords } from "../dictation/model/dictation"
+import type { HeardWords } from "../dictation/model/dictation"
+import { elapsedText } from "../model/elapsed"
 import { spokenParts } from "../workspace/model/spoken-words"
 import { DesktopIcon } from "./icons"
 import { ListeningBars } from "./listening-bars"
@@ -15,7 +16,12 @@ export type ComposerDictation = {
 } & (
   | { readonly phase: "idle" | "asking" }
   | { readonly phase: "getting"; readonly progress: number }
-  | { readonly phase: "elsewhere"; readonly title: string; readonly goBack: () => void }
+  | {
+      readonly phase: "elsewhere"
+      readonly title: string
+      readonly hears: boolean
+      readonly goBack: () => void
+    }
   | {
       readonly phase: "listening" | "finishing"
       readonly at: number
@@ -37,7 +43,8 @@ export function liveDictation(
 function buttonFor(dictation: ComposerDictation): { label: string; tip: string } {
   switch (dictation.phase) {
     case "elsewhere": {
-      const label = `Listening in ${dictation.title}. Go back`
+      const what = dictation.hears ? "Listening in" : "About to listen in"
+      const label = `${what} ${dictation.title}. Go back`
       return { label, tip: label }
     }
     case "getting":
@@ -86,7 +93,7 @@ export function MicrophoneButton({
           />
         </svg>
       ) : null}
-      {dictation.phase === "elsewhere" ? (
+      {dictation.phase === "elsewhere" && dictation.hears ? (
         <ListeningBars />
       ) : (
         <DesktopIcon name="microphone" />
@@ -125,6 +132,11 @@ export function SpokenText({
       aria-readonly="true"
       aria-multiline="true"
       tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.shiftKey) return
+        event.preventDefault()
+        if (!event.repeat) dictation.done()
+      }}
     >
       {parts.before}
       {parts.words.slice(0, settledTo)}
@@ -190,12 +202,22 @@ function Wave({ level }: { level: () => number }) {
 function SpeakingTime({ startedAt }: { startedAt: number }) {
   return (
     <span className="desktop-composer-speaking-time">
-      {clockOf(useNow(250) - startedAt)}
+      {elapsedText(startedAt, useNow(250))}
     </span>
   )
 }
 
-export function ListeningRow({ dictation }: { dictation: LiveDictation }) {
+export function ListeningRow({
+  dictation,
+  onPress,
+}: {
+  dictation: LiveDictation
+  onPress: () => void
+}) {
+  const pressed = (act: () => void) => () => {
+    onPress()
+    act()
+  }
   return (
     <>
       <button
@@ -203,7 +225,7 @@ export function ListeningRow({ dictation }: { dictation: LiveDictation }) {
         className="desktop-chip desktop-composer-companion desktop-composer-swapped"
         aria-label="Cancel"
         {...tooltip("Cancel", { shortcut: "esc", side: "above" })}
-        onClick={dictation.cancel}
+        onClick={pressed(dictation.cancel)}
       >
         <DesktopIcon name="close" />
       </button>
@@ -215,7 +237,7 @@ export function ListeningRow({ dictation }: { dictation: LiveDictation }) {
         aria-label="Done"
         {...tooltip("Done", { shortcut: "↩", side: "above" })}
         disabled={dictation.phase === "finishing"}
-        onClick={dictation.done}
+        onClick={pressed(dictation.done)}
       >
         <DesktopIcon name="check" />
       </button>

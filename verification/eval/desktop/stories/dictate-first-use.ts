@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   giveMicrophone,
   heardIn,
+  hostModel,
   microphoneIn,
   openMicrophones,
   speechModel,
@@ -57,22 +58,31 @@ export default story(
         abort,
         `the microphone to be ${phase}`,
       )
+    const isDownloading = async () => {
+      await is("getting")
+      await waitFor(
+        () => hostModel(page),
+        (kind) => kind === "getting",
+        abort,
+        "the host to download the model",
+      )
+    }
     await chatRow(page, chatId).first().click()
 
     await microphone.click()
-    await is("getting")
+    await isDownloading()
     await dock.locator(".desktop-composer-ring").waitFor()
     await microphone.click()
     await is("idle")
 
     await microphone.click()
-    await is("getting")
+    await isDownloading()
     await speechModel(page, { kind: "missing", problem: "unreachable" })
     await is("idle")
     await page.getByText("Couldn’t get speech ready").waitFor({ timeout: 5_000 })
 
     await microphone.click()
-    await is("getting")
+    await isDownloading()
     await chatRow(page, other).first().click()
     await is("idle")
     await speechModel(page, { kind: "ready" })
@@ -82,7 +92,7 @@ export default story(
 
     await speechModel(page, { kind: "missing", problem: null })
     await microphone.click()
-    await is("getting")
+    await isDownloading()
     await speechModel(page, { kind: "ready" })
     await heardIn(dock).waitFor()
     assert.equal(await openMicrophones(page), 1)

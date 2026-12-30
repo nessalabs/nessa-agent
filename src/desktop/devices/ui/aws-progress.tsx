@@ -1,3 +1,4 @@
+import { elapsedText } from "../../model/elapsed"
 import { ProportionBar } from "@nessa-ui/react/proportion-bar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { useState, type ReactNode } from "react"
@@ -5,7 +6,6 @@ import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { ListRow } from "../../ui/list-row"
 import {
-  clock,
   lowered,
   rowWords,
   type AwsGroupState,
@@ -88,7 +88,7 @@ export function AwsProgressView({
             </span>
             {progress.beganAtMs !== undefined && (
               <span className="devices-muted aws-elapsed">
-                {clock(progress.beganAtMs, whole)}
+                {elapsedText(progress.beganAtMs, whole)}
               </span>
             )}
           </p>

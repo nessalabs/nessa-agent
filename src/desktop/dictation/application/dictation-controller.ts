@@ -7,6 +7,7 @@ import {
   type DictationProblem,
   type HeardWords,
   type SpeechModelState,
+  type ToldModel,
 } from "../model/dictation"
 import {
   noSound,
@@ -22,6 +23,14 @@ import {
   type OpenMicrophone,
   type SpokenDraft,
 } from "./ports"
+
+const closedBecause: Record<MicrophoneClosed["reason"], DictationProblem> = {
+  busy: "microphone-busy",
+  refused: "microphone-refused",
+  unanswered: "microphone-unanswered",
+  setup: "microphone-unreadable",
+  ended: "microphone-stopped",
+}
 
 const ANSWER_TIMEOUT_MS = 20_000
 const SILENCE_MS = 120_000
@@ -39,6 +48,7 @@ interface Attempt {
   readonly sessionId: string
   readonly mark: SpokenDraft
   readonly asking: AbortController
+  modelAskedAt: number | null
   microphone: OpenMicrophone | null
   opened: Promise<void> | null
   queue: SoundQueue
@@ -50,8 +60,8 @@ export class DictationController {
   private phase: DictationPhase = "idle"
   private heard: HeardWords = nothingHeard
   private startedAt = 0
-  private model: SpeechModelState | null = null
-  private modelVersion = 0
+  private model: ToldModel | null = null
+  private cancelling: Promise<void> = Promise.resolve()
   private loudness = 0
   private silence: unknown = null
   private readonly onScreen = new Map<string, number>()
@@ -60,7 +70,7 @@ export class DictationController {
 
   constructor(private readonly dependencies: DictationDependencies) {
     this.shown = this.drawn()
-    dependencies.speech.onModel((state) => this.modelTold(state))
+    dependencies.speech.onModel((told) => this.modelTold(told))
     dependencies.drafts.onChange(() => this.draftsChanged())
     void this.readModel()
   }
@@ -85,6 +95,7 @@ export class DictationController {
       sessionId,
       mark: this.dependencies.drafts.mark(sessionId, at),
       asking: new AbortController(),
+      modelAskedAt: null,
       microphone: null,
       opened: null,
       queue: noSound,
@@ -92,7 +103,7 @@ export class DictationController {
     }
     this.attempt = attempt
     this.heard = nothingHeard
-    if (this.model?.kind === "ready") void this.ask(attempt)
+    if (this.model?.state.kind === "ready") void this.ask(attempt)
     else void this.getModel(attempt)
   }
 
@@ -106,7 +117,7 @@ export class DictationController {
     if (!attempt) return
     if (phase === "getting") {
       this.retire(attempt)
-      void this.dependencies.speech
+      this.cancelling = this.dependencies.speech
         .cancelModel()
         .catch((error: unknown) => console.warn("Speech: not cancelled", error))
       return
@@ -144,7 +155,7 @@ export class DictationController {
       sessionId: speaking ?? this.attempt?.sessionId ?? null,
       heard: this.heard,
       startedAt: this.startedAt,
-      model: this.model,
+      model: this.model?.state ?? null,
     }
   }
 
@@ -165,7 +176,7 @@ export class DictationController {
     this.heard = nothingHeard
     this.dependencies.timers.clearTimeout(this.silence)
     attempt.asking.abort()
-    if (attempt.microphone?.close() === false) this.tell("microphone-still-on", false)
+    attempt.microphone?.close()
     if (attempt.opened)
       void this.dependencies.speech
         .stop(attempt.token)
@@ -173,12 +184,17 @@ export class DictationController {
     this.changed("idle")
   }
 
-  private fail(attempt: Attempt, problem: DictationProblem): void {
-    if (!this.isLive(attempt)) return
+  private endWithWordsSoFar(attempt: Attempt): string {
     const sessionId = this.dependencies.drafts.speaking()
     const words = allWords(this.heard)
     this.retire(attempt)
     if (sessionId !== null) this.dependencies.drafts.end(sessionId, words)
+    return words
+  }
+
+  private fail(attempt: Attempt, problem: DictationProblem): void {
+    if (!this.isLive(attempt)) return
+    const words = this.endWithWordsSoFar(attempt)
     this.tell(problem, words !== "")
   }
 
@@ -186,21 +202,24 @@ export class DictationController {
     this.dependencies.tell(dictationNotice(problem, kept))
   }
 
-  private modelTold(state: SpeechModelState): void {
-    this.modelVersion += 1
-    this.model = state
+  private modelTold(told: ToldModel): void {
+    if (this.model && told.order < this.model.order) return
+    this.model = told
     this.changed()
+    this.followModel(told)
+  }
+
+  private followModel({ order, state }: ToldModel): void {
     const { attempt } = this
     if (!attempt || this.phase !== "getting") return
+    if (attempt.modelAskedAt === null || order < attempt.modelAskedAt) return
     if (state.kind === "ready") void this.ask(attempt)
     else if (state.kind === "missing") this.fail(attempt, modelProblem(state.problem))
   }
 
   private async readModel(): Promise<void> {
-    const version = this.modelVersion
     try {
-      const state = await this.dependencies.speech.readModel()
-      if (version === this.modelVersion) this.modelTold(state)
+      this.modelTold(await this.dependencies.speech.readModel())
     } catch (error) {
       console.warn("Speech: its model could not be read", error)
     }
@@ -208,10 +227,13 @@ export class DictationController {
 
   private async getModel(attempt: Attempt): Promise<void> {
     this.changed("getting")
-    const version = this.modelVersion
     try {
-      const state = await this.dependencies.speech.getModel()
-      if (version === this.modelVersion) this.modelTold(state)
+      await this.cancelling
+      if (!this.isLive(attempt)) return
+      const told = await this.dependencies.speech.getModel()
+      attempt.modelAskedAt = told.order
+      this.modelTold(told)
+      if (this.model && this.model !== told) this.followModel(this.model)
     } catch (error) {
       console.warn("Speech: its model could not be asked for", error)
       this.fail(attempt, "model-unreachable")
@@ -235,8 +257,8 @@ export class DictationController {
       attempt.microphone = opened
     } catch (error) {
       if (!this.isLive(attempt)) return
-      const isBusy = error instanceof MicrophoneClosed && error.reason === "busy"
-      return this.fail(attempt, isBusy ? "microphone-busy" : "microphone-refused")
+      const reason = error instanceof MicrophoneClosed ? error.reason : "setup"
+      return this.fail(attempt, closedBecause[reason])
     }
     if (!drafts.begin(attempt.sessionId, attempt.mark)) return this.retire(attempt)
     this.startedAt = timers.now()
@@ -298,7 +320,10 @@ export class DictationController {
     this.loudness = 0
     const isReleased = attempt.microphone?.close() !== false
     attempt.microphone = null
-    if (!isReleased) return this.fail(attempt, "microphone-still-on")
+    if (!isReleased) {
+      this.endWithWordsSoFar(attempt)
+      return
+    }
     this.changed("finishing")
     try {
       await attempt.answering
@@ -345,7 +370,10 @@ export class DictationController {
     const { attempt, phase } = this
     if (!attempt || (phase !== "listening" && phase !== "finishing")) return
     const speaking = this.dependencies.drafts.speaking()
-    if (speaking === null) this.retire(attempt)
-    else if (speaking !== this.shown.sessionId) this.changed()
+    if (speaking === null) {
+      const words = allWords(this.heard)
+      this.retire(attempt)
+      if (words !== "") this.tell("chat-gone", false)
+    } else if (speaking !== this.shown.sessionId) this.changed()
   }
 }

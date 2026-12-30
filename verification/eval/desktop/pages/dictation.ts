@@ -7,6 +7,7 @@ interface FakeSpeech {
   heard: number
   opened: number
   refuse: boolean
+  model: string
 }
 
 type SpeechWindow = Window & {
@@ -65,6 +66,9 @@ export const speechModel = (page: Page, state: object): Promise<number> =>
     (next) => (window as unknown as SpeechWindow).__fakeHostSpeechModel(next),
     state,
   )
+
+export const hostModel = (page: Page): Promise<string> =>
+  page.evaluate(() => (window as unknown as SpeechWindow).__fakeHostSpeech.model)
 
 export const nessaInFront = (page: Page, inFront: boolean): Promise<void> =>
   page.evaluate(

@@ -37,7 +37,10 @@ export function wordsAt(state: WorkspaceState, sessionId: string): number | null
 
 export function undoneAt(state: WorkspaceState, sessionId: string): number | null {
   const speech = entry(state.composerSpeech, sessionId)
-  return speech?.phase === "cancelled" ? speech.mark.at : null
+  return speech?.phase === "cancelled" &&
+    speech.mark.revision === revisionOf(state, sessionId)
+    ? speech.mark.at
+    : null
 }
 
 function withWords(

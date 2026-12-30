@@ -13,6 +13,7 @@ type Admission =
 
 export interface CaptureArbiter {
   tryReserve(): Admission
+  stopUnconfirmed(): void
 }
 
 type Slot =
@@ -23,9 +24,12 @@ type Slot =
       readonly handle: object
     }
 
-export function createCaptureArbiter(): CaptureArbiter {
+export function createCaptureArbiter(
+  mayStillBeOn: () => void = () => {},
+): CaptureArbiter {
   let slot: Slot | null = null
   return {
+    stopUnconfirmed: mayStillBeOn,
     tryReserve() {
       if (slot) return { kind: "busy" }
       const seen = new WeakSet<object>()

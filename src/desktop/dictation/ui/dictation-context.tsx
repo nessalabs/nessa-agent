@@ -71,6 +71,7 @@ export function useComposerDictation(sessionId: string): ComposerDictation | und
         ...acts,
         phase: "elsewhere",
         title,
+        hears: snapshot.phase === "listening" || snapshot.phase === "finishing",
         goBack: () => void dispatch(openSession({ sessionId: speakingIn })),
       }
     const { phase, heard, startedAt } = snapshot

@@ -1,16 +1,33 @@
 use serde::Serialize;
 
+use crate::speech::application::ToldModel;
 use crate::speech::domain::{HeardWords, NotFetched, NotHeard, SpeechModelState};
 
 #[derive(Clone, Debug, Serialize)]
+pub struct ModelWire {
+    order: u64,
+    #[serde(flatten)]
+    state: StateWire,
+}
+
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum ModelWire {
+enum StateWire {
     Missing { problem: Option<&'static str> },
     Getting { received: u64, total: u64 },
     Ready,
 }
 
-impl From<SpeechModelState> for ModelWire {
+impl From<ToldModel> for ModelWire {
+    fn from(ToldModel { state, order }: ToldModel) -> Self {
+        Self {
+            order,
+            state: state.into(),
+        }
+    }
+}
+
+impl From<SpeechModelState> for StateWire {
     fn from(state: SpeechModelState) -> Self {
         match state {
             SpeechModelState::Missing { problem } => Self::Missing {
@@ -55,23 +72,24 @@ mod tests {
 
     #[test]
     fn the_window_reads_each_state_by_its_kind() {
-        let wire = |state| serde_json::to_value(ModelWire::from(state)).unwrap();
+        let wire =
+            |state| serde_json::to_value(ModelWire::from(ToldModel { state, order: 3 })).unwrap();
         assert_eq!(
             wire(SpeechModelState::Missing {
                 problem: Some(NotFetched::NotWritten)
             }),
-            serde_json::json!({ "kind": "missing", "problem": "not-written" })
+            serde_json::json!({ "order": 3, "kind": "missing", "problem": "not-written" })
         );
         assert_eq!(
             wire(SpeechModelState::Getting {
                 received: 1,
                 total: 2
             }),
-            serde_json::json!({ "kind": "getting", "received": 1, "total": 2 })
+            serde_json::json!({ "order": 3, "kind": "getting", "received": 1, "total": 2 })
         );
         assert_eq!(
             wire(SpeechModelState::Ready),
-            serde_json::json!({ "kind": "ready" })
+            serde_json::json!({ "order": 3, "kind": "ready" })
         );
     }
 }

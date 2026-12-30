@@ -14,8 +14,9 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
       const reserved = reserveMicrophone(capture)
       if (!reserved) throw new MicrophoneClosed("busy")
       const captured = await reserved.ask(signal).catch((error: unknown) => {
-        const isEnded = error instanceof MicrophoneRefused && error.refusal === "ended"
-        throw new MicrophoneClosed(isEnded ? "ended" : "refused")
+        throw new MicrophoneClosed(
+          error instanceof MicrophoneRefused ? error.refusal : "setup",
+        )
       })
       let context: AudioContext | null = null
       let closed = false
@@ -51,7 +52,7 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
         close()
         if (error instanceof MicrophoneClosed) throw error
         console.warn("Speech: the microphone could not be read", error)
-        throw new MicrophoneClosed("refused")
+        throw new MicrophoneClosed("setup")
       }
       for (const track of captured.tracks)
         track.addEventListener("ended", () => {

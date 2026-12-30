@@ -15,8 +15,9 @@ import {
   speechEnded,
   speechRestored,
   spokenMark,
+  undoneAt,
 } from "./composer-speech"
-import { composerTextChanged, messageSent } from "./sessions"
+import { composerImagesAdded, composerTextChanged, messageSent } from "./sessions"
 import { indexLoaded, transcriptLoaded } from "./updates"
 
 const SESSION = "c"
@@ -47,7 +48,8 @@ function press(state: WorkspaceState): WorkspaceState {
     parts: [{ kind: "text", text: draft?.text ?? "" }],
     delivery: { state: "sending", model: { provider: "p", modelId: "m" } },
   }
-  const selection = { draft, imageIds: [], quoteIds: [] }
+  const images = entry(state.composerImages, SESSION) ?? []
+  const selection = { draft, imageIds: images.map(({ id }) => id), quoteIds: [] }
   return messageSent(state, {
     sessionId: SESSION,
     message,
@@ -113,6 +115,20 @@ describe("speaking into a draft", () => {
     const cancelled = cancel(begun(start, 0), "Hello.")
     expect(textOf(restore(cancelled))).toBe("Hello.")
     expect(textOf(restore(typed(typed(cancelled, "x"), "")))).toBe("")
+  })
+
+  it("does not bring cancelled words into the message after the one that was sent", () => {
+    const image = { id: "i", name: "a.png", mimeType: "image/png", size: 1 }
+    const attached = composerImagesAdded(start, {
+      sessionId: SESSION,
+      images: [{ ...image, kind: "image", url: "blob:a" }],
+    })
+    const cancelled = cancel(begun(attached, 0), "Hello.")
+    expect(undoneAt(cancelled, SESSION)).toBe(0)
+    const sent = press(cancelled)
+    expect(entry(sent.outbox, SESSION)).toHaveLength(1)
+    expect(undoneAt(sent, SESSION)).toBeNull()
+    expect(textOf(restore(sent))).toBe("")
   })
 
   it("goes with its chat", () => {

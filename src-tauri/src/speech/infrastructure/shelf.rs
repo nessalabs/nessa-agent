@@ -1,35 +1,31 @@
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read};
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use flate2::write::GzDecoder;
-use sha2::{Digest, Sha256};
+use flate2::read::GzDecoder;
+use nessa_https_archives::application::{
+    download_pinned, ArchiveSource, Pin, PinnedFailure, SourceFailure, StagedArchive,
+};
 
-use crate::speech::application::{ModelShelf, NewPart, PartFolder};
+use crate::speech::application::{GoesOn, ModelShelf, PartFolder};
 use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles};
 
 const PART: &str = "part-";
+const PACKED: &str = "packed";
+
+pub type Archives = Box<dyn Fn() -> Result<Arc<dyn ArchiveSource>, NotFetched> + Send + Sync>;
 
 pub struct FolderShelf {
     root: Option<PathBuf>,
     files: SpeechFiles,
+    archives: Archives,
 }
 
 struct Folder {
     part: PathBuf,
     placed: PathBuf,
-}
-
-struct Checked {
-    file: File,
-    digest: Sha256,
-    written: u64,
-    most: u64,
-}
-
-struct Part {
-    unpacked: GzDecoder<Checked>,
-    sha256: &'static str,
+    archives: Arc<dyn ArchiveSource>,
 }
 
 fn not_written(error: io::Error) -> NotFetched {
@@ -42,61 +38,52 @@ fn not_written(error: io::Error) -> NotFetched {
     }
 }
 
-impl Write for Checked {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.written + bytes.len() as u64 > self.most {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "more bytes than the model has",
-            ));
+fn not_downloaded(failure: PinnedFailure) -> NotFetched {
+    match failure {
+        PinnedFailure::Source(SourceFailure::NotStored(why)) => not_written(io::Error::other(why)),
+        PinnedFailure::Source(failure) => {
+            eprintln!("[nessa] the speech model was not fetched: {failure}");
+            NotFetched::Unreachable
         }
-        let count = self.file.write(bytes)?;
-        self.digest.update(&bytes[..count]);
-        self.written += count as u64;
-        Ok(count)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
+        PinnedFailure::Storage(error) => not_written(error),
+        PinnedFailure::Unverified => {
+            eprintln!("[nessa] the speech model's digest differs");
+            NotFetched::Damaged
+        }
     }
 }
 
-impl NewPart for Part {
-    fn write(&mut self, packed: &[u8]) -> Result<u64, NotFetched> {
-        self.unpacked.write_all(packed).map_err(not_written)?;
-        Ok(self.unpacked.get_ref().written)
+fn unpack(packed: &mut File, file: &ModelFile, unpacked: PathBuf) -> Result<(), NotFetched> {
+    let mut unpacked = File::create_new(unpacked).map_err(not_written)?;
+    let mut bytes = GzDecoder::new(packed).take(file.bytes + 1);
+    let written = io::copy(&mut bytes, &mut unpacked).map_err(not_written)?;
+    if written != file.bytes {
+        eprintln!("[nessa] the speech model has another size");
+        return Err(NotFetched::Damaged);
     }
-
-    fn finish(self: Box<Self>) -> Result<(), NotFetched> {
-        let checked = self.unpacked.finish().map_err(not_written)?;
-        checked.file.sync_all().map_err(not_written)?;
-        let digest = checked
-            .digest
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        if digest == self.sha256 {
-            Ok(())
-        } else {
-            eprintln!("[nessa] the speech model's digest differs");
-            Err(NotFetched::Damaged)
-        }
-    }
+    unpacked.sync_all().map_err(not_written)
 }
 
 impl PartFolder for Folder {
-    fn part(&self, file: &ModelFile) -> Result<Box<dyn NewPart + Send>, NotFetched> {
-        let written = File::create_new(self.part.join(file.name)).map_err(not_written)?;
-        Ok(Box::new(Part {
-            unpacked: GzDecoder::new(Checked {
-                file: written,
-                digest: Sha256::new(),
-                written: 0,
-                most: file.bytes,
-            }),
+    fn get(&self, file: &ModelFile, goes_on: GoesOn) -> Result<(), NotFetched> {
+        let path = self.part.join(PACKED);
+        let packed = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .map_err(not_written)?;
+        let mut packed = StagedArchive::new(packed, path.clone()).watched(goes_on);
+        let pin = Pin {
+            url: &file.address,
+            bytes: file.packed_bytes,
             sha256: file.sha256,
-        }))
+        };
+        download_pinned(self.archives.as_ref(), pin, &mut packed).map_err(not_downloaded)?;
+        unpack(packed.file_mut(), file, self.part.join(file.name))?;
+        drop(packed);
+        fs::remove_file(path).map_err(not_written)
     }
 
     fn place(&self) -> Result<(), NotFetched> {
@@ -112,8 +99,12 @@ impl PartFolder for Folder {
 }
 
 impl FolderShelf {
-    pub fn new(root: Option<PathBuf>, files: SpeechFiles) -> Self {
-        Self { root, files }
+    pub fn new(root: Option<PathBuf>, files: SpeechFiles, archives: Archives) -> Self {
+        Self {
+            root,
+            files,
+            archives,
+        }
     }
 
     fn folder(&self) -> Option<PathBuf> {
@@ -148,13 +139,18 @@ impl ModelShelf for FolderShelf {
         let (Some(root), Some(placed)) = (&self.root, self.folder()) else {
             return Err(NotFetched::NotWritten);
         };
+        let archives = (self.archives)()?;
         let mut name = [0u8; 8];
         getrandom::fill(&mut name).map_err(|_| NotFetched::NotWritten)?;
         let name: String = name.iter().map(|byte| format!("{byte:02x}")).collect();
         let part = root.join(format!("{PART}{name}"));
         fs::create_dir_all(root).map_err(not_written)?;
         fs::create_dir(&part).map_err(not_written)?;
-        Ok(Box::new(Folder { part, placed }))
+        Ok(Box::new(Folder {
+            part,
+            placed,
+            archives,
+        }))
     }
 
     fn discard(&self) {

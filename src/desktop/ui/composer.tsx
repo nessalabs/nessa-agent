@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import type { ComposerAccessModeValue } from "@nessa-ui/react/composer-access-mode"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { pastedFiles } from "../adapters/pasted-files"
@@ -131,6 +137,15 @@ export function Composer({
     if (speaksAt !== undefined) placing.current = { draft, at: speaksAt }
   }, [speaksAt, draft])
 
+  const bringsWordsBack = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const isUndo =
+      event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey
+    const at = isUndo && !composing(event) ? dictation?.undo() : null
+    if (typeof at !== "number") return false
+    placing.current = { draft, at }
+    return true
+  }
+
   const below = layout === "below"
   const opens = below ? stripOpens : "top"
   const images = attached?.images ?? noImages
@@ -233,18 +248,10 @@ export function Composer({
               formRef.current?.contains(document.activeElement) ?? false
           }}
           onKeyDown={(event) => {
-            if (!dictation || event.nativeEvent.isComposing) return
-            const isUndo = event.key === "z" && (event.metaKey || event.ctrlKey)
-            if (event.key === "Escape" && dictation.phase !== "idle") {
-              if (dictation.phase === "elsewhere") return
-              dictation.cancel()
-            } else if (live && event.key === "Enter" && !event.shiftKey) {
-              if (!event.repeat) live.done()
-            } else if (isUndo && !event.shiftKey && !live) {
-              const at = dictation.undo()
-              if (at === null) return
-              placing.current = { draft, at }
-            } else return
+            if (event.key !== "Escape" || composing(event)) return
+            if (!dictation || dictation.phase === "idle") return
+            if (dictation.phase === "elsewhere") return
+            dictation.cancel()
             event.preventDefault()
             event.stopPropagation()
           }}
@@ -303,6 +310,7 @@ export function Composer({
                 attached.onPaste(files)
               }}
               onKeyDown={(event) => {
+                if (bringsWordsBack(event)) return event.preventDefault()
                 if (event.key !== "Enter" || event.shiftKey || composing(event)) return
                 event.preventDefault()
                 if (!event.repeat) send()
@@ -311,7 +319,10 @@ export function Composer({
           </div>
           <div className="desktop-composer-row">
             {live ? (
-              <ListeningRow dictation={live} />
+              <ListeningRow
+                dictation={live}
+                onPress={() => heardRef.current?.focus({ preventScroll: true })}
+              />
             ) : (
               <>
                 {settings ? (
@@ -329,8 +340,9 @@ export function Composer({
                   <MicrophoneButton
                     dictation={dictation}
                     caret={() => {
-                      holdsFocus.current = true
-                      return fieldHandle.current?.caret() ?? draft.length
+                      const at = fieldHandle.current?.caret() ?? draft.length
+                      fieldHandle.current?.select(at)
+                      return at
                     }}
                   />
                 ) : null}

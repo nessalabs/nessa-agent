@@ -4,6 +4,14 @@ use crate::platform;
 
 pub const DESKTOP_WINDOW: &str = "desktop";
 
+pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == DESKTOP_WINDOW {
+        Ok(())
+    } else {
+        Err(format!("only the {DESKTOP_WINDOW} window may call this"))
+    }
+}
+
 pub fn open(app: &AppHandle) {
     let Some(window) = app.get_webview_window(DESKTOP_WINDOW) else {
         crate::host_log::warn("there is no desktop window to open");

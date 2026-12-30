@@ -412,7 +412,13 @@ function startWindow(
     setTimeout: (run: () => void, ms: number) => window.setTimeout(run, ms),
     clearTimeout: (handle: unknown) => window.clearTimeout(handle as number),
   }
-  const capture = createCaptureArbiter()
+  const capture = createCaptureArbiter(() =>
+    dependencies.toasts.raise({
+      key: "microphone",
+      title: "The microphone may still be on",
+      body: "Quit Nessa to be sure it is off.",
+    }),
+  )
   const dictation = hearsSpeech()
     ? new DictationController({
         speech: hostSpeech,

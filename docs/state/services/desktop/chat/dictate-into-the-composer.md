@@ -144,8 +144,8 @@ adapter seals input. Cancel retires the result independently:
 **Done → Cancel → Released → Final** frees the confirmed lease but requests
 no finalization and makes no draft write. A new owner need not wait for a
 former dictation's final result. If the microphone cannot be confirmed closed,
-the person is told so, the words heard so far are kept and no final words are
-asked for.
+the lease tells the person so, the words heard so far are kept and no final
+words are asked for.
 
 ## Who owns what
 

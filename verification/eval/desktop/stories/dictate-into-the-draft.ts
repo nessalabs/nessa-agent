@@ -90,26 +90,49 @@ export default story(
     await microphoneIn(dock).click()
     await say(page, "Never mind.")
     await preview("Open the report and the totals never mind now")
-    await page.keyboard.press("Escape")
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
     await shows(
       "Open the report and the totals now",
-      "Cancel to leave the draft as it was",
+      "Return on Cancel to leave the draft as it was",
+    )
+    await page.keyboard.press("End")
+    await page.keyboard.type(", please")
+    await shows("Open the report and the totals now, please", "typing to go on")
+    for (let step = 0; step < ", please".length; step += 1)
+      await page.keyboard.press("ArrowLeft")
+    await microphoneIn(dock).click()
+    await say(page, "Then.")
+    await preview("Open the report and the totals now then, please")
+    await page.keyboard.press("Escape")
+    await shows(
+      "Open the report and the totals now, please",
+      "Escape to leave the draft as it was",
     )
     await page.keyboard.press("ControlOrMeta+z")
     await shows(
-      "Open the report and the totals never mind now",
-      "undo to bring the cancelled words back",
+      "Open the report and the totals now then, please",
+      "undo to bring the cancelled words back before it undoes typing",
     )
 
     await microphoneIn(dock).click()
     await say(page, "Kept words")
-    await preview("Open the report and the totals never mind kept words now")
+    await preview("Open the report and the totals now then kept words, please")
     await refuseSpeech(page)
     await shows(
-      "Open the report and the totals never mind kept words now",
+      "Open the report and the totals now then kept words, please",
       "the words so far to stay when listening fails",
     )
     await page.getByText("Nessa stopped listening").waitFor({ timeout: 5_000 })
+
+    await microphoneIn(dock).click()
+    await say(page, "By noon.")
+    await preview("Open the report and the totals now then kept words by noon, please")
+    await dock.getByRole("button", { name: "Done", exact: true }).click()
+    await shows(
+      "Open the report and the totals now then kept words by noon, please",
+      "Done to land the words",
+    )
 
     await page.keyboard.press("Enter")
     await waitFor(

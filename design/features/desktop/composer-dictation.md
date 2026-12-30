@@ -34,7 +34,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **DICTATE-001**: The words land in the message at the cursor after Done, with the cursor behind them, or at its end when the message changed meanwhile. Cancel changes nothing, and undo brings the cancelled words back until the message changes. A failure keeps the words heard so far. Speaking never sends, and a message is not sent while it is spoken into.
+- **DICTATE-001**: The words land in the message at the cursor after Done, with the cursor behind them, or at its end when the message changed meanwhile. Cancel changes nothing, and undo brings the cancelled words back until the message changes. A failure keeps the words heard so far. Words that go on a sentence start with a small letter, except “I”, days and months, and words with two capitals. Speaking never sends, and a message is not sent while it is spoken into.
   Required scenarios: words-land-at-the-cursor, at-the-end-after-a-change, undo-after-cancel, not-sent-while-speaking, words-kept-on-failure
 
 - **DICTATE-002**: Listening goes on when another chat or another app comes to the front, and the words go to the chat they were spoken to. The chat's row shows that it listens, the microphone in any other chat leads back to it, and the floating pill offers Done and Cancel in other apps.
@@ -67,3 +67,6 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/dictate-first-use.ts`
 - `src/desktop/dictation/application/dictation-controller.test.ts`
 - `src/desktop/workspace/application/usecases/composer-speech.test.ts`
+- `src/desktop/dictation/adapters/microphone.test.ts`
+- `src/desktop/ui/composer-dictation.test.tsx`
+- `src-tauri/src/speech/tests.rs`

@@ -5,6 +5,11 @@ export type SpeechModelState =
   | { readonly kind: "getting"; readonly received: number; readonly total: number }
   | { readonly kind: "ready" }
 
+export interface ToldModel {
+  readonly order: number
+  readonly state: SpeechModelState
+}
+
 export interface HeardWords {
   readonly settled: string
   readonly open: string
@@ -24,8 +29,10 @@ export type DictationPhase = "idle" | "getting" | "asking" | "listening" | "fini
 export type DictationProblem =
   | "microphone-busy"
   | "microphone-refused"
+  | "microphone-unanswered"
+  | "microphone-unreadable"
   | "microphone-stopped"
-  | "microphone-still-on"
+  | "chat-gone"
   | "model-unreachable"
   | "model-damaged"
   | "model-not-written"
@@ -57,7 +64,7 @@ export function dictationNotice(
     case "microphone-busy":
       return {
         title: "The microphone is in use",
-        body: "End the voice call, then speak again.",
+        body: "End the voice call first. If there is none, quit Nessa and open it again.",
       }
     case "microphone-refused":
       return {
@@ -66,10 +73,20 @@ export function dictationNotice(
       }
     case "microphone-stopped":
       return { title: "The microphone stopped", body: isKept }
-    case "microphone-still-on":
+    case "microphone-unanswered":
       return {
-        title: "The microphone may still be on",
-        body: ["Quit Nessa to be sure it is off.", isKept].filter(Boolean).join(" "),
+        title: "The microphone didn’t answer",
+        body: "If your system asks to let Nessa use it, answer that. Then press the microphone again.",
+      }
+    case "microphone-unreadable":
+      return {
+        title: "Nessa can’t hear the microphone",
+        body: "Press the microphone again.",
+      }
+    case "chat-gone":
+      return {
+        title: "Nessa stopped listening",
+        body: "The chat you were speaking to is gone.",
       }
     case "model-unreachable":
       return {
@@ -89,9 +106,4 @@ export function dictationNotice(
     case "not-heard":
       return { title: "Nessa stopped listening", body: isKept }
   }
-}
-
-export function clockOf(milliseconds: number): string {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }

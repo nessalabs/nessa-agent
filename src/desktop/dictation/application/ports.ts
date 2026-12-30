@@ -1,10 +1,11 @@
-import type { DictationNotice, HeardWords, SpeechModelState } from "../model/dictation"
+import type { MicrophoneRefusal } from "../../capture"
+import type { DictationNotice, HeardWords, ToldModel } from "../model/dictation"
 
 export interface SpeechEngine {
-  readModel(): Promise<SpeechModelState>
-  getModel(): Promise<SpeechModelState>
+  readModel(): Promise<ToldModel>
+  getModel(): Promise<ToldModel>
   cancelModel(): Promise<void>
-  onModel(handler: (state: SpeechModelState) => void): () => void
+  onModel(handler: (told: ToldModel) => void): () => void
   open(token: string): Promise<void>
   hear(token: string, sound: Int16Array): Promise<HeardWords>
   finish(token: string, sound: Int16Array): Promise<HeardWords>
@@ -14,7 +15,7 @@ export interface SpeechEngine {
 export class ModelGone extends Error {}
 
 export class MicrophoneClosed extends Error {
-  constructor(readonly reason: "busy" | "refused" | "ended") {
+  constructor(readonly reason: "busy" | MicrophoneRefusal) {
     super(reason)
   }
 }

@@ -90,6 +90,7 @@ nessa-app-package = { path = "../crates/nessa-app-package" }
 # The system's notifications, for review notices and each installed app's own.
 nessa-desktop-notices = { path = "../crates/nessa-desktop-notices" }
 nessa-types = { path = "../crates/nessa-types" }
+nessa-https-archives = { path = "../crates/nessa-https-archives" }
 # An installed app's host holds its running lock (`app_launchers.rs`). Already
 # in the tree for the gateway's own locks; std's file locks need Rust 1.89.
 fs2 = "0.4"

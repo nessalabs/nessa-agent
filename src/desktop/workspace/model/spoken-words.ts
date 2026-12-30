@@ -8,7 +8,12 @@ export type ComposerSpeech =
   | { readonly phase: "cancelled"; readonly mark: SpokenMark; readonly words: string }
 
 const endsSentence = /[.!?…:]["'”’)\]]*\s*$/
-const staysCapital = /^(?:I\b|\S*\p{Lu}\S*\p{Lu})/u
+const calendarNames =
+  "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|April|June|July|August|September|October|November|December"
+const staysCapital = new RegExp(
+  `^(?:(?:I|${calendarNames})\\b|\\S*\\p{Lu}\\S*\\p{Lu})`,
+  "u",
+)
 
 function continuing(before: string, words: string): string {
   const inSentence = before.trim() !== "" && !endsSentence.test(before)

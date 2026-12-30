@@ -11,7 +11,8 @@ sourceRevision: "6ce0643655748fd3137df294d070a4af4467325e"
 sources:
   - src-tauri/src/speech/domain.rs
   - src-tauri/src/speech/application/model.rs
-  - src-tauri/src/speech/infrastructure/download.rs
+  - crates/nessa-https-archives/src/infrastructure/https_archives.rs
+  - crates/nessa-https-archives/src/application/pinned.rs
   - src-tauri/src/speech/infrastructure/shelf.rs
   - src-tauri/src/speech/infrastructure/commands.rs
   - src-tauri/src/speech/tests.rs
@@ -61,6 +62,8 @@ stateDiagram-v2
   chat, the file still arrives, but no microphone opens by itself. Pressing
   the microphone again joins the download that is running.
 - **Cancel stops both.** A result from a cancelled download is ignored.
+  The host numbers what it tells the window, so a waiting chat does not take
+  the end of an earlier download for its own.
 - **Each download writes its own part file.** It is moved into place only
   after its digest matches the one in the app. Parts left by a quit are
   removed when the app opens.

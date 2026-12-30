@@ -21,7 +21,7 @@ export interface ReservedMicrophone {
   ask(signal: AbortSignal): Promise<MicrophoneCapture>
 }
 
-function stopTracks(tracks: readonly MediaStreamTrack[]): boolean {
+function areStopped(tracks: readonly MediaStreamTrack[]): boolean {
   let stopped = true
   for (const track of tracks) {
     try {
@@ -31,7 +31,6 @@ function stopTracks(tracks: readonly MediaStreamTrack[]): boolean {
       stopped = false
     }
   }
-  if (!stopped) console.warn("Microphone: release could not be confirmed")
   return stopped
 }
 
@@ -39,6 +38,10 @@ export function reserveMicrophone(capture: CaptureArbiter): ReservedMicrophone |
   const admission = capture.tryReserve()
   if (admission.kind === "busy") return null
   const { reservation } = admission
+  const unconfirmed = (why: string) => {
+    console.warn(`Microphone: ${why}`)
+    capture.stopUnconfirmed()
+  }
 
   const ask = (signal: AbortSignal) => {
     let held: {
@@ -46,6 +49,11 @@ export function reserveMicrophone(capture: CaptureArbiter): ReservedMicrophone |
       readonly tracks: readonly MediaStreamTrack[] | null
     } | null = null
     let released = false
+    const stopTracks = (tracks: readonly MediaStreamTrack[]) => {
+      const stopped = areStopped(tracks)
+      if (!stopped) unconfirmed("release could not be confirmed")
+      return stopped
+    }
     const finish = (stream: MediaStream, tracks: readonly MediaStreamTrack[]) => {
       const stopped = stopTracks(tracks)
       if (stopped) reservation.acknowledgeStop(stream)
@@ -101,7 +109,7 @@ export function reserveMicrophone(capture: CaptureArbiter): ReservedMicrophone |
           try {
             tracks = stream.getTracks()
           } catch {
-            console.warn("Microphone: its tracks could not be read")
+            unconfirmed("its tracks could not be read")
             if (grant === "adopted" && !released) refuse("setup")
             return
           }

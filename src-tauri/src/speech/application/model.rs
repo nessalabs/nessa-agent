@@ -1,24 +1,12 @@
-use std::future::Future;
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles, SpeechModelState};
 
-pub type Chunk<'a> = &'a mut (dyn FnMut(&[u8]) -> Result<(), NotFetched> + Send);
-pub type Fetching<'a> = Pin<Box<dyn Future<Output = Result<(), NotFetched>> + Send + 'a>>;
-
-pub trait ModelSource: Send + Sync {
-    fn fetch<'a>(&'a self, address: &'a str, chunk: Chunk<'a>) -> Fetching<'a>;
-}
-
-pub trait NewPart {
-    fn write(&mut self, packed: &[u8]) -> Result<u64, NotFetched>;
-    fn finish(self: Box<Self>) -> Result<(), NotFetched>;
-}
+pub type GoesOn = Box<dyn FnMut(u64) -> bool + Send>;
 
 pub trait PartFolder: Send + Sync {
-    fn part(&self, file: &ModelFile) -> Result<Box<dyn NewPart + Send>, NotFetched>;
+    fn get(&self, file: &ModelFile, goes_on: GoesOn) -> Result<(), NotFetched>;
     fn place(&self) -> Result<(), NotFetched>;
     fn remove(&self);
 }
@@ -31,11 +19,17 @@ pub trait ModelShelf: Send + Sync {
 }
 
 pub trait ModelTold: Send + Sync {
-    fn told(&self, state: SpeechModelState);
+    fn told(&self, state: ToldModel);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToldModel {
+    pub state: SpeechModelState,
+    pub order: u64,
 }
 
 struct Held {
-    state: SpeechModelState,
+    told: ToldModel,
     download: u64,
     told_percent: u64,
 }
@@ -43,18 +37,12 @@ struct Held {
 pub struct SpeechModel {
     files: SpeechFiles,
     shelf: Arc<dyn ModelShelf>,
-    source: Arc<dyn ModelSource>,
     window: Arc<dyn ModelTold>,
     held: Mutex<Held>,
 }
 
 impl SpeechModel {
-    pub fn new(
-        files: SpeechFiles,
-        shelf: Arc<dyn ModelShelf>,
-        source: Arc<dyn ModelSource>,
-        window: Arc<dyn ModelTold>,
-    ) -> Self {
+    pub fn new(files: SpeechFiles, shelf: Arc<dyn ModelShelf>, window: Arc<dyn ModelTold>) -> Self {
         shelf.sweep();
         let state = match shelf.placed() {
             Some(_) => SpeechModelState::Ready,
@@ -63,10 +51,9 @@ impl SpeechModel {
         Self {
             files,
             shelf,
-            source,
             window,
             held: Mutex::new(Held {
-                state,
+                told: ToldModel { state, order: 0 },
                 download: 0,
                 told_percent: 0,
             }),
@@ -77,43 +64,50 @@ impl SpeechModel {
         self.held.lock().unwrap_or_else(|held| held.into_inner())
     }
 
-    pub fn state(&self) -> SpeechModelState {
-        self.held().state
+    pub fn told(&self) -> ToldModel {
+        self.held().told
     }
 
-    pub fn begin(&self) -> (SpeechModelState, Option<u64>) {
+    fn state(&self) -> SpeechModelState {
+        self.told().state
+    }
+
+    fn tell(&self, held: &mut Held, state: SpeechModelState) {
+        held.told = ToldModel {
+            state,
+            order: held.told.order + 1,
+        };
+        self.window.told(held.told);
+    }
+
+    pub fn begin(&self) -> (ToldModel, Option<u64>) {
         let mut held = self.held();
-        if !matches!(held.state, SpeechModelState::Missing { .. }) {
-            return (held.state, None);
+        if !matches!(held.told.state, SpeechModelState::Missing { .. }) {
+            return (held.told, None);
         }
         held.download += 1;
         held.told_percent = 0;
-        held.state = SpeechModelState::Getting {
-            received: 0,
-            total: self.files.total(),
-        };
-        self.window.told(held.state);
-        (held.state, Some(held.download))
+        let total = self.files.total();
+        self.tell(&mut held, SpeechModelState::Getting { received: 0, total });
+        (held.told, Some(held.download))
     }
 
     pub fn cancel(&self) {
         let mut held = self.held();
-        if !matches!(held.state, SpeechModelState::Getting { .. }) {
+        if !matches!(held.told.state, SpeechModelState::Getting { .. }) {
             return;
         }
         held.download += 1;
-        held.state = SpeechModelState::Missing { problem: None };
-        self.window.told(held.state);
+        self.tell(&mut held, SpeechModelState::Missing { problem: None });
     }
 
     pub fn unreadable(&self) {
         let mut held = self.held();
-        if held.state != SpeechModelState::Ready {
+        if held.told.state != SpeechModelState::Ready {
             return;
         }
         self.shelf.discard();
-        held.state = SpeechModelState::Missing { problem: None };
-        self.window.told(held.state);
+        self.tell(&mut held, SpeechModelState::Missing { problem: None });
     }
 
     pub fn placed(&self) -> Option<PathBuf> {
@@ -131,41 +125,36 @@ impl SpeechModel {
             return false;
         }
         let total = self.files.total();
-        held.state = SpeechModelState::Getting { received, total };
         let percent = received * 100 / total.max(1);
         if percent > held.told_percent {
             held.told_percent = percent;
-            self.window.told(held.state);
+            self.tell(&mut held, SpeechModelState::Getting { received, total });
         }
         true
     }
 
-    pub async fn fetch(&self, download: u64) {
+    pub fn fetch(self: &Arc<Self>, download: u64) {
         let folder = match self.shelf.begin() {
             Ok(folder) => folder,
             Err(problem) => return self.ended(download, Err(problem)),
         };
-        let fetched = self.fetch_into(download, folder.as_ref()).await;
+        let fetched = self.fetch_into(download, folder.as_ref());
         self.settle(download, fetched, folder.as_ref());
     }
 
-    async fn fetch_into(&self, download: u64, folder: &dyn PartFolder) -> Result<(), NotFetched> {
+    fn fetch_into(
+        self: &Arc<Self>,
+        download: u64,
+        folder: &dyn PartFolder,
+    ) -> Result<(), NotFetched> {
         let mut before = 0;
         for file in self.files.each() {
-            let mut part = folder.part(file)?;
-            let mut written = 0;
-            self.source
-                .fetch(&file.address, &mut |packed| {
-                    written = part.write(packed)?;
-                    if self.received(download, before + written) {
-                        Ok(())
-                    } else {
-                        Err(NotFetched::Unreachable)
-                    }
-                })
-                .await?;
-            part.finish()?;
-            before += file.bytes;
+            let model = Arc::clone(self);
+            folder.get(
+                file,
+                Box::new(move |written| model.received(download, before + written)),
+            )?;
+            before += file.packed_bytes;
         }
         Ok(())
     }
@@ -190,12 +179,12 @@ impl SpeechModel {
     }
 
     fn write_end(&self, held: &mut Held, outcome: Result<(), NotFetched>) {
-        held.state = match outcome {
+        let state = match outcome {
             Ok(()) => SpeechModelState::Ready,
             Err(problem) => SpeechModelState::Missing {
                 problem: Some(problem),
             },
         };
-        self.window.told(held.state);
+        self.tell(held, state);
     }
 }

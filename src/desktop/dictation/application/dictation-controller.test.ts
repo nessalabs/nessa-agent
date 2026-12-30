@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { DictationNotice, HeardWords, SpeechModelState } from "../model/dictation"
+import type {
+  DictationNotice,
+  HeardWords,
+  SpeechModelState,
+  ToldModel,
+} from "../model/dictation"
 import { SAMPLES_A_SECOND } from "../model/sound"
 import { DictationController } from "./dictation-controller"
 import { MicrophoneClosed, ModelGone, type SpokenDraft } from "./ports"
@@ -43,17 +48,22 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
     answered: boolean
     stuck: boolean
   }[] = []
-  let modelHandler: (state: SpeechModelState) => void = () => {}
+  let modelHandler: (told: ToldModel) => void = () => {}
+  let host: ToldModel = { order: 0, state: model }
+  const next = (state: SpeechModelState) => {
+    host = { order: host.order + 1, state }
+    return host
+  }
   let tokens = 0
   const speech = {
-    readModel: vi.fn(async () => model),
-    getModel: vi.fn(async (): Promise<SpeechModelState> => ({
-      kind: "getting",
-      received: 0,
-      total: 10,
-    })),
+    readModel: vi.fn(async () => host),
+    getModel: vi.fn(async () =>
+      host.state.kind === "missing"
+        ? next({ kind: "getting", received: 0, total: 10 })
+        : host,
+    ),
     cancelModel: vi.fn(async () => {}),
-    onModel: (handler: (state: SpeechModelState) => void) => {
+    onModel: (handler: (told: ToldModel) => void) => {
       modelHandler = handler
       return () => {}
     },
@@ -163,7 +173,9 @@ function world({ model = { kind: "ready" } as SpeechModelState } = {}) {
     settle,
     grant,
     listening,
-    model: (state: SpeechModelState) => modelHandler(state),
+    next,
+    tellModel: (told: ToldModel) => modelHandler(told),
+    model: (state: SpeechModelState) => modelHandler(next(state)),
     dropDraft: () => settleDraft(),
     moveDraft: (to: string) => {
       if (speaking) speaking = { ...speaking, sessionId: to }
@@ -358,7 +370,7 @@ describe("dictation", () => {
     },
   )
 
-  it("[DICTATE-004|unit|unconfirmed-close-is-told] says so when the microphone cannot be closed, and asks for no final words", async () => {
+  it("asks for no final words when the microphone may still be on", async () => {
     const here = world()
     await here.settle()
     await here.listening()
@@ -371,8 +383,46 @@ describe("dictation", () => {
     await here.settle()
     expect(here.finishes).toEqual([])
     expect(here.kept).toEqual([{ sessionId: "a", words: "Said" }])
-    expect(here.told).toHaveLength(1)
-    expect(here.told[0]!.title).toMatch(/still be on/)
+    expect(here.controller.snapshot().phase).toBe("idle")
+  })
+
+  it("does not take a cancelled download for the one after it", async () => {
+    const here = world({ model: { kind: "missing", problem: null } })
+    await here.settle()
+    here.controller.show("a")
+    here.controller.press("a", 0)
+    await here.settle()
+    const cancelled = here.next({ kind: "missing", problem: null })
+    let cancel = () => {}
+    here.speech.cancelModel.mockReturnValueOnce(
+      new Promise<void>((resolve) => (cancel = resolve)),
+    )
+    here.controller.cancel()
+    here.controller.press("a", 0)
+    await here.settle()
+    expect(here.speech.getModel).toHaveBeenCalledTimes(1)
+    cancel()
+    here.tellModel(cancelled)
+    await here.settle()
+    expect(here.speech.getModel).toHaveBeenCalledTimes(2)
+    here.tellModel(cancelled)
+    expect(here.controller.snapshot().phase).toBe("getting")
+    expect(here.told).toEqual([])
+    here.model({ kind: "ready" })
+    expect(here.controller.snapshot().phase).toBe("asking")
+  })
+
+  it("hears of a model that was ready before the host answered", async () => {
+    const here = world({ model: { kind: "missing", problem: null } })
+    await here.settle()
+    const getting = here.next({ kind: "getting", received: 0, total: 10 })
+    here.speech.getModel.mockResolvedValueOnce(getting)
+    here.controller.show("a")
+    here.controller.press("a", 0)
+    here.model({ kind: "ready" })
+    await here.settle()
+    expect(here.controller.snapshot().phase).toBe("asking")
+    expect(here.microphones).toHaveLength(1)
   })
 
   it("keeps the words when the last answer never comes", async () => {
@@ -416,11 +466,27 @@ describe("dictation", () => {
     expect(here.controller.snapshot().phase).toBe("idle")
     expect(isMicrophoneOpen(here)).toBe(false)
     expect(here.kept).toEqual([])
+    expect(here.told).toEqual([])
+  })
+
+  it("says so when the chat is gone with words in it", async () => {
+    const here = world()
+    await here.settle()
+    await here.listening()
+    here.microphones[0]!.sound(second(), 0.2)
+    await here.settle()
+    here.hears[0]!.answer.resolve(heard("Said"))
+    await here.settle()
+    here.dropDraft()
+    expect(here.told[0]!.body).toMatch(/chat .* is gone/)
   })
 
   it.each([
     [new MicrophoneClosed("busy"), /in use/],
     [new MicrophoneClosed("refused"), /can’t use/],
+    [new MicrophoneClosed("unanswered"), /didn’t answer/],
+    [new MicrophoneClosed("setup"), /can’t hear/],
+    [new Error("anything else"), /can’t hear/],
   ])(
     "[DICTATE-003|unit|says-why] says why the microphone did not open",
     async (error, title) => {

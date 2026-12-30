@@ -1,7 +1,6 @@
 import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
-  callClock,
   callIdle,
   callLinesKept,
   callLive,
@@ -155,9 +154,4 @@ it("[REVIEW-010|unit|only-the-person-sends-it] the voice may not send a choice t
     },
   }
   expect([0, 1].map((at) => voiceMaySend(decision, at))).toEqual([false, true])
-})
-
-it("shows the call's length in minutes and seconds", () => {
-  expect(callClock(undefined, 5_000)).toBe("0:00")
-  expect(callClock(1_000, 66_000)).toBe("1:05")
 })

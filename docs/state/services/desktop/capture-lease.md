@@ -159,7 +159,8 @@ returning track list finish it. A grant repeated for the same reservation
 and stream is ignored. For an adopted lease it attempts each
 track stop, and acknowledges only if every stop succeeds and reports
 `ended`. If a stop throws, a track remains live, or the track list cannot be
-read, no acknowledgment is sent. Talk's local cleanup still retires
+read, no acknowledgment is sent, and the person is told once that the
+microphone may still be on, whoever held it. Talk's local cleanup still retires
 the connection. There is no automatic retry or release timeout for that
 unconfirmed lease.
 

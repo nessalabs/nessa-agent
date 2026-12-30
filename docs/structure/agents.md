@@ -171,7 +171,9 @@ check of one whose size and hash are known ahead (`pinned.rs`), and
 none is installed; most gateway HTTPS clients call it, and a few still install
 *ring* themselves. `HttpsArchives` stays on HTTPS, follows a bounded redirect
 chain, and stops a body at the length the caller passes; a staged archive is an
-open file rather than a path, so what is hashed is what is unpacked.
+open file rather than a path, so what is hashed is what is unpacked, and may be
+watched as it fills, which can stop the download. The desktop host gets its speech
+model through it too (`src-tauri/src/speech/infrastructure/shelf.rs`).
 `ui/selected-agent-setup.tsx` supplies native panel/desktop first-use hints and
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its

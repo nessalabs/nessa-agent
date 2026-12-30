@@ -1074,6 +1074,20 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
   }
 }
 
+export function forgetSessionKeepingInput(
+  state: WorkspaceState,
+  sessionId: string,
+): WorkspaceState {
+  const { composerText, composerImages, composerQuotes, composerSpeech } = state
+  return {
+    ...forgetSession(state, sessionId),
+    composerText,
+    composerImages,
+    composerQuotes,
+    composerSpeech,
+  }
+}
+
 export function rehomeDraft(
   state: WorkspaceState,
   from: string,

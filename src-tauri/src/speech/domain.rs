@@ -8,8 +8,9 @@ pub const LARGEST_SOUND_BYTES: usize = 60 * SAMPLES_A_SECOND * 2;
 pub struct ModelFile {
     pub name: &'static str,
     pub address: String,
-    pub bytes: u64,
+    pub packed_bytes: u64,
     pub sha256: &'static str,
+    pub bytes: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,14 +25,16 @@ impl SpeechFiles {
             recognizer: ModelFile {
                 name: "recognizer.tzf",
                 address: format!("{SOURCE}/en-es-it-pt.tzf.gz"),
+                packed_bytes: 32_201_841,
+                sha256: "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
                 bytes: 36_923_569,
-                sha256: "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
             },
             voice: ModelFile {
                 name: "voice.onnx",
                 address: format!("{SOURCE}/silero_vad.onnx.gz"),
+                packed_bytes: 1_936_861,
+                sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
                 bytes: 2_204_103,
-                sha256: "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
             },
         }
     }
@@ -41,7 +44,7 @@ impl SpeechFiles {
     }
 
     pub fn total(&self) -> u64 {
-        self.each().iter().map(|file| file.bytes).sum()
+        self.each().iter().map(|file| file.packed_bytes).sum()
     }
 
     pub fn folder(&self) -> String {
@@ -112,6 +115,6 @@ mod tests {
         let mut other = pinned.clone();
         other.voice.sha256 = other.recognizer.sha256;
         assert_ne!(pinned.folder(), other.folder());
-        assert_eq!(pinned.total(), 39_127_672);
+        assert_eq!(pinned.total(), 34_138_702);
     }
 }

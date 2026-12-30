@@ -4357,6 +4357,7 @@ dependencies = [
  "nessa-browser-policy",
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-login-shell",
  "nessa-ssh-forward",

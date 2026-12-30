@@ -10,6 +10,7 @@ pub enum SourceFailure {
     Refused(u16),
     TooLarge(u64),
     NotStored(String),
+    Stopped,
 }
 
 impl fmt::Display for SourceFailure {
@@ -25,21 +26,40 @@ impl fmt::Display for SourceFailure {
             Self::NotStored(detail) => {
                 write!(f, "could not store the release archive: {detail}")
             }
+            Self::Stopped => write!(f, "the download was stopped"),
         }
     }
 }
 
 impl std::error::Error for SourceFailure {}
 
-#[derive(Debug)]
+pub type GoesOn = Box<dyn FnMut(u64) -> bool + Send>;
+
 pub struct StagedArchive {
     file: File,
     path: PathBuf,
+    goes_on: Option<GoesOn>,
 }
 
 impl StagedArchive {
     pub fn new(file: File, path: PathBuf) -> Self {
-        Self { file, path }
+        Self {
+            file,
+            path,
+            goes_on: None,
+        }
+    }
+
+    pub fn watched(self, goes_on: GoesOn) -> Self {
+        Self {
+            goes_on: Some(goes_on),
+            ..self
+        }
+    }
+
+    pub fn stored(&mut self, bytes: u64) -> Result<(), SourceFailure> {
+        let goes_on = self.goes_on.as_mut().is_none_or(|goes_on| goes_on(bytes));
+        goes_on.then_some(()).ok_or(SourceFailure::Stopped)
     }
 
     pub fn file_mut(&mut self) -> &mut File {
