@@ -12,7 +12,6 @@ import {
   answerQuestion,
   observeAnswerDelivery,
   watchUnconfirmedAnswers,
-  refuseStaleAnswer,
   resendMessage,
   sendMessage,
   type AnswerDelivery,
@@ -416,7 +415,7 @@ export function useRetryMessage(sessionId: string) {
           retryId: row.id,
           ...(row.returnsAsk ? { returning: row.returnsAsk } : {}),
         })
-      else dispatch(refuseStaleAnswer(sessionId, row))
+      else await dispatch(resendMessage({ sessionId, messageId, initiator: "person" }))
     },
     [dispatch, send, sessionId, store],
   )

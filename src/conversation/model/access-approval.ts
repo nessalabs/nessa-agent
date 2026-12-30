@@ -6,6 +6,8 @@ export function atLeast(now: AccessMode | undefined, mode: AccessMode): boolean 
   return now !== undefined && rank[now] >= rank[mode]
 }
 
+export type AnswerOutcome = "sent" | "gone" | "failed"
+
 export type RaiseOutcome = "taken" | "pending" | "changing" | "refused"
 
 export type ApprovalEnding = "changing" | "refused" | "changed-elsewhere" | "not-sent"

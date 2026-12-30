@@ -208,7 +208,7 @@ function removeSession(
   if (paneCount(panes) > 1) return withPanes(removed, removePane(panes, showing.key))
   const restarted = createDraft(removed, {
     draftId,
-    channelId: session.channelId,
+    channelId: channelOf(removed, session.channelId)?.id,
     model: modelForNextTurn(state, sessionId) ?? session.model,
     target: showing.key,
   })

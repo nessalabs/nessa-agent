@@ -13,6 +13,7 @@ import {
   showArtifactChat,
 } from "../adapters/store/project-tabs-commands"
 import { chatStanding, type ArtifactTab, type ChatStanding } from "../model/project-tabs"
+import { useStartChat } from "./use-start-chat"
 
 const labels: Readonly<Record<ChatStanding, string>> = {
   there: "Show chat",
@@ -23,6 +24,7 @@ const labels: Readonly<Record<ChatStanding, string>> = {
 
 export function ChatBubble({ space, tab }: { space: string; tab: ArtifactTab }) {
   const dispatch = useWorkspaceDispatch()
+  const startChat = useStartChat()
   const { sessionId, shown } = tab.chat
   const held = useWorkspaceSelector((root) => holdsChat(root.workspace, sessionId))
   const readable = useWorkspaceSelector(
@@ -43,9 +45,9 @@ export function ChatBubble({ space, tab }: { space: string; tab: ArtifactTab }) 
       aria-expanded={shown}
       disabled={!shown && (standing === "unknown" || standing === "unlisted")}
       onClick={() =>
-        dispatch(
-          shown ? hideArtifactChat(space, tab.id) : showArtifactChat(space, tab.id),
-        )
+        shown
+          ? dispatch(hideArtifactChat(space, tab.id))
+          : startChat(showArtifactChat(space, tab.id))
       }
     />
   )

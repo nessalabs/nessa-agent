@@ -1,10 +1,12 @@
 import {
+  loadWorkspace,
   newSession,
   sendOrKeep,
   showContent,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import {
+  channelOf,
   sessionOf,
   type WorkspaceState,
   chatGateway,
@@ -94,20 +96,32 @@ export function learnChatFate(
   }
 }
 
-export function showArtifactChat(project: string, tab: string): WorkspaceCommand {
-  return (dispatch, getState, { newId }) => {
-    const { places } = (getState() as unknown as { issues: { places: PlacesState } })
-      .issues
-    const at = places.projects[project]?.tabs.find((each) => each.id === tab)
-    if (at?.kind !== "artifact") return
-    dispatch(
-      placesActions.artifactChatShown({
-        project,
-        tab,
-        held: holdsChat(getState().workspace, at.chat.sessionId),
-        draftId: qualifyEntityId(at.gatewayId, newId()),
-      }),
-    )
+export function showArtifactChat(
+  project: string,
+  tab: string,
+): WorkspaceCommand<Promise<ChatStart>> {
+  return async (dispatch, getState, { newId }) => {
+    const artifact = () => {
+      const { places } = (getState() as unknown as PlacesRoot).issues
+      const at = places.projects[project]?.tabs.find((each) => each.id === tab)
+      return at?.kind === "artifact" ? at : undefined
+    }
+    const held = () => holdsChat(getState().workspace, artifact()?.chat.sessionId ?? null)
+    const show = () => {
+      const at = artifact()
+      if (!at) return
+      dispatch(
+        placesActions.artifactChatShown({
+          project,
+          tab,
+          held: held(),
+          draftId: qualifyEntityId(at.gatewayId, newId()),
+        }),
+      )
+    }
+    if (!held()) return dispatch(onceListed(project, show))
+    show()
+    return "started"
   }
 }
 
@@ -195,13 +209,52 @@ function projectAt(state: unknown, space: string): string | null {
   return projectOfPlace(space, (state as PlacesRoot).issues.places.appProjects)
 }
 
-export function newChatTab(project: string): WorkspaceCommand {
-  return (dispatch, getState) => {
-    if (!mayOpenChat(getState(), project)) return
-    const channelId = projectAt(getState(), project)
-    if (channelId !== null) dispatch(newSession({ channelId, fresh: true }))
-    else dispatch(chatInPlace(project))
+export type ChatStart = "started" | "refused" | "left" | "unlisted"
+
+function onceListed(
+  space: string,
+  run: () => void,
+): WorkspaceCommand<Promise<Exclude<ChatStart, "refused">>> {
+  return async (dispatch, getState) => {
+    const listed = () => {
+      const channelId = projectAt(getState(), space)
+      return (
+        channelId === null || channelOf(getState().workspace, channelId) !== undefined
+      )
+    }
+    if (!listed()) {
+      const moves = () => (getState() as unknown as PlacesRoot).issues.places.moves
+      const asked = moves()
+      await dispatch(loadWorkspace())
+      if (moves() !== asked) return "left"
+      if (!listed()) return "unlisted"
+    }
+    run()
+    return "started"
   }
+}
+
+function startChatIn(
+  space: string,
+  start: (channelId: string | null) => WorkspaceCommand<unknown>,
+): WorkspaceCommand<Promise<ChatStart>> {
+  return async (dispatch, getState) => {
+    if (!mayOpenChat(getState(), space)) return "refused"
+    let refused = false
+    const outcome = await dispatch(
+      onceListed(space, () => {
+        refused = !mayOpenChat(getState(), space)
+        if (!refused) dispatch(start(projectAt(getState(), space)))
+      }),
+    )
+    return refused ? "refused" : outcome
+  }
+}
+
+export function newChatTab(project: string): WorkspaceCommand<Promise<ChatStart>> {
+  return startChatIn(project, (channelId) =>
+    channelId === null ? chatInPlace(project) : newSession({ channelId, fresh: true }),
+  )
 }
 
 function chatInPlace(space: string, newTab?: string): WorkspaceCommand<string | null> {
@@ -298,17 +351,18 @@ export function chooseInNewTab(
   }
 }
 
-export function newChatInNewTab(project: string, tab: string): WorkspaceCommand {
-  return (dispatch, getState, { newId }) => {
-    if (!mayOpenChat(getState(), project)) return
-    const channelId = projectAt(getState(), project)
-    if (channelId === null) {
-      dispatch(chatInPlace(project, tab))
-      return
-    }
-    dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
-    dispatch(newSession({ channelId, fresh: true }))
-  }
+export function newChatInNewTab(
+  project: string,
+  tab: string,
+): WorkspaceCommand<Promise<ChatStart>> {
+  return startChatIn(project, (channelId) =>
+    channelId === null
+      ? chatInPlace(project, tab)
+      : (dispatch, _getState, { newId }) => {
+          dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
+          dispatch(newSession({ channelId, fresh: true }))
+        },
+  )
 }
 
 export function unparkTab(project: string, key: string): WorkspaceCommand {
@@ -320,10 +374,8 @@ export function askInNewChat(
   project: string,
   text: string,
   closing?: string,
-): WorkspaceCommand {
-  return (dispatch, getState, { newId }) => {
-    if (!mayOpenChat(getState(), project)) return
-    const channelId = projectAt(getState(), project)
+): WorkspaceCommand<Promise<ChatStart>> {
+  return startChatIn(project, (channelId) => (dispatch, _getState, { newId }) => {
     if (channelId === null) {
       const sessionId = dispatch(chatInPlace(project, closing))
       if (sessionId) dispatch(sendOrKeep(sessionId, text))
@@ -334,5 +386,5 @@ export function askInNewChat(
     if (closing)
       dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
     dispatch(sendOrKeep(sessionId, text))
-  }
+  })
 }

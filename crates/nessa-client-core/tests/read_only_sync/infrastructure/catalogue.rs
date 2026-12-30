@@ -1137,3 +1137,40 @@ fn interrupted_partial_walk_never_persists_excluded_metadata() {
         .active
         .is_some());
 }
+
+#[test]
+fn spec_follow_029_a_fresh_start_drops_a_chat_only_the_catalogue_saved() {
+    let root = tempfile::tempdir().unwrap();
+    let receiver = scope().receiver().as_str().to_owned();
+    let chat = scope().stream().as_str().to_owned();
+    for shared in [true, false] {
+        let mut cache = cache(&cache_path(
+            root.path(),
+            &format!("shared-{shared}.sqlite3"),
+        ));
+        let pass = start(&mut cache, 1);
+        CatalogueStore::apply_page(&mut cache, page(pass, vec![value(1, false)])).unwrap();
+        let told: Vec<_> = shared
+            .then(|| (chat.clone(), false, Some("read".to_owned()), 1))
+            .into_iter()
+            .collect();
+        let dropped = cache
+            .withdraw_grant_entries(&receiver, true, &told)
+            .unwrap();
+        let expected: Vec<_> = (!shared).then(|| chat.clone()).into_iter().collect();
+        assert_eq!(dropped, expected);
+        assert_eq!(count(&cache, "catalogue_entries"), i64::from(shared));
+    }
+}
+
+#[test]
+fn spec_follow_029_a_fresh_start_keeps_the_mark_of_a_deleted_chat() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cache = cache(&cache_path(root.path(), "deleted.sqlite3"));
+    let pass = start(&mut cache, 1);
+    CatalogueStore::apply_page(&mut cache, page(pass, vec![value(1, true)])).unwrap();
+    let receiver = scope().receiver().as_str().to_owned();
+    let dropped = cache.withdraw_grant_entries(&receiver, true, &[]).unwrap();
+    assert!(dropped.is_empty());
+    assert_eq!(count(&cache, "catalogue_entries"), 1);
+}
