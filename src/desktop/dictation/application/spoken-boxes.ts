@@ -3,7 +3,7 @@ import {
   spokenInto,
   type SpokenMark,
 } from "../../workspace/model/spoken-words"
-import type { DictationDrafts } from "./ports"
+import type { DictationDrafts } from "../../../dictation/application/ports"
 
 export interface SpokenBox {
   readonly name: string

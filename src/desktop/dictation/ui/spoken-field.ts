@@ -11,7 +11,7 @@ import {
 import { inModal, isInLayerOf } from "../../adapters/modal"
 import { composing } from "../../ui/composing"
 import { caretAfterWords, spokenParts } from "../../workspace/model/spoken-words"
-import { allWords } from "../model/dictation"
+import { allWords } from "../../../dictation/model/dictation"
 import {
   useComposerDictation,
   useSpokenKeys,

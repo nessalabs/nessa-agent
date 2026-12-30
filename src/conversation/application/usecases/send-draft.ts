@@ -242,7 +242,9 @@ export function draftMessage(
 ): MessageContent {
   return [
     ...content.filter((part) => part.type === "text" || part.type === "pasted-text"),
-    ...(besideDraft ? [] : conv.draft.filter((part) => part.type === "file")),
+    ...(besideDraft ? content : conv.draft).filter(
+      (part) => part.type === (besideDraft ? "image-reference" : "file"),
+    ),
   ]
 }
 
@@ -336,7 +338,11 @@ export function failSend(
   )
   if (!failedTurn) return tabs
   const recoveredDraft =
-    !uncertain && !unwanted && conv.draft.length === 0 && failedTurn?.from === "user"
+    !uncertain &&
+    !unwanted &&
+    conv.draft.length === 0 &&
+    failedTurn?.from === "user" &&
+    failedTurn.content.every((part) => part.type !== "image-reference")
       ? reupload
         ? notUploaded(failedTurn.content)
         : failedTurn.content
