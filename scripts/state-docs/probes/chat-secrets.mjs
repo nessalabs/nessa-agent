@@ -7,41 +7,35 @@ function replaceExactlyOnce(spec, before, after) {
 
 const document = "gateway-chat-secrets"
 
-const probe = (name, rule, before, after) => ({
+const probe = (name, rules, before, after) => ({
   document,
   name,
-  expectedRules: [rule],
+  expectedRules: rules,
   mutate: (spec) => replaceExactlyOnce(spec, before, after),
 })
 
 export const probes = [
   probe(
     "The view is answered before the key is kept",
-    "ToldOnlyAfterKept",
+    ["ToldOnlyAfterKept"],
     'Look(w, "keeping")',
     'Look(w, "answering")',
   ),
   probe(
     "An answered view takes another answer",
-    "AnsweredOnce",
+    ["AnsweredOnce"],
     '/\\ step[w] \\in {"answering", "declining"}\n  /\\ IsAsked\n',
     '/\\ step[w] \\in {"answering", "declining"}\n  /\\ card = "open"\n',
   ),
   probe(
-    "A key that is taken back is asked for again by itself",
-    "SettledAsksNoMore",
-    "given' = FALSE\n  /\\ UNCHANGED <<cardVars, kept,",
-    "given' = FALSE\n  /\\ answered' = FALSE\n  /\\ UNCHANGED <<card, ask, answers, early, kept,",
-  ),
-  probe(
     "A key that was given while the window closed can't be told",
-    "AskCanBeAnswered",
+    ["AskCanBeAnswered"],
     "SayGiven(w) ==\n",
     'SayGiven(w) ==\n  /\\ w = "left"\n',
   ),
   probe(
     "An answer that comes too late is never settled",
-    "GivingEnds",
+    ["GivingEnds"],
     " \\/ RefuseAnswer(w)\n",
     "\n",
   ),

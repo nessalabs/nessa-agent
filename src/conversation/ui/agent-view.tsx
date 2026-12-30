@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import {
   MiniView,
   MiniViewAction,
@@ -5,12 +6,13 @@ import {
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
 import { pressedLabel, type AgentView, type AgentViewAction } from "../model/agent-view"
+import { KeyAskCard } from "./key-ask"
 import "./agent-view.css"
 
 const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
 
-const stackWhenCrowded = (row: HTMLElement | null) => {
+export const stackWhenCrowded = (row: HTMLElement | null) => {
   if (!row || typeof ResizeObserver === "undefined") return
   let width = -1
   const place = () => {
@@ -31,13 +33,19 @@ export function AgentViewCard({
   view,
   pressing,
   disabled = false,
+  settled,
+  giving,
   onPress,
 }: {
   view: AgentView
   pressing?: string
   disabled?: boolean
+  settled?: string
+  giving?: ReactNode
   onPress: (action: AgentViewAction) => void
 }) {
+  if (view.key)
+    return <KeyAskCard view={view} ask={view.key} settled={settled} giving={giving} />
   const draft = view.kind === "message" ? view.message : undefined
   if (!draft) return <p className="agent-view-fallback">{view.fallback}</p>
   const tile = (

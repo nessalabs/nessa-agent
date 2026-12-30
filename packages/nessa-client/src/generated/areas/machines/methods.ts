@@ -149,6 +149,9 @@ import type {
   RemoteIdParams,
   SecretDeleteParams,
   SecretLendParams,
+  SecretListParams,
+  SecretReplaceParams,
+  SecretRevokeParams,
   SecretSetParams,
   Secrets,
   SessionCopiesAddParams,
@@ -573,7 +576,7 @@ export interface AreaMethods {
     result: RemoteGatewaysGetCredentialResult
     errors: "vault_locked" | "remote_not_found"
   }
-  "secrets.list": { params: Record<string, never>; result: Secrets; errors: never }
+  "secrets.list": { params: SecretListParams; result: Secrets; errors: never }
   "secrets.set": {
     params: Omit<SecretSetParams, "requestId">
     result: Secrets
@@ -583,6 +586,19 @@ export interface AreaMethods {
   }
   "secrets.lend": {
     params: Omit<SecretLendParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
+  }
+  "secrets.replace": {
+    params: Omit<SecretReplaceParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors:
+      "audit_unavailable" | "secret_limit_reached" | "secret_not_found" | "vault_locked"
+  }
+  "secrets.revoke": {
+    params: Omit<SecretRevokeParams, "requestId">
     result: Secrets
     requestId: true
     errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
@@ -1486,6 +1502,8 @@ export const areaMethodNames = {
   SecretsList: "secrets.list",
   SecretsSet: "secrets.set",
   SecretsLend: "secrets.lend",
+  SecretsReplace: "secrets.replace",
+  SecretsRevoke: "secrets.revoke",
   SecretsDelete: "secrets.delete",
   VaultGetStatus: "vault.getStatus",
   VaultCreate: "vault.create",
@@ -1638,6 +1656,8 @@ export const areaReadyMethods = [
   "secrets.list",
   "secrets.set",
   "secrets.lend",
+  "secrets.replace",
+  "secrets.revoke",
   "secrets.delete",
   "vault.getStatus",
   "vault.create",
@@ -1790,6 +1810,8 @@ export const areaMethodGrants = {
   "secrets.list": "account.manage",
   "secrets.set": "account.manage",
   "secrets.lend": "account.manage",
+  "secrets.replace": "account.manage",
+  "secrets.revoke": "account.manage",
   "secrets.delete": "account.manage",
   "vault.getStatus": "account.manage",
   "vault.create": "account.manage",

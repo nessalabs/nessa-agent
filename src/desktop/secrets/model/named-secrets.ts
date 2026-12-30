@@ -5,6 +5,7 @@ export interface SavedSecret {
   readonly service?: string
   readonly lastFour: string
   readonly keptIn: KeepIn
+  readonly inSession?: boolean
 }
 
 export interface SavedSecrets {
@@ -19,9 +20,11 @@ export interface Refused {
 export type Answered<T> = { readonly ok: true; readonly value: T } | Refused
 
 export interface SecretsGateway {
-  list(): Promise<Answered<SavedSecrets>>
+  list(sessionId?: string): Promise<Answered<SavedSecrets>>
   keep(row: StepRow, keepIn: KeepIn, sessionId: string): Promise<Answered<SavedSecrets>>
   lend(name: string, sessionId: string): Promise<Answered<SavedSecrets>>
+  replace(name: string, value: string, sessionId: string): Promise<Answered<SavedSecrets>>
+  revoke(name: string, sessionId: string): Promise<Answered<SavedSecrets>>
   forget(name: string): Promise<Answered<SavedSecrets>>
 }
 

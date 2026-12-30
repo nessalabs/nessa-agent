@@ -29,6 +29,10 @@ export { nudgeList, nudgeNames } from "./named-file-nudge"
 export { wordsAlone } from "./words-alone"
 export {
   isViewCall,
+  KEY_NOT_NOW,
+  KEY_READY,
+  waitsForKey,
+  type KeyAsk,
   pressOn,
   pressOnItsWay,
   type AgentView,

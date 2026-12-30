@@ -119,9 +119,9 @@ function ask(open: Open, change: Partial<Open> = {}): StepTurn {
   }
 }
 
-const wholeKey = /^[!-~]{20,2048}$/
+export const isWholeKey = (value: string) => /^[!-~]{20,2048}$/.test(value)
 
-function pasted(row: StepRow, text: string): StepRow {
+export function pasted(row: StepRow, text: string): StepRow {
   const value = text.trim()
   const found = findSecrets(value).find((secret) => secret.value === value)
   const name = row.name || (found?.name ?? (value ? "API_KEY" : ""))
@@ -166,7 +166,7 @@ function pickOn(step: Picking, event: StepEvent): StepTurn {
 
 function problemIn({ goal, rows }: Open): Open["problem"] {
   const keyless =
-    goal === "insert" ? rows.findIndex(({ value }) => !wholeKey.test(value)) : -1
+    goal === "insert" ? rows.findIndex(({ value }) => !isWholeKey(value)) : -1
   if (keyless >= 0) return { why: "key_missing", row: keyless }
   const missing = rows.findIndex(({ name }) => !isSecretName(name))
   if (missing >= 0) return { why: "name_missing", row: missing }

@@ -20,6 +20,8 @@ use super::domain::{SecretName, SecretValue, MOST_CHATS, MOST_KEPT};
 use super::infrastructure::{CedarSecretPolicy, DurableSecretAudit, StoredRing};
 use super::NamedSecretsArea;
 
+mod chat_secrets;
+
 const KEY: &str = "sk-made-up-0123456789-abcdef-0123";
 const NEXT: &str = "sk-made-up-fedcba9876543210-32100";
 const NAME: &str = "OPENAI_API_KEY";
@@ -221,6 +223,12 @@ fn told(kept_in: &str, ends: Option<u64>) -> Value {
     json!({ "items": [item], "vaultLocked": false })
 }
 
+fn told_to_chat(kept_in: &str, ends: Option<u64>) -> Value {
+    let mut told = told(kept_in, ends);
+    told["items"][0]["inSession"] = json!(true);
+    told
+}
+
 fn nothing_listed() -> Value {
     json!({ "items": [], "vaultLocked": false })
 }
@@ -236,7 +244,7 @@ fn unknown(code: &'static str) -> Answer {
 #[tokio::test]
 async fn spec_namedsecret_006_held_for_a_day() {
     let desk = desk();
-    let held = told("memory", Some(HELD_FOR_MS));
+    let held = told_to_chat("memory", Some(HELD_FOR_MS));
     assert_eq!(desk.set(KEY, CHAT, "memory").await.unwrap(), held);
     assert!(desk.entry.kept.lock().unwrap().is_none());
     desk.time.0.store(HELD_FOR_MS - 1, Ordering::SeqCst);
@@ -342,7 +350,7 @@ async fn spec_namedsecret_006_saved_in_the_vault() {
     desk.set(KEY, OTHER, "memory").await.unwrap();
     assert_eq!(
         desk.set(KEY, CHAT, "vault").await.unwrap(),
-        told("vault", None)
+        told_to_chat("vault", None)
     );
     assert!(desk.entry.holds(KEY));
     desk.time.0.store(10 * HELD_FOR_MS, Ordering::SeqCst);
@@ -351,7 +359,7 @@ async fn spec_namedsecret_006_saved_in_the_vault() {
     }
     assert_eq!(
         desk.set(KEY, CHAT, "memory").await.unwrap(),
-        told("vault", None)
+        told_to_chat("vault", None)
     );
 }
 

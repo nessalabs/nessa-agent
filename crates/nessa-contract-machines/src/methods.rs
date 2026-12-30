@@ -74,6 +74,8 @@ pub mod names {
     pub const SECRETS_LIST: &str = "secrets.list";
     pub const SECRETS_SET: &str = "secrets.set";
     pub const SECRETS_LEND: &str = "secrets.lend";
+    pub const SECRETS_REPLACE: &str = "secrets.replace";
+    pub const SECRETS_REVOKE: &str = "secrets.revoke";
     pub const SECRETS_DELETE: &str = "secrets.delete";
     pub const VAULT_GET_STATUS: &str = "vault.getStatus";
     pub const VAULT_CREATE: &str = "vault.create";
@@ -225,6 +227,8 @@ pub mod names {
         SECRETS_LIST,
         SECRETS_SET,
         SECRETS_LEND,
+        SECRETS_REPLACE,
+        SECRETS_REVOKE,
         SECRETS_DELETE,
         VAULT_GET_STATUS,
         VAULT_CREATE,
@@ -1225,6 +1229,40 @@ pub enum SecretsLendError {
     VaultLocked,
 }
 impl ErrorCode for SecretsLendError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsReplaceError {
+    AuditUnavailable,
+    SecretLimitReached,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsReplaceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SecretLimitReached => "secret_limit_reached",
+            Self::SecretNotFound => "secret_not_found",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsRevokeError {
+    AuditUnavailable,
+    SecretNotFound,
+    VaultLocked,
+}
+impl ErrorCode for SecretsRevokeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
@@ -3898,7 +3936,7 @@ impl Method for SecretsList {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
+    type Params = shapes::SecretListParams;
     type Answer = shapes::Secrets;
     type Error = SecretsListError;
 }
@@ -3923,6 +3961,28 @@ impl Method for SecretsLend {
     type Params = shapes::SecretLendParams;
     type Answer = shapes::Secrets;
     type Error = SecretsLendError;
+}
+pub struct SecretsReplace;
+impl Method for SecretsReplace {
+    const NAME: &'static str = names::SECRETS_REPLACE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretReplaceParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsReplaceError;
+}
+pub struct SecretsRevoke;
+impl Method for SecretsRevoke {
+    const NAME: &'static str = names::SECRETS_REVOKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("account.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SecretRevokeParams;
+    type Answer = shapes::Secrets;
+    type Error = SecretsRevokeError;
 }
 pub struct SecretsDelete;
 impl Method for SecretsDelete {

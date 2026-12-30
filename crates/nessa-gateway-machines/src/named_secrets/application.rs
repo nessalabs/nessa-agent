@@ -73,6 +73,8 @@ impl KeptIn {
 pub enum SecretAct {
     Keep,
     Give,
+    Replace,
+    Revoke,
     Delete,
     Use,
     End,
@@ -155,6 +157,7 @@ pub struct Shown {
     pub last_four: String,
     pub kept_in: KeptIn,
     pub ends_at_ms: Option<u64>,
+    pub in_chat: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,26 +261,30 @@ impl NamedSecrets {
         written.unwrap_or(Err(SecretError::StorageUnavailable))
     }
 
-    pub async fn list(&self, owner: &str) -> Result<Listing, SecretError> {
+    pub async fn list(&self, owner: &str, chat: Option<&str>) -> Result<Listing, SecretError> {
         let rings = self.rings().await?;
-        let show = |ring: &Ring, kept_in| {
-            let mine = ring.iter().filter(|one| one.owner == owner);
-            mine.map(|one| Shown {
-                name: one.name.clone(),
-                service: one.service.clone(),
-                last_four: one.value.last_four().to_owned(),
-                kept_in,
-                ends_at_ms: one.ends_at_ms,
-            })
-            .collect::<Vec<_>>()
-        };
-        let mut items = show(&rings.held, KeptIn::Memory);
-        let saved = rings
-            .vault
-            .iter()
-            .flat_map(|ring| show(ring, KeptIn::Vault));
-        let behind = |one: &Shown| rings.held.find(owner, &one.name).is_some();
-        items.extend(saved.filter(|one| !behind(one)));
+        let held = rings.held.iter().map(|one| (one, KeptIn::Memory));
+        let saved = rings.vault.iter().flat_map(Ring::iter);
+        let kept = held.chain(saved.map(|one| (one, KeptIn::Vault)));
+        let mut items: Vec<Shown> = Vec::new();
+        for (kept, kept_in) in kept.filter(|(one, _)| one.owner == owner) {
+            let may_use = |chat| {
+                self.decide(kept, owner, chat)
+                    .is_ok_and(|told| told.allowed)
+            };
+            let in_chat = chat.map(may_use);
+            match items.iter_mut().find(|one| one.name == kept.name) {
+                Some(front) => front.in_chat = front.in_chat.max(in_chat),
+                None => items.push(Shown {
+                    name: kept.name.clone(),
+                    service: kept.service.clone(),
+                    last_four: kept.value.last_four().to_owned(),
+                    kept_in,
+                    ends_at_ms: kept.ends_at_ms,
+                    in_chat,
+                }),
+            }
+        }
         Ok(Listing {
             items,
             vault_locked: rings.vault.is_none(),
@@ -390,6 +397,50 @@ impl NamedSecrets {
         .await
     }
 
+    pub async fn replace(
+        &self,
+        name: &SecretName,
+        value: SecretValue,
+        asked: Asked<'_>,
+    ) -> Result<(), SecretError> {
+        let event = SecretEvent {
+            act: SecretAct::Replace,
+            ..by_person(asked, name)
+        };
+        self.change(asked, event, |rings| {
+            if rings.held.replace(asked.by, name, value.clone()) {
+                return Ok(());
+            }
+            let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
+            let replaced = vault.replace(asked.by, name, value);
+            replaced.then_some(()).ok_or(SecretError::NotFound)
+        })
+        .await
+    }
+
+    pub async fn revoke(
+        &self,
+        name: &SecretName,
+        chat: &str,
+        asked: Asked<'_>,
+    ) -> Result<(), SecretError> {
+        let event = SecretEvent {
+            act: SecretAct::Revoke,
+            chat: Some(chat.to_owned()),
+            ..by_person(asked, name)
+        };
+        self.change(asked, event, |rings| {
+            let held = rings.held.revoke(asked.by, name, chat);
+            let saved = match rings.vault.as_mut() {
+                Some(vault) => vault.revoke(asked.by, name, chat),
+                None if held => false,
+                None => return Err(SecretError::VaultLocked),
+            };
+            (held || saved).then_some(()).ok_or(SecretError::NotFound)
+        })
+        .await
+    }
+
     pub async fn delete(&self, name: &SecretName, asked: Asked<'_>) -> Result<(), SecretError> {
         let event = SecretEvent {
             act: SecretAct::Delete,
@@ -406,13 +457,18 @@ impl NamedSecrets {
         .await
     }
 
-    fn decide(&self, kept: &NamedSecret, turn: Turn<'_>) -> Result<UseDecision, SecretError> {
+    fn decide(
+        &self,
+        kept: &NamedSecret,
+        who: &str,
+        chat: &str,
+    ) -> Result<UseDecision, SecretError> {
         let wanted = WantedUse {
             owner: kept.owner.clone(),
             given_to: kept.chats.clone(),
             name: kept.name.clone(),
-            who: turn.who.to_owned(),
-            chat: turn.chat.to_owned(),
+            who: who.to_owned(),
+            chat: chat.to_owned(),
         };
         self.policy
             .may_use(&wanted)
@@ -426,13 +482,14 @@ impl NamedSecrets {
         let saved = rings.vault.iter().flat_map(Ring::iter);
         for (kept, kept_in) in held.chain(saved.map(|one| (one, KeptIn::Vault))) {
             let listed = usable.iter().any(|one| one.name == kept.name);
-            if !listed && self.decide(kept, turn)?.allowed {
+            if !listed && self.decide(kept, turn.who, turn.chat)?.allowed {
                 usable.push(Shown {
                     name: kept.name.clone(),
                     service: kept.service.clone(),
                     last_four: kept.value.last_four().to_owned(),
                     kept_in,
                     ends_at_ms: kept.ends_at_ms,
+                    in_chat: Some(true),
                 });
             }
         }
@@ -457,7 +514,7 @@ impl NamedSecrets {
             None => SecretError::VaultLocked,
         };
         for kept in candidates.into_iter().flatten() {
-            let decision = self.decide(&kept, turn)?;
+            let decision = self.decide(&kept, turn.who, turn.chat)?;
             *policies = Some(decision.policies);
             if decision.allowed {
                 return Ok(kept.value);

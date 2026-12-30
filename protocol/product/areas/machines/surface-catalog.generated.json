@@ -9,6 +9,14 @@
       "reason": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one."
     },
     {
+      "method": "secrets.replace",
+      "reason": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call."
+    },
+    {
+      "method": "secrets.revoke",
+      "reason": "The person decides in Nessa's own window which chat has a key."
+    },
+    {
       "method": "vault.createRecoveryCode",
       "reason": "A recovery code is shown once, to the person, in Nessa's own window. No agent, CLI or MCP call is answered one."
     },
@@ -457,7 +465,7 @@
     },
     {
       "name": "secrets.list",
-      "params": null,
+      "params": "SecretListParams",
       "grant": "account.manage",
       "readOnly": true,
       "destructive": false

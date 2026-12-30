@@ -18,15 +18,18 @@ import { selectTranscript } from "../../adapters/store/selectors"
 import {
   companionKey,
   companionLabel,
+  isKeys,
   isServices,
   opensFrom,
   type Companion,
 } from "../../model/companion"
+import { useKeysBeside } from "./use-keys-beside"
 import { sharedHere } from "../share-people"
 
 function CompanionFace({ companion }: { companion: Companion }) {
   const { appId } = companion
   if (appId !== null) return <AppIcon appId={appId} name={appName(appId)} size={14} />
+  if (isKeys(companion)) return <DesktopIcon name="key" />
   return <DesktopIcon name={isServices(companion) ? "server" : "phone"} />
 }
 
@@ -38,10 +41,14 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
-  const [first, ...others] = opensFrom(all ?? [], {
-    services,
-    isHere: sharedHere(sessionId) !== undefined,
-  })
+  const keys = useKeysBeside(sessionId)
+  const [first, ...others] = [
+    ...opensFrom(all ?? [], {
+      services,
+      isHere: sharedHere(sessionId) !== undefined,
+    }),
+    ...(keys ? [keys] : []),
+  ]
   if (!first) return null
   const open = ({ appId, view }: Companion) =>
     dispatch(openView({ kind: "companion", sessionId, companion: { appId, view } }))

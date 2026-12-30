@@ -161,6 +161,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "secrets.list",
     "secrets.set",
     "secrets.lend",
+    "secrets.replace",
+    "secrets.revoke",
     "secrets.delete",
     "vault.getStatus",
     "vault.create",
@@ -721,6 +723,8 @@ pub enum ProductMethod {
     SecretsList,
     SecretsSet,
     SecretsLend,
+    SecretsReplace,
+    SecretsRevoke,
     SecretsDelete,
     VaultGetStatus,
     VaultCreate,
@@ -1279,6 +1283,8 @@ impl ProductMethod {
         ProductMethod::SecretsList,
         ProductMethod::SecretsSet,
         ProductMethod::SecretsLend,
+        ProductMethod::SecretsReplace,
+        ProductMethod::SecretsRevoke,
         ProductMethod::SecretsDelete,
         ProductMethod::VaultGetStatus,
         ProductMethod::VaultCreate,
@@ -1839,6 +1845,8 @@ impl ProductMethod {
             "secrets.list" => Some(ProductMethod::SecretsList),
             "secrets.set" => Some(ProductMethod::SecretsSet),
             "secrets.lend" => Some(ProductMethod::SecretsLend),
+            "secrets.replace" => Some(ProductMethod::SecretsReplace),
+            "secrets.revoke" => Some(ProductMethod::SecretsRevoke),
             "secrets.delete" => Some(ProductMethod::SecretsDelete),
             "vault.getStatus" => Some(ProductMethod::VaultGetStatus),
             "vault.create" => Some(ProductMethod::VaultCreate),
@@ -2399,6 +2407,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => "secrets.list",
             ProductMethod::SecretsSet => "secrets.set",
             ProductMethod::SecretsLend => "secrets.lend",
+            ProductMethod::SecretsReplace => "secrets.replace",
+            ProductMethod::SecretsRevoke => "secrets.revoke",
             ProductMethod::SecretsDelete => "secrets.delete",
             ProductMethod::VaultGetStatus => "vault.getStatus",
             ProductMethod::VaultCreate => "vault.create",
@@ -2958,6 +2968,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => Some("account.manage"),
             ProductMethod::SecretsSet => Some("account.manage"),
             ProductMethod::SecretsLend => Some("account.manage"),
+            ProductMethod::SecretsReplace => Some("account.manage"),
+            ProductMethod::SecretsRevoke => Some("account.manage"),
             ProductMethod::SecretsDelete => Some("account.manage"),
             ProductMethod::VaultGetStatus => Some("account.manage"),
             ProductMethod::VaultCreate => Some("account.manage"),
@@ -3597,6 +3609,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => None,
             ProductMethod::SecretsSet => None,
             ProductMethod::SecretsLend => None,
+            ProductMethod::SecretsReplace => None,
+            ProductMethod::SecretsRevoke => None,
             ProductMethod::SecretsDelete => None,
             ProductMethod::VaultGetStatus => None,
             ProductMethod::VaultCreate => None,
@@ -4754,6 +4768,8 @@ impl ProductMethod {
                 | Self::RemoteGatewaysGetCredential
                 | Self::SecretsSet
                 | Self::SecretsLend
+                | Self::SecretsReplace
+                | Self::SecretsRevoke
                 | Self::SecretsDelete
                 | Self::VaultCreate
                 | Self::VaultUnlock
@@ -5050,6 +5066,8 @@ impl ProductMethod {
                 | Self::PairingsSetAccountDevices
                 | Self::SecretsSet
                 | Self::SecretsLend
+                | Self::SecretsReplace
+                | Self::SecretsRevoke
                 | Self::SecretsDelete
                 | Self::MachineFoldersCreate
                 | Self::AwsSignInBegin
@@ -5339,6 +5357,8 @@ impl ProductMethod {
             ProductMethod::SecretsList => ProductLane::Requests,
             ProductMethod::SecretsSet => ProductLane::Requests,
             ProductMethod::SecretsLend => ProductLane::Requests,
+            ProductMethod::SecretsReplace => ProductLane::Requests,
+            ProductMethod::SecretsRevoke => ProductLane::Requests,
             ProductMethod::SecretsDelete => ProductLane::Requests,
             ProductMethod::VaultGetStatus => ProductLane::Requests,
             ProductMethod::VaultCreate => ProductLane::Requests,
@@ -6641,6 +6661,12 @@ impl ProductMethod {
             }
             ProductMethod::SecretsLend => {
                 decodes::<nessa_contract_machines::methods::SecretsLend>(params)
+            }
+            ProductMethod::SecretsReplace => {
+                decodes::<nessa_contract_machines::methods::SecretsReplace>(params)
+            }
+            ProductMethod::SecretsRevoke => {
+                decodes::<nessa_contract_machines::methods::SecretsRevoke>(params)
             }
             ProductMethod::SecretsDelete => {
                 decodes::<nessa_contract_machines::methods::SecretsDelete>(params)

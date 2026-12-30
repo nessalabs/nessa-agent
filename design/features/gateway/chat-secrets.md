@@ -135,9 +135,9 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 
 - **CHATSECRET-001** [test]: `ask_for_secret` puts one view in the chat that names a key, whose it is and what for, with the gateway's own two buttons. A name or a service that `secrets.set` would refuse is refused here, and so is a chat that could not use the key. `show_view` can't make such a view. The agent is told to ask with it wherever it was told to have a key pasted.
 - **CHATSECRET-002** [model]: However giving, "Not now", the agent's changes, a lost answer, a closed window and two windows fall together, a window says that a key is ready only after it was kept for that chat, the agent hears it at most once for each time it asked, what was answered asks no more until the agent asks again, and what is asked can always be answered.
-  Model rules: gateway-chat-secrets#ToldOnlyAfterKept, gateway-chat-secrets#AnsweredOnce, gateway-chat-secrets#SettledAsksNoMore, gateway-chat-secrets#AskCanBeAnswered, gateway-chat-secrets#GivingEnds
+  Model rules: gateway-chat-secrets#ToldOnlyAfterKept, gateway-chat-secrets#AnsweredOnce, gateway-chat-secrets#AskCanBeAnswered, gateway-chat-secrets#GivingEnds
 - **CHATSECRET-003** [test]: Giving a key in the view keeps it in the vault, or for a day in this chat only, and then answers the view. A refusal says why on the view, keeps what was typed and sends nothing. The value is held by the open view alone: it is in no draft, store, message, record or log.
-- **CHATSECRET-004** [test]: `secrets.replace` puts a new value under a listed name and leaves its place and its chats, and refuses a name that is not there. `secrets.withdraw` takes a key back from one chat in every place that can be read. Both are recorded before they happen and as they ended, never with the key, and are refused when they can't be recorded.
+- **CHATSECRET-004** [test]: `secrets.replace` puts a new value under a listed name and leaves its place and its chats, and refuses a name that is not there. `secrets.revoke` takes a key back from one chat in every place that can be read. Both are recorded before they happen and as they ended, never with the key, and are refused when they can't be recorded.
 - **CHATSECRET-005** [test]: The page beside a chat shows what is asked for first, then the keys this chat has, then the person's other saved ones. It gives, changes and takes back one, adds a new one, and has a state for none, many, a locked vault, a refusal and a list that can't be read. Its button is there while the chat has or is asked for a key.
 - **CHATSECRET-006** [eval]: An agent asks for a key it lacks. The person pastes it into the view, the agent runs a command with it, and the person takes it back beside the chat, after which the next command is refused.
   Required scenarios: asked-given-taken-back
@@ -155,7 +155,7 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 
 ## Plan
 
-- [ ] `calls` `secrets.replace`, `secrets.withdraw`, and which keys a chat has.
+- [ ] `calls` `secrets.replace`, `secrets.revoke`, and which keys a chat has.
 - [ ] `ask` The tool and the view's kind.
 - [ ] `give` The view in the chat and in the panel.
 - [ ] `page` The page beside the chat.

@@ -606,3 +606,6 @@ export function toolWidget(
     widget: appWidget(call.mcp.server, call.sessionId, call.executionId, call.toolId),
   }
 }
+
+export const viewsShown = (messages: readonly Message[]): readonly AgentView[] =>
+  messages.flatMap((message) => ("views" in message ? (message.views ?? []) : []))

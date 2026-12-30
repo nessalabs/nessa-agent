@@ -17,6 +17,13 @@ const words: Record<StepProblem, string> = {
 
 export const problemWords = (why: StepProblem) => words[why]
 
+export const problemOfOneKey = (why: StepProblem) =>
+  why === "secret_name_taken"
+    ? "Another key is already saved under this name."
+    : why === "not_allowed"
+      ? "This window isn’t allowed to change keys."
+      : words[why]
+
 export function stepTitle(rows: readonly StepRow[]): string {
   const [first] = rows
   if (rows.length > 1) return `${rows.length} API keys in this message`

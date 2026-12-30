@@ -4,7 +4,7 @@ use serde_json::json;
 
 const PRESS_ENTRY_SYNTAX: &str = r#"{"viewId":"","revision":4294967295,"action":""}"#;
 
-pub(super) const PRESS_PREAMBLE: &str = "The person pressed this button of a view you showed with show_view; the message that follows is the answer you gave that button. Change the view, or end it once what it asked is settled:\n";
+pub(super) const PRESS_PREAMBLE: &str = "The person pressed this button of a view you showed; the message that follows is the answer that button gives. Change the view with show_view, or end it there once what it asked is settled:\n";
 
 pub(super) fn press_text(message: &UserMessage) -> Option<String> {
     let press = message.press()?;

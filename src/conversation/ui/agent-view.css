@@ -82,6 +82,17 @@
   white-space: nowrap;
 }
 
+.agent-view-key {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.agent-view-key-alone {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .agent-view-fallback {
   margin: 0;
   overflow-wrap: anywhere;

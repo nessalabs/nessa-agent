@@ -2966,6 +2966,15 @@ export interface SessionMessageDraft {
   /** The message as it will be sent. */
   text: string
 }
+/** A key the agent asked for, for the person to give or not. */
+export interface SessionKeyAsk {
+  /** The name the agent will use it by. */
+  name: string
+  /** Whose key it is. */
+  service: string
+  /** What the agent needs it for, in its words. */
+  why: string
+}
 /** A small card an agent shows in the chat, on the turn that first showed it. */
 export interface SessionAgentView {
   /** The view, kept through every change. */
@@ -2976,10 +2985,12 @@ export interface SessionAgentView {
   state: "open" | "answered" | "ended"
   /** The button pressed, while answered. */
   pressed?: string
-  /** What the card is. message carries message. */
-  kind: "message"
+  /** What the card is. message carries message, and key carries key. */
+  kind: "message" | "key"
   /** For kind message. */
   message?: SessionMessageDraft
+  /** For kind key. */
+  key?: SessionKeyAsk
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */

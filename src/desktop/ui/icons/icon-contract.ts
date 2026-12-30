@@ -28,6 +28,7 @@ const desktopRoles = [
   "tablet",
   "cloudDevice",
   "server",
+  "key",
   "update",
   "openInBrowser",
   "sessionList",

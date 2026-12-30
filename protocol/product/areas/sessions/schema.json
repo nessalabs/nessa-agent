@@ -8348,6 +8348,35 @@
       },
       "required": ["to", "text"]
     },
+    "SessionKeyAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A key the agent asked for, for the person to give or not.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The name the agent will use it by."
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "Whose key it is."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "What the agent needs it for, in its words."
+        }
+      },
+      "required": ["name", "service", "why"]
+    },
     "SessionAgentView": {
       "type": "object",
       "additionalProperties": false,
@@ -8381,12 +8410,16 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message"],
-          "description": "What the card is. message carries message."
+          "enum": ["message", "key"],
+          "description": "What the card is. message carries message, and key carries key."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
           "description": "For kind message."
+        },
+        "key": {
+          "$ref": "#/$defs/SessionKeyAsk",
+          "description": "For kind key."
         },
         "actions": {
           "type": "array",

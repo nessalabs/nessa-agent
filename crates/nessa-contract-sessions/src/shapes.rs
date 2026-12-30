@@ -3088,6 +3088,13 @@ pub struct SessionMessageDraft {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionKeyAsk {
+    pub name: String,
+    pub service: String,
+    pub why: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionAgentView {
     pub view_id: String,
     pub version: String,
@@ -3097,6 +3104,8 @@ pub struct SessionAgentView {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<SessionMessageDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<SessionKeyAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,

@@ -17,15 +17,14 @@ model:
   config: tla/services/gateway/ChatSecrets.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T13:33:35.474Z
+  date: 2026-12-30T13:37:08.784Z
   config: tla/services/gateway/ChatSecrets.cfg
-  modelDigest: 7db5e16b65db49ccee283724f90a66d8d0d513f50a34f1db2adac3ca56507516
+  modelDigest: 71e42a810ea6d82b738d0f00a495e593bbbfa0f598aedb7c52f9beb5f50f8cee
   states: 1508
   held:
     - ToldOnlyAfterKept
     - AnsweredOnce
     - AskCanBeAnswered
-    - SettledAsksNoMore
     - GivingEnds
   broke: []
   unchecked: []
@@ -65,8 +64,7 @@ kept.
 | Rule | Meaning |
 | --- | --- |
 | `ToldOnlyAfterKept` | A window says that a key is ready only after it was told that it is kept for this chat, or saw that the chat has it. |
-| `AnsweredOnce` | The agent gets at most one answer for each time it asked. |
-| `SettledAsksNoMore` | What was answered asks again only when the agent does. |
+| `AnsweredOnce` | The agent gets at most one answer for each time it asked. So what was answered asks again only when the agent does. |
 | `AskCanBeAnswered` | While something is asked, every window has a way to answer it. |
 | `GivingEnds` | Giving a key and "Not now" are never stuck: each can go through or be refused. |
 

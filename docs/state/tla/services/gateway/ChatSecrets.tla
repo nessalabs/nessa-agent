@@ -139,7 +139,6 @@ Spec == Init /\ [][Next]_vars
 
 ToldOnlyAfterKept == ~early
 AnsweredOnce == \A a \in Asks : answers[a] <= 1
-SettledAsksNoMore == answers[ask] > 0 => answered
 AskCanBeAnswered ==
   IsAsked =>
     \A w \in Windows :

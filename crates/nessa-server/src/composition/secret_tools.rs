@@ -1,5 +1,7 @@
 use crate::conversation::application::background_tasks::{BackgroundRunner, BackgroundTarget};
-use crate::conversation::application::{derived_id, AgentToolRequest, ConversationService};
+use crate::conversation::application::{
+    derived_id, AgentToolRequest, AgentToolSource, ConversationService, ViewWrite,
+};
 use crate::conversation::domain::{
     BackgroundCommand, TaskCause, TaskInitiator, TaskOutcome, TaskStop,
 };
@@ -7,9 +9,10 @@ use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_away::LentKey;
 use nessa_gateway_machines::named_secrets::{
     application::{NamedSecrets, SecretError, Turn},
-    domain::{SecretName, SecretValue},
+    domain::{SecretName, SecretValue, ServiceName},
 };
-use nessa_sdk::sessions::SessionId;
+use nessa_sdk::sessions::{SessionId, ViewBody};
+use nessa_session_view::agent_view::{self, KeyAsk, ViewContent, MAX_VIEW_LINE_CHARS};
 use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -21,8 +24,10 @@ use zeroize::Zeroizing;
 const SERVER_NAME: &str = "nessa-secrets";
 const LIST: &str = "list_secrets";
 const RUN: &str = "run_with_secrets";
+const ASK: &str = "ask_for_secret";
 const LIST_ADMITTED_AS: &str = "secrets.list";
 const RUN_ADMITTED_AS: &str = "secrets.use";
+const ASK_ADMITTED_AS: &str = "secrets.ask";
 const MOST_AT_ONCE: usize = 8;
 const USUAL_SECONDS: u64 = 120;
 const MOST_SECONDS: u64 = 600;
@@ -71,9 +76,18 @@ struct RunInput {
     seconds: Option<u64>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskInput {
+    name: String,
+    service: String,
+    why: String,
+}
+
 #[derive(Debug)]
 enum Request {
     List,
+    Ask(ViewContent),
     Run {
         names: Vec<SecretName>,
         command: BackgroundCommand,
@@ -86,6 +100,19 @@ fn parsed(tool: &str, arguments: Value) -> Result<Request, Refused> {
         LIST => {
             let ListInput {} = serde_json::from_value(arguments).map_err(invalid)?;
             Ok(Request::List)
+        }
+        ASK => {
+            let AskInput { name, service, why } =
+                serde_json::from_value(arguments).map_err(invalid)?;
+            let name = SecretName::new(name).ok_or_else(|| refused("invalid_name"))?;
+            let service = ServiceName::new(service).ok_or_else(|| refused("invalid_service"))?;
+            let ask = KeyAsk {
+                name: name.as_str().to_owned(),
+                service: service.into(),
+                why,
+            };
+            let asked = agent_view::asking_for_key(ask).map_err(|_| refused("invalid_why"))?;
+            Ok(Request::Ask(asked))
         }
         RUN => {
             let input: RunInput = serde_json::from_value(arguments).map_err(invalid)?;
@@ -116,7 +143,7 @@ fn why(name: &SecretName, error: SecretError) -> Refused {
     let name = name.as_str();
     Refused(match error {
         SecretError::NotFound | SecretError::NotAllowed => format!(
-            "secret_not_here: this chat has no secret named {name}. The person can paste the key in a message, or write ${name} in one if it is already saved."
+            "secret_not_here: this chat has no secret named {name}. Ask the person for it with {ASK}, and end your turn."
         ),
         SecretError::VaultLocked => format!(
             "vault_locked: {name} may be in the person's vault, which is locked. Ask them to unlock it in Settings."
@@ -138,6 +165,25 @@ async fn list(secrets: &NamedSecrets, turn: Turn<'_>) -> Result<Value, Refused> 
         })
         .collect();
     Ok(json!({ "secrets": usable, "vaultLocked": vault_locked }))
+}
+
+async fn ask(
+    service: &ConversationService,
+    admitted: &AgentToolSource,
+    call: &str,
+    asked: ViewContent,
+) -> Result<Value, Refused> {
+    let body = serde_json::to_string(&asked).map_err(|_| refused("unavailable"))?;
+    let body = ViewBody::new(body).map_err(|_| refused("unavailable"))?;
+    let shown = service
+        .agent_record_view(admitted, call, ViewWrite::Show(body))
+        .await
+        .map_err(|error| refused(error.code()))?;
+    Ok(json!({
+        "viewId": shown.view.to_string(),
+        "revision": shown.revision,
+        "state": "asked",
+    }))
 }
 
 async fn take_all(
@@ -277,6 +323,7 @@ async fn answered(
     let command = derived_id(&(source.to_string(), &call, &tool));
     let admitted_as = match request {
         Request::List => LIST_ADMITTED_AS,
+        Request::Ask(_) => ASK_ADMITTED_AS,
         Request::Run { .. } => RUN_ADMITTED_AS,
     };
     let asked = AgentToolRequest {
@@ -286,7 +333,7 @@ async fn answered(
     let admitted = service
         .admit_agent_tool(
             source,
-            call,
+            call.clone(),
             admitted_as.to_owned(),
             None,
             asked,
@@ -302,6 +349,10 @@ async fn answered(
     };
     match request {
         Request::List => list(&secrets, turn).await,
+        Request::Ask(asked) => {
+            on_this_computer(service.command_target(&admitted).await)?;
+            ask(&service, &admitted, &call, asked).await
+        }
         Request::Run { names, command } => {
             let target = on_this_computer(service.command_target(&admitted).await)?;
             run(&secrets, &runners, target, names, command, turn, stop).await
@@ -335,9 +386,24 @@ impl BuiltInServer for SecretTools {
         vec![
             json!({
                 "name": LIST,
-                "description": "The names of the API keys and other secrets the person gave this chat. A message that says $NAME of one means it. Their values are never shown.",
+                "description": "The names of the API keys and other secrets the person gave this chat. A message that says $NAME of one means it. Ask for one that is missing with ask_for_secret. Their values are never shown.",
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
                 "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": ASK,
+                "description": "Ask the person for an API key or another secret this chat lacks. It shows a small card where they give the key, or say not now; you never see the value, so never ask them to paste it to you. Ask when a command needs one that list_secrets does not have, then end your turn: their answer comes as their next message. Use the key with run_with_secrets. Not for a key you can do without, and once for each key.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1, "maxLength": SecretName::LONGEST, "pattern": "^[A-Z][A-Z0-9_]*$", "description": "The name the program reads it by, such as STRIPE_SECRET_KEY."},
+                        "service": {"type": "string", "minLength": 1, "maxLength": ServiceName::LONGEST, "description": "Whose key it is, such as Stripe."},
+                        "why": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "What you need it for, in a few words the person understands. Never a key."},
+                    },
+                    "required": ["name", "service", "why"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
             }),
             json!({
                 "name": RUN,
