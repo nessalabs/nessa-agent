@@ -12,6 +12,8 @@ use std::{
     time::Duration,
 };
 
+type Change = fn(&Project);
+
 const CHAT: &str = "99999999-2222-4333-8444-666666666666";
 
 struct Project {
@@ -86,7 +88,7 @@ async fn spec_chatbase_010_a_clean_project_gives_its_own_copy() {
 
 #[tokio::test]
 async fn spec_chatbase_010_anything_left_out_keeps_the_folder() {
-    let changes: [(&str, fn(&Project)); 9] = [
+    let changes: [(&str, Change); 9] = [
         ("edited", |project| project.writes("app/a.txt", "mine\n")),
         ("new", |project| project.writes("app/new.txt", "mine\n")),
         ("staged", |project| {
