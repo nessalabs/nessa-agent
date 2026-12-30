@@ -214,18 +214,6 @@ impl Git {
         Ok(Opened::Repository(RepositoryRoot { root, format }))
     }
 
-    pub(crate) fn current_branch(
-        &self,
-        folder: &Path,
-        format: Option<ObjectFormat>,
-    ) -> Result<Option<String>, SourceError> {
-        let ran = self.run(folder, format, &["symbolic-ref", "-q", "HEAD"])?;
-        Ok(trimmed(&ran.stdout)
-            .strip_prefix("refs/heads/")
-            .filter(|_| ran.success)
-            .map(str::to_owned))
-    }
-
     fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
         let root = repository.root.as_path();
         let format = Some(repository.format);
@@ -234,6 +222,7 @@ impl Git {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| root.to_string_lossy().into_owned());
         let branch = self.current_branch(root, format)?;
+        let github = self.github_now(root, branch.as_deref());
         let head = self.commit(root, format, "HEAD")?;
         let mut base = None;
         if head.is_some() {
@@ -250,6 +239,7 @@ impl Git {
                 branch,
                 base_ref: None,
                 base_commit: None,
+                github,
             });
         };
         let merge = self.run(root, format, &["merge-base", "HEAD", base_ref])?;
@@ -268,6 +258,7 @@ impl Git {
             branch,
             base_ref: base_commit.as_ref().map(|_| base_ref),
             base_commit,
+            github,
         })
     }
 

@@ -2487,6 +2487,9 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
 #[path = "background_tasks.rs"]
 mod background_tasks;
 
+#[path = "chat_services.rs"]
+mod chat_services;
+
 #[tokio::test]
 async fn a_replacement_during_preparation_refuses_the_answer() {
     let directory = tempfile::tempdir().unwrap();
@@ -3538,4 +3541,78 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
     );
     assert_eq!(provider.executions.lock().unwrap().as_slice(), ["running"]);
     retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn a_press_leaves_a_waiting_question_waiting() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    let view = nessa_agent_domain::agent_execution::prompts::ViewId::from_bytes([7; 16]);
+    let body = serde_json::json!({
+        "kind": "message",
+        "message": {"to": "Mia", "text": "Hi"},
+        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
+        "fallback": "A message to Mia.",
+    });
+    let live = service.live(target).await.unwrap();
+    let shown_by = live.agent.session().snapshot().await.unwrap().invocations[0]
+        .request
+        .execution_id
+        .clone();
+    live.agent
+        .session()
+        .record_view(
+            shown_by,
+            nessa_agent_domain::agent_execution::sessions::ViewIntent::Show {
+                view,
+                body: nessa_agent_domain::agent_execution::sessions::ViewBody::new(
+                    body.to_string(),
+                )
+                .unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    ask(service, target, "a").await;
+    let press = |request: &'static str, expected: Option<String>| {
+        service.submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            SubmittedMessage {
+                press: Some(
+                    nessa_agent_domain::agent_execution::prompts::ViewPress::new(
+                        view,
+                        nessa_agent_domain::agent_execution::prompts::ViewVersion::read("1.0")
+                            .unwrap(),
+                        "send",
+                    )
+                    .unwrap(),
+                ),
+                expected_ask_id: expected,
+                ..message("Send it.")
+            },
+            SubmissionMode::Queue,
+        )
+    };
+    assert!(matches!(
+        press("both", Some("a".repeat(32))).await,
+        Err(MutationFailure::Target(ConversationError::InvalidInput))
+    ));
+    press("pressed", None).await.unwrap();
+    app.given("pressed").await;
+    let decisions = service
+        .decisions(target.clone(), caller("read"))
+        .await
+        .unwrap()
+        .decisions;
+    assert!(decisions[0].outcome.is_none());
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
 }

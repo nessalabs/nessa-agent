@@ -1,3 +1,5 @@
+import type { AgentPlan } from "./agent-plan"
+import type { AgentView, ViewPress } from "./agent-view"
 import type { PermissionAsk } from "./permission-ask"
 import type { ImageReference } from "./attachments"
 import type { AgentSource } from "./authorship"
@@ -102,6 +104,7 @@ export type CommandFailure =
   | "model-not-offered"
   | "selection-changed"
   | "question-changed"
+  | "view-changed"
   | "approval-mode-unavailable"
   | "approval-mode-not-applied"
   | "approval-mode-uncertain"
@@ -154,6 +157,7 @@ export type UserTurn = {
   steeringOffset?: number
   actionId?: string
   answersAsk?: string
+  press?: ViewPress
   observedInput?: string | null
   mode?: "queued" | "steering"
   notSent?: { readonly words?: string }
@@ -179,6 +183,8 @@ export type AssistantTurn = {
   requiredWorkFailed?: boolean
   usageLimit?: UsageLimitNotice
   parts: AgentPart[]
+  views?: AgentView[]
+  plan?: AgentPlan
   turnId?: string
   id: string
   from: "assistant"

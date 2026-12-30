@@ -52,7 +52,11 @@ import type { FolderSource } from "./library"
 import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
+import { ChatFactsReads } from "./chat-card/adapters/chat-facts-reads"
+import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-facts"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import { sampleServices } from "./services/adapters/in-memory/sample-services"
+import type { ServicesSource } from "./services/application/ports"
 import type { SimulatorsSource } from "./simulators/application/ports"
 import {
   sampleMacFor,
@@ -93,11 +97,13 @@ export interface SampleParts {
   readonly decisionInsights: DecisionInsightsSource
   readonly decisionsCall: DecisionsCallSource
   readonly changes: ChangesSource
+  readonly chatFacts: ChatFactsReads
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly machineFolders: MachineFoldersSource
   readonly simulators: SimulatorsSource
+  readonly services: ServicesSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
@@ -150,6 +156,7 @@ function sampleParts(
     sampleWorkspaceIndex(now(), trips ?? appProject),
   )
   const source = moves?.moved(plain) ?? plain
+  const changes = sampleChanges()
   return {
     source,
     ...(moves ? { moves } : {}),
@@ -189,7 +196,8 @@ function sampleParts(
       answeredIn: { sessionId: sampleAnsweredSession, onFollowUp: source.onFollowUp },
     }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
-    changes: sampleChanges(),
+    changes,
+    chatFacts: new ChatFactsReads(sampleChatFacts(changes, after), now),
     artifacts,
     ...(docs
       ? {
@@ -203,6 +211,7 @@ function sampleParts(
     terminals: inMemoryTerminals({ now }),
     machineFolders: sampleMachineFolders({ now: now() }),
     simulators: sampleSimulators({ after, mac }),
+    services: sampleServices(),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],

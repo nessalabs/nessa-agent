@@ -93,6 +93,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
+import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
@@ -127,6 +128,7 @@ import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
+import { probes as projectServices } from "./probes/project-services.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as libraryFeed } from "./probes/library-feed.mjs"
 import { probes as sharedProject } from "./probes/shared-project.mjs"
@@ -307,6 +309,7 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...ownCopies,
+  ...chatWork,
   ...chatBaseChoice,
   ...chatMove,
   ...linkedFolder,
@@ -342,6 +345,7 @@ const probes = [
   ...swarmDelivery,
   ...teamOwners,
   ...shareDialog,
+  ...projectServices,
   ...sharedWithYou,
   ...libraryFeed,
   ...sharedProject,

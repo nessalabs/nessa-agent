@@ -10,6 +10,7 @@ import { EmptyState } from "@nessa-ui/react/empty-state"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { VirtualStack } from "@nessa-ui/react/virtual-stack"
+import { chatCard } from "../../../chat-card/model/chat-card-mark"
 import { useRunningFirstPreference } from "../../../adapters/window-preferences"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -308,6 +309,7 @@ const SessionRow = memo(function SessionRow({
           tabIndex={tabStop ? 0 : -1}
           aria-selected={selected}
           data-session-row={session.id}
+          {...(row.renaming ? {} : chatCard(session.id, "side"))}
           className="workspace-session"
           selected={selected}
           unread={session.unread}

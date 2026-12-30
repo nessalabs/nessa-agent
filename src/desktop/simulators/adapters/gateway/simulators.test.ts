@@ -65,6 +65,25 @@ it("[SIMVIEW-006|test|gives-up] a watch that is refused ends the picture", async
   await vi.waitFor(() => expect(ended).toHaveBeenCalledWith("denied"))
 })
 
+it("[SIMVIEW-007|test|follows] tells each step of a finger, and says apart that touch is switched off", async () => {
+  const touch = vi.fn(async () => ({}))
+  const { source } = gateway({ touch })
+  const finger = {
+    kind: "touch",
+    touchId: "one",
+    step: 3,
+    at: { x: 1, y: 2 },
+    isLifted: true,
+  } as const
+  await source.input("17", finger)
+  expect(touch).toHaveBeenCalledExactlyOnceWith(
+    { simulatorId: "17", touchId: "one", step: 3, spot: { x: 1, y: 2 }, lifted: true },
+    { requestId: "id-1" },
+  )
+  touch.mockRejectedValueOnce(refusal("simulator_touch_off"))
+  expect(await source.input("17", finger)).toEqual({ ok: false, why: "touchOff" })
+})
+
 it("[SIMVIEW-007|test|by-keys] typed letters are pressed as keys, and pasted text is pasted", async () => {
   const type = vi.fn(async () => ({}))
   const { source } = gateway({ type })

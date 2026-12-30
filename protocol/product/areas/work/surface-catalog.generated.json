@@ -419,6 +419,13 @@
       "destructive": false
     },
     {
+      "name": "github.findPull",
+      "params": "GithubFindPullParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "github.getPull",
       "params": "GithubGetPullParams",
       "grant": "issues.manage",

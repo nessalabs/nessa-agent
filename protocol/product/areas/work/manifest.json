@@ -391,6 +391,12 @@
       "lane": "requests",
       "result": "GithubGetDescriptionResult"
     },
+    "github.findPull": {
+      "params": "GithubFindPullParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubFindPullResult"
+    },
     "github.getPull": {
       "params": "GithubGetPullParams",
       "grant": "issues.manage",

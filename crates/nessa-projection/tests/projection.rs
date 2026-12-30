@@ -419,6 +419,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),

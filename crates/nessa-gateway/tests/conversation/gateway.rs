@@ -1367,7 +1367,7 @@ mod gateway {
             json!({"sessionId":"00000000-0000-4000-8000-00000000000A","requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"😀".repeat(65),"turnId":"execution","text":"hello","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"😀".repeat(65),"text":"hello","attachments":[],"files":[]}),
-            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"😀".repeat(2049),"attachments":[],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"😀".repeat(12289),"attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello"}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":" \n","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":"sha256:00","mediaType":"image/png","size":1}],"files":[]}),
@@ -1388,7 +1388,7 @@ mod gateway {
                 &state,
                 &session,
                 "sessions.send",
-                json!({"sessionId":id,"requestId":"😀".repeat(64),"turnId":"😀".repeat(64),"text":"😀".repeat(2048),"attachments":[],"files":[]}),
+                json!({"sessionId":id,"requestId":"😀".repeat(64),"turnId":"😀".repeat(64),"text":"😀".repeat(12288),"attachments":[],"files":[]}),
             )
             .await
             .ok

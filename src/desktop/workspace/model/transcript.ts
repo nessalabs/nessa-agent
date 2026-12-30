@@ -1,4 +1,6 @@
 import type {
+  AgentView,
+  ViewPress,
   PublishAsk,
   BrowserAnswered,
   BrowserAsk,
@@ -14,7 +16,7 @@ import type {
 import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
 import type { RetryCaption } from "./retry"
-import type { AgentPlan } from "./agent-plan"
+import type { AgentPlan } from "../../../conversation"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"
@@ -207,6 +209,8 @@ export interface TurnMessage {
   readonly defaultProfileRequestId?: string
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly press?: ViewPress
+  readonly views?: readonly AgentView[]
   readonly personWords?: readonly PersonWords[]
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true
@@ -411,7 +415,8 @@ export interface Transcript {
 
 export const endsBelow = (message: TurnMessage): boolean =>
   (message.terminal !== undefined && !message.terminal.onMessage) ||
-  (message.plan !== undefined && message.working !== true)
+  (message.plan !== undefined && message.working !== true) ||
+  message.views !== undefined
 
 export const drawsNothing = (message: Message): boolean =>
   message.role === "agent" && message.parts.length === 0 && !endsBelow(message)

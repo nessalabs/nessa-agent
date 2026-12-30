@@ -45,7 +45,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::sessions::{
-    committed_changes, plans, posts, records, storage, validation, CommittedTransactionState,
+    committed_changes, plans, posts, records, storage, validation, views, CommittedTransactionState,
 };
 pub use nessa_agent_ports::agent_execution::sessions::{
     is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, ArtifactValueError,
@@ -66,7 +66,7 @@ pub use nessa_agent_ports::agent_execution::sessions::{
     SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
     ShownArtifacts, SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
     StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError,
-    TurnOutcomeRecord, UnknownApp, UnreadablePart,
+    TurnOutcomeRecord, UnknownApp, UnreadablePart, ViewPressRefused, ViewRecordError,
 };
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

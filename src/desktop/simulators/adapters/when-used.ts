@@ -5,6 +5,7 @@ const refused = () => ({ ok: false, why: "unanswered" }) as const
 
 export function simulatorsWhenUsed(
   load: () => Promise<SimulatorsSource>,
+  newTouchId: () => string,
 ): SimulatorsSource {
   let loading: Promise<SimulatorsSource> | undefined
   const source = () =>
@@ -14,9 +15,11 @@ export function simulatorsWhenUsed(
     }))
   return {
     limits: simulatorBounds,
+    newTouchId,
     list: () => source().then((from) => from.list(), refused),
     start: (phoneId) => source().then((from) => from.start(phoneId), refused),
     stop: (phoneId) => source().then((from) => from.stop(phoneId), refused),
+    repair: (phoneId) => source().then((from) => from.repair(phoneId), refused),
     install: (part) => source().then((from) => from.install(part), refused),
     cancelInstall: () => source().then((from) => from.cancelInstall(), refused),
     input: (phoneId, input) =>

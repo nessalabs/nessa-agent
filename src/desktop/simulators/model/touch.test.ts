@@ -1,36 +1,23 @@
 import { expect, it } from "vitest"
-import { inputOfTouch } from "./touch"
-
-const limits = { dragMs: 5_000 }
+import { spotIn, touchAfter, touchDown } from "./touch"
 
 const box = { left: 100, top: 50, width: 200, height: 400 }
-const down = { x: 150, y: 150, at: 1_000 }
 
-it("[SIMVIEW-007|test|tap] a short press is a tap at its place in the picture", () => {
-  expect(inputOfTouch(box, down, { x: 153, y: 151, at: 1_120 }, limits)).toEqual({
-    kind: "tap",
-    at: { x: 2_500, y: 2_500 },
-  })
+it("[SIMVIEW-007|test|spot] finds the finger's place in the picture and holds it inside", () => {
+  expect(spotIn(box, { x: 150, y: 150 })).toEqual({ x: 2_500, y: 2_500 })
+  expect(spotIn(box, { x: 20, y: 900 })).toEqual({ x: 0, y: 10_000 })
 })
 
-it("[SIMVIEW-007|test|drag] a press that moves is a drag of its length and time, held inside the picture", () => {
-  expect(inputOfTouch(box, down, { x: 150, y: 900, at: 1_240 }, limits)).toEqual({
-    kind: "drag",
-    from: { x: 2_500, y: 2_500 },
-    to: { x: 2_500, y: 10_000 },
-    milliseconds: 240,
-  })
-})
-
-it("[SIMVIEW-007|test|long-press] a long press is held in place, five seconds at most", () => {
-  const spot = { x: 2_500, y: 2_500 }
-  const held = { kind: "drag", from: spot, to: spot }
-  expect(inputOfTouch(box, down, { ...down, at: 1_450 }, limits)).toEqual({
-    ...held,
-    milliseconds: 450,
-  })
-  expect(inputOfTouch(box, down, { ...down, at: 99_000 }, limits)).toEqual({
-    ...held,
-    milliseconds: 5_000,
+it("[SIMVIEW-007|test|follows] tells one finger's touch in numbered steps, from down to lifted", () => {
+  const down = touchDown("one", { x: 1, y: 2 })
+  expect(down).toMatchObject({ touchId: "one", step: 0, isLifted: false })
+  const moved = touchAfter(down, { x: 3, y: 4 })
+  expect(moved).toMatchObject({ step: 1, at: { x: 3, y: 4 }, isLifted: false })
+  expect(touchAfter(moved, { x: 5, y: 6 }, true)).toEqual({
+    kind: "touch",
+    touchId: "one",
+    step: 2,
+    at: { x: 5, y: 6 },
+    isLifted: true,
   })
 })

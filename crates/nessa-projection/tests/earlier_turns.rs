@@ -371,6 +371,115 @@ fn a_queued_turn_that_gives_way_is_not_earlier() {
 }
 
 #[test]
+fn spec_turn_021_the_longest_message_is_shown_whole() {
+    use nessa_product_values::limits::{MAX_MCP_MESSAGE_BYTES, MAX_MESSAGE_JSON_BYTES};
+    let plain = "x".repeat(MAX_MCP_MESSAGE_BYTES);
+    let quotes = MAX_MESSAGE_JSON_BYTES - 2 - MAX_MCP_MESSAGE_BYTES;
+    let escaped = "\"".repeat(quotes) + &"x".repeat(MAX_MCP_MESSAGE_BYTES - quotes);
+    assert_eq!(
+        serde_json::to_string(&escaped).unwrap().len(),
+        MAX_MESSAGE_JSON_BYTES
+    );
+    for said in [plain, escaped] {
+        let mut snapshot = chat(&["first".to_owned(), "reply ".repeat(20_000)]);
+        snapshot.invocations[1].request.user_message =
+            UserMessage::text_only(PromptText::new(said.clone()).unwrap());
+        assert!(!view_of(&snapshot).truncated);
+        let mut expected = whole(&["first".to_owned(), "reply ".repeat(20_000)]);
+        expected[1].1 = said;
+        assert_eq!(read_back(&snapshot), expected);
+    }
+}
+
+#[test]
+fn spec_turn_021_the_fullest_message_fits_a_view_with_all_it_carries() {
+    use nessa_agent_domain::agent_execution::prompts::{
+        ArtifactAsk, ImageReference, UploadedFileReference,
+    };
+    use nessa_agent_domain::common::value_objects::{ImageMediaType, MediaType, Sha256Digest};
+    use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES, message_fits};
+    let digest = || Sha256Digest::parse(&format!("sha256:{}", "a".repeat(64))).unwrap();
+    let image = ImageReference::new(digest(), ImageMediaType::Jpeg, 1_000_000).unwrap();
+    let upload = |at: usize| {
+        let kind = MediaType::parse("text/plain").unwrap();
+        UploadedFileReference::new(digest(), kind, 6_000_000, format!("{at}.txt")).unwrap()
+    };
+    let hex = "a".repeat(32);
+    let ask = ArtifactAsk::new(&hex, 1, Some(&"\"".repeat(2048)), Some(&hex)).unwrap();
+    let saying = |text: &str| {
+        UserMessage::new(
+            Some(PromptText::new(text).unwrap()),
+            vec![image; 10],
+            Vec::new(),
+            (0..10).map(upload).collect(),
+        )
+        .unwrap()
+        .asking(Some(ask.clone()))
+    };
+    let around: usize = saying("x").written_texts().map(json_bytes).sum();
+    let said = "x".repeat(MAX_MESSAGE_JSON_BYTES - around + 1);
+    let message = saying(&said);
+    assert!(message_fits(message.written_texts()));
+    assert!(!message_fits(saying(&format!("{said}x")).written_texts()));
+    let mut snapshot = chat(&[String::new()]);
+    snapshot.invocations[0].request.user_message = message;
+    let view = view_of(&snapshot);
+    assert!(!view.truncated);
+    assert_eq!(view.messages[0].user_text, said);
+    assert_eq!(view.messages[0].uploads.len(), 10);
+}
+
+#[test]
+fn spec_turn_021_the_longest_message_waits_whole_and_says_its_row_was_cut() {
+    use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+    use nessa_session_view::view::{ConversationPending, ConversationPendingMode};
+    let said = "x".repeat(MAX_MCP_MESSAGE_BYTES);
+    let mut snapshot = chat(&[String::new()]);
+    snapshot.invocations[0].request.user_message =
+        UserMessage::text_only(PromptText::new(said.clone()).unwrap());
+    let mut view = view_of(&snapshot);
+    assert_eq!(view.messages[0].user_text, said);
+    view.pending.push(ConversationPending {
+        execution_id: "turn-0".into(),
+        text: said.clone(),
+        attachments: Vec::new(),
+        files: Vec::new(),
+        uploads: Vec::new(),
+        app: None,
+        agent: None,
+        plugin: None,
+        mode: ConversationPendingMode::Queued,
+    });
+    let view = bound_view(view);
+    assert_eq!(view.pending[0].text, said);
+    assert!(view.messages.iter().all(|row| row.user_text.is_empty()));
+    assert!(view.truncated);
+}
+
+#[test]
+fn spec_turn_021_a_view_too_small_for_all_that_waits_says_it_is_cut() {
+    use nessa_session_view::view::{ConversationPending, ConversationPendingMode};
+    let mut view = view_of(&chat(&[String::new()]));
+    for id in ["next", "last"] {
+        view.pending.push(ConversationPending {
+            execution_id: id.into(),
+            text: id.repeat(10_000),
+            attachments: Vec::new(),
+            files: Vec::new(),
+            uploads: Vec::new(),
+            app: None,
+            agent: None,
+            plugin: None,
+            mode: ConversationPendingMode::Queued,
+        });
+    }
+    let view = bound_view(view);
+    assert_eq!(view.pending.len(), 1);
+    assert_eq!(view.pending[0].text, "last".repeat(10_000));
+    assert!(view.truncated);
+}
+
+#[test]
 fn a_message_too_long_for_any_page_is_left_out() {
     let mut snapshot = chat(&["first".to_owned(), "reply ".repeat(20_000)]);
     snapshot.invocations[1].request.user_message =

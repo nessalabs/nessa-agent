@@ -159,6 +159,7 @@ fn checked_continuation_preserves_binding_and_identity_refusals() {
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
     };

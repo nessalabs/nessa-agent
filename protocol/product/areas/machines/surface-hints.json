@@ -535,11 +535,19 @@
     "readOnly": false,
     "destructive": true
   },
+  "simulators.touch": {
+    "readOnly": false,
+    "destructive": true
+  },
   "simulators.type": {
     "readOnly": false,
     "destructive": true
   },
   "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.repair": {
     "readOnly": false,
     "destructive": true
   },

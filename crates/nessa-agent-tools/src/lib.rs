@@ -25,3 +25,5 @@ mod post_tool;
 mod project_tools;
 #[cfg(unix)]
 mod transcript_tools;
+#[cfg(unix)]
+mod view_tool;

@@ -2,7 +2,7 @@
 
 use super::{
     AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference,
+    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference, ViewPress,
 };
 use crate::{
     agent_execution::ExecutionError,
@@ -212,6 +212,7 @@ pub struct UserMessage {
     history: Option<Box<CarriedHistory>>,
     artifact: Option<Box<ArtifactAsk>>,
     artifact_shown: Option<Box<ArtifactShown>>,
+    press: Option<Box<ViewPress>>,
     person_words: Box<[PersonWords]>,
 }
 impl UserMessage {
@@ -250,9 +251,12 @@ impl UserMessage {
     /// the person's own for all projects.
     pub const MAX_PROJECT_RULES: usize = 128;
 
-    /// Most messages of the person's one agent message passes on: with
-    /// [`PersonWords::MAX_TEXT_BYTES`] each, at most 32 KiB of their words.
+    /// Most messages of the person's one agent message passes on, together at
+    /// most [`Self::MAX_PERSON_WORDS_BYTES`].
     pub const MAX_PERSON_WORDS: usize = 4;
+    /// Most UTF-8 bytes of the person's words one agent message passes on, all
+    /// of them together: one of their messages at its longest.
+    pub const MAX_PERSON_WORDS_BYTES: usize = PersonWords::MAX_TEXT_BYTES;
 
     /// Combine optional text with images, local paths and uploaded references,
     /// each in attachment order, carrying no app's context. All collections
@@ -308,6 +312,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            press: None,
             person_words: Box::default(),
         })
     }
@@ -326,6 +331,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            press: None,
             person_words: Box::default(),
         }
     }
@@ -467,12 +473,21 @@ impl UserMessage {
     ///
     /// # Errors
     ///
-    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PERSON_WORDS`].
+    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PERSON_WORDS`];
+    /// [`ExecutionError::ValueTooLong`] past [`Self::MAX_PERSON_WORDS_BYTES`].
     pub fn passing_on(self, words: Vec<PersonWords>) -> Result<Self, ExecutionError> {
         if words.len() > Self::MAX_PERSON_WORDS {
             return Err(ExecutionError::TooManyValues {
                 field: "person's words",
                 max: Self::MAX_PERSON_WORDS,
+            });
+        }
+        if words.iter().map(|words| words.text().len()).sum::<usize>()
+            > Self::MAX_PERSON_WORDS_BYTES
+        {
+            return Err(ExecutionError::ValueTooLong {
+                field: "person's words",
+                max_bytes: Self::MAX_PERSON_WORDS_BYTES,
             });
         }
         Ok(Self {
@@ -484,6 +499,31 @@ impl UserMessage {
     /// message but an agent's that attached some.
     pub fn person_words(&self) -> &[PersonWords] {
         &self.person_words
+    }
+    /// This message, sent by `press`, or by no button of a view. Its text is
+    /// what the button says to the agent.
+    #[must_use]
+    pub fn pressing(self, press: Option<ViewPress>) -> Self {
+        Self {
+            press: press.map(Box::new),
+            ..self
+        }
+    }
+    /// The press that sent this message, when a view's button did.
+    pub fn press(&self) -> Option<&ViewPress> {
+        self.press.as_deref()
+    }
+    /// Every string of this message a view of its chat shows: its text, the
+    /// person's words it passes on with their turns, the passage it quotes,
+    /// its file paths, and its uploads' names and media types.
+    pub fn written_texts(&self) -> impl Iterator<Item = &str> {
+        let words = self.person_words.iter();
+        let uploads = self.uploads.iter();
+        std::iter::once(self.text_str())
+            .chain(words.flat_map(|words| [words.turn().as_str(), words.text()]))
+            .chain(self.artifact().and_then(ArtifactAsk::quote))
+            .chain(self.files.iter().map(LinkedFile::path))
+            .chain(uploads.flat_map(|upload| [upload.name(), upload.media_type().as_str()]))
     }
     /// The artifact this message asks about, when it asks about one.
     pub fn artifact(&self) -> Option<&ArtifactAsk> {

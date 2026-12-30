@@ -1,0 +1,10 @@
+[package]
+name = "nessa-services-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions of a project's services: where a run stands, whether one may start, what a returning gateway makes of it, and where a log is cut; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

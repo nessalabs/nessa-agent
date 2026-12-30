@@ -68,6 +68,7 @@ pub mod names {
     pub const GITHUB_GET_FEED: &str = "github.getFeed";
     pub const GITHUB_LIST_ISSUES: &str = "github.listIssues";
     pub const GITHUB_GET_DESCRIPTION: &str = "github.getDescription";
+    pub const GITHUB_FIND_PULL: &str = "github.findPull";
     pub const GITHUB_GET_PULL: &str = "github.getPull";
     pub const GITHUB_LIST_PULL_FILES: &str = "github.listPullFiles";
     pub const GITHUB_MERGE_PULL: &str = "github.mergePull";
@@ -185,6 +186,7 @@ pub mod names {
         GITHUB_GET_FEED,
         GITHUB_LIST_ISSUES,
         GITHUB_GET_DESCRIPTION,
+        GITHUB_FIND_PULL,
         GITHUB_GET_PULL,
         GITHUB_LIST_PULL_FILES,
         GITHUB_MERGE_PULL,
@@ -1857,6 +1859,26 @@ impl ErrorCode for GithubGetDescriptionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubFindPullError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubNotFound,
+    GithubRejected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubFindPullError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubGetPullError {
     VaultLocked,
     GithubNotConnected,
@@ -3373,6 +3395,17 @@ impl Method for GithubGetDescription {
     type Params = shapes::GithubGetDescriptionParams;
     type Answer = shapes::GithubGetDescriptionResult;
     type Error = GithubGetDescriptionError;
+}
+pub struct GithubFindPull;
+impl Method for GithubFindPull {
+    const NAME: &'static str = names::GITHUB_FIND_PULL;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubFindPullParams;
+    type Answer = shapes::GithubFindPullResult;
+    type Error = GithubFindPullError;
 }
 pub struct GithubGetPull;
 impl Method for GithubGetPull {

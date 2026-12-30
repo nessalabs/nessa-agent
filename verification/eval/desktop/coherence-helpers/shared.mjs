@@ -619,6 +619,21 @@ async function companionInAdvanced(page) {
   await page.waitForTimeout(400)
 }
 
+async function servicesBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/services"]').click()
+  await page.locator("[data-companion-view] [data-service]").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function servicesLog(page) {
+  await servicesBig(page)
+  await page.locator('[data-service="Shop"] .service-open').click()
+  await page.locator(".service-log pre").waitFor()
+  await page.waitForTimeout(400)
+}
+
 const companionSources = [
   "src/desktop/workspace/ui/chat-views/chat-companion.",
   "src/desktop/workspace/ui/panes/composer-companions.tsx",
@@ -636,6 +651,22 @@ const companionScreens = [
   },
 ].map((screen) => ({ ...screen, sources: companionSources }))
 
+const servicesScreens = [
+  appChats("services", "few&beside=services", servicesBig),
+  appChats("services-log", "few&beside=services", servicesLog),
+  {
+    ...appChats("services-narrow", "few&beside=services", servicesLog),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/services/",
+    "src/desktop/workspace/ui/chat-views/chat-services.",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
 async function simulatorOff(page) {
   await page.locator("[data-session-row]").first().click()
   await page.getByRole("button", { name: "Pane actions" }).first().click()
@@ -652,6 +683,20 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
+async function touchOff(page) {
+  await simulatorOn(page)
+  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await page.getByRole("button", { name: "Repair", exact: true }).waitFor()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(400)
+}
+
+async function touchRepairing(page) {
+  await touchOff(page)
+  await page.getByRole("button", { name: "Repair", exact: true }).click()
+  await page.getByText("Repairing touch").waitFor()
+}
+
 async function agentAccess(page) {
   await simulatorOn(page)
   await page.locator("[data-agent-may]").click()
@@ -664,6 +709,15 @@ const simulatorScreens = [
   ["on", "", simulatorOn, { width: 1280, height: 860 }],
   ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
   ["agent-access", "", agentAccess, { width: 1280, height: 860 }],
+  ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
+  ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
+  ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
+  [
+    "getting-ready",
+    "?simulatorsOn=no-helper",
+    simulatorOff,
+    { width: 1280, height: 860 },
+  ],
   ["no-system", "?simulatorsOn=no-system", simulatorOff, { width: 1280, height: 860 }],
 ].map(([name, search, open, size]) => ({
   name: `simulator-${name}`,
@@ -1077,6 +1131,7 @@ export {
   companionInAdvanced,
   companionSources,
   companionScreens,
+  servicesScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

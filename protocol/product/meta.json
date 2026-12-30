@@ -169,7 +169,8 @@
       "sessions": ["sessions", "projects", "voice"],
       "work": ["artifacts", "issues", "plugins", "records", "workflows"],
       "cloud": ["cloud"],
-      "desk": ["window", "connection"]
+      "desk": ["window", "connection"],
+      "services": ["services"]
     },
     "verbs": {
       "accept": "Agree to what changed.",
@@ -241,6 +242,7 @@
       "renew": "Keep something from running out.",
       "reopen": "Take work again.",
       "reorder": "Replace the order of a list.",
+      "repair": "Make something that stopped working work again.",
       "replace": "Swap for a new one.",
       "request": "Ask somebody for approval.",
       "reset": "Go back to the start, losing what is there.",
@@ -265,8 +267,10 @@
       "sync": "Fetch what is new now.",
       "take": "Get the next piece of work. Nobody else gets it.",
       "tap": "Touch something on a screen once.",
+      "touch": "Tell one step of a finger that is on a screen.",
       "type": "Put text where the cursor is.",
       "unarchive": "Bring back from the archive.",
+      "undo": "Take back what was done last.",
       "uninstall": "Take a plugin and all it holds away.",
       "unlink": "Undo a link.",
       "unlock": "Open with a secret.",

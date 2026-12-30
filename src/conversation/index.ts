@@ -23,6 +23,18 @@ export {
 export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
 export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
+export { AgentViewCard } from "./ui/agent-view"
+export {
+  isViewCall,
+  isPlanCall,
+  NESSA_AGENT_TOOLS,
+  pressOn,
+  pressOnItsWay,
+  type AgentPlan,
+  type AgentView,
+  type AgentViewAction,
+  type ViewPress,
+} from "./model"
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,

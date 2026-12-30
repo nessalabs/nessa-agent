@@ -1058,6 +1058,12 @@
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
+    "simulators.touch": {
+      "area": "machines",
+      "client": "simulators.touch",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "simulators.type": {
       "area": "machines",
       "client": "simulators.type",
@@ -1067,6 +1073,12 @@
     "simulators.press": {
       "area": "machines",
       "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.repair": {
+      "area": "machines",
+      "client": "simulators.repair",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },

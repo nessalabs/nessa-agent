@@ -69,6 +69,7 @@ describe("sending", () => {
         )
       }
       const most = "é".repeat(MAX_MESSAGE_TEXT_BYTES / 2)
+      expect(await send("a\n".repeat(MAX_MESSAGE_TEXT_BYTES / 2))).toBe("too-long")
       expect(await send(`${most}x`)).toBe("too-long")
       expect(store.getState().workspace.composerText[sessionId]?.text).toBe(`${most}x`)
       expect(store.getState().workspace.outbox[sessionId]).toBeUndefined()

@@ -724,8 +724,10 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.stop": ["EmptyResult"],
   "simulators.tap": ["SimulatorSpot"],
   "simulators.drag": ["EmptyResult"],
+  "simulators.touch": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],
+  "simulators.repair": ["EmptyResult"],
   "simulators.install": ["EmptyResult"],
   "simulators.cancelInstall": ["EmptyResult"],
 }

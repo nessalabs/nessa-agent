@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_TEXT_BYTES, messageTextFits } from "@nessa/client/internal"
 import type { SubmissionDiagnostic } from "../../model"
 import {
   contentText,
@@ -5,13 +6,13 @@ import {
   messageImages,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
-  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   type CommandFailure,
   type Conversation,
   type ImageRefusal,
   type MessageContent,
   type UserTurn,
+  type ViewPress,
 } from "../../model"
 import { findConversation, replaceConversation, takeTurnId } from "../internal/ids"
 import { notUploaded } from "./release-uploads"
@@ -28,6 +29,7 @@ export function beginSend(
     retryTurnId?: string
     besideDraft?: boolean
     answersAsk?: string
+    press?: ViewPress
   },
 ): LocalTabs {
   const conv = findConversation(tabs, input.conversationId)
@@ -57,6 +59,7 @@ export function beginSend(
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
+    ...(input.press === undefined ? {} : { press: input.press }),
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,
   }
@@ -200,6 +203,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
     case "model-not-offered":
       return "The agent's account does not offer the model selected for this conversation, so the message was not sent. It is back in the draft; choose a model the picker offers."
+    case "view-changed":
     case "share-comment-only":
     case "agent-not-configured":
     case "agent-unsupported":
@@ -223,6 +227,12 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
     case "deletion-unrecorded":
       return undefined
   }
+}
+
+export function pressRefusalMessage(reason: CommandFailure): string {
+  return reason === "view-changed"
+    ? "That card changed first, so your answer was not sent."
+    : "Your answer was not sent. You can press the button again."
 }
 
 export function refusalReleasesImages(reason: CommandFailure): boolean {
@@ -292,10 +302,11 @@ export function declineReason(
   const text = contentText(content)
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
-  if (new TextEncoder().encode(text).length > MAX_SEND_TEXT_BYTES)
+  const paths = messageFiles(content).map(({ path }) => path)
+  if (!messageTextFits(text, paths))
     return {
       kind: "message-too-large",
-      message: `This gateway accepts up to ${MAX_SEND_TEXT_BYTES / 1024} KiB of text per message. Your draft has been kept.`,
+      message: `A message holds up to ${MAX_MESSAGE_TEXT_BYTES / 1024} KB of text, a little less when it is full of quotes and line breaks. Shorten it to send; your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
   const imageInput = conv.remote?.capabilities.imageInput
@@ -329,14 +340,15 @@ export function failSend(
   const reupload = outcome.kind === "refused" && outcome.reupload
   const conv = findConversation(tabs, conversationId)
   if (!conv) return tabs
-  const unwanted = failure === "question-changed"
+  const noLongerAsked = failure === "question-changed" || failure === "view-changed"
   const failedTurn = conv.turns.find(
     (turn) =>
       turn.from === "user" &&
       turn.turnId === executionId &&
-      (turn.receipt === "sending" || (unwanted && turn.receipt === "unknown")),
+      (turn.receipt === "sending" || (noLongerAsked && turn.receipt === "unknown")),
   )
-  if (!failedTurn) return tabs
+  if (failedTurn?.from !== "user") return tabs
+  const unwanted = noLongerAsked || (!uncertain && failedTurn.press !== undefined)
   const recoveredDraft =
     !uncertain &&
     !unwanted &&

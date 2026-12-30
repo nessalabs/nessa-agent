@@ -13,7 +13,7 @@ import {
   type SessionToolChange,
   type SessionToolStep,
 } from "@nessa/client/internal"
-import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
+import { NESSA_AGENT_TOOLS } from "../../../../conversation"
 import { answeredThreadId, isChatId } from "../../model/chat-id"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 

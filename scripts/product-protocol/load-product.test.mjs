@@ -77,7 +77,15 @@ function makeFixture(mutate) {
 
 test("loads sharded repository protocol", () => {
   const areas = loadProductAreaNames()
-  assert.deepEqual(areas, ["people", "machines", "sessions", "work", "cloud", "desk"])
+  assert.deepEqual(areas, [
+    "people",
+    "machines",
+    "sessions",
+    "work",
+    "cloud",
+    "desk",
+    "services",
+  ])
   const loaded = loadProductProtocol()
   assert.equal(loaded.manifest.handshakeMethod, "connection.authenticate")
   assert.ok(Object.keys(loaded.schema.$defs).length > 1000)

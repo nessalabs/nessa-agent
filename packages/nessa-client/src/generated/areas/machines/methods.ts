@@ -170,6 +170,7 @@ import type {
   SimulatorScreen,
   SimulatorSpot,
   SimulatorTapParams,
+  SimulatorTouchParams,
   SimulatorTypeParams,
   Simulators,
   SimulatorsCancelInstallParams,
@@ -1341,6 +1342,7 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.drag": {
@@ -1352,6 +1354,19 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
+      | "simulators_not_ready"
+  }
+  "simulators.touch": {
+    params: Omit<SimulatorTouchParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.type": {
@@ -1363,10 +1378,23 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.press": {
     params: Omit<SimulatorPressParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulator_touch_off"
+      | "simulators_not_ready"
+  }
+  "simulators.repair": {
+    params: Omit<SimulatorPowerParams, "requestId">
     result: EmptyResult
     requestId: true
     errors:
@@ -1535,8 +1563,10 @@ export const areaMethodNames = {
   SimulatorsStop: "simulators.stop",
   SimulatorsTap: "simulators.tap",
   SimulatorsDrag: "simulators.drag",
+  SimulatorsTouch: "simulators.touch",
   SimulatorsType: "simulators.type",
   SimulatorsPress: "simulators.press",
+  SimulatorsRepair: "simulators.repair",
   SimulatorsInstall: "simulators.install",
   SimulatorsCancelInstall: "simulators.cancelInstall",
 } as const
@@ -1685,8 +1715,10 @@ export const areaReadyMethods = [
   "simulators.stop",
   "simulators.tap",
   "simulators.drag",
+  "simulators.touch",
   "simulators.type",
   "simulators.press",
+  "simulators.repair",
   "simulators.install",
   "simulators.cancelInstall",
 ] as const
@@ -1835,8 +1867,10 @@ export const areaMethodGrants = {
   "simulators.stop": "simulators.manage",
   "simulators.tap": "simulators.manage",
   "simulators.drag": "simulators.manage",
+  "simulators.touch": "simulators.manage",
   "simulators.type": "simulators.manage",
   "simulators.press": "simulators.manage",
+  "simulators.repair": "simulators.manage",
   "simulators.install": "simulators.manage",
   "simulators.cancelInstall": "simulators.manage",
 } as const

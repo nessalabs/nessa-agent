@@ -20,3 +20,9 @@ pub use closure::SessionClosure;
 
 mod finish;
 pub use finish::ExecutionFinish;
+
+mod agent_view;
+pub use agent_view::{
+    check_view, check_views, hold_view, next_view, unhold_view, ViewBody, ViewFold, ViewIntent,
+    ViewRecord, ViewRefused, ViewStanding, ViewStep, ViewValueError,
+};

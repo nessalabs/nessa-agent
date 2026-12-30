@@ -1,4 +1,6 @@
 #![allow(clippy::disallowed_types)]
+mod work;
+
 use crate::{
     application::{Cleared, DroppedBranch, HeldWork, Project, Worktrees},
     domain::AwayError,
@@ -122,6 +124,7 @@ impl GitWorktrees {
         }
         command
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .env("LC_ALL", "C")
             .args([
                 "-c",

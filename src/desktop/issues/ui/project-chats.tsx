@@ -6,6 +6,7 @@ import { FocusView } from "@nessa-ui/react/focus-view"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { useNow } from "../../../clock"
+import { chatCard } from "../../chat-card/model/chat-card-mark"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -405,6 +406,7 @@ const ChatRow = memo(function ChatRow({
         as="button"
         className="project-chats-row"
         data-chat={sessionId}
+        {...chatCard(sessionId, "pointer")}
         data-status={session.status}
         leading={<AgentTile model={session.model} size={20} />}
         title={title}

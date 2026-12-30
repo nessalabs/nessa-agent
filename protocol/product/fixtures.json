@@ -1371,6 +1371,7 @@
     "root": "/Users/ada/src/nessa",
     "repository": {
       "name": "nessa",
+      "github": "nessalabs/nessa-agent",
       "branch": "feature",
       "baseRef": "refs/remotes/origin/HEAD",
       "baseCommit": "1111111111111111111111111111111111111111"

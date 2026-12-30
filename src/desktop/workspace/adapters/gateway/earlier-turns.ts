@@ -135,6 +135,7 @@ export function withPage(
     )
       turns.set(message.turn, kept)
   }
+  takeChangedViews(view, turns)
   const missed =
     page.truncated &&
     place !== undefined &&
@@ -204,6 +205,17 @@ function joinedTurn(head: HeldTurn, rest: HeldTurn): HeldTurn {
   }
 }
 
+function takeChangedViews(view: SessionView, turns: Map<number, HeldTurn>): void {
+  if (!view.changedViews) return
+  const changed = new Map(view.changedViews.map((each) => [each.viewId, each]))
+  for (const [place, turn] of turns) {
+    if (!turn.message.views?.some((held) => changed.has(held.viewId))) continue
+    const views = turn.message.views.map((held) => changed.get(held.viewId) ?? held)
+    const now = { ...turn, message: { ...turn.message, views } }
+    if (!sameHeld(turn, now)) turns.set(place, now)
+  }
+}
+
 function admitted(view: SessionView, turn: HeldTurn, read = false): HeldTurn | undefined {
   const listed = view.messages.find((each) => each.turn === turn.message.turn)
   if (!listed) return turn.end === undefined && finished(turn.message) ? turn : undefined
@@ -257,6 +269,7 @@ export function absorbed(
     if (!kept) turns.delete(place)
     else turns.set(place, was && sameHeld(was, kept) ? was : kept)
   }
+  takeChangedViews(view, turns)
   if (forks === held.forks && sameTurns(turns, held.turns)) return held
   return {
     turns,
@@ -275,6 +288,7 @@ function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
     x.status === y.status &&
     x.userText === y.userText &&
     JSON.stringify(x.plan) === JSON.stringify(y.plan) &&
+    JSON.stringify(x.views) === JSON.stringify(y.views) &&
     x.startsAt?.part === y.startsAt?.part &&
     x.startsAt?.byte === y.startsAt?.byte &&
     x.parts.length === y.parts.length &&

@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
-    comes_before_the_work, error_code, AgentPlace, AskForBase, Base, BaseRefused,
-    ConversationFolder, EnvironmentFuture, WorkingCopies,
+    comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, Base, BaseRefused,
+    ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkingCopies,
 };
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -43,6 +43,20 @@ impl WorkingCopies for Copies {
         let last = asked.iter().rfind(|ask| ask.chat == *chat);
         let base = last.and_then(|ask| ask.base.as_ref());
         Ok(base.filter(|base| base.own_copy).map(|_| COPY.into()))
+    }
+
+    fn work(
+        &self,
+        _: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn change_work(
+        &self,
+        _: AskForWork,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async { Ok(WorkOutcome::NoWorktree) })
     }
 }
 

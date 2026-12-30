@@ -204,6 +204,42 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
+  it("ends the turn with the card it shows and draws no step for the call (CHATVIEW-007)", () => {
+    const views = [
+      {
+        viewId: "0123456789abcdef0123456789abcdef",
+        version: "1.0",
+        state: "open" as const,
+        kind: "message" as const,
+        message: { to: "Mia", text: "Running late." },
+        fallback: "A message to Mia is ready.",
+      },
+    ]
+    const drawn = (status: "completed" | "failed") =>
+      transcriptFrom(
+        view("a", {
+          messages: [
+            turn({
+              views,
+              parts: [{ offset: 0, kind: "tool", text: "", toolId: "v1", noticeId: "" }],
+            }),
+          ],
+          tools: [
+            tool({
+              toolId: "v1",
+              status,
+              mcp: { server: "nessa-agents", tool: "show_view" },
+            }),
+          ],
+        }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      ).messages.find((message) => message.role === "agent")
+    expect(drawn("completed")).toMatchObject({ parts: [], views })
+    expect(drawn("failed")).toMatchObject({ parts: [{ kind: "step" }], views })
+  })
+
   it("names the attempt whose plan each reply ends with, as its message carries it, and draws no plan call as a step", () => {
     const planCall = (
       toolId: string,
