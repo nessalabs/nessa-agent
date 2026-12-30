@@ -1560,6 +1560,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const modelId = message.selection?.modelId ?? model.modelId
       const mode =
         !message.queued &&
+        !message.press &&
         !start &&
         known !== undefined &&
         known.messages.some((turn) => turn.status === "running") &&
@@ -1586,6 +1587,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
             ...(message.artifact ? { artifact: message.artifact } : {}),
+            ...(message.press ? { press: message.press } : {}),
             mode,
           })
         } catch (error) {
@@ -2516,6 +2518,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.SessionDeleted:
       return "unknown-session"
     case SessionErrorCode.StalePermission:
+    case SessionErrorCode.ViewChanged:
     case SessionErrorCode.AskNotSettled:
       return "not-waiting"
     case SessionErrorCode.AgentNotConfigured:

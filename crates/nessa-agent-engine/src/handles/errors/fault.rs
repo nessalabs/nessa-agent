@@ -241,6 +241,7 @@ impl Read {
             AgentError::RefusedAfterSave => Fault::HostRefused,
             AgentError::AfterSaveUnavailable => Fault::HostUnavailable,
             AgentError::UnknownApp(why) => Fault::Input(InputRefusal::UnknownApp(*why)),
+            AgentError::ViewChanged => Fault::Input(InputRefusal::ViewChanged),
             AgentError::UserImage(why) => Fault::Input(InputRefusal::ImageBytes(*why)),
             AgentError::UserFile(why) => Fault::Input(InputRefusal::File(*why)),
             AgentError::ImageInputRefused(why) => Fault::Input(InputRefusal::Image(*why)),

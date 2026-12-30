@@ -1976,3 +1976,7 @@ async fn spec_artstore_012_half_finished_chat_deletion_recovers_via_finish_delet
     );
     assert!(linked(&fixture).await.is_empty());
 }
+
+#[cfg(unix)]
+#[path = "show_view.rs"]
+mod show_view_tests;

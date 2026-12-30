@@ -15,6 +15,7 @@ import { quotedMessageOf } from "../../model/quoted-selections"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, useId, type ReactNode } from "react"
 import { PlanInChat } from "./plan-in-chat"
+import { AgentViews } from "./agent-views"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState, useKeptState } from "@nessa-ui/react/lib/kept-state"
@@ -357,6 +358,9 @@ function MessageRow({
         })}
         {message.plan !== undefined && message.working !== true ? (
           <PlanInChat sessionId={sessionId} executionId={message.plan} />
+        ) : null}
+        {message.views ? (
+          <AgentViews sessionId={sessionId} views={message.views} />
         ) : null}
       </div>
       {message.terminal && !message.terminal.onMessage ? (

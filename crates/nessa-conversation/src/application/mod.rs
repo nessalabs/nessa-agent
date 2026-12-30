@@ -297,8 +297,8 @@ pub use service::{
     LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS,
     MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL,
     PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
-    WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL,
+    UPDATE_PLAN_TOOL, WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
@@ -323,7 +323,8 @@ pub use service::{
     SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, ViewWrite, ViewWriteError,
+    MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};

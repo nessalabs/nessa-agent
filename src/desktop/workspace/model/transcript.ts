@@ -1,4 +1,6 @@
 import type {
+  AgentView,
+  ViewPress,
   PublishAsk,
   BrowserAnswered,
   BrowserAsk,
@@ -207,6 +209,8 @@ export interface TurnMessage {
   readonly defaultProfileRequestId?: string
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly press?: ViewPress
+  readonly views?: readonly AgentView[]
   readonly personWords?: readonly PersonWords[]
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true
@@ -411,7 +415,8 @@ export interface Transcript {
 
 export const endsBelow = (message: TurnMessage): boolean =>
   (message.terminal !== undefined && !message.terminal.onMessage) ||
-  (message.plan !== undefined && message.working !== true)
+  (message.plan !== undefined && message.working !== true) ||
+  message.views !== undefined
 
 export const drawsNothing = (message: Message): boolean =>
   message.role === "agent" && message.parts.length === 0 && !endsBelow(message)

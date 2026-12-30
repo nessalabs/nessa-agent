@@ -1,4 +1,5 @@
 pub(super) mod agent_tools;
+mod app_call_values;
 pub(super) mod app_calls;
 pub(in crate::application) mod browser_act;
 mod browser_answers;
@@ -8,6 +9,7 @@ pub(super) mod directory_tools;
 pub(super) mod linked_folders;
 pub(super) mod project_messages;
 pub(super) mod terminals;
+mod tool_names;
 pub(super) mod workspace_windows;
 
 use super::wiring::{BrowserActsWiring, BrowserReadsWiring};

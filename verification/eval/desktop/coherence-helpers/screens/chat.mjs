@@ -34,6 +34,19 @@ const sideChatSources = [
   "src/desktop/workspace/ui/panes/side-chat.css",
 ]
 
+const messageCardSources = [
+  "src/conversation/ui/agent-view.",
+  "src/desktop/workspace/ui/transcript/agent-views.",
+]
+
+async function openMessageCards(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Back up the NAS")
+  await page.getByRole("option", { name: /Back up the NAS to B2/ }).click()
+  await page.locator('[data-view-state="open"]').waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function openSideChat(page) {
   await page.getByRole("button", { name: "Pane actions" }).first().click()
   await page.getByRole("menuitem", { name: "Start side chat" }).click()
@@ -204,6 +217,28 @@ export const screens = [
   boxScreen("agents-reply", openAgentsReply, [
     "src/desktop/workspace/ui/overview/reply-pill.",
   ]),
+  {
+    name: "message-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openMessageCards,
+    sources: messageCardSources,
+  },
+  {
+    name: "message-cards-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 420, height: 900 },
+    open: async (page) => {
+      await openMessageCards(page)
+      await page.keyboard.press("Tab")
+      await page.locator('[data-view-state="open"] button').last().focus()
+    },
+    sources: messageCardSources,
+  },
   {
     name: "side-chat",
     page: "/desktop.html",

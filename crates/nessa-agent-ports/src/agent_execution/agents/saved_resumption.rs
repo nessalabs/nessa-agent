@@ -266,6 +266,7 @@ pub fn successor_request(
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?
     .sent_by(original.sender().clone())
+    .pressing(original.press().cloned())
     .passing_on(original.person_words().to_vec())
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     Ok(ExecutionRequest {

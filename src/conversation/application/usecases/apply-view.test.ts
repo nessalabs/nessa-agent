@@ -792,3 +792,56 @@ it("[MODEL-034|test|panel-reads-view-agent] keeps the chat's own agent and model
   })
   expect(projected.remote).toMatchObject({ agent: "codex", model: "no-longer-offered" })
 })
+
+const card = {
+  viewId: "0123456789abcdef0123456789abcdef",
+  version: "1.0",
+  state: "open" as const,
+  kind: "message" as const,
+  message: { to: "Mia", text: "Running late." },
+  actions: [{ id: "send", label: "Send", answer: "Send it." }],
+  fallback: "A message to Mia is ready.",
+}
+const showing = (views: NonNullable<ConversationView["messages"][number]["views"]>) => ({
+  ...view,
+  messages: [{ ...view.messages[0], parts: [], views }],
+})
+
+it("keeps a turn that only shows a card, and redraws it when the card changes (CHATVIEW-007)", () => {
+  const shown = applyView(conversation("tab"), showing([card]))
+  const drawn = (tab: typeof shown) => tab.turns.find((turn) => turn.from === "assistant")
+  expect(drawn(shown)).toMatchObject({ views: [card] })
+  expect(applyView(shown, showing([{ ...card }])).turns).toBe(shown.turns)
+  const answered = { ...card, state: "answered" as const, pressed: "send" }
+  expect(drawn(applyView(shown, showing([answered])))).toMatchObject({
+    views: [answered],
+  })
+})
+
+it("takes back a refused press and leaves the draft alone (CHATVIEW-009)", () => {
+  const press = { viewId: card.viewId, version: card.version, action: "send" }
+  const pressed = (failure: "view-changed" | "conversation-capacity") => {
+    const tabs = emptyLocalTabs()
+    const id = tabs.activeId
+    const sent = beginSend(tabs, {
+      content: textContent("Send it."),
+      conversationId: id,
+      executionId: "press",
+      actionId: "request",
+      mode: "queued",
+      besideDraft: true,
+      press,
+    })
+    expect(sent.conversations[0].turns).toMatchObject([{ press }])
+    return failSend(
+      sent,
+      id,
+      "press",
+      "No.",
+      { kind: "refused", reupload: false },
+      failure,
+    ).conversations[0]
+  }
+  for (const failure of ["view-changed", "conversation-capacity"] as const)
+    expect(pressed(failure)).toMatchObject({ turns: [], draft: [], error: "No." })
+})
