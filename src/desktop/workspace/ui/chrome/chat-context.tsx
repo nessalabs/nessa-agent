@@ -3,7 +3,7 @@ import { conversationLeasePlace } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
-import { SavePublishedFile } from "../../../../conversation"
+import { isVideoFile, SavePublishedFile } from "../../../../conversation"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { openView, toggleChatContextSection } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -135,7 +135,11 @@ function Outputs({
                 title={file.title ?? file.name}
                 onClick={() => open(key)}
               >
-                <DesktopIcon name="file" size={16} aria-hidden="true" />
+                <DesktopIcon
+                  name={isVideoFile(file.mediaType) ? "videoKind" : "file"}
+                  size={16}
+                  aria-hidden="true"
+                />
                 <span className="chat-context-name">{file.title ?? file.name}</span>
                 <span className="chat-context-trail">{formatFileSize(file.size)}</span>
               </button>

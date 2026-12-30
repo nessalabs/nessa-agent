@@ -180,14 +180,12 @@ function BrowserTabPage({
         if (caret instanceof HTMLElement && !split.element.contains(caret)) caret.blur()
       }}
       onPrivateChange={(priv) => {
-        const url = priv ? tab.url : ""
-        const title = priv ? (tab.title ?? null) : null
         if (parkedKey) {
           dispatch(
             issuesActions.parkedRetitled({
               key: parkedKey,
-              url,
-              title,
+              url: priv ? tab.url : "",
+              title: priv ? (tab.title ?? null) : null,
               private: priv,
               ...(priv && tab.cloud !== undefined ? { cloud: tab.cloud } : {}),
             }),
@@ -195,8 +193,6 @@ function BrowserTabPage({
           return
         }
         dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
-        if (!priv)
-          dispatch(issuesActions.browserMoved({ project, tab: tab.id, url, title }))
       }}
       onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
       onOpenBookmarks={() => dispatch(issuesActions.bookmarksOpened({ project }))}

@@ -3,7 +3,7 @@ id: desktop-workspace-project-tab-places
 title: Keep each tab, parked tab and split in one place
 kind: statechart
 status: implemented
-sourceRevision: "e48dc5821e51f89b6c4f1475faa1bda02b150506"
+sourceRevision: "474596adb11f44dea463e15324f0903373d13fc3"
 parent: desktop-workspace
 summary: A project's tabs sit in its strip, or parked on the pill at the strip's
   right end. One function says which tab is shown, scoped to the shown project,
@@ -116,6 +116,10 @@ The same moves run against the real reducers in `places-parking.test.ts`, and
 the layout swap in `project-tabs-root.test.ts` and `tab-layouts.test.ts`.
 `project-places-random.test.ts` runs random moves on the whole window's
 store, with terminals, loose tab groups and artifacts, which the model leaves out.
+
+When Nessa starts again, tabs and parked tabs are in the place they had
+([after Nessa starts again](project-tabs.md#after-nessa-starts-again)). No
+parked tab is shown, and the stashed layouts start empty.
 
 A chat that has not started is renamed when its project moves to another
 gateway. Every tab that names it follows, also an artifact tab whose chat is

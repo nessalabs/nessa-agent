@@ -23,6 +23,7 @@ import {
   setUsageLimitAutoContinue,
 } from "../../adapters/store/commands"
 import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
+import { useWatchedRow } from "./watched-row"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
   selectChatPlace,
@@ -672,9 +673,13 @@ export const Transcript = memo(function Transcript({
     travel,
     scrollRef,
   })
+  const watched = useWatchedRow(scrollRef, loaded)
   const kept = useMemo(
-    () => (visit.keep.length === 0 ? keptRows : [...keptRows, ...visit.keep]),
-    [keptRows, visit.keep],
+    () =>
+      visit.keep.length === 0 && watched === null
+        ? keptRows
+        : [...keptRows, ...visit.keep, ...(watched === null ? [] : [watched])],
+    [keptRows, visit.keep, watched],
   )
 
   const sizesByChatRef = useRef(new Map<string, Map<string, number>>())

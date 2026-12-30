@@ -9,6 +9,9 @@
     { "mediaType": "text/csv", "chip": "file", "library": "spreadsheet" },
     { "mediaType": "application/pdf", "chip": "file", "library": "pdf" },
     { "mediaType": "image/png", "chip": "file", "library": "image" },
+    { "mediaType": "video/mp4", "chip": "file", "library": "video" },
+    { "mediaType": "video/webm", "chip": "file", "library": "video" },
+    { "mediaType": "video/quicktime", "chip": "file", "library": "video" },
     { "mediaType": "application/json", "chip": "file", "library": "data" },
     { "mediaType": "application/octet-stream", "chip": "file", "library": "other" }
   ]
