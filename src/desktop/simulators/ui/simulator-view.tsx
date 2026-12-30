@@ -180,7 +180,7 @@ export function SimulatorView({
         <span
           className="phone-trouble"
           role="status"
-          title={note ? undefined : trouble?.reason}
+          title={note ?? trouble?.reason ?? trouble?.words}
         >
           {note ?? trouble?.words}
         </span>
