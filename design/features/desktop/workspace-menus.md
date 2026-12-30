@@ -24,7 +24,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **MENU-001**: Pane action menu rows lead with icons at 30 px height, the composer access menu aligns its right edge with the composer card, and the Agents overview filter menu aligns shortcut digits with checks before them, applies choices by digit key, and leaves the conversation usable afterward.
+- **MENU-001**: Pane action menu rows lead with icons at 30 px height, the composer access menu aligns its right edge with its control, and the Agents overview filter menu aligns shortcut digits with checks before them, applies choices by digit key, and leaves the conversation usable afterward.
   Required scenarios: pane-access-and-overview-filter-menus
 
 ## Plan

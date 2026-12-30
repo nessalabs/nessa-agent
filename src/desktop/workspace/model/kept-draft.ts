@@ -1,6 +1,7 @@
 import type { AccessMode } from "./access"
 import { isFileLost, type DraftImage } from "./draft-images"
 import { parseQualifiedId, qualifyEntityId } from "./gateway-id"
+import type { BaseChoice } from "./chat-base"
 import type { QuotedSelection } from "./quoted-selections"
 import type { Draft } from "./session-lifecycle"
 import type { TurnMessage } from "./transcript"
@@ -26,6 +27,7 @@ export interface KeptDraft {
   readonly sideOf?: string
   readonly model?: ModelRef
   readonly access?: AccessMode
+  readonly base?: BaseChoice
 }
 
 export type KeptDrafts = Readonly<Record<string, KeptDraft>>
@@ -48,11 +50,12 @@ export function keptDraftChanges(
 export function keptDraftUnder(kept: KeptDraft, gatewayId: string): KeptDraft {
   if (parseQualifiedId(kept.sessionId).gatewayId === gatewayId) return kept
   const at = (id: string) => qualifyEntityId(gatewayId, parseQualifiedId(id).rawId)
-  const { sessionId, sideOf, draft, started } = kept
+  const { sessionId, sideOf, draft, started, base } = kept
   return {
     ...kept,
     sessionId: at(sessionId),
     ...(sideOf === undefined ? {} : { sideOf: at(sideOf) }),
+    ...(base ? { base: { ...base, channelId: at(base.channelId) } } : {}),
     ...(draft
       ? { draft: { ...draft, id: at(draft.id), channelId: at(draft.channelId) } }
       : {}),
@@ -82,7 +85,8 @@ function sameKeptDraft(a: KeptDraft, b: KeptDraft): boolean {
     a.started === b.started &&
     a.sideOf === b.sideOf &&
     a.model === b.model &&
-    a.access === b.access
+    a.access === b.access &&
+    a.base === b.base
   )
 }
 

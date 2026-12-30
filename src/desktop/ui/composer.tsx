@@ -27,6 +27,7 @@ import {
 } from "./composer-dictation"
 import { caretAfterWords } from "../workspace/model/spoken-words"
 import { useComposerFit } from "./composer-fit"
+import { ComposerBasePicker, type ComposerBase } from "./composer-base-picker"
 import { ComposerAccessPicker } from "./composer-access-picker"
 import { ComposerMore } from "./composer-more"
 import { ComposerModelPicker, ModelMark } from "./catalogue-model-picker"
@@ -77,6 +78,7 @@ export function Composer({
   unsendable,
   onStop,
   access: givenAccess,
+  base,
   voice,
   dictation,
   text,
@@ -99,6 +101,7 @@ export function Composer({
   unsendable?: ComposerNote
   onStop?: { readonly stop: () => void; readonly stopping?: boolean }
   access?: ComposerAccess
+  base?: ComposerBase
   voice?: ComposerVoice
   dictation?: ComposerDictation
   text: string
@@ -397,6 +400,12 @@ export function Composer({
       </div>
       {below && settings ? (
         <div className="desktop-composer-strip">
+          {base ? (
+            <>
+              <ComposerBasePicker base={base} side={opens} />
+              <span className="desktop-composer-gap" aria-hidden="true" />
+            </>
+          ) : null}
           {profile ? null : <ComposerAccessPicker access={access} side={opens} />}
           {chooser}
         </div>

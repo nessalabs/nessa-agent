@@ -262,6 +262,7 @@ it("offers no Attach without an owner for attachments", async () => {
   await act(async () =>
     root.render(
       <Composer
+        layout="line"
         page={false}
         onPageChange={() => {}}
         text=""
@@ -655,6 +656,7 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
   await act(async () =>
     root.render(
       <Composer
+        layout="line"
         page={false}
         onPageChange={() => {}}
         onSend={() => {}}

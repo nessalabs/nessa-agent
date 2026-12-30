@@ -39,6 +39,7 @@ import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerDictation } from "../../../dictation"
 import { useComposerAccess } from "./composer-access"
+import { useComposerBase } from "./composer-base"
 import { ComposerCompanions } from "./composer-companions"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
@@ -116,6 +117,7 @@ export const PaneHome = memo(function PaneHome({
   const { changeModel } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const access = useComposerAccess(sessionId)
+  const base = useComposerBase(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
   const dictation = useComposerDictation(sessionId)
@@ -147,6 +149,7 @@ export const PaneHome = memo(function PaneHome({
       unsendable={secrets.note ?? unsendable}
       onModelChange={changeModel}
       access={access}
+      base={base}
       images={images}
       quotes={quotes}
       text={draft?.text ?? ""}
@@ -249,6 +252,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const voice = useComposerVoice(sessionId)
   const dictation = useComposerDictation(sessionId)
   const access = useComposerAccess(sessionId)
+  const base = useComposerBase(sessionId)
   const images = useComposerImages(sessionId)
   const quotes = useComposerQuotes(sessionId)
   const nothingSaid = useWorkspaceSelector((state) => {
@@ -312,6 +316,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         voice={voice}
         dictation={dictation}
         access={access}
+        base={base}
         images={images}
         quotes={quotes}
         companions={<ComposerCompanions sessionId={sessionId} />}
