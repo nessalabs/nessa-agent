@@ -105,6 +105,7 @@ struct World {
     press: Press,
     pressed: u32,
     on_show: Option<OnShow>,
+    shows_next: Option<Option<OnShow>>,
     counts: Vec<Count>,
 }
 
@@ -122,6 +123,9 @@ impl Thing for FakeThing {
     fn now(&self) -> Result<Seen, Cannot> {
         Ok(self.0.with(|world| {
             world.now += world.slow;
+            if let Some(next) = world.shows_next.take() {
+                world.on_show = next;
+            }
             world.seen.clone()
         }))
     }
@@ -211,6 +215,7 @@ impl Bench {
             press: Press::Taken,
             pressed: 0,
             on_show: None,
+            shows_next: None,
             counts: Vec::new(),
         })));
         let things = Arc::new(Mac(fake.clone()));
@@ -448,6 +453,40 @@ fn spec_onscreen_029_the_gateway_waits_longer_than_the_host() {
     let (seconds, _) = after.split_once(')').unwrap();
     let seconds: u64 = seconds.parse().unwrap();
     assert!(seconds * 1_000 >= LATEST_MS + SHOWN_MS);
+}
+
+#[test]
+fn spec_onscreen_028_a_card_that_goes_stops_the_click_until_it_is_made() {
+    let gone: Act = |bench| bench.fake.with(|world| world.on_show = None);
+    let another: Act = |bench| {
+        bench.fake.with(|world| {
+            world.on_show = Some(OnShow {
+                click: 99,
+                is_attended: false,
+            });
+        });
+    };
+    for goes in [gone, another] {
+        for during_the_last_look in [false, true] {
+            let bench = Bench::new("Send");
+            let mut ending = bench.armed("Send", Kind::Changes);
+            bench.clicks.says(None, Said::Yes);
+            assert!(bench.clicks.tick());
+            if during_the_last_look {
+                let on_show = bench.fake.with(|world| world.on_show);
+                goes(&bench);
+                bench.fake.with(|world| {
+                    let next = std::mem::replace(&mut world.on_show, on_show);
+                    world.shows_next = Some(next);
+                });
+            } else {
+                goes(&bench);
+            }
+            bench.clicks.press();
+            assert_eq!(ending.try_recv(), Ok(End::Refused(Cannot::Stopped)));
+            assert_eq!(bench.pressed(), 0);
+        }
+    }
 }
 
 #[test]

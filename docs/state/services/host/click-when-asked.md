@@ -65,7 +65,7 @@ stateDiagram-v2
     Armed --> Stopped: Escape, Don't, another key or click, or the card goes / give the keys back
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
-    Agreed --> Stopped: a No came before the click was made
+    Agreed --> Stopped: a No came, or the card went, before the click was made
     Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked
     Agreed --> Clicked: all is as it was shown / click once
     Agreed --> Unsure: the app didn't say whether it took the click

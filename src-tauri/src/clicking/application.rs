@@ -179,19 +179,28 @@ impl Pending {
     fn why_over(&self, on_show: Option<OnShow>, turns: &dyn Turns, now: u64) -> Option<Cannot> {
         let passed = now.saturating_sub(self.asked_at);
         let is_shown = on_show.is_some_and(|shown| shown.click == self.click);
+        let is_late = self.needs_card() && now.saturating_sub(self.waits_from) > SHOWN_MS;
         if turns.process_of(&self.turn).is_none() {
             Some(Cannot::Over)
         } else if !turns.is_in_front(self.process) {
             Some(Cannot::OtherApp)
         } else if self.was_shown && !is_shown {
             Some(Cannot::Stopped)
-        } else if !self.was_shown && now.saturating_sub(self.waits_from) > SHOWN_MS {
+        } else if !self.was_shown && is_late {
             Some(Cannot::NotShown)
-        } else if passed > MOST_MS {
-            Some(Cannot::NotAnswered)
+        } else if self.is_agreed() {
+            (passed > LATEST_MS).then_some(Cannot::AppSilent)
         } else {
-            None
+            (passed > MOST_MS).then_some(Cannot::NotAnswered)
         }
+    }
+
+    fn needs_card(&self) -> bool {
+        self.kind != Kind::Asked
+    }
+
+    fn is_agreed(&self) -> bool {
+        matches!(self.phase, Phase::Agreed(_) | Phase::Pressing)
     }
 
     fn step(
@@ -385,7 +394,7 @@ impl Clicks {
             let mut desk = held(&self.desk);
             let desk = &mut *desk;
             if let Some(pending) = &mut desk.pending {
-                let is_waiting = matches!(pending.phase, Phase::Asked | Phase::Armed { .. });
+                let is_waiting = !pending.is_agreed();
                 let said = is_waiting.then(|| desk.said.take()).flatten();
                 let shown = on_show.filter(|shown| shown.click == pending.click);
                 let mut over = is_waiting
@@ -431,7 +440,7 @@ impl Clicks {
     }
 
     pub fn press(&self) {
-        let (process, turn, thing, before, by, asked_at) = {
+        let (thing, before, by) = {
             let mut desk = held(&self.desk);
             let Some(pending) = &mut desk.pending else {
                 return;
@@ -440,34 +449,25 @@ impl Clicks {
                 return;
             };
             pending.phase = Phase::Pressing;
-            let (turn, seen) = (pending.turn.clone(), pending.seen.clone());
-            let asked_at = pending.asked_at;
-            (
-                pending.process,
-                turn,
-                pending.thing.clone(),
-                seen,
-                by,
-                asked_at,
-            )
+            (pending.thing.clone(), pending.seen.clone(), by)
         };
         let ready = || {
-            let now = thing.now()?;
-            if !now.is_as(&before) {
-                Err(Cannot::Moved)
-            } else if self.turns.process_of(&turn).is_none() {
-                Err(Cannot::Over)
-            } else if !self.turns.is_in_front(process) {
-                Err(Cannot::OtherApp)
-            } else if self.things.keys_held() {
-                Err(Cannot::KeysHeld)
-            } else if said_no(&held(&self.desk)) {
-                Err(Cannot::Stopped)
-            } else if self.things.now_ms().saturating_sub(asked_at) > LATEST_MS {
-                Err(Cannot::AppSilent)
-            } else {
-                Ok(())
+            if !thing.now()?.is_as(&before) {
+                return Err(Cannot::Moved);
             }
+            if self.things.keys_held() {
+                return Err(Cannot::KeysHeld);
+            }
+            let on_show = self.shows.on_show();
+            let desk = held(&self.desk);
+            let pending = desk.pending.as_ref().ok_or(Cannot::Over)?;
+            if said_no(&desk) {
+                return Err(Cannot::Stopped);
+            }
+            let now = self.things.now_ms();
+            pending
+                .why_over(on_show, self.turns.as_ref(), now)
+                .map_or(Ok(()), Err)
         };
         let mut ended = match ready() {
             Err(cannot) => End::Refused(cannot),
