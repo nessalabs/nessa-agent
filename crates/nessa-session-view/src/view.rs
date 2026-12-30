@@ -59,6 +59,8 @@ pub struct ConversationView {
     pub setup: Vec<ConversationSetup>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub companions: Vec<ConversationCompanion>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub changed_views: Vec<super::agent_view::ConversationAgentView>,
     pub artifacts: Vec<ConversationArtifact>,
     pub artifacts_total: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -224,6 +226,8 @@ pub struct ConversationMessage {
     pub uploads: Vec<ConversationUploadedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artifact: Option<ConversationArtifactAsk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub press: Option<super::agent_view::ConversationViewPress>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub person_words: Vec<ConversationPersonWords>,
     #[serde(rename = "mcpApp", skip_serializing_if = "Option::is_none")]
@@ -245,6 +249,8 @@ pub struct ConversationMessage {
     pub turn_facts: Option<ConversationTurnFacts>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<super::plan::ConversationAgentPlan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<super::agent_view::ConversationAgentView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

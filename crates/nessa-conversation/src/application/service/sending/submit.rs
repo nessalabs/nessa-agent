@@ -9,6 +9,7 @@ use super::super::{
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::turn_origins::{owner_wrote, TurnOrigin};
+use super::views::check_press;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -214,6 +215,16 @@ impl ConversationService {
             .into_iter()
             .map(|file| LinkedFile::new(file.path).map_err(|_| ConversationError::InvalidInput))
             .collect::<Result<Vec<_>, _>>()?;
+        if message.press.is_some()
+            && !(images.is_empty()
+                && files.is_empty()
+                && message.uploads.is_empty()
+                && message.artifact.is_none()
+                && message.expected_ask_id.is_none()
+                && !message.returns_ask)
+        {
+            return Err(ConversationError::InvalidInput);
+        }
         let message = UserMessage::new(
             prompt,
             images,
@@ -251,6 +262,7 @@ impl ConversationService {
                 })
                 .transpose()?,
         )
+        .pressing(message.press)
         .passing_on(
             message
                 .person_words
@@ -501,10 +513,14 @@ impl ConversationService {
             {
                 Err(ConversationError::InvalidInput)?;
             }
+            if message.press.is_some() && matches!(mode, SubmissionMode::Steer) {
+                Err(ConversationError::InvalidInput)?;
+            }
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
             let returns_ask = message.returns_ask;
             let follows_up = message.follow_up_of.is_some();
+            let presses = message.press.is_some();
             let voice_grant_id = message.voice_grant_id.clone();
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
@@ -614,6 +630,13 @@ impl ConversationService {
                     })
                     .await
                     .flatten();
+                if original.is_none() && message.press().is_some() {
+                    live.agent
+                        .session()
+                        .read_snapshot(|snapshot| check_press(snapshot, &message))
+                        .await
+                        .unwrap_or(Err(ConversationError::Unavailable))?;
+                }
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {
                         if !matches!(
@@ -1032,7 +1055,7 @@ impl ConversationService {
                 return Err(ConversationError::TurnRunning.into());
             }
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
-            let settler = (writer.is_person() && !follows_up)
+            let settler = (writer.is_person() && !follows_up && !presses)
                 .then(|| {
                     super::super::reviewing::settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),

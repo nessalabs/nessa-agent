@@ -98,6 +98,7 @@ pub mod posts;
 pub mod queued_turn;
 #[doc(hidden)]
 pub mod turn_outcomes;
+pub mod views;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};
 #[doc(hidden)]
 pub mod queue_validation;
@@ -145,6 +146,7 @@ pub use storage::{
     SubmissionAcknowledgement, SubmissionEffect, UnreadablePart,
 };
 pub use turn_outcomes::{HostTurnOutcome, TurnOutcomeError, TurnOutcomeRecord};
+pub use views::{ViewPressRefused, ViewRecordError};
 
 #[doc(hidden)]
 pub use transcript::CommittedTransactionState;

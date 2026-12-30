@@ -36,6 +36,7 @@ fn refused_before_acting(command: ChatCommand, error: &ConversationError) -> boo
         (ChatCommand::Submit | ChatCommand::ShowAnyway, ConversationError::AskChanged) => {
             return true
         }
+        (ChatCommand::Submit, ConversationError::ViewChanged) => return true,
         (ChatCommand::ResetSandbox, ConversationError::RevisionChanged) => return true,
         (
             ChatCommand::Close,

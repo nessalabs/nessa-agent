@@ -820,6 +820,7 @@ impl Agent {
         let admission_generation =
             format!("{}:{}", self.inner.instance_id, work.provider_generation());
         let effort_level = self.effort_level();
+        let press = input.user_message.press().cloned();
         let notice = submitter.admission.clone();
         let message = self.message_id(&id).await;
         let result = Self::accept_pending(
@@ -843,6 +844,7 @@ impl Agent {
             admission_generation,
             effort_level,
             self.provider_identity(),
+            press,
         ));
         let audit = self
             .record_scheduling_audit(audit_record, "queue_admission")
@@ -1659,6 +1661,7 @@ impl Agent {
                         .provider_generation()
                 );
                 let effort_level = configured.effort_level();
+                let press = input.user_message.press().cloned();
                 let result = Self::accept_pending(
                     &mut scheduler,
                     id.clone(),
@@ -1680,6 +1683,7 @@ impl Agent {
                     admission_generation,
                     effort_level,
                     configured.identity(),
+                    press,
                 ));
                 let audit = self
                     .record_scheduling_audit(audit_record, "steering_queue_admission")

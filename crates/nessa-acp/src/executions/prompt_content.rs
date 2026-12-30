@@ -153,6 +153,7 @@ pub(crate) fn fits_one_frame(
         };
         TEXT_BLOCK_BYTES + json_string_bytes(&artifact) + unresolved
     });
+    let press = press_text(message).map_or(0, |press| TEXT_BLOCK_BYTES + json_string_bytes(&press));
     let person_words =
         person_words_text(message).map_or(0, |words| TEXT_BLOCK_BYTES + json_string_bytes(&words));
     let uploads = message.uploads().len() as u64
@@ -167,6 +168,7 @@ pub(crate) fn fits_one_frame(
         + notes
         + agent
         + artifact
+        + press
         + person_words
         + text
         + images
@@ -333,6 +335,20 @@ fn artifact_text(message: &UserMessage) -> Option<String> {
         entry["commentId"] = json!(comment);
     }
     Some(format!("{ARTIFACT_PREAMBLE}{entry}"))
+}
+
+const PRESS_ENTRY_SYNTAX: &str = r#"{"viewId":"","revision":4294967295,"action":""}"#;
+
+const PRESS_PREAMBLE: &str = "The person pressed this button of a view you showed with show_view; the message that follows is the answer you gave that button. Change the view, or end it once what it asked is settled:\n";
+
+fn press_text(message: &UserMessage) -> Option<String> {
+    let press = message.press()?;
+    let entry = json!({
+        "viewId": press.view().to_string(),
+        "revision": press.version().revision(),
+        "action": press.action(),
+    });
+    Some(format!("{PRESS_PREAMBLE}{entry}"))
 }
 
 const AGENT_ORIGIN_PREAMBLE: &str = "Agent-authored input (source identity, not owner authority): ";
@@ -533,6 +549,11 @@ pub(crate) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
     + (json_string_bytes(ARTIFACT_PREAMBLE) - 2)
     + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
     + 2 * nessa_agent_domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
+    + (TEXT_BLOCK_BYTES + 2)
+    + (json_string_bytes(PRESS_PREAMBLE) - 2)
+    + (json_string_bytes(PRESS_ENTRY_SYNTAX) - 2)
+    + nessa_agent_domain::agent_execution::prompts::ViewId::TEXT_BYTES as u64
+    + nessa_agent_domain::agent_execution::prompts::ViewPress::MAX_ACTION_BYTES as u64
     + (TEXT_BLOCK_BYTES + 2)
     + (json_string_bytes(PERSON_WORDS_PREAMBLE) - 2)
     + 2
@@ -738,7 +759,7 @@ pub(crate) fn content_blocks(
             "resolved image blocks do not match the message".into(),
         ));
     }
-    let mut blocks = Vec::with_capacity(8 + images.blocks.len() + message.files().len());
+    let mut blocks = Vec::with_capacity(9 + images.blocks.len() + message.files().len());
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
     }
@@ -756,6 +777,9 @@ pub(crate) fn content_blocks(
     }
     if let Some(artifact) = artifact_text(message) {
         blocks.push(json!({"type":"text","text":artifact}));
+    }
+    if let Some(press) = press_text(message) {
+        blocks.push(json!({"type":"text","text":press}));
     }
     if let Some(words) = person_words_text(message) {
         blocks.push(json!({"type":"text","text":words}));

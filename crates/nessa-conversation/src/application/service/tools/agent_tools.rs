@@ -124,6 +124,7 @@ pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
 pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 
 pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
+pub const SHOW_VIEW_TOOL: &str = nessa_session_view::agent_view::VIEW_TOOL;
 
 pub const POST_MESSAGE_TOOL: &str = "post_message";
 
@@ -796,6 +797,7 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
+                SHOW_VIEW_TOOL => AccessAction::ViewShow,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,

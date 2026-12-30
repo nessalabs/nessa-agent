@@ -128,6 +128,7 @@ impl AgentError {
             | Self::RefusedAfterSave
             | Self::AfterSaveUnavailable
             | Self::UnknownApp(_)
+            | Self::ViewChanged
             | Self::UserFile(_)
             | Self::UserImage(_)
             | Self::ImageInputRefused(_)

@@ -80,6 +80,11 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
                 "effortLevel":record.effort_level().map(|level| level.as_str()),
                 "admissionGeneration":record.admission_generation(),
                 "model":record.model().map(provider_identity),
+                "press":record.press().map(|press| json!({
+                    "viewId":press.view().to_string(),
+                    "version":press.version().to_string(),
+                    "action":press.action(),
+                })),
                 "before":admission_stage(record.before()),
                 "after":admission_stage(record.after()),
                 "cause":match record.cause() { AdmissionAuditCause::Submitted => "submitted" },

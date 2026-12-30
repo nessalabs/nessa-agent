@@ -1105,20 +1105,21 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
     AccessAction::Settle,
 ];
 
-const SHARED_TURN_ACTIONS: [AccessAction; 10] = [
+const SHARED_TURN_ACTIONS: [AccessAction; 11] = [
     AccessAction::ReadTurns,
     AccessAction::AskOwner,
     AccessAction::PublishFile,
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::ViewShow,
     AccessAction::Post,
     AccessAction::ProjectRulesRead,
     AccessAction::DecisionScreen,
     AccessAction::HelperContextRead,
 ];
 
-const BILLED_ACTIONS: [AccessAction; 11] = [
+const BILLED_ACTIONS: [AccessAction; 12] = [
     AccessAction::Drive,
     AccessAction::Settle,
     AccessAction::ReadTurns,
@@ -1127,6 +1128,7 @@ const BILLED_ACTIONS: [AccessAction; 11] = [
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::ViewShow,
     AccessAction::Post,
     AccessAction::ProjectRulesRead,
     AccessAction::DecisionScreen,

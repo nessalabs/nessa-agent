@@ -12,7 +12,8 @@ pub mod value_objects;
 pub use aggregates::HistoricalToolUndo;
 pub use aggregates::{ExecutionSession, SessionClosureResult};
 pub use value_objects::{
-    AttachmentCause, ExecutionFinish, ExecutionSessionId, ProviderContext,
-    ProviderContextAdmissionError, ProviderContextEvidenceError, ProviderContextRecord,
-    SessionClosure, SessionId,
+    check_view, check_views, hold_view, next_view, unhold_view, AttachmentCause, ExecutionFinish,
+    ExecutionSessionId, ProviderContext, ProviderContextAdmissionError,
+    ProviderContextEvidenceError, ProviderContextRecord, SessionClosure, SessionId, ViewBody,
+    ViewFold, ViewIntent, ViewRecord, ViewRefused, ViewStanding, ViewStep, ViewValueError,
 };

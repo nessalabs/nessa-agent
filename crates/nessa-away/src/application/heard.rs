@@ -21,6 +21,8 @@ pub(super) struct View {
     #[serde(default)]
     messages: Vec<Message>,
     #[serde(default)]
+    changed_views: Vec<Card>,
+    #[serde(default)]
     pending: Vec<Pending>,
     #[serde(default)]
     pub tools: Vec<Tool>,
@@ -35,6 +37,13 @@ impl View {
         self.messages
             .iter()
             .find(|message| message.turn_id == execution)
+    }
+
+    fn cards(&self) -> impl Iterator<Item = &Card> {
+        self.messages
+            .iter()
+            .flat_map(|message| &message.views)
+            .chain(&self.changed_views)
     }
 
     pub fn try_after(&self, id: &str) -> Option<String> {
@@ -100,6 +109,8 @@ pub(super) struct Message {
     starts_at: Option<Position>,
     #[serde(default)]
     parts: Vec<Part>,
+    #[serde(default)]
+    views: Vec<Card>,
 }
 
 impl Message {
@@ -114,6 +125,31 @@ impl Message {
     pub fn start(&self) -> Position {
         self.starts_at.unwrap_or_default()
     }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Card {
+    view_id: String,
+    version: String,
+    state: String,
+    fallback: String,
+    #[serde(default)]
+    message: Option<Draft>,
+}
+
+impl Card {
+    fn revision(&self) -> &str {
+        self.version.split('.').next().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+struct Draft {
+    to: String,
+    #[serde(default)]
+    subject: Option<String>,
+    text: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -154,9 +190,36 @@ struct Change {
 pub(super) struct Heard {
     next: Position,
     tools: HashMap<String, Tool>,
+    cards: HashMap<String, String>,
 }
 
 impl Heard {
+    pub fn since(view: &View) -> Self {
+        let cards = view
+            .cards()
+            .map(|card| (card.view_id.clone(), card.revision().to_owned()))
+            .collect();
+        Self {
+            cards,
+            ..Self::default()
+        }
+    }
+
+    pub fn next_try(self) -> Self {
+        Self {
+            cards: self.cards,
+            ..Self::default()
+        }
+    }
+
+    pub fn cards(&mut self, view: &View) -> Vec<ExecutionUpdate> {
+        let mut updates = Vec::new();
+        for card in view.cards() {
+            self.hear_card(card, &mut updates);
+        }
+        updates
+    }
+
     pub fn missed(&self, start: Position) -> bool {
         start > self.next
     }
@@ -184,6 +247,28 @@ impl Heard {
             }
         }
         updates
+    }
+
+    fn hear_card(&mut self, card: &Card, updates: &mut Vec<ExecutionUpdate>) {
+        let revision = card.revision();
+        let told = self
+            .cards
+            .get(&card.view_id)
+            .is_some_and(|it| it == revision);
+        if told || card.state != "open" {
+            return;
+        }
+        self.cards.insert(card.view_id.clone(), revision.to_owned());
+        let draft = card
+            .message
+            .as_ref()
+            .map(|draft| match &draft.subject {
+                Some(subject) => format!("\n\n{}, {subject}: {}", draft.to, draft.text),
+                None => format!("\n\n{}: {}", draft.to, draft.text),
+            })
+            .unwrap_or_default();
+        let words = format!("\n\n{}{draft}\n\n", card.fallback);
+        updates.push(ExecutionUpdate::Message(MessageChunk::text(&words)));
     }
 
     fn hear(

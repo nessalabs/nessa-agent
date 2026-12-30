@@ -35,6 +35,7 @@ import {
   type ReadFailure,
   type Turn,
   type UploadFailure,
+  type ViewPress,
 } from "../../model"
 import {
   createAsyncThunk,
@@ -52,6 +53,7 @@ import {
   draftMessage,
   failSend,
   refusalReleasesImages,
+  pressRefusalMessage,
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
@@ -99,6 +101,7 @@ export type SendDraftArg = {
   steering?: boolean
   besideDraft?: boolean
   answersAsk?: string
+  press?: ViewPress
   connected?: boolean
 }
 
@@ -229,6 +232,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         attachments: images,
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
+        ...(input.press === undefined ? {} : { press: input.press }),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))
@@ -280,7 +284,10 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         submissionFailed({
           id,
           executionId,
-          message: refusalDetail(error),
+          message:
+            input.press !== undefined && error instanceof SubmissionRefusedError
+              ? pressRefusalMessage(error.reason)
+              : refusalDetail(error),
           outcome: sendOutcome(error, admissionAttempted),
           failure: commandFailure(error),
           diagnostic: {
@@ -934,6 +941,7 @@ const conversationSlice = createSlice({
           actionId: prepared.requestId,
           mode: prepared.mode,
           answersAsk: prepared.ifAskId,
+          press: prepared.press,
           retryTurnId: action.payload.retryTurnId,
           besideDraft: action.payload.besideDraft,
         },

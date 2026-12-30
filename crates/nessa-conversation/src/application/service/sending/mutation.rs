@@ -1011,6 +1011,17 @@ pub(in crate::application::service) fn submission_fingerprint(
             .ok_or(ConversationError::InvalidInput)?
             .push(artifact);
     }
+    if let Some(press) = &message.press {
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!([
+                "press",
+                press.view().to_string(),
+                press.version().to_string(),
+                press.action()
+            ]));
+    }
     if !message.person_words.is_empty() {
         let words = message
             .person_words

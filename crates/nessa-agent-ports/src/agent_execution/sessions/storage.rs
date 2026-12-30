@@ -19,7 +19,7 @@ use nessa_agent_domain::agent_execution::{
         InvocationKind, InvocationStage, QueueMutation, SchedulingCause, SchedulingInitiator,
         SchedulingTransition, SchedulingTransitionError,
     },
-    sessions::SessionId,
+    sessions::{SessionId, ViewRecord},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, error::Error, fmt, future::Future, mem, pin::Pin, sync::Arc};
@@ -457,6 +457,8 @@ pub struct SessionSnapshot {
     /// The last plan of each other turn that recorded one, oldest first:
     /// never [`Self::plan`]'s turn, one per turn.
     pub earlier_plans: Vec<super::PlanRecord>,
+    /// The views the agent showed, oldest first, each as it last left it.
+    pub views: Vec<ViewRecord>,
     /// Why turns ended, as their host recorded it, oldest first: at most one
     /// per turn, never replaced.
     pub turn_outcomes: Vec<super::TurnOutcomeRecord>,
@@ -606,6 +608,10 @@ pub enum SessionChange {
     /// Checked against the snapshot before it is committed and again when it
     /// is read back: its turn is held and it is the next one recorded.
     Plan(super::PlanRecord),
+    /// A view the agent showed, changed or ended, as the host accepted it.
+    /// Checked against the snapshot before it is committed and again when it
+    /// is read back: its turns are held and it is that view's next revision.
+    View(ViewRecord),
     /// Why a turn ended, as its host found it. Checked against the snapshot
     /// before it is committed and again when it is read back: its turn is
     /// held and has no outcome yet.
@@ -1513,6 +1519,7 @@ mod committed_tests {
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
+            views: Vec::new(),
             turn_outcomes: Vec::new(),
             posts: None,
             notes: Vec::new(),

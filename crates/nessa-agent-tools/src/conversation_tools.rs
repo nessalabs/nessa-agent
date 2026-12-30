@@ -138,6 +138,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
+## Showing a card the person can press\n\
+- Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\n\
 ## Showing the person your work\n\
 - In a chat that shows only what its agent posts, `post_message` is what the person reads; anywhere else just reply.\n\
 - Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
@@ -149,7 +151,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -560,6 +562,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .into_iter()
         .chain([
             super::plan_tool::definition(),
+            super::view_tool::definition(),
             super::post_tool::definition(),
             super::linked_folder_tool::definition(),
             super::project_tools::definition(),
@@ -599,6 +602,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             let mut delivered = None;
             let result = if super::plan_tool::is_plan_tool(&tool) {
                 match super::plan_tool::run(service, source, call, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::view_tool::is_view_tool(&tool) {
+                match super::view_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -3202,6 +3210,7 @@ mod tests {
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
+                "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
                 "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
                 "list_threads" => super::super::project_tools::checked(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
@@ -3240,6 +3249,9 @@ mod tests {
         .tools()
         {
             let name = tool["name"].as_str().unwrap();
+            if name == "show_view" {
+                continue;
+            }
             let schema = &tool["inputSchema"];
             let properties = schema["properties"].as_object().unwrap();
             let required = schema["required"].as_array().cloned().unwrap_or_default();
@@ -3654,6 +3666,7 @@ mod tests {
                 "directory_write",
                 "close_thread",
                 "update_plan",
+                "show_view",
                 "post_message",
                 "linked_folder",
                 "list_threads",

@@ -38,7 +38,7 @@ use nessa_agent_domain::agent_execution::{
     },
     permissions::PermissionRequest,
     prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
-    sessions::SessionId,
+    sessions::{next_view, SessionId, ViewIntent, ViewRecord, ViewStep},
 };
 use nessa_agent_ports::{
     agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
@@ -1358,6 +1358,12 @@ impl SessionManager {
                 evidence.invocation(execution).map(|(_, record)| record)
             })
             .map_err(AgentError::UnknownApp)?;
+            let press = request.user_message.press();
+            if let Some(press) = press.filter(|_| resumed_from.is_none()) {
+                snapshot
+                    .admit_press(press)
+                    .map_err(|_| AgentError::ViewChanged)?;
+            }
             let target_event_offset = scheduling
                 .first()
                 .and_then(|edge| edge.target.as_ref())
@@ -1850,6 +1856,47 @@ impl SessionManager {
         self.save_observed(&mut evidence)
             .await
             .map_err(super::PlanRecordError::Storage)?;
+        Ok(record)
+    }
+    /// Carry out what `turn`'s agent asked of a view: show one, change it or
+    /// end it, under the lock every other fact of the conversation is
+    /// recorded under. The host decides what a valid body is and passes only
+    /// bodies it accepted. Answers the view as it now is; the same intent
+    /// asked again answers what it left.
+    ///
+    /// A retained view is written at once, and a write that fails leaves it
+    /// retained for the next save: [`ViewRecordError::Storage`](super::ViewRecordError::Storage).
+    ///
+    /// # Errors
+    /// Any [`ViewRecordError`](super::ViewRecordError).
+    pub async fn record_view(
+        &self,
+        turn: ExecutionId,
+        intent: ViewIntent,
+    ) -> Result<ViewRecord, super::ViewRecordError> {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence
+            .observed()
+            .ok_or(super::ViewRecordError::NotLoaded)?;
+        let step = next_view(
+            &snapshot.views,
+            |turn| evidence.invocation(turn).is_some(),
+            turn,
+            intent,
+        )
+        .map_err(super::ViewRecordError::Refused)?;
+        let record = match step {
+            ViewStep::New(record) => {
+                evidence
+                    .record(vec![SessionChange::View(record.clone())])
+                    .map_err(super::ViewRecordError::Storage)?;
+                record
+            }
+            ViewStep::Already(record) => record,
+        };
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(super::ViewRecordError::Storage)?;
         Ok(record)
     }
     /// From here on this conversation shows only what its agent posts, under

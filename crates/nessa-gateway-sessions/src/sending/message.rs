@@ -1,6 +1,8 @@
+use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SessionArtifactReference, SessionBase, SessionExpectedSelection,
-    SessionSendParams, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
+    SessionSendParams, SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams,
+    UploadedFileAttachment,
 };
 use nessa_conversation::application::{
     Base, RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
@@ -54,6 +56,12 @@ fn artifact(artifact: SessionArtifactReference) -> SubmittedArtifact {
     }
 }
 
+fn press(press: SessionViewPress) -> Result<ViewPress, Malformed> {
+    let view = ViewId::read(&press.view_id).ok_or(Malformed)?;
+    let version = ViewVersion::read(&press.version).ok_or(Malformed)?;
+    ViewPress::new(view, version, &press.action).map_err(|_| Malformed)
+}
+
 fn selection(
     expected: SessionExpectedSelection,
 ) -> Result<(AgentId, ConversationModelId), Malformed> {
@@ -82,6 +90,7 @@ pub(super) fn sent(
         images: images(params.attachments),
         files: files(params.files),
         artifact: params.artifact.map(artifact),
+        press: params.press.map(press).transpose()?,
     })
 }
 
@@ -102,6 +111,7 @@ pub(super) fn looked_up(params: SessionsGetReceiptParams) -> Result<SubmittedMes
         images: images(params.attachments.unwrap_or_default()),
         files: files(params.files.unwrap_or_default()),
         artifact: params.artifact.map(artifact),
+        press: params.press.map(press).transpose()?,
     })
 }
 
@@ -121,6 +131,7 @@ pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
         || params.attachments.is_some()
         || params.files.is_some()
         || params.uploads.is_some()
+        || params.press.is_some()
 }
 
 fn base(base: SessionBase) -> Base {

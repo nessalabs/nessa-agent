@@ -5,7 +5,10 @@ use super::{
 use crate::application::{SelectionRecord, SwitchAuditPhase};
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_agent_domain::agent_execution::{
+    prompts::{ImageReference, ViewPress},
+    sessions::ExecutionSessionId,
+};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_auth_ports::{
@@ -1370,6 +1373,7 @@ pub struct SubmittedMessage {
     pub images: Vec<SubmittedImage>,
     pub files: Vec<SubmittedFile>,
     pub artifact: Option<SubmittedArtifact>,
+    pub press: Option<ViewPress>,
     pub person_words: Vec<SubmittedPersonWords>,
     pub sent_from: Option<SentFrom>,
 }

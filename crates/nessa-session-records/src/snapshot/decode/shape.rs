@@ -2,13 +2,15 @@
 use crate::save_group::{
     GroupCheckpoint as CheckpointMetadata, MetadataValueKind, SaveIdentity as IdentityMetadata,
 };
+use nessa_agent_domain::agent_execution::sessions::ViewBody;
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
     permissions::PermissionOption,
     prompts::{
         AppModelContext as DomainAppModelContext, ArtifactAsk, CarriedHistory, CarriedTurn,
         LinkedFile, McpAppSource, PersonWords as DomainPersonWords,
-        ProjectRuleContext as DomainProjectRuleContext, UploadedFileReference, UserMessage,
+        ProjectRuleContext as DomainProjectRuleContext, UploadedFileReference, UserMessage, ViewId,
+        ViewPress, ViewVersion,
     },
     questions::{
         MAX_KEY_BYTES as MAX_QUESTION_KEY_BYTES, MAX_OPTIONS as MAX_QUESTION_OPTIONS,
@@ -77,6 +79,8 @@ pub(super) enum Shape {
     Handoff,
     Plan,
     EarlierPlans,
+    Views,
+    View,
     TurnOutcomes,
     TurnOutcome,
     Posts,
@@ -96,6 +100,7 @@ pub(super) enum Shape {
     Uploads,
     UploadedFile,
     UserArtifact,
+    UserPress,
     PersonWordsList,
     PersonWords,
     App,
@@ -224,6 +229,12 @@ impl Shape {
             (Plan, "turn") => Text(ExecutionId::MAX_BYTES),
             (Plan, "sequence") => Number,
             (Plan, "steps") => Text(PlanSteps::MAX_BYTES),
+            (Snapshot, "views") => Views,
+            (Semantic, "View") => View,
+            (View, "view") => Text(ViewId::TEXT_BYTES),
+            (View, "turn" | "changed_by") => Text(ExecutionId::MAX_BYTES),
+            (View, "revision") => Number,
+            (View, "body") => Text(ViewBody::MAX_BYTES),
             (Snapshot, "turn_outcomes") => TurnOutcomes,
             (Semantic, "TurnOutcome") => TurnOutcome,
             (TurnOutcome, "turn") => Text(ExecutionId::MAX_BYTES),
@@ -318,6 +329,10 @@ impl Shape {
             (UserArtifact, "artifact" | "comment") => Text(ArtifactId::TEXT_BYTES),
             (UserArtifact, "quote") => Text(ArtifactAsk::MAX_QUOTE_BYTES),
             (UserArtifact, "version") => Number,
+            (Metadata, "user_press") => UserPress,
+            (UserPress, "view") => Text(ViewId::TEXT_BYTES),
+            (UserPress, "version") => Text(ViewVersion::MAX_TEXT_BYTES),
+            (UserPress, "action") => Text(ViewPress::MAX_ACTION_BYTES),
             (Metadata, "user_person_words") => PersonWordsList,
             (PersonWords, "turn") => Text(ExecutionId::MAX_BYTES),
             (PersonWords, "text") => Text(DomainPersonWords::MAX_TEXT_BYTES),
@@ -427,6 +442,7 @@ impl Shape {
             FileLink => key == "path",
             UploadedFile => matches!(key, "digest" | "media_type" | "size" | "name"),
             UserArtifact => matches!(key, "artifact" | "version" | "quote" | "comment"),
+            UserPress => matches!(key, "view" | "version" | "action"),
             PersonWords => matches!(key, "turn" | "text"),
             App => matches!(key, "execution_id" | "tool_id" | "server" | "tool"),
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
@@ -450,6 +466,10 @@ impl Shape {
             NoteRetired => matches!(key, "id" | "retirement"),
             Handoff => matches!(key, "id" | "kind" | "actor" | "at_ms" | "after_execution"),
             HandoffKind => matches!(key, "Switch" | "Restart" | "Fork"),
+            View => matches!(
+                key,
+                "view" | "turn" | "changed_by" | "revision" | "body" | "ended"
+            ),
             Plan => matches!(key, "turn" | "sequence" | "steps"),
             TurnOutcome => matches!(key, "turn" | "outcome"),
             Post => matches!(key, "turn" | "after_events" | "after_message" | "text"),
@@ -496,6 +516,7 @@ impl Shape {
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
             Self::EarlierPlans => Self::Plan,
+            Self::Views => Self::View,
             Self::Posts => Self::Post,
             Self::CarriedTurns => Self::CarriedTurn,
             Self::NoteIds => Self::Text(NoteId::MAX_BYTES),
@@ -523,6 +544,7 @@ impl Shape {
             | Self::QueueHistory
             | Self::TurnOutcomes
             | Self::EarlierPlans
+            | Self::Views
             | Self::Posts => usize::MAX,
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
             Self::SemanticChanges => 262_144 + 16 * 1024,

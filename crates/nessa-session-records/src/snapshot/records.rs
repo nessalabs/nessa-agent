@@ -19,7 +19,7 @@ use nessa_agent_domain::{
             AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference, LinkedFile,
             McpAppSource, MessageSender, PersonWords,
             ProjectRuleContext as DomainProjectRuleContext, PromptText, UploadedFileReference,
-            UserMessage,
+            UserMessage, ViewId, ViewPress, ViewVersion,
         },
         questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
         sessions::ExecutionSessionId,
@@ -156,6 +156,32 @@ impl UserArtifact {
             self.version,
             self.quote.as_deref(),
             self.comment.as_deref(),
+        )
+        .map_err(corrupt)
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UserPress {
+    pub(super) view: String,
+    pub(super) version: String,
+    pub(super) action: String,
+}
+impl From<&ViewPress> for UserPress {
+    fn from(value: &ViewPress) -> Self {
+        Self {
+            view: value.view().to_string(),
+            version: value.version().to_string(),
+            action: value.action().to_owned(),
+        }
+    }
+}
+impl UserPress {
+    fn decode(self) -> Result<ViewPress, StorageError> {
+        ViewPress::new(
+            ViewId::read(&self.view).ok_or_else(|| corrupt("press view"))?,
+            ViewVersion::read(&self.version).ok_or_else(|| corrupt("press version"))?,
+            &self.action,
         )
         .map_err(corrupt)
     }
@@ -300,6 +326,8 @@ pub(super) struct Metadata {
     pub(super) user_uploads: Vec<UploadedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) user_artifact: Option<UserArtifact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) user_press: Option<UserPress>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) user_person_words: Vec<SavedPersonWords>,
     /// The app that wrote the message on the person's behalf; `null` when
@@ -624,6 +652,7 @@ impl From<&InvocationRecord> for Metadata {
                 .iter()
                 .map(Into::into)
                 .collect(),
+            user_press: value.request.user_message.press().map(UserPress::from),
             user_artifact: value
                 .request
                 .user_message
@@ -899,6 +928,7 @@ impl Metadata {
                 .map_err(corrupt)?
                 .sent_by(sender)
                 .asking(self.user_artifact.map(UserArtifact::decode).transpose()?)
+                .pressing(self.user_press.map(UserPress::decode).transpose()?)
                 .passing_on(
                     self.user_person_words
                         .into_iter()

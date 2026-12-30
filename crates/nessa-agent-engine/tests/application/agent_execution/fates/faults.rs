@@ -75,6 +75,7 @@ fn add(faults: Faults, error: &AgentError, counts: bool) -> Faults {
         | AgentError::RefusedAfterSave
         | AgentError::AfterSaveUnavailable
         | AgentError::UnknownApp(_)
+        | AgentError::ViewChanged
         | AgentError::UserImage(_)
         | AgentError::UserFile(_)
         | AgentError::ImageInputRefused(_)

@@ -107,6 +107,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::TurnRunning => SessionErrorCode::TurnRunning,
         ConversationError::SandboxResetDenied => SessionErrorCode::SandboxResetDenied,
         ConversationError::AskChanged => SessionErrorCode::StalePermission,
+        ConversationError::ViewChanged => SessionErrorCode::ViewChanged,
         ConversationError::AskNotSettled => SessionErrorCode::AskNotSettled,
         ConversationError::ExplainWindowExpired => SessionErrorCode::ExplainWindowExpired,
         ConversationError::RuleNotFound => SessionErrorCode::RuleNotFound,

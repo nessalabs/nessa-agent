@@ -631,6 +631,7 @@ impl ConversationService {
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
                 },
                 SubmissionMode::Queue,
                 Writer::App {

@@ -30,6 +30,7 @@ import { sameSelection } from "../../model/model-choice"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { ArtifactAsk } from "../../model/artifacts"
+import type { ViewPress } from "../../../../conversation"
 import {
   draftImagesRefusal,
   draftKind,
@@ -195,6 +196,7 @@ function deliver(
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         ...(message.artifact ? { artifact: message.artifact } : {}),
+        ...(message.press ? { press: message.press } : {}),
         model: runsOn,
         ...(selection ? { selection } : {}),
         ...(message.queued ? { queued: true } : {}),
@@ -318,9 +320,11 @@ export function sendMessage({
   spoken = false,
   selection,
   artifact: named,
+  press,
 }: {
   sessionId: string
   artifact?: ArtifactAsk
+  press?: ViewPress
   messageId?: string
   expectedAskId?: string
   returnsAsk?: true
@@ -381,7 +385,8 @@ export function sendMessage({
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
-      ...(artifact ? { artifact } : {}),
+      ...(artifact && !press ? { artifact } : {}),
+      ...(press ? { press } : {}),
       ...(team ? { defaultProfileRequestId: newId() } : {}),
       delivery: { state: "sending", model },
     }

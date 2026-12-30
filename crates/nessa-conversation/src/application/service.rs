@@ -144,6 +144,7 @@ pub use sending::turn_origins::{
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
+pub use sending::views::{ViewWrite, ViewWriteError};
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
 pub use sharing::shared_chats::{SharedChats, MAX_SHARED_CHATS};
@@ -169,7 +170,7 @@ pub use tools::agent_tools::{
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
     READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,

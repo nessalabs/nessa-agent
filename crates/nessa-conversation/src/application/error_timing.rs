@@ -62,6 +62,7 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
         | Code::RequestReused
         | Code::ModelChangeNotApplied
         | Code::SelectionChanged
+        | Code::ViewChanged
         | Code::TurnRunning
         | Code::SandboxUnavailable
         | Code::EnvironmentNotConfigured

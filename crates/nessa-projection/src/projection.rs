@@ -7,6 +7,7 @@ use nessa_agent_domain::agent_execution::leases::{
     SandboxProfile,
 };
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::sessions::ViewStanding;
 use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
     executions::{
@@ -35,6 +36,9 @@ use nessa_agent_ports::agent_execution::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
         LeaseRecord, PlanRecord, SessionSnapshot,
     },
+};
+use nessa_session_view::agent_view::{
+    self, ConversationAgentView, ConversationViewPress, ViewState,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
@@ -82,6 +86,8 @@ pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_B
 pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
 pub const MAX_QUESTION_ENTRY_BYTES: usize = 120;
 pub const MAX_QUESTION_LIST_BYTES: usize = MAX_OPEN_QUESTIONS * MAX_QUESTION_ENTRY_BYTES;
+const MAX_CHANGED_VIEWS: usize = 8;
+const MAX_CHANGED_VIEW_BYTES: usize = 8 * 1024;
 pub const MAX_INTERACTION_LIST_BYTES: usize = MAX_REVIEW_LIST_BYTES + MAX_QUESTION_LIST_BYTES;
 const _: () = assert!(MAX_INTERACTION_LIST_BYTES <= MAX_VIEW_BYTES * 2 / 5);
 const REQUIRED_WORK_FAILURE: &str = "The turn could not complete all required work.";
@@ -241,6 +247,7 @@ pub struct Projection {
     tool_rows: HashMap<(String, String), usize>,
     plan: Option<SavedPlan>,
     turn_plans: HashMap<String, TurnPlan>,
+    turn_views: HashMap<String, Vec<ConversationAgentView>>,
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     person_turns: HashSet<String>,
     posted: Option<Arc<PostedTurns>>,
@@ -300,6 +307,100 @@ fn turn_plans(snapshot: &SessionSnapshot) -> HashMap<String, TurnPlan> {
                     steps,
                 },
             ))
+        })
+        .collect()
+}
+
+fn turn_views(snapshot: &SessionSnapshot) -> HashMap<String, Vec<ConversationAgentView>> {
+    let mut standings = snapshot.view_standings();
+    let mut shown: HashMap<String, Vec<ConversationAgentView>> = HashMap::new();
+    for record in &snapshot.views {
+        let content = serde_json::from_str(record.body.as_str())
+            .ok()
+            .and_then(|body| agent_view::checked(body).ok());
+        let (Some(standing), Some(content)) = (standings.remove(&record.view), content) else {
+            continue;
+        };
+        let version = standing.version().to_string();
+        let (state, pressed) = match standing {
+            ViewStanding::Open(_) => (ViewState::Open, None),
+            ViewStanding::Ended(_) => (ViewState::Ended, None),
+            ViewStanding::Answered(_, turn) => (
+                ViewState::Answered,
+                snapshot
+                    .invocations
+                    .iter()
+                    .find(|invocation| invocation.request.execution_id == turn)
+                    .and_then(|invocation| invocation.request.user_message.press())
+                    .map(|press| press.action().to_owned()),
+            ),
+        };
+        shown
+            .entry(record.turn.as_str().to_owned())
+            .or_default()
+            .push(ConversationAgentView {
+                view_id: record.view.to_string(),
+                version,
+                state,
+                pressed,
+                content,
+            });
+    }
+    shown
+}
+
+fn changed_views(
+    snapshot: &SessionSnapshot,
+    shown: &HashMap<String, Vec<ConversationAgentView>>,
+) -> Vec<ConversationAgentView> {
+    let places: HashMap<&str, usize> = snapshot
+        .invocations
+        .iter()
+        .enumerate()
+        .map(|(place, invocation)| (invocation.request.execution_id.as_str(), place))
+        .collect();
+    let mut latest: HashMap<String, usize> = snapshot
+        .views
+        .iter()
+        .filter(|record| record.revision > 1)
+        .filter_map(|record| {
+            let place = places.get(record.changed_by.as_str())?;
+            Some((record.view.to_string(), *place))
+        })
+        .collect();
+    for (place, invocation) in snapshot.invocations.iter().enumerate() {
+        if let Some(press) = invocation.request.user_message.press() {
+            let last = latest.entry(press.view().to_string()).or_default();
+            *last = place.max(*last);
+        }
+    }
+    let mut changed: Vec<_> = shown
+        .values()
+        .flatten()
+        .filter_map(|view| Some((*latest.get(&view.view_id)?, view)))
+        .collect();
+    changed.sort_by(|a, b| (b.0, &b.1.view_id).cmp(&(a.0, &a.1.view_id)));
+    changed.into_iter().map(|(_, view)| view.clone()).collect()
+}
+
+fn unlisted_views(
+    changed: Vec<ConversationAgentView>,
+    messages: &[ConversationMessage],
+    room: usize,
+) -> Vec<ConversationAgentView> {
+    let listed: HashSet<&str> = messages
+        .iter()
+        .flat_map(|message| &message.views)
+        .map(|view| view.view_id.as_str())
+        .collect();
+    let mut left = room.min(MAX_CHANGED_VIEW_BYTES);
+    changed
+        .into_iter()
+        .filter(|view| !listed.contains(view.view_id.as_str()))
+        .take(MAX_CHANGED_VIEWS)
+        .map_while(|view| {
+            left = left.checked_sub(encoded_len(&view) + 1)?;
+            Some(view)
         })
         .collect()
 }
@@ -840,6 +941,7 @@ impl Projection {
                 .map(|snapshot| unfinished_not_live(snapshot, &live_here))
                 .unwrap_or_default(),
         };
+        let shown_views = snapshot.map_or_else(HashMap::new, turn_views);
         let mut projection = Self {
             turns: snapshot.map_or_else(HashMap::new, |snapshot| {
                 snapshot
@@ -875,6 +977,7 @@ impl Projection {
             tool_rows: HashMap::new(),
             plan: snapshot.and_then(saved_plan),
             turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
+            turn_views: shown_views.clone(),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
@@ -914,6 +1017,8 @@ impl Projection {
                     .map(lease_view),
                 setup: Vec::new(),
                 companions: Vec::new(),
+                changed_views: snapshot
+                    .map_or_else(Vec::new, |snapshot| changed_views(snapshot, &shown_views)),
                 artifacts: Vec::new(),
                 artifacts_total: 0,
                 artifacts_unread: false,
@@ -1342,6 +1447,7 @@ impl Projection {
             files: Vec::new(),
             uploads: Vec::new(),
             artifact: None,
+            press: None,
             person_words: Vec::new(),
             app: None,
             agent: None,
@@ -1350,6 +1456,7 @@ impl Projection {
             status: ConversationMessageStatus::Running,
             error: None,
             plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
+            views: self.turn_views.get(id).cloned().unwrap_or_default(),
         });
         self.view.messages.len() - 1
     }
@@ -2073,6 +2180,16 @@ impl Projection {
                 quote: ask.quote().map(str::to_owned),
                 comment_id: ask.comment(),
             });
+        self.view.messages[index].press = record
+            .request
+            .user_message
+            .press()
+            .filter(|_| !internal)
+            .map(|press| ConversationViewPress {
+                view_id: press.view().to_string(),
+                version: press.version().to_string(),
+                action: press.action().to_owned(),
+            });
         self.view.messages[index].person_words =
             records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
@@ -2320,14 +2437,23 @@ pub fn bound_view(view: ConversationView) -> ConversationView {
 
 pub fn bound_view_within(
     mut view: ConversationView,
-    limit: usize,
+    whole: usize,
     interactions: bool,
 ) -> ConversationView {
+    let changed = std::mem::take(&mut view.changed_views);
+    let mut kept_free = if changed.is_empty() {
+        0
+    } else {
+        encoded_len(&changed)
+            .min(MAX_CHANGED_VIEW_BYTES)
+            .min(whole / 2)
+    };
     if view.earlier {
         clear_fork_turns(&mut view);
     }
     let mut size = encoded_len(&view);
     loop {
+        let limit = whole - kept_free;
         let crowded = view.tools.len() > MAX_VIEW_TOOLS;
         if size <= limit && !crowded {
             size = encoded_len(&view);
@@ -2466,6 +2592,10 @@ pub fn bound_view_within(
         if !interactions && !gives_up_anything_but_interactions(&view) {
             break;
         }
+        if kept_free > 0 {
+            kept_free = 0;
+            continue;
+        }
         view.truncated = true;
         if !view.notes.is_empty() {
             size = removed(size, &view.notes.remove(0));
@@ -2480,6 +2610,8 @@ pub fn bound_view_within(
             break;
         }
     }
+    let room = whole.saturating_sub(encoded_len(&view) + ",\"changedViews\":[]".len());
+    view.changed_views = unlisted_views(changed, &view.messages, room);
     if view.pending.iter().any(|pending| {
         !view
             .messages
@@ -2503,6 +2635,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     input.retained_text = 0;
     input.starts_at = None;
     input.plan = None;
+    input.views.clear();
     page.messages.push(input);
     encoded_len(&page) <= MAX_VIEW_BYTES
 }
@@ -2548,6 +2681,7 @@ pub fn earlier_turns(
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
     let plans = turn_plans(snapshot);
+    let mut views = turn_views(snapshot);
     let posted = PostedTurns::of(snapshot).map(Arc::new);
     let mut base = Projection::new(
         conversation_id.to_owned(),
@@ -2594,6 +2728,9 @@ pub fn earlier_turns(
         }
         if let Some(plan) = plans.get(id).filter(|_| to.is_none()) {
             projection.turn_plans.insert(id.to_owned(), plan.clone());
+        }
+        if let Some(shown) = views.remove(id).filter(|_| to.is_none()) {
+            projection.turn_views.insert(id.to_owned(), shown);
         }
         projection.record(record, restarted.contains(id));
         projection.posted.clone_from(&posted);
@@ -2853,6 +2990,9 @@ fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }
 
+#[cfg(test)]
+#[path = "../tests/agent_views.rs"]
+mod agent_view_tests;
 #[cfg(test)]
 #[path = "../tests/posts.rs"]
 mod post_tests;

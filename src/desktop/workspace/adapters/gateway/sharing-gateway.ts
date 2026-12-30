@@ -73,6 +73,7 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.SessionSetupChanged]: "other",
   [SessionErrorCode.SubmissionUnresolved]: "other",
   [SessionErrorCode.StalePermission]: "other",
+  [SessionErrorCode.ViewChanged]: "other",
   [SessionErrorCode.AgentStartupDeadline]: "other",
   [SessionErrorCode.AgentSignInRequired]: "other",
   [SessionErrorCode.AgentOperationFailed]: "other",

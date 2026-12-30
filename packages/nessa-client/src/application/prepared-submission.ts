@@ -2,6 +2,7 @@ import { issueExecutionTarget, type ExecutionTarget } from "../domain/execution-
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   SessionArtifactReference,
+  SessionViewPress,
   SessionExpectedSelection,
   SessionReceipt,
   ImageAttachment,
@@ -41,6 +42,7 @@ export type SubmissionInput = {
   readonly uploads?: readonly UploadedFileAttachment[]
   readonly spoken?: boolean
   readonly artifact?: SessionArtifactReference
+  readonly press?: SessionViewPress
 }
 declare const preparedSubmission: unique symbol
 export type PreparedSubmission = Omit<
@@ -142,6 +144,11 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     ifSelection === undefined ? undefined : Object.freeze({ ...ifSelection })
   if (expected && !fitsProductShape(expected, "SessionExpectedSelection"))
     throw new TypeError("Invalid expected conversation selection")
+  const press = input.press && Object.freeze({ ...input.press })
+  if (press && !fitsProductShape(press, "SessionViewPress"))
+    throw new TypeError("Invalid view press")
+  if (press && (mode === "steering" || images.length + files.length + uploads.length > 0))
+    throw new TypeError("A view press is a queued message with only its answer")
   const prepared = Object.freeze({
     ...(ifAskId === undefined ? {} : { ifAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
@@ -158,6 +165,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     uploads: Object.freeze(uploads),
     ...(input.spoken === true ? { spoken: true } : {}),
     ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
+    ...(press ? { press } : {}),
     target: issueExecutionTarget(conversationId, executionId),
   }) as PreparedSubmission
   preparedValues.add(prepared)

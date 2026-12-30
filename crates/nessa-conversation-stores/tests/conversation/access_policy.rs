@@ -342,6 +342,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
+            | AccessAction::ViewShow
             | AccessAction::Post
             | AccessAction::AppRecordsRead
             | AccessAction::AppRecordsChange
@@ -961,6 +962,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         (AccessAction::CloseCreated, "app.close_created", true),
         (AccessAction::ReadTurns, "app.agent_reads_and_plans", false),
         (AccessAction::PlanWrite, "app.agent_reads_and_plans", false),
+        (AccessAction::ViewShow, "app.agent_reads_and_plans", false),
         (AccessAction::Post, "app.agent_reads_and_plans", false),
     ] {
         assert_eq!(
@@ -3022,6 +3024,11 @@ fn only_the_owners_agent_writes_the_plan() {
 }
 
 #[test]
+fn only_the_owners_agent_shows_a_view() {
+    only_the_owners_agent_may(AccessAction::ViewShow);
+}
+
+#[test]
 fn only_the_owners_agent_posts() {
     only_the_owners_agent_may(AccessAction::Post);
 }
@@ -3979,6 +3986,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::ChangesRead,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::ViewShow,
         AccessAction::Post,
         AccessAction::ProjectRulesRead,
     ] {
@@ -4764,6 +4772,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         AccessAction::StartThread,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::ViewShow,
         AccessAction::Post,
         AccessAction::AgentTools,
         AccessAction::CloseCreated,

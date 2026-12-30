@@ -1,0 +1,92 @@
+use super::*;
+
+const VIEW: &str = "0123456789abcdef0123456789abcdef";
+
+fn draft() -> Value {
+    json!({
+        "kind": "message",
+        "message": {"to": "Mia", "text": "Running late."},
+        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
+        "fallback": "A message to Mia is ready.",
+    })
+}
+
+fn with(fields: Value) -> Value {
+    let mut arguments = draft();
+    arguments
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    arguments
+}
+
+#[test]
+fn a_call_shows_changes_or_ends() {
+    assert!(matches!(checked(draft()), Ok(ViewWrite::Show(_))));
+    assert!(matches!(
+        checked(with(json!({"viewId": VIEW, "ifRevision": 2}))),
+        Ok(ViewWrite::Change { if_revision: 2, view, .. }) if view.to_string() == VIEW
+    ));
+    assert!(matches!(
+        checked(json!({"viewId": VIEW, "ifRevision": 3, "end": true})),
+        Ok(ViewWrite::End { if_revision: 3, .. })
+    ));
+}
+
+#[test]
+fn a_call_that_mixes_them_is_refused() {
+    for (arguments, code) in [
+        (with(json!({"viewId": VIEW})), "invalid_request"),
+        (with(json!({"ifRevision": 1})), "invalid_request"),
+        (with(json!({"end": true})), "invalid_request"),
+        (
+            with(json!({"viewId": VIEW, "ifRevision": 1, "end": true})),
+            "invalid_request",
+        ),
+        (
+            with(json!({"viewId": "nope", "ifRevision": 1})),
+            "view_not_found",
+        ),
+        (with(json!({"kind": "steps"})), "view_kind"),
+        (json!([]), "invalid_request"),
+    ] {
+        assert_eq!(checked(arguments).err().as_deref(), Some(code));
+    }
+}
+
+#[test]
+fn a_body_past_the_records_bound_is_too_long() {
+    let text = "語".repeat(MAX_VIEW_TEXT_CHARS);
+    let wide = with(json!({"message": {"to": "Mia", "text": text}}));
+    assert_eq!(checked(wide).err().as_deref(), Some("view_too_long"));
+}
+
+#[test]
+fn the_tool_offers_every_kind_that_is_drawn() {
+    assert_eq!(definition()["name"], VIEW_TOOL);
+    assert_eq!(
+        definition()["inputSchema"]["properties"]["kind"]["enum"],
+        json!(["message"])
+    );
+}
+
+#[test]
+fn no_published_field_may_be_null_or_unknown() {
+    let change = with(json!({"viewId": VIEW, "ifRevision": 2}));
+    let end = json!({"viewId": VIEW, "ifRevision": 3, "end": true});
+    let published = definition()["inputSchema"]["properties"].clone();
+    for field in published.as_object().unwrap().keys() {
+        for base in [&change, &end] {
+            let mut arguments = base.clone();
+            arguments[field] = Value::Null;
+            assert!(checked(arguments).is_err(), "null {field}");
+        }
+    }
+    let mut unnamed = draft();
+    unnamed["message"]["subject"] = Value::Null;
+    assert!(checked(unnamed).is_err());
+    assert!(checked(with(json!({"title": "Hello"}))).is_err());
+    for shape in [Value::Null, json!("arguments"), json!([draft()])] {
+        assert!(checked(shape).is_err());
+    }
+}

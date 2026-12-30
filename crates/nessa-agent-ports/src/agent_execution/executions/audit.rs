@@ -14,6 +14,7 @@ use nessa_agent_domain::agent_execution::executions::{
     SchedulingCause, SchedulingInitiator, SchedulingTransition, SchedulingTransitionError,
     SubmissionMode,
 };
+use nessa_agent_domain::agent_execution::prompts::ViewPress;
 use nessa_agent_domain::agent_execution::sessions::{
     AttachmentCause, ExecutionFinish, ExecutionSessionId, SessionClosure, SessionId,
 };
@@ -381,6 +382,7 @@ pub struct QueueAdmissionRecord {
     effort_level: Option<EffortLevel>,
     admission_generation: Option<String>,
     model: Option<ProviderIdentity>,
+    press: Option<ViewPress>,
 }
 impl QueueAdmissionRecord {
     /// Describe caller-attributed ownership after the receipt has been installed.
@@ -402,6 +404,7 @@ impl QueueAdmissionRecord {
             effort_level: None,
             admission_generation: None,
             model: None,
+            press: None,
         }
     }
     /// Attach the provider preset and Agent-instance generation that governed
@@ -422,6 +425,14 @@ impl QueueAdmissionRecord {
     }
     pub(crate) fn with_model(mut self, model: ProviderIdentity) -> Self {
         self.model = Some(model);
+        self
+    }
+    /// The button of a view this input pressed.
+    pub fn press(&self) -> Option<&ViewPress> {
+        self.press.as_ref()
+    }
+    pub(crate) fn with_press(mut self, press: Option<ViewPress>) -> Self {
+        self.press = press;
         self
     }
     /// Attach the reasoning effort level in force at admission.

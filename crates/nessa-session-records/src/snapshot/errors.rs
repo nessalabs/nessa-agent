@@ -344,6 +344,7 @@ pub(super) enum SavedError {
     InvalidInput(String),
     UnknownAppNoMcpToolCall,
     UnknownAppDifferentMcpTool,
+    ViewChanged,
     UserFileNotOffered,
     UserFileNotHeld,
     UserFileUnavailable,
@@ -654,6 +655,7 @@ impl TryFrom<SavedError> for AgentError {
             SavedError::UnknownAppDifferentMcpTool => {
                 Self::UnknownApp(UnknownApp::DifferentMcpTool)
             }
+            SavedError::ViewChanged => Self::ViewChanged,
             SavedError::Protocol(value) => Self::Protocol(value),
             SavedError::Transport(value) => Self::Transport(value),
             SavedError::AgentExited(exit) => Self::AgentExited(exit.into()),
@@ -813,6 +815,7 @@ impl From<AgentError> for SavedError {
             AgentError::UnknownApp(UnknownApp::DifferentMcpTool) => {
                 Self::UnknownAppDifferentMcpTool
             }
+            AgentError::ViewChanged => Self::ViewChanged,
             AgentError::Protocol(value) => Self::Protocol(value),
             AgentError::Transport(value) => Self::Transport(value),
             AgentError::AgentExited(exit) => Self::AgentExited(exit.into()),

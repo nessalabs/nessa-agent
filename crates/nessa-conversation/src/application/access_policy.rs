@@ -96,6 +96,7 @@ pub enum AccessAction {
     ChangesRead,
     ChangesGuideWrite,
     PlanWrite,
+    ViewShow,
     Post,
     AppRecordsRead,
     AppRecordsChange,
@@ -139,7 +140,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 84] = [
+    pub const ALL: [Self; 85] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -184,6 +185,7 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::ViewShow,
         Self::Post,
         Self::AppRecordsRead,
         Self::AppRecordsChange,
@@ -272,6 +274,7 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::ViewShow => "view.show",
             Self::Post => "conversation.post",
             Self::AppRecordsRead => "app.records.read",
             Self::AppRecordsChange => "app.records.change",

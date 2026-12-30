@@ -1018,6 +1018,7 @@ fn seed(
             lease: None,
             plan: None,
             earlier_plans: Vec::new(),
+            views: Vec::new(),
             handoffs: Vec::new(),
             notes: Vec::new(),
             turn_outcomes: Vec::new(),
