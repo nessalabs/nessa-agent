@@ -5,6 +5,7 @@ import { sampleWindow, type Engine } from "./sample-window.ts"
 
 const CARD = "[data-chat-card-surface]"
 const WARM_MS = 400
+const SHOWS_MS = 300
 const SWAP_MS = 100
 const LISTED = ["trace-ids", "reconnect-storm", "rate-limit"]
 
@@ -41,7 +42,7 @@ export async function restOn(
   return at
 }
 
-async function chatsPage(
+async function newTabAndChatsPage(
   engine: Engine,
   people: CheckContext["people"],
   abort: AbortSignal,
@@ -49,11 +50,7 @@ async function chatsPage(
   const page = await sampleWindow(engine, { people }, "issues", ".issues-side")
   await page.locator(".issues-side").getByText("gateway", { exact: true }).click()
   await page.getByRole("button", { name: "Add", exact: true }).click()
-  await page
-    .getByRole("button", { name: /^Chats/ })
-    .first()
-    .click()
-  const anchor = (chat: string) => `.project-chats-row[data-chat-card="${chat}"]`
+  const anchor = (chat: string) => `.project-new-tab-row[data-chat-card="${chat}"]`
   const { x, y } = await restOn(
     page,
     anchor("reconnect-storm"),
@@ -69,8 +66,17 @@ async function chatsPage(
     () => chatOf(page),
     (shown) => shown[0] === "About Rate limit headers",
     abort,
-    "the next chat's card in the Chats page",
+    "the next chat's card in a new tab's recent chats",
   )
+
+  await page
+    .getByRole("button", { name: /^Chats/ })
+    .first()
+    .click()
+  const row = await boxOf(page, '.project-chats-row[data-chat="rate-limit"]')
+  await page.mouse.move(row.x + 60, row.y + row.height / 2, { steps: 3 })
+  await page.waitForTimeout(SHOWS_MS * 2)
+  assert.equal(await cardOf(page).count(), 0, "no card in the Chats page")
 }
 
 async function watchSwaps(page: Page) {
@@ -173,7 +179,7 @@ export async function chatCardDownTheList(
     abort,
     "Escape to close the card",
   )
-  await chatsPage(engine, people, abort)
+  await newTabAndChatsPage(engine, people, abort)
   console.log(
     `${engine}: ${listed.length} chats down the list, slowest swap ${slowest} ms`,
   )
