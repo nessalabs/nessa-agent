@@ -1,4 +1,4 @@
-import type { ScreenDrawing, ScreenMarkKind } from "@nessa/client/internal"
+import type { HostDrawing, HostMark } from "../../host"
 
 export interface Point {
   readonly x: number
@@ -15,7 +15,7 @@ export type CardFace =
       readonly kind: "line"
       readonly text: string
       readonly copy: string | null
-      readonly drawing: ScreenDrawing | null
+      readonly drawing: HostDrawing | null
       readonly step: number
     }
   | {
@@ -27,7 +27,7 @@ export type CardFace =
     }
 
 export interface PageMark {
-  readonly kind: ScreenMarkKind
+  readonly kind: HostMark["kind"]
   readonly label: string | null
 }
 

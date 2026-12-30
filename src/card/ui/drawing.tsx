@@ -1,4 +1,4 @@
-import type { DrawnPart, ScreenDrawing } from "@nessa/client/internal"
+import type { HostDrawing } from "../../host"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 
 import { headOf } from "./ink"
@@ -11,7 +11,7 @@ export function CardDrawing({
   text,
   onStep,
 }: {
-  drawing: ScreenDrawing
+  drawing: HostDrawing
   step: number
   text: string
   onStep: (to: "next" | "back") => void
@@ -77,7 +77,13 @@ export function CardDrawing({
   )
 }
 
-function Part({ part: { kind, points, word }, tall }: { part: DrawnPart; tall: number }) {
+function Part({
+  part: { kind, points, word },
+  tall,
+}: {
+  part: HostDrawing["parts"][number]
+  tall: number
+}) {
   const [from = { x: 0, y: 0 }, to = from] = points
   const [x, y] = [Math.min(from.x, to.x), Math.min(from.y, to.y)]
   const [width, height] = [Math.abs(from.x - to.x), Math.abs(from.y - to.y)]

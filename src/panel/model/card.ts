@@ -1,16 +1,13 @@
-import type { ScreenDrawing, ScreenMark } from "@nessa/client/internal"
+import type { Drawing, Mark, Spot } from "./drawing"
 
-export interface Spot {
-  readonly x: number
-  readonly y: number
-}
+export type { Spot } from "./drawing"
 
 export interface CardLine {
   readonly text: string
   readonly at?: Spot
   readonly copy?: string
-  readonly marks?: readonly ScreenMark[]
-  readonly drawing?: ScreenDrawing
+  readonly marks?: readonly Mark[]
+  readonly drawing?: Drawing
 }
 
 export interface CardChoice {

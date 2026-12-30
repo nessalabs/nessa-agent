@@ -6,7 +6,6 @@ import {
   anotherAppComes,
   askAloud,
   cardLeaves,
-  cardPlace,
   openPanelPage,
   showField,
 } from "../pages/hold-to-ask.ts"

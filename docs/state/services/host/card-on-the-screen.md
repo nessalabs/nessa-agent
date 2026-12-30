@@ -14,6 +14,8 @@ sources:
   - src/panel/adapters/asked-place.ts
   - src/panel/adapters/card-asks.ts
   - src/card/application/card-page.ts
+  - src/card/ui/drawing.tsx
+  - src/card/ui/ink.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
 sourceRevision: "0075e6fe657997c0b9e47038a1baf8fb27101bf7"
@@ -72,13 +74,41 @@ the field is let go.
 If the panel loses its connection, all fields are let go, and the card of a
 question with them. The question still waits in the panel.
 
+## Marks and drawings leave with their line
+
+A line may bring marks over the app the ask was about, or a drawing with steps.
+Both are part of the line, so whatever ends the line ends them.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Plain: a line alone
+    [*] --> Marked: a line with marks, and the app of the ask is in front
+    [*] --> Plain: a line with marks, and another app is in front
+    [*] --> Step: a line with a drawing / the first step
+    Marked --> Plain: another app comes to the front / the marks don't come back
+    Step --> Step: Next, or Back after the first step / the time starts again unless the mouse is on the card
+    Step --> Step: Next on the last step / the first step
+```
+
+The host notes which app the ask was made from when a new card comes, since the
+turn may be over while its card still shows. It compares that app with the one in
+front as it draws the card and on every tick. When they differ it draws the card without
+the marks and tells the panel, whose card forgets them. So a later step, a
+reload of the card's page or a new size can't bring them back.
+
+Next and Back name their card, like every other press. What a step shows is read
+from the drawing and the number of the step alone, so Back shows exactly what was
+there before.
+
 ## Who owns what
 
 - **The question and its answer**: the gateway's owner ask.
 - **What the card shows, and how long**: the panel's page.
 - **Where the card is, and whether the mouse is on it**: the host. Only it can
   see the mouse while another app has the keyboard.
-- **How large the card is**: the card's page.
+- **How large the card and the labels of its marks are**: the card's page.
+- **Where a mark is on the screen, and whether its app is in front**: the host.
+- **Which step of a drawing shows**: the panel's page, with the card.
 - **The field**: the host, by the turn's id.
 
 ## Events
@@ -91,13 +121,19 @@ question with them. The question still waits in the panel.
 | A new ask is said | an answer is on its way | The card leaves. If the answer isn't taken, the field is let go |
 | The list no longer has the question | an answer is on its way | The card leaves, and the field stays with the answer's turn |
 | A second question comes | the first still waits | The newer one shows, and the first one's field is let go |
+| Another app comes to the front | marks show | They leave, and the line stays |
+| Next or Back is pressed | a newer card took its place | Nothing |
 | An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
 
 ## Evidence
 
 `src/panel/model/card.test.ts` walks every state that two turns, two questions
-and all these events reach, and checks ONSCREEN-010 to 012 on every step. It
+and all these events reach, and checks ONSCREEN-010 to 012, 016 and 019 on every step. It
 fails when a press on an older card counts, when a card leaves from under the
 mouse, when an answer can be picked twice, and when a field is kept or let go
-twice. The place of the card is checked in the host's own tests, and that it
+twice. The place of the card and its marks, and that marks leave with their app, are
+checked in the host's own tests (`src-tauri/src/card/tests.rs`).
+`src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
+keeps for it. That marks land where they should on a Retina and an outside
+screen, and that the card
 never takes the keyboard by hand on a Mac.

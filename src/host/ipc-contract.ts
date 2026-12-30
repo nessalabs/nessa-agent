@@ -379,6 +379,10 @@ export interface HostMark {
   readonly label: string | null
 }
 
+type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
+
+export type HostDrawing = Fixed<ScreenDrawing>
+
 export interface HostCard {
   readonly number: number
   readonly turn: string
@@ -390,7 +394,7 @@ export interface HostCard {
         readonly kind: "line"
         readonly text: string
         readonly copy: string | null
-        readonly drawing: ScreenDrawing | null
+        readonly drawing: HostDrawing | null
         readonly step: number
       }
     | {
