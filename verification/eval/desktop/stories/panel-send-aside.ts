@@ -78,10 +78,17 @@ export default story(
 
       const tabs = await panel.locator(PANEL_TABS).count()
       await codex.queueTurn({
-        steps: [{ do: "text", chunks: ["Side job done."] }, { do: "end" }],
+        steps: [
+          { do: "pause", ms: 4_000 },
+          { do: "text", chunks: ["Side job done."] },
+          { do: "end" },
+        ],
       })
       const aside = "look into something different"
       await type(aside, "ControlOrMeta+Enter")
+
+      const beside = panel.locator(PANEL_TABS).nth(tabs).getByRole("tab")
+      await beside.and(panel.locator("[aria-busy=true]")).waitFor({ timeout: STEP_MS })
 
       const started = await waitFor(
         async () => {
@@ -107,6 +114,7 @@ export default story(
         0,
         "still in this chat",
       )
+      await beside.and(panel.locator(":not([aria-busy])")).waitFor({ timeout: STEP_MS })
       const here = await client.sessions.get({ sessionId: conversationId })
       assert.equal(
         here.messages.some((message) => message.userText === aside),

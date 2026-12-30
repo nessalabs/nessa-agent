@@ -173,6 +173,8 @@ export {
   type AttachmentResourceUsage,
 } from "./application/queries/attachment-resources"
 
+export { keepsWorking } from "./application/queries/keeps-working"
+
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 
 export {

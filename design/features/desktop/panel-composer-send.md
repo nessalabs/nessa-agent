@@ -39,7 +39,7 @@ Tracking issue: `#3361`.
   Required scenarios: moves-the-prompt, takes-the-model-shown, a-held-key-sends-once, panel-sends-a-prompt-to-a-new-tab
 - **PANELSEND-003**: A prompt that cannot be sent stays in the message box it was typed in, with the reason. One whose images are still uploading waits in its new tab and is sent once, when they are stored. One that fails there stays in that tab, which is marked as needing the person.
   Required scenarios: refused-prompt-stays, waits-for-its-images, failed-image-keeps-the-prompt, edited-while-it-waits, closed-while-it-waits, gateway-away-while-it-waits, return-while-it-waits
-- **PANELSEND-004**: A chat behind the one on screen is followed for as long as it works, so its tab shows when it is done.
+- **PANELSEND-004**: A chat behind the one on screen is followed for as long as it works. Its dot glows until it is done, and also while its prompt waits for images.
   Required scenarios: follows-while-it-works
 
 ## Order of events

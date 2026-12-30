@@ -30,6 +30,7 @@ import {
   ConversationQueue,
   ConversationNotification,
   PermissionQuestion,
+  keepsWorking,
   usePermissionAsks,
   OpenNessa,
   Transcript,
@@ -357,6 +358,7 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
+    loading: keepsWorking(item),
     ...((item.serverConversationId &&
       waitsOnPerson(asks.get(item.serverConversationId))) ||
     keepsUnsent(item, chat.active.id)
