@@ -214,7 +214,7 @@ async fn a_service_is_reached_only_through_its_own_chat() {
 #[test]
 fn spec_services_005_plugin_refused() {
     let list: Value = serde_json::from_str(include_str!(
-        "../../../protocol/product/areas/desk/names.json"
+        "../../../protocol/product/areas/services/names.json"
     ))
     .unwrap();
     let methods = list["methods"].as_object().unwrap();
