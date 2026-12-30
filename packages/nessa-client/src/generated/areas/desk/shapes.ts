@@ -25,6 +25,7 @@ export type AreaShapeName =
   | "ScreenActionKind"
   | "ScreenAsk"
   | "ScreenEnded"
+  | "ScreenSpot"
   | "ServerHealthResult"
   | "TabKind"
   | "TerminalId"
@@ -109,12 +110,14 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
-  ScreenActionKind: '{"type":["string"],"enum":["read","type"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
+  ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"executionId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","executionId","action"]}',
   ScreenEnded:
-    '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["executionId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["executionId"]}',
+  ScreenSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   TabKind:

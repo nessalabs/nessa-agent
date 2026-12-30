@@ -25,13 +25,17 @@ impl ConversationService {
         admitted: &AgentToolSource,
         call: &str,
         action: ScreenAction,
-    ) -> Result<ScreenField, ScreenUseError> {
+    ) -> Result<Option<ScreenField>, ScreenUseError> {
         let audit = self.inner.tools.screen_use_audit.clone();
         let audit = audit.ok_or(ScreenUseError::Conversation(ConversationError::Audit))?;
         let asks = &self.inner.tools.screen_asks;
         let (letters, timeout) = match &action {
             ScreenAction::Read => (0, SCREEN_READ_TIMEOUT),
             ScreenAction::Type { text, .. } => (text.chars().count(), SCREEN_TYPE_TIMEOUT),
+            ScreenAction::Show { text, copy, .. } => {
+                let copied = copy.as_deref().map_or(0, |copy| copy.chars().count());
+                (text.chars().count() + copied, SCREEN_READ_TIMEOUT)
+            }
         };
         let turn = ScreenTurn {
             conversation: admitted.conversation().clone(),
@@ -53,24 +57,24 @@ impl ConversationService {
             .record(record.clone())
             .await
             .map_err(ScreenUseError::Conversation)?;
-        let types = letters > 0;
-        let lost = || {
-            if types {
-                (Err(ScreenUseError::Unsure), "unsure")
-            } else {
-                (Err(ScreenUseError::Refused("app_silent")), "app_silent")
-            }
+        let types = matches!(action, ScreenAction::Type { .. });
+        let shows = matches!(action, ScreenAction::Show { .. });
+        let lost = match &action {
+            ScreenAction::Type { .. } => (Err(ScreenUseError::Unsure), "unsure"),
+            ScreenAction::Read => (Err(ScreenUseError::Refused("app_silent")), "app_silent"),
+            ScreenAction::Show { .. } => (Err(ScreenUseError::Refused("not_shown")), "not_shown"),
         };
         let (done, code) = match asks.ask(&turn, action) {
             Err(NotAsked::Gone) => (Err(ScreenUseError::Refused("over")), "over"),
             Err(NotAsked::Busy) => (Err(ScreenUseError::Refused("busy")), "busy"),
             Ok(answer) => match nessa_timer::clock::timeout(timeout, answer).await {
-                Ok(Ok(ScreenAnswer::Read(field))) if !types => (Ok(field), ""),
-                Ok(Ok(ScreenAnswer::Typed(field))) if types => (Ok(field), ""),
+                Ok(Ok(ScreenAnswer::Read(field))) if !types && !shows => (Ok(Some(field)), ""),
+                Ok(Ok(ScreenAnswer::Typed(field))) if types => (Ok(Some(field)), ""),
+                Ok(Ok(ScreenAnswer::Shown)) if shows => (Ok(None), ""),
                 Ok(Ok(ScreenAnswer::Refused { code })) => {
                     (Err(ScreenUseError::Refused(code)), code)
                 }
-                _ => lost(),
+                _ => lost,
             },
         };
         record.outcome = match &done {

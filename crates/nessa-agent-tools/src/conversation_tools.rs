@@ -19,10 +19,10 @@ use nessa_conversation::application::{
     answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
-    ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
-    SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords, ThreadEvent,
-    ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
-    WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
+    ReportRegistration, RequestedAgent, RequestedConversation, ScreenTurn, SourcePermits,
+    SubmissionMode, SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords,
+    ThreadEvent, ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia,
+    WindowReading, WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use nessa_conversation::application::{
     format_stale_rule_basis, rule_told_to_agent, AccessRequestOutcome, ChainEnd,
@@ -141,7 +141,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Showing a card the person can press\n\
 - Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\n\
 ## Writing where the person is typing\n\
-- When the person holds the keys to ask you and wants words written, fixed or changed where they are, call `read_field`, then `type_text` with its reading. Offer two or three choices with `ask_owner` when the wording is a matter of taste. Never send or submit for them. When it answers that it cannot type, give them the words in chat.\n\n\
+- When the person holds the keys to ask you and wants words written, fixed or changed where they are, call `read_field`, then `type_text` with its reading. Offer two or three choices with `ask_owner` when the wording is a matter of taste. Never send or submit for them. When it answers that it cannot type, give them the words in chat, and on a card with `show_card` and `copy`.\n\
+- When the person holds the keys to ask you anything else, answer with `show_card`: one or two plain sentences beside the spot it is about, one card at a time. They may never open the chat.\n\n\
 ## Showing the person your work\n\
 - In a chat that shows only what its agent posts, `post_message` is what the person reads; anywhere else just reply.\n\
 - Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
@@ -2479,11 +2480,18 @@ async fn run_ask_owner(
         .ask_owner(source.conversation(), source.asked_of(), ask)
         .await
     {
-        Ok(()) => answer(json!({
-            "asked": true,
-            "askId": id,
-            "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
-        })),
+        Ok(()) => {
+            let turn = ScreenTurn {
+                conversation: source.conversation().clone(),
+                execution: source.execution().to_owned(),
+            };
+            service.screen_asks().asked_person(&turn, &id);
+            answer(json!({
+                "asked": true,
+                "askId": id,
+                "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
+            }))
+        }
         Err(ConversationError::StaleRuleBasis(refusal)) => {
             failed_value(format_stale_rule_basis(&refusal))
         }

@@ -43,6 +43,7 @@ struct Desk {
 struct Offered {
     turn: ScreenTurn,
     screen: SubmittedScreen,
+    ask: Option<String>,
     ending: mpsc::OwnedPermit<ScreenTold>,
 }
 
@@ -64,8 +65,9 @@ impl Desk {
         if let Some(panel) = self.panels.get_mut(&ended.screen.connection) {
             panel.owed.retain(|_, (turn, _)| *turn != ended.turn);
         }
-        let execution = ended.turn.execution;
-        ended.ending.send(ScreenTold::Ended { execution });
+        let Offered { turn, ask, .. } = ended;
+        let execution = turn.execution;
+        ended.ending.send(ScreenTold::Ended { execution, ask });
     }
 }
 
@@ -106,6 +108,7 @@ impl ScreenAsks {
         desk.turns.push_back(Offered {
             turn: turn.clone(),
             screen,
+            ask: None,
             ending,
         });
         true
@@ -113,6 +116,13 @@ impl ScreenAsks {
 
     pub fn offered(&self, turn: &ScreenTurn) -> Option<SubmittedScreen> {
         self.desk().screen(turn).cloned()
+    }
+
+    pub fn asked_person(&self, asked: &ScreenTurn, ask: &str) {
+        let mut desk = self.desk();
+        if let Some(offered) = desk.turns.iter_mut().find(|each| each.turn == *asked) {
+            offered.ask = Some(ask.to_owned());
+        }
     }
 
     pub fn over(&self, ended: &ScreenTurn) {

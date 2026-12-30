@@ -265,8 +265,9 @@ focused chat's right panel — in
 persists it); see [the window an agent
 shares](../design/agent-window.md).
 
-`read_field` and `type_text` (`nessa-agent-tools/src/screen_tools.rs`) use the
-field a person held the keys in. `application/screen_asks.rs` holds which
+`read_field`, `type_text` and `show_card`
+(`nessa-agent-tools/src/screen_tools.rs`) use the field and the screen a person
+held the keys in. `application/screen_asks.rs` holds which
 connection each such turn came from, in memory and only until the turn or the
 connection ends; `service/tools/screen_use.rs` asks it and records the use with
 `application/screen_use_audit.rs` (`infrastructure/screen_use_audit.rs` persists

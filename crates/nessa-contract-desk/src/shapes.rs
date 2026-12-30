@@ -543,12 +543,15 @@ pub enum ScreenActionKind {
     Read,
     #[serde(rename = "type")]
     Type,
+    #[serde(rename = "show")]
+    Show,
 }
 impl ScreenActionKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Read => "read",
             Self::Type => "type",
+            Self::Show => "show",
         }
     }
 }
@@ -562,6 +565,16 @@ pub struct ScreenAction {
     pub reading: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ScreenSpot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenSpot {
+    pub x: u64,
+    pub y: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -574,6 +587,8 @@ pub struct ScreenAsk {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenEnded {
     pub execution_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ScreenLines {
@@ -610,6 +625,8 @@ pub enum ScreenOutcome {
     Read,
     #[serde(rename = "typed")]
     Typed,
+    #[serde(rename = "shown")]
+    Shown,
     #[serde(rename = "refused")]
     Refused,
     #[serde(rename = "unsure")]
@@ -620,6 +637,7 @@ impl ScreenOutcome {
         match self {
             Self::Read => "read",
             Self::Typed => "typed",
+            Self::Shown => "shown",
             Self::Refused => "refused",
             Self::Unsure => "unsure",
         }

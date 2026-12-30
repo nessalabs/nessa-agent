@@ -2,7 +2,7 @@ use super::*;
 use crate::application::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, ConversationFuture,
     ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome, SubmittedScreen,
-    READ_FIELD_TOOL, SCREEN_READ_TIMEOUT, TYPE_TEXT_TOOL,
+    READ_FIELD_TOOL, SCREEN_READ_TIMEOUT, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenField, ScreenTold};
 
@@ -116,7 +116,7 @@ async fn spec_onscreen_007_008_a_turn_uses_the_screen_it_came_from_until_it_ends
             assert!(panel.answer(id, ScreenAnswer::Read(field(1))));
         }
     );
-    assert_eq!(done.unwrap(), field(1));
+    assert_eq!(done.unwrap(), Some(field(1)));
     let typed = admit(&service, &chat, "type", TYPE_TEXT_TOOL)
         .await
         .unwrap();
@@ -130,7 +130,13 @@ async fn spec_onscreen_007_008_a_turn_uses_the_screen_it_came_from_until_it_ends
     release.send(()).unwrap();
     let ended = tokio::time::timeout(Duration::from_secs(10), told.recv()).await;
     let execution = "ask".to_owned();
-    assert_eq!(ended.unwrap(), Some(ScreenTold::Ended { execution }));
+    assert_eq!(
+        ended.unwrap(),
+        Some(ScreenTold::Ended {
+            execution,
+            ask: None
+        })
+    );
     let late = service.use_screen(&typed, "type", typing()).await;
     assert!(matches!(late, Err(ScreenUseError::Refused("over"))));
 
@@ -269,7 +275,54 @@ async fn spec_onscreen_007_words_from_somebody_else_end_the_hold_of_the_running_
         .await;
     assert!(sent.is_ok(), "{sent:?}");
     let execution = "ask".to_owned();
-    assert_eq!(told.try_recv(), Ok(ScreenTold::Ended { execution }));
+    assert_eq!(
+        told.try_recv(),
+        Ok(ScreenTold::Ended {
+            execution,
+            ask: None
+        })
+    );
     let refused = service.use_screen(&read, "read", ScreenAction::Read).await;
     assert!(matches!(refused, Err(ScreenUseError::Refused("over"))));
+}
+
+#[tokio::test]
+async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let audit = uses(usize::MAX);
+    let root = directory.path().join("data");
+    let (service, _, _) = fixture_with_wiring(&root, provider.clone(), wiring(audit.clone()));
+    let chat = id();
+    opened(&service, &provider, &chat).await;
+    let (panel, mut told) = service.screen_asks().open(4);
+    let _release = hold_message(&service, &provider, &chat, "ask", asked_from(4)).await;
+    let card = || ScreenAction::Show {
+        text: "Here".into(),
+        at: None,
+        copy: Some("Hi".into()),
+    };
+    for (answer, refused) in [
+        (ScreenAnswer::Shown, None),
+        (ScreenAnswer::Unsure, Some("not_shown")),
+        (ScreenAnswer::Read(field(1)), Some("not_shown")),
+    ] {
+        let shows = admit(&service, &chat, "show", SHOW_CARD_TOOL)
+            .await
+            .unwrap();
+        let (done, ()) = tokio::join!(service.use_screen(&shows, "show", card()), async {
+            let id = asked(told.recv().await);
+            assert!(panel.answer(id, answer));
+        });
+        match (done, refused) {
+            (Ok(None), None) => {}
+            (Err(ScreenUseError::Refused(code)), Some(refused)) => assert_eq!(code, refused),
+            (done, _) => panic!("{done:?}"),
+        }
+    }
+    let kept = audit.kept.lock().unwrap();
+    assert!(kept
+        .iter()
+        .all(|use_| (use_.action, use_.letters) == ("show", 6)));
+    assert_eq!(kept.len(), 6);
 }

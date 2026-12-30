@@ -361,19 +361,30 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
-/** Read the field, or type in it. */
-export const ScreenActionKind = { Read: "read", Type: "type" } as const
+/** Read the field, type in it, or show a card. */
+export const ScreenActionKind = { Read: "read", Type: "type", Show: "show" } as const
 export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
-/** What an agent asks of the field an ask was made from. */
+/** What an agent asks of the screen an ask was made from. */
 export interface ScreenAction {
   /** Which. */
   kind: ScreenActionKind
-  /** For type: the words. */
+  /** For type: the words. For show: the line on the card. */
   text?: string
   /** For type: the number of the reading the request was made from. */
   reading?: number
   /** For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected. */
   replace?: string
+  /** For show: the spot the line is about. Absent points at nothing. */
+  at?: ScreenSpot
+  /** For show: words the person can copy from the card. */
+  copy?: string
+}
+/** A spot in the picture of the screen, from its top left corner. */
+export interface ScreenSpot {
+  /** Thousandths of its width. */
+  x: number
+  /** Thousandths of its height. */
+  y: number
 }
 /** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
 export interface ScreenAsk {
@@ -388,6 +399,8 @@ export interface ScreenAsk {
 export interface ScreenEnded {
   /** The turn. */
   executionId: string
+  /** The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none. */
+  askId?: string
 }
 /** Whether a field takes one line, several, or is a terminal, which takes no line break. */
 export const ScreenLines = {
@@ -413,10 +426,11 @@ export interface ScreenField {
   /** What the field takes. */
   lines: ScreenLines
 }
-/** Read it; typed the words, which the field shows; did nothing; or cannot say whether the words landed. */
+/** Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done. */
 export const ScreenOutcome = {
   Read: "read",
   Typed: "typed",
+  Shown: "shown",
   Refused: "refused",
   Unsure: "unsure",
 } as const

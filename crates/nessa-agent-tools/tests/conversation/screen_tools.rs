@@ -42,3 +42,29 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
         assert_ne!(meaning(code), last, "{code}");
     }
 }
+
+#[test]
+fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
+    let shown = json!({"text": " Click here ", "at": {"x": 0, "y": 1000}, "copy": "Hi"});
+    let action = ScreenAction::Show {
+        text: "Click here".into(),
+        at: Some(ScreenSpot { x: 0, y: 1_000 }),
+        copy: Some("Hi".into()),
+    };
+    assert_eq!(checked(SHOW_CARD_TOOL, shown), Ok(action));
+    let most = "é".repeat(MAX_LINE_CHARS);
+    assert!(checked(SHOW_CARD_TOOL, json!({"text": most})).is_ok());
+    for wrong in [
+        json!({}),
+        json!({"text": " "}),
+        json!({"text": "a".repeat(MAX_LINE_CHARS + 1)}),
+        json!({"text": "a", "at": {"x": 1001, "y": 0}}),
+        json!({"text": "a", "at": {"x": 1}}),
+        json!({"text": "a", "at": null}),
+        json!({"text": "a", "copy": ""}),
+        json!({"text": "a", "buttons": ["OK"]}),
+    ] {
+        let said = checked(SHOW_CARD_TOOL, wrong.clone());
+        assert_eq!(said, Err("invalid_request".into()), "{wrong}");
+    }
+}

@@ -17,6 +17,7 @@ pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 pub const SHOW_VIEW_TOOL: &str = nessa_session_view::agent_view::VIEW_TOOL;
 pub const READ_FIELD_TOOL: &str = "read_field";
 pub const TYPE_TEXT_TOOL: &str = "type_text";
+pub const SHOW_CARD_TOOL: &str = "show_card";
 pub const POST_MESSAGE_TOOL: &str = "post_message";
 pub const LIST_THREADS_TOOL: &str = "list_threads";
 pub const SEND_MESSAGE_TOOL: &str = "send_message";
