@@ -1,17 +1,11 @@
 use std::collections::BTreeSet;
 
+use crate::limits::{
+    HEIGHT, MAX_PARTS, MAX_POINTS, MAX_STEPS, MAX_STEP_CHARS, MAX_WITHIN, MAX_WORD_CHARS, SPOTS,
+    WIDTH,
+};
+use crate::words::is_word;
 use crate::ScreenSpot;
-
-pub const MAX_PARTS: usize = 40;
-pub const MAX_STEPS: usize = 8;
-pub const MAX_MARKS: usize = 5;
-pub const MAX_WORD_CHARS: usize = 24;
-pub const MAX_STEP_CHARS: usize = 140;
-pub const MAX_POINTS: usize = 24;
-pub const SPOTS: u32 = 1_000;
-pub const WIDTH: u32 = 1_600;
-pub const HEIGHT: u32 = 900;
-pub const MAX_WITHIN: u32 = 200;
 
 macro_rules! names {
     ($name:ident { $($kind:ident = $text:literal),+ $(,)? }) => {
@@ -119,10 +113,6 @@ pub struct Drawing {
     pub parts: Vec<DrawnPart>,
     pub steps: Vec<DrawingStep>,
     pub guess: Option<DrawnGuess>,
-}
-
-fn is_word(word: &str, most: usize) -> bool {
-    !word.trim().is_empty() && word.chars().count() <= most
 }
 
 impl Mark {

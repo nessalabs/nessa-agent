@@ -4,6 +4,7 @@ mod drawing;
 mod refusals;
 mod screen;
 mod shapes;
+mod trips;
 
 use std::sync::Arc;
 

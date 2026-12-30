@@ -382,8 +382,37 @@ export interface ScreenAction {
   marks?: ScreenMark[]
   /** For show: a drawing on the card. Not with copy or marks. */
   drawing?: ScreenDrawing
+  /** For show: a station sign on the card. Not with copy, marks, drawing or reply. */
+  trips?: ScreenTrips
   /** For show: the person answers in their own words. Not with copy, marks or drawing. */
   reply?: ScreenReply
+}
+/** The color of a line's name on its sign. */
+export const LineLetters = { White: "white", Black: "black" } as const
+export type LineLetters = (typeof LineLetters)[keyof typeof LineLetters]
+/** One line on a station sign. */
+export interface TripRow {
+  /** The line's name. */
+  line: string
+  /** The line's color, as its city publishes it. */
+  color: string
+  /** The color of its name, if it is known. */
+  letters?: LineLetters
+  /** Where it goes, or how it runs. */
+  text: string
+  /** When it leaves. */
+  time?: string
+  /** When it gets there, or its platform. */
+  note?: string
+}
+/** A station sign on a card. */
+export interface ScreenTrips {
+  /** What the sign is about. */
+  title: string
+  /** Its lines, from the top. */
+  rows: TripRow[]
+  /** Where the times are from. */
+  source: string
 }
 /** A place on the card to write an answer. It opens once the turn has finished, and the words are the person's next message. */
 export interface ScreenReply {

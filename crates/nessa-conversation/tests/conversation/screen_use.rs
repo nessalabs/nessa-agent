@@ -336,7 +336,8 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         at: None,
         copy: Some("Hi".into()),
         marks: vec![mark.clone()],
-        drawing: Some(drawing.clone()),
+        drawing: Some(Box::new(drawing.clone())),
+        trips: None,
         reply: None,
     };
     for (answer, is_unsure) in [

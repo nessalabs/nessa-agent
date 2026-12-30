@@ -168,6 +168,22 @@ it("[ONSCREEN-010|test|shows-a-line] shows what the agent said for its own turn,
   expect(gateway.answers.at(-1)).toEqual({ commandId: 7, outcome: "unsure" })
 })
 
+it("[ONSCREEN-025|test|shows-the-board] hands the station sign on as it came", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  await askedPlace(session, host(), shown).begin(3, "turn", held)
+  const trips = {
+    title: "To Atlantic Av",
+    rows: [{ line: "2", color: "#ee352e", text: "Times Sq" }],
+    source: "mta.info",
+  }
+  gateway.ask("turn", { kind: "show", text: "Take the 2", trips })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  const from = { turn: "turn", near: held.near }
+  expect(shown.said).toHaveBeenCalledExactlyOnceWith(from, { text: "Take the 2", trips })
+})
+
 it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it go under its new name", async () => {
   const gateway = fakeClient()
   current = gateway.client

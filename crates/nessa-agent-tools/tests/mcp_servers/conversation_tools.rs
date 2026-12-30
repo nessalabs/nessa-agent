@@ -388,6 +388,11 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
                 let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
                 json!({"parts": [part], "steps": [{}]})
             }
+            "trips" => json!({
+                "title": "a",
+                "rows": [{"line": "2", "color": "#ee352e", "text": "a"}],
+                "source": "a",
+            }),
             _ => example(shape),
         }
     }
@@ -407,8 +412,8 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             Some("object") => Value::Object(
                 shape["required"]
                     .as_array()
-                    .unwrap()
-                    .iter()
+                    .into_iter()
+                    .flatten()
                     .map(|field| {
                         let field = field.as_str().unwrap();
                         (field.to_owned(), example(&shape["properties"][field]))

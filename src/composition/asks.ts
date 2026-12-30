@@ -60,6 +60,7 @@ function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
         text: card.text,
         copy: card.copy ?? null,
         drawing: card.drawing ?? null,
+        trips: card.trips ?? null,
         step: card.step,
         guess: card.guess ?? null,
         reply: card.reply ? { ...card.reply, longest: LONGEST_REPLY } : null,

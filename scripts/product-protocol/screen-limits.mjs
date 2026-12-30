@@ -1,0 +1,58 @@
+const screenLimits = {
+  usize: {
+    MAX_MARKS: ["ScreenAction/marks/maxItems"],
+    MAX_PARTS: [
+      "ScreenDrawing/parts/maxItems",
+      "DrawingStep/hidden/maxItems",
+      "DrawingStep/moved/maxItems",
+      "DrawingStep/heights/maxItems",
+      "DrawnMove/names/maxItems",
+    ],
+    MAX_STEPS: ["ScreenDrawing/steps/maxItems"],
+    MAX_POINTS: ["DrawnPart/points/maxItems"],
+    MAX_WORD_CHARS: [
+      "DrawnPart/name/maxLength",
+      "DrawnPart/word/maxLength",
+      "ScreenMark/label/maxLength",
+      "DrawingStep/hidden/items/maxLength",
+      "DrawnMove/names/items/maxLength",
+      "DrawnHeight/name/maxLength",
+    ],
+    MAX_STEP_CHARS: [
+      "DrawingStep/text/maxLength",
+      "DrawnGuess/right/maxLength",
+      "DrawnGuess/low/maxLength",
+      "DrawnGuess/high/maxLength",
+    ],
+    MAX_ROWS: ["ScreenTrips/rows/maxItems"],
+    MAX_TITLE_CHARS: ["ScreenTrips/title/maxLength"],
+    MAX_SOURCE_CHARS: ["ScreenTrips/source/maxLength"],
+    MAX_LINE_CHARS: ["TripRow/line/maxLength"],
+    MAX_ROW_CHARS: ["TripRow/text/maxLength"],
+    MAX_TIME_CHARS: ["TripRow/time/maxLength", "TripRow/note/maxLength"],
+  },
+  u32: {
+    SPOTS: ["ScreenSpot/x/maximum", "ScreenSpot/y/maximum"],
+    WIDTH: ["DrawnSpot/x/maximum", "DrawnMove/x/maximum", "DrawnGuess/answer/maximum"],
+    HEIGHT: ["DrawnSpot/y/maximum", "DrawnMove/y/maximum", "DrawnHeight/height/maximum"],
+    MAX_WITHIN: ["DrawnGuess/within/maximum"],
+  },
+}
+
+export function screenLimitsRust(schema) {
+  const bound = (path) => {
+    const [shape, ...parts] = path.split("/")
+    const found = parts.reduce((at, part) => at?.[part], schema.$defs[shape]?.properties)
+    if (!Number.isSafeInteger(found)) throw new Error(`The screen has no limit ${path}`)
+    return found
+  }
+  const limits = Object.entries(screenLimits).flatMap(([type, named]) =>
+    Object.entries(named).map(([name, paths]) => {
+      const [first, ...others] = paths.map(bound)
+      if (others.some((other) => other !== first))
+        throw new Error(`The screen's limits for ${name} disagree: ${paths.join(", ")}`)
+      return `pub const ${name}: ${type} = ${first};\n`
+    }),
+  )
+  return limits.join("")
+}

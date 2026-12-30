@@ -5,6 +5,7 @@ import {
   leaves,
   noCard,
   LONGEST_REPLY,
+  TRIPS_MS,
   QUESTION_MS,
   REPLY_MS,
   REPLY_WAITS_MS,
@@ -51,6 +52,15 @@ const guessed: CardLine = {
       low: "Higher",
       high: "Lower",
     },
+  },
+}
+
+const sign: CardLine = {
+  text: "Take the 2",
+  trips: {
+    title: "To Atlantic Av",
+    rows: [{ line: "2", color: "#ee352e", text: "Times Sq", time: "9:14" }],
+    source: "mta.info",
   },
 }
 
@@ -293,6 +303,20 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     expect(
       leaves(cardNext(cardNext(state, over, 0).state, guess, 1_000).state),
     ).toBeNull()
+  })
+
+  it("[ONSCREEN-025|test|a-minute] a station sign stays a minute, and another one after the mouse left", () => {
+    const { state } = cardNext(noCard, { kind: "said", from: from("one"), line: sign }, 0)
+    expect(leaves(state)).toBe(TRIPS_MS)
+    expect(shownCard(state)).toMatchObject(sign)
+    const mouse = (isAttended: boolean): CardEvent => ({
+      kind: "attended",
+      number: state.number,
+      isAttended,
+    })
+    const over = cardNext(state, mouse(true), 1_000).state
+    expect(leaves(over)).toBeNull()
+    expect(leaves(cardNext(over, mouse(false), 5_000).state)).toBe(5_000 + TRIPS_MS)
   })
 
   it("[ONSCREEN-021|test] low is below the answer or left of it", () => {
