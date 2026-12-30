@@ -46,7 +46,7 @@ export function LookMenu({
           icon="appearance"
           label="Light, dark and text size"
           size="lg"
-          tooltipSide="above"
+          tooltipSide="below"
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="center" sideOffset={10}>

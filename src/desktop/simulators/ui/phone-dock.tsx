@@ -6,7 +6,7 @@ import { nextOrientation, type Orientation } from "../model/held"
 import type { PhoneInput } from "../model/phone-inputs"
 import type { Folding } from "./use-fold"
 
-const button = { size: "lg", tooltipSide: "above" } as const
+const button = { size: "lg", tooltipSide: "below" } as const
 
 export function PhoneDock({
   orientation,
@@ -61,7 +61,6 @@ export function PhoneDock({
             {poses.map(({ id, label, degrees, icon }) => (
               <IconButton
                 {...button}
-                tooltipSide="below"
                 key={id}
                 icon={<DesktopIcon name={icon} />}
                 label={label}
