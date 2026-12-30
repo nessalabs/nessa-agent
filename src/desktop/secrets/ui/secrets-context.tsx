@@ -26,6 +26,13 @@ export function SecretsProvider({
   children: ReactNode
 }) {
   const named = useMemo(() => withKeyNames(value), [value])
+  const settled = useVaultSettled()
+  const seen = useRef(settled)
+  useEffect(() => {
+    if (seen.current === settled) return
+    seen.current = settled
+    named.look()
+  }, [named, settled])
   return <SecretsContext value={named}>{children}</SecretsContext>
 }
 
@@ -34,17 +41,10 @@ const unknown = () => noKeys
 
 export function useChatKeys(sessionId: string | undefined): ChatKeys {
   const gateway = useContext(SecretsContext)
-  const settled = useVaultSettled()
   const chat = useMemo(
     () => (sessionId === undefined ? undefined : gateway?.chat(sessionId)),
     [gateway, sessionId],
   )
-  const seen = useRef(settled)
-  useEffect(() => {
-    if (seen.current === settled) return
-    seen.current = settled
-    if (sessionId !== undefined) void gateway?.list(sessionId)
-  }, [gateway, sessionId, settled])
   return useSyncExternalStore(chat?.subscribe ?? quiet, chat?.snapshot ?? unknown)
 }
 

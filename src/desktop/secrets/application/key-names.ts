@@ -18,6 +18,7 @@ export interface ChatKeys {
 export type NamedSecretsGateway = SecretsGateway & {
   readonly names: KeyNames
   readonly chat: (sessionId: string) => Watched<ChatKeys>
+  readonly look: (sessionId?: string) => void
 }
 
 interface Chat extends Watched<ChatKeys> {
@@ -31,6 +32,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
   let names: Names = new Set()
   let asked = 0
   let heard = 0
+  let turned = 0
   const listeners = new Set<() => void>()
   const chats = new Map<string, Chat>()
 
@@ -54,6 +56,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
     sessionId?: string,
   ) => {
     const told = await answer()
+    turned++
     if (!told.ok) {
       for (const chat of chats.values()) chat.look()
       return told
@@ -70,8 +73,13 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
     let now = unknown
     let newest = 0
     const watching = new Set<() => void>()
+    let looking: number | undefined
     const look = () => {
-      if (watching.size > 0) void list(sessionId)
+      if (watching.size === 0 || looking === turned) return
+      const mine = (looking = turned)
+      void list(sessionId).finally(() => {
+        if (looking === mine) looking = undefined
+      })
     }
     return {
       snapshot: () => now,
@@ -92,6 +100,11 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
 
   return {
     list,
+    look: (sessionId) => {
+      if (sessionId !== undefined) return chats.get(sessionId)?.look()
+      turned++
+      for (const chat of chats.values()) chat.look()
+    },
     keep: (row, keepIn, sessionId) =>
       change(() => gateway.keep(row, keepIn, sessionId), sessionId),
     lend: (name, sessionId) => change(() => gateway.lend(name, sessionId), sessionId),

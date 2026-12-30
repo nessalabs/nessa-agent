@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useVaultUnlock } from "../../../vault"
@@ -234,6 +234,11 @@ function KeyRow({
 }) {
   const { name, inSession } = secret
   const after = useAfterMenuCloses()
+  const more = useRef<HTMLButtonElement>(null)
+  const cancel = () => {
+    onChanging(false)
+    more.current?.focus()
+  }
   return (
     <li className="chat-key" data-chat-key={name} data-given={inSession || undefined}>
       <div className="chat-key-row">
@@ -263,7 +268,7 @@ function KeyRow({
           </Button>
         )}
         <DropdownMenu onOpenChange={after.onOpenChange}>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger ref={more} asChild>
             <IconButton
               icon="moreHorizontal"
               label={`More for ${name}`}
@@ -286,11 +291,9 @@ function KeyRow({
           problem={problem}
           focused
           onKeep={({ value }) => onChange(value)}
-          onCancel={() => onChanging(false)}
+          onCancel={cancel}
         >
-          {() => (
-            <FormActs busy={busy} onCancel={() => onChanging(false)} save="Change" />
-          )}
+          {() => <FormActs busy={busy} onCancel={cancel} save="Change" />}
         </KeyFields>
       ) : null}
     </li>

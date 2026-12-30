@@ -383,3 +383,41 @@ it("[CHATSECRET-005|test|answer-lost] shows how it stands after an answer that w
   expect(row(other.name)?.dataset.given).toBeUndefined()
   expect(row(other.name)?.querySelector('[role="alert"]')).not.toBeNull()
 })
+
+it("[CHATSECRET-003|test|still-typed] keeps what was typed when the saved one can't be used either", async () => {
+  const gateway = gatewayOf([])
+  await showAsk(gateway)
+  await fill(`Key for ${NAME}`, KEY)
+  vi.spyOn(gateway, "list").mockResolvedValue({
+    ok: true,
+    value: { items: [mine], vaultLocked: false },
+  })
+  vi.spyOn(gateway, "keep").mockResolvedValue({ ok: false, why: "audit_unavailable" })
+  vi.spyOn(gateway, "lend").mockResolvedValue({ ok: false, why: "audit_unavailable" })
+  await press("Save to vault")
+  expect(field(`Key for ${NAME}`)?.value).toBe(KEY)
+  await press("Use the one that ends in 4242")
+  expect(field(`Key for ${NAME}`)?.value).toBe(KEY)
+  expect(answered).not.toHaveBeenCalled()
+})
+
+it("asks once for the keys of a chat that several places show", async () => {
+  const gateway = gatewayOf([mine])
+  const list = vi.spyOn(gateway, "list")
+  await act(async () =>
+    root.render(
+      <SecretsProvider value={gateway}>
+        <Page views={[]} />
+        <Page views={[]} />
+        <KeyAskView
+          view={ask}
+          sessionId="chat"
+          isHere
+          disabled={false}
+          onAnswer={answered}
+        />
+      </SecretsProvider>,
+    ),
+  )
+  expect(list).toHaveBeenCalledOnce()
+})

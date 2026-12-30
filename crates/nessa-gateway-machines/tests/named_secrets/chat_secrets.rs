@@ -76,6 +76,7 @@ async fn spec_chatsecret_004_a_chat_sees_and_changes_the_one_it_uses() {
         (change.act, change.chat),
         (SecretAct::Replace, Some(CHAT.into()))
     );
+    assert_eq!(change.keep_in, Some(KeptIn::Vault));
     assert_eq!(now["items"].as_array().unwrap().len(), 1);
     assert_eq!(now["items"][0]["lastFour"], "9999");
     assert_eq!(now["items"][0]["keptIn"], "vault");

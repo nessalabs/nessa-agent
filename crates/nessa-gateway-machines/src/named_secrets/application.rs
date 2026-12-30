@@ -319,10 +319,11 @@ impl NamedSecrets {
         &self,
         asked: Asked<'_>,
         event: SecretEvent,
-        plan: impl FnOnce(&mut Rings) -> Result<(), SecretError>,
+        plan: impl FnOnce(&mut Rings) -> Result<Option<KeptIn>, SecretError>,
     ) -> Result<(), SecretError> {
         let _changing = self.changing.lock().await;
-        let at = |progress, before: Option<Vec<KeptIn>>| SecretEvent {
+        let mut event = event;
+        let at = |event: &SecretEvent, progress, before: Option<Vec<KeptIn>>| SecretEvent {
             progress,
             before,
             ..event.clone()
@@ -333,18 +334,21 @@ impl NamedSecrets {
             Ok(mut rings) => {
                 before = Some(rings.places(asked.by, &event.name));
                 let vault = rings.vault.clone();
-                plan(&mut rings).map(|()| (rings, vault))
+                plan(&mut rings).map(|place| {
+                    event.keep_in = place.or(event.keep_in);
+                    (rings, vault)
+                })
             }
         };
         let (rings, vault) = match planned {
             Ok(planned) => planned,
             Err(error) => {
-                self.note(at(Progress::Failed(error.word()), before), false)
+                self.note(at(&event, Progress::Failed(error.word()), before), false)
                     .await?;
                 return Err(error);
             }
         };
-        self.note(at(Progress::Asked, before.clone()), false)
+        self.note(at(&event, Progress::Asked, before.clone()), false)
             .await?;
         let saved = match &rings.vault {
             Some(ring) if rings.vault != vault => self.save(ring).await,
@@ -356,7 +360,7 @@ impl NamedSecrets {
             held.settle(asked.by, &event.name, &rings.held, now_ms);
         }
         let ended = saved.map_or_else(|error| Progress::Failed(error.word()), |()| Progress::Done);
-        let noted = self.note(at(ended, before), true).await;
+        let noted = self.note(at(&event, ended, before), true).await;
         saved.and(noted)
     }
 
@@ -385,7 +389,8 @@ impl NamedSecrets {
             let saved = saved.is_some_and(|ring| ring.find(asked.by, &kept.name).is_some());
             if new.keep_in == KeptIn::Memory && (held.is_some() || !saved) {
                 kept.ends_at_ms = Some(ends_at_ms);
-                return Ok(rings.held.put(kept)?);
+                rings.held.put(kept)?;
+                return Ok(None);
             }
             let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
             if let Some(held) = held {
@@ -394,7 +399,7 @@ impl NamedSecrets {
             let name = kept.name.clone();
             vault.put(kept)?;
             rings.held.remove(asked.by, &name);
-            Ok(())
+            Ok(None)
         })
         .await
     }
@@ -412,11 +417,11 @@ impl NamedSecrets {
         };
         self.change(asked, event, |rings| {
             if rings.held.give(asked.by, name, chat) {
-                return Ok(());
+                return Ok(None);
             }
             let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
             let given = vault.give(asked.by, name, chat);
-            given.then_some(()).ok_or(SecretError::NotFound)
+            given.then_some(None).ok_or(SecretError::NotFound)
         })
         .await
     }
@@ -435,13 +440,14 @@ impl NamedSecrets {
         };
         self.change(asked, event, |rings| {
             let chosen = self.chosen(rings, asked.by, name, chat);
-            let ring = match (chosen.map(|(_, place, _)| place), rings.vault.as_mut()) {
+            let place = chosen.map(|(_, place, _)| place);
+            let ring = match (place, rings.vault.as_mut()) {
                 (Some(KeptIn::Memory), _) => &mut rings.held,
                 (_, Some(vault)) => vault,
                 (_, None) => return Err(SecretError::VaultLocked),
             };
             let replaced = ring.replace(asked.by, name, value);
-            replaced.then_some(()).ok_or(SecretError::NotFound)
+            replaced.then_some(place).ok_or(SecretError::NotFound)
         })
         .await
     }
@@ -464,7 +470,7 @@ impl NamedSecrets {
                 None if held => false,
                 None => return Err(SecretError::VaultLocked),
             };
-            (held || saved).then_some(()).ok_or(SecretError::NotFound)
+            (held || saved).then_some(None).ok_or(SecretError::NotFound)
         })
         .await
     }
@@ -476,11 +482,11 @@ impl NamedSecrets {
         };
         self.change(asked, event, |rings| {
             if rings.held.remove(asked.by, name).is_some() {
-                return Ok(());
+                return Ok(None);
             }
             let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
             let removed = vault.remove(asked.by, name);
-            removed.map(|_| ()).ok_or(SecretError::NotFound)
+            removed.map(|_| None).ok_or(SecretError::NotFound)
         })
         .await
     }

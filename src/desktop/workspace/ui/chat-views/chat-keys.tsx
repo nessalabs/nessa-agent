@@ -34,7 +34,11 @@ export function ChatKeys({
     [known.saved, messages],
   )
   const [adding, setAdding] = useState(false)
-  const asked = useMemo(() => new Set(keys.asked.map(({ viewId }) => viewId)), [keys])
+  const isDrawn = known.saved !== undefined
+  const asked = useMemo(
+    () => new Set(isDrawn ? keys.asked.map(({ viewId }) => viewId) : []),
+    [isDrawn, keys],
+  )
   return (
     <AsksInKeys value={asked}>
       <FocusView

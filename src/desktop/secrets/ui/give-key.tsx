@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 import { stackWhenCrowded } from "../../../conversation"
 import { useVaultUnlock } from "../../../vault"
@@ -32,14 +33,18 @@ export default function GiveKey({
   const { name, service } = view.key
   const busy = disabled || doing !== undefined
   const one = saved?.items.find((secret) => secret.name === name)
-  const give = (how: HowToGive, whose: string | undefined = service) =>
-    void act(how.how, () =>
+  const [isTyped, setIsTyped] = useState(false)
+  const give = async (how: HowToGive, whose: string | undefined = service) => {
+    if (how.how === "keep") setIsTyped(true)
+    const isDone = await act(how.how, () =>
       giveKey(
         { gateway, sessionId, unlock, tell: onReady },
         { name, service: whose },
         how,
       ),
     )
+    if (isDone) setIsTyped(false)
+  }
   const notNow = (
     <MiniViewAction
       size="small"
@@ -52,8 +57,9 @@ export default function GiveKey({
     </MiniViewAction>
   )
   const title = <p className="agent-view-key give-key-name">{name}</p>
-  const isTyping = doing === "keep" || refused?.why === "secret_name_taken"
-  if (one && !isTyping)
+  const isHad =
+    one?.inSession && doing === undefined && refused?.why !== "secret_name_taken"
+  if (one && (isHad || !isTyped))
     return (
       <div className="give-key">
         {title}
@@ -76,7 +82,7 @@ export default function GiveKey({
             type="button"
             emphasis="main"
             disabled={busy}
-            onClick={() => give({ how: one.inSession ? "tell" : "lend" })}
+            onClick={() => void give({ how: one.inSession ? "tell" : "lend" })}
           >
             {one.inSession ? "Tell the agent" : "Use this key"}
           </MiniViewAction>
@@ -91,16 +97,16 @@ export default function GiveKey({
         label={`Give ${name}`}
         busy={busy}
         problem={refused?.why}
-        onKeep={({ value }, keepIn) => give({ how: "keep", value, keepIn })}
+        onKeep={({ value }, keepIn) => void give({ how: "keep", value, keepIn })}
       >
         {(submit) => (
           <>
-            {one && refused ? (
+            {one ? (
               <p className="give-key-note">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => give({ how: one.inSession ? "tell" : "lend" })}
+                  onClick={() => void give({ how: one.inSession ? "tell" : "lend" })}
                 >
                   Use the one that ends in {one.lastFour}
                 </button>

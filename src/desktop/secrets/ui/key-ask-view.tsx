@@ -34,7 +34,7 @@ export function KeyAskView({
   const nothing = () => {}
   const waits = isHere && waitsForKey(view)
   useEffect(() => {
-    if (waits) void gateway?.list(sessionId)
+    if (waits) gateway?.look(sessionId)
   }, [gateway, sessionId, waits, view.viewId, view.version])
   if (!gateway || !isHere) return <AgentViewCard view={view} onPress={nothing} />
   if (!waitsForKey(view)) return <Settled view={view} sessionId={sessionId} />

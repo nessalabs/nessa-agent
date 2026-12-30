@@ -243,6 +243,7 @@ describe("Advanced", () => {
         ["teams", "true"],
         ["step-agents", "true"],
         ["services", "true"],
+        ["keys", "true"],
         ["own-worktree", "true"],
         ["branch-names", "true"],
       ])
