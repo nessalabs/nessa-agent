@@ -16,7 +16,7 @@ Sources:
 - A pull request opened from a fork's branch is not found.
 - GitHub reads go through the gateway's sign-in, its saved answers and its rate limit pause (`GithubConnections`). The window adds only how long it shows what it read. A sign-in changed from another window is noticed at the next read, within 60 seconds.
 - The Changes view reads a chat's whole diff when it is opened. The card reads only the branch and the totals, so the two may differ for up to 60 seconds after an edit.
-- With a keyboard, the card shows for the focused chat and describes it to a screen reader. Its actions are also in the chat's own details, so Tab goes on to the next chat and not through every card.
+- With a keyboard, the card shows for the chat that Tab, an arrow, Home, End or a page key moved to, and describes it to a screen reader. Focus that a closing dialog or menu gives back to a chat shows no card. Its actions are also in the chat's own details, so Tab goes on to the next chat and not through every card.
 
 ## Where a chat is shown
 
@@ -82,8 +82,8 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
 
 ## Rules
 
-- **CHATCARD-001**: A chat's card shows only for the chat last pointed at: after 300 ms, or at once within 400 ms of another card. It stays while the pointer is on the chat, in the card, between them or on its way to the card, and goes 250 ms after the pointer left. Escape, a scroll, a press and the chat going away close it, and a late timer changes nothing.
-  Check: `src/desktop/model/hover-card.test.ts` (every reachable state), `src/desktop/chat-card/adapters/watch-chat-cards.test.ts` (what a pointer, a key and a scroll do).
+- **CHATCARD-001**: A chat's card shows only for the chat last pointed at: after 300 ms, or at once within 400 ms of another card. It stays while the pointer is on the chat, in the card, between them or on its way to the card, and goes 250 ms after the pointer left. With a keyboard, the chat a key moved to counts as pointed at, and one that focus was given back to does not. Escape, a scroll, a press and the chat going away close it, and a late timer changes nothing.
+  Check: `src/desktop/model/hover-card.test.ts` (every reachable state), `src/desktop/chat-card/adapters/watch-chat-cards.test.ts` (what a pointer, a key, the focus and a scroll do).
 - **CHATCARD-002**: An answer changes the card only when it belongs to the chat's newest read and to the GitHub sign-in, of the chat's gateway, it was asked under. A pull request is never shown beside a branch or repository it was not read for.
   Check: `src/desktop/chat-card/model/chat-facts.test.ts` (every reachable state).
 - **CHATCARD-003**: Moving straight up or down a list shows each chat's card in turn, and the card is never in the pointer's way. In the sidebar, and in the separate chat list column, it lies beside the list, over no chat and none of a row's buttons. In the Chats page, whose rows are as wide as the page, it lies to the side of the pointer. Where a narrow window leaves no such room beside a list, no card shows. It always lies inside the window.
