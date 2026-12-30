@@ -534,4 +534,20 @@ describe("back and forward in the Issues layout", () => {
     expect(seen).toEqual(["~library/lead", "one", "gateway/lead", "all"])
     await act(async () => root.unmount())
   })
+
+  it("[WINDOWTRAIL-002|test|chat-beside-a-page] passes over a chat that is on screen beside a web page", async () => {
+    const { store, root, run, open, at } = await render(DEFAULT_CHANNEL_ID)
+    await run(() => store.dispatch(showProject("desktop")))
+    await open({ kind: "browser", url: "https://example.com" })
+    const page = tabsOf(store.getState().issues.places, "desktop").front
+    await run(() => store.dispatch(openSession({ sessionId: "loose" })))
+    expect(at()).toBe("panes")
+    await run(() => store.dispatch(selectTab("desktop", page)))
+    await run(() => store.dispatch(openBeside({ sessionId: "loose" })))
+    expect(at()).toBe(`desktop/${page}`)
+    expect(shownIn(store.getState().workspace.panes)).toContain("loose")
+    await back()
+    expect(at()).toBe("desktop/lead")
+    await act(async () => root.unmount())
+  })
 })

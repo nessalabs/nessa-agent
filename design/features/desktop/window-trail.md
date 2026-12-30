@@ -47,7 +47,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: every-state, new-step-cuts-forward, nothing-in-front, bounded, places-in-order, every-agent, split-is-one-step, chat-outside-projects, widget-over-the-window, widget-over-a-home, split-at-home, home-without-a-coordinator
 
 - **WINDOWTRAIL-002**: Back and forward go to the nearest step that still exists and is not on screen already, and a button with no such step is disabled. A deleted chat, a new chat left empty, a closed web page, a project that went away and a chat of another workspace are passed over, and count again if they return. A chat on screen under another tab is the same step.
-  Required scenarios: every-state, returns, gone-is-skipped, deleted-chat, page-ahead-closed, another-workspace, app-taken-out, same-chat-in-its-own-tab, deleted-chat-at-home, same-chat-at-home
+  Required scenarios: every-state, returns, gone-is-skipped, deleted-chat, page-ahead-closed, another-workspace, app-taken-out, same-chat-in-its-own-tab, deleted-chat-at-home, same-chat-at-home, chat-beside-a-page
 
 - **WINDOWTRAIL-003**: The trail always ends on what is really in front. A step that brought up something else becomes that place, and a step the window refused is dropped, so a button never sticks.
   Required scenarios: refused-step, two-moves-before-settling, closed-tab-lands-at-home

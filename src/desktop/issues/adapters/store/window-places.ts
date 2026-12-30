@@ -37,7 +37,7 @@ import {
   tabsOf,
   type ShownTab,
 } from "./places-slice"
-import { leadOf } from "./project-tabs-root"
+import { drawnConversation, leadOf } from "./project-tabs-root"
 import { selectTab, showLead, showProject } from "./project-tabs-commands"
 
 export const issuesPlace: PlaceInFront = (state) =>
@@ -76,9 +76,7 @@ function drawnStanding(state: DesktopState, inPanes: PlaceStanding): PlaceStandi
 }
 
 function drawsPanes({ issues: { places } }: DesktopState): boolean {
-  const front = shownTab(places)
-  if (front === null) return places.shown.kind === "panes"
-  return front.tab === null || conversationOf(front.tab) !== null
+  return places.shown.kind === "panes" || drawnConversation(places) !== null
 }
 
 function conversationStanding(
