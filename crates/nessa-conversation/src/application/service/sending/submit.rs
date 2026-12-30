@@ -8,14 +8,14 @@ use super::super::{
 };
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
+use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::{owner_wrote, TurnOrigin};
 use super::views::check_press;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
     AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationTurnOriginAuditRecord, RevisionHold, ShareGrants,
-    SubmittedMessage,
+    ConversationFileLinkState, ConversationTurnOriginAuditRecord, SubmittedMessage,
 };
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -31,9 +31,7 @@ use nessa_agent_engine::handles::{
     HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
 };
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
-use nessa_agent_ports::agent_execution::executions::{
-    AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionUpdate,
-};
+use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionUpdate};
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
@@ -44,10 +42,8 @@ use nessa_session_view::view::{
     ConversationDisposition, ConversationReorderOutcome, SubmissionReceipt,
 };
 use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tokio::sync::OwnedMutexGuard;
 
 async fn mode_holds(live: &LiveConversation) -> bool {
     let _ = live.join_attachment_owner().await;
@@ -93,73 +89,6 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
         }
     }
     (!reply.is_empty()).then_some(reply)
-}
-
-struct ReleaseAnswer(std::sync::Mutex<Option<OwnedMutexGuard<()>>>);
-
-impl AfterSaveCheck for ReleaseAnswer {
-    fn after_save(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + '_>> {
-        Box::pin(async move {
-            drop(
-                self.0
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take(),
-            );
-            Ok(())
-        })
-    }
-
-    fn provider_operation_started(&self) {}
-}
-
-struct ConfirmSavedGrant {
-    hold: std::sync::Mutex<Option<RevisionHold>>,
-    grants: Arc<dyn ShareGrants>,
-    id: ConversationId,
-    receiver: String,
-    revision: u64,
-}
-
-impl AfterSaveCheck for ConfirmSavedGrant {
-    fn after_save<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + 'a>> {
-        Box::pin(async move {
-            drop(
-                self.hold
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take(),
-            );
-            match self
-                .grants
-                .hold_revision(&self.id, &self.receiver, self.revision)
-                .await
-            {
-                Ok(again) => {
-                    *self
-                        .hold
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(again);
-                    Ok(())
-                }
-                Err(ConversationError::Revoked) => Err(AfterSaveRefusal::Refused),
-                Err(_) => Err(AfterSaveRefusal::Unavailable),
-            }
-        })
-    }
-
-    fn provider_operation_started(&self) {
-        drop(
-            self.hold
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take(),
-        );
-    }
 }
 
 impl ConversationService {
