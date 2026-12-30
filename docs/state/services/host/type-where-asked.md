@@ -17,7 +17,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "19472ca41201d73e59cf815cee86d11ea80d3d01"
+sourceRevision: "d203bf7ae707283e1277025c35ad5e929714f470"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -53,6 +53,11 @@ modelCheck:
 One chart follows one request to type. The agent makes it during the turn that
 answers one ask. The field is the one that had the keyboard when the two keys
 were held.
+
+A turn that ended with a question hands its field to the turn that the answer
+starts, when the answer was picked on the
+[card](card-on-the-screen.md). Only the turn's name changes, so everything below
+holds for that turn too.
 
 ```mermaid
 stateDiagram-v2
