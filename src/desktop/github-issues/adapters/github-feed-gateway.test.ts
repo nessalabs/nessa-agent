@@ -7,7 +7,7 @@ import type {
   GithubPullFile,
 } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
-import { githubFeedGateway } from "./github-feed-gateway"
+import { findPull, githubFeedGateway } from "./github-feed-gateway"
 
 const agent = "nessalabs/nessa-agent"
 const pages = "nessalabs/nessa-pages"
@@ -354,5 +354,50 @@ describe("a pull request's files", () => {
       sentence: "Unlock Nessa to read your GitHub issues and pull requests.",
     })
     expect(gateway.peekPullFiles?.(agent, 90)).toBeUndefined()
+  })
+})
+
+describe("finding a branch’s pull request", () => {
+  const asking = (answers: Answers) => {
+    const { calls, asked } = answeringClient(answers)
+    return { found: findPull(calls, agent, "fix"), asked }
+  }
+
+  it("[CHATCARD-005|unit|found] tells the pull request the gateway found, or none", async () => {
+    const { found, asked } = asking({
+      "github.findPull": () => ({
+        found: { pull, checksComplete: true, mergeable: "ready" },
+      }),
+    })
+    expect(await found).toMatchObject({
+      kind: "found",
+      pull: { number: 90, url: pull.url, runs: [], mergeable: "ready" },
+    })
+    expect(asked[0]?.params).toEqual({ repository: agent, branch: "fix" })
+    expect(await asking({ "github.findPull": () => ({}) }).found).toEqual({
+      kind: "none",
+    })
+  })
+
+  it("[CHATCARD-006|unit|refused] tells a missing sign-in from a repository it may not read", async () => {
+    const kindOf = async (code: string) =>
+      (
+        await asking({
+          "github.findPull": async () => {
+            throw refusing(code)
+          },
+        }).found
+      ).kind
+    for (const code of ["github_not_connected", "vault_locked"])
+      expect(await kindOf(code)).toBe("signedOut")
+    for (const code of [
+      "github_not_found",
+      "github_rejected",
+      "invalid_request",
+      "not_supported",
+      "not_allowed",
+    ])
+      expect(await kindOf(code)).toBe("none")
+    await expect(kindOf("github_unreachable")).rejects.toThrow()
   })
 })

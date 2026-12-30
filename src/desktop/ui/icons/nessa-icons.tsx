@@ -44,6 +44,13 @@ function Dot({ x, y, r = 1 }: { x: number; y: number; r?: number }) {
   return <circle cx={x} cy={y} r={r} fill="currentColor" stroke="none" />
 }
 
+const pullEnds = (
+  <>
+    <circle cx="5.5" cy="4.9" r="1.9" />
+    <circle cx="5.5" cy="15.1" r="1.9" />
+    <path d="M5.5 6.8v6.4" />
+  </>
+)
 const pane = <rect x="3" y="4" width="14" height="12" rx="3" />
 const sheet = (
   <path d="M11.25 3.75H7a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V7.5zM11.25 3.75V6.5a1 1 0 0 0 1 1H15" />
@@ -623,6 +630,33 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="5.6" cy="15.6" r="1.9" />
       <circle cx="14.4" cy="6.9" r="1.9" />
       <path d="M5.6 6.3v7.4M14.4 8.8c0 3.1-2.5 3.7-8.8 4.4" />
+    </>,
+  ),
+  pullRequest: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="15.1" r="1.9" />
+      <path d="M14.5 13.2V7.5A2.5 2.5 0 0 0 12 5h-2M11.75 3l-2 2 2 2" />
+    </>,
+  ),
+  pullRequestDraft: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="15.1" r="1.9" />
+      <path d="M14.5 11v.05M14.5 8v.05M14.5 5v.05" />
+    </>,
+  ),
+  pullRequestMerged: drawn(
+    <>
+      {pullEnds}
+      <circle cx="14.5" cy="10.6" r="1.9" />
+      <path d="M5.5 6.8c.4 2.55 3 3.8 7.1 3.8" />
+    </>,
+  ),
+  passed: drawn(
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M7.25 10.2l1.95 1.95 3.7-4.1" />
     </>,
   ),
   sort: drawn(<path d="M6.5 4v12M3.5 13l3 3 3-3M13.5 16V4M10.5 7l3-3 3 3" />),

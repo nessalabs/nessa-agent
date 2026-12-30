@@ -89,6 +89,7 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.AuditUnavailable]: "failed",
   [SessionErrorCode.SubmissionUnresolved]: "failed",
   [SessionErrorCode.StalePermission]: "failed",
+  [SessionErrorCode.ViewChanged]: "failed",
   [SessionErrorCode.AgentStartupDeadline]: "failed",
   [SessionErrorCode.AgentSignInRequired]: "failed",
   [SessionErrorCode.SandboxUnavailable]: "failed",

@@ -7,6 +7,7 @@ use nessa_telemetry::Run;
 use tracing::Instrument;
 
 use super::app_session::AppCall;
+use super::conversation;
 use super::request_runs;
 use super::session_journal::SocketJournal;
 use super::state::note_limit;
@@ -83,7 +84,7 @@ impl RunEnds {
     }
 
     fn refused(&self, end: &End, code: &str) {
-        super::conversation::trace_refused(end.method, code);
+        conversation::trace_refused(end.method, code);
         request_runs::told(&self.run, end.method, code);
         self.journaled.refused(end, code);
     }

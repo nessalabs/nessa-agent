@@ -688,6 +688,19 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: ["vault_locked", "github_not_connected", "github_unreachable"],
     answeredWithin: { ms: 120000 },
   },
+  "github.findPull": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "vault_locked",
+      "github_not_connected",
+      "github_not_found",
+      "github_rejected",
+      "github_unreachable",
+    ],
+    answeredWithin: { ms: 120000 },
+  },
   "github.getPull": {
     changes: false,
     repeat: "safe",

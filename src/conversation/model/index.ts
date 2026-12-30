@@ -27,6 +27,14 @@ export {
 
 export { nudgeList, nudgeNames } from "./named-file-nudge"
 export { wordsAlone } from "./words-alone"
+export {
+  isViewCall,
+  pressOn,
+  pressOnItsWay,
+  type AgentView,
+  type AgentViewAction,
+  type ViewPress,
+} from "./agent-view"
 export { answerRuns, joinedByTurn } from "./joined-messages"
 export {
   contentText,

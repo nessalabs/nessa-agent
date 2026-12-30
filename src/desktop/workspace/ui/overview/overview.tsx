@@ -171,6 +171,13 @@ export default function AgentsOverview({
     observer.observe(list)
     return () => observer.disconnect()
   }, [])
+  const scrollFrame = useRef(0)
+  useEffect(
+    () => () => {
+      if (scrollFrame.current) cancelAnimationFrame(scrollFrame.current)
+    },
+    [],
+  )
   const focusItem = useCallback(
     (id: string | null, scroll = true) => {
       const column = list.current
@@ -189,12 +196,15 @@ export default function AgentsOverview({
       if (!item) return choose(id)
       item.focus({ preventScroll: true })
       if (!scroll) return
-      requestAnimationFrame(() =>
+      if (scrollFrame.current) cancelAnimationFrame(scrollFrame.current)
+      scrollFrame.current = requestAnimationFrame(() => {
+        scrollFrame.current = 0
+        if (!item.isConnected) return
         item.scrollIntoView({
           block: "nearest",
           behavior: reducedMotion() ? "auto" : "smooth",
-        }),
-      )
+        })
+      })
     },
     [choose],
   )
@@ -487,6 +497,7 @@ export default function AgentsOverview({
   const orderNow = useRef(order)
   orderNow.current = order
   const presses = useRef(0)
+  const giveBackFrame = useRef(0)
   const giveBack = useRef(() => {})
   giveBack.current = () => {
     const last = lastFocus.current
@@ -496,7 +507,9 @@ export default function AgentsOverview({
     lastFocus.current = null
     const { element, sessionId } = last
     const pressed = presses.current
-    requestAnimationFrame(() => {
+    if (giveBackFrame.current) cancelAnimationFrame(giveBackFrame.current)
+    giveBackFrame.current = requestAnimationFrame(() => {
+      giveBackFrame.current = 0
       const focus = document.activeElement
       if (presses.current !== pressed || (focus !== null && focus !== document.body))
         return
@@ -529,13 +542,19 @@ export default function AgentsOverview({
           : null
     }
     let pressing = false
+    let pressTimer = 0
     const onPress = (event: MouseEvent) => {
       presses.current += 1
       const last = lastFocus.current
       pressing =
         last !== null &&
         !(event.target instanceof Node && last.element.contains(event.target))
-      if (pressing) window.setTimeout(() => (pressing = false), 0)
+      if (pressTimer) window.clearTimeout(pressTimer)
+      if (pressing)
+        pressTimer = window.setTimeout(() => {
+          pressTimer = 0
+          pressing = false
+        }, 0)
     }
     const onFocusOut = (event: FocusEvent) => {
       if (pressing && lastFocus.current?.element === event.target)
@@ -549,6 +568,11 @@ export default function AgentsOverview({
     document.addEventListener("mousedown", onPress, true)
     window.addEventListener("focus", onReturn)
     return () => {
+      if (giveBackFrame.current) {
+        cancelAnimationFrame(giveBackFrame.current)
+        giveBackFrame.current = 0
+      }
+      if (pressTimer) window.clearTimeout(pressTimer)
       removals.disconnect()
       document.removeEventListener("focusin", onFocusIn)
       document.removeEventListener("focusout", onFocusOut)

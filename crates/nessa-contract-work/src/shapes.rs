@@ -1890,6 +1890,25 @@ pub struct GithubGetDescriptionResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubFindPullParams {
+    pub repository: String,
+    pub branch: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubFoundPull {
+    pub pull: GithubFeedPull,
+    pub checks_complete: bool,
+    pub mergeable: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubFindPullResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<GithubFoundPull>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GithubGetPullParams {
     pub repository: String,
     pub number: u64,

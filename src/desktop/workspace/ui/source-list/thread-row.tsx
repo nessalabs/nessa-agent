@@ -11,8 +11,7 @@ import {
 } from "../../adapters/store/selectors"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { useNow } from "../../../../clock"
-import { isMac } from "../../../adapters/platform"
-import { commandLabel } from "../../../model/keyboard"
+import { chatCard } from "../../../chat-card/model/chat-card-mark"
 import { sessionTime } from "../../model/time-labels"
 import { ListRow } from "../../../ui/list-row"
 import { usePageInFront } from "../chrome/sidebar-view"
@@ -20,7 +19,6 @@ import { StatusGlyph } from "../chrome/status-glyph"
 import { WorkingWords } from "../chrome/working-words"
 import { SessionMenuItems, useOpenFromRow } from "../session-actions"
 import { useSessionRowActions } from "../session-row-actions"
-import { tooltip } from "../../../ui/tooltip"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../../ui/menu"
 import { useOverviewQuiet } from "./overview-quiet"
 
@@ -64,11 +62,7 @@ export const ThreadRow = memo(function ThreadRow({
             aria-current={focused && !quiet ? "page" : undefined}
             data-drag-item={paneItemKey(sessionItem(session.id))}
             onClick={(event) => actions.activate(event, session.id)}
-            {...tooltip(
-              actions.besideKey.on
-                ? `${session.title} — ${commandLabel(isMac)}-click to open beside`
-                : session.title,
-            )}
+            {...chatCard(session.id, "side")}
             leading={<StatusGlyph status={running ? "idle" : session.status} idle />}
             title={
               <WorkingWords working={running} spoken>

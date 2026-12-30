@@ -279,7 +279,7 @@ describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a ch
   it("keeps the words, names the chat on hover, and opens it without leaving the page", async () => {
     const s = await draw("Done, see [the **Safari** fix](nessa://session/b).")
     expect(link("b")?.textContent).toBe("the Safari fix")
-    expect(link("b")?.title).toBe("Session b")
+    expect(link("b")?.dataset.chatCard).toBe("b")
     expect(link("b")?.querySelector("strong")?.textContent).toBe("Safari")
     expect(press(link("b")).defaultPrevented).toBe(true)
     expect(paneIds(s.getState().workspace.panes)).toEqual(["b"])

@@ -611,6 +611,8 @@ pub struct ChangesRepository {
     pub base_ref: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub base_commit: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub github: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -889,6 +891,8 @@ pub struct SessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_words: Option<Vec<SessionPersonWords>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_app: Option<SessionMessageMcpApp>,
@@ -918,6 +922,8 @@ pub struct SessionMessage {
     pub starts_at: Option<SessionPartPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<SessionAgentPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<SessionAgentView>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1197,6 +1203,8 @@ pub struct SessionView {
     pub setup: Option<Vec<SessionSetup>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companions: Option<Vec<SessionCompanion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_views: Option<Vec<SessionAgentView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SessionLease>,
     pub artifacts: Vec<SessionArtifact>,
@@ -1948,6 +1956,8 @@ pub struct SessionsListAllResult {
 pub struct SessionSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
     pub session_id: String,
     pub request_id: String,
     pub turn_id: String,
@@ -2113,6 +2123,8 @@ pub struct SessionsGetReceiptParams {
     pub files: Option<Vec<LinkedFile>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<SessionViewPress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3044,6 +3056,43 @@ pub struct SessionPlanStep {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionViewPress {
+    pub view_id: String,
+    pub version: String,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionViewAction {
+    pub id: String,
+    pub label: String,
+    pub answer: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionMessageDraft {
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAgentView {
+    pub view_id: String,
+    pub version: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<String>,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<SessionMessageDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<SessionViewAction>>,
+    pub fallback: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

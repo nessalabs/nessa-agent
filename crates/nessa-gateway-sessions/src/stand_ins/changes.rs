@@ -99,6 +99,7 @@ impl RepositoryReader for SmallRepository {
             branch: Some("work".to_owned()),
             base_ref: None,
             base_commit: None,
+            github: Some("nessalabs/nessa-agent".into()),
         })
     }
 

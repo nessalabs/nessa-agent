@@ -115,6 +115,16 @@ pub(super) fn plan(record: &super::PlanRecord) -> usize {
         .saturating_add(record.steps.as_str().len())
 }
 
+/// One view's payload beyond its slot in the snapshot.
+pub(super) fn view(record: &nessa_agent_domain::agent_execution::sessions::ViewRecord) -> usize {
+    record
+        .turn
+        .as_str()
+        .len()
+        .saturating_add(record.changed_by.as_str().len())
+        .saturating_add(record.body.as_str().len())
+}
+
 /// One handoff's payload beyond its slot in the list: its identities, a
 /// switch's two provider identities, and a fork's copied turns.
 pub(super) fn handoff(record: &HandoffRecord) -> usize {
@@ -313,6 +323,7 @@ fn snapshot_header(value: &SessionSnapshot) -> usize {
         )
         .saturating_add(value.plan.as_ref().map_or(0, plan))
         .saturating_add(value.earlier_plans.iter().map(plan).sum::<usize>())
+        .saturating_add(value.views.iter().map(view).sum::<usize>())
         .saturating_add(value.posts.iter().flatten().map(post).sum::<usize>())
         .saturating_add(
             value
@@ -360,6 +371,9 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .capacity()
                 .saturating_mul(size_of::<super::PlanRecord>()),
         )
+        .saturating_add(value.views.capacity().saturating_mul(size_of::<
+            nessa_agent_domain::agent_execution::sessions::ViewRecord,
+        >()))
         .saturating_add(
             value
                 .posts
@@ -397,6 +411,9 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
             MessageSender::Agent(source) => source.payload_bytes(),
             MessageSender::Plugin(plugin) => plugin.as_str().len(),
         })
+        .saturating_add(message.press().map_or(0, |press| {
+            size_of_val(press).saturating_add(press.action().len())
+        }))
         .saturating_add(message.artifact().map_or(0, |ask| {
             super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)
         }))
@@ -562,6 +579,7 @@ pub(super) fn touched(
         | SessionChange::ProviderIdentityChanged { .. }
         | SessionChange::Handoff(_)
         | SessionChange::Plan(_)
+        | SessionChange::View(_)
         | SessionChange::TurnOutcome(_)
         | SessionChange::PostsOnly
         | SessionChange::Post(_) => snapshot_header(snapshot),

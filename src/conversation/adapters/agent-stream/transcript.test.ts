@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { agentTranscript } from "./transcript"
 import { textContent, type Turn } from "../../model"
 import type { ConversationView } from "../../application/view"
@@ -411,4 +411,86 @@ it("handles 200+ turns with tools and steering inputs accurately", () => {
   expect(transcript.turns[1]?.finalText).toBe("Answer 0")
   expect(transcript.turns.at(-1)?.prompt?.id).toBe(`user-${count - 1}`)
   expect(transcript.turns.at(-1)?.finalText).toBe(`Answer ${count - 1}`)
+})
+
+it("[UIPERF-004|unit|streaming-reuses-historical-tool-parse] reuses parsed historical tool payloads across streaming chunks and updates when tool payloads change", () => {
+  const historicalTool: ConversationView["tools"][number] = {
+    turnId: "run-1",
+    toolId: "tool-1",
+    title: "Read",
+    kind: "read",
+    status: "completed",
+    input: JSON.stringify({ path: "src/index.ts" }),
+    details: "ok",
+    structuredContent: JSON.stringify({ lines: 42 }),
+  }
+  const historicalTurns: Turn[] = [
+    {
+      id: "u1",
+      from: "user",
+      turnId: "run-1",
+      content: textContent("Inspect"),
+      receipt: "delivered",
+    },
+    {
+      id: "a1",
+      from: "assistant",
+      turnId: "run-1",
+      text: "Done.",
+      parts: [
+        { offset: 0, kind: "tool", text: "", toolId: "tool-1", noticeId: "" },
+        { offset: 1, kind: "text", text: "Done.", toolId: "", noticeId: "" },
+      ],
+      status: "completed",
+    },
+    {
+      id: "u2",
+      from: "user",
+      turnId: "run-2",
+      content: textContent("Explain"),
+      receipt: "delivered",
+    },
+  ]
+
+  const parseSpy = vi.spyOn(JSON, "parse")
+  try {
+    for (let chunk = 1; chunk <= 5; chunk += 1) {
+      const streaming: Turn = {
+        id: "a2",
+        from: "assistant",
+        turnId: "run-2",
+        text: "word ".repeat(chunk),
+        parts: [
+          {
+            offset: 0,
+            kind: "text",
+            text: "word ".repeat(chunk),
+            toolId: "",
+            noticeId: "",
+          },
+        ],
+        status: "running",
+      }
+      const snapshot = agentTranscript(
+        "stream-chat",
+        [...historicalTurns, streaming],
+        [historicalTool],
+      )
+      expect(snapshot.turns).toHaveLength(2)
+      expect(snapshot.turns[0]?.toolCalls).toBe(1)
+    }
+
+    expect(parseSpy).toHaveBeenCalledTimes(2)
+
+    const updatedTool: ConversationView["tools"][number] = {
+      ...historicalTool,
+      input: JSON.stringify({ path: "src/updated.ts" }),
+    }
+    const afterUpdate = agentTranscript("stream-chat", historicalTurns, [updatedTool])
+    expect(afterUpdate.events[1]?.payload).toMatchObject({
+      input: { path: "src/updated.ts" },
+    })
+  } finally {
+    parseSpy.mockRestore()
+  }
 })
