@@ -42,8 +42,8 @@ A folder holds work when one of these is true:
 - A file has a change that no commit has, also when Git was told not to look at that
   file. Files Git ignores don't count.
 - It is on a commit that no branch or tag has.
-- Another repository is inside it, also in a folder Git ignores: a submodule that was
-  filled in, a clone or another worktree. Nessa doesn't run Git in there, so it doesn't
+- Another repository is inside it, also in a folder Git ignores: a submodule folder
+  with anything in it, a clone or another worktree. Nessa doesn't run Git in there, so it doesn't
   ask whether that repository's commits are also somewhere else.
 - Git has not finished something in it, such as a rebase, which can hold changes that
   no file and no branch shows. Nessa knows the names Git's own folder for a worktree has

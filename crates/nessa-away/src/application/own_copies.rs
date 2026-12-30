@@ -91,6 +91,7 @@ impl OwnCopies {
     pub async fn start(&self, ask: AskForStart) -> Result<(), NotStarted> {
         let lock = self.locks.of(&ask.chat);
         let _held = lock.lock().await;
+        self.ends_as_kept(&ask.chat)?;
         let Some(base) = ask.base else {
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         };
@@ -213,7 +214,10 @@ impl OwnCopies {
             .await;
         let left = match gone {
             Ok(()) => Left::ended("none"),
-            Err(error) => Left::failed(standing(copy), error),
+            Err(error) if self.worktrees.is_there(&copy.folder).await => {
+                Left::failed(standing(copy), error)
+            }
+            Err(error) => Left::failed(branch_only(copy), error),
         };
         self.let_go(copy, "copy_taken_back", cause, left, who, |records| {
             records.remove(&copy.chat)

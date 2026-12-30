@@ -17,11 +17,13 @@ pub struct GitWorktrees {
     dropping: tokio::sync::Mutex<()>,
 }
 
-const AT_REST: [&str; 14] = [
+const AT_REST: [&str; 16] = [
     "COMMIT_EDITMSG",
     "FETCH_HEAD",
     "HEAD",
+    "MERGE_RR",
     "ORIG_HEAD",
+    "REBASE_HEAD",
     "TAG_EDITMSG",
     "commondir",
     "config.worktree",
@@ -38,6 +40,7 @@ const AT_REST: [&str; 14] = [
 struct Listed {
     hides_changes: bool,
     has_submodules: bool,
+    fills_a_submodule: bool,
 }
 
 fn has_repository_inside(folder: &Path) -> std::io::Result<bool> {
@@ -151,6 +154,7 @@ impl GitWorktrees {
             }
             if !AT_REST.contains(&name.as_ref())
                 && !name.starts_with("sharedindex.")
+                && !name.starts_with("fsmonitor--daemon")
                 && !name.ends_with(".lock")
             {
                 return Ok(Some(HeldWork::GitAtWork));
@@ -173,7 +177,12 @@ impl GitWorktrees {
             let is_readable = !path.contains(char::REPLACEMENT_CHARACTER);
             let is_there = || !is_readable || folder.join(path).symlink_metadata().is_ok();
             found.hides_changes |= is_unwatched && is_there();
-            found.has_submodules |= facts[1..].starts_with(" 160000 ");
+            if facts[1..].starts_with(" 160000 ") {
+                let is_empty = std::fs::read_dir(folder.join(path))
+                    .is_ok_and(|mut entries| entries.next().is_none());
+                found.has_submodules = true;
+                found.fills_a_submodule |= !is_empty;
+            }
         }
         Ok(found)
     }
@@ -437,7 +446,22 @@ impl Worktrees for GitWorktrees {
         if let Some(work) = self.git_at_work(folder).await? {
             return Ok(Cleared::Stays(work));
         }
+        let place = folder.to_owned();
+        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
+            .await
+            .map_err(git_failed)?;
+        match looked {
+            Ok(false) => {}
+            Ok(true) => return Ok(Cleared::Stays(HeldWork::OtherRepository)),
+            Err(error) => {
+                tracing::warn!(%error, "a part of a chat's own copy can't be read");
+                return Ok(Cleared::Stays(HeldWork::NotWhole));
+            }
+        }
         let listed = self.listed(folder).await?;
+        if listed.fills_a_submodule {
+            return Ok(Cleared::Stays(HeldWork::OtherRepository));
+        }
         let open = self
             .run(
                 folder,
@@ -458,18 +482,6 @@ impl Worktrees for GitWorktrees {
         }
         if self.run(folder, None, named).await?.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoBranch));
-        }
-        let place = folder.to_owned();
-        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
-            .await
-            .map_err(git_failed)?;
-        match looked {
-            Ok(false) => {}
-            Ok(true) => return Ok(Cleared::Stays(HeldWork::OtherRepository)),
-            Err(error) => {
-                tracing::warn!(%error, "a part of a chat's own copy can't be read");
-                return Ok(Cleared::Stays(HeldWork::NotWhole));
-            }
         }
         let home = self.home(project, folder).await;
         let mut gone = listed
@@ -509,6 +521,10 @@ impl Worktrees for GitWorktrees {
                 return Ok(DroppedBranch::Stays);
             }
         }
+        let points_elsewhere = ["symbolic-ref", "--quiet", &own];
+        if self.answers(home, &points_elsewhere).await?.is_some() {
+            return Ok(DroppedBranch::Stays);
+        }
         let tip = words(["rev-parse", "--verify", &own]);
         let tip = self.run(home, None, tip).await?;
         let contains = format!("--contains={tip}");
@@ -524,7 +540,7 @@ impl Worktrees for GitWorktrees {
         if !others.lines().any(|name| name != own) {
             return Ok(DroppedBranch::Stays);
         }
-        let gone = words(["update-ref", "-d", &own, &tip]);
+        let gone = words(["update-ref", "--no-deref", "-d", &own, &tip]);
         self.run(home, None, gone)
             .await
             .map(|_| DroppedBranch::Gone)

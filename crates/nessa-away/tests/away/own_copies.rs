@@ -279,6 +279,8 @@ async fn spec_chatbase_004_a_copy_that_could_not_be_made_leaves_nothing() {
     std::fs::write(&held, "").unwrap();
     let left = copies.own.start(copies.ask("main", true)).await;
     assert!(matches!(left, Err(NotStarted::LeftBehind(_))));
+    let said = copies.notes.0.lock().unwrap().last().unwrap().clone();
+    assert!(said.failure.is_some() && said.after.contains("folder=none"));
     assert_eq!(copies.own.keeps(CHAT), Ok(true));
     std::fs::remove_file(&held).unwrap();
     *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
@@ -545,6 +547,11 @@ async fn spec_chatbase_009_a_folder_with_another_repository_stays() {
         Ok(Cleared::Gone)
     );
 
+    let written = made("written").await;
+    std::fs::write(written.join("library/new.txt"), "work\n").unwrap();
+    assert_eq!(git(&written, &["status", "--porcelain"]), "");
+    assert_eq!(trees.remove_when_saved(project, &written).await, stays);
+
     let filled = made("filled").await;
     run(&filled, &["submodule", "--quiet", "update", "--init"]);
     let inner = filled.join("library");
@@ -598,6 +605,7 @@ async fn spec_chatbase_009_work_that_status_does_not_show() {
         ("own-ref", Some(HeldWork::GitAtWork)),
         ("not-whole", Some(HeldWork::NotWhole)),
         ("sparse", None),
+        ("rebased", None),
     ] {
         let folder = copies.root.join(name);
         let branch = format!("nessa/{name}");
@@ -626,6 +634,22 @@ async fn spec_chatbase_009_work_that_status_does_not_show() {
                 git(&folder, &["update-ref", "refs/worktree/mine", "HEAD"]);
             }
             "not-whole" => std::fs::remove_file(folder.join(".git")).unwrap(),
+            "rebased" => {
+                git(&folder, &["checkout", "-q", "--detach", "later"]);
+                std::fs::write(&file, "three\n").unwrap();
+                git(&folder, &["commit", "-qam", "Other"]);
+                git(&folder, &["checkout", "-q", "-B", &branch]);
+                let onto = ["merge-base", "--is-ancestor", "main", "HEAD"];
+                assert!(std::process::Command::new("git")
+                    .args(["rebase", "main"])
+                    .current_dir(&folder)
+                    .output()
+                    .is_ok_and(|ran| !ran.status.success()));
+                std::fs::write(&file, "four\n").unwrap();
+                git(&folder, &["add", "app/a.txt"]);
+                git(&folder, &["-c", "core.editor=true", "rebase", "--continue"]);
+                git(&folder, &onto);
+            }
             _ => {
                 git(&folder, &["update-index", "--skip-worktree", "app/a.txt"]);
                 std::fs::remove_file(&file).unwrap();
@@ -688,6 +712,10 @@ async fn spec_chatbase_008_nessa_stopped_while_it_kept_a_copy() {
     let records = copies.records();
     let copy = records.read(CHAT).unwrap().unwrap();
     records.keep(&copy).unwrap();
+    records.save(&copy).unwrap();
+    let again = copies.own.start(copies.ask("main", true)).await;
+    assert!(matches!(again, Err(NotStarted::Failed(_))));
+    assert_eq!(copies.own.folder(CHAT), Ok(None));
     records.save(&copy).unwrap();
     *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
     copies.own.look().await;
