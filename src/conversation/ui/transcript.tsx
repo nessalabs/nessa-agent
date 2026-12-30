@@ -380,7 +380,7 @@ export const Transcript = React.memo(function Transcript({
           </MessageScrollerContent>
           {onQuote ? <QuoteSelection surface={viewport} onQuote={onQuote} /> : null}
         </MessageScrollerViewport>
-        <MessageScrollerButton />
+        <MessageScrollerButton className="nessa-latest-button" />
       </MessageScroller>
       {openWork?.work && (
         <WorkDetails

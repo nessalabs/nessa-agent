@@ -77,7 +77,6 @@
   }
 }
 
-[data-slot="message-scroller"]:has(.nessa-quote-pill)
-  [data-slot="message-scroller-button"] {
+[data-slot="message-scroller"]:has(.nessa-quote-pill) .nessa-latest-button {
   visibility: hidden;
 }
