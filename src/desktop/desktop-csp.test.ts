@@ -68,7 +68,6 @@ describe("outer desktop CSP contract", () => {
     expect(directives.get("script-src")).not.toContain("'unsafe-inline'")
     expect(directives.get("style-src")).toEqual(["'self'", "'unsafe-inline'"])
     expect(directives.get("font-src")).toEqual(["'self'", "data:"])
-    expect(directives.get("media-src")).toEqual(["'self'", "data:"])
     expect(directives.get("worker-src")).toEqual(["'self'"])
     expect(directives.get("object-src")).toEqual(["'none'"])
     expect(directives.get("base-uri")).toEqual(["'self'"])
@@ -93,6 +92,14 @@ describe("outer desktop CSP contract", () => {
       )
     }
   })
+
+  it.each(configs)(
+    "[CHATVIDEO-007|test|policy-allows-held-media] plays media only from the app and the window's own object URLs in $path",
+    ({ parsed }) => {
+      const directives = parseCsp(parsed.app.security.csp ?? "")
+      expect(directives.get("media-src")).toEqual(["'self'", "blob:", "data:"])
+    },
+  )
 
   it.each(configs)(
     "omits unused asset protocol schemes from img-src and preserves verified image sources in $path",
