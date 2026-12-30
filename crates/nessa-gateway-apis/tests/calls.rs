@@ -123,23 +123,27 @@ async fn spec_apitest_004_person_in_a_project() {
     assert_eq!(code(gone), "api_request_gone");
 }
 
-#[tokio::test]
-async fn spec_apitest_004_visitor_refused_and_elsewhere_refused() {
+async fn is_refused(who: &str, chat: &str, wanted: &str) {
     let desk = desk();
-    for (who, chat, wanted) in [
-        ("ben", HERS, "session_not_found"),
-        ("ada", HIS, "session_not_found"),
-        ("ada", AWAY, "session_works_elsewhere"),
-        ("ada", "nothing", "invalid_request"),
-    ] {
-        let list = json!({ "sessionId": chat });
-        let list = asked::<ApiRequestsList>(&desk.area, who, list).await;
-        assert_eq!(code(list), wanted);
-        let one = with_id(chat, &json!("0123456789abcdef"));
-        let one = asked::<ApiRequestsGet>(&desk.area, who, one).await;
-        assert_eq!(code(one), wanted);
-    }
+    let list = json!({ "sessionId": chat });
+    let list = asked::<ApiRequestsList>(&desk.area, who, list).await;
+    assert_eq!(code(list), wanted);
+    let one = with_id(chat, &json!("0123456789abcdef"));
+    let one = asked::<ApiRequestsGet>(&desk.area, who, one).await;
+    assert_eq!(code(one), wanted);
     assert_eq!(desk.reader.0.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn spec_apitest_004_visitor_refused() {
+    is_refused("ben", HERS, "session_not_found").await;
+    is_refused("ada", HIS, "session_not_found").await;
+    is_refused("ada", "nothing", "invalid_request").await;
+}
+
+#[tokio::test]
+async fn spec_apitest_004_elsewhere_refused() {
+    is_refused("ada", AWAY, "session_works_elsewhere").await;
 }
 
 fn contract(file: &str) -> Value {
@@ -242,15 +246,20 @@ mod programs {
     }
 
     #[tokio::test]
-    async fn spec_apitest_003_crash_flood_and_nonsense() {
-        for script in [
-            "kill -SEGV $$",
-            "head -c 3000000 /dev/zero",
-            "echo hello",
-            r#"printf '{"answer":"refused","refusal":"not_understood"}'"#,
-        ] {
-            is_ended(script, LIMITS).await;
-        }
+    async fn spec_apitest_003_crash() {
+        is_ended("kill -SEGV $$", LIMITS).await;
+    }
+
+    #[tokio::test]
+    async fn spec_apitest_003_flood() {
+        is_ended("head -c 3000000 /dev/zero", LIMITS).await;
+    }
+
+    #[tokio::test]
+    async fn spec_apitest_003_nonsense() {
+        is_ended("echo hello", LIMITS).await;
+        let refused = r#"printf '{"answer":"refused","refusal":"not_understood"}'"#;
+        is_ended(refused, LIMITS).await;
     }
 
     #[tokio::test]
