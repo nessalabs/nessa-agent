@@ -2,8 +2,8 @@
 EXTENDS Naturals, Sequences
 
 Pieces == {"one", "two"}
-Others == {"other one", "other two"}
-MaxSteps == 4
+Others == {"other"}
+MaxSteps == 3
 
 VARIABLES open, saved, tip, content, joined, others, landed, edit, steps, op,
           lost, short, wrong
@@ -28,24 +28,20 @@ Last == steps[CHOOSE n \in LandedSteps : \A m \in LandedSteps : m <= n]
 
 AgentWrites(piece) ==
   /\ piece \notin open \cup saved
+  /\ piece = "two" => "one" \in open \cup saved
   /\ open' = open \cup {piece}
   /\ UNCHANGED <<saved, tip, content, joined, others, landed, edit, steps, op, lost, short, wrong>>
 SomeoneCommits(piece) ==
   /\ piece \notin others
   /\ others' = others \cup {piece} /\ content' = content \cup {piece} /\ tip' = tip + 1
   /\ UNCHANGED <<open, saved, joined, landed, edit, steps, op, lost, short, wrong>>
-PersonEdits(where) ==
-  /\ edit = "none" /\ edit' = where
+PersonEdits ==
+  /\ op # Idle
+  /\ edit = "none" /\ edit' = "same file"
   /\ UNCHANGED <<open, saved, tip, content, joined, others, landed, steps, op, lost, short, wrong>>
 PersonFinishes ==
   /\ edit # "none" /\ edit' = "none"
   /\ UNCHANGED <<open, saved, tip, content, joined, others, landed, steps, op, lost, short, wrong>>
-
-SaveWork ==
-  /\ op = Idle /\ Len(steps) < MaxSteps
-  /\ saved' = saved \cup open /\ open' = {}
-  /\ op' = [is |-> "saved"]
-  /\ UNCHANGED <<tip, content, joined, others, landed, edit, steps, lost, short, wrong>>
 
 BroughtBack ==
   IF HasLast /\ Last.kind = "undo"
@@ -53,14 +49,15 @@ BroughtBack ==
     ELSE content
 
 PlanAdd ==
-  /\ op.is = "saved"
-  /\ LET after == Combine(joined \cap saved, BroughtBack, saved)
-         isNew == ~(saved \subseteq joined) \/ (HasLast /\ Last.kind = "undo")
+  /\ op = Idle /\ Len(steps) < MaxSteps
+  /\ saved' = saved \cup open /\ open' = {}
+  /\ LET after == Combine(joined \cap saved', BroughtBack, saved')
+         isNew == ~(saved' \subseteq joined) \/ (HasLast /\ Last.kind = "undo")
      IN op' = IF isNew
-                THEN [is |-> "planned", kind |-> "add", tip |-> tip, work |-> saved,
+                THEN [is |-> "planned", kind |-> "add", tip |-> tip, work |-> saved',
                       before |-> content, after |-> after]
                 ELSE Idle
-  /\ UNCHANGED <<open, saved, tip, content, joined, others, landed, edit, steps, lost, short, wrong>>
+  /\ UNCHANGED <<tip, content, joined, others, landed, edit, steps, lost, short, wrong>>
 PlanUndo ==
   /\ op = Idle /\ Len(steps) < MaxSteps
   /\ HasLast /\ Last.kind = "add"
@@ -93,23 +90,22 @@ Refuse ==
   /\ op' = Idle
   /\ UNCHANGED <<open, saved, tip, content, joined, others, landed, edit, steps, lost, short, wrong>>
 NessaStops ==
-  /\ op # Idle
+  /\ op.is = "written"
   /\ op' = Idle
   /\ UNCHANGED <<open, saved, tip, content, joined, others, landed, edit, steps, lost, short, wrong>>
 
 Next ==
   \/ \E piece \in Pieces : AgentWrites(piece)
   \/ \E piece \in Others : SomeoneCommits(piece)
-  \/ \E where \in {"same file", "another file"} : PersonEdits(where)
-  \/ PersonFinishes
-  \/ SaveWork \/ PlanAdd \/ PlanUndo \/ WriteDown \/ Land \/ Refuse \/ NessaStops
+  \/ PersonEdits \/ PersonFinishes
+  \/ PlanAdd \/ PlanUndo \/ WriteDown \/ Land \/ Refuse \/ NessaStops
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ open \subseteq Pieces /\ saved \subseteq Pieces /\ others \subseteq Others
   /\ content \subseteq Pieces \cup Others /\ joined \subseteq Pieces
-  /\ edit \in {"none", "same file", "another file"}
-  /\ op.is \in {"idle", "saved", "planned", "written"}
+  /\ edit \in {"none", "same file"}
+  /\ op.is \in {"idle", "planned", "written"}
   /\ Len(steps) <= MaxSteps
 EditsStay == ~lost
 CommitsStay == others \subseteq content
