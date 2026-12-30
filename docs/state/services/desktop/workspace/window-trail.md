@@ -3,7 +3,7 @@ id: desktop-workspace-window-trail
 title: Go back and forward in the window
 kind: statechart
 status: implemented
-sourceRevision: "5100a0a38859352a8a282720c32721f266dca499"
+sourceRevision: "8a839304f4ba670f87d00032d0fcfff2cb7738bf"
 parent: desktop-workspace
 summary: The window writes down each place once it is in front. Back and
   forward move along that trail, pass over places that no longer exist, and
@@ -40,7 +40,7 @@ stateDiagram-v2
     Empty --> Settled: a place is in front / first step
     Settled --> Settled: same place in front / nothing
     Settled --> Settled: another place in front / drop what was ahead, add it
-    Settled --> Settled: another pane, the current step still drawn / replace the step
+    Settled --> Settled: the same conversation, or another pane of the same split / replace the step
     Settled --> Going: Back or Forward [a step away from here exists] / mark it, ask the window to show it
     Going --> Going: Back or Forward again / mark that one, keep where the move began
     Going --> Settled: the marked place is in front / keep every step
@@ -57,7 +57,7 @@ stateDiagram-v2
 | Ordering | Both run on the window's one thread. Several store changes in one click commit together, so a click is one step. |
 | A press with nowhere to go | Ignored. The button is disabled and the key does nothing. |
 | A place that went away | Stays in the trail and is passed over, because a chat of another workspace, or a tab that is opened again, can return. |
-| A chat under another tab | A chat tab is a place by its chat: it exists while the chat does. If that chat is already the front tab, or its own tab is closed and the panes draw it, the step is passed over. The first tab of a project without a coordinator shows any of its chats, and is a place by that chat too. |
+| A chat under another tab | A chat tab is a place by its chat: it exists while the chat does. While the chat is on screen, as the front tab, beside a page, in a list or with an artifact, the step is passed over. It is kept, and counts again when the chat leaves the screen. The first tab of a project without a coordinator shows any of its chats, and is a place by that chat too. |
 | A stale result | Nothing is awaited. A place is read from the state at the moment it settles, never from what the move hoped for. |
 | Cost | A step is `O(n)` in at most 100 steps. `reach` stops at the first step it can use. |
 
