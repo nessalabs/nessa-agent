@@ -1,4 +1,8 @@
-import type { ReplyStyleChoice, ReplyStyles } from "@nessa/client/internal"
+import type {
+  ReplyStyleChoice,
+  ReplyStyles,
+  WorktreeSettings,
+} from "@nessa/client/internal"
 import type { GatewayRegistryPort } from "../../workspace"
 import { readsFrom } from "../../workspace/model/gateway-id"
 import {
@@ -13,6 +17,7 @@ import type {
   EasyChoiceSettings,
 } from "./decision-settings-gateway"
 import { nessaChoice, type ReplyStyleGateway } from "./reply-style-gateway"
+import type { WorktreeSettingsGateway } from "./worktree-settings-gateway"
 
 export interface NessaReplyStyles {
   readonly coordinator: ReplyStyleChoice
@@ -26,6 +31,7 @@ export function registryEnvironments(registry: GatewayRegistryPort): Environment
         id: gateway.gatewayId,
         name: gateway.label,
         online: readsFrom(gateway),
+        ...(gateway.isOrganization ? { isOrganization: true } : {}),
       }))
     },
     subscribe(listener) {
@@ -65,9 +71,29 @@ export function replyEnvironments(
   }
 }
 
+export function worktreeEnvironments(
+  gatewayOf: (id: string) => WorktreeSettingsGateway,
+): EnvironmentSettings<WorktreeSettings> {
+  return {
+    read: async (id) => gatewayOf(id).read(),
+    async change(id, patch) {
+      const gateway = gatewayOf(id)
+      return gateway.set({ ...(await gateway.read()), ...patch })
+    },
+  }
+}
+
+export function ownEnvironments(environments: EnvironmentList): EnvironmentList {
+  return {
+    list: () => environments.list().filter((each) => !each.isOrganization),
+    subscribe: (listener) => environments.subscribe(listener),
+  }
+}
+
 export interface EnvironmentChatSettings {
   decisions(): EnvironmentValues<EasyChoiceSettings>
   replies(): EnvironmentValues<NessaReplyStyles>
+  worktrees(): EnvironmentValues<WorktreeSettings>
 }
 
 export function environmentChatSettings(
@@ -75,6 +101,7 @@ export function environmentChatSettings(
   gatewaysOf: (id: string) => {
     readonly decisionSettings: DecisionSettingsGateway
     readonly replyStyle: ReplyStyleGateway
+    readonly worktreeSettings: WorktreeSettingsGateway
   },
 ): EnvironmentChatSettings {
   return {
@@ -88,6 +115,12 @@ export function environmentChatSettings(
       createEnvironmentValues({
         settings: replyEnvironments((id) => gatewaysOf(id).replyStyle),
         environments,
+      }),
+    ),
+    worktrees: keptOnce(() =>
+      createEnvironmentValues({
+        settings: worktreeEnvironments((id) => gatewaysOf(id).worktreeSettings),
+        environments: ownEnvironments(environments),
       }),
     ),
   }

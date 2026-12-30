@@ -1,6 +1,7 @@
 mod aways;
 mod carried;
 pub mod chats;
+mod disk_sharing;
 mod far_turn;
 pub mod folders;
 mod heard;
@@ -16,6 +17,7 @@ pub use chats::{
     AddCopy, Admitted, Asker, Asks, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere,
     Handed, Handovers, Histories, InvitationDesk, MoveSettings, ParcelFiles, Received, SignedInAs,
 };
+pub use disk_sharing::DiskSharing;
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
 pub(crate) use in_time::in_time;
 pub use own_copies::{
@@ -24,6 +26,7 @@ pub use own_copies::{
 };
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CarriesWork, Cleared,
-    Combined, CopyRecords, DroppedBranch, FarMachine, Files, HeldWork, Holds, Machines, Merge,
-    MoveFailure, Moved, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,
+    Combined, CopyRecords, DroppedBranch, FarMachine, Files, Filling, HeldWork, Holds, Machines,
+    Merge, MoveFailure, Moved, Opened, Project, SharingChoice, SignIn, SignIns, ThreadStands,
+    Threads, Told, Worktrees,
 };

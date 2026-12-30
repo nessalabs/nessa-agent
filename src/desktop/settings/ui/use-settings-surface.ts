@@ -193,10 +193,11 @@ export function useSettingsSurface({
         usage: usageShown,
         "mock-agents": mockAgentsShown,
         setup: hasNativeHost(),
+        worktrees: featureOn(featureSettings, "own-worktree"),
       }
       return gates[gate]
     },
-    [usageShown, mockAgentsShown],
+    [usageShown, mockAgentsShown, featureSettings],
   )
   const shows = useCallback(
     (id: SettingsCategoryId) => {

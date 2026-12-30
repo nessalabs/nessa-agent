@@ -15,7 +15,7 @@ export type SettingsScopeId = (typeof settingsScopes)[number]["id"]
 
 export type SettingsCategoryKind = "device" | "workspace"
 
-export type SettingsGate = "usage" | "mock-agents" | "setup"
+export type SettingsGate = "usage" | "mock-agents" | "setup" | "worktrees"
 
 export interface SettingShape {
   id: string

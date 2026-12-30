@@ -191,6 +191,12 @@
       "many": "vault",
       "area": "machines",
       "client": "account"
+    },
+    "worktrees": {
+      "one": "worktree",
+      "many": "worktrees",
+      "area": "machines",
+      "client": "machines"
     }
   },
   "methods": {
@@ -1117,6 +1123,18 @@
       "client": "simulators.cancelInstall",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
+    },
+    "worktrees.getSettings": {
+      "area": "machines",
+      "client": "machines.getWorktreeSettings",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "worktrees.setSettings": {
+      "area": "machines",
+      "client": "machines.setWorktreeSettings",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
     }
   },
   "events": {

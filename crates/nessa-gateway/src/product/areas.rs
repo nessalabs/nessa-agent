@@ -298,6 +298,8 @@ answered_by_areas! {
     Agent37Disconnect
     BoxesGetProvider
     BoxesSetProvider
+    WorktreesGetSettings
+    WorktreesSetSettings
     AwsSetupListProfiles
     AwsSetupBegin
     AwsSetupGet

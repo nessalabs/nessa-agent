@@ -1,4 +1,4 @@
-import type { ReplyStyles } from "@nessa/client/internal"
+import type { ReplyStyles, WorktreeSettings } from "@nessa/client/internal"
 import {
   createAgentDescriptions,
   windowAgents,
@@ -86,6 +86,7 @@ export function environmentsFixture(
     {
       gatewayId: "org:acme",
       label: "Acme",
+      isOrganization: true,
       url: "wss://acme.example.com",
       status: "reconnecting",
       isLocal: false,
@@ -94,6 +95,7 @@ export function environmentsFixture(
     {
       gatewayId: "org:orbit",
       label: "Orbit",
+      isOrganization: true,
       url: "wss://orbit.example.com",
       status: "connected",
       isLocal: false,
@@ -138,6 +140,10 @@ export function environmentsFixture(
       session: nessa.session ?? { mode: "plain" },
     },
   })
+  const worktrees = inMemoryEnvironmentSettings<WorktreeSettings>({
+    local: { shareDiskSpace: true },
+    box: { shareDiskSpace: true },
+  })
   const made = new Map<string, WorkspaceSettingsGateways>()
   const gatewaysOf = (id: string): WorkspaceSettingsGateways => {
     const held = made.get(id)
@@ -150,6 +156,10 @@ export function environmentsFixture(
       replyStyle: {
         read: async () => styles(await replies.read(id)),
         set: async (role, choice) => styles(await replies.change(id, { [role]: choice })),
+      },
+      worktreeSettings: {
+        read: () => worktrees.read(id),
+        set: (settings) => worktrees.change(id, settings),
       },
       ...gateways(id),
     } as WorkspaceSettingsGateways

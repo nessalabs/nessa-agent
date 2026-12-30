@@ -8027,6 +8027,18 @@
         }
       },
       "required": ["requestId"]
+    },
+    "WorktreeSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shareDiskSpace": {
+          "type": "boolean",
+          "description": "Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off."
+        }
+      },
+      "required": ["shareDiskSpace"],
+      "description": "How the gateway makes worktrees for chats. A change holds for the worktrees made after it."
     }
   }
 }

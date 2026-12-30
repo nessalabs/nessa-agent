@@ -25,7 +25,7 @@ export function EnvironmentUnread<V extends Values>({
         {values?.missed}
       </p>
       {values?.unread ? (
-        <p role="alert" className="settings-boat-note">
+        <p role="alert" className="settings-boat-note settings-environment-unread">
           {values.unread}{" "}
           <Button className="settings-button" type="button" onClick={values.readAgain}>
             Reload

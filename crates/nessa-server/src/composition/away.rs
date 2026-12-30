@@ -21,15 +21,18 @@ use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
-        AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
-        FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, ThreadStands, Threads,
+        AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, DiskSharing, FolderCalls,
+        FolderRunSettings, FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, ThreadStands,
+        Threads,
     },
     domain::AwayError,
     infrastructure::{
         AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit, FileAwayRecords,
-        FileChatRecords, FileCopyRecords, GitWorktrees, MovedChats,
+        FileChatRecords, FileCopyRecords, FileSharingChoice, GitWorktrees, MovedChats,
     },
-    presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
+    presentation::{
+        ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea, WorktreeSettingsArea,
+    },
 };
 use nessa_gateway_cloud::nessa_cloud::webhooks::application::InvitationNews;
 use nessa_gateway_frame::Routes;
@@ -54,6 +57,7 @@ const TOO_OLD_FOR: Duration = Duration::from_secs(600);
 pub(super) struct Away {
     pub(super) threads: Arc<Aways>,
     pub(super) own: Arc<OwnCopies>,
+    sharing: Arc<DiskSharing>,
     chats: Arc<FileChatRecords>,
     calls: Arc<FolderCalls>,
     pub(super) moved: Arc<MovedChats>,
@@ -86,11 +90,16 @@ pub(super) fn compose(
         settings,
     ));
     let root = namespace.join("own-copies");
+    let sharing = Arc::new(DiskSharing::new(
+        Arc::new(FileSharingChoice::new(root.clone())),
+        audit.clone(),
+    ));
     let own = Arc::new(OwnCopies::new(
         root.join("folders"),
         Arc::new(GitWorktrees::default()),
         Arc::new(FileCopyRecords::new(root.join("records"))),
         audit.clone(),
+        sharing.clone(),
     ));
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));
@@ -98,6 +107,7 @@ pub(super) fn compose(
     Ok(Away {
         threads,
         own,
+        sharing,
         moved: Arc::new(MovedChats::new(chats.clone())),
         calls,
         chats,
@@ -120,6 +130,7 @@ pub(super) struct Moving {
     pub(super) copies: Arc<ChatCopies>,
     pub(super) folders: Arc<FolderRuns>,
     calls: Arc<FolderCalls>,
+    sharing: Arc<DiskSharing>,
     pub(super) handovers: Option<Arc<HandoversArea>>,
 }
 
@@ -217,6 +228,7 @@ impl Away {
             copies,
             folders,
             calls,
+            sharing: self.sharing.clone(),
             handovers: None,
         }
     }
@@ -229,6 +241,7 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
             copies,
             folders,
             calls,
+            sharing,
             handovers,
         }) => ChatPlacesArea { moves, folders }
             .routes()
@@ -240,11 +253,13 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
                 .routes(),
             )
             .join(ChatCopiesArea { copies }.routes())
+            .join(WorktreeSettingsArea { sharing }.routes())
             .join(handovers.map_or_else(HandoversArea::not_set_up, |handovers| handovers.routes())),
         None => ChatPlacesArea::not_set_up()
             .join(FolderCallsArea::not_set_up())
             .join(ChatCopiesArea::not_set_up())
-            .join(HandoversArea::not_set_up()),
+            .join(HandoversArea::not_set_up())
+            .join(WorktreeSettingsArea::not_set_up()),
     }
 }
 

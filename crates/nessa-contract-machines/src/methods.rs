@@ -93,6 +93,8 @@ pub mod names {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const BOXES_GET_PROVIDER: &str = "boxes.getProvider";
     pub const BOXES_SET_PROVIDER: &str = "boxes.setProvider";
+    pub const WORKTREES_GET_SETTINGS: &str = "worktrees.getSettings";
+    pub const WORKTREES_SET_SETTINGS: &str = "worktrees.setSettings";
     pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
     pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
     pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
@@ -248,6 +250,8 @@ pub mod names {
         AGENT37_DISCONNECT,
         BOXES_GET_PROVIDER,
         BOXES_SET_PROVIDER,
+        WORKTREES_GET_SETTINGS,
+        WORKTREES_SET_SETTINGS,
         MACHINE_FOLDERS_LIST_PLACES,
         MACHINE_FOLDERS_LIST,
         MACHINE_FOLDERS_SEARCH,
@@ -1581,6 +1585,22 @@ impl ErrorCode for BoxesSetProviderError {
             Self::VaultLocked => "vault_locked",
             Self::BoxProviderNotConnected => "box_provider_not_connected",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesGetSettingsError {}
+impl ErrorCode for WorktreesGetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesSetSettingsError {}
+impl ErrorCode for WorktreesSetSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -4248,6 +4268,28 @@ impl Method for BoxesSetProvider {
     type Params = shapes::BoxesSetProviderParams;
     type Answer = shapes::CloudChoice;
     type Error = BoxesSetProviderError;
+}
+pub struct WorktreesGetSettings;
+impl Method for WorktreesGetSettings {
+    const NAME: &'static str = names::WORKTREES_GET_SETTINGS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesGetSettingsError;
+}
+pub struct WorktreesSetSettings;
+impl Method for WorktreesSetSettings {
+    const NAME: &'static str = names::WORKTREES_SET_SETTINGS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreeSettings;
+    type Answer = shapes::WorktreeSettings;
+    type Error = WorktreesSetSettingsError;
 }
 pub struct MachineFoldersListPlaces;
 impl Method for MachineFoldersListPlaces {

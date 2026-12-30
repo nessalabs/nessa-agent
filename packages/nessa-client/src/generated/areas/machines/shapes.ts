@@ -204,6 +204,7 @@ export type AreaShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "WorktreeSettings"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
@@ -579,6 +580,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  WorktreeSettings:
+    '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
@@ -677,6 +680,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agent37.disconnect": ["Agent37Status"],
   "boxes.getProvider": ["CloudChoice"],
   "boxes.setProvider": ["CloudChoice"],
+  "worktrees.getSettings": ["WorktreeSettings"],
+  "worktrees.setSettings": ["WorktreeSettings"],
   "machineFolders.listPlaces": ["MachineFoldersListPlacesResult"],
   "machineFolders.list": ["MachineFoldersListResult"],
   "machineFolders.search": ["MachineFoldersSearchResult"],
