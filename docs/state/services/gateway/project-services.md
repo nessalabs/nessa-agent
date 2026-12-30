@@ -2,7 +2,8 @@
 id: gateway-project-services
 title: A project's services
 kind: statechart
-status: proposed
+status: implemented
+sourceRevision: "e7ac5ddec62998531fcc19bc305ca914ef10f633"
 summary: A server an agent starts is kept by Shepherd, outlives the gateway and
   ends with its chat.
 parent: gateway
@@ -49,8 +50,8 @@ stateDiagram-v2
     Starting --> Running: Shepherd started it
     Starting --> Over: it could not start
     Running --> Over: it ended by itself
-    Starting --> Stopping: asked to stop, or the chat is being deleted
-    Running --> Stopping: asked to stop, or the chat is being deleted
+    Starting --> Stopping: asked to stop, or its chat is going
+    Running --> Stopping: asked to stop, or its chat is going
     Stopping --> Stopping: it did not end in time
     Stopping --> Over: the program is gone
     Over --> Starting: started again, as the next run
@@ -64,6 +65,13 @@ Whether the port answers is looked at and changes nothing else, so neither is mo
 It is saved before anything is ended. A program that is still starting is ended as soon
 as it can be, or never starts. A program that does not end in time stays in `Stopping`
 and can be asked again. The chat can't go before that.
+
+## A chat that goes somewhere else
+
+A chat moves to another computer only while none of its services run, and starts none while
+it moves. A start asks whether the chat still works here, in turn with every other start,
+so none slips in after the answer. A chat that is found to have left has its services
+stopped. A deleted chat has them stopped, and then removed with their logs.
 
 ## When the gateway comes back
 
@@ -81,4 +89,5 @@ heard late can't end the service that took its place.
 Two runs of one name, one chat, and a gateway that may go twice at any step. It holds that
 one name never has two programs, that nothing runs which is shown as over, that a wish to
 stop is never lost, and that nothing runs for a chat that is gone. It does not cover how
-long anything takes, nor what a program starts in a group of its own.
+long anything takes, what a program starts in a group of its own, or a chat that moves.
+The tests of `spec_services_012` cover the move.

@@ -207,7 +207,7 @@ list when a person or its agent removes it, or with its chat. The model is on th
 - [x] `keep` Running, adopting, stopping and the log, over Shepherd.
 - [x] `calls` The gateway's calls and the agent's tools beside `nessa-background`, the rights and the record.
 - [x] `window` The list beside a chat, from Nessa's components, held against the mock.
-- [ ] `story` The evaluation story.
+- [x] `story` The evaluation story.
 
 Later steps, each with a page of its own:
 
