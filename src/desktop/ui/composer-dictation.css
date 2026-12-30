@@ -1,0 +1,76 @@
+.desktop-composer [data-composer-field][hidden] {
+  display: none;
+}
+
+.desktop-composer .desktop-composer-heard {
+  position: relative;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  scrollbar-width: none;
+}
+
+.desktop-composer-open-words {
+  color: color-mix(in oklab, var(--foreground) 48%, transparent);
+}
+
+.desktop-composer-heard-nothing {
+  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+}
+
+.desktop-composer-wave {
+  height: 32px;
+  min-width: 0;
+  flex: 1;
+  margin: 0 6px;
+}
+
+.desktop-composer-speaking-time {
+  min-width: 34px;
+  flex: none;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.desktop-composer-microphone {
+  position: relative;
+}
+
+.desktop-composer .desktop-composer-ring {
+  position: absolute;
+  inset: 1px;
+  width: 30px;
+  height: 30px;
+  transform: rotate(-90deg);
+}
+
+.desktop-composer-ring circle {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+  stroke-width: 2;
+  transition: stroke-dashoffset 220ms linear;
+}
+
+.desktop-composer-ring circle:first-child {
+  stroke: color-mix(in oklab, var(--foreground) 14%, transparent);
+  stroke-dasharray: none;
+}
+
+.desktop-composer-swapped {
+  animation: desktop-composer-swap var(--desktop-fast) var(--desktop-out);
+}
+
+@keyframes desktop-composer-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+:root[data-motion="reduced"] .desktop-composer-swapped {
+  animation: none;
+}

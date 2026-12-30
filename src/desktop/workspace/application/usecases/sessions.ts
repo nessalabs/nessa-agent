@@ -30,6 +30,7 @@ import {
   draftModel,
   entry,
   forgetSession,
+  isSpeaking,
   paneShowingSession,
   sessionOf,
   without,
@@ -76,6 +77,7 @@ export function messageSent(
     selection &&
     (initiator !== "person" ||
       message.spoken ||
+      isSpeaking(state, sessionId) ||
       liveDraft?.revision !== selection.draft?.revision ||
       liveDraft?.text !== selection.draft?.text ||
       messageText(message) !== quotedMessageText(quoted, selection.draft?.text ?? "") ||
@@ -610,14 +612,20 @@ export function composerTextChanged(
   { sessionId, text }: { sessionId: string; text: string },
 ): WorkspaceState {
   if (!draftOf(state, sessionId) && !sessionOf(state, sessionId)) return state
-  if (text === "") {
-    const composerText = without(state.composerText, sessionId)
-    return composerText === state.composerText ? state : { ...state, composerText }
-  }
-  if (entry(state.composerText, sessionId)?.text === text) return state
+  if ((entry(state.composerText, sessionId)?.text ?? "") === text) return state
+  const composerSpeech = isSpeaking(state, sessionId)
+    ? state.composerSpeech
+    : without(state.composerSpeech, sessionId)
+  if (text === "")
+    return {
+      ...state,
+      composerSpeech,
+      composerText: without(state.composerText, sessionId),
+    }
   const revision = state.composerRevision + 1
   return {
     ...state,
+    composerSpeech,
     composerRevision: revision,
     composerText: { ...state.composerText, [sessionId]: { text, revision } },
   }

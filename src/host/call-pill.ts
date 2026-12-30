@@ -4,6 +4,7 @@ export const CALL_PILL_PHASES = [
   "working",
   "speaking",
   "paused",
+  "dictating",
 ] as const
 
 export type CallPillPhase = (typeof CALL_PILL_PHASES)[number]
@@ -23,6 +24,8 @@ export const CALL_PRESSES = [
   "speaker-on",
   "pause",
   "resume",
+  "done",
+  "cancel",
   "open",
 ] as const
 

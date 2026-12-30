@@ -2,6 +2,7 @@ pub(crate) mod commands;
 mod download;
 mod recognizer;
 mod shelf;
+mod wire;
 
 #[cfg(test)]
 pub(crate) use shelf::FolderShelf;

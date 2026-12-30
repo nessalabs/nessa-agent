@@ -1,5 +1,3 @@
-use serde::Serialize;
-
 const SOURCE: &str = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models";
 
 pub const SPOKEN_LANGUAGE: &str = "en";
@@ -55,30 +53,27 @@ impl SpeechFiles {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotFetched {
     Unreachable,
     Damaged,
     NotWritten,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeechModelState {
     Missing { problem: Option<NotFetched> },
     Getting { received: u64, total: u64 },
     Ready,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HeardWords {
     pub settled: String,
     pub open: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotHeard {
     NoModel,
     NotOpen,
@@ -87,12 +82,13 @@ pub enum NotHeard {
 }
 
 pub fn samples(sound: &[u8]) -> Result<Vec<f32>, NotHeard> {
-    if sound.len() > LARGEST_SOUND_BYTES || sound.len() % 2 != 0 {
+    let (pairs, rest) = sound.as_chunks::<2>();
+    if sound.len() > LARGEST_SOUND_BYTES || !rest.is_empty() {
         return Err(NotHeard::Malformed);
     }
-    Ok(sound
-        .chunks_exact(2)
-        .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0)
+    Ok(pairs
+        .iter()
+        .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32_768.0)
         .collect())
 }
 
@@ -117,27 +113,5 @@ mod tests {
         other.voice.sha256 = other.recognizer.sha256;
         assert_ne!(pinned.folder(), other.folder());
         assert_eq!(pinned.total(), 39_127_672);
-    }
-
-    #[test]
-    fn the_window_reads_each_state_by_its_kind() {
-        let wire = |state| serde_json::to_value(state).unwrap();
-        assert_eq!(
-            wire(SpeechModelState::Missing {
-                problem: Some(NotFetched::NotWritten)
-            }),
-            serde_json::json!({ "kind": "missing", "problem": "not-written" })
-        );
-        assert_eq!(
-            wire(SpeechModelState::Getting {
-                received: 1,
-                total: 2
-            }),
-            serde_json::json!({ "kind": "getting", "received": 1, "total": 2 })
-        );
-        assert_eq!(
-            wire(SpeechModelState::Ready),
-            serde_json::json!({ "kind": "ready" })
-        );
     }
 }

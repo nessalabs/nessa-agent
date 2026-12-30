@@ -86,6 +86,7 @@ import {
   CRATE_LAYERS,
   crateLayerBase,
   crateLayerFailures,
+  namesNoCrate,
   withEmptyAreas,
 } from "./architecture/crate-layers.mjs"
 import {
@@ -695,10 +696,17 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     }
     return cachedLocalBase
   }
+  const vendored = new Set(
+    metadata.packages
+      .flatMap((pkg) => pkg.dependencies.map((dep) => dep.path))
+      .filter((path) => path?.startsWith(join(root, "vendor/")))
+      .filter((path) => namesNoCrate(readText(join(path, "Cargo.toml")))),
+  )
   for (const failure of crateLayerFailures(
     placedPackages,
     crateLayers,
     withEmptyAreas(crateLayerBase(process.env, show, localBase), show),
+    vendored,
   ))
     failures.push(failure)
   for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)

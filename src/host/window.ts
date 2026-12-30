@@ -72,6 +72,7 @@ const HOST_EVENTS = {
   setupRecorded: "nessa://setup-recorded",
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
+  speechModel: "nessa://speech-model",
   permissionGrantView: "nessa://permission-grant-view",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
@@ -630,6 +631,47 @@ export async function setCallPill(
 ): Promise<void> {
   if (!inTauri) return
   await invokeHost("call_pill_set", { call: picture, chatShown })
+}
+
+export function hearsSpeech(): boolean {
+  return inTauri
+}
+
+export function readSpeechModel(): Promise<unknown> {
+  return invokeHost("speech_model_read")
+}
+
+export function getSpeechModel(): Promise<unknown> {
+  return invokeHost("speech_model_get")
+}
+
+export function cancelSpeechModel(): Promise<void> {
+  return invokeHost("speech_model_cancel")
+}
+
+export async function onSpeechModel(
+  handler: (state: unknown) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.speechModel, handler)
+}
+
+export function openSpeech(token: string): Promise<void> {
+  return invokeHost("speech_open", { token })
+}
+
+const speechToken = (token: string) => ({ "x-nessa-speech-token": token })
+
+export function hearSpeech(token: string, sound: Uint8Array): Promise<unknown> {
+  return invokeHostBinary("speech_hear", sound, speechToken(token))
+}
+
+export function finishSpeech(token: string, sound: Uint8Array): Promise<unknown> {
+  return invokeHostBinary("speech_finish", sound, speechToken(token))
+}
+
+export function stopSpeech(token: string): Promise<void> {
+  return invokeHost("speech_stop", { token })
 }
 
 export async function onCallPillPress(

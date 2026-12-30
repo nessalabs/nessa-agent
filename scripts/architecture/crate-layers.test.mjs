@@ -5,6 +5,7 @@ import {
   CRATE_LAYERS,
   crateLayerBase,
   crateLayerFailures,
+  namesNoCrate,
   withEmptyAreas,
 } from "./crate-layers.mjs"
 
@@ -525,8 +526,25 @@ test("[BORDER-004] a crate of this repository that the workspace leaves out is r
     crateLayerFailures(workspace({ turns: [hidden] }), tableWith()),
     /^crates\/turns\/Cargo\.toml: hidden is a folder here but no crate of the workspace/,
   )
+  const copied = { name: "words", kind: null, path: "/repo/vendor/words" }
+  const vendored = new Set(["/repo/vendor/words"])
+  const all = workspace({ turns: [copied] })
+  assert.deepEqual(crateLayerFailures(all, tableWith(), null, vendored), [])
+  only(crateLayerFailures(all, tableWith()), /words is a folder here/)
   const here = { name: "words", kind: null, path: "/repo/crates/words" }
   assert.deepEqual(crateLayerFailures(workspace({ turns: [here] }), tableWith()), [])
+})
+
+test("[BORDER-004] a copied crate that names any other crate is not left out", () => {
+  assert.equal(namesNoCrate('[package]\nname = "a"\n[features]\nstd = []\n'), true)
+  for (const table of [
+    "[dependencies]",
+    "[dev-dependencies]",
+    "[build-dependencies.cc]",
+    "[target.'cfg(unix)'.dependencies]",
+    "  [dependencies.serde]",
+  ])
+    assert.equal(namesNoCrate(`[package]\nname = "a"\n${table}\n`), false, table)
 })
 
 test("[BORDER-004] a crate that names one without a layer gets that one's refusal only", () => {

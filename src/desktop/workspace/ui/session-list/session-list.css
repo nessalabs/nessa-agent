@@ -183,6 +183,10 @@
   align-self: center;
 }
 
+.workspace-session [data-listening-sign] {
+  margin-inline-end: 6px;
+}
+
 .workspace-session :is([data-cloud-sign], [data-handover-sign]) {
   margin-inline-end: 6px;
   color: var(--desktop-muted);
