@@ -448,6 +448,9 @@
 
 .project-tab-sound {
   flex: none;
+}
+
+.project-tab-sound:not([data-listening-sign]) {
   width: 13px;
   height: 13px;
   color: var(--desktop-muted);

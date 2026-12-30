@@ -9,6 +9,7 @@ import {
   type ComposerNote,
   type ComposerVoice,
 } from "./composer"
+import type { ComposerDictation } from "./composer-dictation"
 import type { ComposerQuotes } from "./composer-quotes"
 import { HeaderArt } from "./header-art"
 import { greetingAt } from "../model/greeting"
@@ -28,6 +29,7 @@ export function Home({
   images,
   quotes,
   voice,
+  dictation,
   voiceDock,
   profile,
   greets = true,
@@ -44,6 +46,7 @@ export function Home({
   images?: ComposerImages
   quotes?: ComposerQuotes
   voice?: ComposerVoice
+  dictation?: ComposerDictation
   voiceDock?: ReactNode
   profile?: ComposerProfile
   greets?: boolean
@@ -85,6 +88,7 @@ export function Home({
               images={images}
               quotes={quotes}
               voice={voice}
+              dictation={dictation}
               profile={profile}
             />
           </div>

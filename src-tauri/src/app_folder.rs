@@ -8,7 +8,8 @@ use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::channel_paths::choose_folder;
 use crate::composition::InstalledAppDeps;
-use crate::installed_apps::{only_desktop, HandedAsset, HandedPackage};
+use crate::desktop_window::only_desktop;
+use crate::installed_apps::{HandedAsset, HandedPackage};
 
 pub type Chosen = Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send>>;
 

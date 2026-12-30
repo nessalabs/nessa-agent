@@ -100,6 +100,63 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  const SPEECH_MODEL = "nessa://speech-model"
+  const noWords = { settled: "", open: "" }
+  let speechModel = { order: 0, kind: "ready" }
+  let speechToken = null
+  window.__fakeHostSpeech = {
+    words: noWords,
+    heard: 0,
+    opened: 0,
+    refuse: false,
+    model: "ready",
+  }
+  window.__fakeHostSpeechModel = (next) => {
+    speechModel = { ...next, order: speechModel.order + 1 }
+    window.__fakeHostSpeech.model = next.kind
+    return window.__fakeHostEmit(SPEECH_MODEL, speechModel)
+  }
+  const speech = (command, args, options) => {
+    const fake = window.__fakeHostSpeech
+    if (command === "speech_model_read") return Promise.resolve(speechModel)
+    if (command === "speech_model_get") {
+      if (speechModel.kind === "missing")
+        window.__fakeHostSpeechModel({ kind: "getting", received: 0, total: 100 })
+      return Promise.resolve(speechModel)
+    }
+    if (command === "speech_model_cancel") {
+      if (speechModel.kind === "getting")
+        window.__fakeHostSpeechModel({ kind: "missing", problem: null })
+      return Promise.resolve(null)
+    }
+    if (command === "speech_open") {
+      if (speechModel.kind !== "ready") return Promise.reject("no-model")
+      speechToken = args.token
+      fake.opened++
+      return Promise.resolve(null)
+    }
+    if (command === "speech_stop") {
+      if (speechToken === args.token) {
+        speechToken = null
+        fake.words = noWords
+      }
+      return Promise.resolve(null)
+    }
+    if (!(args instanceof Uint8Array) || args.length % 2 !== 0)
+      return Promise.reject("malformed")
+    if (options?.headers?.["x-nessa-speech-token"] !== speechToken)
+      return Promise.reject("not-open")
+    if (fake.refuse) {
+      fake.refuse = false
+      return Promise.reject("failed")
+    }
+    fake.heard += args.length / 2
+    if (command === "speech_hear") return Promise.resolve(fake.words)
+    speechToken = null
+    const settled = [fake.words.settled, fake.words.open].filter(Boolean).join(" ")
+    fake.words = noWords
+    return Promise.resolve({ settled, open: "" })
+  }
   let gatewayStartup = startup
   window.__fakeHostStartupRetries = 0
   window.__fakeHostStartup = (next) => {
@@ -135,7 +192,8 @@ export function gatewayHost({
       handlers.set(id, callback)
       return id
     },
-    invoke(command, args) {
+    invoke(command, args, options) {
+      if (command.startsWith("speech_")) return speech(command, args, options)
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"
           ? window.__NESSA_VAULT_COMMAND(args.request)
@@ -382,6 +440,7 @@ export function gatewayHost({
         DRAGGED_EVENTS.has(args?.event) ||
         args?.event === PILL_PICTURE ||
         args?.event === PILL_PRESS ||
+        args?.event === SPEECH_MODEL ||
         args?.event === "ssh-forward-changed" ||
         args?.event === "nessa://browser-history" ||
         args?.event === "nessa://browser-open-tab" ||

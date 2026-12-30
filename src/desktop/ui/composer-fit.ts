@@ -49,18 +49,20 @@ export function useComposerFit(
     asked,
     page,
     attached,
+    speaking,
     draft,
     onPageChange,
   }: {
     asked: ComposerLayout
     page: boolean
     attached: boolean
+    speaking: boolean
     draft: string
     onPageChange: ((page: boolean) => void) | undefined
   },
 ): ComposerShape {
   const [overflowsLine, setOverflowsLine] = useState(false)
-  const measured = mayTakeOneLine(asked, { page, attached, draft })
+  const measured = mayTakeOneLine(asked, { page, attached, speaking, draft })
   const latest = useRef(draft)
   latest.current = draft
   const measure = useCallback(() => {
@@ -98,5 +100,5 @@ export function useComposerFit(
     )
     if (next !== page) onPageChange(next)
   }, [formRef, draft, page, onPageChange])
-  return composerShapeFor(asked, { page, attached, draft, overflowsLine })
+  return composerShapeFor(asked, { page, attached, speaking, draft, overflowsLine })
 }

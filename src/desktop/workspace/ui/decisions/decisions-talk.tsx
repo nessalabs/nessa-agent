@@ -3,12 +3,12 @@ import { useElapsed, useNow } from "../../../../clock"
 import { voiceCallOpen } from "../../../voice/model/phase"
 import { useVoiceSnapshot } from "../../../voice/ui/voice-context"
 import { Button } from "@nessa-ui/react/button"
+import { elapsedText } from "../../../model/elapsed"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
   byVoice,
-  callClock,
   callLive,
   callOn,
   voiceDecisionBrief,
@@ -335,7 +335,7 @@ function CallClock({ sinceMs }: { sinceMs: number | undefined }) {
   useNow(1000)
   return (
     <span className="decisions-talk-clock" aria-hidden="true">
-      {callClock(sinceMs, sinceMs === undefined ? 0 : elapsed())}
+      {sinceMs === undefined ? elapsedText(0, 0) : elapsedText(sinceMs, elapsed())}
     </span>
   )
 }

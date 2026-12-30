@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import type { CallPicture, CallPress } from "../model/call-pill"
-import { followCallWithPill } from "./call-pill"
+import { callOnPill, followWithPill } from "./call-pill"
 import type { VoiceSnapshot } from "./voice-controller"
 
 const idle: VoiceSnapshot = {
@@ -32,36 +32,8 @@ function scene() {
     state = { ...state, ...next }
     for (const listener of callListeners) listener()
   }
-  const stop = followCallWithPill({
-    call: {
-      snapshot: () => state,
-      chatShown: () => shown,
-      subscribe: (listener) => {
-        callListeners.add(listener)
-        return () => callListeners.delete(listener)
-      },
-      end: () => {
-        did.push("end")
-        set(idle)
-      },
-      setMicrophone: (on) => {
-        did.push(`microphone ${on}`)
-        set({ microphoneOn: on })
-      },
-      setSpeaker: (on) => {
-        did.push(`speaker ${on}`)
-        set({ speakerOn: on })
-      },
-      pause: () => {
-        did.push("pause")
-        set({ phase: "paused" })
-      },
-      resume: async () => {
-        did.push("resume")
-        set({ phase: "listening" })
-      },
-    },
-    pill: {
+  const stop = followWithPill(
+    {
       set: async (picture, chatShown) => {
         await new Promise((done) => setTimeout(done, told.length === 0 ? 5 : 0))
         if (refuse > 0) {
@@ -76,13 +48,45 @@ function scene() {
         return () => (press = () => {})
       },
     },
-    title: (sessionId) => (sessionId === "s1" ? title : null),
-    onTitles: (listener) => {
-      titleListeners.add(listener)
-      return () => titleListeners.delete(listener)
-    },
-    showChat: (sessionId) => did.push(`show ${sessionId}`),
-  })
+    [
+      callOnPill({
+        call: {
+          snapshot: () => state,
+          chatShown: () => shown,
+          subscribe: (listener) => {
+            callListeners.add(listener)
+            return () => callListeners.delete(listener)
+          },
+          end: () => {
+            did.push("end")
+            set(idle)
+          },
+          setMicrophone: (on) => {
+            did.push(`microphone ${on}`)
+            set({ microphoneOn: on })
+          },
+          setSpeaker: (on) => {
+            did.push(`speaker ${on}`)
+            set({ speakerOn: on })
+          },
+          pause: () => {
+            did.push("pause")
+            set({ phase: "paused" })
+          },
+          resume: async () => {
+            did.push("resume")
+            set({ phase: "listening" })
+          },
+        },
+        title: (sessionId) => (sessionId === "s1" ? title : null),
+        onTitles: (listener) => {
+          titleListeners.add(listener)
+          return () => titleListeners.delete(listener)
+        },
+        showChat: (sessionId) => did.push(`show ${sessionId}`),
+      }),
+    ],
+  )
   return {
     told,
     shownTold,

@@ -73,6 +73,7 @@ import {
   windowWidget,
   contentKind,
   isChatMoving,
+  isSpeaking,
   isDefaultChannel,
   answerOf,
   type Answer,
@@ -218,7 +219,9 @@ export const selectHandover = (state: Root, sessionId: string): Handover | undef
   handoverOf(state.workspace.handover.chats, sessionId)
 
 export const selectHasChatSign = (state: Root, sessionId: string): boolean =>
-  selectHandover(state, sessionId) !== undefined || selectRunsInTheCloud(state, sessionId)
+  isSpeaking(state.workspace, sessionId) ||
+  selectHandover(state, sessionId) !== undefined ||
+  selectRunsInTheCloud(state, sessionId)
 
 export const selectHandoverSaid = (state: Root, sessionId: string): string | undefined =>
   entry(state.workspace.handover.said, sessionId)

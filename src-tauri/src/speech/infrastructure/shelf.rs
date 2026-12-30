@@ -1,0 +1,161 @@
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use flate2::read::GzDecoder;
+use nessa_https_archives::application::{
+    download_pinned, ArchiveSource, Pin, PinnedFailure, SourceFailure, StagedArchive,
+};
+
+use crate::speech::application::{GoesOn, ModelShelf, PartFolder};
+use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles};
+
+const PART: &str = "part-";
+const PACKED: &str = "packed";
+
+pub type Archives = Box<dyn Fn() -> Result<Arc<dyn ArchiveSource>, NotFetched> + Send + Sync>;
+
+pub struct FolderShelf {
+    root: Option<PathBuf>,
+    files: SpeechFiles,
+    archives: Archives,
+}
+
+struct Folder {
+    part: PathBuf,
+    placed: PathBuf,
+    archives: Arc<dyn ArchiveSource>,
+}
+
+fn not_written(error: io::Error) -> NotFetched {
+    eprintln!("[nessa] the speech model was not written: {error}");
+    match error.kind() {
+        io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+            NotFetched::Damaged
+        }
+        _ => NotFetched::NotWritten,
+    }
+}
+
+fn not_downloaded(failure: PinnedFailure) -> NotFetched {
+    match failure {
+        PinnedFailure::Source(SourceFailure::NotStored(why)) => not_written(io::Error::other(why)),
+        PinnedFailure::Source(failure) => {
+            eprintln!("[nessa] the speech model was not fetched: {failure}");
+            NotFetched::Unreachable
+        }
+        PinnedFailure::Storage(error) => not_written(error),
+        PinnedFailure::Unverified => {
+            eprintln!("[nessa] the speech model's digest differs");
+            NotFetched::Damaged
+        }
+    }
+}
+
+fn unpack(packed: &mut File, file: &ModelFile, unpacked: PathBuf) -> Result<(), NotFetched> {
+    let mut unpacked = File::create_new(unpacked).map_err(not_written)?;
+    let mut bytes = GzDecoder::new(packed).take(file.bytes + 1);
+    let written = io::copy(&mut bytes, &mut unpacked).map_err(not_written)?;
+    if written != file.bytes {
+        eprintln!("[nessa] the speech model has another size");
+        return Err(NotFetched::Damaged);
+    }
+    unpacked.sync_all().map_err(not_written)
+}
+
+impl PartFolder for Folder {
+    fn get(&self, file: &ModelFile, goes_on: GoesOn) -> Result<(), NotFetched> {
+        let path = self.part.join(PACKED);
+        let packed = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .map_err(not_written)?;
+        let mut packed = StagedArchive::new(packed, path.clone()).watched(goes_on);
+        let pin = Pin {
+            url: &file.address,
+            bytes: file.packed_bytes,
+            sha256: file.sha256,
+        };
+        download_pinned(self.archives.as_ref(), pin, &mut packed).map_err(not_downloaded)?;
+        unpack(packed.file_mut(), file, self.part.join(file.name))?;
+        drop(packed);
+        fs::remove_file(path).map_err(not_written)
+    }
+
+    fn place(&self) -> Result<(), NotFetched> {
+        if self.placed.exists() {
+            fs::remove_dir_all(&self.placed).map_err(not_written)?;
+        }
+        fs::rename(&self.part, &self.placed).map_err(not_written)
+    }
+
+    fn remove(&self) {
+        let _ = fs::remove_dir_all(&self.part);
+    }
+}
+
+impl FolderShelf {
+    pub fn new(root: Option<PathBuf>, files: SpeechFiles, archives: Archives) -> Self {
+        Self {
+            root,
+            files,
+            archives,
+        }
+    }
+
+    fn folder(&self) -> Option<PathBuf> {
+        Some(self.root.as_ref()?.join(self.files.folder()))
+    }
+}
+
+impl ModelShelf for FolderShelf {
+    fn placed(&self) -> Option<PathBuf> {
+        let folder = self.folder()?;
+        self.files
+            .each()
+            .iter()
+            .all(|file| {
+                fs::metadata(folder.join(file.name))
+                    .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
+            })
+            .then_some(folder)
+    }
+
+    fn sweep(&self) {
+        let Some(root) = &self.root else { return };
+        let kept = self.files.folder();
+        for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+            if entry.file_name() != kept.as_str() {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    fn begin(&self) -> Result<Box<dyn PartFolder>, NotFetched> {
+        let (Some(root), Some(placed)) = (&self.root, self.folder()) else {
+            return Err(NotFetched::NotWritten);
+        };
+        let archives = (self.archives)()?;
+        let mut name = [0u8; 8];
+        getrandom::fill(&mut name).map_err(|_| NotFetched::NotWritten)?;
+        let name: String = name.iter().map(|byte| format!("{byte:02x}")).collect();
+        let part = root.join(format!("{PART}{name}"));
+        fs::create_dir_all(root).map_err(not_written)?;
+        fs::create_dir(&part).map_err(not_written)?;
+        Ok(Box::new(Folder {
+            part,
+            placed,
+            archives,
+        }))
+    }
+
+    fn discard(&self) {
+        if let Some(folder) = self.folder() {
+            let _ = fs::remove_dir_all(folder);
+        }
+    }
+}

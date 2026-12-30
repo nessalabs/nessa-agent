@@ -6,6 +6,7 @@ export function pillWords(picture: CallPicture): string {
     case "connecting":
       return "Connecting"
     case "listening":
+    case "dictating":
       return "Listening"
     case "working":
       return "Working"

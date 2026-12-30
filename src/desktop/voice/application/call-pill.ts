@@ -23,57 +23,41 @@ export interface PillCall {
   resume(): Promise<void>
 }
 
-export interface CallPillDependencies {
+export interface PillView {
+  readonly picture: CallPicture
+  readonly chatShown: boolean
+}
+
+export interface PillSource {
+  view(): PillView | null
+  press(press: CallPress): void
+  subscribe(listener: () => void): () => void
+}
+
+export interface CallOnPill {
   readonly call: PillCall
-  readonly pill: CallPillHost
   readonly title: (sessionId: string) => string | null
   readonly onTitles: (listener: () => void) => () => void
   readonly showChat: (sessionId: string) => void
 }
 
-interface Told {
-  readonly picture: CallPicture | null
-  readonly chatShown: boolean
-}
-
-export function followCallWithPill(dependencies: CallPillDependencies): () => void {
-  const { call, pill } = dependencies
-  let told: Told | "unknown" = { picture: null, chatShown: false }
-  let sending: Promise<void> = Promise.resolve()
-  const tell = (wanted: Told) => {
-    told = wanted
-    sending = sending
-      .then(() => pill.set(wanted.picture, wanted.chatShown))
-      .catch((error: unknown) => {
-        console.warn("Voice: the call pill is out of reach", error)
-        if (told === wanted) told = "unknown"
-      })
-  }
-  const sync = () => {
-    const snapshot = call.snapshot()
-    const title =
-      snapshot.sessionId === null
-        ? snapshot.decisionsCall
-          ? "Decisions"
-          : ""
-        : (dependencies.title(snapshot.sessionId) ?? "")
-    const picture = callPicture(snapshot, title)
-    const wanted: Told = { picture, chatShown: picture !== null && call.chatShown() }
-    if (
-      told !== "unknown" &&
-      samePicture(told.picture, wanted.picture) &&
-      told.chatShown === wanted.chatShown
-    )
-      return
-    tell(wanted)
-  }
-  const stops = [
-    call.subscribe(sync),
-    dependencies.onTitles(sync),
-    pill.onPress((press) => {
+export function callOnPill({ call, title, onTitles, showChat }: CallOnPill): PillSource {
+  return {
+    view: () => {
+      const snapshot = call.snapshot()
+      const named =
+        snapshot.sessionId === null
+          ? snapshot.decisionsCall
+            ? "Decisions"
+            : ""
+          : (title(snapshot.sessionId) ?? "")
+      const picture = callPicture(snapshot, named)
+      return picture && { picture, chatShown: call.chatShown() }
+    },
+    press: (press) => {
       const asked = callPressed(press)
       const sessionId = call.snapshot().sessionId
-      switch (asked.kind) {
+      switch (asked?.kind) {
         case "end":
           return call.end()
         case "microphone":
@@ -85,14 +69,55 @@ export function followCallWithPill(dependencies: CallPillDependencies): () => vo
         case "resume":
           return void call.resume()
         case "show":
-          if (sessionId !== null) dependencies.showChat(sessionId)
+          if (sessionId !== null) showChat(sessionId)
       }
-    }),
+    },
+    subscribe: (listener) => {
+      const stops = [call.subscribe(listener), onTitles(listener)]
+      return () => stops.forEach((stop) => stop())
+    },
+  }
+}
+
+function sameView(a: PillView | null, b: PillView | null): boolean {
+  return (
+    samePicture(a?.picture ?? null, b?.picture ?? null) && a?.chatShown === b?.chatShown
+  )
+}
+
+export function followWithPill(
+  pill: CallPillHost,
+  sources: readonly PillSource[],
+): () => void {
+  let told: PillView | null | "unknown" = null
+  let sending: Promise<void> = Promise.resolve()
+  const shown = () => {
+    for (const source of sources) {
+      const view = source.view()
+      if (view) return { source, view }
+    }
+    return null
+  }
+  const tell = (wanted: PillView | null) => {
+    told = wanted
+    sending = sending
+      .then(() => pill.set(wanted?.picture ?? null, wanted?.chatShown ?? false))
+      .catch((error: unknown) => {
+        console.warn("Voice: the call pill is out of reach", error)
+        if (told === wanted) told = "unknown"
+      })
+  }
+  const sync = () => {
+    const wanted = shown()?.view ?? null
+    if (told === "unknown" || !sameView(told, wanted)) tell(wanted)
+  }
+  const stops = [
+    ...sources.map((source) => source.subscribe(sync)),
+    pill.onPress((press) => shown()?.source.press(press)),
   ]
   sync()
   return () => {
     for (const stop of stops) stop()
-    if (told === "unknown" || told.picture !== null)
-      tell({ picture: null, chatShown: false })
+    if (told !== null) tell(null)
   }
 }

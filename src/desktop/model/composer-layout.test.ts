@@ -8,6 +8,7 @@ import {
 const empty: ComposerContents = {
   page: false,
   attached: false,
+  speaking: false,
   draft: "",
   overflowsLine: false,
 }

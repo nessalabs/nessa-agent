@@ -107,6 +107,11 @@ the agents with `agents.follow`, so it changes when an installed adapter adverti
 What a composer holds is the workspace store's; `workspace/application/draft-keeper.ts`
 keeps it on this device, in the webview's IndexedDB, and a restart brings it back
 ([kept drafts](state/services/desktop/workspace/composer-draft-keep.md)).
+In the desktop app its microphone writes what the person says into the draft
+(`src/desktop/dictation/`, one attempt in a window). The host recognizes speech on
+the computer (`src-tauri/src/speech/`, with the engine in `vendor/tinyasr`), and
+`src/desktop/capture/` keeps dictation and voice calls from holding the microphone
+together ([dictation](state/services/desktop/chat/dictate-into-the-composer.md)).
 Files, a voice call and the chat's access live in the + menu
 (`ui/composer-more.tsx`). Choosing Full access raises a red shade under the
 composer once (`ui/full-access-shade.ts`), and a thin red line stays while it is on.

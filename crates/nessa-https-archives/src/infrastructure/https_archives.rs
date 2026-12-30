@@ -2,7 +2,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::time::Duration;
 
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, ClientBuilder};
 use reqwest::redirect::Policy;
 use rustls::crypto::CryptoProvider;
 
@@ -11,6 +11,8 @@ use crate::application::{ArchiveSource, SourceFailure, StagedArchive};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub const ARCHIVE_TRANSFER_TIMEOUT: Duration = Duration::from_secs(45 * 60);
+
+const SILENCE_TIMEOUT: Duration = Duration::from_secs(60);
 
 const REDIRECT_LIMIT: usize = 10;
 
@@ -34,7 +36,7 @@ pub struct HttpsArchives {
 impl HttpsArchives {
     pub fn new() -> Result<Self, NoHttpsClient> {
         install_tls_backend();
-        Client::builder()
+        ClientBuilder::from(reqwest::Client::builder().read_timeout(SILENCE_TIMEOUT))
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(ARCHIVE_TRANSFER_TIMEOUT)
             .https_only(true)
@@ -97,6 +99,7 @@ fn store(
             .file_mut()
             .write_all(&buffer[..read])
             .map_err(|error| SourceFailure::NotStored(error.to_string()))?;
+        staged.stored(written)?;
     }
 }
 

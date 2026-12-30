@@ -31,6 +31,7 @@ use crate::review_notices::application::{NoticeCenter, ReviewNotices};
 use crate::saving::{self, SaveDestination, SaveSessions};
 use crate::settings::{SettingsFile, SettingsStore};
 use crate::shortcuts::{ShortcutStore, ShortcutsFile};
+use crate::speech::infrastructure::{speech, SpeechDeps};
 use crate::startup::StartupRefusal;
 use crate::surface_credential::{service_namespace, SurfaceCredential, SurfaceCredentials};
 #[cfg(desktop)]
@@ -116,6 +117,7 @@ pub struct HostComposition {
     pub vault: VaultDeps,
     pub attachments: AttachmentDeps,
     pub saving: SavingDeps,
+    pub speech: Option<SpeechDeps>,
     pub browser: BrowserDeps,
     pub installed_apps: InstalledAppDeps,
     pub shell: ShellDeps,
@@ -129,6 +131,9 @@ impl HostComposition {
         app.manage(self.vault.clone());
         app.manage(self.attachments.clone());
         app.manage(self.saving.clone());
+        if let Some(speech) = &self.speech {
+            app.manage(speech.clone());
+        }
         app.manage(self.browser.clone());
         app.manage(self.installed_apps.clone());
         app.manage(self.shell.clone());
@@ -435,6 +440,8 @@ impl HostComposition {
                 save_destination: saving::save_destination(app),
                 save_sessions: saving::save_sessions(),
             },
+            speech: (role == crate::app_link::Role::Nessa)
+                .then(|| speech(app, config_root.clone())),
             browser: BrowserDeps {
                 browser_commands,
                 preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),

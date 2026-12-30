@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,6 +19,13 @@ export interface ComposerFieldProps {
   readonly placeholder: string
   readonly onPaste: ClipboardEventHandler<HTMLElement>
   readonly onKeyDown: KeyboardEventHandler<HTMLElement>
+  readonly hidden?: boolean
+  readonly handle?: RefObject<ComposerFieldHandle | null>
+}
+
+export interface ComposerFieldHandle {
+  caret(): number
+  select(at: number): void
 }
 
 export const FrontPaneContext = createContext<() => boolean>(() => true)
@@ -68,6 +76,8 @@ function PlainField({
   placeholder,
   onPaste,
   onKeyDown,
+  hidden,
+  handle,
   takesFocus,
   held,
   onComposing,
@@ -80,6 +90,13 @@ function PlainField({
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const inFront = useContext(FrontPaneContext)
+  useImperativeHandle(handle, () => ({
+    caret: () => field.current?.selectionEnd ?? 0,
+    select: (at) => {
+      field.current?.focus()
+      field.current?.setSelectionRange(at, at)
+    },
+  }))
   useLayoutEffect(() => {
     const box = field.current
     return () => {
@@ -102,6 +119,7 @@ function PlainField({
       aria-label="Message"
       placeholder={placeholder}
       rows={2}
+      hidden={hidden}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onPaste={onPaste}
