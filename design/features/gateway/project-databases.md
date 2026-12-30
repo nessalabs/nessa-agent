@@ -110,7 +110,8 @@ Read in the code and in documents:
   the page says that these are the first 200. No total is shown: counting reads the whole table.
 - **An answer fits one message of the gateway, which holds 55 KB.** The reader adds rows until
   48 KiB, and "Show more" goes on from there. A cell is cut at 2,000 letters, and says so. A row that is
-  too large by itself has all its cells cut to fit. Rejected: one answer in several messages,
+  too large by itself has all its cells cut to fit. SQL so long that
+  it leaves no room for a row is refused. Rejected: one answer in several messages,
   which the gateway would have to keep between them.
 - **The list of tables has names only.** What the columns are comes with the rows, read at the same
   moment. A database with 200 tables would not fit in an answer otherwise.
@@ -210,7 +211,7 @@ then it looks for databases again.
   Required scenarios: postgres-writes, sqlite-writes, second-command, closed-bracket, writable-again, other-file
 - **DATABASE-003** [property]: For any names and values, the SQL written for a table, its filters and its order is one statement that names that table and compares with those values. A name or a value never ends its quotes, given that a backslash is an ordinary letter, which the reader sees to.
 - **DATABASE-004**: An answer has at most 200 rows and 48 KiB, says whether there are more, and marks each cell that was cut and each that is null. "Show more" goes on where the answer ended, with no row twice while nobody writes. A reader that is late, crashes, floods or prints nonsense is ended, that one question is refused, and the next one works. A newer question of a page ends the older one.
-  Required scenarios: equal-values-in-parts, wide-rows, one-row-too-large, too-many-tables, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once, older-that-comes-late, much-work-in-few-steps
+  Required scenarios: equal-values-in-parts, wide-rows, one-row-too-large, sql-that-leaves-no-room, too-many-tables, cut-and-null, too-slow, crash, flood, nonsense, ends-by-itself, newer-ends-older, too-many-at-once, older-that-comes-late, much-work-in-few-steps
 - **DATABASE-005**: A person reaches the databases of chats in projects whose terminals they may open, and an agent those of its own chat. Only one on this computer is read, decided from the very address that is connected to. A chat elsewhere, a visitor and a plugin reach none.
   Required scenarios: person-in-a-project, agent-in-its-chat, another-chat-refused, visitor-refused, plugin-refused, elsewhere-refused, two-hosts-refused, hostaddr-left-out, another-database-now
 - **DATABASE-006**: Nessa puts no user or password in an answer, an error of its own, a record or a log. What a database returns goes to who asked, and to no record or log. Each reading of tables or rows is recorded before it is done and as it ended, and a refusal too: who, which chat, which database, and the table or that it was SQL. Without the record nothing is read.

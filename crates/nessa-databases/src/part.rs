@@ -7,6 +7,7 @@ use nessa_databases_talk::{is_a_name, MAX_CELL_CHARS, ROWS_IN_A_PART};
 pub(crate) const ROOM_FOR_THE_REST: usize = 1024;
 const ROOM_FOR_COLUMNS: usize = MAX_ANSWER_BYTES / 2;
 const AROUND_A_FIELD: usize = 26;
+const SMALLEST_FIELD: usize = AROUND_A_FIELD + 3;
 const AROUND_A_COLUMN: usize = 90;
 
 pub(crate) fn listed(mut tables: Vec<TableName>) -> Answer {
@@ -47,8 +48,13 @@ impl Part {
             ));
         }
         let taken = taken + on_the_wire(&sql) + ROOM_FOR_THE_REST;
+        let left = MAX_ANSWER_BYTES.checked_sub(taken);
+        let left = left.filter(|left| *left >= columns.len() * SMALLEST_FIELD);
+        let left = left.ok_or_else(|| {
+            Refusal::query("This SQL leaves no room for its answer. Make it shorter.")
+        })?;
         Ok(Self {
-            left: MAX_ANSWER_BYTES.saturating_sub(taken),
+            left,
             rows: Rows {
                 columns,
                 rows: Vec::new(),
@@ -94,7 +100,7 @@ fn cut_to(field: &mut Field, room: usize) {
     let Some(text) = &mut field.text else {
         return;
     };
-    let mut left = room.saturating_sub(AROUND_A_FIELD + 3);
+    let mut left = room.saturating_sub(SMALLEST_FIELD);
     let end = text.char_indices().find(|(at, letter)| {
         let size = on_the_wire(&text[*at..at + letter.len_utf8()]) - 3;
         let is_over = size > left;

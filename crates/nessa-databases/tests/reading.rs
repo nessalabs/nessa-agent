@@ -580,6 +580,22 @@ fn spec_database_004_wide_rows_cut_and_null() {
 }
 
 #[test]
+fn spec_database_004_sql_that_leaves_no_room() {
+    let place = Place::sqlite("CREATE TABLE t (id integer)");
+    let mut said = Vec::new();
+    for letters in (6_000..=10_000).step_by(97) {
+        let told = place.sql(&format!("SELECT '{}' AS x", "\u{1}".repeat(letters)));
+        let size = serde_json::to_string(&told).expect("json").len();
+        assert!(size <= MAX_ANSWER_BYTES, "{letters}: {size}");
+        said.push(match told {
+            Answer::Rows { rows } => rows.rows[0][0].text.is_some(),
+            told => !message(told).contains("no room"),
+        });
+    }
+    assert!(said[0] && !said[said.len() - 1]);
+}
+
+#[test]
 fn spec_database_004_one_row_too_large() {
     let columns: String = (0..60).map(|at| format!(", c{at} text")).collect();
     let values = ", replace(hex(zeroblob(2500)), '00', '\"é')".repeat(60);
