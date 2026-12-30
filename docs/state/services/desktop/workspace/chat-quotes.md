@@ -9,7 +9,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips. The
   menu-bar panel offers the same pill and holds the quotes on its own draft.
-sourceRevision: "a99dadc654b2cef6d07a23928be93a969bd13ebd"
+sourceRevision: "355b8c182f5029517dfe41833b9d7518fbb1dbf6"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/conversation/model/quoted-selections.ts
@@ -20,6 +20,9 @@ sources:
   - src/desktop/workspace/adapters/store/session-commands.ts
   - src/conversation/ui/use-quoted-words.ts
   - src/conversation/ui/quote-pill.tsx
+  - src/conversation/ui/quote-pill-boundary.tsx
+  - src/conversation/ui/quote-selection.tsx
+  - src/conversation/ui/quote-selection.test.tsx
   - src/conversation/application/usecases/draft-quotes.ts
   - src/conversation/application/usecases/draft-quotes.test.ts
   - src/panel/ui/use-quotes.ts
@@ -99,6 +102,10 @@ a message read from the gateway is split into quotes and text by the same
 module, so sending it again writes the block once. A held quote is a tile beside
 attached files; its sheet edits the comment or removes it.
 
+The pill's code loads on the first selection. If it does not load or stops, a
+note with Try again and Close takes its place, and the chat stays usable. The
+main window does the same through its own `SurfaceBoundary`.
+
 ## The message text
 
 Each quote is a block ahead of the words:
@@ -140,6 +147,8 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 - `draft-quotes.test.ts` checks the panel's draft (QUOTE-005): quotes stay while
   typing, go with the words, move to a new tab, and are written once. The story
   `panel-chat-quotes.ts` does it in the real panel page.
+- `quote-selection.test.tsx` fails the pill's load once: Try again opens it, and
+  after Close the next selection loads it afresh.
 - The Lightbox flow `quote-selection.states.tsx` shoots each step.
 
 Source review scope: the composer-quote paths above at the recorded revision.
