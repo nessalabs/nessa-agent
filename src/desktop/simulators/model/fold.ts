@@ -39,7 +39,8 @@ const mostShut = 40
 const leastSpread = 80
 
 export function seenAt(degrees: number, side: Side): number {
-  if (isShut(degrees) === (side === "outside")) return degrees
+  const isAtEnd = isPosed(degrees, 0) || isPosed(degrees, flat)
+  if (isAtEnd || isShut(degrees) === (side === "outside")) return degrees
   return side === "outside" ? mostShut : leastSpread
 }
 

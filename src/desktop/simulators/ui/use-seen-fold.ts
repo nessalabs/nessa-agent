@@ -4,7 +4,7 @@ import { reducedMotion } from "../../adapters/motion-preference"
 import { foldingAt, foldMs, seenAt, type Side } from "../model/fold"
 import type { Folding } from "./use-fold"
 
-const lateScreenMs = 700
+const lateScreenMs = 1_500
 
 export function useSeenFold(
   { degrees, isSettled }: Pick<Folding, "degrees" | "isSettled">,

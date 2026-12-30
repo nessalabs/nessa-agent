@@ -8,6 +8,7 @@ const settledMs = 2_000
 export interface Folding {
   readonly degrees: number
   readonly isSettled: boolean
+  readonly hold: () => void
   readonly drag: (degrees: number) => void
   readonly go: (degrees: number) => void
 }
@@ -19,6 +20,7 @@ export function useFold(
 ): Folding {
   const [asked, setAsked] = useState<number>()
   const [isMoving, setMoving] = useState(false)
+  const [isHeld, setHeld] = useState(false)
   const frame = useRef<number>(undefined)
   const seen = useRef<number>(undefined)
   const degrees = asked ?? told ?? usual
@@ -58,6 +60,16 @@ export function useFold(
     },
     [put, rest],
   )
+  useEffect(() => {
+    if (!isHeld) return
+    const letGo = () => setHeld(false)
+    const ends = ["pointerup", "pointercancel", "blur"] as const
+    for (const end of ends) window.addEventListener(end, letGo)
+    return () => {
+      for (const end of ends) window.removeEventListener(end, letGo)
+    }
+  }, [isHeld])
+  const hold = useCallback(() => setHeld(true), [])
   const isWaiting = asked !== undefined && !isMoving
   useEffect(() => {
     if (isWaiting && isAsTold(asked, told)) setAsked(undefined)
@@ -71,5 +83,5 @@ export function useFold(
       seen.current = asked
     },
   })
-  return { degrees, isSettled: asked === undefined, drag, go }
+  return { degrees, isSettled: asked === undefined && !isHeld, hold, drag, go }
 }

@@ -81,7 +81,11 @@ it("[SIMVIEW-014|test|bends] is shut as long as its outer screen is the one that
 })
 
 it("[SIMVIEW-014|test|lit-side] draws the lit screen where it is seen, and bends as told wherever that shows it", () => {
-  for (let degrees = 0; degrees <= 180; degrees += 1) {
+  for (const side of ["outside", "inside"] as const)
+    expect([0, 1, 179, 180].map((degrees) => seenAt(degrees, side))).toEqual([
+      0, 1, 179, 180,
+    ])
+  for (let degrees = 3; degrees <= 177; degrees += 1) {
     expect(isShut(seenAt(degrees, "outside"))).toBe(true)
     expect(isShut(seenAt(degrees, "inside"))).toBe(false)
     expect(seenAt(degrees, isShut(degrees) ? "outside" : "inside")).toBe(degrees)
