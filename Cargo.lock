@@ -7362,6 +7362,29 @@ name = "nessa-vault-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-view-timers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-view-timers-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-view-timers",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-webhook-delivery"
 version = "0.1.0"
 dependencies = [

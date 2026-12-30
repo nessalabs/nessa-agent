@@ -1,0 +1,24 @@
+[package]
+name = "nessa-view-timers-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Keeps the timers shown in chats, and the record of who changed what, in one SQLite file"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-data = { path = "../nessa-data" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-view-timers = { path = "../nessa-view-timers" }
+async-trait = "0.1"
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true
