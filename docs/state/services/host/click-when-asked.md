@@ -25,7 +25,7 @@ model:
   spec: tla/services/host/ClickWhenAsked.tla
   config: tla/services/host/ClickWhenAsked.cfg
 modelCheck:
-  sourceRevision: "3675de4245366ccd882347cfb967fd3b0c1f9737"
+  sourceRevision: "4a4956839848901e93b22f8c9a3d61b30539bdac"
   checker: tlc-1.7.4
   date: 2026-12-30T20:30:07.592Z
   config: tla/services/host/ClickWhenAsked.cfg
