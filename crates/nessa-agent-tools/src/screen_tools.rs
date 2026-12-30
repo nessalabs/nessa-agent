@@ -145,9 +145,10 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         return Err(Refusal::because("A drawing takes no copy and no marks."));
     }
     if drawn.is_some() && !fits(&text, limits::MAX_STEP_CHARS) {
-        return Err(Refusal::because(
-            "With a drawing, text is up to 140 letters.",
-        ));
+        let most = limits::MAX_STEP_CHARS;
+        return Err(Refusal::because(format!(
+            "With a drawing, text is up to {most} letters."
+        )));
     }
     Ok(ScreenAction::Show {
         text,
