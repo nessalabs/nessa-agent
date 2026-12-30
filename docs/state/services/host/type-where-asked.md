@@ -17,7 +17,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "3d4fb9bfc52e8852df0c491920a96fe23504ad87"
+sourceRevision: "b31a8952bed31141189b0c5cb6559e50f48d802f"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -108,7 +108,9 @@ paste did land. The answer is then unsure, and the app is not marked.
 
 ## Replacing text
 
-To replace text the host first selects it, reads the selection back, and
+macOS may ask the person before the clipboard is read, which can take seconds.
+So the host looks at the field again after that. To replace text it then
+selects it, reads the selection back, and
 presses paste right after. An app that selects something else gets no paste,
 and the selection from before comes back.
 
