@@ -104,7 +104,7 @@ examples.
   written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
   how a new crate joins the shared steps, and diff-scoped local checks
-  (`just test plan|unit|spec|ci|kani|models`).
+  (`just fix`, `just test plan|unit|spec|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no
 screenshots, only the short log lines that prove the check. Which lines to
@@ -113,11 +113,12 @@ quote is
 
 ## Completing code changes
 
-Before completing code changes, use the [nessa-docs skill](https://github.com/nessalabs/nessa-docs/blob/main/skills/nessa-docs/SKILL.md)
+Before marking a pull request ready for review, use the [nessa-docs skill](https://github.com/nessalabs/nessa-docs/blob/main/skills/nessa-docs/SKILL.md)
 to review and update affected state diagrams and documentation. If no update is
 needed, explicitly record why in the handoff or pull request. Advance each reviewed
-page's `sourceRevision` to the exact source commit checked, following the
-[checkpoint contract](docs/state/authoring.md#source-review-checkpoint). A partial
+page's `sourceRevision` once to the exact source commit checked, following the
+[checkpoint contract](docs/state/authoring.md#source-review-checkpoint) and
+[Before handing off](CODING_STANDARDS.md#before-handing-off). A partial
 review does not advance unrelated pages.
 
 ## Reviewing, locally and delegated

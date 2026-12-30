@@ -6,11 +6,13 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { scriptTests } from "./check-scripts-changed.mjs"
 import { memberOf, planChange, reachableDependents, readWorkspace } from "./ci-plan.mjs"
-import { changedPaths, gitBase, gitOutput, pnpmInvocation } from "./diff-plan-support.mjs"
+import { discoverChangedFiles, resolveCommand } from "./diff-plan-support.mjs"
 import { buildSpecIndex, loadStateCatalog, planSpecForDiff } from "./spec-index.mjs"
 import { boundPages, checkedCrates, provedCrates, scope } from "./spec-scope.mjs"
 import { REPLAY_SOURCES } from "./state-docs/replays/manifest.mjs"
 import { planTs } from "./ts-plan.mjs"
+
+export { discoverChangedFiles, resolveCommand }
 
 const SUBCOMMANDS = new Set([
   "changed",
@@ -80,22 +82,6 @@ export function parseArgs(argv) {
   }
 
   return { command, base, all, json, files, features }
-}
-
-export function discoverChangedFiles(root, requestedBase = null) {
-  const git = (args) => gitOutput(args, { cwd: root })
-  const base = requestedBase ?? gitBase(git)
-  if (base === null)
-    throw new Error("no merge base with main or a build branch; pass --base <ref>")
-  const diffBase = requestedBase
-    ? git(["merge-base", "HEAD", requestedBase])?.trim() || requestedBase
-    : base
-  const strictGit = (args) => {
-    const out = git(args)
-    if (out === null) throw new Error(`git ${args.join(" ")} failed`)
-    return out
-  }
-  return { base, files: changedPaths(strictGit, diffBase).sort() }
 }
 
 export function directRustCrates(changedFiles, workspace) {
@@ -508,11 +494,6 @@ export function buildSteps(
 
 function formatSeconds(ms) {
   return `${(ms / 1000).toFixed(2)}s`
-}
-
-export function resolveCommand(cmd, args, root, platform = process.platform) {
-  if (cmd === "pnpm") return pnpmInvocation(args, platform, { cwd: root })
-  return { file: cmd, args, options: { cwd: root, stdio: "inherit" } }
 }
 
 function printHumanPlan(plan, base) {
