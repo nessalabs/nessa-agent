@@ -173,6 +173,41 @@ describe("[SPACE-008|property] a new chat in an app whose project was not read y
     },
   )
 
+  it.each([
+    [
+      "another project",
+      showProject(elsewhere),
+      (tab: string) => [
+        showProject(space),
+        placesActions.tabSelected({ project: space, tab, draftId: "d" }),
+      ],
+    ],
+    [
+      "the Agents overview",
+      showContent({ content: "agents" }),
+      () => [showContent({ content: "panes" })],
+    ],
+  ])(
+    "[SPACE-008|unit|left-while-reading] starts none after going to %s and back",
+    async (_, away, back) => {
+      const { store, reads, places, chatsIn, newTab } = await inChats()
+      const seen = () => [
+        places().shown,
+        tabsOf(places(), space).front,
+        store.getState().workspace.content,
+      ]
+      const before = seen()
+      const outcome = store.dispatch(newChatTab(space))
+      store.dispatch(away as never)
+      expect(seen()).not.toEqual(before)
+      for (const step of back(newTab)) store.dispatch(step as never)
+      expect(seen()).toEqual(before)
+      reads.shift()?.("listed")
+      expect(await outcome).toBe("left")
+      expect(chatsIn(own)).toBe(0)
+    },
+  )
+
   it("starts none when the app is gone by the time the read answers", async () => {
     const { store, reads, places, chatsIn } = await inChats()
     const outcome = store.dispatch(newChatTab(space))

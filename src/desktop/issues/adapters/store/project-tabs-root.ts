@@ -1028,10 +1028,32 @@ function closingTabs(reducer: RootReducer): RootReducer {
     reducer(state, state?.issues === undefined ? action : lastPaneIsItsTab(state, action))
 }
 
+function viewOf({ workspace, issues }: Root): string {
+  const { places } = issues
+  return JSON.stringify([places.shown, tabKeyOf(places), workspace.content])
+}
+
+function countingMoves(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    const next = reducer(state, action)
+    if (state?.issues === undefined) return next
+    const { places } = next.issues
+    if (
+      (places === state.issues.places &&
+        next.workspace.content === state.workspace.content) ||
+      viewOf(state) === viewOf(next)
+    )
+      return next
+    return withPlaces(next, { ...places, moves: places.moves + 1 })
+  }
+}
+
 export function withProjectTabs<R>(reducer: R): R {
-  return parkingPanes(
-    closingTabs(
-      placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+  return countingMoves(
+    parkingPanes(
+      closingTabs(
+        placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+      ),
     ),
   ) as unknown as R
 }

@@ -89,8 +89,8 @@ A new chat has one wait, for a project the window has not read
 stateDiagram-v2
     [*] --> Started: the project is listed
     [*] --> Reading: it is not
-    Reading --> Started: listed now, and the same tab is in view
-    Reading --> Left: another tab or view is in front
+    Reading --> Started: listed now, and the person never left the tab
+    Reading --> Left: another tab or view was in front, even for a moment
     Reading --> Unlisted: still not listed, or the read failed
     Started --> [*]
     Left --> [*]
@@ -103,6 +103,7 @@ stateDiagram-v2
 | Asked, read lists the project | the chat starts in that project |
 | Asked, read fails or does not list it | nothing starts, and the person is told |
 | Asked, person goes elsewhere, read answers | nothing starts |
+| Asked, person goes elsewhere and comes back, read answers | nothing starts |
 | Asked twice, both reads answer | one chat, since the first one is then in view |
 
 ## Requirements
@@ -116,7 +117,7 @@ stateDiagram-v2
   Required scenarios: an-app-and-its-chats-are-one-place
 - **SPACE-007**: An app that is no longer listed takes its project with it. The gateway removes the project on uninstall ([PLUGIN-011](../gateway/plugins.md)) and the window reads its projects again when a listed app's project is gone from the list of apps, so the project never stays behind as one of the person's own, on Projects or in the sidebar. Nothing is read again while every app is still there and none has a project the window lacks (SPACE-008). If that read fails, the projects last read stay until the next one.
   Required scenarios: an-uninstalled-app-takes-its-project
-- **SPACE-008** [property]: A new chat asked for in a place is made in that place's own project or not at all; it is never filed elsewhere because the window had not read that project yet. When an app is listed with a project the window has not read, the window reads its projects again, once for each time it hears the list of apps, and once more when its first read ends. A new chat asked for before that project is read waits for a read of its own. When the read lists the project the chat starts, unless the person has gone somewhere else meanwhile. When it does not, nothing starts, what was typed in the New tab stays, and the person is told. The new chat beside an artifact waits the same way. A split, which has no wait, opens nothing until the project is read. An app that asks for a new chat waits as it does for a chat not listed yet (APPTAB-004).
+- **SPACE-008** [property]: A new chat asked for in a place is made in that place's own project or not at all; it is never filed elsewhere because the window had not read that project yet. When an app is listed with a project the window has not read, the window reads its projects again, once for each time it hears the list of apps, and once more when its first read ends. A new chat asked for before that project is read waits for a read of its own. When the read lists the project the chat starts, unless the person has gone somewhere else meanwhile, even if they have come back. The window counts each change of what is in view, so a wait sees that it was left. When it does not, nothing starts, what was typed in the New tab stays, and the person is told. The new chat beside an artifact waits the same way. A split, which has no wait, opens nothing until the project is read. An app that asks for a new chat waits as it does for a chat not listed yet (APPTAB-004).
   Required scenarios: new-chat-in-an-app-just-added, project-not-read-starts-nothing, left-while-reading, asked-twice, split-opens-nothing, chat-beside-an-artifact
 
 Projects and loose tabs keep the behaviour they had. PROJ-001 to PROJ-019 in

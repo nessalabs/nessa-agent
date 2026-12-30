@@ -21,13 +21,7 @@ import type { LibraryOpening } from "../../../library"
 import type { NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { paneByKey, type PaneKey } from "../../../split-panes/model/pane-layout"
-import {
-  channelOfPlace,
-  leadOf,
-  parkedPane,
-  selectHeldPages,
-  tabKeyOf,
-} from "./project-tabs-root"
+import { channelOfPlace, leadOf, parkedPane, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { librarySpace, placeOfProject, projectOfPlace } from "../../model/space"
@@ -229,17 +223,10 @@ function onceListed(
       )
     }
     if (!listed()) {
-      const inView = () => {
-        const { places } = (getState() as unknown as PlacesRoot).issues
-        return JSON.stringify([
-          places.shown,
-          tabKeyOf(places),
-          getState().workspace.content,
-        ])
-      }
-      const asked = inView()
+      const moves = () => (getState() as unknown as PlacesRoot).issues.places.moves
+      const asked = moves()
       await dispatch(loadWorkspace())
-      if (inView() !== asked) return "left"
+      if (moves() !== asked) return "left"
       if (!listed()) return "unlisted"
     }
     run()
