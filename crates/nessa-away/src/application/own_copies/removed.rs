@@ -1,7 +1,7 @@
 use super::{readable, OwnCopies, NESSA};
 use crate::{
     application::{aways::now_ms, HeldWork},
-    domain::{AwayError, OwnCopy, RemovedCopy},
+    domain::{AwayError, OwnCopy, RemovedCopy, RemovedStep},
 };
 use std::path::{Path, PathBuf};
 
@@ -51,13 +51,15 @@ impl From<AwayError> for NotBroughtBack {
     }
 }
 
+const STOPPED: &str = "Nessa did not get to the end of it";
+
 fn gone(removed: &RemovedCopy) -> String {
     let branch = super::branch_only(&removed.copy);
     format!("{branch}; saved={}", removed.saved.commit)
 }
 
 impl OwnCopies {
-    pub fn list(&self) -> Result<Vec<CopyListed>, AwayError> {
+    pub async fn list(&self) -> Result<Vec<CopyListed>, AwayError> {
         let listed = |stands: CopyStands| {
             move |copy: OwnCopy| CopyListed {
                 copy,
@@ -65,7 +67,10 @@ impl OwnCopies {
             }
         };
         let used = readable(Ok(self.records.all()?));
-        let kept = readable(Ok(self.records.all_kept()?));
+        let mut kept = readable(Ok(self.records.all_kept()?));
+        for copy in &mut kept {
+            copy.folder = self.place_of(copy).await?;
+        }
         let (removed, unreadable) = self.records.all_removed()?;
         for file in &unreadable {
             tracing::error!(file, "the record of a removed copy can't be read");
@@ -99,16 +104,20 @@ impl OwnCopies {
         let Some(copy) = kept.or(self.of(chat)?) else {
             return Ok(None);
         };
-        if !self.worktrees.is_there(&copy.folder).await? {
+        let place = match is_kept {
+            true => self.place_of(&copy).await?,
+            false => copy.folder,
+        };
+        if !self.worktrees.is_there(&place).await? {
             return Ok(None);
         }
         let held_by = if is_kept {
-            self.worktrees.cannot_be_saved(&copy.folder).await?
+            self.worktrees.cannot_be_saved(&place).await?
         } else {
             None
         };
         Ok(Some(CopyLook {
-            frees_bytes: self.worktrees.frees(&copy.folder).await?,
+            frees_bytes: self.worktrees.frees(&place).await?,
             held_by,
         }))
     }
@@ -121,40 +130,77 @@ impl OwnCopies {
         self.root.with_file_name("trying").join(chat)
     }
 
+    pub(super) async fn place_of(&self, kept: &OwnCopy) -> Result<PathBuf, AwayError> {
+        let aside = self.aside(&kept.chat);
+        Ok(match self.worktrees.is_there(&aside).await? {
+            true => aside,
+            false => kept.folder.clone(),
+        })
+    }
+
+    fn note_refusal(
+        &self,
+        chat: &str,
+        action: &'static str,
+        why: String,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        let (copy, stands) = if let Some(kept) = self.records.read_kept(chat)? {
+            let stands = format!("{}; kept", super::standing(&kept));
+            (kept, stands)
+        } else if let Some(removed) = self.records.read_removed(chat)? {
+            let stands = gone(&removed);
+            (removed.copy, stands)
+        } else if let Some(used) = self.of(chat)? {
+            let stands = super::standing(&used);
+            (used, stands)
+        } else {
+            return Ok(());
+        };
+        let moved = (stands.as_str(), stands.as_str());
+        self.note(&copy, action, moved, "asked", Some(why), who)
+    }
+
     pub async fn clear_kept(&self, chat: &str, who: &str) -> Result<(), NotCleared> {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
-        self.settle_removed(chat).await?;
-        let Some(copy) = self.records.read_kept(chat)? else {
-            return Err(NotCleared::NotKept);
-        };
-        if !self.worktrees.is_there(&copy.folder).await? {
-            self.end_if_gone(&copy).await?;
-            return Err(NotCleared::NotKept);
-        }
-        let cleared = self.clears_away(&copy, who).await;
+        let cleared = self.clears_kept(chat, who).await;
         if let Err(why) = &cleared {
             let why = match why {
                 NotCleared::Held(work) => work.why().to_owned(),
                 NotCleared::Failed(error) => error.to_string(),
-                NotCleared::NotKept => return cleared,
+                NotCleared::NotKept => "it is not a kept one".to_owned(),
             };
-            let stays = format!("{}; kept", super::standing(&copy));
-            let moved = (stays.as_str(), stays.as_str());
-            self.note(&copy, "copy_removed", moved, "asked", Some(why), who)?;
+            self.note_refusal(chat, "copy_removed", why, who)?;
         }
         cleared
     }
 
+    async fn clears_kept(&self, chat: &str, who: &str) -> Result<(), NotCleared> {
+        self.settle_removed(chat).await?;
+        let Some(copy) = self.records.read_kept(chat)? else {
+            return Err(NotCleared::NotKept);
+        };
+        if !self
+            .worktrees
+            .is_there(&self.place_of(&copy).await?)
+            .await?
+        {
+            self.end_if_gone(&copy).await?;
+            return Err(NotCleared::NotKept);
+        }
+        self.clears_away(&copy, who).await
+    }
+
     async fn clears_away(&self, copy: &OwnCopy, who: &str) -> Result<(), NotCleared> {
         let (trees, chat) = (&self.worktrees, copy.chat.as_str());
-        if let Some(work) = trees.cannot_be_saved(&copy.folder).await? {
+        let (place, aside) = (self.place_of(copy).await?, self.aside(chat));
+        if let Some(work) = trees.cannot_be_saved(&place).await? {
             return Err(NotCleared::Held(work));
         }
-        let aside = self.aside(chat);
-        trees
-            .move_folder(&copy.project, &copy.folder, &aside)
-            .await?;
+        if place != aside {
+            trees.move_folder(&place, &aside).await?;
+        }
         let mut removed = match self.saves(copy, &aside).await {
             Ok(removed) => removed,
             Err(why) => {
@@ -182,6 +228,7 @@ impl OwnCopies {
         if let Some(work) = trees.cannot_be_saved(aside).await? {
             return Err(NotCleared::Held(work));
         }
+        trees.takes_up(project, aside).await?;
         let tried = self.tried(&copy.chat);
         trees.clear(project, &tried).await?;
         let saved = async {
@@ -199,52 +246,49 @@ impl OwnCopies {
             copy: copy.clone(),
             saved: saved.ok_or(NotCleared::Held(HeldWork::NotWhole))?,
             at_ms: now_ms(),
-            is_clear: false,
+            step: RemovedStep::Clears,
         })
     }
 
     pub async fn bring_back(&self, chat: &str, who: &str) -> Result<(), NotBroughtBack> {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
-        self.settle_removed(chat).await?;
-        let Some(removed) = self.records.read_removed(chat)? else {
-            return Err(NotBroughtBack::NotRemoved);
-        };
-        let copy = removed.copy.clone();
-        let gone = gone(&removed);
-        let back = self.brings(removed, who).await;
+        let back = self.brings(chat, who).await;
         if let Err(why) = &back {
             let why = match why {
                 NotBroughtBack::NoProject => "its project is gone".to_owned(),
                 NotBroughtBack::FolderTaken => "another folder is in its place".to_owned(),
                 NotBroughtBack::Failed(error) => error.to_string(),
-                NotBroughtBack::NotRemoved => return back,
+                NotBroughtBack::NotRemoved => "it is not a removed one".to_owned(),
             };
-            let moved = (gone.as_str(), gone.as_str());
-            self.note(&copy, "copy_brought_back", moved, "asked", Some(why), who)?;
+            self.note_refusal(chat, "copy_brought_back", why, who)?;
         }
         back
     }
 
-    async fn brings(&self, mut removed: RemovedCopy, who: &str) -> Result<(), NotBroughtBack> {
+    async fn brings(&self, chat: &str, who: &str) -> Result<(), NotBroughtBack> {
+        self.settle_removed(chat).await?;
+        let Some(mut removed) = self.records.read_removed(chat)? else {
+            return Err(NotBroughtBack::NotRemoved);
+        };
         let (trees, copy) = (&self.worktrees, removed.copy.clone());
-        let (project, chat) = (&copy.project, copy.chat.as_str());
+        let project = &copy.project;
         if !trees.is_there(project).await? || !trees.has_saved(project, &removed.saved).await? {
             return Err(NotBroughtBack::NoProject);
         }
         if trees.is_taken(&copy.folder).await? {
             return Err(NotBroughtBack::FolderTaken);
         }
-        removed.is_clear = false;
+        removed.step = RemovedStep::ComesBack;
         self.records.save_removed(&removed)?;
         let aside = self.aside(chat);
         let made = trees
-            .make_saved(project, &aside, &copy.branch, &removed.saved)
+            .make_saved(project, &aside, &removed.saved)
             .await
             .and_then(|()| self.note_removal(&removed, "copy_brought_back", true, "asked", who))
             .and_then(|()| self.records.keep(&copy));
         let made = match made {
-            Ok(()) => trees.move_folder(project, &aside, &copy.folder).await,
+            Ok(()) => trees.move_folder(&aside, &copy.folder).await,
             Err(error) => Err(error),
         };
         if let Err(error) = made {
@@ -258,7 +302,7 @@ impl OwnCopies {
                 false => error.into(),
             });
         }
-        if let Err(error) = self.forget_removed(chat, project).await {
+        if let Err(error) = self.settle_removed(chat).await {
             tracing::warn!(%error, chat, "what was saved of a copy that came back goes later");
         }
         Ok(())
@@ -276,34 +320,54 @@ impl OwnCopies {
         let removed = self.records.read_removed(chat)?;
         let Some(copy) = self.records.read_kept(chat)? else {
             return match removed {
-                Some(mut removed) if !removed.is_clear => self.finish_clearing(&mut removed).await,
-                _ => Ok(()),
+                Some(removed) => self.settle_gone(removed).await,
+                None => Ok(()),
             };
         };
         let (trees, aside) = (&self.worktrees, self.aside(chat));
-        if trees.is_there(&aside).await? {
-            trees
-                .move_folder(&copy.project, &aside, &copy.folder)
-                .await?;
+        let was_aside = trees.is_there(&aside).await?;
+        if was_aside {
+            if trees.is_taken(&copy.folder).await? {
+                tracing::warn!(chat, "a kept copy waits, since its place is taken");
+                return Ok(());
+            }
+            trees.move_folder(&aside, &copy.folder).await?;
             trees.clear(&copy.project, &self.tried(chat)).await?;
             if let Some(removed) = &removed {
-                let cause = "Nessa did not get to the end of it";
-                let noted = self.note_removal(removed, "copy_brought_back", true, cause, NESSA);
+                let noted = self.note_removal(removed, "copy_brought_back", true, STOPPED, NESSA);
                 if let Err(error) = noted {
                     tracing::warn!(%error, chat, "that a copy went back is not written down");
                 }
             }
-            return self.forget_removed(chat, &copy.project).await;
+        } else if !trees.is_there(&copy.folder).await? {
+            let Some(removed) = removed else {
+                return Ok(());
+            };
+            let cause = "its folder was removed";
+            self.note_removal(&removed, "copy_removed", false, cause, NESSA)?;
+            self.records.remove_kept(chat)?;
+            return self.settle_gone(removed).await;
         }
-        let Some(mut removed) = removed else {
+        if let Err(error) = trees.takes_up(&copy.project, &copy.folder).await {
+            tracing::warn!(%error, chat, "git does not know yet where a kept copy is");
             return Ok(());
-        };
-        if trees.is_there(&copy.folder).await? {
-            return self.forget_removed(chat, &copy.project).await;
         }
-        let cause = "its folder was removed";
-        self.note_removal(&removed, "copy_removed", false, cause, NESSA)?;
-        self.records.remove_kept(chat)?;
+        match was_aside || removed.is_some() {
+            true => self.forget_removed(chat, &copy.project).await,
+            false => Ok(()),
+        }
+    }
+
+    async fn settle_gone(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
+        match removed.step {
+            RemovedStep::IsClear => return Ok(()),
+            RemovedStep::Clears => {}
+            RemovedStep::ComesBack => {
+                self.note_removal(&removed, "copy_removed", false, STOPPED, NESSA)?;
+                removed.step = RemovedStep::Clears;
+                self.records.save_removed(&removed)?;
+            }
+        }
         self.finish_clearing(&mut removed).await
     }
 
@@ -318,7 +382,7 @@ impl OwnCopies {
         let copy = &removed.copy;
         let aside = self.aside(&copy.chat);
         self.worktrees.clear(&copy.project, &aside).await?;
-        removed.is_clear = true;
+        removed.step = RemovedStep::IsClear;
         self.records.save_removed(removed)
     }
 

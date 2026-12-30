@@ -145,7 +145,15 @@ pub struct OwnCopy {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedWork {
     pub head: String,
+    pub branch: Option<String>,
     pub commit: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemovedStep {
+    Clears,
+    ComesBack,
+    IsClear,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +161,7 @@ pub struct RemovedCopy {
     pub copy: OwnCopy,
     pub saved: SavedWork,
     pub at_ms: u64,
-    pub is_clear: bool,
+    pub step: RemovedStep,
 }
 
 const MOST_STEPS: usize = 20;

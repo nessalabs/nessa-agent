@@ -7,10 +7,43 @@ use crate::{
     domain::{AwayError, SavedWork},
 };
 use async_trait::async_trait;
-use std::{ffi::OsStr, path::Path};
+use std::{ffi::OsStr, os::unix::fs::PermissionsExt, path::Path};
 
 fn saved_as(name: &str) -> String {
     format!("refs/nessa/removed/{name}")
+}
+
+fn is_known_at(folder: &Path) -> bool {
+    let link = folder.join(".git");
+    let named = |file: &Path| std::fs::read_to_string(file).ok();
+    let Some(state) = named(&link).and_then(|it| {
+        let place = it.trim_end().strip_prefix("gitdir: ")?;
+        Some(folder.join(place))
+    }) else {
+        return false;
+    };
+    let known = named(&state.join("gitdir")).map(|it| state.join(it.trim_end()));
+    let (known, link) = (known.map(|it| it.canonicalize()), link.canonicalize());
+    matches!((known, link), (Some(Ok(known)), Ok(link)) if known == link)
+}
+
+fn remove_all(folder: &Path) -> std::io::Result<()> {
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(place) = waiting.pop() {
+        let facts = place.symlink_metadata()?;
+        let mut may = facts.permissions();
+        if may.mode() & 0o700 != 0o700 {
+            may.set_mode(may.mode() | 0o700);
+            std::fs::set_permissions(&place, may)?;
+        }
+        for entry in std::fs::read_dir(&place)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                waiting.push(entry.path());
+            }
+        }
+    }
+    std::fs::remove_dir_all(folder)
 }
 
 impl GitWorktrees {
@@ -46,6 +79,11 @@ impl GitWorktrees {
         let refresh = ["update-index", "-q", "--refresh"];
         let looked = self.git(folder).args(refresh).output().await;
         looked.map_err(git_failed).map(|_| ())
+    }
+
+    async fn staged_in(&self, folder: &Path) -> Result<Vec<u8>, AwayError> {
+        let lists = words(["ls-files", "-z", "--stage"]);
+        self.told(None, folder, &lists, &[]).await
     }
 
     async fn files_of(&self, folder: &Path) -> Result<Vec<u8>, AwayError> {
@@ -87,6 +125,7 @@ impl KeepsRemoved for GitWorktrees {
         name: &str,
     ) -> Result<SavedWork, AwayError> {
         let head = self.head(folder).await?;
+        let branch = self.branch_there(folder).await?;
         let scratch = tempfile::tempdir().map_err(git_failed)?;
         let index = self.index_in(folder, scratch.path()).await?;
         let staged = self
@@ -99,7 +138,11 @@ impl KeepsRemoved for GitWorktrees {
         let named = saved_as(name);
         self.run(project, None, words(["update-ref", &named, &commit]))
             .await?;
-        Ok(SavedWork { head, commit })
+        Ok(SavedWork {
+            head,
+            branch,
+            commit,
+        })
     }
 
     async fn comes_back(
@@ -110,6 +153,9 @@ impl KeepsRemoved for GitWorktrees {
         tried: &Path,
     ) -> Result<bool, AwayError> {
         self.builds(project, tried, saved).await?;
+        if self.staged_in(folder).await? != self.staged_in(tried).await? {
+            return Ok(false);
+        }
         let (there, back) = (self.files_of(folder).await?, self.files_of(tried).await?);
         let (folder, tried) = (folder.to_owned(), tried.to_owned());
         tokio::task::spawn_blocking(move || are_same(&folder, &there, &tried, &back))
@@ -122,17 +168,30 @@ impl KeepsRemoved for GitWorktrees {
         Ok(unless_absent(folder.symlink_metadata())?.is_some())
     }
 
-    async fn move_folder(&self, project: &Path, from: &Path, to: &Path) -> Result<(), AwayError> {
+    async fn move_folder(&self, from: &Path, to: &Path) -> Result<(), AwayError> {
         if self.is_taken(to).await? {
             return Err(AwayError::Files(format!("{} is taken", to.display())));
         }
         if let Some(parent) = to.parent() {
             nessa_local_storage::create_directory(parent).map_err(git_failed)?;
         }
-        std::fs::rename(from, to).map_err(|error| AwayError::Files(error.to_string()))?;
-        let home = self.home(project, to).await;
-        let knows = self.run(&home, None, worktree("repair", &[to.as_os_str()]));
-        knows.await.map(|_| ())
+        std::fs::rename(from, to).map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn takes_up(&self, project: &Path, folder: &Path) -> Result<(), AwayError> {
+        let elsewhere = || AwayError::Git(format!("git has {} elsewhere", folder.display()));
+        if !folder.join(".git").is_file() {
+            return Err(elsewhere());
+        }
+        if is_known_at(folder) {
+            return Ok(());
+        }
+        let home = self.home(project, folder).await;
+        let knows = worktree("repair", &[folder.as_os_str()]);
+        if let Err(error) = self.run(&home, None, knows).await {
+            tracing::debug!(%error, "git could not repair every worktree of the project");
+        }
+        is_known_at(folder).then_some(()).ok_or_else(elsewhere)
     }
 
     async fn has_saved(&self, project: &Path, saved: &SavedWork) -> Result<bool, AwayError> {
@@ -145,15 +204,17 @@ impl KeepsRemoved for GitWorktrees {
         &self,
         project: &Path,
         folder: &Path,
-        branch: &str,
         saved: &SavedWork,
     ) -> Result<(), AwayError> {
         self.builds(project, folder, saved).await?;
-        let is_there = self.tip(project, branch).await?.as_deref() == Some(saved.head.as_str());
-        if is_there && !self.is_out_elsewhere(folder, branch).await? {
-            let named = format!("refs/heads/{branch}");
-            self.run(folder, None, words(["symbolic-ref", "HEAD", &named]))
-                .await?;
+        if let Some(branch) = &saved.branch {
+            let tip = self.tip(project, branch).await?;
+            let is_same = tip.as_ref() == Some(&saved.head);
+            if is_same && !self.is_out_elsewhere(folder, branch).await? {
+                let named = format!("refs/heads/{branch}");
+                self.run(folder, None, words(["symbolic-ref", "HEAD", &named]))
+                    .await?;
+            }
         }
         for path in self.secrets_missing(project, folder).await? {
             if let Err(error) = put_beside(project, folder, &path) {
@@ -173,7 +234,11 @@ impl KeepsRemoved for GitWorktrees {
     async fn clear(&self, project: &Path, folder: &Path) -> Result<(), AwayError> {
         let home = self.home(project, folder).await;
         if self.is_taken(folder).await? {
-            std::fs::remove_dir_all(folder).map_err(|error| AwayError::Files(error.to_string()))?;
+            let folder = folder.to_owned();
+            tokio::task::spawn_blocking(move || remove_all(&folder))
+                .await
+                .map_err(git_failed)?
+                .map_err(|error| AwayError::Files(error.to_string()))?;
         }
         if is_folder(&home)? {
             let force = OsStr::new("--force");

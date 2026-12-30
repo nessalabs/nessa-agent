@@ -81,7 +81,7 @@ impl Handle<WorktreesList> for WorktreeListArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<WorktreesListResult, Refused<WorktreesListError>> {
-        let all = self.copies.list();
+        let all = self.copies.list().await;
         let mut all = all.map_err(|error| Refused::Shared(unavailable(&error)))?;
         let truncated = all.len() > MOST_LISTED;
         all.truncate(MOST_LISTED);

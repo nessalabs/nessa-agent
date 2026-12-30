@@ -1,7 +1,9 @@
 use super::saved_files::SavedFiles;
 use crate::{
     application::{CopyRecords, SharingChoice},
-    domain::{AwayError, OwnCopy, RemovedCopy, SavedWork, StepKind, StepState, WorkStep},
+    domain::{
+        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, WorkStep,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -142,13 +144,23 @@ fn read(files: &SavedFiles, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "RemovedStep")]
+enum StoredRemovedStep {
+    Clears,
+    ComesBack,
+    IsClear,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredRemoved {
     copy: Stored,
     head: String,
+    branch: Option<String>,
     commit: String,
     at_ms: u64,
-    is_clear: bool,
+    #[serde(with = "StoredRemovedStep")]
+    step: RemovedStep,
 }
 
 pub struct FileCopyRecords {
@@ -211,10 +223,11 @@ impl CopyRecords for FileCopyRecords {
             copy: stored.copy.into(),
             saved: SavedWork {
                 head: stored.head,
+                branch: stored.branch,
                 commit: stored.commit,
             },
             at_ms: stored.at_ms,
-            is_clear: stored.is_clear,
+            step: stored.step,
         }))
     }
 
@@ -223,14 +236,15 @@ impl CopyRecords for FileCopyRecords {
             copy,
             saved,
             at_ms,
-            is_clear,
+            step,
         } = removed.clone();
         let stored = StoredRemoved {
             copy: copy.into(),
             head: saved.head,
+            branch: saved.branch,
             commit: saved.commit,
             at_ms,
-            is_clear,
+            step,
         };
         self.removed.save(&removed.copy.chat, &stored)
     }

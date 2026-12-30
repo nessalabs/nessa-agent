@@ -26,14 +26,14 @@ remove it. Nessa saves what is in it first, so it can come back.
 ```mermaid
 stateDiagram-v2
     [*] --> Kept
-    Kept --> Aside: moved to Nessa's own place
+    Kept --> Aside: moved to Nessa's own place, and Git is told
     Aside --> Kept: it can't be saved whole, or Nessa stopped
     Aside --> Saved: a folder built from what was saved is the same
     Saved --> Kept: Nessa stopped
     Saved --> Clears: the kept record goes
     Clears --> Removed: Nessa's own place is empty
     Removed --> Comes: brought back, built in Nessa's own place
-    Comes --> Kept: whole, the kept record is back, moved home
+    Comes --> Kept: whole, the kept record is back, moved home, and Git is told
     Comes --> Clears: it failed, something is in its place, or Nessa stopped
 ```
 
@@ -42,7 +42,11 @@ in its folder, or in Nessa's own place, from where it moves home. Without one, w
 counts, and whatever is in Nessa's own place is cleared.
 
 Nessa never clears or fills the worktree's own folder. It only moves a whole one out or in, and
-never onto something else. When something else is there, the worktree waits in Nessa's place.
+never onto something else. When something else is there, the worktree waits in Nessa's place,
+and can be removed from there.
+
+Moving the folder and telling Git where it is are two steps, and only the first one decides
+where the worktree is. Until Git knows it is home, what was saved stays.
 
 After a stop Nessa looks at the records and the place again: within 30 seconds after it starts,
 and before anything else is done with that worktree.
@@ -63,7 +67,7 @@ and before anything else is done with that worktree.
 One kept worktree that can or can't be saved whole. Somebody may write in it at any time while
 it is in its folder, and may put something else there while it is not. Nessa may stop after any
 step. The folder is cleared and built in two parts, so a stop can leave half of it. A move is
-one step. Whether it can be saved whole is one fact in the model; in the code it is what the
+one step, and Git learns of it in the next. Whether it can be saved whole is one fact in the model; in the code it is what the
 comparison found, see [the feature](../../../../design/features/gateway/worktree-list.md).
 
 ## Negative controls
@@ -78,5 +82,6 @@ comparison found, see [the feature](../../../../design/features/gateway/worktree
 | Save what can't be saved whole | `OnlyWhatCanBeSavedGoes` |
 | Say the folder is clear without clearing it | `NothingIsLeftBehind` |
 | Leave the folder aside after a stop | `NeverStuck` |
+| Never tell Git again where the folder is | `NeverStuck` |
 
 Every rule is broken by its control.

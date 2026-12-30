@@ -132,6 +132,7 @@ function ReadyRows({
         <KeptRow
           key={one.chat}
           here={here}
+          list={list}
           worktree={one}
           name={nameOf(one)}
           place={place}
@@ -142,6 +143,7 @@ function ReadyRows({
         <RemovedRow
           key={one.chat}
           here={here}
+          list={list}
           worktree={one}
           name={nameOf(one)}
           place={place}
@@ -159,34 +161,41 @@ function ReadyRows({
   )
 }
 
-function useAct(here: ListHere<Worktrees>) {
+function useAct(here: ListHere<Worktrees>, list: Worktrees) {
   const [busy, setBusy] = useState(false)
-  const [said, setSaid] = useState<string>()
+  const [said, setSaid] = useState<{ words: string; isNew: boolean }>()
+  const [seen, setSeen] = useState(list)
+  if (seen !== list) {
+    setSeen(list)
+    setSaid(said?.isNew ? { ...said, isNew: false } : undefined)
+  }
   const act = async (does: () => Promise<string | undefined>) => {
     setBusy(true)
     setSaid(undefined)
-    const words = await does().catch(() => "That didn’t work. Try again.")
-    setSaid(words)
+    const words = await does().catch(() => "Couldn’t confirm that. Look again soon.")
+    setSaid(words === undefined ? undefined : { words, isNew: true })
     await here.readAgain()
     setBusy(false)
   }
-  return { busy, said, act }
+  return { busy, said: said?.words, act }
 }
 
 function KeptRow({
   here,
+  list,
   worktree,
   name,
   place,
   contents,
 }: {
   here: ListHere<Worktrees>
+  list: Worktrees
   worktree: Worktree
   name: string
   place: string | undefined
   contents: WorktreeContents | "unread" | undefined
 }) {
-  const { busy, said, act } = useAct(here)
+  const { busy, said, act } = useAct(here, list)
   const copy = useCopy(worktree.folder)
   const isHeld = contents !== undefined && contents !== "unread" && contents.heldBy
   const remove = () =>
@@ -227,16 +236,18 @@ function KeptRow({
 
 function RemovedRow({
   here,
+  list,
   worktree,
   name,
   place,
 }: {
   here: ListHere<Worktrees>
+  list: Worktrees
   worktree: Worktree
   name: string
   place: string | undefined
 }) {
-  const { busy, said, act } = useAct(here)
+  const { busy, said, act } = useAct(here, list)
   const restore = () =>
     act(async () => {
       const outcome = await here.gateways.worktreeSettings.restore(worktree.chat)

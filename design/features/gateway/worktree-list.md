@@ -16,21 +16,21 @@ work, and brings it back.
   Required scenarios: what-comes-free
 - **WTLIST-002**: Removing a kept worktree first saves each change in it, also files Git doesn't know yet, what was staged, and its last commit. Bringing it back gives the same files, byte for byte, with the same changes open and staged, on the same commit. It is on its branch again, unless that branch went on or is in use elsewhere: then it is on no branch. Files Git ignores are not saved, like when a chat is deleted, and neither are empty folders.
   Model rules: gateway-removed-copies#NothingLost
-  Required scenarios: what-was-there-comes-back, what-was-staged, a-change-git-has-not-noticed, work-no-branch-has, a-branch-that-went-on
+  Required scenarios: what-was-there-comes-back, what-was-staged, the-branch-it-was-on, a-change-git-has-not-noticed, folders-no-one-may-write-in, work-no-branch-has, a-branch-that-went-on
 - **WTLIST-003**: A worktree stays when it can't be saved whole: another repository is inside, Git hasn't finished something in it, Git was told to skip a change in it, or a folder made from what was saved is not the same, file by file. That happens when Git changes files as it saves them, or shows only some of them. The person is told which. One that a chat uses is never removed here.
   Model rules: gateway-removed-copies#OnlyWhatCanBeSavedGoes, gateway-removed-copies#NothingLost
   Required scenarios: what-can-not-be-saved-whole-stays, a-chats-own-and-one-that-is-gone
 - **WTLIST-004**: Nessa saves, compares, clears and builds a worktree only in a place of its own, never where the worktree was. When it stops halfway, the worktree is afterwards either whole in its folder or whole among the removed ones. When something else took its folder meanwhile, that stays, and the worktree waits. Removing and bringing back are written down with who asked before they take effect, and also when they are refused or fail. What can't be written down isn't done. One whose project is gone can't come back, and stays in the list. A chat can't be made again under the same id while its worktree is among the removed ones.
   Model rules: gateway-removed-copies#NothingLost, gateway-removed-copies#OnlyOneIsWhole, gateway-removed-copies#NeverForgotten, gateway-removed-copies#NothingIsLeftBehind, gateway-removed-copies#NeverStuck
-  Required scenarios: nessa-stopped-before-the-folder-went, nessa-stopped-while-the-folder-went-or-came, both-are-known-and-the-folder-is-gone, someone-elses-folder-in-its-place, what-can-not-be-written-down-is-not-done, a-project-that-is-gone, the-chat-is-made-again
+  Required scenarios: nessa-stopped-before-the-folder-went, nessa-stopped-while-the-folder-went-or-came, both-are-known-and-the-folder-is-gone, someone-elses-folder-in-its-place, another-worktree-is-broken, git-did-not-know-yet-where-it-is, what-can-not-be-written-down-is-not-done, a-project-that-is-gone, the-chat-is-made-again
 - **WTLIST-005**: Settings, Chat has the list in Advanced mode, for each environment. Those in use are one line with their number and size. A kept one says its size, or also why it can't go, with Remove when it can. A removed one can be brought back; the ten removed last are shown first. Only a person in Nessa's window removes one or brings it back.
   Required scenarios: over-the-gateway, no-agent-removes, the-newest-removed, sizes-as-they-come, why-it-stays, remove-and-bring-back, what-can-not-go, each-environment, in-the-window
 
 ## Plan
 
 `OwnCopies` keeps owning which worktrees there are. Beside the records of chats and of kept
-copies it gets one for each removed copy: where it was, its last commit, and one more commit
-with everything that was open. That commit has what was staged as its second parent. A Git ref,
+copies it gets one for each removed copy: where it was, its branch, its last commit, and
+one more commit with everything that was open. That commit has what was staged as its second parent. A Git ref,
 `refs/nessa/removed/<chat>`, keeps them from being cleaned up. It is no branch, so no branch
 list shows it.
 
@@ -53,8 +53,9 @@ works there, so only a program a person started could.
 Removed copies stay until they are brought back. They cost only what changed. Nothing is
 removed by itself.
 
-Listing reads one record for each copy, O(copies). Removing one needs the space of its files a second time for a moment. Measuring one reads its whole folder,
-O(files), and is asked for one at a time.
+Listing reads one record for each copy, O(copies). Removing one needs the space of its files a second
+time for a moment. Measuring one reads its whole folder, O(files), and is asked for one at a
+time.
 
 ## Verification
 

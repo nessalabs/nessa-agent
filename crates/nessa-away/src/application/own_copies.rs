@@ -342,7 +342,7 @@ impl OwnCopies {
     }
 
     async fn end_if_gone(&self, kept: &OwnCopy) -> Result<(), AwayError> {
-        if self.worktrees.is_there(&kept.folder).await? {
+        if self.worktrees.is_there(&self.place_of(kept).await?).await? {
             return Ok(());
         }
         let cause = "its folder was removed";

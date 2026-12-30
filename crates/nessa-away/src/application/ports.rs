@@ -241,13 +241,13 @@ pub trait KeepsRemoved: Send + Sync {
         tried: &Path,
     ) -> Result<bool, AwayError>;
     async fn is_taken(&self, folder: &Path) -> Result<bool, AwayError>;
-    async fn move_folder(&self, project: &Path, from: &Path, to: &Path) -> Result<(), AwayError>;
+    async fn move_folder(&self, from: &Path, to: &Path) -> Result<(), AwayError>;
+    async fn takes_up(&self, project: &Path, folder: &Path) -> Result<(), AwayError>;
     async fn has_saved(&self, project: &Path, saved: &SavedWork) -> Result<bool, AwayError>;
     async fn make_saved(
         &self,
         project: &Path,
         folder: &Path,
-        branch: &str,
         saved: &SavedWork,
     ) -> Result<(), AwayError>;
     async fn drop_saved(&self, project: &Path, name: &str) -> Result<(), AwayError>;

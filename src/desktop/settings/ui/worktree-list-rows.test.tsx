@@ -148,7 +148,9 @@ it("[WTLIST-005|test|what-can-not-go] offers no Remove for one that can not be s
   expect(row("b")?.textContent).toContain("Can’t be saved whole.")
   removal = "refused"
   await press("Remove web")
-  expect(row("b")?.textContent).toContain("That didn’t work. Try again.")
+  expect(row("b")?.textContent).toContain("Couldn’t confirm that. Look again soon.")
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(row("b")?.textContent).toContain("Its chat was deleted · 40 MB")
   removal = "done"
   await press("Remove web")
   expect(row("b")?.textContent).toContain("Removed ")
