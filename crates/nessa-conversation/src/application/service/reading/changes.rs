@@ -7,13 +7,13 @@ use crate::application::{
     AgentToolSource, ChangesAuditRecord, RequestShape,
 };
 use nessa_changes::application::{
-    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, StoredGuide,
+    ChangesError, ChangesRead, ChangesService, ComparedWith, FileAnswer, FileRequest, StoredGuide,
 };
-use nessa_changes::domain::{ChangeVersion, PullChange, PullName};
+use nessa_changes::domain::{ChangeVersion, ObjectId, PullChange, PullName};
 use nessa_conversation_core::ConversationId;
 use serde_json::Value;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,7 +140,10 @@ impl ConversationService {
         let changes = self.changes_service()?;
         Ok(match self.conversation_folder(id).await? {
             ConversationFolder::Folder(folder) => ConversationChanges::Read(match page {
-                None => changes.read(&folder).await?,
+                None => {
+                    let with = self.compared_with(id, &folder).await?;
+                    changes.read(&folder, with.as_ref()).await?
+                }
                 Some(version) => changes.read_page(&folder, version).await?,
             }),
             ConversationFolder::Elsewhere => ConversationChanges::Elsewhere,
@@ -155,8 +158,9 @@ impl ConversationService {
         guide: Value,
     ) -> Result<(PathBuf, ChangeVersion), ChangesFailure> {
         let (changes, folder) = self.folder_for_changes(id).await?;
+        let with = self.compared_with(id, &folder).await?;
         let stored = changes
-            .set_guide(&folder, &id.to_string(), version, guide)
+            .set_guide(&folder, with.as_ref(), &id.to_string(), version, guide)
             .await?;
         self.kept_while_there(&changes, id).await?;
         Ok(stored)
@@ -193,6 +197,27 @@ impl ConversationService {
                 Err(ChangesFailure::Changes(ChangesError::Unavailable))
             }
         }
+    }
+
+    pub(in crate::application::service) async fn compared_with(
+        &self,
+        id: &ConversationId,
+        folder: &Path,
+    ) -> Result<Option<ComparedWith>, ChangesFailure> {
+        let Some(copies) = self.inner.environment.working_copies() else {
+            return Ok(None);
+        };
+        let family = self.thread_family(id);
+        if copies.folder(&family)?.as_deref() != Some(folder) {
+            return Ok(None);
+        }
+        let start = copies.start_of_work(family).await?;
+        Ok(start.and_then(|start| {
+            Some(ComparedWith {
+                branch: start.branch,
+                base: ObjectId::parse(&start.base)?,
+            })
+        }))
     }
 
     fn changes_service(&self) -> Result<Arc<ChangesService>, ChangesFailure> {
