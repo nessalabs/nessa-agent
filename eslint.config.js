@@ -274,7 +274,11 @@ export default tseslint.config(
     rules: { "no-restricted-syntax": ["error", ...markdownSeam] },
   },
   {
-    files: ["src/conversation/ui/agent-markdown.tsx"],
+    files: [
+      "src/conversation/ui/agent-markdown.tsx",
+      "src/conversation/ui/agent-message-markdown.tsx",
+      "src/conversation/ui/agent-file-renderers.tsx",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",

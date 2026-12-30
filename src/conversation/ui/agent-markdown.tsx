@@ -2,12 +2,6 @@ import * as React from "react"
 import { Globe, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import type { DocumentEditorProps } from "@nessa-ui/react/document-editor"
-import type { FilePreviewRendererMap } from "@nessa-ui/react/file-preview/file-preview-context"
-import { FilePreviewMarkdown } from "@nessa-ui/react/file-preview/file-preview-markdown"
-import {
-  MessageMarkdown,
-  type MessageMarkdownProps,
-} from "@nessa-ui/react/message-markdown"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
@@ -113,21 +107,7 @@ export function AgentMarkdown({ components, ...props }: ReplyMarkdownProps) {
   return <ReplyMarkdown {...props} components={drawn} />
 }
 
-export function AgentMessageMarkdown({ components, ...props }: MessageMarkdownProps) {
-  const drawn = React.useMemo(
-    () => ({ ...agentMarkdownElements, ...components }),
-    [components],
-  )
-  return <MessageMarkdown {...props} components={drawn} />
-}
-
 export const agentDocumentImage: NonNullable<DocumentEditorProps["renderImage"]> = ({
   src,
   alt,
 }) => <MarkdownImage src={src} alt={alt} />
-
-export const agentFileRenderers: FilePreviewRendererMap = {
-  markdown: (props) => (
-    <FilePreviewMarkdown {...props} components={agentMarkdownElements} />
-  ),
-}
