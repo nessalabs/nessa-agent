@@ -163,6 +163,9 @@ impl Asks {
         };
         let id = {
             let mut desk = self.desk();
+            if !matches!(desk.chord, Chord::Held { .. }) {
+                return;
+            }
             desk.last += 1;
             desk.open = Some(Open {
                 id: desk.last,
@@ -174,6 +177,10 @@ impl Asks {
         };
         self.screen.tell_bar(BarTold::Held { id, seen });
         self.screen.show_bar();
+        let is_dropped = self.desk().open.as_ref().is_none_or(|open| open.id != id);
+        if is_dropped {
+            self.screen.tell_bar(BarTold::Cancelled { id });
+        }
     }
 
     fn hide(&self) {

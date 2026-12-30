@@ -350,3 +350,66 @@ fn spec_holdask_006_settings_offers_exactly_these_keys() {
         );
     }
 }
+
+struct Meddler {
+    asks: std::sync::OnceLock<Arc<Asks>>,
+    in_camera: bool,
+    told: Mutex<Vec<BarTold>>,
+}
+
+impl Meddler {
+    fn choose_off(&self) {
+        self.asks.get().unwrap().use_keys(AskKeys::Off);
+    }
+}
+
+impl ScreenCamera for Meddler {
+    fn may_take(&self) -> bool {
+        if self.in_camera {
+            self.choose_off();
+        }
+        false
+    }
+    fn take(&self) -> Takes {
+        unreachable!("the screen may not be taken")
+    }
+}
+
+impl AskScreen for Meddler {
+    fn show_bar(&self) {}
+    fn hide_bar(&self) {}
+    fn tell_bar(&self, told: BarTold) {
+        if matches!(told, BarTold::Held { .. }) && !self.in_camera {
+            self.choose_off();
+        }
+        self.told.lock().unwrap().push(told);
+    }
+    fn tell_panel(&self) {}
+}
+
+#[test]
+fn spec_holdask_006_a_choice_changed_while_a_hold_begins_leaves_nothing_listening() {
+    for in_camera in [true, false] {
+        let meddler = Arc::new(Meddler {
+            asks: std::sync::OnceLock::new(),
+            in_camera,
+            told: Mutex::default(),
+        });
+        let asks = Arc::new(Asks::new(
+            meddler.clone(),
+            meddler.clone(),
+            AskKeys::ControlOption,
+        ));
+        assert!(meddler.asks.set(asks.clone()).is_ok());
+        for _ in 0..=HOLD_TICKS {
+            asks.down(BOTH, 0);
+        }
+        let told = std::mem::take(&mut *meddler.told.lock().unwrap());
+        if in_camera {
+            assert_eq!(told, []);
+        } else {
+            assert_eq!(told.last(), Some(&BarTold::Cancelled { id: 1 }));
+        }
+        assert!(!asks.said(1, "not meant to be sent"));
+    }
+}
