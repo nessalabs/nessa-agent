@@ -1,0 +1,174 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { sendText } from "../../src/client-steps.ts"
+import { gatewayHost } from "../../src/desktop-host.mjs"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { STEP_MS, replyText, seedConversation, waitForTurn } from "../../turns/turns.ts"
+
+const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
+const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
+const FIRST = "Ship the first build today?"
+const SECOND = "Delete the old builds?"
+
+const choice = (label: string) => ({
+  label,
+  consequence: `${label}, then carry on.`,
+  undo: "easy" as const,
+})
+
+export default story(
+  {
+    rule: "DSET-011",
+    scenario: "late-panel-press-answers-nothing",
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const served = world.gateway
+    assert.ok(served, "local gateway is running")
+    const client = await people.owner.app()
+    const codex = world.agent("codex")
+    const { conversationId } = await seedConversation(
+      client,
+      (turn) => codex.queueTurn(turn),
+      "codex",
+      "seed late answer chat",
+      abort,
+    )
+    const title = "Late answer chat"
+    await client.sessions.rename({ sessionId: conversationId, title })
+    const view = () => client.sessions.get({ sessionId: conversationId })
+    const waiting = async () =>
+      (await client.sessions.list()).items.find(
+        (each) => each.sessionId === conversationId,
+      )?.ask
+    const asks = async (question: string) => {
+      await codex.queueTurn({
+        steps: [
+          {
+            do: "tool",
+            title: "Ask owner for a decision",
+            call: {
+              server: "nessa-agents",
+              tool: "ask_owner",
+              arguments: {
+                question,
+                choices: [choice("Yes"), choice("No")],
+                recommended: 0,
+                reason: "Every check passed.",
+              },
+            },
+            save: "asked",
+          },
+          { do: "text", chunks: ["Waiting on your decision."] },
+          { do: "end" },
+        ],
+      })
+      const seen = new Set((await view()).messages.map((each) => each.turnId))
+      const prompt = `ask: ${question}`
+      await sendText(client, conversationId, prompt)
+      await waitForTurn(client, conversationId, seen, prompt, abort, "the ask turn")
+      const ask = await waitFor(
+        waiting,
+        (current) => current?.question === question,
+        abort,
+        "the row to carry the ask",
+      )
+      assert.ok(ask)
+      return ask.askId
+    }
+
+    const hostWindow = await people.owner.window("chromium", { host: "desktop" })
+    const credential = readFileSync(served.appTokenFile, "utf8").trim()
+    const panel = await hostWindow.page.context().newPage()
+    const errors: string[] = []
+    panel.on("pageerror", (error) => errors.push(error.message))
+    let behind = false
+    const held: (() => void)[] = []
+    const presses: { readonly ifAskId?: string }[] = []
+    try {
+      await panel.routeWebSocket(
+        /\/(?:browser\/session|connection)(?:\?|$)/,
+        (socket) => {
+          const server = socket.connectToServer()
+          socket.onMessage((raw) => {
+            const frame = JSON.parse(String(raw))
+            if (frame.method === "sessions.send" || frame.method === "sessions.steer")
+              presses.push(frame.params)
+            server.send(raw)
+          })
+          server.onMessage((raw) => {
+            if (behind && JSON.parse(String(raw)).type !== "res")
+              held.push(() => socket.send(raw))
+            else socket.send(raw)
+          })
+        },
+      )
+      await panel.setViewportSize({ width: 420, height: 760 })
+      await panel.addInitScript(gatewayHost, {
+        endpoint: served.url.replace(/^http/, "ws"),
+        credential,
+        panel: true,
+      })
+      await panel.goto(`${new URL(hostWindow.page.url()).origin}/index.html`, {
+        waitUntil: "domcontentloaded",
+        timeout: 60_000,
+      })
+      await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
+      await panel
+        .locator(PANEL_LIST_ROW)
+        .filter({ hasText: title })
+        .first()
+        .click({ timeout: STEP_MS })
+
+      const first = await asks(FIRST)
+      const card = (askId: string) => panel.locator(`[data-owner-ask="${askId}"]`)
+      await card(first).waitFor({ timeout: STEP_MS })
+
+      behind = true
+      const second = await asks(SECOND)
+      const before = (await view()).messages.length
+      await card(first).locator('[data-owner-ask-choice="Yes"]').click({
+        timeout: STEP_MS,
+      })
+      await waitFor(
+        async () => presses.length,
+        (count) => count === 1,
+        abort,
+        "the late press to reach the gateway",
+      )
+      await panel
+        .getByText("That question is no longer waiting")
+        .first()
+        .waitFor({ timeout: STEP_MS })
+      assert.equal(presses[0]?.ifAskId, first)
+      assert.equal((await waiting())?.askId, second)
+      assert.equal((await view()).messages.length, before)
+
+      behind = false
+      for (const send of held.splice(0)) send()
+      await card(second).waitFor({ timeout: STEP_MS })
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Kept them."] }, { do: "end" }],
+      })
+      const seen = new Set((await view()).messages.map((each) => each.turnId))
+      await card(second).locator('[data-owner-ask-choice="No"]').click({
+        timeout: STEP_MS,
+      })
+      const answered = await waitForTurn(
+        client,
+        conversationId,
+        seen,
+        "No",
+        abort,
+        "the answer to the question on screen",
+      )
+      assert.match(replyText(answered.turn), /Kept them\./)
+      assert.equal(presses[1]?.ifAskId, second)
+      assert.deepEqual(errors, [])
+    } finally {
+      await panel.close()
+      await hostWindow.close()
+    }
+  },
+)

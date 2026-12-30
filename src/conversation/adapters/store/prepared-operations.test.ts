@@ -304,6 +304,39 @@ it.each([false, true])(
   },
 )
 
+it.each([
+  ["nothing written", ""],
+  ["words being written", "half a thought"],
+])(
+  "drops an answer to a question that is gone, with %s, and keeps the draft",
+  async (_name, writing) => {
+    const submit = vi.fn(() =>
+      Promise.reject(new SubmissionRefusedError("question-changed")),
+    )
+    const { store } = fixture({ submit })
+    if (writing) store.dispatch(setDraft({ draft: textContent(writing) }))
+    const draft = store.getState().conversation.conversations[0]!.draft
+    const askId = "a".repeat(32)
+    const result = await store.dispatch(
+      sendDraft({
+        content: textContent("Ship"),
+        besideDraft: true,
+        answersAsk: askId,
+      }),
+    )
+    expect(result.meta.requestStatus).toBe("rejected")
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ ifAskId: askId }))
+    const after = store.getState().conversation.conversations[0]!
+    expect(after.turns).toEqual([])
+    expect(after.draft).toEqual(draft)
+    expect(after.phase).toBe("idle")
+    expect(after.error).toBe(
+      "That question is no longer waiting, so your answer was not sent.",
+    )
+    expect(after.errorTurn).toBeUndefined()
+  },
+)
+
 it("settles retry ownership when creation fails after acceptance and tab closure (PS29)", async () => {
   const watched = watchPreparedOperations()
   try {

@@ -19,7 +19,7 @@ export function PanelOwnerAsk({
 }: {
   chat: string
   ask: OwnerAskView | undefined
-  submit: (text: string) => Promise<boolean>
+  submit: (askId: string, text: string) => Promise<boolean>
   raiseAccess: (mode: "auto" | "full") => Promise<"taken" | "changing" | "refused">
   access: "ask" | "auto" | "full" | undefined
   underway?: "ask" | "auto" | "full" | undefined
@@ -45,7 +45,7 @@ export function PanelOwnerAsk({
         working={working}
         revision={revision}
         raise={raiseAccess}
-        answer={(text) => submit(text).catch(() => false)}
+        answer={(asked, text) => submit(asked, text).catch(() => false)}
       />
       {ask && !ask.access && isScreeningAsk(ask) ? <OwnerAskScreening ask={ask} /> : null}
       {ask && !ask.access && !isScreeningAsk(ask) ? (
@@ -60,7 +60,7 @@ export function PanelOwnerAsk({
               setSending(null)
               setFailure("This choice was not sent. Pick it again, or write your answer.")
             }
-            submit(label).then((taken) => taken || failed(), failed)
+            submit(ask.askId, label).then((taken) => taken || failed(), failed)
           }}
         />
       ) : null}

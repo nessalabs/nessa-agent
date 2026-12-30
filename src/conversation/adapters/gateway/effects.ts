@@ -363,7 +363,12 @@ function submissionFailure(error: unknown, agent?: string): unknown {
   )
     return new ConversationUnavailableError()
   const cause = said(error, conversationCommandFailed)
-  const named = error.applied === "no" ? wordFor(error) : undefined
+  const named =
+    error.applied !== "no"
+      ? undefined
+      : codeOf(error) === "stale_permission"
+        ? "question-changed"
+        : wordFor(error)
   return named ? new SubmissionRefusedError(named, cause, codeOf(error), agent) : cause
 }
 

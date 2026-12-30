@@ -91,6 +91,7 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
+  answersAsk?: string
   connected?: boolean
 }
 const detail = (error: unknown) =>
@@ -177,6 +178,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         text,
         attachments: images,
         files,
+        ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))

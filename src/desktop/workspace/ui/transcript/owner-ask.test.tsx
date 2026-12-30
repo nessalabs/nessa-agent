@@ -130,7 +130,7 @@ it("sends Approve only once the session's conversation says it runs at the acces
   sayConversation(source, false, { mode: "full", modes: ["ask", "auto", "full"] })
   await act(async () => settle(10))
   expect(sends()).toHaveLength(1)
-  expect(sends()[0]?.[1]).toMatchObject({ text: "Approve" })
+  expect(sends()[0]?.[1]).toMatchObject({ text: "Approve", expectedAskId: ask.askId })
 })
 
 it("sends no Approve when the ask leaves before the access arrives", async () => {

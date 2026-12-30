@@ -79,7 +79,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   working: boolean
   revision: string | number | undefined
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
-  answer: (text: string) => Promise<boolean>
+  answer: (askId: string, text: string) => Promise<boolean>
 }) {
   const approvals = useChatApprovals()
   const approval = useChatApproval<Ask>(chat)
@@ -149,7 +149,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
         const label = shown.choices[1]?.label
         if (!label) return
         setDecline({ askId: shown.askId, failed: false })
-        answer(label).then(
+        answer(shown.askId, label).then(
           (ok) => setDecline({ askId: shown.askId, failed: !ok }),
           () => setDecline({ askId: shown.askId, failed: true }),
         )

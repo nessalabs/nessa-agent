@@ -103,6 +103,7 @@ function nothingWasDone(
       return "Nessa is not connected to the gateway, so nothing was done."
     case "share-comment-only":
       return "You can comment on this chat, not control its agent, so nothing was done."
+    case "question-changed":
     case "image-input-unsupported":
     case "attachment-not-found":
     case "attachment-unavailable":

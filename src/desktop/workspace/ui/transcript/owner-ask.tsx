@@ -33,10 +33,10 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
   const revision = useWorkspaceSelector(
     (state) => entry(state.workspace.transcripts, sessionId)?.revision,
   )
-  const answer = (text: string) =>
-    dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
-      (outcome) => outcome === "sent",
-    )
+  const answer = (askId: string, text: string) =>
+    dispatch(
+      sendMessage({ sessionId, text, expectedAskId: askId, initiator: "person" }),
+    ).then((outcome) => outcome === "sent")
   return (
     <>
       <AccessRequestHost

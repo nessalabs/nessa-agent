@@ -636,7 +636,7 @@ export function App({
                         ? asks.get(chat.active.serverConversationId)?.ask
                         : undefined
                     }
-                    submit={(text) => chat.answer(textContent(text))}
+                    submit={(askId, text) => chat.answer(textContent(text), askId)}
                     raiseAccess={chat.raiseAccess}
                     access={
                       chat.active.remote && !chat.active.remote.approvalModeChange

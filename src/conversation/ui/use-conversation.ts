@@ -110,11 +110,12 @@ export function useConversation() {
       if (!sendDraft.rejected.match(finished)) return true
       return finished.payload === undefined
     },
-    answer: async (content: MessageContent): Promise<boolean> => {
+    answer: async (content: MessageContent, answersAsk?: string): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
           content,
           besideDraft: true,
+          answersAsk,
           id: active.id,
           connected: gatewayAvailable,
           steering: deliveryMode === "steer" && active.phase !== "idle",

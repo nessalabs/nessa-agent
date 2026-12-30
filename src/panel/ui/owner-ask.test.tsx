@@ -52,15 +52,15 @@ const choice = (label: string): HTMLElement => {
 }
 
 it("offers every choice again when the gateway did not take the answer", async () => {
-  const sent: string[] = []
+  const sent: [string, string][] = []
   let settle!: (taken: boolean) => void
   act(() => {
     root.render(
       <PanelOwnerAsk
         chat="c0"
         ask={ask}
-        submit={(text) => {
-          sent.push(text)
+        submit={(askId, text) => {
+          sent.push([askId, text])
           return new Promise((resolve) => (settle = resolve))
         }}
         raiseAccess={() => Promise.resolve("taken")}
@@ -70,7 +70,7 @@ it("offers every choice again when the gateway did not take the answer", async (
     )
   })
   act(() => choice("Wait").click())
-  expect(sent).toEqual(["Wait"])
+  expect(sent).toEqual([[ask.askId, "Wait"]])
   expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
   await act(async () => settle(false))
   expect(container.querySelector("[data-owner-ask-failure]")?.textContent).toContain(
@@ -78,7 +78,10 @@ it("offers every choice again when the gateway did not take the answer", async (
   )
   expect(container.querySelector("[aria-busy='true']")).toBeNull()
   act(() => choice("Ship").click())
-  expect(sent).toEqual(["Wait", "Ship"])
+  expect(sent).toEqual([
+    [ask.askId, "Wait"],
+    [ask.askId, "Ship"],
+  ])
 })
 
 const access = {
@@ -120,7 +123,8 @@ it("sends Approve only once the chat runs at the access asked for", async () => 
         <PanelOwnerAsk
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
             return Promise.resolve(true)
           }}
@@ -159,7 +163,8 @@ it("sends no Approve when the ask left before the access changed", async () => {
         <PanelOwnerAsk
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
             return Promise.resolve(true)
           }}
@@ -183,7 +188,8 @@ it("sends no Approve when the access did not change, and Not now changes nothing
       <PanelOwnerAsk
         chat="c0"
         ask={access}
-        submit={(text) => {
+        submit={(askId, text) => {
+          expect(askId).toBe(access.askId)
           steps.push(`sent ${text}`)
           return Promise.resolve(true)
         }}

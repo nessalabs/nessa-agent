@@ -192,6 +192,8 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "The agent could not reopen this chat's saved session, so the message was not sent. It is back in the draft; start fresh to go on in a new session that is given the earlier turns."
     case "selection-changed":
       return "The model changed in another window. Your message is back in the draft."
+    case "question-changed":
+      return "That question is no longer waiting, so your answer was not sent."
     case "model-unavailable":
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
     case "model-not-offered":
@@ -328,8 +330,9 @@ export function failSend(
       turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending",
   )
   if (!failedTurn) return tabs
+  const unwanted = failure === "question-changed"
   const recoveredDraft =
-    !uncertain && conv.draft.length === 0 && failedTurn?.from === "user"
+    !uncertain && !unwanted && conv.draft.length === 0 && failedTurn?.from === "user"
       ? reupload
         ? notUploaded(failedTurn.content)
         : failedTurn.content
@@ -347,23 +350,27 @@ export function failSend(
     ...(uncertain || otherWork ? conv : { ...conv, phase: "idle" as const }),
     error: detail,
     failure,
-    errorTurn: failedTurn.id,
+    errorTurn: unwanted ? undefined : failedTurn.id,
     draft: recoveredDraft,
     draftTurn: recoveredDraft === conv.draft ? conv.draftTurn : failedTurn.id,
     draftReset:
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
-    turns: conv.turns.map((turn) =>
-      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending"
-        ? {
-            ...turn,
-            receipt: uncertain ? "unknown" : "failed",
-            error: detail,
-            diagnostic,
-            failure,
-            ...(recoveredDraft === conv.draft ? {} : { restored: true }),
-          }
-        : turn,
-    ),
+    turns: unwanted
+      ? conv.turns.filter((turn) => turn !== failedTurn)
+      : conv.turns.map((turn) =>
+          turn.from === "user" &&
+          turn.turnId === executionId &&
+          turn.receipt === "sending"
+            ? {
+                ...turn,
+                receipt: uncertain ? "unknown" : "failed",
+                error: detail,
+                diagnostic,
+                failure,
+                ...(recoveredDraft === conv.draft ? {} : { restored: true }),
+              }
+            : turn,
+        ),
   })
 }
 

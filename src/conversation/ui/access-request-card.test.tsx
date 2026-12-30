@@ -103,7 +103,8 @@ function host(raised: RaiseOutcome = "taken") {
               })
             return raised
           }}
-          answer={(text) => {
+          answer={(askId, text) => {
+            expect(askId).toBe(ask?.askId)
             sent.push(text)
             return new Promise((resolve) => (answered = resolve))
           }}
@@ -251,7 +252,8 @@ it("sends when the view shows the access before the raise returns, as the panel'
           working={false}
           revision={revision}
           raise={raise}
-          answer={(text) => {
+          answer={(askId, text) => {
+            expect(askId).toBe(access.askId)
             sent.push(text)
             return Promise.resolve(true)
           }}
