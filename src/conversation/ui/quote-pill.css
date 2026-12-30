@@ -18,6 +18,10 @@
   animation-name: nessa-quote-pop-below;
 }
 
+.nessa-quote-pill[data-by-keyboard] {
+  animation: none;
+}
+
 .nessa-quote-pill [data-slot="selection-tooltip-arrow"] {
   margin-left: var(--quote-lean, 0);
 }

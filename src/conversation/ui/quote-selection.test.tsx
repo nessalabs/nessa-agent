@@ -53,6 +53,20 @@ async function select() {
   })
 }
 
+it("[QUOTE-004|test|keyboard-pill-is-still] only a pill opened with the pointer animates in", async () => {
+  await act(async () => root.render(<Chat load={loadQuotePill} />))
+  const still = () =>
+    host.querySelector("[data-quote-selection]")?.hasAttribute("data-by-keyboard")
+  await select()
+  await vi.waitFor(() => expect(still()).toBe(false))
+  await act(async () => {
+    host
+      .querySelector("p")
+      ?.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }))
+  })
+  expect(still()).toBe(true)
+})
+
 async function openFailing(load: typeof loadQuotePill) {
   await act(async () => root.render(<Chat load={load} />))
   await select()

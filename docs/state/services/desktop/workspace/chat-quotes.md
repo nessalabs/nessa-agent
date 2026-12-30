@@ -30,7 +30,9 @@ sources:
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
   - verification/eval/desktop/stories/chat-quotes.ts
+  - verification/eval/desktop/panel-quotes.ts
   - verification/eval/desktop/stories/panel-chat-quotes.ts
+  - verification/eval/desktop/stories/panel-chat-quotes-webkit.ts
   - crates/nessa-session-view/src/domain/quoted_message.rs
   - crates/nessa-session-view/src/domain/conversation_summary.rs
   - crates/nessa-session-view/tests/quoted-message.json
@@ -145,8 +147,9 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
   window on the mock agent, comments, edits through the card, sends, and
   checks the exact text the agent received and the chip on the sent bubble.
 - `draft-quotes.test.ts` checks the panel's draft (QUOTE-005): quotes stay while
-  typing, go with the words, move to a new tab, and are written once. The story
-  `panel-chat-quotes.ts` does it in the real panel page.
+  typing, go with the words, move to a new tab, and are written once. The
+  stories in `panel-quotes.ts` do it in the real panel page, in Chromium and
+  WebKit.
 - `quote-selection.test.tsx` fails the pill's load once: Try again opens it, and
   after Close the next selection loads it afresh.
 - The Lightbox flow `quote-selection.states.tsx` shoots each step.

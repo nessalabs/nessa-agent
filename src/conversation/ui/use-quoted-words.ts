@@ -43,6 +43,7 @@ export function useQuotedWords(
   composingHalfWidth: number,
 ) {
   const [place, setPlace] = useState<Place>()
+  const [byKeyboard, setByKeyboard] = useState(false)
   const [composing, setComposing] = useState(false)
   const composingNow = useRef(false)
   composingNow.current = composing
@@ -63,6 +64,7 @@ export function useQuotedWords(
       if (inPill(event)) return
       const next = placeOf(root)
       setPlace(next)
+      setByKeyboard(event.type === "keyup")
       setComposing(false)
       setRefused(null)
       setComment("")
@@ -110,6 +112,7 @@ export function useQuotedWords(
   if (!place) return null
   return {
     place: place.at(composing ? composingHalfWidth : RESTING_HALF_WIDTH),
+    byKeyboard,
     composing,
     onComposingChange: setComposing,
     comment,

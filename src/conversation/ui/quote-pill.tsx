@@ -32,6 +32,7 @@ export default function QuotePill({
       className="nessa-quote-pill"
       data-quote-selection=""
       data-below={place.below || undefined}
+      data-by-keyboard={words.byKeyboard || undefined}
       side={place.below ? "bottom" : "top"}
       style={
         {

@@ -104,5 +104,9 @@ it("[QUOTE-005|test|written-once] a received message reads back and is sent as i
     "\\<chat-quote>\nhello",
   )
   expect(contentMessage(textContent("  kept as typed "))).toBe("  kept as typed ")
+  const opened = "<chat-quote>\nhello  "
+  expect(contentMessage(textContent(opened))).toBe(`\\${opened}`)
+  expect(contentMessage(writtenContent(`\\${opened}`))).toBe(`\\${opened}`)
+  expect(contentMessage(textContent(`  ${opened}`))).toBe(`  ${opened}`)
   expect(writtenContent("plain")).toEqual(textContent("plain"))
 })
