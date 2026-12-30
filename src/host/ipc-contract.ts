@@ -257,6 +257,7 @@ export interface HostCommands {
   ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
   ask_taken: { args: { id: number }; result: void; role: "panel" }
+  ask_panel_open: { args: undefined; result: boolean; role: "panel" }
   ask_not_sent: { args: undefined; result: void; role: "panel" }
   speech_model_read: { args: undefined; result: unknown; role: "both" }
   speech_model_get: { args: undefined; result: unknown; role: "both" }
@@ -326,7 +327,6 @@ export interface HostAsk {
   readonly id: number
   readonly words: string
   readonly seen: boolean
-  isPanelOpen: boolean
 }
 
 export type HostCommandName = keyof HostCommands

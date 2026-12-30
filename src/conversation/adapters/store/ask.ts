@@ -27,7 +27,7 @@ export interface SendAskArg {
   readonly serverId: string | null
   readonly words: string
   readonly picture: AskPicture | null
-  readonly isShown: boolean
+  isPanelOpen(): Promise<boolean>
   isConnected(): boolean
   chose(serverId: string): void
   handedOver(): Promise<void>
@@ -123,8 +123,9 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
       })
       isMade = true
       ask.chose(serverId)
+      const isPanelOpen = await ask.isPanelOpen()
       const id = open()
-      if (ask.isShown) activate(id)
+      if (!isPanelOpen) activate(id)
       if (ask.picture) {
         for (let read = 0; read < READS && takesPictures(id) === undefined; read += 1)
           await dispatch(refollowConversation(id))

@@ -706,6 +706,10 @@ export function askTaken(id: number): Promise<void> {
   return invokeHost("ask_taken", { id })
 }
 
+export function askPanelOpen(): Promise<boolean> {
+  return invokeHost("ask_panel_open")
+}
+
 export function askNotSent(): Promise<void> {
   return invokeHost("ask_not_sent")
 }

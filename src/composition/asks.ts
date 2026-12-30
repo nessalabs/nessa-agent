@@ -1,4 +1,4 @@
-import { askNotSent, askPicture, askTaken, nextAsk, onAsked } from "../host"
+import { askNotSent, askPanelOpen, askPicture, askTaken, nextAsk, onAsked } from "../host"
 import { askChat } from "../panel/adapters/ask-chat"
 import { sendAsks, type AskSource } from "../panel/application/send-asks"
 import type { AppStore } from "../store"
@@ -29,6 +29,11 @@ export function startAsks(
       store,
       resources: attachments,
       digest,
+      isPanelOpen: () =>
+        askPanelOpen().catch((error: unknown) => {
+          console.warn("Ask: whether the panel is open could not be read", error)
+          return true
+        }),
       storage: window.localStorage,
       timers: {
         setTimeout: (run, ms) => window.setTimeout(run, ms),

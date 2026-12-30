@@ -50,7 +50,7 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
     React.createElement(Provider, { store, children: React.createElement(Panel) }),
   )
   const opened = (
-    isPanelOpen = false,
+    isPanelOpen: () => boolean = () => false,
     storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
   ) => {
     const send = askChat({
@@ -58,10 +58,11 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       resources: dependencies.attachments,
       storage,
       digest: async () => DIGEST,
+      isPanelOpen: async () => isPanelOpen(),
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
     })
     return (words: string, seen: File | null, handedOver = async () => {}) =>
-      send({ id: 1, words, seen: seen !== null, isPanelOpen }, seen, handedOver)
+      send({ id: 1, words, seen: seen !== null }, seen, handedOver)
   }
   const chats = () => store.getState().conversation.conversations
   const active = () =>
@@ -146,7 +147,28 @@ it("HOLDASK-003 leaves the chat on screen alone while the panel is open", async 
   store.dispatch(openConversation())
   store.dispatch(setDraft({ draft: [{ type: "text", text: "elsewhere" }] }))
   const here = active().id
-  expect(await opened(true)("one", picture())).toBe(true)
+  expect(await opened(() => true)("one", picture())).toBe(true)
+  expect(active().id).toBe(here)
+  expect(active().draft).toEqual([{ type: "text", text: "elsewhere" }])
+  expect(chats().filter((chat) => chat.turns.length > 0)).toHaveLength(1)
+})
+
+it("HOLDASK-003 leaves the chat a person opened while the ask was on its way alone", async () => {
+  let isOpen = false
+  let here = ""
+  const { store, opened, active, chats } = bench((effects) => ({
+    create: async (...asked) => {
+      const made = await effects.create(...asked)
+      if (!isOpen) {
+        isOpen = true
+        store.dispatch(openConversation())
+        store.dispatch(setDraft({ draft: [{ type: "text", text: "elsewhere" }] }))
+        here = active().id
+      }
+      return made
+    },
+  }))
+  expect(await opened(() => isOpen)("one", null)).toBe(true)
   expect(active().id).toBe(here)
   expect(active().draft).toEqual([{ type: "text", text: "elsewhere" }])
   expect(chats().filter((chat) => chat.turns.length > 0)).toHaveLength(1)
@@ -278,7 +300,7 @@ it("HOLDASK-005 says so when the message has no room for the picture", async () 
 
 it("HOLDASK-004 goes on in one chat when it can't be remembered", async () => {
   const { opened, chats, said } = bench(() => ({}))
-  const send = opened(false, {
+  const send = opened(() => false, {
     getItem: () => null,
     setItem: () => {
       throw new DOMException("full", "QuotaExceededError")

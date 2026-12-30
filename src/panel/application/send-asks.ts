@@ -2,7 +2,6 @@ export interface Ask {
   readonly id: number
   readonly words: string
   readonly seen: boolean
-  readonly isPanelOpen: boolean
 }
 
 export interface AskSource {

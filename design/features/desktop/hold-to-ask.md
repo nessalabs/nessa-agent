@@ -60,6 +60,7 @@ Sources:
 | The chat was deleted | an ask is being sent | A new chat takes its place and gets the ask |
 | Its tab is closed | an ask is being sent | It opens again; the chat stays the same |
 | An ask is sent | the panel is open on another chat | That chat stays on screen |
+| An ask waits for the connection or its chat | the person opens the panel on another chat | That chat stays on screen |
 | That chat waits for a permission | an ask is being sent | The question stays for the person to answer, and the ask waits in line; typing in the chat would turn it down, but the person may not have seen it |
 | The panel's page reloads | an ask waits for the connection or its picture | It is read again and sent |
 | Words come | more than 40 seconds after letting go | They are not sent, and the bar says so |

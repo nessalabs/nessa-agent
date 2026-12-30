@@ -137,7 +137,6 @@ export function gatewayHost({
           askWire.postMessage({
             ...askOpen,
             words: args.words.trim(),
-            isPanelOpen: false,
           })
         askOpen = null
         return Promise.resolve(true)
@@ -157,6 +156,8 @@ export function gatewayHost({
       case "ask_taken":
         if (waiting) asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
         return Promise.resolve(null)
+      case "ask_panel_open":
+        return Promise.resolve(false)
       case "ask_not_sent":
         window.__fakeHostAsk.notSent++
         return Promise.resolve(null)

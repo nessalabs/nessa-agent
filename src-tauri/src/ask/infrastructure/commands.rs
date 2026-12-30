@@ -14,7 +14,6 @@ pub struct AskedWire {
     id: u64,
     words: String,
     seen: bool,
-    is_panel_open: bool,
 }
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -49,12 +48,10 @@ pub(crate) fn ask_next(
     deps: State<'_, AskDeps>,
 ) -> Result<Option<AskedWire>, String> {
     only(&window, MAIN_WINDOW)?;
-    let is_panel_open = window.is_visible().unwrap_or(false);
     Ok(deps.asks.next().map(|asked| AskedWire {
         id: asked.id,
         words: asked.words,
         seen: asked.seen,
-        is_panel_open,
     }))
 }
 
@@ -83,6 +80,12 @@ pub(crate) fn ask_taken(
     only(&window, MAIN_WINDOW)?;
     deps.asks.taken(id);
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn ask_panel_open(window: WebviewWindow) -> Result<bool, String> {
+    only(&window, MAIN_WINDOW)?;
+    window.is_visible().map_err(|error| error.to_string())
 }
 
 #[tauri::command]

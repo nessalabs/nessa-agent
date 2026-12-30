@@ -74,6 +74,7 @@ export {
   askPicture,
   askTaken,
   askNotSent,
+  askPanelOpen,
   readAskKeys,
   setAskKeys,
   hearsSpeech,

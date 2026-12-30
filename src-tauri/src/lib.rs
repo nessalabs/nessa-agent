@@ -208,6 +208,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             ask::infrastructure::commands::ask_next,
             ask::infrastructure::commands::ask_picture,
             ask::infrastructure::commands::ask_taken,
+            ask::infrastructure::commands::ask_panel_open,
             ask::infrastructure::commands::ask_not_sent,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,

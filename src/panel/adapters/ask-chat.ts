@@ -12,13 +12,21 @@ export interface AskChatPorts {
   readonly resources: Pick<AttachmentResources, "add">
   readonly storage: Pick<Storage, "getItem" | "setItem">
   readonly digest: (bytes: Blob) => Promise<string>
+  readonly isPanelOpen: () => Promise<boolean>
   readonly timers: {
     setTimeout(run: () => void, ms: number): unknown
     clearTimeout(handle: unknown): void
   }
 }
 
-export function askChat({ store, resources, storage, digest, timers }: AskChatPorts) {
+export function askChat({
+  store,
+  resources,
+  storage,
+  digest,
+  isPanelOpen,
+  timers,
+}: AskChatPorts) {
   let unsaved: string | null = null
   const isConnected = () => canUseGateway(store.getState().session)
 
@@ -63,7 +71,7 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
             digest,
             resources: () => resources.add([picture]),
           },
-          isShown: !ask.isPanelOpen,
+          isPanelOpen,
           isConnected,
           chose,
           handedOver,
