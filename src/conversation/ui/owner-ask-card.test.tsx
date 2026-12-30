@@ -53,6 +53,15 @@ it("shows the summary under the question, and nothing for an ask without one", (
   )
 })
 
+it("marks the recommended answer and says why on its own row (CHATVIEW-013)", () => {
+  draw(plain)
+  const marked = container.querySelector("[data-owner-ask-recommended]")
+  const row = marked?.closest<HTMLElement>("[data-owner-ask-choice]")
+  expect(row?.dataset["ownerAskChoice"]).toBe("Ship")
+  expect(row?.querySelector("[data-owner-ask-reason]")?.textContent).toBe(plain.reason)
+  expect(container.querySelectorAll("[data-owner-ask-reason]")).toHaveLength(1)
+})
+
 it("says how hard each choice is to undo only when that differs between them", () => {
   draw(plain)
   expect(undos()).toEqual([])

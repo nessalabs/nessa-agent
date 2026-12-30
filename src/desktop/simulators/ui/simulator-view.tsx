@@ -43,7 +43,7 @@ function PhoneOn({
   agentUse: AgentUse | undefined
   onEnded: () => void
   onTrouble: (trouble: Trouble) => void
-  onWorked: () => void
+  onWorked: (isTouchOn: boolean) => void
   onPicture: (picture: ShownPicture | undefined) => void
 }) {
   const { press, paste } = useInputs({
@@ -149,8 +149,12 @@ export function SimulatorView({
         <span className="artifact-toolbar-title">Simulator</span>
       )}
       <span className="phone-told">
-        <span className="phone-trouble" role="status" title={trouble?.reason}>
-          {trouble?.words ?? note}
+        <span
+          className="phone-trouble"
+          role="status"
+          title={note || trouble?.isTouchOff ? undefined : trouble?.reason}
+        >
+          {note ?? (trouble?.isTouchOff ? undefined : trouble?.words)}
         </span>
         {picture?.state.is === "lost" ? (
           <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
@@ -160,6 +164,30 @@ export function SimulatorView({
       </span>
     </>
   )
+  const isTouchOff = trouble?.isTouchOff ?? false
+  const touchNotice =
+    shown.kind === "phone" &&
+    shown.phone &&
+    shown.power === "on" &&
+    (phone.isRepairing || isTouchOff) ? (
+      <div className="phone-notice">
+        <span role="status" title={trouble?.reason}>
+          {phone.isRepairing ? "Repairing touch" : trouble?.words}
+        </span>
+        {phone.isRepairing ? null : (
+          <Button
+            type="button"
+            variant="tinted"
+            size="sm"
+            onClick={() => {
+              if (shown.phone) void phone.repair(shown.phone.phoneId)
+            }}
+          >
+            Repair
+          </Button>
+        )}
+      </div>
+    ) : null
   const page = () => {
     switch (shown.kind) {
       case "looking":
@@ -211,7 +239,9 @@ export function SimulatorView({
             phone={shown.phone}
             agentUse={shown.phone.phoneId === beside ? agentUse : undefined}
             onEnded={() => void phone.look()}
-            onTrouble={phone.onTrouble}
+            onTrouble={(told) => {
+              if (shown.phone) phone.onTrouble(shown.phone.phoneId, told)
+            }}
             onWorked={phone.onWorked}
             onPicture={setPicture}
           />
@@ -221,6 +251,7 @@ export function SimulatorView({
               phone={shown.phone}
               power={shown.power === "on" ? "starting" : shown.power}
               install={shown.install}
+              isAlreadyOn={shown.isAlreadyOn}
               isSlow={isSlow}
               trouble={trouble}
               onStart={() => {
@@ -237,6 +268,7 @@ export function SimulatorView({
     toolbar,
     page: (
       <div ref={pageRef} className="phone-page" data-simulator={shown.kind}>
+        {touchNotice}
         {page()}
       </div>
     ),

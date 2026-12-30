@@ -322,6 +322,24 @@
       "permission": "sessions.change",
       "right": null
     },
+    "sessions.getWork": {
+      "area": "sessions",
+      "client": "sessions.getWork",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "sessions.addWork": {
+      "area": "sessions",
+      "client": "sessions.addWork",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.undoWork": {
+      "area": "sessions",
+      "client": "sessions.undoWork",
+      "permission": "sessions.change",
+      "right": null
+    },
     "sessions.steer": {
       "area": "sessions",
       "client": "sessions.steer",

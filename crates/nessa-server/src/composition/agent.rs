@@ -1065,8 +1065,7 @@ pub(super) mod build {
         permissions::PermissionOfferPolicy,
         prompts::{
             AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
-            PersonWords, PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder,
-            UserMessage,
+            PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
         },
         providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
         sessions::ArtifactName,
@@ -1106,9 +1105,9 @@ pub(super) mod build {
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
             + ESCAPED_TWICE
                 * (ArtifactAsk::MAX_QUOTE_BYTES + ArtifactName::MAX_BYTES + MediaType::MAX_BYTES)
-            + UserMessage::MAX_PERSON_WORDS
-                * ESCAPED_TWICE
-                * (PersonWords::MAX_TEXT_BYTES + ExecutionId::MAX_BYTES)
+            + ESCAPED_TWICE
+                * (UserMessage::MAX_PERSON_WORDS_BYTES
+                    + UserMessage::MAX_PERSON_WORDS * ExecutionId::MAX_BYTES)
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(
         LARGEST_MESSAGE_FRAME_BYTES <= MAX_FRAME_BYTES,

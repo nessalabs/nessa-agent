@@ -134,6 +134,62 @@ pub struct OwnCopy {
     pub folder: PathBuf,
     pub made_by: String,
     pub is_made: bool,
+    pub steps: Vec<WorkStep>,
+}
+
+const MOST_STEPS: usize = 20;
+
+impl OwnCopy {
+    pub fn writes_down(&mut self, step: WorkStep) {
+        self.steps.push(step);
+        if self.steps.len() > MOST_STEPS {
+            let unlanded = self
+                .steps
+                .iter()
+                .position(|step| step.state == StepState::Written);
+            let last = self.steps.len() - 1;
+            self.steps
+                .remove(unlanded.filter(|at| *at < last).unwrap_or(0));
+        }
+    }
+
+    pub fn marks(&mut self, after: &str, state: StepState) {
+        for step in self.steps.iter_mut().filter(|step| step.after == after) {
+            step.state = state;
+        }
+        self.steps
+            .retain(|step| step.kind != StepKind::Save || step.state != StepState::Noted);
+    }
+
+    pub fn branch_of(&self, kind: StepKind) -> &str {
+        match kind {
+            StepKind::Save => &self.branch,
+            StepKind::Add | StepKind::Undo => &self.from,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepState {
+    Written,
+    Landed,
+    Noted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepKind {
+    Save,
+    Add,
+    Undo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkStep {
+    pub kind: StepKind,
+    pub before: String,
+    pub after: String,
+    pub who: String,
+    pub state: StepState,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

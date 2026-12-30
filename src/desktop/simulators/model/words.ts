@@ -1,7 +1,7 @@
 import type { Trouble } from "./phone-session"
 import type { PictureState } from "./picture-retry"
 
-export type SimulatorRefusal = "denied" | "stopped" | "failed" | "unanswered"
+export type SimulatorRefusal = "denied" | "stopped" | "touchOff" | "failed" | "unanswered"
 
 const didNot = {
   start: "The phone didn’t start",
@@ -9,6 +9,7 @@ const didNot = {
   install: "The download didn’t begin",
   cancel: "The download couldn’t be cancelled",
   input: "The phone didn’t take that",
+  repair: "Touch couldn’t be repaired",
 } as const
 
 export type AskedOf = keyof typeof didNot
@@ -22,6 +23,12 @@ export function troubleOf(
       return { words: "You can’t use simulators on this Mac" }
     case "stopped":
       return { words: "The phone was turned off" }
+    case "touchOff":
+      return {
+        words: "Touch stopped working. Repairing closes open apps",
+        reason: "Another app on this Mac may be using this phone",
+        isTouchOff: true,
+      }
     case "unanswered":
       return { words: didNot[asked], reason: "Nessa didn’t get an answer" }
     case "failed":

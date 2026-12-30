@@ -768,7 +768,7 @@ impl ConversationService {
         let Some(history) = self.settled_history(child, first).await else {
             return false;
         };
-        let limit = self.inner.limits.max_input_bytes;
+        let limit = self.inner.limits.told_bytes();
         let taken =
             self.inner
                 .sending

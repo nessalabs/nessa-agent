@@ -13,13 +13,12 @@ import type {
 import {
   imageAttachmentsProblem,
   linkedFilesProblem,
+  messageTextFits,
   uploadedFilesProblem,
 } from "../protocol/attachment-validate.js"
 import { validOwnerAskId } from "../protocol/conversation-validate.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import { boundedText, validConversationId } from "./command-arguments.js"
-
-const utf8 = new TextEncoder()
 
 export type ConversationSubmission = Readonly<SessionReceipt> & {
   readonly sessionId: string
@@ -123,12 +122,15 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
   if (images.length === 0 && files.length === 0 && uploads.length === 0)
     boundedText(text, "Message", bounds.maxMessageTextBytes)
-  else if (
-    typeof text !== "string" ||
-    utf8.encode(text).byteLength > bounds.maxMessageTextBytes
-  )
+  const quote = input.artifact?.quote
+  const carried = [
+    ...(typeof quote === "string" ? [quote] : []),
+    ...files.map(({ path }) => path),
+    ...uploads.flatMap(({ name, mediaType }) => [name, mediaType]),
+  ]
+  if (typeof text !== "string" || !messageTextFits(text, carried))
     throw new TypeError(
-      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes`,
+      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes, and at most ${bounds.maxMessageJsonBytes} written as JSON`,
     )
   const ifAskId = input.ifAskId
   if (ifAskId !== undefined && !validOwnerAskId(ifAskId))

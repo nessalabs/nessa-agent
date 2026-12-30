@@ -3368,6 +3368,95 @@ pub struct SessionsStartFreshParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetWorkParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsAddWorkParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsUndoWorkParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWorkStanding {
+    pub into: String,
+    pub can_add: bool,
+    pub can_undo: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetWorkResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<SessionWorkStanding>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWorkOutcome {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "nothing_new")]
+    NothingNew,
+    #[serde(rename = "nothing_to_undo")]
+    NothingToUndo,
+    #[serde(rename = "no_worktree")]
+    NoWorktree,
+    #[serde(rename = "other_repository")]
+    OtherRepository,
+    #[serde(rename = "worktree_unfinished")]
+    WorktreeUnfinished,
+    #[serde(rename = "worktree_unreadable")]
+    WorktreeUnreadable,
+    #[serde(rename = "worktree_on_other_branch")]
+    WorktreeOnOtherBranch,
+    #[serde(rename = "conflict")]
+    Conflict,
+    #[serde(rename = "open_edits")]
+    OpenEdits,
+    #[serde(rename = "branch_gone")]
+    BranchGone,
+    #[serde(rename = "branch_in_use")]
+    BranchInUse,
+    #[serde(rename = "branch_moving")]
+    BranchMoving,
+    #[serde(rename = "project_unfinished")]
+    ProjectUnfinished,
+}
+impl SessionWorkOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NothingNew => "nothing_new",
+            Self::NothingToUndo => "nothing_to_undo",
+            Self::NoWorktree => "no_worktree",
+            Self::OtherRepository => "other_repository",
+            Self::WorktreeUnfinished => "worktree_unfinished",
+            Self::WorktreeUnreadable => "worktree_unreadable",
+            Self::WorktreeOnOtherBranch => "worktree_on_other_branch",
+            Self::Conflict => "conflict",
+            Self::OpenEdits => "open_edits",
+            Self::BranchGone => "branch_gone",
+            Self::BranchInUse => "branch_in_use",
+            Self::BranchMoving => "branch_moving",
+            Self::ProjectUnfinished => "project_unfinished",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsWorkResult {
+    pub request_id: String,
+    pub outcome: SessionWorkOutcome,
+    pub files: Vec<String>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionsSetAgentParams {
     pub session_id: String,
     pub request_id: String,

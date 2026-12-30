@@ -3610,6 +3610,8 @@ pub enum SimulatorErrorCode {
     SimulatorStopped,
     #[serde(rename = "simulator_element_gone")]
     SimulatorElementGone,
+    #[serde(rename = "simulator_touch_off")]
+    SimulatorTouchOff,
     #[serde(rename = "simulator_failed")]
     SimulatorFailed,
 }
@@ -3621,6 +3623,7 @@ impl SimulatorErrorCode {
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
             Self::SimulatorElementGone => "simulator_element_gone",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorFailed => "simulator_failed",
         }
     }
@@ -3718,6 +3721,16 @@ pub struct SimulatorDragParams {
     pub to: SimulatorSpot,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milliseconds: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTouchParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub touch_id: String,
+    pub step: u64,
+    pub spot: SimulatorSpot,
+    pub lifted: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

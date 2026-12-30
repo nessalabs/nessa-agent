@@ -99,6 +99,7 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
     return {
       id: asked.id,
       why: error instanceof NotDone ? error.why : "perhapsDone",
+      ...(error instanceof NotDone && error.isBegun ? { begun: true } : {}),
       words: error instanceof Error ? error.message : String(error),
     }
   }

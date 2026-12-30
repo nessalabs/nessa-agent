@@ -664,9 +664,9 @@ for (const invalid of [
   { ...send, ifAskId: null },
   { ...send, ifAskId: "a".repeat(31) },
   { ...send, ifAskId: "A".repeat(32) },
-  { ...send, text: "x".repeat(8193) },
+  { ...send, text: "x".repeat(49153) },
   { ...send, turnId: "😀".repeat(65) },
-  { ...send, text: "😀".repeat(2049) },
+  { ...send, text: "😀".repeat(12289) },
   { ...send, principalId: "untrusted-caller" },
 ]) {
   if (validateSend(invalid))

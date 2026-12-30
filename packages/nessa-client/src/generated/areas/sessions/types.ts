@@ -2000,7 +2000,7 @@ export interface SessionSendParams {
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
   turnId: string
-  /** User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present. */
+  /** User message, at most 48 KiB UTF-8, and at most 55296 bytes once written as JSON strings together with what it carries (file paths, upload names and media types, a quoted passage), so a view can show it whole; gateway enforces both. May be blank only when attachments are present. */
   text: string
   /** Images already uploaded into this session, in attachment order; at most 10 MiB in total. Empty for a message of text alone. */
   attachments: ImageAttachment[]
@@ -3243,6 +3243,68 @@ export interface SessionsStartFreshParams {
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
+}
+/** Where the work of a session that has a worktree of its own stands. Read from Git each time. */
+export interface SessionsGetWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+}
+/** Bring the work in the session's own worktree onto the branch it started from. Open changes are committed on the session's own branch first. When the project's folder is on that branch, its files move along. Nothing a person has open is overwritten. Refused turn_running while the session, or a thread that shares its worktree, works. */
+export interface SessionsAddWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Take back what sessions.addWork brought last, and nothing else. Commits made since stay, and the session's own branch keeps the work, so it can be added again. Refused turn_running while the session, or a thread that shares its worktree, works. */
+export interface SessionsUndoWorkParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Where the work in a session's own worktree stands. */
+export interface SessionWorkStanding {
+  /** The branch the session started from, which its work goes onto. */
+  into: string
+  /** There is work that is not on that branch. */
+  canAdd: boolean
+  /** The last thing that happened to that branch from here was that work was added. */
+  canUndo: boolean
+}
+/** Where the session's work stands. */
+export interface SessionsGetWorkResult {
+  /** Absent when the session has no worktree of its own on this machine. */
+  work?: SessionWorkStanding
+}
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. */
+export const SessionWorkOutcome = {
+  Done: "done",
+  NothingNew: "nothing_new",
+  NothingToUndo: "nothing_to_undo",
+  NoWorktree: "no_worktree",
+  OtherRepository: "other_repository",
+  WorktreeUnfinished: "worktree_unfinished",
+  WorktreeUnreadable: "worktree_unreadable",
+  WorktreeOnOtherBranch: "worktree_on_other_branch",
+  Conflict: "conflict",
+  OpenEdits: "open_edits",
+  BranchGone: "branch_gone",
+  BranchInUse: "branch_in_use",
+  BranchMoving: "branch_moving",
+  ProjectUnfinished: "project_unfinished",
+} as const
+export type SessionWorkOutcome =
+  (typeof SessionWorkOutcome)[keyof typeof SessionWorkOutcome]
+/** What became of the work. */
+export interface SessionsWorkResult {
+  /** The requestId of the command. */
+  requestId: string
+  outcome: SessionWorkOutcome
+  /** The first files that are in the way, for conflict and open_edits. Paths from the top of the repository. */
+  files: string[]
+  /** True when more files are in the way. */
+  truncated: boolean
 }
 /** Carry the session on under another agent, in a new agent session of it that is given the session's earlier turns as text with its next message; the transcript shows a handoff line where it happened. Refused busy while a turn runs or waits; refused invalid_request for the agent the session already runs on (use sessions.setModel). applied is false when the switch was not made, and the session stays on its agent. */
 export interface SessionsSetAgentParams {

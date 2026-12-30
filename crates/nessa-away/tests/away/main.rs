@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+mod chat_work;
 mod chats;
 mod folders;
 mod handed;

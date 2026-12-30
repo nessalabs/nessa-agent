@@ -64,6 +64,7 @@ const GROUPS = [
       "crates/nessa-gateway-services/",
       "crates/nessa-gateway-machines/",
       "crates/nessa-gateway-project-files/",
+      "crates/nessa-gateway-chat-work/",
       "crates/nessa-gateway-sessions/",
       "crates/nessa-gateway-work/",
       "crates/nessa-gateway-desk/",

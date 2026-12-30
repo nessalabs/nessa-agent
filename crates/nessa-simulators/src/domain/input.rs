@@ -39,6 +39,12 @@ pub enum Ask {
         to: Spot,
         time: Duration,
     },
+    Touch {
+        touch: String,
+        step: u64,
+        at: Spot,
+        lifted: bool,
+    },
     Type {
         text: String,
         by_keys: bool,

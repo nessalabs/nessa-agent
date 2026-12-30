@@ -238,8 +238,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "simulators.stop",
     "simulators.tap",
     "simulators.drag",
+    "simulators.touch",
     "simulators.type",
     "simulators.press",
+    "simulators.repair",
     "simulators.install",
     "simulators.cancelInstall",
     "sessions.create",
@@ -314,6 +316,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessions.setModel",
     "sessions.setAgent",
     "sessions.startFresh",
+    "sessions.getWork",
+    "sessions.addWork",
+    "sessions.undoWork",
     "sessions.fork",
     "sessions.getWebhookCursor",
     "sessions.resetWebhookCursor",
@@ -793,8 +798,10 @@ pub enum ProductMethod {
     SimulatorsStop,
     SimulatorsTap,
     SimulatorsDrag,
+    SimulatorsTouch,
     SimulatorsType,
     SimulatorsPress,
+    SimulatorsRepair,
     SimulatorsInstall,
     SimulatorsCancelInstall,
     SessionsCreate,
@@ -869,6 +876,9 @@ pub enum ProductMethod {
     SessionsSetModel,
     SessionsSetAgent,
     SessionsStartFresh,
+    SessionsGetWork,
+    SessionsAddWork,
+    SessionsUndoWork,
     SessionsFork,
     SessionsGetWebhookCursor,
     SessionsResetWebhookCursor,
@@ -1346,8 +1356,10 @@ impl ProductMethod {
         ProductMethod::SimulatorsStop,
         ProductMethod::SimulatorsTap,
         ProductMethod::SimulatorsDrag,
+        ProductMethod::SimulatorsTouch,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
+        ProductMethod::SimulatorsRepair,
         ProductMethod::SimulatorsInstall,
         ProductMethod::SimulatorsCancelInstall,
         ProductMethod::SessionsCreate,
@@ -1422,6 +1434,9 @@ impl ProductMethod {
         ProductMethod::SessionsSetModel,
         ProductMethod::SessionsSetAgent,
         ProductMethod::SessionsStartFresh,
+        ProductMethod::SessionsGetWork,
+        ProductMethod::SessionsAddWork,
+        ProductMethod::SessionsUndoWork,
         ProductMethod::SessionsFork,
         ProductMethod::SessionsGetWebhookCursor,
         ProductMethod::SessionsResetWebhookCursor,
@@ -1901,8 +1916,10 @@ impl ProductMethod {
             "simulators.stop" => Some(ProductMethod::SimulatorsStop),
             "simulators.tap" => Some(ProductMethod::SimulatorsTap),
             "simulators.drag" => Some(ProductMethod::SimulatorsDrag),
+            "simulators.touch" => Some(ProductMethod::SimulatorsTouch),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
+            "simulators.repair" => Some(ProductMethod::SimulatorsRepair),
             "simulators.install" => Some(ProductMethod::SimulatorsInstall),
             "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "sessions.create" => Some(ProductMethod::SessionsCreate),
@@ -1977,6 +1994,9 @@ impl ProductMethod {
             "sessions.setModel" => Some(ProductMethod::SessionsSetModel),
             "sessions.setAgent" => Some(ProductMethod::SessionsSetAgent),
             "sessions.startFresh" => Some(ProductMethod::SessionsStartFresh),
+            "sessions.getWork" => Some(ProductMethod::SessionsGetWork),
+            "sessions.addWork" => Some(ProductMethod::SessionsAddWork),
+            "sessions.undoWork" => Some(ProductMethod::SessionsUndoWork),
             "sessions.fork" => Some(ProductMethod::SessionsFork),
             "sessions.getWebhookCursor" => Some(ProductMethod::SessionsGetWebhookCursor),
             "sessions.resetWebhookCursor" => Some(ProductMethod::SessionsResetWebhookCursor),
@@ -2456,8 +2476,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => "simulators.stop",
             ProductMethod::SimulatorsTap => "simulators.tap",
             ProductMethod::SimulatorsDrag => "simulators.drag",
+            ProductMethod::SimulatorsTouch => "simulators.touch",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
+            ProductMethod::SimulatorsRepair => "simulators.repair",
             ProductMethod::SimulatorsInstall => "simulators.install",
             ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
             ProductMethod::SessionsCreate => "sessions.create",
@@ -2532,6 +2554,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => "sessions.setModel",
             ProductMethod::SessionsSetAgent => "sessions.setAgent",
             ProductMethod::SessionsStartFresh => "sessions.startFresh",
+            ProductMethod::SessionsGetWork => "sessions.getWork",
+            ProductMethod::SessionsAddWork => "sessions.addWork",
+            ProductMethod::SessionsUndoWork => "sessions.undoWork",
             ProductMethod::SessionsFork => "sessions.fork",
             ProductMethod::SessionsGetWebhookCursor => "sessions.getWebhookCursor",
             ProductMethod::SessionsResetWebhookCursor => "sessions.resetWebhookCursor",
@@ -3010,8 +3035,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => Some("simulators.manage"),
             ProductMethod::SimulatorsTap => Some("simulators.manage"),
             ProductMethod::SimulatorsDrag => Some("simulators.manage"),
+            ProductMethod::SimulatorsTouch => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
+            ProductMethod::SimulatorsRepair => Some("simulators.manage"),
             ProductMethod::SimulatorsInstall => Some("simulators.manage"),
             ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
             ProductMethod::SessionsCreate => Some("sessions.change"),
@@ -3086,6 +3113,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => Some("sessions.change"),
             ProductMethod::SessionsSetAgent => Some("sessions.change"),
             ProductMethod::SessionsStartFresh => Some("sessions.change"),
+            ProductMethod::SessionsGetWork => Some("sessions.read"),
+            ProductMethod::SessionsAddWork => Some("sessions.change"),
+            ProductMethod::SessionsUndoWork => Some("sessions.change"),
             ProductMethod::SessionsFork => Some("sessions.change"),
             ProductMethod::SessionsGetWebhookCursor => Some("sessions.manage"),
             ProductMethod::SessionsResetWebhookCursor => Some("sessions.manage"),
@@ -3782,12 +3812,22 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsTouch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::SimulatorsType => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::SimulatorsPress => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsRepair => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4028,6 +4068,9 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::SessionsStartFresh => None,
+            ProductMethod::SessionsGetWork => None,
+            ProductMethod::SessionsAddWork => None,
+            ProductMethod::SessionsUndoWork => None,
             ProductMethod::SessionsFork => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4760,8 +4803,10 @@ impl ProductMethod {
                 | Self::SimulatorsStop
                 | Self::SimulatorsTap
                 | Self::SimulatorsDrag
+                | Self::SimulatorsTouch
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
+                | Self::SimulatorsRepair
                 | Self::SimulatorsInstall
                 | Self::SimulatorsCancelInstall
                 | Self::SessionsCreate
@@ -4802,6 +4847,8 @@ impl ProductMethod {
                 | Self::SessionsSetModel
                 | Self::SessionsSetAgent
                 | Self::SessionsStartFresh
+                | Self::SessionsAddWork
+                | Self::SessionsUndoWork
                 | Self::SessionsFork
                 | Self::SessionsGetWebhookCursor
                 | Self::SessionsResetWebhookCursor
@@ -5018,8 +5065,10 @@ impl ProductMethod {
                 | Self::SimulatorsStop
                 | Self::SimulatorsTap
                 | Self::SimulatorsDrag
+                | Self::SimulatorsTouch
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
+                | Self::SimulatorsRepair
                 | Self::SimulatorsInstall
                 | Self::SimulatorsCancelInstall
                 | Self::SessionsCreate
@@ -5052,6 +5101,8 @@ impl ProductMethod {
                 | Self::SessionsSetModel
                 | Self::SessionsSetAgent
                 | Self::SessionsStartFresh
+                | Self::SessionsAddWork
+                | Self::SessionsUndoWork
                 | Self::SessionsFork
                 | Self::SessionsResetSandbox
                 | Self::SessionsSetProfile
@@ -5365,8 +5416,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => ProductLane::Controls,
             ProductMethod::SimulatorsTap => ProductLane::Requests,
             ProductMethod::SimulatorsDrag => ProductLane::Requests,
+            ProductMethod::SimulatorsTouch => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
+            ProductMethod::SimulatorsRepair => ProductLane::Requests,
             ProductMethod::SimulatorsInstall => ProductLane::Requests,
             ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
             ProductMethod::SessionsCreate => ProductLane::Requests,
@@ -5441,6 +5494,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => ProductLane::Requests,
             ProductMethod::SessionsSetAgent => ProductLane::Requests,
             ProductMethod::SessionsStartFresh => ProductLane::Requests,
+            ProductMethod::SessionsGetWork => ProductLane::Requests,
+            ProductMethod::SessionsAddWork => ProductLane::Requests,
+            ProductMethod::SessionsUndoWork => ProductLane::Requests,
             ProductMethod::SessionsFork => ProductLane::Requests,
             ProductMethod::SessionsGetWebhookCursor => ProductLane::Requests,
             ProductMethod::SessionsResetWebhookCursor => ProductLane::Requests,
@@ -5851,11 +5907,17 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => {
                 within::<nessa_contract_machines::methods::SimulatorsDrag>()
             }
+            ProductMethod::SimulatorsTouch => {
+                within::<nessa_contract_machines::methods::SimulatorsTouch>()
+            }
             ProductMethod::SimulatorsType => {
                 within::<nessa_contract_machines::methods::SimulatorsType>()
             }
             ProductMethod::SimulatorsPress => {
                 within::<nessa_contract_machines::methods::SimulatorsPress>()
+            }
+            ProductMethod::SimulatorsRepair => {
+                within::<nessa_contract_machines::methods::SimulatorsRepair>()
             }
             ProductMethod::SimulatorsInstall => {
                 within::<nessa_contract_machines::methods::SimulatorsInstall>()
@@ -5930,6 +5992,12 @@ impl ProductMethod {
             }
             ProductMethod::SessionsStartFresh => {
                 within::<nessa_contract_sessions::methods::SessionsStartFresh>()
+            }
+            ProductMethod::SessionsAddWork => {
+                within::<nessa_contract_sessions::methods::SessionsAddWork>()
+            }
+            ProductMethod::SessionsUndoWork => {
+                within::<nessa_contract_sessions::methods::SessionsUndoWork>()
             }
             ProductMethod::SessionsFork => {
                 within::<nessa_contract_sessions::methods::SessionsFork>()
@@ -6805,11 +6873,17 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => {
                 decodes::<nessa_contract_machines::methods::SimulatorsDrag>(params)
             }
+            ProductMethod::SimulatorsTouch => {
+                decodes::<nessa_contract_machines::methods::SimulatorsTouch>(params)
+            }
             ProductMethod::SimulatorsType => {
                 decodes::<nessa_contract_machines::methods::SimulatorsType>(params)
             }
             ProductMethod::SimulatorsPress => {
                 decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
+            }
+            ProductMethod::SimulatorsRepair => {
+                decodes::<nessa_contract_machines::methods::SimulatorsRepair>(params)
             }
             ProductMethod::SimulatorsInstall => {
                 decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)
@@ -7032,6 +7106,15 @@ impl ProductMethod {
             }
             ProductMethod::SessionsStartFresh => {
                 decodes::<nessa_contract_sessions::methods::SessionsStartFresh>(params)
+            }
+            ProductMethod::SessionsGetWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsGetWork>(params)
+            }
+            ProductMethod::SessionsAddWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsAddWork>(params)
+            }
+            ProductMethod::SessionsUndoWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsUndoWork>(params)
             }
             ProductMethod::SessionsFork => {
                 decodes::<nessa_contract_sessions::methods::SessionsFork>(params)

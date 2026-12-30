@@ -4,6 +4,7 @@ import {
   isRoomFor,
   mostPasted,
   pastedPieces,
+  provesTouch,
   withInput,
   type PhoneInput,
 } from "../model/phone-inputs"
@@ -19,13 +20,15 @@ export function useInputs({
   source: SimulatorsSource
   phoneId: string
   onTrouble: (trouble: Trouble) => void
-  onWorked: () => void
+  onWorked: (isTouchOn: boolean) => void
 }) {
   const waiting = useRef<readonly PhoneInput[]>([])
   const isSending = useRef(false)
   const told = useRef({ onTrouble, onWorked })
   told.current = { onTrouble, onWorked }
   const isOver = useRef(false)
+  const newestTouch = useRef<string>(undefined)
+  const refusedTouch = useRef<string>(undefined)
   useEffect(() => {
     isOver.current = false
     return () => {
@@ -41,9 +44,10 @@ export function useInputs({
         waiting.current = waiting.current.slice(1)
         const answer = await source.input(phoneId, next)
         if (isOver.current) return
-        if (answer.ok) told.current.onWorked()
+        if (answer.ok) told.current.onWorked(provesTouch(next))
         else {
           waiting.current = []
+          refusedTouch.current = newestTouch.current
           told.current.onTrouble(troubleOf("input", answer))
         }
       }
@@ -54,6 +58,8 @@ export function useInputs({
   const press = useCallback(
     (input: PhoneInput, isRepeat = false) => {
       if (isRepeat && waiting.current.length > 0) return
+      if (input.kind === "touch" && input.touchId === refusedTouch.current) return
+      if (input.kind === "touch") newestTouch.current = input.touchId
       waiting.current = withInput(waiting.current, input, source.limits)
       void send()
     },
