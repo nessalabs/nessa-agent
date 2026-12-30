@@ -78,9 +78,7 @@ export default function QuoteSelectionPill({
         onValueChange={(typed) => {
           if (!spoken.isLive) onCommentChange(typed)
         }}
-        onKeyDownCapture={(event) => {
-          if (event.target === field.current) spoken.onKeyDown(event)
-        }}
+        data-speaking={spoken.isLive || undefined}
         onSubmit={(words) => (spoken.isLive ? spoken.done() : onSubmit(words))}
       >
         <SpeakButton spoken={spoken} />

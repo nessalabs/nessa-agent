@@ -120,7 +120,6 @@ export function ReplyPill({
           }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (spoken.onKeyDown(event)) return
             if (event.key === "Escape") {
               event.preventDefault()
               onLeave()

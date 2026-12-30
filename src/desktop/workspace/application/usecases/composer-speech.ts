@@ -1,4 +1,4 @@
-import { spokenInto, type SpokenMark } from "../../model/spoken-words"
+import { placeOfWords, spokenInto, type SpokenMark } from "../../model/spoken-words"
 import {
   draftOf,
   entry,
@@ -20,19 +20,16 @@ export function spokenMark(
   return { at, revision: revisionOf(state, sessionId) }
 }
 
-function placeOfWords(
-  state: WorkspaceState,
-  sessionId: string,
-  mark: SpokenMark,
-): number {
-  return mark.revision === revisionOf(state, sessionId)
-    ? mark.at
-    : (entry(state.composerText, sessionId)?.text.length ?? 0)
-}
+const draftNow = (state: WorkspaceState, sessionId: string) => ({
+  text: entry(state.composerText, sessionId)?.text ?? "",
+  revision: revisionOf(state, sessionId),
+})
 
 export function wordsAt(state: WorkspaceState, sessionId: string): number | null {
   const speech = entry(state.composerSpeech, sessionId)
-  return speech?.phase === "speaking" ? placeOfWords(state, sessionId, speech.mark) : null
+  return speech?.phase === "speaking"
+    ? placeOfWords(speech.mark, draftNow(state, sessionId))
+    : null
 }
 
 export function undoneAt(state: WorkspaceState, sessionId: string): number | null {
@@ -49,8 +46,9 @@ function withWords(
   mark: SpokenMark,
   words: string,
 ): WorkspaceState {
-  const text = entry(state.composerText, sessionId)?.text ?? ""
-  const at = placeOfWords(state, sessionId, mark)
+  const now = draftNow(state, sessionId)
+  const { text } = now
+  const at = placeOfWords(mark, now)
   return composerTextChanged(state, { sessionId, text: spokenInto(text, at, words) })
 }
 
@@ -98,7 +96,7 @@ export function speechCancelled(
               mark: spokenMark(
                 state,
                 sessionId,
-                placeOfWords(state, sessionId, speech.mark),
+                placeOfWords(speech.mark, draftNow(state, sessionId)),
               ),
               words,
             },

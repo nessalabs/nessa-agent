@@ -1,4 +1,3 @@
-import { SpeakButton, useSpokenBox } from "../../dictation"
 import {
   isValidElement,
   useEffect,
@@ -20,11 +19,14 @@ import {
   UserCheck,
 } from "lucide-react"
 import type { GithubFeedComment } from "@nessa/client/internal"
+import { SpeakButton, useSpokenBox } from "../../dictation"
 import { formatAge, initialsOf, type FeedItem } from "../model/github-issues-model"
 import { safeHttpsUrl } from "../model/safe-https-url"
 import { splitGithubMarkdown } from "../model/github-markdown"
 import { useGithubOpenUrl } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
+
+const COMMENT_LIMIT = 8192
 
 function extractPlainText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node)
@@ -141,8 +143,9 @@ export function GithubActivity({
   const spoken = useSpokenBox({
     name: "a comment",
     text: draft,
-    onText: setDraft,
+    onText: (written) => setDraft(written.slice(0, COMMENT_LIMIT)),
     field: composerRef,
+    isSending: sendingDraft,
   })
 
   const mountedRef = useRef(true)
@@ -437,14 +440,13 @@ export function GithubActivity({
           ref={composerRef}
           value={spoken.shown}
           readOnly={spoken.isLive}
-          maxLength={8192}
+          maxLength={COMMENT_LIMIT}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
           disabled={sendingDraft}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={spoken.onKeyDown}
         />
-        <SpeakButton spoken={spoken} disabled={sendingDraft} />
+        <SpeakButton spoken={spoken} className="gh-act-tool" />
         <button
           type="button"
           className="gh-act-tool"

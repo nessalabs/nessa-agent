@@ -129,7 +129,6 @@ export default function QuoteCard({
             aria-describedby={refused ? `${id}-full` : undefined}
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
-              if (spoken.onKeyDown(event)) return
               if (event.key !== "Enter" || event.shiftKey || composing(event)) return
               event.preventDefault()
               finish()

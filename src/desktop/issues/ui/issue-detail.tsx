@@ -887,9 +887,11 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
   useLayoutEffect(() => field.current?.focus(), [])
   const spoken = useSpokenBox({
     name: "an answer",
+    about: own.askId,
     text: own.text,
     onText: own.write,
     field,
+    isSending: own.sending,
   })
   const ready =
     own.text.trim().length > 0 && !own.sending && !own.unsure && !spoken.isLive
@@ -923,7 +925,6 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         disabled={own.sending}
         onChange={(event) => own.write(event.target.value)}
         onKeyDown={(event) => {
-          if (spoken.onKeyDown(event)) return
           if (event.key === "Escape") {
             event.preventDefault()
             own.cancel()
@@ -938,7 +939,7 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         {own.failure ? (
           <span className="issue-comment-problem">{own.failure}</span>
         ) : null}
-        <SpeakButton spoken={spoken} disabled={own.sending} />
+        <SpeakButton spoken={spoken} />
         <Button
           type="submit"
           variant="inverse"
@@ -995,7 +996,13 @@ function useComment(
 function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }) {
   const { text, setText, sending, problem } = comment
   const field = useRef<HTMLTextAreaElement>(null)
-  const spoken = useSpokenBox({ name: "a comment", text, onText: setText, field })
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text,
+    onText: setText,
+    field,
+    isSending: sending,
+  })
   const send = () => {
     if (text.trim().length === 0) field.current?.focus()
     else void comment.send()
@@ -1016,7 +1023,6 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
         readOnly={spoken.isLive}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (spoken.onKeyDown(event)) return
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             send()
@@ -1025,7 +1031,7 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
       />
       <div className="issue-comment-actions">
         {problem ? <span className="issue-comment-problem">{problem}</span> : null}
-        <SpeakButton spoken={spoken} disabled={sending} />
+        <SpeakButton spoken={spoken} />
         <Button
           type="submit"
           variant="inverse"

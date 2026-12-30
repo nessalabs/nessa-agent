@@ -55,3 +55,9 @@
   > [data-slot="selection-tooltip-row"]:has([data-speak]) {
   min-width: 300px;
 }
+
+.workspace-quote-selection
+  [data-speaking="true"]
+  > [data-slot="selection-tooltip-compose-submit"] {
+  opacity: 0.4;
+}

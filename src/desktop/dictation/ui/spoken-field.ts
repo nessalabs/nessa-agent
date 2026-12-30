@@ -1,22 +1,24 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
-  type KeyboardEvent,
   type RefObject,
 } from "react"
 import { composing } from "../../ui/composing"
 import { caretAfterWords, spokenParts } from "../../workspace/model/spoken-words"
 import { allWords } from "../model/dictation"
 import { useComposerDictation, useWindowDictation } from "./dictation-context"
+import { ignoreUntilReleased } from "./held-key"
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 
 export type SpokenMicrophone = {
   readonly press: () => void
+  readonly isOff: boolean
 } & (
   | { readonly phase: "idle" | "asking" | "listening" | "finishing" }
   | { readonly phase: "elsewhere"; readonly title: string }
@@ -26,7 +28,6 @@ export interface SpokenField {
   readonly shown: string
   readonly isLive: boolean
   readonly done: () => void
-  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean
   readonly microphone: SpokenMicrophone | undefined
 }
 
@@ -40,6 +41,11 @@ interface Speech {
   readonly cancel: () => void
   readonly undo: () => number | null
 }
+
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLElement && target.isContentEditable)
 
 const caretIn = (field: Field | null, text: string) =>
   field && field === field.ownerDocument.activeElement
@@ -57,6 +63,7 @@ function useSpeechIn(
   speech: Speech | undefined,
   text: string,
   field: RefObject<Field | null>,
+  isSending = false,
 ): SpokenField {
   const phase = speech?.phase
   const isLive = phase === "listening" || phase === "finishing"
@@ -93,46 +100,70 @@ function useSpeechIn(
     else if (phase === "listening") speech.done()
     field.current?.focus({ preventScroll: true })
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (!speech || composing(event)) return false
+  const keys = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const box = field.current
+    const { target } = event
+    if (!speech || !box) return
+    if (composing({ nativeEvent: event, keyCode: event.keyCode })) return
+    const isInBox = target === box
+    const isUnclaimed = target === box.ownerDocument.body
+    const isOnMicrophone = target instanceof Element && target.matches("[data-speak]")
     const isWaiting = isLive || phase === "asking"
-    const isUndo =
-      event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey
-    if (event.key === "Escape" && isWaiting) speech.cancel()
-    else if (event.key === "Enter" && isLive && !event.shiftKey) {
-      if (!event.repeat) speech.done()
-    } else if (isUndo && !isLive) {
-      const undoneAt = speech.undo()
-      if (undoneAt === null) return false
+    if (event.key === "Escape" && isWaiting) {
+      if (!isInBox && !isUnclaimed && !isOnMicrophone) return
+      speech.cancel()
+    } else if (event.key === "Enter" && isLive) {
+      const isSend = (event.metaKey || event.ctrlKey) && !isEditable(target)
+      if (!isInBox && !isUnclaimed && !isSend) return
+      speech.done()
+    } else {
+      const isUndo =
+        event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey
+      const undoneAt = isUndo && isInBox && !isLive ? speech.undo() : null
+      if (undoneAt === null) return
       last.current = { text, at: undoneAt }
-    } else return false
+    }
     event.preventDefault()
-    event.stopPropagation()
-    return true
-  }
+    event.stopImmediatePropagation()
+    ignoreUntilReleased(event.key, window)
+  })
+  const isHeard = speech !== undefined
+  useEffect(() => {
+    if (!isHeard) return
+    window.addEventListener("keydown", keys, true)
+    return () => window.removeEventListener("keydown", keys, true)
+  }, [isHeard])
   const microphone = ((): SpokenMicrophone | undefined => {
     if (!speech) return undefined
     return speech.phase === "elsewhere"
-      ? { phase: "elsewhere", title: speech.title, press }
-      : { phase: speech.phase, press }
+      ? { phase: "elsewhere", title: speech.title, press, isOff: true }
+      : {
+          phase: speech.phase,
+          press,
+          isOff: phase === "finishing" || (isSending && phase === "idle"),
+        }
   })()
-  return { shown, isLive, done: () => speech?.done(), onKeyDown, microphone }
+  return { shown, isLive, done: () => speech?.done(), microphone }
 }
 
 export function useSpokenBox({
   name,
+  about = "",
   text,
   onText,
   field,
   isOpen = true,
+  isSending = false,
 }: {
   name: string
+  about?: string
   text: string
   onText: (text: string) => void
   field: RefObject<Field | null>
   isOpen?: boolean
+  isSending?: boolean
 }): SpokenField {
-  const id = `box:${useId()}`
+  const id = `box:${useId()}:${about}`
   const dictation = useWindowDictation()
   const { controller, boxes, snapshot, titleOf } = dictation ?? {}
   const latest = useRef({ text, onText })
@@ -150,6 +181,10 @@ export function useSpokenBox({
       close()
     }
   }, [controller, boxes, isOpen, id, name, field])
+  useLayoutEffect(() => boxes?.changed(id), [boxes, id, text])
+  useEffect(() => {
+    if (isSending) controller?.leave(id)
+  }, [controller, isSending, id])
   const speakingIn = snapshot?.sessionId ?? null
   const isHere = speakingIn === id
   const speech = useMemo((): Speech | undefined => {
@@ -160,7 +195,7 @@ export function useSpokenBox({
     return {
       phase: isElsewhere ? "elsewhere" : phase === "getting" ? "asking" : phase,
       title: (isElsewhere && titleOf(speakingIn)?.trim()) || "a new chat",
-      at: boxes.wordsAt(id),
+      at: 0,
       heard: allWords(heard),
       press: (at) => controller.press(id, at),
       done: () => controller.done(),
@@ -168,7 +203,8 @@ export function useSpokenBox({
       undo: () => boxes.undo(id),
     }
   }, [controller, boxes, snapshot, isOpen, speakingIn, isHere, titleOf, id])
-  return useSpeechIn(speech, text, field)
+  const placed = speech && isHere ? { ...speech, at: boxes?.wordsAt(id) ?? 0 } : speech
+  return useSpeechIn(placed, text, field, isSending)
 }
 
 export function useSpokenReply(

@@ -107,6 +107,12 @@ export function DecisionPill({
   }, [typing, needs])
   const spoken = useSpokenBox({
     name: field?.kind === "note" ? "a note" : "an answer",
+    about: [
+      decision.sessionId,
+      decision.item,
+      field?.kind,
+      field?.kind === "note" ? field.letter : "",
+    ].join(":"),
     text: field?.text ?? "",
     onText: onOwnText,
     field: ownField,
@@ -214,7 +220,6 @@ export function DecisionPill({
               data-decisions-own={field.kind}
               onChange={(event) => onOwnText(event.target.value)}
               onKeyDown={(event) => {
-                if (spoken.onKeyDown(event)) return
                 if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -232,7 +237,7 @@ export function DecisionPill({
                 }
               }}
             />
-            <SpeakButton spoken={spoken} />
+            <SpeakButton spoken={spoken} className="decision-pill-icon" />
             <Button
               size="icon-sm"
               className="decision-pill-send"

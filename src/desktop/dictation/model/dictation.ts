@@ -59,7 +59,7 @@ export function dictationNotice(
   problem: DictationProblem,
   kept: boolean,
 ): DictationNotice {
-  const isKept = kept ? "The words so far are in your message." : undefined
+  const isKept = kept ? "The words so far were kept." : undefined
   switch (problem) {
     case "microphone-busy":
       return {

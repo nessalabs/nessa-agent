@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Dialog } from "@nessa-ui/react/dialog"
 import { act, useRef, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -24,10 +25,25 @@ afterEach(async () => {
   host.remove()
 })
 
-function Box({ name, starts, left }: { name: string; starts: string; left: () => void }) {
+interface Around {
+  readonly starts?: string
+  readonly left?: () => void
+  readonly sent?: (text: string) => void
+  readonly about?: string
+  readonly isSending?: boolean
+}
+
+function Box({
+  name,
+  starts = "Ship it.",
+  left,
+  sent,
+  about,
+  isSending,
+}: Around & { name: string }) {
   const [text, setText] = useState(starts)
   const field = useRef<HTMLTextAreaElement>(null)
-  const spoken = useSpokenBox({ name, text, onText: setText, field })
+  const spoken = useSpokenBox({ name, about, text, onText: setText, field, isSending })
   return (
     <form data-box={name}>
       <textarea
@@ -36,8 +52,8 @@ function Box({ name, starts, left }: { name: string; starts: string; left: () =>
         readOnly={spoken.isLive}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (spoken.onKeyDown(event)) return
-          if (event.key === "Escape") left()
+          if (event.key === "Escape") left?.()
+          if (event.key === "Enter") sent?.(text)
         }}
       />
       <SpeakButton spoken={spoken} />
@@ -49,14 +65,14 @@ const store = testStore(fakeSource())
 async function show(
   dictation: WindowDictation,
   boxes: readonly string[],
-  { starts = "Ship it.", left = vi.fn() }: { starts?: string; left?: () => void } = {},
+  around: Around = {},
 ) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <DictationProvider dictation={dictation}>
           {boxes.map((name) => (
-            <Box key={name} name={name} starts={starts} left={left} />
+            <Box key={name} name={name} {...around} />
           ))}
         </DictationProvider>
       </Provider>,
@@ -75,14 +91,16 @@ const press = async (name?: string) => {
   await act(async () => microphone(name).click())
   await act(async () => settle(5))
 }
-const key = async (init: KeyboardEventInit) => {
+const key = async (init: KeyboardEventInit, target: Element = field()) => {
   await act(async () => {
-    field().dispatchEvent(
+    target.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
     )
   })
   await act(async () => settle(5))
 }
+const release = (init: KeyboardEventInit) =>
+  field().dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, ...init }))
 
 it("[DICTATE-005|unit|only-with-the-model] offers no microphone before the speech model is here", async () => {
   await show(sampleDictation({ model: { kind: "missing", problem: null } }), ["a note"])
@@ -128,4 +146,69 @@ it("[DICTATE-005|unit|closing-cancels] closing the box ends the speaking", async
   expect(field("a comment").value).toBe("Ship it.")
   await press("a comment")
   expect(microphone("a comment").dataset.speak).toBe("listening")
+})
+
+it("[DICTATE-005|unit|escape-cancels-first] Escape cancels the speaking and leaves the window around the box open", async () => {
+  const closed = vi.fn()
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <DictationProvider dictation={sampleDictation()}>
+          <Dialog open onOpenChange={closed} title="An issue">
+            <Box name="a note" />
+          </Dialog>
+        </DictationProvider>
+      </Provider>,
+    ),
+  )
+  await act(async () => settle(5))
+  const box = document.querySelector<HTMLTextAreaElement>("textarea")
+  const speak = document.querySelector<HTMLButtonElement>("[data-speak]")
+  if (!box || !speak) throw new Error("the dialog drew no box")
+  await act(async () => speak.click())
+  await act(async () => settle(5))
+  expect(speak.dataset.speak).toBe("listening")
+  await key({ key: "Escape" }, box)
+  expect(speak.dataset.speak).toBe("idle")
+  await key({ key: "Escape", repeat: true }, box)
+  expect(closed).not.toHaveBeenCalled()
+  await key({ key: "Escape" }, box)
+  expect(closed).toHaveBeenCalledWith(false)
+})
+
+it.each([{}, { shiftKey: true }, { metaKey: true }, { shiftKey: true, metaKey: true }])(
+  "[DICTATE-005|unit|words-land-in-the-box] Return with %o is Done, and holding it sends nothing",
+  async (held) => {
+    const sent = vi.fn()
+    await show(sampleDictation(), ["a note"], { sent })
+    await press()
+    await key({ key: "Enter", ...held })
+    await key({ key: "Enter", repeat: true, ...held })
+    expect(microphone().dataset.speak).toBe("idle")
+    expect(sent).not.toHaveBeenCalled()
+    release({ key: "Enter" })
+    await key({ key: "Enter" })
+    expect(sent).toHaveBeenCalledExactlyOnceWith("Ship it. It is Monday, not Friday.")
+  },
+)
+
+it("[DICTATE-005|unit|closing-cancels] sending ends the speaking and turns the microphone off", async () => {
+  const dictation = sampleDictation()
+  await show(dictation, ["a note"])
+  await press()
+  await show(dictation, ["a note"], { isSending: true })
+  expect(dictation.controller.snapshot().phase).toBe("idle")
+  expect(field().value).toBe("Ship it.")
+  expect(microphone().disabled).toBe(true)
+})
+
+it("[DICTATE-005|unit|closing-cancels] words for one question never land in the next", async () => {
+  const dictation = sampleDictation()
+  await show(dictation, ["a note"], { about: "one" })
+  await press()
+  await show(dictation, ["a note"], { about: "two" })
+  expect(dictation.controller.snapshot().phase).toBe("idle")
+  expect(field().value).toBe("Ship it.")
+  await key({ key: "z", metaKey: true })
+  expect(field().value).toBe("Ship it.")
 })

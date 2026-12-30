@@ -23,15 +23,13 @@ function words(microphone: SpokenMicrophone): { label: string; tip: string } {
 
 export function SpeakButton({
   spoken: { microphone },
-  disabled = false,
   className,
 }: {
   spoken: SpokenField
-  disabled?: boolean
   className?: string
 }) {
   if (!microphone) return null
-  const { phase, press } = microphone
+  const { phase, press, isOff } = microphone
   const { label, tip } = words(microphone)
   const isLive = phase === "listening" || phase === "finishing"
   return (
@@ -41,9 +39,7 @@ export function SpeakButton({
       className={className ? `desktop-speak ${className}` : "desktop-speak"}
       aria-label={label}
       data-speak={phase}
-      disabled={
-        phase === "elsewhere" || phase === "finishing" || (disabled && phase === "idle")
-      }
+      disabled={isOff}
       {...tooltip(tip, { side: "above" })}
       onMouseDown={(event) => event.preventDefault()}
       onClick={press}

@@ -86,10 +86,12 @@ export function ReasonDock({
   const kind = step.kind
   const spoken = useSpokenBox({
     name: "a reason",
+    about: pending.askId,
     text: step.kind === "why" ? step.text : "",
     onText: (text) => setStep({ kind: "why", text }),
     field,
     isOpen: shown && step.kind === "why",
+    isSending: step.kind === "why" && step.busy === true,
   })
   useEffect(() => {
     if (kind !== "saved") return
@@ -186,7 +188,6 @@ export function ReasonDock({
             data-decisions-why=""
             onChange={(event) => setStep({ kind: "why", text: event.target.value })}
             onKeyDown={(event) => {
-              if (spoken.onKeyDown(event)) return
               if (event.key === "Escape") {
                 event.preventDefault()
                 event.stopPropagation()
@@ -199,7 +200,7 @@ export function ReasonDock({
               }
             }}
           />
-          <SpeakButton spoken={spoken} disabled={step.busy === true} />
+          <SpeakButton spoken={spoken} className="decision-pill-icon" />
           <Button
             size="icon-sm"
             className="decision-pill-send"

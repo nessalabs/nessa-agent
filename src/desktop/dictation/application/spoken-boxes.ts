@@ -1,4 +1,8 @@
-import { spokenInto } from "../../workspace/model/spoken-words"
+import {
+  placeOfWords,
+  spokenInto,
+  type SpokenMark,
+} from "../../workspace/model/spoken-words"
 import type { DictationDrafts } from "./ports"
 
 export interface SpokenBox {
@@ -8,22 +12,26 @@ export interface SpokenBox {
   readonly show: () => void
 }
 
-interface Mark {
-  readonly id: string
-  readonly at: number
-  readonly text: string
+interface OpenBox {
+  readonly box: SpokenBox
+  text: string
+  revision: number
 }
 
 export class SpokenBoxes {
-  private readonly boxes = new Map<string, SpokenBox>()
-  private marked: Mark | null = null
-  private spokenTo: Mark | null = null
-  private cancelled: (Mark & { readonly words: string }) | null = null
+  private readonly boxes = new Map<string, OpenBox>()
+  private spokenTo: { readonly id: string; readonly mark: SpokenMark } | null = null
+  private cancelled: {
+    readonly id: string
+    readonly mark: SpokenMark
+    readonly words: string
+  } | null = null
 
   open(id: string, box: SpokenBox): () => void {
-    this.boxes.set(id, box)
+    const opened = { box, text: box.text(), revision: 0 }
+    this.boxes.set(id, opened)
     return () => {
-      if (this.boxes.get(id) !== box) return
+      if (this.boxes.get(id) !== opened) return
       this.boxes.delete(id)
       if (this.spokenTo?.id === id) this.spokenTo = null
       if (this.cancelled?.id === id) this.cancelled = null
@@ -31,62 +39,77 @@ export class SpokenBoxes {
   }
 
   find(id: string): SpokenBox | undefined {
-    return this.boxes.get(id)
+    return this.boxes.get(id)?.box
+  }
+
+  changed(id: string): void {
+    this.now(id)
   }
 
   speaking(): string | null {
     return this.spokenTo?.id ?? null
   }
 
-  mark(id: string, at: number): void {
-    this.marked = { id, at, text: this.boxes.get(id)?.text() ?? "" }
+  mark(id: string, at: number): SpokenMark {
+    return { at, revision: this.now(id).revision }
   }
 
-  begin(id: string): boolean {
-    if (!this.boxes.has(id) || this.spokenTo || this.marked?.id !== id) return false
-    this.spokenTo = this.placed(this.marked)
+  begin(id: string, mark: SpokenMark): boolean {
+    if (!this.boxes.has(id) || this.spokenTo) return false
+    this.spokenTo = { id, mark }
     this.cancelled = null
     return true
   }
 
   end(id: string, words: string): void {
     const mark = this.taken(id)
-    if (mark) this.write(mark, words)
+    if (mark) this.write(id, mark, words)
   }
 
   cancel(id: string, words: string): void {
     const mark = this.taken(id)
-    if (mark && words.trim() !== "") this.cancelled = { ...this.placed(mark), words }
+    if (mark && words.trim() !== "")
+      this.cancelled = { id, mark: this.mark(id, this.placeOf(id, mark)), words }
   }
 
   undo(id: string): number | null {
     const { cancelled } = this
     if (cancelled?.id !== id) return null
     this.cancelled = null
-    if (this.boxes.get(id)?.text() !== cancelled.text) return null
-    this.write(cancelled, cancelled.words)
-    return cancelled.at
+    if (cancelled.mark.revision !== this.now(id).revision) return null
+    this.write(id, cancelled.mark, cancelled.words)
+    return cancelled.mark.at
   }
 
   wordsAt(id: string): number {
-    return this.spokenTo?.id === id ? this.placed(this.spokenTo).at : 0
+    return this.spokenTo?.id === id ? this.placeOf(id, this.spokenTo.mark) : 0
   }
 
-  private taken(id: string): Mark | null {
-    const mark = this.spokenTo
-    if (mark?.id !== id) return null
+  private now(id: string): { readonly text: string; readonly revision: number | null } {
+    const opened = this.boxes.get(id)
+    if (!opened) return { text: "", revision: null }
+    const text = opened.box.text()
+    if (text !== opened.text) {
+      opened.text = text
+      opened.revision += 1
+    }
+    return opened
+  }
+
+  private placeOf(id: string, mark: SpokenMark): number {
+    return placeOfWords(mark, this.now(id))
+  }
+
+  private taken(id: string): SpokenMark | null {
+    if (this.spokenTo?.id !== id) return null
+    const { mark } = this.spokenTo
     this.spokenTo = null
     return mark
   }
 
-  private placed(mark: Mark): Mark {
-    const text = this.boxes.get(mark.id)?.text() ?? ""
-    return text === mark.text ? mark : { id: mark.id, at: text.length, text }
-  }
-
-  private write(mark: Mark, words: string): void {
-    const { at, text } = this.placed(mark)
-    if (words.trim() !== "") this.boxes.get(mark.id)?.write(spokenInto(text, at, words))
+  private write(id: string, mark: SpokenMark, words: string): void {
+    if (words.trim() === "") return
+    this.find(id)?.write(spokenInto(this.now(id).text, this.placeOf(id, mark), words))
   }
 }
 
@@ -96,14 +119,10 @@ export function draftsAndBoxes(
 ): DictationDrafts {
   const isBox = (id: string) => boxes.find(id) !== undefined
   return {
-    mark: (id, at) => {
-      if (!isBox(id)) return drafts.mark(id, at)
-      boxes.mark(id, at)
-      return { at, revision: null }
-    },
+    mark: (id, at) => (isBox(id) ? boxes.mark(id, at) : drafts.mark(id, at)),
     begin: (id, mark) =>
       isBox(id)
-        ? drafts.speaking() === null && boxes.begin(id)
+        ? drafts.speaking() === null && boxes.begin(id, mark)
         : boxes.speaking() === null && drafts.begin(id, mark),
     speaking: () => boxes.speaking() ?? drafts.speaking(),
     end: (id, words) => (isBox(id) ? boxes.end(id, words) : drafts.end(id, words)),

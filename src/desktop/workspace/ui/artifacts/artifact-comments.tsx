@@ -88,7 +88,17 @@ export function CommentsRail({
       setAsk(true)
     setText(typed)
   }
-  const spoken = useSpokenBox({ name: "a comment", text, onText: write, field })
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text,
+    onText: write,
+    field,
+    isSending: sending,
+  })
+  const unsent = text.trim() !== "" || sending || spoken.isLive
+  useEffect(() => {
+    onUnsent(unsent)
+  }, [unsent, onUnsent])
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const [width, setWidth] = artifactCommentsWidth.usePreference()
@@ -113,10 +123,6 @@ export function CommentsRail({
     setReplyTo(undefined)
     field.current?.focus()
   }, [draft])
-  const unsent = text.trim() !== "" || sending
-  useEffect(() => {
-    onUnsent(unsent)
-  }, [unsent, onUnsent])
   useEffect(() => () => onUnsent(false), [onUnsent])
   const shown = threadsShown(comments, draft?.thread)
   const newThreads = pending.filter((row) => row.replyTo === undefined)
@@ -342,7 +348,6 @@ export function CommentsRail({
               readOnly={spoken.isLive}
               onChange={(event) => write(event.target.value)}
               onKeyDown={(event) => {
-                if (spoken.onKeyDown(event)) return
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
                   void send()
@@ -361,17 +366,13 @@ export function CommentsRail({
                   Ask agent
                 </button>
               ) : null}
-              <SpeakButton
-                spoken={spoken}
-                disabled={sending}
-                className="artifact-speak"
-              />
+              <SpeakButton spoken={spoken} className="artifact-speak" />
               <button
                 type="submit"
                 className="artifact-send"
                 aria-label="Send"
                 disabled={sending || spoken.isLive}
-                data-empty={text.trim() === "" || undefined}
+                data-empty={spoken.shown.trim() === "" || undefined}
               >
                 <ArrowUp />
               </button>

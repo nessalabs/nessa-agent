@@ -6,7 +6,7 @@ status: implemented
 summary: Done puts the spoken words into the draft of the chat they were spoken
   in, also when another chat is open; Cancel leaves the draft as it was.
 parent: desktop-chat
-sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
+sourceRevision: "7af1a57d4f6e741f4ab9625b289494cbea81b03d"
 sources:
   - src/desktop/dictation/application/dictation-controller.ts
   - src/desktop/dictation/application/dictation-controller.test.ts
@@ -42,9 +42,9 @@ model:
   spec: tla/services/desktop/chat/ComposerDictation.tla
   config: tla/services/desktop/chat/ComposerDictation.cfg
 modelCheck:
-  sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
+  sourceRevision: "7af1a57d4f6e741f4ab9625b289494cbea81b03d"
   checker: tlc-1.7.4
-  date: 2026-12-30T03:11:48.651Z
+  date: 2026-12-30T03:42:14.584Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
   modelDigest: 761c10f17b4adae96e39a6863d5fa58ee26fde01ffbb654b37c10e28e790a3d9
   states: 1610
@@ -145,9 +145,9 @@ The workspace distinguishes a composer selection from who sent the message. Home
 The boxes that open over text or beside it have the microphone too: a comment on selected words, a quote's comment, an artifact's comments, a reply in the Agents overview, an issue's comment and answer, a comment on a GitHub issue, and the answers and reasons in Decisions. They share the one attempt of the window.
 
 - **Only with the model already here.** A small box shows no microphone until the speech model is on this computer, so it never starts a download.
-- **The box owns its words.** They go into its own text at the cursor, by the same rules as in a message. The Agents reply is the exception, because its text is the chat's draft.
-- **Closing is Cancel.** A box and its text go away together, so nothing is left to write into. Closing the box in any way ends the attempt, gives the microphone back and drops the words. This differs from a chat, whose draft stays when another chat opens.
-- **Escape cancels the speaking first.** Only the next Escape closes the box. Return means Done, and Send waits as it does in a message.
+- **The box owns its words.** They go into its own text at the cursor, by the same rules as in a message. Once the text has changed in between, they go to its end, and cancelled words can no longer be brought back. The Agents reply is the exception, because its text is the chat's draft.
+- **Closing is Cancel.** A box and its text go away together, so nothing is left to write into. Closing the box in any way ends the attempt, gives the microphone back and drops the words. Sending what the box holds does the same, and so does asking it about something else. This differs from a chat, whose draft stays when another chat opens. The Agents reply again follows the chat: the speaking goes on after the reply closes.
+- **Escape cancels the speaking first.** Only the next Escape closes the box or the window around it. Return means Done, with any key held beside it, and Send waits as it does in a message. The key does nothing more until it is let go, so holding it never sends.
 - **One at a time.** While words go somewhere else, the microphone of a box says where and does nothing. The microphone of a composer leads back to the box.
 
 ```mermaid card=lifecycle title="A small box while it is spoken into"

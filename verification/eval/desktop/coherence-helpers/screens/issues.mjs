@@ -10,7 +10,15 @@ import {
   issuesLayout,
 } from "../shared.mjs"
 
-async function openTaskPage(page) {
+async function speakBeside(page, box) {
+  const speak = page.locator(`${box} [data-speak]`).last()
+  await speak.evaluate((button) => button.scrollIntoView({ block: "center" }))
+  await speak.click()
+  await page.locator('[data-speak="listening"]').waitFor()
+  await page.waitForTimeout(600)
+}
+
+async function openTaskPage(page, row = page.locator('[id^="issue-row-"]').first()) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
   await page.getByRole("button", { name: "Layout", exact: true }).click()
@@ -19,7 +27,7 @@ async function openTaskPage(page) {
   await page.locator(css.settings).waitFor({ state: "detached" })
   await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
   await page.getByRole("region", { name: "Tasks", exact: true }).waitFor()
-  await page.locator('[id^="issue-row-"]').first().click()
+  await row.click()
   await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
 }
 
@@ -620,7 +628,7 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: openTaskPage,
+    open: (page) => openTaskPage(page),
     sources: [
       "src/desktop/issues/ui/issue-texts.tsx",
       "src/desktop/issues/ui/issue-page.tsx",
@@ -636,12 +644,44 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await openTaskPage(page)
-      const speak = page.locator(".issue-comment-actions [data-speak]").last()
-      await speak.scrollIntoViewIfNeeded()
-      await speak.click()
-      await page.locator('[data-speak="listening"]').waitFor()
-      await page.waitForTimeout(600)
+      await speakBeside(page, ".issue-comment-actions")
     },
     sources: ["src/desktop/dictation/ui/", "src/desktop/issues/ui/issue-detail.tsx"],
+  },
+  {
+    name: "speak-issue-answer",
+    page: "/desktop.html?says=Play it once, then leave it off.",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openTaskPage(page, page.locator('[id^="issue-row-"]').nth(3))
+      await page.getByRole("button", { name: "Write it" }).click()
+      await speakBeside(page, "[data-answering]")
+    },
+    sources: ["src/desktop/dictation/ui/", "src/desktop/issues/ui/issue-detail.tsx"],
+  },
+  {
+    name: "speak-github-comment",
+    page: "/desktop.html?says=Can we ship this on Monday?",
+    ready: '[aria-label="Show places"]',
+    size: { width: 1200, height: 800 },
+    open: async (page) => {
+      await page.getByLabel("Show places").first().click()
+      await page
+        .getByRole("button", { name: /^Issues/ })
+        .first()
+        .click()
+      await page.getByRole("button", { name: "Pull requests" }).click()
+      await page
+        .getByText(/^Give each running job/)
+        .first()
+        .click()
+      await speakBeside(page, ".gh-act-composer")
+    },
+    sources: [
+      "src/desktop/dictation/ui/",
+      "src/desktop/github-issues/ui/github-activity.tsx",
+      "src/desktop/github-issues/ui/github-issues.css",
+    ],
   },
 ]

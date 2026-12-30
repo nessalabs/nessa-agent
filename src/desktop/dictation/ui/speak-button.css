@@ -1,6 +1,8 @@
-.desktop-speak {
+:where(.desktop-speak) {
+  --nessa-button-plain-ink: var(--desktop-muted);
+
   flex: none;
-  color: var(--desktop-muted);
+  border-radius: var(--desktop-radius-pill);
 }
 
 .desktop-speak:disabled:has(.desktop-listening-bars) {

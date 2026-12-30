@@ -152,6 +152,7 @@ function AnsweredRow({
     onText: setWords,
     field,
     isOpen: changing,
+    isSending: followUp.busy,
   })
   const delivered = () => {
     onSent()
@@ -213,7 +214,6 @@ function AnsweredRow({
               data-decisions-change-input=""
               onChange={(event) => setWords(event.target.value)}
               onKeyDown={(event) => {
-                if (spoken.onKeyDown(event)) return
                 if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -221,7 +221,7 @@ function AnsweredRow({
                 }
               }}
             />
-            <SpeakButton spoken={spoken} disabled={followUp.busy} />
+            <SpeakButton spoken={spoken} />
             <Button
               type="submit"
               size="icon-sm"
