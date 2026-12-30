@@ -44,7 +44,6 @@ const NOT_KNOWN: &str = "";
 
 struct AppThing {
     element: Element,
-    role: Role,
     is_settings: bool,
 }
 
@@ -68,11 +67,17 @@ fn role_of(element: &Element) -> Result<Option<Role>, Cannot> {
     Ok(role.filter(|_| element.can_be_pressed().unwrap_or(false)))
 }
 
-fn words_in(element: &Element, deep: usize, into: &mut Vec<String>) -> Result<(), Cannot> {
-    let parts = element.children(MOST_PARTS + 1)?;
-    if !parts.is_empty() && deep == 0 || into.len() + parts.len() > MOST_PARTS {
+struct Words {
+    left: usize,
+    said: Vec<String>,
+}
+
+fn words_in(element: &Element, deep: usize, into: &mut Words) -> Result<(), Cannot> {
+    let parts = element.children(into.left + 1)?;
+    if !parts.is_empty() && deep == 0 || parts.len() > into.left {
         return Err(Cannot::NotShown);
     }
+    into.left -= parts.len();
     for part in parts {
         let name = match says(&part, "AXRole")?.as_str() {
             "AXStaticText" => says(&part, "AXValue")?,
@@ -80,7 +85,7 @@ fn words_in(element: &Element, deep: usize, into: &mut Vec<String>) -> Result<()
             _ => String::new(),
         };
         if !name.is_empty() {
-            into.push(name);
+            into.said.push(name);
         } else {
             words_in(&part, deep - 1, into)?;
         }
@@ -101,9 +106,12 @@ fn name_of(element: &Element) -> Result<String, Cannot> {
             return Ok(name);
         }
     }
-    let mut words = Vec::new();
+    let mut words = Words {
+        left: MOST_PARTS,
+        said: Vec::new(),
+    };
     words_in(element, DEEP, &mut words)?;
-    Ok(plain(&words.join(" ")))
+    Ok(plain(&words.said.join(" ")))
 }
 
 fn around(element: &Element) -> Result<(bool, String), Cannot> {
@@ -125,12 +133,13 @@ fn around(element: &Element) -> Result<(bool, String), Cannot> {
 impl Thing for AppThing {
     fn now(&self) -> Result<Seen, Cannot> {
         autoreleasepool(|_| {
+            let role = role_of(&self.element)?.ok_or(Cannot::Moved)?;
             let subrole = says(&self.element, "AXSubrole")?;
             let (is_in_dialog, window) = around(&self.element)?;
             let is_window_button = WINDOW_BUTTONS.contains(&subrole.as_str());
             Ok(Seen {
                 name: name_of(&self.element)?,
-                role: self.role,
+                role,
                 is_guarded: is_in_dialog || is_window_button || self.is_settings,
                 is_on: self.element.is_true("AXEnabled")? != Some(false),
                 window,
@@ -166,10 +175,9 @@ pub(super) fn thing_at(process: i32, spot: Point) -> Result<Arc<dyn Thing>, Cann
         let mut at = Element::at(process, spot.x, spot.y)?;
         for _ in 0..CLIMB {
             let element = at.ok_or(Cannot::NothingThere)?;
-            if let Some(role) = role_of(&element)? {
+            if role_of(&element)?.is_some() {
                 return Ok(Arc::new(AppThing {
                     element,
-                    role,
                     is_settings: SETTINGS.contains(&bundle.as_str()),
                 }) as Arc<dyn Thing>);
             }
