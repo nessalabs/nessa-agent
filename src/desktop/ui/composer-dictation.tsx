@@ -117,7 +117,9 @@ export function SpokenText({
   const parts = spokenParts(draft, at, [settled, open].filter(Boolean).join(" "))
   const settledTo = open === "" ? parts.words.length : settled.length
   const spokenTo = useRef<HTMLSpanElement>(null)
-  const showSpoken = () => spokenTo.current?.scrollIntoView({ block: "nearest" })
+  const showSpoken = () => {
+    spokenTo.current?.scrollIntoView({ block: "nearest" })
+  }
   useLayoutEffect(showSpoken, [parts.words])
   useLayoutEffect(() => {
     const box = spokenTo.current?.parentElement?.parentElement
