@@ -1,12 +1,14 @@
 use crate::application::{ConversationError, ConversationFuture};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_local_storage::{
+    open, publish_json_line_unsynced, sync_directory, OpenMode, PublishOutcome,
+};
 use nessa_telemetry::{Fact, Run, MOST_ID};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
-    io::{self, ErrorKind, Read, Write},
+    io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
 };
 
@@ -39,33 +41,27 @@ pub(super) fn commit_new_evidence(
                 sync_directory(&directory).map_err(audit("sync a directory"))?;
                 return Ok(false);
             }
-            let mut file = PrivateTempFile::new_in(&directory).map_err(audit("open a record"))?;
-            serde_json::to_writer(file.as_file_mut(), &value).map_err(|error| {
-                tracing::error!(record = %id, %error, "could not write evidence");
-                ConversationError::Audit
-            })?;
-            file.as_file_mut()
-                .write_all(b"\n")
-                .and_then(|_| file.as_file().sync_all())
-                .map_err(audit("sync a record"))?;
-            if let Err(error) = file.publish(&destination) {
-                if error.kind() != ErrorKind::AlreadyExists {
+            match publish_json_line_unsynced(&directory, &destination, &value) {
+                Ok(PublishOutcome::Published) => {}
+                Ok(PublishOutcome::AlreadyExists) => {
+                    return match stored_evidence(&destination, &value, &id, max_bytes)? {
+                        Stored::Agrees => {
+                            sync_directory(&directory).map_err(audit("sync a directory"))?;
+                            Ok(false)
+                        }
+                        Stored::Absent => {
+                            tracing::error!(
+                                record = %id,
+                                "a record published first is already gone"
+                            );
+                            Err(ConversationError::Audit)
+                        }
+                    };
+                }
+                Err(error) => {
                     tracing::error!(record = %id, %error, "could not publish a record");
                     return Err(ConversationError::Audit);
                 }
-                return match stored_evidence(&destination, &value, &id, max_bytes)? {
-                    Stored::Agrees => {
-                        sync_directory(&directory).map_err(audit("sync a directory"))?;
-                        Ok(false)
-                    }
-                    Stored::Absent => {
-                        tracing::error!(
-                            record = %id,
-                            "a record published first is already gone"
-                        );
-                        Err(ConversationError::Audit)
-                    }
-                };
             }
             sync_directory(&directory).map_err(audit("sync a directory"))?;
             Ok(true)

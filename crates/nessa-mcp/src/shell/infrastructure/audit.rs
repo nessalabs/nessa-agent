@@ -1,18 +1,19 @@
 use crate::shell::application::{Audit, Evidence, RunRequest, Task};
 use crate::shell::domain::{ToolInitiator, ToolRequestId};
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_timer::clock;
 use serde_json::json;
-use std::{io::Write, path::PathBuf, time::UNIX_EPOCH};
+use std::{path::PathBuf, time::UNIX_EPOCH};
 use uuid::Uuid;
 
 pub struct PrivateAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
 }
 impl PrivateAudit {
     pub fn new(directory: PathBuf) -> std::io::Result<Self> {
-        create_directory(&directory)?;
-        Ok(Self { directory })
+        Ok(Self {
+            audit: PrivateAuditDir::open(directory)?,
+        })
     }
 }
 impl Audit for PrivateAudit {
@@ -21,7 +22,7 @@ impl Audit for PrivateAudit {
         request: &'a RunRequest,
         evidence: Evidence,
     ) -> Task<'a, Result<(), ()>> {
-        let directory = self.directory.clone();
+        let audit = self.audit.clone();
         let request = request.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || -> std::io::Result<()> {
@@ -40,12 +41,8 @@ impl Audit for PrivateAudit {
                 };
                 let correlation = json!({"connectionId":request.invocation.connection_id(),"requestId":request_id,"initiator":initiator});
                 let value = json!({"commandId":request.id,"correlation":correlation,"command":request.command.text(),"cwd":request.cwd,"timeoutSeconds":request.command.timeout().as_secs(),"event":event,"observedAtMs":clock::wall_now().duration_since(UNIX_EPOCH).map_err(std::io::Error::other)?.as_millis(),"state":state});
-                let mut file = PrivateTempFile::new_in(&directory)?;
-                serde_json::to_writer(file.as_file_mut(), &value)?;
-                file.as_file_mut().write_all(b"\n")?;
-                file.as_file().sync_all()?;
-                file.persist(&directory.join(format!("{}-{}-{}.json", request.id, event, Uuid::new_v4())))?;
-                sync_directory(&directory)
+                let id = format!("{}-{}-{}", request.id, event, Uuid::new_v4());
+                audit.replace_json(&id, &value).map(|_| ())
             }).await.map_err(|_| ())?.map_err(|_| ())
         })
     }

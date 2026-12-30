@@ -1,8 +1,8 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_simulators::{
     application::{
         Audit, Change, InstallChange, InstallEnd, PowerChange, PowerEnd, Repair, Request,
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct DurableSimulatorAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
@@ -65,7 +65,10 @@ fn ended(change: &PowerChange, end: &PowerEnd) -> (Value, Fact) {
 
 impl DurableSimulatorAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 }
 
@@ -150,13 +153,7 @@ impl Audit for DurableSimulatorAudit {
             value["requestId"] = json!(request.id);
             value["cause"] = json!("caller_requested");
             value["initiator"] = by(request);
-            create_directory(&audit.directory)?;
-            let mut file = PrivateTempFile::new_in(&audit.directory)?;
-            serde_json::to_writer(file.as_file_mut(), &value)?;
-            file.as_file_mut().write_all(b"\n")?;
-            file.as_file().sync_all()?;
-            file.publish(&audit.directory.join(format!("{id}.json")))?;
-            sync_directory(&audit.directory)?;
+            audit.audit.publish_json(&id, &value)?;
             if let Some(fact) = fact {
                 Run::here().raise(fact);
             }
