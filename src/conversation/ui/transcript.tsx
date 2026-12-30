@@ -16,6 +16,7 @@ import { ConversationControls } from "./conversation-controls"
 import { ConversationQuestions } from "./conversation-questions"
 import { ConversationViews } from "./conversation-views"
 import { PlanCard } from "./plan-card"
+import { QuoteSelection } from "./quote-selection"
 import * as React from "react"
 import {
   ChatBubble,
@@ -41,6 +42,8 @@ import {
   type Conversation,
   type Note,
   type PublishedFile,
+  type QuotedPassage,
+  type QuotedSelectionRefusal,
   type Receipt,
   type Turn,
   type UserTurn,
@@ -58,6 +61,8 @@ type TranscriptProps = {
   statusLabel: string
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
+  onOpenQuote?: (passage: QuotedPassage) => void
+  onQuote?: (passage: QuotedPassage) => QuotedSelectionRefusal | null
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
@@ -95,6 +100,8 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.statusLabel === next.statusLabel &&
     prev.gatewayAvailable === next.gatewayAvailable &&
     prev.onOpenPaste === next.onOpenPaste &&
+    prev.onOpenQuote === next.onOpenQuote &&
+    prev.onQuote === next.onQuote &&
     prev.onProviderSignIn === next.onProviderSignIn &&
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
@@ -114,6 +121,8 @@ export const Transcript = React.memo(function Transcript({
   statusLabel,
   gatewayAvailable,
   onOpenPaste,
+  onOpenQuote,
+  onQuote,
   onProviderSignIn,
   canSignInToProvider,
   onUsageLimitAutoContinue,
@@ -126,6 +135,7 @@ export const Transcript = React.memo(function Transcript({
     key: string
   } | null>(null)
   const sheetId = React.useId()
+  const viewport = React.useRef<HTMLDivElement>(null)
   const normalized = React.useMemo(
     () =>
       agentTranscript(
@@ -181,7 +191,10 @@ export const Transcript = React.memo(function Transcript({
   return (
     <>
       <MessageScroller key={conversation.id} className="min-h-0 flex-1">
-        <MessageScrollerViewport className="flex flex-col px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <MessageScrollerViewport
+          ref={viewport}
+          className="relative flex flex-col px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           <MessageScrollerContent
             aria-label={`${conversation.title} transcript, ${sentTurns} sent`}
             className="mt-auto gap-5 select-text"
@@ -232,6 +245,7 @@ export const Transcript = React.memo(function Transcript({
                       streaming={false}
                       animateMount={animateMount}
                       onOpenPaste={onOpenPaste}
+                      onOpenQuote={onOpenQuote}
                     />
                   )}
                   {row.content.map((part) => (
@@ -338,6 +352,7 @@ export const Transcript = React.memo(function Transcript({
                   streaming={false}
                   animateMount={animateMount}
                   onOpenPaste={onOpenPaste}
+                  onOpenQuote={onOpenQuote}
                 />
                 <UnreadableParts
                   parts={unreadable.byWaiting.get(turn.turnId ?? "") ?? []}
@@ -363,6 +378,7 @@ export const Transcript = React.memo(function Transcript({
             />
             <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
+          {onQuote ? <QuoteSelection surface={viewport} onQuote={onQuote} /> : null}
         </MessageScrollerViewport>
         <MessageScrollerButton />
       </MessageScroller>
@@ -398,6 +414,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
 
 const TurnRow = React.memo(function TurnRow({
   onOpenPaste,
+  onOpenQuote,
   onSendAgain,
   turn,
   conversationId,
@@ -407,6 +424,7 @@ const TurnRow = React.memo(function TurnRow({
   turn: Turn
   conversationId: string | undefined
   onOpenPaste: (text: string) => void
+  onOpenQuote?: (passage: QuotedPassage) => void
   onSendAgain?: (words: string) => void
   streaming: boolean
   animateMount: boolean
@@ -432,6 +450,7 @@ const TurnRow = React.memo(function TurnRow({
               content={turn.content}
               conversationId={conversationId}
               onOpenPaste={onOpenPaste}
+              onOpenQuote={onOpenQuote}
             />
           </>
         ) : (

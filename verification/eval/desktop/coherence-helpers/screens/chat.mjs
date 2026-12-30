@@ -254,11 +254,15 @@ export const screens = [
   }),
   boxScreen("quote-pill", openQuotePill, [
     "src/desktop/workspace/ui/transcript/quote-selection",
+    "src/conversation/ui/quote-pill",
   ]),
   boxScreen(
     "quote-pill-listening",
     async (page) => speakInto(await openQuotePill(page)),
-    ["src/desktop/workspace/ui/transcript/quote-selection"],
+    [
+      "src/desktop/workspace/ui/transcript/quote-selection",
+      "src/conversation/ui/quote-pill",
+    ],
   ),
   boxScreen("quote-card", openQuoteCard, ["src/desktop/ui/quote-card."]),
   boxScreen(

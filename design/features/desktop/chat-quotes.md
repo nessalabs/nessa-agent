@@ -11,21 +11,31 @@ the next message as a chip. Clicking the chip shows the whole quote and lets
 the comment be edited or the quote removed. The agent reads each quote with
 its comment before the message; the sent bubble shows the same chips.
 
+Saurav, 2026-12-30, about the menu-bar panel: "when i select stuff in floating
+panel chat as well i should see that option to comment or talk about it"
+(`#3362`). The panel offers the same pill as the main window.
+
 ## Observations and assumptions
 
 - The quotes travel inside the message's words, in a block the agent reads as
   written (`<chat-quote>`, quote lines prefixed `> `, a blank line, the
   comment, `</chat-quote>`), followed by the person's words. No wire or SDK
   field changes.
-- The desktop writes and reads that block in one pure module
-  (`src/desktop/workspace/model/quoted-selections.ts`); the gateway reads it
+- The desktop window and the panel write and read that block in one pure module
+  (`src/conversation/model/quoted-selections.ts`); the gateway reads it
   only to title and preview a conversation (`nessa-session-view`
   `QuotedMessage`), by the message's words, else its first comment, else its
   first quote. Both read the shared cases in
   `crates/nessa-session-view/tests/quoted-message.json`, so neither can
   change the block without the other.
-- The floating panel and the phone show the block as written; only the
-  desktop window draws chips.
+- The phone shows the block as written.
+- The pill and what it does with a selection are one piece
+  (`src/conversation/ui/use-quoted-words.ts`, `quote-pill.tsx`). The main window
+  adds its microphone button to it.
+- In the panel a quote is a part of the message being written (`QuotePart` in
+  `MessageContent`), so it moves, waits, fails and comes back with the words and
+  files beside it. It shows as a tile beside attached files. Opening a tile uses
+  the panel's sheet, as an attached file does.
 - The workspace store owns the quotes on a session's next message
   (`composerQuotes`), kept and let go with the session's typed words and
   images. A press of Send captures the quote ids it showed; the message takes
@@ -43,6 +53,8 @@ its comment before the message; the sent bubble shows the same chips.
   Required scenarios: composer-quote-states
 - **QUOTE-004**: The pill is offered only for words selected inside the chat (not in a field), sits inside the transcript and scrolls with it, flips below near the top, and goes on Escape, a press elsewhere, or once its quote is on the composer.
   Required scenarios: pill-chip-card
+- **QUOTE-005**: Selecting words in the panel's chat offers the same Comment pill. A quote is held on the message being written until it is sent, removed, or moved to a new tab with it, whatever is typed meanwhile. The agent gets the text QUOTE-001 describes, a sent message shows its quotes and never the block, and a message sent again is not written a second time.
+  Required scenarios: draft-keeps-quotes, sends-with-quotes, written-once, panel-quote-comment-edit-send
 
 ## Bounds
 
@@ -59,7 +71,8 @@ in the quotes held, since the bound is measured over the written text.
 
 | Rule | Check |
 | --- | --- |
-| QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-session-view/tests/quoted_message.rs` (the shared cases, titles and previews); `src/desktop/workspace/adapters/store/session-commands.test.ts` resend-keeps-quotes |
+| QUOTE-001 | `src/conversation/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-session-view/tests/quoted_message.rs` (the shared cases, titles and previews); `src/desktop/workspace/adapters/store/session-commands.test.ts` resend-keeps-quotes |
 | QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send (Chromium and WebKit: focus, card above its chip, the agent's echo); `src/desktop/ui/composer-quotes.test.tsx` (the card says when the store keeps the old comment, a same-length Unicode edit included) |
 | QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
+| QUOTE-005 | `src/conversation/application/usecases/draft-quotes.test.ts` draft-keeps-quotes, sends-with-quotes, written-once; `verification/eval/desktop/stories/panel-chat-quotes.ts` panel-quote-comment-edit-send (Chromium: pill inside the panel, edit in the sheet, the exact text the agent got, a quote taken to a new tab) |
 | QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window) |

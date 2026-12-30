@@ -7,7 +7,7 @@ import {
   quotedComment,
   quotedMessageText,
   type QuotedSelection,
-} from "../workspace/model/quoted-selections"
+} from "../../conversation"
 import { ComposerQuoteChips } from "./composer-quotes"
 
 const mounted: { root: Root; host: HTMLElement }[] = []

@@ -21,7 +21,8 @@ import {
 } from "@nessa/client/internal"
 import {
   type ApprovalMode,
-  contentText,
+  contentMessage,
+  type QuotedSelectionRefusal,
   conversationHistoryEmpty,
   conversationSelectionOpen,
   MAX_SENT_PREVIEW_BYTES,
@@ -62,6 +63,12 @@ import {
   moveDraftAside,
   takeAside,
 } from "../../application/usecases/send-aside"
+import {
+  addQuote,
+  commentOnQuote,
+  quoteRefusal,
+  removeQuote,
+} from "../../application/usecases/draft-quotes"
 import { readyToSendAside } from "../../application/queries/ready-aside"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { sendEffect } from "../../model/send-effect"
@@ -217,7 +224,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       return rejectWithValue({ kind: decline.kind })
     }
     const content = draftMessage(conv, input.content, input.besideDraft)
-    const text = contentText(content)
+    const text = contentMessage(content)
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
@@ -346,6 +353,20 @@ export const sendAside =
     }
     dispatch(draftMovedAside({ id, content, selection }))
     return true
+  }
+
+export const quoteWords =
+  (input: { id: string; quote: string; comment: string }) =>
+  (
+    dispatch: (action: ReturnType<typeof quoteAdded>) => unknown,
+    getState: () => ThunkConfig["state"],
+  ): QuotedSelectionRefusal | null => {
+    const current = getState().conversation.conversations.find(
+      (item) => item.id === input.id,
+    )
+    const refusal = current ? quoteRefusal(current, input) : "empty"
+    if (!refusal) dispatch(quoteAdded(input))
+    return refusal
   }
 
 export const sendReadyAside = createAsyncThunk<
@@ -960,6 +981,21 @@ const conversationSlice = createSlice({
     ) {
       return moveDraftAside(state, action.payload)
     },
+    quoteAdded(
+      state,
+      action: PayloadAction<{ id: string; quote: string; comment: string }>,
+    ) {
+      return addQuote(state, action.payload)
+    },
+    quoteCommented(
+      state,
+      action: PayloadAction<{ id: string; quoteId: string; comment: string }>,
+    ) {
+      return commentOnQuote(state, action.payload)
+    },
+    quoteRemoved(state, action: PayloadAction<{ id: string; quoteId: string }>) {
+      return removeQuote(state, action.payload)
+    },
     asideTaken(state, action: PayloadAction<string>) {
       return takeAside(state, action.payload)
     },
@@ -1151,6 +1187,9 @@ export const {
   openConversation,
   draftMovedAside,
   asideTaken,
+  quoteAdded,
+  quoteCommented,
+  quoteRemoved,
   chooseModel,
   openListed,
   openAsked,

@@ -1,4 +1,4 @@
-.workspace-quote-selection {
+.nessa-quote-pill {
   position: absolute;
   z-index: 4;
   box-shadow:
@@ -7,57 +7,65 @@
     0 8px 24px -12px rgb(0 0 0 / 45%);
   transform: translate(-50%, calc(-100% - 8px));
   transform-origin: bottom center;
-  animation: workspace-quote-pop var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
+  animation: nessa-quote-pop var(--desktop-fast, var(--nessa-motion-duration-fast))
+    cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.workspace-quote-selection[data-below] {
+.nessa-quote-pill[data-below] {
   transform: translate(-50%, 8px);
   transform-origin: top center;
-  animation-name: workspace-quote-pop-below;
+  animation-name: nessa-quote-pop-below;
 }
 
-@keyframes workspace-quote-pop {
+@keyframes nessa-quote-pop {
   from {
     opacity: 0;
     transform: translate(-50%, calc(-100% - 4px)) scale(0.96);
   }
 }
 
-@keyframes workspace-quote-pop-below {
+@keyframes nessa-quote-pop-below {
   from {
     opacity: 0;
     transform: translate(-50%, 4px) scale(0.96);
   }
 }
 
-:root[data-motion="reduced"] .workspace-quote-selection {
+:root[data-motion="reduced"] .nessa-quote-pill {
   animation: none;
 }
 
-.workspace-quote-selection-note {
+.nessa-quote-pill-note {
   padding: 2px 12px 10px;
   color: var(--muted-foreground);
-  font-size: var(--desktop-text-footnote);
+  font-size: var(--desktop-text-footnote, 12px);
 }
 
-::highlight(workspace-quote-selection) {
+::highlight(nessa-quoted-words) {
   background-color: color-mix(in oklab, var(--nessa-attention) 34%, transparent);
   text-decoration: underline 2px var(--nessa-attention);
   text-underline-offset: 4px;
 }
 
-.workspace-quote-selection[data-composing="true"] > [data-slot="selection-tooltip-row"] {
+.nessa-quote-pill[data-composing="true"] > [data-slot="selection-tooltip-row"] {
   min-width: 240px;
-  transition: min-width var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
+  transition: min-width var(--desktop-fast, var(--nessa-motion-duration-fast))
+    cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.workspace-quote-selection[data-composing="true"]
+.nessa-quote-pill[data-composing="true"]
   > [data-slot="selection-tooltip-row"]:has([data-speak]) {
   min-width: 300px;
 }
 
-.workspace-quote-selection
+.nessa-quote-pill
   [data-speaking="true"]
   > [data-slot="selection-tooltip-compose-submit"] {
   opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nessa-quote-pill {
+    animation: none;
+  }
 }
