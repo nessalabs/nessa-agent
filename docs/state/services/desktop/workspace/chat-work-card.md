@@ -11,15 +11,15 @@ sources:
   - src/desktop/workspace/ui/chrome/work-source.tsx
   - src/desktop/workspace/ui/transcript/work-card.tsx
   - design/features/desktop/chat-work-card.md
-sourceRevision: "0000000000000000000000000000000000000000"
+sourceRevision: "b72907370d594622ae5d204f4a83a5e77f485f86"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatWorkCard.tla
   config: tla/services/desktop/workspace/ChatWorkCard.cfg
 modelCheck:
-  sourceRevision: "0000000000000000000000000000000000000000"
+  sourceRevision: "b72907370d594622ae5d204f4a83a5e77f485f86"
   checker: tlc-1.7.4
-  date: 2026-12-30T12:50:53.020Z
+  date: 2026-12-30T13:24:44.933Z
   config: tla/services/desktop/workspace/ChatWorkCard.cfg
   modelDigest: 38fa8f230533d6b3d4d381987a0ab84d26fd2f8bde788d1eb79fccdc02111676
   states: 1620
