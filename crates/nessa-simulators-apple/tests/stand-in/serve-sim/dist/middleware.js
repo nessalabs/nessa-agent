@@ -37,9 +37,19 @@ const packet = (kind, bytes) => {
 
 const large = Buffer.alloc(3_000_000, 7)
 
-function stream(answer, note) {
-  const picture = join(folder, "picture.jpg")
-  if (existsSync(picture)) return void answer.write(packet(4, readFileSync(picture)))
+const still = (isInner) => {
+  const inner = join(folder, "inner.jpg")
+  const picture = isInner && existsSync(inner) ? inner : join(folder, "picture.jpg")
+  return existsSync(picture) ? packet(4, readFileSync(picture)) : undefined
+}
+
+function stream(answer, note, isInner, watching) {
+  const shown = still(isInner)
+  if (shown) {
+    watching.add(answer)
+    answer.on("close", () => watching.delete(answer))
+    return void answer.write(shown)
+  }
   const start = Buffer.concat([
     packet(4, Buffer.from("seed")),
     packet(1, Buffer.from("how")),
@@ -72,15 +82,36 @@ export function simMiddleware({ basePath, device, authToken }) {
   const helper = `${basePath}/helper/${device}`
   const knows = ({ headers }) => headers.authorization === `Bearer ${authToken}`
   const seen = new Set()
+  const now = {}
+  const lines = new Set()
+  const watching = new Set()
+  const isInner = () => Boolean(world().folds) && (now.hinge ?? 0) >= 90
+  const config = () => {
+    const { width, height, orientation, folds } = { ...world(), ...now }
+    if (!folds) return { width, height, orientation }
+    const hinge = now.hinge ?? 0
+    const inner = isInner()
+    return {
+      width: inner ? 2007 : 1398,
+      height: inner ? 2853 : 2034,
+      orientation,
+      hingeDegrees: hinge,
+      duoViewOrientation: orientation,
+    }
+  }
+  const told = (kind, message) =>
+    Buffer.concat([Buffer.from([kind]), Buffer.from(JSON.stringify(message))])
+  const tellAll = () => {
+    for (const line of lines) line.send(told(0x82, config()))
+  }
   const middleware = async (asked, answer, next) => {
     const say = (status, body) => {
       answer.writeHead(status, { "content-type": "application/json" })
       answer.end(JSON.stringify(body))
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
-    const { width, height, orientation, screen, nodes, dies, hangs, noPicture, blind } =
-      world()
-    if (asked.url === `${helper}/config`) return say(200, { width, height, orientation })
+    const { screen, nodes, dies, hangs, noPicture, blind } = world()
+    if (asked.url === `${helper}/config`) return say(200, config())
     if (asked.url === `${helper}/ax/snapshot`) {
       if (hangs) return
       if (dies) process.exit(1)
@@ -99,7 +130,7 @@ export function simMiddleware({ basePath, device, authToken }) {
         "content-type": "application/octet-stream",
         connection: "keep-alive",
       })
-      return stream(answer, note)
+      return stream(answer, note, isInner(), watching)
     }
     if (asked.url === `${helper}/ax/act`) {
       const ref = `@${JSON.parse(await text(asked)).ref}`
@@ -124,18 +155,36 @@ export function simMiddleware({ basePath, device, authToken }) {
     if (!knows(asked) || asked.url !== `${helper}/ws`)
       return socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n")
     inputs.handleUpgrade(asked, socket, head, (line) => {
+      lines.add(line)
+      line.on("close", () => lines.delete(line))
+      line.send(told(0x82, config()))
       line.on("message", (data) => {
         const { ack, ...message } = JSON.parse(data.subarray(1).toString())
         const { refuses, shadowed, dies } = world()
         writeSync(1, "[input] sent\n")
         if (dies) process.exit(1)
+        if (data[0] === 0x0e) {
+          const ok = Boolean(world().folds)
+          if (ok) {
+            const was = isInner()
+            now.hinge = message.hinge
+            const shown = was === isInner() ? undefined : still(isInner())
+            if (shown) for (const each of watching) each.write(shown)
+            note({ folded: message.hinge })
+            tellAll()
+          }
+          return line.send(told(0x0e, { ok }))
+        }
+        if (data[0] === 0x07) {
+          note({ turned: message.orientation })
+          if (world().stuck) return
+          now.orientation = message.orientation
+          return tellAll()
+        }
         const ok = !shadowed && (refuses === undefined || message.type !== refuses)
         if (ok) note({ input: data[0], ...message })
         line.send(
-          Buffer.concat([
-            Buffer.from([0x84]),
-            Buffer.from(JSON.stringify(ok || !shadowed ? { ack, ok } : { ack, ok, error: "disconnected" })),
-          ]),
+          told(0x84, ok || !shadowed ? { ack, ok } : { ack, ok, error: "disconnected" }),
         )
       })
     })

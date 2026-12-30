@@ -3,8 +3,8 @@ use std::{path::PathBuf, sync::Arc};
 use nessa_simulators::application::{Audit, Simulators};
 
 use crate::{
-    AppleInstaller, MakeArchives, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun, POWER_TIME,
-    SETTLE_TIME, START_SCREEN_TIME,
+    AppleInstaller, MakeArchives, Models, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun,
+    POWER_TIME, SETTLE_TIME, START_SCREEN_TIME,
 };
 
 pub struct OnThisMac {
@@ -34,6 +34,7 @@ impl OnThisMac {
             power_time: POWER_TIME,
             start_screen_time: START_SCREEN_TIME,
             settle_time: SETTLE_TIME,
+            models: Models::default(),
         });
         let helpers = NodeHelpers {
             node: self.node,

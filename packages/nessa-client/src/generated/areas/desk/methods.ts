@@ -111,8 +111,9 @@ export interface AreaMethods {
     errors: never
   }
   "window.answerScreen": {
-    params: WindowAnswerScreenParams
+    params: Omit<WindowAnswerScreenParams, "requestId">
     result: WindowAnswerScreenResult
+    requestId: true
     errors: never
   }
   "window.get": {

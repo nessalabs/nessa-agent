@@ -3,9 +3,11 @@ import { useState } from "react"
 import { AgentAccess } from "../../../simulators/ui/agent-access"
 import type { SimulatorsHere } from "../../../simulators/ui/simulators-context"
 import { SimulatorView } from "../../../simulators/ui/simulator-view"
-import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { addComposerImages } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { companionNamed, type CompanionRef } from "../../model/companion"
+import { draftImageRefusalCopy } from "../panes/composer-images"
 import { RemoveFromChat } from "./remove-from-chat"
 import { usePlaceBeside } from "./use-place-beside"
 import { useRemoveCompanion } from "./use-remove-companion"
@@ -22,6 +24,7 @@ export function ChatSimulator({
   frame: ViewFrame
   here: SimulatorsHere
 }) {
+  const dispatch = useWorkspaceDispatch()
   const chat = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const isChatKnown = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId) !== undefined,
@@ -54,6 +57,10 @@ export function ChatSimulator({
       agentUse={standing?.lastUse}
       onBeside={({ phoneId, name }) => put({ at: phoneId, title: name })}
       onTurnedOff={takeAway}
+      onPhoto={(photo) => {
+        const refusal = dispatch(addComposerImages({ sessionId, files: [photo] }))
+        return refusal ? draftImageRefusalCopy(refusal) : "Added to your message"
+      }}
     >
       {({ toolbar, page }) => (
         <FocusView

@@ -177,7 +177,7 @@ export function HeaderPicture({
           />
           <input
             type="range"
-            className="desktop-header-zoom"
+            className="desktop-slider"
             aria-label="Zoom"
             min={headerZoomRange.min}
             max={headerZoomRange.max}

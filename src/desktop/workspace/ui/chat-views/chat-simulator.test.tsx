@@ -56,7 +56,14 @@ async function open(standing: readonly Companion[], isPadOn = false) {
           <ChatSimulator
             sessionId="a"
             companion={companion}
-            here={{ source, draw: () => ({ draw: async () => {}, close: () => {} }) }}
+            here={{
+              source,
+              draw: () => ({
+                draw: async () => {},
+                photo: async () => undefined,
+                close: () => {},
+              }),
+            }}
             frame={{
               onClose: () => {},
               sidebarHidden: false,

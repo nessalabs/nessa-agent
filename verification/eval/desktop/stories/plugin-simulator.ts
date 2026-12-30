@@ -94,7 +94,13 @@ export default story(
 
       const simulatorId = PHONE
       const listed = await reader.simulators.list()
-      const told = { simulatorId, name: "iPhone 17", system: "iOS 26.2", power: "off" }
+      const told = {
+        simulatorId,
+        name: "iPhone 17",
+        system: "iOS 26.2",
+        power: "off",
+        model: { name: "iPhone 17", width: 1206, height: 2622, folds: false },
+      }
       assert.deepEqual(listed, { items: [told], complete: true })
       const starts = { requestId: randomUUID() }
       assert.equal(

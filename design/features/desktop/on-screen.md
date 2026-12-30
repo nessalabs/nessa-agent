@@ -111,11 +111,11 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 
 - A message may carry `screen: {app}`: the name of the app it was asked from.
   It is about this moment and is not saved.
-- `window.screenAsked {commandId, executionId, action}` goes to that connection
+- `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, or `type {text, reading, replace?}`.
-- `window.answerScreen {commandId, answer}` answers it with the field, or with
+- `window.answerScreen {requestId, commandId, answer}` answers it with the field, or with
   why not.
-- `window.screenEnded {executionId}` says that the turn is over.
+- `window.screenEnded {turnId}` says that the turn is over.
 - `read_field` gives the text, the selection, whether it has several lines, and
   the reading's number, marked as text from outside. A long text is cut to 8 KiB around the caret and says so.
 - `type_text` puts words at the caret or over the selection. With `replace` it

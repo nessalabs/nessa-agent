@@ -539,6 +539,22 @@
     "readOnly": false,
     "destructive": true
   },
+  "simulators.fold": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.turn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.getLook": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.setLook": {
+    "readOnly": false,
+    "destructive": false
+  },
   "simulators.type": {
     "readOnly": false,
     "destructive": true

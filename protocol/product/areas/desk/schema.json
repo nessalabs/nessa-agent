@@ -797,7 +797,7 @@
           "maximum": 9007199254740991,
           "description": "The gateway's id for this request, for the answer to name."
         },
-        "executionId": {
+        "turnId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
@@ -808,21 +808,21 @@
           "description": "What is asked."
         }
       },
-      "required": ["commandId", "executionId", "action"]
+      "required": ["commandId", "turnId", "action"]
     },
     "ScreenEnded": {
       "type": "object",
       "additionalProperties": false,
       "description": "A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it.",
       "properties": {
-        "executionId": {
+        "turnId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
           "description": "The turn."
         }
       },
-      "required": ["executionId"]
+      "required": ["turnId"]
     },
     "ScreenLines": {
       "type": "string",
@@ -912,6 +912,13 @@
       "additionalProperties": false,
       "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither.",
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier; a request is settled by its first answer only."
+        },
         "commandId": {
           "type": "integer",
           "minimum": 0,
@@ -931,7 +938,7 @@
           "description": "Why, for refused."
         }
       },
-      "required": ["commandId", "outcome"]
+      "required": ["requestId", "commandId", "outcome"]
     },
     "WindowAnswerScreenResult": {
       "type": "object",

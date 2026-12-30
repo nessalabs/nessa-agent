@@ -484,7 +484,7 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         "isCut": false, "lines": "several",
     });
     let with = |part: Value| {
-        let mut answer = json!({ "commandId": 7 });
+        let mut answer = json!({ "requestId": "answer-1", "commandId": 7 });
         let part = part.as_object().unwrap().clone();
         answer.as_object_mut().unwrap().extend(part);
         answer
