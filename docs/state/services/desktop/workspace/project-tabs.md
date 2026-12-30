@@ -154,7 +154,7 @@ stateDiagram-v2
 | What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
 | Which project is an app's own | the gateway's installed list, held in the places slice (`appProjects`) | `selectAppProjects`, `placeOfProject` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
-| Which kept tabs still wait for their chat or project | Issues places slice (`waiting`), let in by the root reducer | `waitingLetIn` |
+| Which kept tabs still wait for their chat or project | Issues places slice (`waiting`), let in by the root reducer after it settled the action, so an arriving tab moves no pane | `waitingLetIn` |
 | Which tabs were open when Nessa closed | the window's storage, read once at the start and written from the places slice (`adapters/storage/kept-tabs.ts`) | `issuesOpenedWith` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |
@@ -187,15 +187,21 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> Waiting: kept, and needs a chat or a project
     [*] --> Open: kept, and needs neither
-    Waiting --> Open: listed
+    Waiting --> Open: listed, and its row is not on screen without a tab
     Waiting --> [*]: its place is closed, or the chat is open already
-    Waiting --> Waiting: quit and start again (the newest 200)
+    Waiting --> Waiting: quit and start again (at most 200)
     Open --> [*]: closed
 ```
 
 A tab that is not listed is not taken as deleted: the first chat list can be a
 part, a read of the projects can fail, and a computer can be off. Waiting costs
-one look per waiting tab when the lists change, and nothing once none waits.
+one look per waiting tab when the lists or the places change, and nothing once
+none waits. A place that was opened keeps the front the person left it with. A
+draft kept on this device counts as a listed chat.
+
+A private page stays private in the slice until its view is closed and its
+address cleared, so there is no moment in which its address belongs to a page
+that is written down.
 
 A page that came back is a page out of sight that was never opened, which
 `BrowserView` draws nothing for, so memory and the network are used only from the click on.

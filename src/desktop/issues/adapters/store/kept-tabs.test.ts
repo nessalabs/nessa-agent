@@ -3,7 +3,9 @@ import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../../workspace/application/question-flights"
 import type { KeptText } from "../../../workspace/application/ports"
 import { workspaceActions } from "../../../workspace"
-import { loadWorkspace } from "../../../workspace/adapters/store/commands"
+import { panesOf } from "../../../split-panes/model/pane-layout"
+import { selectInFront } from "../../../workspace/adapters/store/selectors"
+import { loadWorkspace, showContent } from "../../../workspace/adapters/store/commands"
 import {
   fakeSource,
   keptFilter,
@@ -13,7 +15,7 @@ import {
   summary,
 } from "../../../workspace/testing"
 import { chatTabId, leadTab } from "../../model/project-tabs"
-import { appSpaceOf } from "../../model/space"
+import { appSpaceOf, librarySpace } from "../../model/space"
 import { keptTabsStorage } from "../storage/kept-tabs"
 import { placesActions, selectHeldApps, tabsOf, type PlacesState } from "./places-slice"
 import { selectTab } from "./project-tabs-commands"
@@ -254,6 +256,131 @@ describe("[PROJ-023|unit] tabs after Nessa starts again", () => {
     store.dispatch(placesActions.spaceClosed({ space: loose }))
     expect(places().waiting).toEqual([])
     expect(kept.text).not.toContain("late")
+  })
+
+  const keptChat = (
+    place: string,
+    sessionId: string,
+    more: object[] = [],
+    front = 0,
+  ) => ({
+    place,
+    front,
+    tabs: [{ kind: "chat", sessionId }, ...more],
+  })
+  const list = (
+    store: ReturnType<typeof start>["store"],
+    ...sessions: ReturnType<typeof summary>[]
+  ) => store.dispatch(workspaceActions.updatesReceived({ sessions }))
+
+  it("moves neither the focus of a split nor the view when a tab comes back elsewhere", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat(loose, "late")] })
+    const { store, openPage, tabs } = await started(kept)
+    openPage("desktop", "https://docs.test/")
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "a", room: roomyGrid }))
+    const split = store.getState()
+    const { panes } = split.workspace
+    expect(panes && panesOf(panes)).toHaveLength(2)
+    expect(selectInFront(split)).toBe("s:a")
+    list(store, summary("late", "desktop", 900))
+    expect(tabs(loose)).toEqual([chatTabId("late")])
+    expect(store.getState().workspace.panes).toBe(panes)
+
+    kept.text = JSON.stringify({ places: [keptChat(loose, "later")] })
+    const agents = await started(kept)
+    agents.store.dispatch(showContent({ content: "agents" }))
+    const { chrome } = agents.store.getState().workspace
+    list(agents.store, summary("later", "desktop", 900))
+    expect(agents.tabs(loose)).toEqual([chatTabId("later")])
+    expect(agents.store.getState().workspace.chrome).toBe(chrome)
+  })
+
+  it("does not open a chat in an emptied row on screen, and shows it once the row is left", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({
+      places: [keptChat(loose, "late", [{ kind: "history" }], 1)],
+    })
+    const { store, tabs, places } = await started(kept)
+    store.dispatch(selectTab(loose, "history"))
+    store.dispatch(
+      placesActions.tabClosed({ project: loose, tab: "history", draftId: "d" }),
+    )
+    expect(places().shown).toEqual({ kind: "project", project: loose })
+    const { panes } = store.getState().workspace
+    list(store, summary("late", "desktop", 900))
+    expect(tabs(loose)).toEqual([])
+    expect(store.getState().workspace.panes).toBe(panes)
+    store.dispatch(placesActions.allShown())
+    expect(tabs(loose)).toEqual([chatTabId("late")])
+  })
+
+  it("keeps the front chosen in an opened place, also when it is the one it stood on", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat("desktop", "late")] })
+    const { store, places } = await started(kept)
+    store.dispatch(placesActions.leadShown({ project: "desktop", draftId: "d" }))
+    store.dispatch(placesActions.allShown())
+    list(store, summary("late", "desktop", 900))
+    expect(tabsOf(places(), "desktop")).toMatchObject({
+      tabs: [{ id: chatTabId("late") }],
+      front: leadTab,
+    })
+  })
+
+  it("keeps a row pinned while its only tab waits", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat(loose, "late")], pinned: [loose] })
+    const { store, openPage, places } = await started(kept)
+    openPage("~general/two", "https://shop.test/")
+    store.dispatch(placesActions.spacePinned({ space: "~general/two", pinned: true }))
+    expect(places().pinned).toEqual([loose, "~general/two"])
+  })
+
+  it("brings back the tab of a chat that was not sent yet with its words", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat(loose, "unsent")] })
+    const { store, tabs } = await started(kept)
+    expect(tabs(loose)).toEqual([])
+    store.dispatch(
+      workspaceActions.keptDraftsReturned({
+        drafts: [
+          {
+            sessionId: "unsent",
+            text: "half a message",
+            images: [],
+            quotes: [],
+            unsent: [],
+            draft: { id: "unsent", channelId: "desktop" },
+          },
+        ],
+      }),
+    )
+    expect(tabs(loose)).toEqual([chatTabId("unsent")])
+  })
+
+  it("puts a tab in the app that took its project over meanwhile", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({ places: [keptChat("desktop", "late")] })
+    const { store, tabs } = await started(kept)
+    store.dispatch(
+      placesActions.appsListed({
+        apps: [{ appId: "workflows", project: "desktop", keepsChats: true }],
+      }),
+    )
+    list(store, summary("late", "desktop", 900))
+    expect(tabs("desktop")).toEqual([])
+    expect(tabs(appSpaceOf("workflows"))).toEqual([chatTabId("late")])
+  })
+
+  it("lets go of what waits in the Library when it is closed", async () => {
+    const kept = disk()
+    kept.text = JSON.stringify({
+      places: [keptChat(librarySpace, "late", [{ kind: "history" }], 1)],
+    })
+    const { store, places } = await started(kept)
+    store.dispatch(placesActions.spaceClosed({ space: librarySpace }))
+    expect(places().waiting).toEqual([])
   })
 
   it("writes only when the open tabs changed", async () => {

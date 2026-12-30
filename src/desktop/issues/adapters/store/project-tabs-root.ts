@@ -375,25 +375,6 @@ function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string,
   return moved
 }
 
-function letWaitingIn(
-  before: WorkspaceState,
-  workspace: WorkspaceState,
-  places: PlacesState,
-): PlacesState {
-  if (
-    places.waiting.length === 0 ||
-    (workspace.channels === before.channels &&
-      workspace.sessions === before.sessions &&
-      workspace.sideChats === before.sideChats)
-  )
-    return places
-  const projects = new Set(workspace.channels.map((each) => each.id))
-  return waitingLetIn(places, {
-    project: (id) => projects.has(id),
-    session: (id) => sessionOf(workspace, id) !== undefined,
-  })
-}
-
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
@@ -433,7 +414,7 @@ function forgetGone(before: Root, after: Root): Root {
     )
     if (gone.size > 0) places = terminalsGone(places, gone)
   }
-  return withPlaces(after, letWaitingIn(before.workspace, workspace, places))
+  return withPlaces(after, places)
 }
 
 function draftOf(action: Action): string | undefined {
@@ -1038,10 +1019,39 @@ function closingTabs(reducer: RootReducer): RootReducer {
     reducer(state, state?.issues === undefined ? action : lastPaneIsItsTab(state, action))
 }
 
+function lettingIn(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    const after = reducer(state, action)
+    const { workspace, issues } = after
+    if (
+      issues === undefined ||
+      issues.places.waiting.length === 0 ||
+      (issues.places === state?.issues?.places &&
+        workspace.channels === state.workspace.channels &&
+        workspace.sessions === state.workspace.sessions &&
+        workspace.guests === state.workspace.guests &&
+        workspace.sideChats === state.workspace.sideChats &&
+        workspace.drafts === state.workspace.drafts)
+    )
+      return after
+    const projects = new Set(workspace.channels.map((each) => each.id))
+    return withPlaces(
+      after,
+      waitingLetIn(issues.places, {
+        project: (id) => projects.has(id),
+        session: (id) =>
+          sessionOf(workspace, id) !== undefined || Object.hasOwn(workspace.drafts, id),
+      }),
+    )
+  }
+}
+
 export function withProjectTabs<R>(reducer: R): R {
-  return parkingPanes(
-    closingTabs(
-      placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+  return lettingIn(
+    parkingPanes(
+      closingTabs(
+        placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+      ),
     ),
   ) as unknown as R
 }

@@ -32,7 +32,8 @@ export function needsOf(place: string, tab: ProjectTab): Needs {
   }
 }
 
-const onceAnywhere = (tab: ProjectTab) => tab.kind === "chat" || tab.kind === "browser"
+export const onceAnywhere = (tab: ProjectTab) =>
+  tab.kind === "chat" || tab.kind === "browser"
 
 function isOpen({ projects, parked }: TabsInPlaces, { place, tab }: WaitingTab): boolean {
   const same = (home: string, id: string) =>
@@ -48,7 +49,6 @@ function isOpen({ projects, parked }: TabsInPlaces, { place, tab }: WaitingTab):
 export function letIn<T extends TabsInPlaces>(
   open: T,
   arriving: readonly WaitingTab[],
-  shown: string | null = null,
 ): T {
   return arriving.reduce((held, waiting) => {
     if (isOpen(held, waiting)) return held
@@ -66,14 +66,13 @@ export function letIn<T extends TabsInPlaces>(
       (after, each, position) => (behind.includes(each.id) ? position + 1 : after),
       0,
     )
-    const takesFront = insteadOf === at.front && place !== shown
     return {
       ...held,
       projects: {
         ...held.projects,
         [place]: {
           tabs: [...at.tabs.slice(0, index), tab, ...at.tabs.slice(index)],
-          front: takesFront ? tab.id : at.front,
+          front: insteadOf === at.front ? tab.id : at.front,
         },
       },
     }

@@ -18,6 +18,7 @@ import {
   keepsChats,
   librarySpace,
   mayBecome,
+  placeOfProject,
   mayOpen,
   noAppOpenings,
   noAppProjects,
@@ -104,26 +105,42 @@ export function waitingLetIn(
     readonly session: (id: string) => boolean
   },
 ): PlacesState {
+  const shown = state.shown.kind === "project" ? state.shown.project : null
+  const emptyOnScreen =
+    shown !== null && !hasHome(shown) && tabsOf(state, shown).tabs.length === 0
+  const kept = state.waiting.some(
+    (each) => each.place === shown && each.insteadOf !== null,
+  )
+    ? state.waiting.map((each) =>
+        each.place === shown ? { ...each, insteadOf: null } : each,
+      )
+    : state.waiting
   const arrived = new Set(
-    state.waiting.filter(({ place, tab }) => {
+    kept.filter(({ place, tab }) => {
       const { project, session } = needsOf(place, tab)
       return (
+        !(emptyOnScreen && place === shown) &&
         (project === null || listed.project(project)) &&
         (session === null || listed.session(session))
       )
     }),
   )
-  if (arrived.size === 0) return state
+  if (arrived.size === 0)
+    return kept === state.waiting ? state : { ...state, waiting: kept }
   const { projects, parked } = letIn(
     { projects: state.projects, parked: state.parking.parked },
-    [...arrived],
-    state.shown.kind === "project" ? state.shown.project : null,
+    [...arrived].flatMap((each) => {
+      const place = placeOfProject(each.place, state.appProjects)
+      return place === each.place || mayOpen(place, each.tab.kind, state)
+        ? [{ ...each, place }]
+        : []
+    }),
   )
   return {
     ...state,
     projects,
     parking: { ...state.parking, parked },
-    waiting: state.waiting.filter((each) => !arrived.has(each)),
+    waiting: kept.filter((each) => !arrived.has(each)),
   }
 }
 
@@ -314,12 +331,17 @@ export function spaceClosed(state: PlacesState, space: string): PlacesState {
   if (space === librarySpace && Object.hasOwn(state.projects, space))
     return {
       ...state,
+      ...tabsRemoved(state, space),
       projects: { ...state.projects, [space]: noTabs },
-      parking: parkedWithout(state.parking, (_, home) => home === space),
     }
   if (!isGeneral(space)) return state
   const { projects, parking, waiting } = tabsRemoved(state, space)
-  if (projects === state.projects && parking === state.parking) return state
+  if (
+    projects === state.projects &&
+    parking === state.parking &&
+    waiting === state.waiting
+  )
+    return state
   const wasShown = state.shown.kind === "project" && state.shown.project === space
   const next = Object.keys(projects).find(
     (project) =>
@@ -621,7 +643,10 @@ const placesSlice = createSlice({
       state,
       { payload }: PayloadAction<{ space: string; pinned: boolean }>,
     ) => {
-      const open = spacesOf(state.projects, state.parking)
+      const open = [
+        ...spacesOf(state.projects, state.parking),
+        ...state.waiting.map(({ place }) => place),
+      ]
       const pinned = pinSpace(state.pinned, open, payload.space, payload.pinned)
       return pinned === state.pinned ? state : { ...state, pinned }
     },
@@ -750,6 +775,7 @@ const placesSlice = createSlice({
         apps === state.apps &&
         projects === state.projects &&
         parking === state.parking &&
+        waiting === state.waiting &&
         !wasShown
       )
         return state

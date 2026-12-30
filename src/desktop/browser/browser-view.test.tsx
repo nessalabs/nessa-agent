@@ -727,6 +727,57 @@ it("drops the private page instead of opening it in the normal view", async () =
   expect(addressOf(host)).toBe("")
 })
 
+it("tells that a page is private until it is closed, also when it was still opening or is left meanwhile", async () => {
+  const url = "https://example.com/secret"
+  for (const at of ["open", "opening", "gone"] as const) {
+    const told: string[] = []
+    let private_ = true
+    const held: Array<() => void> = []
+    invoke.mockImplementation(async (_, action) => {
+      if (action.kind === (at === "opening" ? "show" : "close"))
+        await new Promise<void>((done) => held.push(done))
+      return action.kind === "read" || action.kind === "glance"
+        ? {
+            url,
+            favicon: null,
+            faviconSettled: true,
+            title: "Secret",
+            audible: false,
+            snapshot: null,
+            canGoBack: false,
+            canGoForward: false,
+          }
+        : null
+    })
+    await act(async () =>
+      show(
+        <BrowserView
+          key={at}
+          initialUrl={url}
+          privateTab
+          onLocationChange={(location) => {
+            if (!private_) told.push(location?.url ?? "")
+          }}
+          onPrivateChange={(priv) => (private_ = priv)}
+        />,
+      ),
+    )
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(1_500))
+    expect(private_).toBe(true)
+    if (at === "gone") await act(async () => show(null))
+    await act(async () => held.forEach((go) => go()))
+    await act(async () => vi.advanceTimersByTimeAsync(1_500))
+    expect(private_, at).toBe(false)
+    expect(told.filter(Boolean)).toEqual([])
+    if (at !== "gone") expect(addressOf(host)).toBe("")
+    invoke.mockResolvedValue(null)
+    await act(async () => show(null))
+  }
+})
+
 function addressOf(root: HTMLElement): string | null {
   const field = root.querySelector<HTMLInputElement>('input[aria-label="Web address"]')
   if (field) return field.value

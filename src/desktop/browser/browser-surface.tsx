@@ -228,6 +228,8 @@ export function BrowserSurface({
   }, [behind])
   const [priv, setPriv] = useState(privateTab)
   const privateRef = useRef(privateTab)
+  const leavingPrivate = useRef(false)
+  const leavePrivate = useRef<() => Promise<void>>(async () => {})
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<AddressControls>(null)
   const bookmark = useRef<BookmarkControls>(null)
@@ -568,7 +570,7 @@ export function BrowserSurface({
       if (owner.current === key && answersFor.current === to) setRemembered(rows)
     })
   }, [])
-  const visit = useCallback(
+  const open = useCallback(
     async (text: string) => {
       const key = owner.current
       if (!key || !slot.current || opening.current) return
@@ -643,6 +645,13 @@ export function BrowserSurface({
       siteChanged,
       tabId,
     ],
+  )
+  const visit = useCallback(
+    async (text: string) => {
+      await open(text)
+      if (!opening.current && leavingPrivate.current) await leavePrivate.current()
+    },
+    [open],
   )
   visitRef.current = visit
   const observe = useCallback(
@@ -869,41 +878,51 @@ export function BrowserSurface({
     setRemembered([])
     setPermission(null)
   }
+  async function endPrivate() {
+    const key = owner.current
+    if (key && native.current) {
+      navigation.current++
+      await previewPane(key, { kind: "close" })
+      if (owner.current !== null && owner.current !== key) return
+      navigation.current++
+      native.current = false
+    }
+    if (current.current || resume.current) {
+      current.current = ""
+      resume.current = ""
+      favicon.current = null
+      title.current = null
+      audible.current = false
+      onUse({ memory: null, audible: false })
+      setDraft("")
+      setPage(null)
+      forget()
+      onLocationChange({ url: "", favicon: null, title: null, audible: false })
+    }
+    if (!leavingPrivate.current) return
+    leavingPrivate.current = false
+    onPrivateChange?.(false)
+  }
+  leavePrivate.current = endPrivate
   function togglePrivate() {
     if (!privateRef.current && current.current && onOpenTab) {
       onOpenTab("", true)
       return
     }
     const leaving = privateRef.current
-    const next = !leaving
-    privateRef.current = next
-    setPriv(next)
-    onPrivateChange?.(next)
-    if (leaving) forget()
-    const key = owner.current
-    const url = current.current
-    if (!key || !native.current) return
-    leavePage()
+    privateRef.current = !leaving
+    leavingPrivate.current = leaving
+    setPriv(!leaving)
+    if (native.current) leavePage()
     if (leaving) {
-      navigation.current++
-      void (async () => {
-        await previewPane(key, { kind: "close" })
-        if (owner.current !== key) return
-        native.current = false
-        current.current = ""
-        resume.current = ""
-        favicon.current = null
-        title.current = null
-        audible.current = false
-        onUse({ memory: null, audible: false })
-        setDraft("")
-        setPage(null)
-        forget()
-        onLocationChange({ url: "", favicon: null, title: null, audible: false })
-      })()
+      forget()
+      if (!opening.current) void endPrivate()
       return
     }
-    if (!url) return
+    onPrivateChange?.(true)
+    const key = owner.current
+    const url = current.current
+    if (!key || !native.current || !url) return
     void (async () => {
       await previewPane(key, { kind: "close" })
       if (owner.current !== key) return

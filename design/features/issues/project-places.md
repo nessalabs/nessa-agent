@@ -120,13 +120,19 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 | An artifact, a list, a task or an app's page there | back at once |
 | Tasks, a task, Chats and the like in a project | back once the project is listed |
 | A chat, or a page forwarded for a chat | back once the chat is listed |
-| Either of these, not listed (deleted, archived, or its computer is off) | not shown, and still kept; the newest 200 such tabs are |
+| A chat that was not sent yet | back with its words, once its [kept draft](../desktop/composer-draft-keep.md) is read; without words it waits like a chat that is not listed |
+| Either of these, not listed (deleted, archived, or its computer is off) | not shown, and still kept, at most 200 of them |
 | A terminal, a New tab, an empty browser | gone |
 | A tab closed before | gone |
 
 "Not listed" is never read as "deleted": the first list of chats can be a part
 of it, and a computer that is off lists nothing. So a tab waits instead
 (`model/waiting-tabs.ts`), and nothing is dropped for a slow or failed answer.
+
+A tab that arrives moves nothing the person sees: not the focus, not the view,
+and not the front of a place that was opened since the start. A row on screen
+that was emptied stays empty until it is left. Clear and closing a place end
+the wait of what is kept there, and a pinned row stays pinned while it waits.
 
 ## Chaos envelope
 

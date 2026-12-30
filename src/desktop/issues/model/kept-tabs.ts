@@ -11,7 +11,7 @@ import {
   type ProjectTabs,
 } from "./project-tabs"
 import type { PinnedSpaces } from "./pinned-spaces"
-import { heldBack, letIn, type WaitingTab } from "./waiting-tabs"
+import { heldBack, letIn, onceAnywhere, type WaitingTab } from "./waiting-tabs"
 
 export interface OpenTabs {
   readonly projects: Readonly<Record<string, ProjectTabs>>
@@ -216,8 +216,6 @@ function readable(value: unknown): ProjectTab | null {
     return null
   }
 }
-
-const onceAnywhere = (tab: ProjectTab) => tab.kind === "browser" || tab.kind === "chat"
 
 export function tabsKept(text: string | null): OpenTabs {
   if (text === null) return nothingKept
