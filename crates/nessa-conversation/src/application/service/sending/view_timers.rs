@@ -90,18 +90,12 @@ impl ConversationService {
         Some(self.view_timers()?.changes())
     }
 
-    pub async fn timers_that_rang(
-        &self,
-    ) -> Result<HashMap<String, Vec<TimerRang>>, ConversationError> {
+    pub async fn timers_that_rang(&self) -> HashMap<String, Vec<TimerRang>> {
         let mut rang: HashMap<String, Vec<TimerRang>> = HashMap::new();
         let Some(timers) = self.view_timers() else {
-            return Ok(rang);
+            return rang;
         };
-        let up = timers.rings_up().await.map_err(|problem| {
-            tracing::warn!(?problem, "timers that rang could not be read");
-            ConversationError::Unavailable
-        })?;
-        for kept in up {
+        for kept in timers.rings_up().await {
             let Standing::Finished { due, .. } = kept.timer.standing() else {
                 continue;
             };
@@ -114,7 +108,7 @@ impl ConversationService {
                 });
             }
         }
-        Ok(rang)
+        rang
     }
 
     pub(in crate::application::service) fn hear_view_timers(&self) {
@@ -195,7 +189,7 @@ impl ConversationService {
                 .map_err(TimerPressError::Chat)?;
             let timers = service.view_timers().ok_or(TimerPressError::NotFound)?;
             let by = By {
-                who: caller.principal_id.as_str().to_owned(),
+                who: caller.answerer().as_str().to_owned(),
                 request: caller.action_id.clone(),
             };
             timers

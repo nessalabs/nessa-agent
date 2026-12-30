@@ -20,6 +20,7 @@ import {
 } from "../model/view-timer"
 import "./timer-card.css"
 
+const TEN_HOURS_MS = 36_000_000
 const FAILED = "That didn’t reach Nessa. Try again."
 
 const hourMinute = new Intl.DateTimeFormat(undefined, {
@@ -67,8 +68,11 @@ function GoingTimer({
       </span>
       <Stat
         size="lg"
-        captionSide="start"
-        className="timer-card-left"
+        className={
+          clock.lengthMs < TEN_HOURS_MS
+            ? "timer-card-left"
+            : "timer-card-left timer-card-long"
+        }
         caption={facts.label}
         value={<TimeLeft clock={clock} />}
       />

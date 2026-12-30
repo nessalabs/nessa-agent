@@ -504,7 +504,7 @@ impl Reading<'_> {
     }
 
     async fn live(&self) -> Result<Vec<SessionLive>, ConversationError> {
-        let mut rings = self.service.timers_that_rang().await?;
+        let mut rings = self.service.timers_that_rang().await;
         let mut open = self.service.open_conversations().await;
         open.extend(rings.keys().filter_map(|id| ConversationId::new(id).ok()));
         open.sort_by_key(ToString::to_string);

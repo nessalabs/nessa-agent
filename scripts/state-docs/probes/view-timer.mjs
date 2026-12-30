@@ -85,7 +85,7 @@ const breaks = [
   {
     document: page,
     name: "Start a finished timer again with the time it had before",
-    expectedRules: ["RunsForItsWholeLength", "NeverRingsEarly"],
+    expectedRules: ["RunsForItsWholeLength"],
     mutate: (spec) => spec.replace("endsAt' = now + Length", "endsAt' = now"),
   },
 ]

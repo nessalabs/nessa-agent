@@ -1,7 +1,3 @@
-//! One wall clock and one set of alarms on it, for whatever the gateway has
-//! to do at a time of day. Setting and clearing cost O(log n) in the alarms
-//! that are set.
-
 use std::{
     hash::Hash,
     sync::Arc,

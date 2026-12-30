@@ -66,7 +66,7 @@ async fn standing(gateway: &Gateway) -> Standing {
 }
 
 async fn rings(gateway: &Gateway) -> usize {
-    gateway.timers.rings_up().await.unwrap().len()
+    gateway.timers.rings_up().await.len()
 }
 
 async fn until_it_rang(gateway: &Gateway) {
@@ -135,6 +135,24 @@ async fn one_timer_that_cant_be_read_stops_no_other() {
     assert_eq!(rings(&back).await, 1);
     back.timers.erase_chat("chat").await.unwrap();
     assert!(back.timers.of_chat("chat").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_chatview_016_a_ring_stays_up_while_its_file_cant_be_read() {
+    let folder = tempfile::tempdir().unwrap();
+    let gateway = gateway(folder.path(), 0);
+    start(&gateway).await;
+    gateway.clock.at(20 * MINUTE);
+    until_it_rang(&gateway).await;
+    assert_eq!(rings(&gateway).await, 1);
+    let file = folder.path().join("home/view-timers.sqlite3");
+    nessa_data::local::rusqlite::Connection::open(file)
+        .unwrap()
+        .execute("ALTER TABLE timers RENAME TO lost", [])
+        .unwrap();
+    assert_eq!(rings(&gateway).await, 1);
+    gateway.clock.at(80 * MINUTE + 1);
+    assert_eq!(rings(&gateway).await, 0);
 }
 
 #[tokio::test]

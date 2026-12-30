@@ -18,6 +18,7 @@ pub struct ViewTimers {
     chat_changed: OnceLock<ChatChanged>,
     changes: watch::Sender<u64>,
     arming: Mutex<()>,
+    rang: Mutex<Vec<Kept>>,
 }
 
 impl ViewTimers {
@@ -28,6 +29,7 @@ impl ViewTimers {
             chat_changed: OnceLock::new(),
             changes: watch::Sender::new(0),
             arming: Mutex::new(()),
+            rang: Mutex::new(Vec::new()),
         })
     }
 
@@ -112,11 +114,17 @@ impl ViewTimers {
         self.store.of_chat(chat).await
     }
 
-    pub async fn rings_up(&self) -> Result<Vec<Kept>, StoreProblem> {
+    pub async fn rings_up(&self) -> Vec<Kept> {
+        let mut rang = self.rang.lock().await;
         let now = self.alarms.now();
-        let rung = self.store.rung(now.saturating_sub(RING_UP_MS)).await?;
-        let up = |kept: &Kept| kept.timer.ring_until().is_some_and(|until| now <= until);
-        Ok(rung.into_iter().filter(up).collect())
+        match self.store.rung(now.saturating_sub(RING_UP_MS)).await {
+            Ok(rung) => *rang = rung,
+            Err(problem) => {
+                tracing::warn!(?problem, "the timers that rang stay as last read");
+            }
+        }
+        let up = |kept: &&Kept| kept.timer.ring_until().is_some_and(|until| now <= until);
+        rang.iter().filter(up).cloned().collect()
     }
 
     pub async fn keep_time(&self) {

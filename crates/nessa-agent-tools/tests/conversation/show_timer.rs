@@ -103,6 +103,30 @@ async fn spec_chatview_006_only_a_person_in_the_chat_controls_the_timer_they_saw
 }
 
 #[tokio::test]
+async fn spec_chatview_006_the_record_names_who_pressed_in_a_shared_chat() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    called(&mut tools, tea(), false).await;
+    let view = look(&fixture).await.1.view_id;
+    let mut sam = caller("pause");
+    sam.person = Some(PrincipalId::new("sam").unwrap());
+    let press = |by, control, seen| {
+        let (chat, view) = (fixture.source.clone(), view.clone());
+        fixture
+            .service
+            .press_view_timer(chat, by, view, control, seen)
+    };
+    press(sam, Control::Pause, 1).await.unwrap();
+    let owner = press(caller("pause"), Control::Pause, 1).await;
+    assert!(
+        matches!(owner, Err(TimerPressError::Changed)),
+        "Sam's press is not the owner's: {owner:?}"
+    );
+    let _ = release.send(());
+}
+
+#[tokio::test]
 async fn spec_chatview_006_the_next_message_ends_undo() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -160,7 +184,7 @@ async fn spec_chatview_005_a_timer_rings_after_its_turn_and_a_deleted_chat_has_n
     fixture.timer_clock.at(20 * MINUTE);
     let rang = |clock: &ViewClock| clock.state == ClockState::Finished;
     until(&fixture, "rings", rang).await;
-    let up = fixture.timers.rings_up().await.unwrap();
+    let up = fixture.timers.rings_up().await;
     assert_eq!((up.len(), up[0].label.as_str()), (1, "Tea"));
 
     let chat = fixture.source.clone();

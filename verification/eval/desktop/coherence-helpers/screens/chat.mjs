@@ -1119,6 +1119,8 @@ export const screens = [
     "running-long",
     "hours",
     "hours-long",
+    "day",
+    "day-long",
     "paused",
     "rang",
     "rang-long",
