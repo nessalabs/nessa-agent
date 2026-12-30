@@ -1,11 +1,9 @@
 use super::audit::{AUDIT_HEADROOM, AUDIT_QUEUE};
-use super::commands::{
-    CycleStop, CycleTurn, EnrollmentEntropySource, PeerCommands, PeerSync, PollerRecord, SyncState,
-};
+use super::commands::{CycleStop, CycleTurn, PeerCommands, PeerSync, PollerRecord, SyncState};
 use super::records::{PeerEntry, PeerPhase, PeerRecord, PeerRecords, SlotOutcome, SlotTransition};
 use crate::application::{PeerHolding, PollerCause, WITHDRAWN_PER_RECORD};
 use nessa_auth_pairing::{
-    adapters::pairing::{NativeIdentity, PairingCryptoError},
+    adapters::pairing::{NativeIdentity, PairingCryptoError, PairingEntropySource},
     application::pairing::ClientPendingStore,
     domain::pairing::{DeviceKey, PublicIntent},
 };
@@ -71,7 +69,7 @@ pub struct PollInputs {
     pub policy: PollPolicy,
     pub transcript_advanced: Option<TranscriptAdvanced>,
     pub wall: Arc<dyn WallClock>,
-    pub entropy: EnrollmentEntropySource,
+    pub entropy: PairingEntropySource,
 }
 
 struct Due {
@@ -1514,7 +1512,7 @@ fn jittered(base: Duration, draw: u32) -> Duration {
     base.mul_f64(0.8 + f64::from(draw % 401) / 1000.0)
 }
 
-fn draw(entropy: &EnrollmentEntropySource) -> u32 {
+fn draw(entropy: &PairingEntropySource) -> u32 {
     let mut bytes = [0u8; 4];
     match entropy().try_fill_bytes(&mut bytes) {
         Ok(()) => u32::from_le_bytes(bytes),

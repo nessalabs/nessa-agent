@@ -1,8 +1,7 @@
 use crate::application::{
     AccessDecision, AccessDenial, ReviewNoticeAudit, ReviewNoticeAuditCause,
-    ReviewNoticeAuditFailure, ReviewNoticeAuditRecord, ReviewNoticeClock, ReviewNoticeSleep,
+    ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
 };
-use nessa_agent_ports::clock::{Clock as RuntimeClockPort, ClockInstant, RuntimeClock};
 use nessa_auth_ports::{application::ports::Clock, domain::MembershipRole};
 use nessa_local_storage::{
     create_directory, physical_operation::Worker, sync_directory, PrivateTempFile,
@@ -17,28 +16,8 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
-    time::Duration,
 };
 use uuid::Uuid;
-
-#[derive(Default)]
-pub struct MonotonicReviewNoticeClock(RuntimeClock);
-
-impl MonotonicReviewNoticeClock {
-    pub fn new() -> Self {
-        Self(RuntimeClock::new())
-    }
-}
-
-impl ReviewNoticeClock for MonotonicReviewNoticeClock {
-    fn now(&self) -> u64 {
-        u64::try_from(self.0.now().since_origin().as_millis()).unwrap_or(u64::MAX)
-    }
-    fn sleep_until(&self, deadline: u64) -> ReviewNoticeSleep {
-        self.0
-            .sleep_until(ClockInstant::from_origin(Duration::from_millis(deadline)))
-    }
-}
 
 pub struct DurableReviewNoticeAudit {
     directory: PathBuf,

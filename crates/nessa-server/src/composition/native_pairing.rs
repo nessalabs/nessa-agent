@@ -22,7 +22,7 @@ use nessa_auth_adapters::local::{DeviceStore, SignInStore};
 use nessa_auth_pairing::{
     adapters::{
         org_statement::{SignerError, StatementSigner},
-        pairing::{FilePairingState, OsEntropy},
+        pairing::{FilePairingState, OsEntropy, PairingEntropy},
     },
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
     domain::pairing::{DeviceKey, OwnerPhoneRequest},
@@ -32,9 +32,9 @@ use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
-    restore_gateway_identity, GatewayIdSource, GatewayPairing, InvitationEntropy,
-    NativeEnrollmentConnections, NativeEnrollmentListener, PairingOwnerCommands,
-    PairingRuntimeDependencies, RelayPermit, TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
+    restore_gateway_identity, GatewayIdSource, GatewayPairing, NativeEnrollmentConnections,
+    NativeEnrollmentListener, PairingOwnerCommands, PairingRuntimeDependencies, RelayPermit,
+    TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
 };
 use nessa_device_pairing::tunnel::application::SecretError;
 #[cfg(unix)]
@@ -43,8 +43,8 @@ use nessa_device_pairing::tunnel::infrastructure::ingress::{Tunneled, TunneledAc
 use nessa_device_pairing::tunnel::infrastructure::secrets::ActiveDeviceCredentials;
 use nessa_gateway_cloud::nessa_cloud::directory::domain::Reached;
 use nessa_peer_gateways::infrastructure::{
-    DurablePeerAudit, EnrollmentEntropy, PeerCommands, PeerPoller, PeerRecords, PollInputs,
-    PollPolicy, TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,
+    DurablePeerAudit, PeerCommands, PeerPoller, PeerRecords, PollInputs, PollPolicy,
+    TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_session_view::fence_capture::FenceCapture;
@@ -317,7 +317,7 @@ pub(super) async fn prepare(
             inputs.deadline_clock,
             audit.clone(),
             Arc::new(TcpPeerConnector),
-            Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
+            Arc::new(|| Box::new(OsEntropy) as Box<dyn PairingEntropy>),
         )
         .with_live_records(config.desktop_live_record),
     );
@@ -353,7 +353,7 @@ pub(super) async fn prepare(
         .map_err(|error| RunError::Native(NativeFailure::Open(error)))?;
     let commands = PairingOwnerCommands::new(
         gateway.clone(),
-        Arc::new(|| Box::new(OsEntropy) as Box<dyn InvitationEntropy>),
+        Arc::new(|| Box::new(OsEntropy) as Box<dyn PairingEntropy>),
     );
     Ok((
         PreparedNative {
@@ -453,7 +453,7 @@ impl BoundNative {
                 policy: PollPolicy::default(),
                 transcript_advanced: self.transcript_advanced.clone(),
                 wall: self.clock.clone(),
-                entropy: Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
+                entropy: Arc::new(|| Box::new(OsEntropy) as Box<dyn PairingEntropy>),
             },
         )
     }

@@ -39,7 +39,7 @@ pub use identity::{restore_gateway_identity, GatewayIdSource, GatewayIdentityErr
 pub use linking_audit::DurableLinkingAudit;
 pub use listener::{Accepted, EnrollmentAccept, NativeEnrollmentListener, TcpEnrollmentAccept};
 pub use machine_name::HostMachineName;
-pub use owner_commands::{InvitationEntropy, InvitationEntropySource, PairingOwnerCommands};
+pub use owner_commands::PairingOwnerCommands;
 pub use protected::{ProtectedConnection, ProtectedSessions};
 pub use registration::{RegisteredInvitation, RegistrationError, RegistrationWorker};
 pub use runtime::{

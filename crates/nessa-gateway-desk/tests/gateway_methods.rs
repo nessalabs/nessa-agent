@@ -8,8 +8,8 @@ use nessa_contract_desk::methods::{
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_gateway_desk::terminal::{
-    EngineCommand, EngineEvents, GridSize, OpenRequest, RunningTerminal, StartSpec,
-    SystemTerminalClock, TerminalEngine, TerminalError, TerminalHub, TerminalKind, TerminalOwner,
+    EngineCommand, EngineEvents, GridSize, OpenRequest, RunningTerminal, StartSpec, TerminalEngine,
+    TerminalError, TerminalHub, TerminalKind, TerminalOwner,
 };
 use nessa_gateway_desk::{AboutThisGateway, ChatWork, GatewayArea, RunningChats};
 use nessa_gateway_frame::testing::{
@@ -17,6 +17,7 @@ use nessa_gateway_frame::testing::{
 };
 use nessa_gateway_frame::{Handle, Happened, LaneSizes, Lanes, NotAdmitted, WayIn};
 use nessa_product_values::{Method, NoParams};
+use nessa_timer::SystemWallClock;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
@@ -109,7 +110,7 @@ fn setup() -> Setup {
 
 fn about(about: About) -> Setup {
     let chats = Arc::new(Chats::default());
-    let hub = TerminalHub::new(Some(Arc::new(Starts)), Arc::new(SystemTerminalClock));
+    let hub = TerminalHub::new(Some(Arc::new(Starts)), Arc::new(SystemWallClock));
     Setup {
         area: GatewayArea::new(Arc::new(about), chats.clone(), hub.clone()),
         chats,

@@ -1,7 +1,8 @@
 use super::{Fault, Faults};
-use crate::application::{AccessAsk, DocAccess, DocClock};
+use crate::application::{AccessAsk, DocAccess};
 use crate::domain::{Caller, DocId, PersonId};
 use async_trait::async_trait;
+use nessa_timer::WallClock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -46,7 +47,7 @@ impl ManualClock {
     }
 }
 
-impl DocClock for ManualClock {
+impl WallClock for ManualClock {
     fn now_ms(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }

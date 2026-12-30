@@ -1,13 +1,8 @@
-use std::str::FromStr;
-
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, Schema, ValidationMode, Validator,
-};
 use nessa_bookmarks::application::{
     Admission, BookmarkDecision, BookmarkPolicyEvaluator, PolicyUnavailable,
 };
 use nessa_bookmarks::domain::Owner;
+use nessa_cedar::{entity_uid, CedarBundle};
 use serde_json::json;
 
 const SCHEMA: &str = include_str!("schema.json");
@@ -16,14 +11,7 @@ const PERSON: &str = "NessaBookmarks::Person";
 const BOOKMARKS: &str = "NessaBookmarks::Bookmarks";
 
 pub struct CedarBookmarkPolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
-}
-
-fn uid(kind: &str, id: &str) -> Result<EntityUid, PolicyUnavailable> {
-    let kind = EntityTypeName::from_str(kind).map_err(|_| PolicyUnavailable)?;
-    Ok(EntityUid::from_type_name_and_id(kind, EntityId::new(id)))
+    bundle: CedarBundle,
 }
 
 fn admitted_as(admission: Admission) -> &'static str {
@@ -42,26 +30,11 @@ impl CedarBookmarkPolicy {
     }
 
     fn from_sources(schema: &str, policies: &str) -> Result<Self, PolicyUnavailable> {
-        let schema = Schema::from_json_str(schema).map_err(|_| PolicyUnavailable)?;
-        let parsed = PolicySet::from_str(policies).map_err(|_| PolicyUnavailable)?;
-        let mut policies = PolicySet::new();
-        for policy in parsed.policies() {
-            let id = policy.annotation("id").filter(|id| !id.is_empty());
-            let id = PolicyId::new(id.ok_or(PolicyUnavailable)?);
-            policies
-                .add(policy.new_id(id))
-                .map_err(|_| PolicyUnavailable)?;
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            tracing::warn!(?validation, "the policy for bookmarks did not validate");
-            return Err(PolicyUnavailable);
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle = CedarBundle::from_json_schema(schema, policies).map_err(|error| {
+            tracing::warn!(%error, "the policy for bookmarks did not validate");
+            PolicyUnavailable
+        })?;
+        Ok(Self { bundle })
     }
 
     fn decide(
@@ -70,41 +43,38 @@ impl CedarBookmarkPolicy {
         who: &str,
         admission: Admission,
     ) -> Result<BookmarkDecision, PolicyUnavailable> {
-        let entities = json!([
-            { "uid": { "type": PERSON, "id": who }, "attrs": {}, "parents": [] },
-            {
-                "uid": { "type": BOOKMARKS, "id": owner.organization },
-                "attrs": { "owner": { "__entity": { "type": PERSON, "id": owner.person } } },
-                "parents": []
-            }
-        ]);
-        let entities = Entities::from_json_value(entities, Some(&self.schema))
+        let entities = self
+            .bundle
+            .entities_from_json(json!([
+                { "uid": { "type": PERSON, "id": who }, "attrs": {}, "parents": [] },
+                {
+                    "uid": { "type": BOOKMARKS, "id": owner.organization },
+                    "attrs": { "owner": { "__entity": { "type": PERSON, "id": owner.person } } },
+                    "parents": []
+                }
+            ]))
             .map_err(|_| PolicyUnavailable)?;
-        let action = uid("NessaBookmarks::Action", "use")?;
-        let context = json!({ "admittedAs": admitted_as(admission) });
-        let context = Context::from_json_value(context, Some((&self.schema, &action)))
+        let action = entity_uid("NessaBookmarks::Action", "use").map_err(|_| PolicyUnavailable)?;
+        let context = self
+            .bundle
+            .context_from_json(json!({ "admittedAs": admitted_as(admission) }), &action)
             .map_err(|_| PolicyUnavailable)?;
-        let request = Request::new(
-            uid(PERSON, who)?,
-            action,
-            uid(BOOKMARKS, &owner.organization)?,
-            context,
-            Some(&self.schema),
-        )
-        .map_err(|_| PolicyUnavailable)?;
-        let answer = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if answer.diagnostics().errors().next().is_some() {
-            return Err(PolicyUnavailable);
-        }
+        let request = self
+            .bundle
+            .request(
+                entity_uid(PERSON, who).map_err(|_| PolicyUnavailable)?,
+                action,
+                entity_uid(BOOKMARKS, &owner.organization).map_err(|_| PolicyUnavailable)?,
+                context,
+            )
+            .map_err(|_| PolicyUnavailable)?;
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|_| PolicyUnavailable)?;
         Ok(BookmarkDecision {
-            allowed: answer.decision() == Decision::Allow,
-            policies: answer
-                .diagnostics()
-                .reason()
-                .map(ToString::to_string)
-                .collect(),
+            allowed: outcome.allowed,
+            policies: outcome.reasons,
         })
     }
 }

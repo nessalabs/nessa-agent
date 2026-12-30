@@ -1,7 +1,8 @@
 use crate::{
-    application::{DeviceKeyStore, Entropy},
+    application::DeviceKeyStore,
     domain::{DeviceKey, Failure},
 };
+use nessa_timer::Entropy;
 use zeroize::Zeroizing;
 
 pub struct NoDeviceKeys;
@@ -22,9 +23,11 @@ pub fn load_or_make(
         return Ok(saved);
     }
     let mut id = [0; 16];
-    entropy.fill(&mut id)?;
+    entropy.fill(&mut id).map_err(|_| Failure::Unavailable)?;
     let mut key = Zeroizing::new([0; 32]);
-    entropy.fill(key.as_mut())?;
+    entropy
+        .fill(key.as_mut())
+        .map_err(|_| Failure::Unavailable)?;
     let made = DeviceKey::new(id, key);
     store.save(&made)?;
     match store.load()? {

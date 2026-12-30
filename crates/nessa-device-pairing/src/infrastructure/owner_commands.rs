@@ -1,7 +1,7 @@
 use super::{CreatedInvitation, GatewayPairing, PairingRuntimeError};
 use crate::application::{AccountDevices, AccountDevicesChoice, Approval};
 use nessa_auth_pairing::{
-    adapters::pairing::{rand, CryptoRng, RngCore},
+    adapters::pairing::{BoxedPairingEntropy, PairingEntropySource},
     application::pairing::OwnerDecision,
     domain::pairing::{
         ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
@@ -11,14 +11,9 @@ use nessa_auth_pairing::{
 use nessa_auth_ports::application::session::AuthenticatedSession;
 use std::{net::SocketAddr, sync::Arc};
 
-pub trait InvitationEntropy: RngCore + CryptoRng + Send + 'static {}
-impl<T: RngCore + CryptoRng + Send + 'static> InvitationEntropy for T {}
-
-pub type InvitationEntropySource = Arc<dyn Fn() -> Box<dyn InvitationEntropy> + Send + Sync>;
-
 pub struct PairingOwnerCommands {
     gateway: Arc<GatewayPairing>,
-    entropy: InvitationEntropySource,
+    entropy: PairingEntropySource,
 }
 impl PairingOwnerCommands {
     pub async fn authorize_phone(
@@ -28,7 +23,12 @@ impl PairingOwnerCommands {
         signature: [u8; 64],
     ) -> Result<super::PhoneAuthorization, PairingRuntimeError> {
         self.gateway
-            .authorize_phone(session, request, signature, Entropy((self.entropy)()))
+            .authorize_phone(
+                session,
+                request,
+                signature,
+                BoxedPairingEntropy((self.entropy)()),
+            )
             .await
     }
     pub async fn phone_status(
@@ -48,11 +48,11 @@ impl PairingOwnerCommands {
     pub fn introductions_changed(&self) -> tokio::sync::watch::Receiver<u64> {
         self.gateway.introductions_changed()
     }
-    pub fn new(gateway: Arc<GatewayPairing>, entropy: InvitationEntropySource) -> Self {
+    pub fn new(gateway: Arc<GatewayPairing>, entropy: PairingEntropySource) -> Self {
         Self { gateway, entropy }
     }
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_entropy(mut self, entropy: InvitationEntropySource) -> Self {
+    pub fn with_entropy(mut self, entropy: PairingEntropySource) -> Self {
         self.entropy = entropy;
         self
     }
@@ -67,7 +67,7 @@ impl PairingOwnerCommands {
                 session.clone(),
                 class,
                 same_person,
-                Entropy((self.entropy)()),
+                BoxedPairingEntropy((self.entropy)()),
             )
             .await
     }
@@ -91,7 +91,7 @@ impl PairingOwnerCommands {
         key: DeviceKey,
     ) -> Result<Approval, PairingRuntimeError> {
         self.gateway
-            .approve(session, id, key, Entropy((self.entropy)()))
+            .approve(session, id, key, BoxedPairingEntropy((self.entropy)()))
             .await
     }
     pub async fn allow_introduced(
@@ -104,9 +104,13 @@ impl PairingOwnerCommands {
         self.gateway.record_allowed(session, id, key).await?;
         let choice = choice.clone();
         self.gateway
-            .approve_while(session, id, key, Entropy((self.entropy)()), move || {
-                choice.get() == AccountDevices::Always
-            })
+            .approve_while(
+                session,
+                id,
+                key,
+                BoxedPairingEntropy((self.entropy)()),
+                move || choice.get() == AccountDevices::Always,
+            )
             .await
     }
     pub fn tell_introductions_again(&self) {
@@ -121,20 +125,3 @@ impl PairingOwnerCommands {
         self.gateway.decide(session, id, decision).await
     }
 }
-
-struct Entropy(Box<dyn InvitationEntropy>);
-impl RngCore for Entropy {
-    fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
-    }
-    fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
-    }
-    fn fill_bytes(&mut self, bytes: &mut [u8]) {
-        self.0.fill_bytes(bytes)
-    }
-    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), rand::Error> {
-        self.0.try_fill_bytes(bytes)
-    }
-}
-impl CryptoRng for Entropy {}

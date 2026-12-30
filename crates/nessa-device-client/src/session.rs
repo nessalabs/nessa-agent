@@ -3,8 +3,8 @@
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth_pairing::{
     adapters::pairing::{
-        rand::Error as EntropyError, spki_of, CryptoRng, FilePairingState, ManualCode,
-        NativeIdentity, OsEntropy, RngCore,
+        rand::Error as EntropyError, spki_of, BoxedPairingEntropy, CryptoRng, FilePairingState,
+        ManualCode, NativeIdentity, OsEntropy, PairingEntropy, RngCore,
     },
     application::pairing::{OwnerPhoneReservation, PrivateStateError},
     domain::pairing::{DeviceKey, DisclosedConsent, PublicIntent},
@@ -134,18 +134,15 @@ impl EnrollmentConnector for SocketConnector {
     }
 }
 
-/// Selected-library entropy input; failures remain the RNG's typed failures.
-pub trait EnrollmentEntropy: RngCore + CryptoRng + Send + 'static {}
-impl<T: RngCore + CryptoRng + Send + 'static> EnrollmentEntropy for T {}
 /// Caller-owned source of each enrollment operation's entropy input.
 pub trait EnrollmentEntropyFactory: Send + Sync {
     /// Supply one operation's RNG; acquisition occurs through its existing
     /// fallible RNG interface inside the existing physical worker.
-    fn create(&self) -> Box<dyn EnrollmentEntropy>;
+    fn create(&self) -> Box<dyn PairingEntropy>;
 }
 struct OsEntropyFactory;
 impl EnrollmentEntropyFactory for OsEntropyFactory {
-    fn create(&self) -> Box<dyn EnrollmentEntropy> {
+    fn create(&self) -> Box<dyn PairingEntropy> {
         Box::new(OsEntropy)
     }
 }
@@ -172,22 +169,6 @@ impl CacheFiles for OsCacheFiles {
         }
     }
 }
-struct Entropy(Box<dyn EnrollmentEntropy>);
-impl RngCore for Entropy {
-    fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
-    }
-    fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
-    }
-    fn fill_bytes(&mut self, bytes: &mut [u8]) {
-        self.0.fill_bytes(bytes);
-    }
-    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), EntropyError> {
-        self.0.try_fill_bytes(bytes)
-    }
-}
-impl CryptoRng for Entropy {}
 
 /// Parent admission or original preparation failure; neither erases the other owner.
 #[derive(Debug)]
@@ -223,12 +204,12 @@ impl SessionCloseObservation {
 
 struct PreparationEntropy {
     factory: Arc<dyn EnrollmentEntropyFactory>,
-    value: Option<Entropy>,
+    value: Option<BoxedPairingEntropy>,
 }
 impl PreparationEntropy {
-    fn value(&mut self) -> &mut Entropy {
+    fn value(&mut self) -> &mut BoxedPairingEntropy {
         self.value
-            .get_or_insert_with(|| Entropy(self.factory.create()))
+            .get_or_insert_with(|| BoxedPairingEntropy(self.factory.create()))
     }
 }
 impl RngCore for PreparationEntropy {
@@ -1244,11 +1225,11 @@ impl NativeSession {
             .map_err(SessionFailure::Enrollment)?;
         let status = driver
             .runtime
-            .block_on(
-                driver
-                    .enrollment
-                    .enroll(stream, code, Entropy(driver.entropy.create())),
-            )
+            .block_on(driver.enrollment.enroll(
+                stream,
+                code,
+                BoxedPairingEntropy(driver.entropy.create()),
+            ))
             .map_err(SessionFailure::Enrollment)?;
         driver.remember(&status);
         driver.note_publication(Some(&status), false);
@@ -1287,7 +1268,7 @@ impl NativeSession {
                 stream,
                 native_key,
                 introduction,
-                Entropy(driver.entropy.create()),
+                BoxedPairingEntropy(driver.entropy.create()),
             ))
             .map_err(SessionFailure::Enrollment)?;
         driver.remember(&status);
@@ -1332,7 +1313,7 @@ impl NativeSession {
                 original,
                 retry,
                 code,
-                Entropy(driver.entropy.create()),
+                BoxedPairingEntropy(driver.entropy.create()),
             ))
             .map_err(SessionFailure::Enrollment)?;
         driver.remember(outcome.retried());

@@ -1,10 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, EntityUid, RestrictedExpression};
+use nessa_cedar::{entity_uid, CedarBundle};
 
 use crate::application::desktop_policy::{
     AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
@@ -14,9 +11,7 @@ const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
 pub struct CedarAppDesktopPolicy {
-    schema: Schema,
-    policies: PolicySet,
-    authorizer: Authorizer,
+    bundle: CedarBundle,
 }
 
 impl CedarAppDesktopPolicy {
@@ -25,23 +20,9 @@ impl CedarAppDesktopPolicy {
     }
 
     fn from_sources(schema: &str, policies: &str) -> Result<Self, String> {
-        let schema = Schema::from_json_str(schema).map_err(|error| error.to_string())?;
-        let policies = PolicySet::from_str(policies).map_err(|error| error.to_string())?;
-        if let Some(unnamed) = policies
-            .policies()
-            .find(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(format!("policy {} has no @id", unnamed.id()));
-        }
-        let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
-        if !validation.validation_passed_without_warnings() {
-            return Err("the app desktop policies do not validate".into());
-        }
-        Ok(Self {
-            schema,
-            policies,
-            authorizer: Authorizer::new(),
-        })
+        let bundle =
+            CedarBundle::from_json_schema(schema, policies).map_err(|error| error.to_string())?;
+        Ok(Self { bundle })
     }
 
     fn ask(&self, facts: &DesktopFacts<'_>, action: DesktopAction) -> Option<DesktopDecision> {
@@ -50,10 +31,7 @@ impl CedarAppDesktopPolicy {
     }
 
     fn app(facts: &DesktopFacts<'_>) -> Option<(EntityUid, Entity)> {
-        let app = EntityUid::from_type_name_and_id(
-            EntityTypeName::from_str("NessaApp::App").ok()?,
-            EntityId::new(facts.app),
-        );
+        let app = entity_uid("NessaApp::App", facts.app).ok()?;
         let names = |set: &mut dyn Iterator<Item = &'static str>| {
             RestrictedExpression::new_set(
                 set.map(|name| RestrictedExpression::new_string(name.into())),
@@ -89,35 +67,31 @@ impl CedarAppDesktopPolicy {
         target: EntityUid,
         entities: [Entity; N],
     ) -> Option<DesktopDecision> {
-        let entities = Entities::from_entities(entities, Some(&self.schema)).ok()?;
+        let entities = self.bundle.entities(entities).ok()?;
         let name = action.as_str();
-        let action = EntityUid::from_type_name_and_id(
-            EntityTypeName::from_str("NessaApp::Action").ok()?,
-            EntityId::new(name),
-        );
+        let action = entity_uid("NessaApp::Action", name).ok()?;
         let context = Context::from_pairs([(
             "digest".to_owned(),
             RestrictedExpression::new_string(facts.digest.to_owned()),
         )])
         .ok()?;
-        let request = Request::new(app, action, target, context, Some(&self.schema)).ok()?;
-        let response = self
-            .authorizer
-            .is_authorized(&request, &self.policies, &entities);
-        if let Some(error) = response.diagnostics().errors().next() {
-            tracing::error!(app = facts.app, asked = name, %error, "an app desktop policy could not be evaluated; refused");
-            return None;
-        }
-        Some(match response.decision() {
-            Decision::Allow => DesktopDecision::Allow,
-            Decision::Deny => {
-                tracing::debug!(
-                    app = facts.app,
-                    asked = name,
-                    "no app desktop policy permits this; refused"
-                );
-                DesktopDecision::Deny
+        let request = self.bundle.request(app, action, target, context).ok()?;
+        let outcome = match self.bundle.evaluate(&request, &entities) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                tracing::error!(app = facts.app, asked = name, %error, "an app desktop policy could not be evaluated; refused");
+                return None;
             }
+        };
+        Some(if outcome.allowed {
+            DesktopDecision::Allow
+        } else {
+            tracing::debug!(
+                app = facts.app,
+                asked = name,
+                "no app desktop policy permits this; refused"
+            );
+            DesktopDecision::Deny
         })
     }
 }

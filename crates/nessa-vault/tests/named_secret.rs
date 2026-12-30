@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{
         Audit, AuditRecord, Caller, Clock, Repository, SecretStore, SecretUnavailable, Vault,
         VaultSecret,
     },
     domain::{EntryName, Failure, Passphrase},
-    infrastructure::{EncryptedFileVault, OsEntropy},
+    infrastructure::EncryptedFileVault,
 };
 
 struct Stopped;

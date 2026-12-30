@@ -18,12 +18,13 @@ use nessa_aws::{s3::S3Bucket, AwsKeys, SecretValue, StaticKeys};
 use nessa_conversation_core::ConversationId;
 use nessa_data::{Epoch, PostgresTarget, SqlStore};
 use nessa_docs::{
-    application::{AccessAsk, DocAccess, DocClock, DocPorts, LiveDocs, NewText, Save},
+    application::{AccessAsk, DocAccess, DocPorts, LiveDocs, NewText, Save},
     domain::{Author, AuthorKind, Caller, DocId, PersonId, Request, RequestId},
     infrastructure::{ArtifactVersions, OsDraws, SqlDocLog, YrsMerge, SCHEMA as DOCS_SCHEMA},
 };
 use nessa_docs_core::edits::TextEdit;
 use nessa_postgres::{BlockingDatabase, PoolOptions};
+use nessa_timer::WallClock;
 use std::{
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -44,7 +45,7 @@ impl DocAccess for AllowAll {
 
 struct MonotonicClock(AtomicU64);
 
-impl DocClock for MonotonicClock {
+impl WallClock for MonotonicClock {
     fn now_ms(&self) -> u64 {
         self.0.fetch_add(1, Ordering::Relaxed)
     }

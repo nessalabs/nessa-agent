@@ -4,11 +4,12 @@ use nessa_gateway_machines::local_vault::{
 };
 use nessa_github_access::GithubConnections;
 use nessa_keychain::KeychainSecret;
+use nessa_timer::OsEntropy;
 use nessa_vault::application::SecretStore;
 use nessa_vault::{
     application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
-    infrastructure::{EncryptedFileVault, FileAudit, NoDeviceKeys, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit, NoDeviceKeys},
 };
 use std::{
     fmt,

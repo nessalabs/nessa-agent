@@ -4,9 +4,10 @@ use nessa_gateway_desk::terminal::ipc::{self, HelperMessage};
 use nessa_gateway_desk::terminal::{
     FileResumeStore, GridSize, HelperChild, HelperSpawn, HelperSpawner, OpenRequest, PendingEntry,
     ResumeAudit, ResumeCause, ResumeFact, ResumeParts, ResumePending, ResumeSettings, ResumeStore,
-    SupervisedEngine, SystemProcesses, SystemTerminalClock, TerminalEngine, TerminalError,
-    TerminalHub, TerminalKind, TerminalOwner, TerminalSignal,
+    SupervisedEngine, SystemProcesses, TerminalEngine, TerminalError, TerminalHub, TerminalKind,
+    TerminalOwner, TerminalSignal,
 };
+use nessa_timer::SystemWallClock;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,7 +67,7 @@ async fn output_containing(
 async fn typing_resize_and_two_views_cross_the_helper() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, _) = helper(dir.path());
-    let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
+    let hub = TerminalHub::new(Some(engine), Arc::new(SystemWallClock));
     let (link, mut signals) = hub.connect(
         TerminalOwner {
             organization: "org".into(),
@@ -119,7 +120,7 @@ async fn a_dropped_socket_reattaches_the_open_view() {
     let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     let (link, mut signals) = hub.connect(
         TerminalOwner {
@@ -177,7 +178,7 @@ async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
     let (engine, socket) = helper(dir.path());
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     let (link, mut signals) = hub.connect(
         TerminalOwner {
@@ -243,7 +244,7 @@ async fn an_open_that_never_answers_does_not_leave_the_shell() {
     let engine = SupervisedEngine::spawn_with(socket.clone(), program, Arc::new(HoldingHelper));
     let hub = TerminalHub::new(
         Some(engine as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     let (link, _) = hub.connect(
         TerminalOwner {
@@ -295,7 +296,7 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
     let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     let (link, signals) = hub.connect(
         TerminalOwner {
@@ -328,7 +329,7 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
     let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     assert!(hub.restore_when_ready(Duration::from_secs(120)));
     assert_eq!(engine.helper_process_id(), Some(helper_pid));
@@ -386,7 +387,7 @@ fn a_restart_finishes_an_unknown_close_after_resume_is_disabled() {
     let make_hub = |engine: Arc<SupervisedEngine>, store: Arc<FileResumeStore>| {
         TerminalHub::with_resume(
             Some(engine),
-            Arc::new(SystemTerminalClock),
+            Arc::new(SystemWallClock),
             Some(ResumeParts {
                 store,
                 processes: Arc::new(SystemProcesses),
@@ -468,7 +469,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
     let engine = SupervisedEngine::spawn_kept(socket, program.clone());
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     let owner = TerminalOwner {
         organization: "org".into(),
@@ -501,7 +502,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
     let engine = SupervisedEngine::spawn_kept(dir.path().join("helper.sock"), program);
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
-        Arc::new(SystemTerminalClock),
+        Arc::new(SystemWallClock),
     );
     assert!(hub.restore_when_ready(Duration::from_secs(120)));
     let (link, _signals) = hub.connect(owner.clone(), 10);
@@ -524,7 +525,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
 async fn closing_a_shell_reaps_it_and_drops_the_row() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, socket) = helper(dir.path());
-    let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
+    let hub = TerminalHub::new(Some(engine), Arc::new(SystemWallClock));
     let (link, _signals) = hub.connect(
         TerminalOwner {
             organization: "org".into(),
@@ -723,7 +724,7 @@ while True:
     let make_hub = |engine: Arc<SupervisedEngine>| {
         TerminalHub::with_resume(
             Some(engine),
-            Arc::new(SystemTerminalClock),
+            Arc::new(SystemWallClock),
             Some(ResumeParts {
                 store: Arc::new(FileResumeStore::new(store_path.clone())),
                 processes: Arc::new(SystemProcesses),

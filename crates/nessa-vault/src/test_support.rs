@@ -1,8 +1,9 @@
 use crate::{
     application::DeviceKeyStore,
     domain::{DeviceKey, Failure},
-    infrastructure::{load_or_make, OsEntropy},
+    infrastructure::load_or_make,
 };
+use nessa_timer::OsEntropy;
 use std::sync::{Condvar, Mutex};
 use zeroize::Zeroizing;
 

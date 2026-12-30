@@ -20,7 +20,7 @@ use crate::core::RunError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     deliver_historical_commands, AcceptedBinding, AdmissionFailure, AdmissionLease,
-    DeferredConversationOpen, DeferredOpenFailure, ExportClock, MutationAdmission,
+    DeferredConversationOpen, DeferredOpenFailure, MutationAdmission,
 };
 use nessa_backup::domain::{credentials_imported_on_restore, IDENTITY_BODY, REPLAY_BODY};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
@@ -33,12 +33,13 @@ use nessa_server_backup::{
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_telemetry::testing::Told;
+use nessa_timer::WallClock;
 use nessa_types::agents::AgentId;
 
 struct Clock(u64);
 
-impl ExportClock for Clock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for Clock {
+    fn now_ms(&self) -> u64 {
         self.0
     }
 }

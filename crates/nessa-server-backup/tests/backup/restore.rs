@@ -13,10 +13,10 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accept_quarantine, current_staging_id, open_deferred_conversation, ordered_roots, root_posture,
     stage_quarantine, AcceptRequest, AdmissionFailure, AdmissionLease, AnchoredRoot, Authenticator,
-    DecisionAuditError, DeferredSessionSource, ExportClock, FetchProgress, InventoryCause,
-    InventoryDecision, JournalFields, LoadedTree, MacKey, ManifestPublisher, MutationAdmission,
-    OpenReport, OpenRequest, Promoted, PublicationIds, PublishedRecord, PublishedSession,
-    QuarantineLayout, RestoreAction, RestoreAudit, RestoreEvidence, RestoreFacts, RestoreHold,
+    DecisionAuditError, DeferredSessionSource, FetchProgress, InventoryCause, InventoryDecision,
+    JournalFields, LoadedTree, MacKey, ManifestPublisher, MutationAdmission, OpenReport,
+    OpenRequest, Promoted, PublicationIds, PublishedRecord, PublishedSession, QuarantineLayout,
+    RestoreAction, RestoreAudit, RestoreEvidence, RestoreFacts, RestoreHold,
     RestorePolicyEvaluator, SealFields, SessionAttempt, SessionCut, SessionSourceError,
     StageReport, StageRequest, StagedTreeOwner, Staging, StagingIds, VerificationFailure,
     VerificationLimits, VerificationSource,
@@ -37,6 +37,7 @@ use nessa_conversation::application::{ConversationCreationDisposition, Conversat
 use nessa_conversation::domain::Conversation;
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_timer::WallClock;
 use nessa_types::agents::AgentId;
 
 struct Roots {
@@ -243,8 +244,8 @@ impl RestoreAudit for MemoryAudit {
 
 struct Clock(u64);
 
-impl ExportClock for Clock {
-    fn unix_ms(&self) -> u64 {
+impl WallClock for Clock {
+    fn now_ms(&self) -> u64 {
         self.0
     }
 }

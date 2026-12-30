@@ -25,7 +25,7 @@ use nessa_device_pairing::{
         AccountDevices, AccountDevicesChoice, LinkingApply, LinkingCaller, LinkingChange,
         LinkingError, NativeLinking, SavedTunnel, TunnelChange, TunnelRequest,
     },
-    infrastructure::{InvitationEntropy, PairingOwnerCommands},
+    infrastructure::PairingOwnerCommands,
 };
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::{RelayAddress, DEFAULT_NATIVE_RELAY};
@@ -175,7 +175,10 @@ async fn serve_relaying(
     if pairing {
         state = state.with_pairing(Arc::new(PairingOwnerCommands::new(
             fixture.gateway.clone(),
-            Arc::new(|| Box::new(OsEntropy) as Box<dyn InvitationEntropy>),
+            Arc::new(|| {
+                Box::new(OsEntropy)
+                    as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
+            }),
         )));
     }
     if let Some(linking) = &linking {

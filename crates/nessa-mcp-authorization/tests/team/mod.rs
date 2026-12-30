@@ -19,7 +19,7 @@ use crate::application::team_owner::{
     TeamConnectorOwner, TeamConnectorStatus, TeamRevoke, MAX_REVOKE_TRIES,
 };
 use crate::application::{
-    AdmissionRefusal, AuthClock, Entropy, OAuthCallFailure, OAuthHttp, OAuthResponse, TokenMaterial,
+    AdmissionRefusal, OAuthCallFailure, OAuthHttp, OAuthResponse, TokenMaterial,
 };
 use crate::domain::{
     Arrival, AttemptNonce, CallbackRefusal, ConnectorGrant, ConnectorRow, CredentialState,
@@ -32,6 +32,7 @@ use crate::infrastructure::connector_credentials::{
     KeySeal, MemoryConnectorCredentials, MemoryTeamAudit, SqlConnectorCredentials, SCHEMA,
 };
 use crate::infrastructure::MemoryAuthorization;
+use nessa_timer::{Entropy, EntropyError, WallClock};
 
 const RESOURCE: &str = "https://mcp.example/mcp";
 const TOKEN: &str = "https://as.example/token";
@@ -39,11 +40,12 @@ const TOKEN: &str = "https://as.example/token";
 struct Counter(AtomicU8);
 
 impl Entropy for Counter {
-    fn bytes(&self, len: usize) -> Result<Vec<u8>, ()> {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), EntropyError> {
         let seed = self.0.fetch_add(1, Ordering::SeqCst);
-        Ok((0..len)
-            .map(|index| seed.wrapping_mul(31).wrapping_add(index as u8))
-            .collect())
+        for (index, slot) in bytes.iter_mut().enumerate() {
+            *slot = seed.wrapping_mul(31).wrapping_add(index as u8);
+        }
+        Ok(())
     }
 }
 
@@ -97,7 +99,7 @@ fn site(deployment: &str) -> ConsentSite {
 fn owner_on(
     credentials: Arc<dyn ConnectorCredentials>,
     http: Arc<dyn OAuthHttp>,
-    clock: Arc<dyn AuthClock>,
+    clock: Arc<dyn WallClock>,
     deployment: &str,
     seed: u8,
 ) -> Arc<TeamConnectorOwner> {
@@ -114,7 +116,7 @@ fn owner_on(
 fn audited_on(
     credentials: Arc<dyn ConnectorCredentials>,
     http: Arc<dyn OAuthHttp>,
-    clock: Arc<dyn AuthClock>,
+    clock: Arc<dyn WallClock>,
     deployment: &str,
     seed: u8,
     audit: MemoryTeamAudit,

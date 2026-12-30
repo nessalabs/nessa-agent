@@ -3791,8 +3791,9 @@ pub fn artifact_store_wiring(
     store: nessa_artifacts::application::ArtifactStore,
 ) -> (crate::application::ChatPartsWiring, BuiltArtifacts) {
     use nessa_docs::application::{DocPorts, LiveDocs};
-    use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
+    use nessa_docs::infrastructure::{ArtifactVersions, YrsMerge};
     use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
+    use nessa_timer::SystemWallClock;
     use std::sync::Arc;
     let built = BuiltArtifacts::default();
     let sink = built.0.clone();
@@ -3803,7 +3804,7 @@ pub fn artifact_store_wiring(
             log: Arc::new(MemoryDocLog::default()),
             versions: Arc::new(ArtifactVersions::new(store.clone())),
             access: Arc::new(MemoryAccess::default()),
-            clock: Arc::new(WallClock),
+            clock: Arc::new(SystemWallClock),
             document_bytes: nessa_chat_artifacts::MAX_DOCUMENT_BYTES,
         })));
         artifacts.bind_artifacts(store, [0xaa; 16]);
