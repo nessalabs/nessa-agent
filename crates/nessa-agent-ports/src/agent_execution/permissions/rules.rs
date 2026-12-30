@@ -19,9 +19,9 @@ use crate::agent_execution::permissions::{ActionContext, ApprovalRuleReference};
 use crate::agent_execution::providers::ApprovalMode;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
-    PermissionEffect, PermissionId, PermissionOption, PermissionScope, TurnStanding,
+    LastingChoices, PermissionEffect, PermissionId, PermissionOption, PermissionScope,
+    ReviewedCall, RuleSubject, TurnStanding,
 };
-use nessa_agent_domain::agent_execution::tools::McpTool;
 
 /// Option id of Nessa's "always allow in this project" choice.
 pub const REMEMBER_ALLOW: &str = "nessa.remember.allow";
@@ -100,10 +100,8 @@ pub struct RememberRequest<'a> {
     pub workspace: &'a str,
     /// Harness source: `claude` or `codex`.
     pub source: &'a str,
-    /// Tool name the review named.
-    pub tool: &'a str,
-    /// Site host the rule is scoped to. Absent when the rule is not for one site.
-    pub site: Option<&'a str>,
+    /// What the review is about. The host decides what a rule on it covers.
+    pub about: RuleSubject<'a>,
     /// Allow or deny.
     pub effect: PermissionEffect,
     /// The person who clicked. The rule records this grantor.
@@ -126,17 +124,6 @@ pub enum RememberError {
     Unavailable,
 }
 
-/// A review's tool, as the agent announced it, on an MCP server.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReviewedMcpCall {
-    /// The name the review shows, which is what a person's rule is about.
-    pub name: String,
-    /// The server, one the session was opened with, and the tool on it.
-    pub tool: McpTool,
-    /// The arguments the review carries.
-    pub arguments_json: String,
-}
-
 /// Host store of scoped permission rules.
 ///
 /// `settle` returns a live rule or nothing. Nothing means ask the person.
@@ -145,8 +132,8 @@ pub struct ReviewedMcpCall {
 /// the review pending and writes nothing. `caller` is the turn's principal.
 /// A host does not rewrite a grant as the owner.
 pub trait PermissionRules: Send + Sync {
-    /// A live rule for this tool in this workspace, asked as `caller`, if one
-    /// should answer it. `site` is the host when the review names one.
+    /// A live rule that covers this subject in this workspace, asked as
+    /// `caller`, if one should answer it.
     /// `caller` is the turn's principal. A host does not rewrite a grant as
     /// the owner.
     fn settle(
@@ -154,9 +141,14 @@ pub trait PermissionRules: Send + Sync {
         caller: PermissionCaller,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        about: RuleSubject<'_>,
     ) -> Option<SettledRule>;
+
+    /// The lasting choices a review of `call` may offer the owner, in words
+    /// that say what each covers. The default offers none.
+    fn lasting_choices(&self, _workspace: &str, _call: &ReviewedCall) -> LastingChoices {
+        LastingChoices::default()
+    }
 
     /// Nessa's own rule for a call on one of its own servers that needs no
     /// question, when `call` is one in that turn. The turn is the one the host
@@ -168,7 +160,7 @@ pub trait PermissionRules: Send + Sync {
         _execution: &ExecutionId,
         _workspace: &str,
         _source: &str,
-        _call: &ReviewedMcpCall,
+        _call: &ReviewedCall,
     ) -> Option<SettledRule> {
         None
     }
@@ -239,8 +231,7 @@ impl PermissionRules for IdlePermissionRules {
         _: PermissionCaller,
         _: &str,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        _: RuleSubject<'_>,
     ) -> Option<SettledRule> {
         None
     }

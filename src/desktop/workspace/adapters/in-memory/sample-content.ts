@@ -12,7 +12,7 @@ import type {
 
 export const sampleApprovalOptions: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },
-  { id: "always", label: "Always allow in this project", choice: "always" },
+  { id: "always", label: "Always allow this command", choice: "always" },
   { id: "once", label: "Allow once", choice: "once" },
 ]
 

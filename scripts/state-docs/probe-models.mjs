@@ -211,6 +211,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as narrowRules } from "./probes/narrow-rules.mjs"
 import { probes as ownCalls } from "./probes/own-calls.mjs"
 import { probes as panelPermissionQuestion } from "./probes/panel-permission-question.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
@@ -428,6 +429,7 @@ const probes = [
   ...desktopAgentEnable,
   ...desktopFailureToasts,
   ...menuBarPanelApp,
+  ...narrowRules,
   ...ownCalls,
   ...panelPermissionQuestion,
 ]

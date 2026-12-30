@@ -1,7 +1,7 @@
 # Permission answer receipts (#944)
 
 The person's offered choice and the provider's wire option are different facts.
-A person choosing **Always allow in this project** explicitly selects Nessa's
+A person choosing **Always allow this command** explicitly selects Nessa's
 remember option. The permission-rule port first commits the scoped rule and its
 creation audit. ACP receives the provider's one-time option of the same effect.
 The first permission resolution retains the original offered option and host

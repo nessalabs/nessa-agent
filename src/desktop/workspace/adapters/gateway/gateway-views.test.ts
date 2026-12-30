@@ -1930,13 +1930,13 @@ describe("who asks for an approval (#436)", () => {
             { id: "allow-once", label: "Allow", effect: "allow", remembers: false },
             {
               id: "nessa.remember.allow",
-              label: "Always allow in this project",
+              label: "Always allow this command",
               effect: "allow",
               remembers: true,
             },
             {
               id: "nessa.remember.deny",
-              label: "Always deny in this project",
+              label: "Never allow this command",
               effect: "deny",
               remembers: true,
             },
@@ -1958,10 +1958,10 @@ describe("who asks for an approval (#436)", () => {
       { id: "allow-once", label: "Allow", choice: "once" },
       {
         id: "nessa.remember.allow",
-        label: "Always allow in this project",
+        label: "Always allow this command",
         choice: "always",
       },
-      { id: "nessa.remember.deny", label: "Always deny in this project", choice: "deny" },
+      { id: "nessa.remember.deny", label: "Never allow this command", choice: "deny" },
       { id: "allow_always", label: "Always allow", choice: "always" },
     ])
     const agentKeeps = reviewedTranscript({

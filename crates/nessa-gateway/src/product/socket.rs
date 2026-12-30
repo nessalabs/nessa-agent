@@ -1009,8 +1009,10 @@ mod tests {
     use base64::Engine;
     use conversation_support::{MemoryRepository, RecordStorage};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
     use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+    use nessa_agent_domain::agent_execution::permissions::{
+        ReviewedCall, RuleSubject, TurnStanding,
+    };
     use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
@@ -1504,8 +1506,7 @@ mod tests {
             .remember(RememberRequest {
                 workspace: "/work",
                 source: "claude",
-                tool: "Bash",
-                site: None,
+                about: RuleSubject::Call(&ReviewedCall::named("Bash", r#"{"command":"ls"}"#)),
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,

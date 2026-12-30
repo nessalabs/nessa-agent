@@ -131,6 +131,29 @@ it("offers every answer the review carries, each giving its own", async () => {
   await act(async () => root.unmount())
 })
 
+it("[LASTING-007|test|the-choice-says-what-it-covers] names what an always covers on its button", async () => {
+  const root = createRoot(host)
+  const label = "Always allow reading in Documents"
+  const review = offered.map((option) =>
+    option.choice === "always" ? { ...option, label } : option,
+  )
+  for (const compact of [false, true]) {
+    const options = compact ? review.filter(({ choice }) => choice !== "once") : review
+    await act(async () =>
+      root.render(
+        <ApprovalActions
+          compact={compact}
+          options={options}
+          disabled={false}
+          onAnswer={() => {}}
+        />,
+      ),
+    )
+    expect(byName(label)).toBeDefined()
+  }
+  await act(async () => root.unmount())
+})
+
 it("offers only the answers the review carries, named by what they do, its words as tips (#444)", async () => {
   const given: ApprovalChoice[] = []
   const root = createRoot(host)

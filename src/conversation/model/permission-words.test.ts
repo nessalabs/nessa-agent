@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { PermissionAsk } from "./permission-ask"
-import { allowedTogether, askChoices, lastingLabel } from "./permission-choices"
+import {
+  allowedTogether,
+  askChoices,
+  lastingLabel,
+  offeredChoices,
+} from "./permission-choices"
 import { askWords } from "./permission-words"
 import { spoken, type Said } from "./said"
 
@@ -9,13 +14,13 @@ const options: PermissionAsk["options"] = [
   { id: "deny", label: "Deny", effect: "deny", remembers: false },
   {
     id: "nessa.remember.allow",
-    label: "Always allow in this project",
+    label: "Always allow this command",
     effect: "allow",
     remembers: true,
   },
   {
     id: "nessa.remember.deny",
-    label: "Always deny in this project",
+    label: "Never allow this command",
     effect: "deny",
     remembers: true,
   },
@@ -351,11 +356,18 @@ it("[PANELASK-002|test|allowed-one-by-one] a push, a page and a secret are never
   ).toBe(false)
 })
 
+const saved = ["Always allow this command", "Never allow this command"]
+
 describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
   it.each([
-    ["a command", ask("Bash", { command: "ls" }), []],
-    ["Nessa's shell", ask("mcp__nessa__shell", { command: "ls" }), []],
-    ["a file change", ask("Edit", { file_path: "/a/b" }), []],
+    ["a command", ask("Bash", { command: "ls" }), saved],
+    ["Nessa's shell", ask("mcp__nessa__shell", { command: "ls" }), saved],
+    ["a file change", ask("Edit", { file_path: "/a/b" }), saved],
+    [
+      "a command the gateway saves nothing for",
+      ask("Bash", { command: "ls" }, { options: [...options.slice(0, 2), options[4]!] }),
+      [],
+    ],
     [
       "a connected app",
       ask("mcp__linear__create_issue", {}),
@@ -364,7 +376,7 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
     [
       "a browser page",
       ask("browser_read", {}, { browser: { tool: "browser_read", site: "a.example" } }),
-      ["Always allow in this project", "Always deny in this project"],
+      saved,
     ],
     [
       "a push",
@@ -385,6 +397,34 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
       ),
     ).toEqual(labels)
   })
+})
+
+it("[LASTING-007|test|the-choice-says-what-it-covers] shows the gateway's words, never the agent's broader ones", () => {
+  const asked = ask("Bash", { command: "ls" })
+  expect(askChoices(asked).always?.id).toBe("nessa.remember.allow")
+  const push = { remote: "origin", branch: "x", commits: [], more: 0, forced: false }
+  expect(askChoices({ ...asked, push })).toEqual({ allow: options[0], deny: options[1] })
+})
+
+it("[LASTING-004|test|a-push-is-never-offered-always] lists no lasting allow for a push, and Nessa's own first elsewhere", () => {
+  const [allow, deny, always, never, theirs] = options
+  const ids = (asked: Parameters<typeof offeredChoices>[0]) =>
+    offeredChoices(asked).map((option) => option.id)
+  const shuffled = [theirs!, never!, always!, deny!, allow!]
+  const push = { remote: "origin", branch: "x", commits: [], more: 0, forced: false }
+  expect(ids({ options: shuffled })).toEqual([
+    "deny",
+    "allow",
+    "nessa.remember.deny",
+    "nessa.remember.allow",
+    "theirs",
+  ])
+  expect(ids({ options: shuffled, push })).toEqual([
+    "deny",
+    "allow",
+    "nessa.remember.deny",
+  ])
+  expect(ids({ options: [theirs!], push })).toEqual(["theirs"])
 })
 
 it("[PANELASK-004|test|only-a-lasting-allow] offers a lasting allow when it is the only one", () => {

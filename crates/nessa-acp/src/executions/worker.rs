@@ -3,7 +3,10 @@ use nessa_agent_ports::agent_execution::mcp_servers::{attach_arguments, attach_f
 
 use super::super::{
     fields,
-    permissions::{wire as permission_wire, workspace::bounded_review_class},
+    permissions::{
+        wire as permission_wire,
+        workspace::{bounded_review, files_named, ReviewSubject},
+    },
     profile::AcpProfile,
     questions::wire as question_wire,
     sessions::{
@@ -42,11 +45,11 @@ use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, MessageChunk, MessageId,
 };
 use nessa_agent_domain::agent_execution::permissions::{
-    PermissionCancellationReason, PermissionCancellationReasonView, PermissionDeadlineSettlement,
-    PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOptionId,
-    PermissionScope, PermissionStateView, QuestionListing, RefusalOutcome, ReviewDecline,
-    ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, MAX_OPEN_REVIEWS,
-    MAX_REVIEW_TOOL_NAME_BYTES,
+    LastingChoices, PermissionCancellationReason, PermissionCancellationReasonView,
+    PermissionDeadlineSettlement, PermissionDecision, PermissionEffect, PermissionId,
+    PermissionOfferPolicy, PermissionOptionId, PermissionScope, PermissionStateView,
+    QuestionListing, RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
+    ReviewDeclineStage, ReviewedCall, RuleSubject, MAX_OPEN_REVIEWS, MAX_REVIEW_TOOL_NAME_BYTES,
 };
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::questions::{
@@ -60,8 +63,8 @@ use nessa_agent_ports::agent_execution::permissions::{
     DeclinedReview, PermissionAnswer, PermissionAnswerDelivery, PermissionAnswerRecord,
     PermissionCaller, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
     PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
-    RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice, ReviewedMcpCall,
-    SettledRule, StopKind,
+    RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice, SettledRule,
+    StopKind,
 };
 use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
@@ -504,21 +507,18 @@ struct PermissionContext {
     /// Execution that opened the review. An answer for another execution
     /// does not store a rule for this one.
     execution: ExecutionId,
-    tool: String,
+    /// The call under review, as a rule reads it.
+    call: ReviewedCall,
     /// The once allow option, when the review offered one that is not the
     /// harness's persistent choice and not a Nessa remember choice.
     once_allow: Option<PermissionOptionId>,
     /// The once deny option, on the same terms.
     once_deny: Option<PermissionOptionId>,
-    /// The harness named one tool. A kind alone is not a project rule.
-    specific: bool,
     /// The review was opened while permission-review hooks are holding
     /// remembered rules. Its deadline does not run until those hooks allow
     /// the tool and no rule answers it. A rule that answers it never starts
     /// that deadline.
     awaiting_consult: bool,
-    /// The MCP call under review, on a server this session was opened with.
-    mcp: Option<ReviewedMcpCall>,
 }
 
 fn by_rule(rule: &SettledRule) -> ApprovalAttribution {
@@ -2549,11 +2549,6 @@ impl<P: AcpProfile> Worker<P> {
             .get(&answer.id)
             .ok_or(AgentError::StalePermission)?;
         let once = accepted_remember(context, &answer.execution_id, effect)?.clone();
-        if !context.specific {
-            return Err(AgentError::InvalidInput(
-                "this review does not name one tool".into(),
-            ));
-        }
         let source = self
             .profile
             .native_hooks_launch()
@@ -2583,14 +2578,12 @@ impl<P: AcpProfile> Worker<P> {
                 AgentError::InvalidInput("the caller of this answer was not verified".into())
             })?;
         let workspace = self.config.workspace.to_str().unwrap_or("");
-        let tool = context.tool.clone();
         self.config
             .permission_rules
             .remember(RememberRequest {
                 workspace,
                 source,
-                tool: &tool,
-                site: None,
+                about: RuleSubject::Call(&context.call),
                 effect,
                 granted_by: answer.attribution.actor(),
                 caller,
@@ -2599,7 +2592,7 @@ impl<P: AcpProfile> Worker<P> {
             })
             .map_err(|error| match error {
                 RememberError::Refused => {
-                    AgentError::InvalidInput("only the owner can remember a permission".into())
+                    AgentError::InvalidInput("this permission cannot be remembered".into())
                 }
                 RememberError::Unavailable => {
                     AgentError::InvalidInput("the permission rule could not be stored".into())
@@ -3299,13 +3292,41 @@ impl<P: AcpProfile> Worker<P> {
             .execution_id
             .clone();
         let source = self.profile.native_hooks_launch().map(|(name, _)| name);
-        let specific = self.profile.permission_names_a_tool(&params);
-        let remember = source.is_some()
-            && specific
-            && self
-                .config
-                .permission_rules
-                .offers_remember(self.session_key.as_deref().unwrap_or(""), &execution_id);
+        let observed = execution.observation_after(&tool);
+        let files = files_named(&input.arguments_json);
+        let reading = bounded_review(
+            &*self.config.clock,
+            &self.path_classification,
+            ReviewSubject {
+                kind: *observed.kind(),
+                locations: observed.locations().clone(),
+                files: files.clone(),
+            },
+            self.config.workspace.clone(),
+            Arc::clone(&self.config.workspace_paths),
+        )
+        .await;
+        let call = ReviewedCall {
+            names_a_tool: self.profile.permission_names_a_tool(&params),
+            mcp: observed
+                .mcp_tool()
+                .filter(|_| self.profile.session_servers_win())
+                .cloned(),
+            files,
+            places: reading.places,
+            ..ReviewedCall::named(&input.name, &input.arguments_json)
+        };
+        let workspace = self.config.workspace.to_str().unwrap_or("");
+        let owner_turn = self
+            .config
+            .permission_rules
+            .offers_remember(self.conversation_scope(), &execution_id);
+        let lasting = if source.is_some() && owner_turn {
+            let rules = &self.config.permission_rules;
+            rules.lasting_choices(workspace, &call)
+        } else {
+            LastingChoices::default()
+        };
         let options = match permission_wire::admit(
             &params,
             &self.config.permissions,
@@ -3314,7 +3335,7 @@ impl<P: AcpProfile> Worker<P> {
             } else {
                 permission_wire::PersistentKinds::Drop
             },
-            remember,
+            &lasting,
         ) {
             Ok(options) => options,
             Err(_) => {
@@ -3346,26 +3367,8 @@ impl<P: AcpProfile> Worker<P> {
             .expect("validated active prompt")
             .execution_id
             .clone();
-        let observed = execution.observation_after(&tool);
-        let mcp = observed
-            .mcp_tool()
-            .filter(|_| self.profile.session_servers_win())
-            .map(|tool| ReviewedMcpCall {
-                name: input.name.clone(),
-                tool: tool.clone(),
-                arguments_json: input.arguments_json.clone(),
-            });
-        let class = bounded_review_class(
-            &*self.config.clock,
-            &self.path_classification,
-            *observed.kind(),
-            observed.locations().clone(),
-            self.config.workspace.clone(),
-            Arc::clone(&self.config.workspace_paths),
-        )
-        .await;
         let settlement = self.config.permission_deadlines.settlement(
-            class,
+            reading.class,
             &options,
             &self.profile.deadline_deny_preference(),
         );
@@ -3380,34 +3383,19 @@ impl<P: AcpProfile> Worker<P> {
             ))
             .ok();
         let armed = promised.is_some();
-        let tool_name = input.name.clone();
-        let workspace = self.config.workspace.to_str().unwrap_or("");
         let hold = self.hold_remembered_allows.load(Ordering::Acquire);
-        let owner_turn = self
-            .config
-            .permission_rules
-            .offers_remember(self.conversation_scope(), &execution_id);
-        let ruled = if !hold && owner_turn {
-            if specific { source } else { None }.and_then(|source| {
-                self.config.permission_rules.settle(
-                    PermissionCaller::Owner,
-                    workspace,
-                    source,
-                    &tool_name,
-                    None,
-                )
-            })
-        } else {
-            None
-        }
-        .or_else(|| {
-            self.config.permission_rules.settle_own_call(
-                self.conversation_scope(),
-                &execution_id,
-                workspace,
-                source?,
-                mcp.as_ref().filter(|_| !hold)?,
-            )
+        let ruled = if hold { None } else { source }.and_then(|source| {
+            let rules = &self.config.permission_rules;
+            owner_turn
+                .then(|| {
+                    let about = RuleSubject::Call(&call);
+                    rules.settle(PermissionCaller::Owner, workspace, source, about)
+                })
+                .flatten()
+                .or_else(|| {
+                    let conversation = self.conversation_scope();
+                    rules.settle_own_call(conversation, &execution_id, workspace, source, &call)
+                })
         });
         let [once_allow, once_deny] = [PermissionEffect::Allow, PermissionEffect::Deny]
             .map(|effect| once_option(options.choices(), effect).map(|option| option.id().clone()));
@@ -3434,12 +3422,10 @@ impl<P: AcpProfile> Worker<P> {
                 permission_id.clone(),
                 PermissionContext {
                     execution: asked.clone(),
-                    tool: tool_name,
+                    call,
                     once_allow,
                     once_deny,
-                    specific,
                     awaiting_consult: false,
-                    mcp,
                 },
             );
             let answer = PermissionAnswer {
@@ -3454,6 +3440,7 @@ impl<P: AcpProfile> Worker<P> {
             self.emit(event).map_err(WorkerFailure::from)?;
             return answered;
         }
+        let tool_name = input.name.clone();
         let event = execution.request_permission(
             &asked,
             permission_id.clone(),
@@ -3467,12 +3454,10 @@ impl<P: AcpProfile> Worker<P> {
             permission_id.clone(),
             PermissionContext {
                 execution: asked.clone(),
-                tool: tool_name.clone(),
+                call,
                 once_allow,
                 once_deny,
-                specific,
                 awaiting_consult: hold,
-                mcp,
             },
         );
         if armed {
@@ -3575,17 +3560,15 @@ impl<P: AcpProfile> Worker<P> {
         let workspace = self.config.workspace.to_str().unwrap_or("");
         let caller = self.turn_caller(&context.execution);
         let rules = &self.config.permission_rules;
-        context
-            .specific
-            .then(|| rules.settle(caller, workspace, source, &context.tool, None))
-            .flatten()
+        rules
+            .settle(caller, workspace, source, RuleSubject::Call(&context.call))
             .or_else(|| {
                 rules.settle_own_call(
                     self.conversation_scope(),
                     &context.execution,
                     workspace,
                     source,
-                    context.mcp.as_ref()?,
+                    &context.call,
                 )
             })
     }
@@ -5033,7 +5016,7 @@ impl<P: AcpProfile> Worker<P> {
         }
         context.awaiting_consult = false;
         let execution_id = context.execution.clone();
-        let tool = context.tool.clone();
+        let tool = context.call.name.clone();
         let now = self.config.clock.now();
         if let Some(armed) = self.armed_permissions.get_mut(id) {
             armed.at = now + armed.settlement.deadline().wait();
@@ -5275,18 +5258,18 @@ fn admitted_before_deadline<T>(queue: &mut mpsc::Receiver<T>, admitted: usize) -
 mod remember_tests {
     use super::{accepted_remember, PermissionContext};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionOptionId};
+    use nessa_agent_domain::agent_execution::permissions::{
+        PermissionEffect, PermissionOptionId, ReviewedCall,
+    };
     use nessa_agent_ports::agent_execution::agents::AgentError;
 
     fn context(once_allow: bool, once_deny: bool) -> PermissionContext {
         PermissionContext {
             execution: ExecutionId::new("turn").unwrap(),
-            tool: "Read".into(),
+            call: ReviewedCall::named("Read", "{}"),
             once_allow: once_allow.then(|| PermissionOptionId::new("allow-once").unwrap()),
             once_deny: once_deny.then(|| PermissionOptionId::new("deny-once").unwrap()),
-            specific: true,
             awaiting_consult: false,
-            mcp: None,
         }
     }
 

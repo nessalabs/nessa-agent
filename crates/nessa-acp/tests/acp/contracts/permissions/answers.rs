@@ -1,11 +1,11 @@
 //! Answer selection and delivery must survive lost callers and failed effects.
 use super::*;
 use crate::sessions::{McpServerList, StdioMcpServer};
+use nessa_agent_domain::agent_execution::permissions::{LastingChoices, ReviewedCall, RuleSubject};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_engine::agent_execution::hooks::{HookError, InvocationHook, ToolVerdict};
 use nessa_agent_engine::agent_execution::providers::ProviderOperationFuture;
 use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
-use nessa_agent_ports::agent_execution::permissions::ReviewedMcpCall;
 use nessa_session_store::InMemoryStorage;
 use std::task::{Context, Waker};
 use tokio::sync::oneshot;
@@ -1040,10 +1040,15 @@ impl PermissionRules for RememberingRules {
         _: PermissionCaller,
         _: &str,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        _: RuleSubject<'_>,
     ) -> Option<SettledRule> {
         self.live.lock().unwrap().last().cloned()
+    }
+    fn lasting_choices(&self, _: &str, _: &ReviewedCall) -> LastingChoices {
+        LastingChoices {
+            always: Some("Always allow changes in this project".into()),
+            never: Some("Never allow changes in this project".into()),
+        }
     }
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
         true
@@ -1053,6 +1058,11 @@ impl PermissionRules for RememberingRules {
         Some(PermissionCaller::Owner)
     }
     fn remember(&self, request: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+        let RuleSubject::Call(call) = request.about else {
+            return Err(RememberError::Refused);
+        };
+        let places = call.places.as_ref().expect("the file has a place");
+        assert_eq!(places.files, [places.project.join("fixture.txt")]);
         let settled = SettledRule::new(
             ApprovalRuleReference::new("pr_test", "1", request.granted_by.clone()).unwrap(),
             request.effect,
@@ -1411,7 +1421,7 @@ async fn a_review_hook_refusal_that_ends_the_turn_is_saved_once() {
 /// turn is the owner's or somebody else's.
 struct OwnHistoryRules {
     owner: bool,
-    asked: Mutex<Vec<(String, ReviewedMcpCall)>>,
+    asked: Mutex<Vec<(String, ReviewedCall)>>,
 }
 
 impl PermissionRules for OwnHistoryRules {
@@ -1420,8 +1430,7 @@ impl PermissionRules for OwnHistoryRules {
         _: PermissionCaller,
         _: &str,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        _: RuleSubject<'_>,
     ) -> Option<SettledRule> {
         None
     }
@@ -1431,7 +1440,7 @@ impl PermissionRules for OwnHistoryRules {
         execution: &ExecutionId,
         _: &str,
         source: &str,
-        call: &ReviewedMcpCall,
+        call: &ReviewedCall,
     ) -> Option<SettledRule> {
         assert_eq!(source, "claude");
         self.asked.lock().unwrap().push((
@@ -1506,8 +1515,8 @@ async fn spec_review_011_own_history_read_asks_nothing() {
         let asked = rules.asked.lock().unwrap();
         assert_eq!(asked.len(), 1);
         assert!(asked[0].0.starts_with("own-history/"), "{}", asked[0].0);
-        assert_eq!(asked[0].1.tool.server(), "nessa-agents");
-        assert_eq!(asked[0].1.tool.tool(), "read_transcript");
+        assert_eq!(asked[0].1.mcp.as_ref().unwrap().server(), "nessa-agents");
+        assert_eq!(asked[0].1.mcp.as_ref().unwrap().tool(), "read_transcript");
         assert_eq!(asked[0].1.arguments_json, r#"{"limit":5}"#);
     }
 }

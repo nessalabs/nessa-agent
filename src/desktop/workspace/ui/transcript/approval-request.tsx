@@ -221,7 +221,6 @@ export function ApprovalActions({
   onAnswer,
   tips = {},
   compact = false,
-  alwaysNamed = false,
   names = answerNames,
 }: {
   options: readonly ApprovalOption[]
@@ -229,7 +228,6 @@ export function ApprovalActions({
   disabled: boolean
   onAnswer: (option: ApprovalOption, at: number) => void
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
-  alwaysNamed?: boolean
   names?: Readonly<Record<ApprovalChoice, string>>
 }) {
   const denies = options.filter((option) => option.choice === "deny")
@@ -305,7 +303,11 @@ export function ApprovalActions({
                 {...tips[allow.choice]}
                 onClick={answer(allow)}
               >
-                <span>{names[allow.choice]}</span>
+                <span>
+                  {allow.choice === "always"
+                    ? shownName(allow.label)
+                    : names[allow.choice]}
+                </span>
               </button>
               {more}
             </div>
@@ -378,7 +380,7 @@ export function ApprovalActions({
               <button
                 type="button"
                 className="workspace-button workspace-approval-always"
-                aria-label={alwaysNamed ? allowAlways.label : names.always}
+                aria-label={shownName(allowAlways.label)}
                 title={allowAlways.label}
                 data-answer={allowAlways.choice}
                 data-option={allowAlways.id}
@@ -387,7 +389,7 @@ export function ApprovalActions({
                 onClick={answer(allowAlways)}
               >
                 <span className="workspace-approval-long" aria-hidden="true">
-                  {alwaysNamed ? allowAlways.label : names.always}
+                  {shownName(allowAlways.label)}
                 </span>
                 <span className="workspace-approval-short" aria-hidden="true">
                   {shortOf(names.always)}

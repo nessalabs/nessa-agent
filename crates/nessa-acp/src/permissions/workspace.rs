@@ -6,10 +6,11 @@
 //! staying inside the workspace is not a claim that they stay on the machine.
 use crate::workspace_paths::WorkspacePaths;
 use nessa_agent_domain::agent_execution::{
-    permissions::PermissionToolClass,
+    permissions::{PermissionToolClass, RealPlaces},
     tools::{FileLocation, ToolKind},
 };
 use nessa_agent_ports::clock::{within, Clock};
+use serde_json::{Map, Value};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -28,7 +29,7 @@ pub(crate) const PATH_RESOLUTION_BOUND: Duration = Duration::from_millis(250);
 /// Read and search are read-only only when every target path canonicalizes to
 /// a path inside `workspace`. No path, a missing file, a symlink that leaves,
 /// or any other kind is [`PermissionToolClass::Other`]. The worker classifies
-/// through [`bounded_review_class`]; this wrapper is what the tests call.
+/// through [`bounded_review`]; this wrapper is what the tests call.
 #[cfg(test)]
 pub(crate) fn review_class(
     kind: Option<ToolKind>,
@@ -71,6 +72,55 @@ pub(crate) fn review_class_with(
     }
 }
 
+/// What the disk says about a review: its deadline class, and where the files
+/// it names really are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReviewReading {
+    pub(crate) class: PermissionToolClass,
+    /// Absent when a place could not be read in time, or at all.
+    pub(crate) places: Option<RealPlaces>,
+}
+
+impl ReviewReading {
+    const UNREAD: Self = Self {
+        class: PermissionToolClass::Other,
+        places: None,
+    };
+}
+
+/// What of a review is read from the disk.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ReviewSubject {
+    pub(crate) kind: Option<ToolKind>,
+    pub(crate) locations: Option<Vec<FileLocation>>,
+    /// See [`files_named`].
+    pub(crate) files: Vec<String>,
+}
+
+/// The files a call's arguments name, as they are written there.
+pub(crate) fn files_named(arguments_json: &str) -> Vec<String> {
+    let arguments: Map<String, Value> = serde_json::from_str(arguments_json).unwrap_or_default();
+    if let Some(Value::Object(changes)) = arguments.get("changes") {
+        return changes.keys().cloned().collect();
+    }
+    ["file_path", "filePath", "path", "notebook_path"]
+        .into_iter()
+        .filter_map(|key| Some(arguments.get(key)?.as_str()?.to_owned()))
+        .collect()
+}
+
+fn real_places(
+    files: &[String],
+    workspace: &Path,
+    paths: &dyn WorkspacePaths,
+) -> Option<RealPlaces> {
+    let place = |file: &String| paths.place(&workspace.join(file));
+    Some(RealPlaces {
+        project: paths.resolve(workspace)?,
+        files: files.iter().map(place).collect::<Option<_>>()?,
+    })
+}
+
 /// Classify off the worker task through the injected `paths`. A filesystem
 /// read that outlasts [`PATH_RESOLUTION_BOUND`] on `clock`, the clock the
 /// worker's other waits are measured on, is the deny class
@@ -80,20 +130,18 @@ pub(crate) fn review_class_with(
 /// read until the read returns, including after the wait has given up, so a
 /// later review does not start another
 /// (`a_classification_still_running_is_not_started_again`).
-pub(crate) async fn bounded_review_class(
+pub(crate) async fn bounded_review(
     clock: &dyn Clock,
     in_flight: &Arc<Semaphore>,
-    kind: Option<ToolKind>,
-    locations: Option<Vec<FileLocation>>,
+    subject: ReviewSubject,
     workspace: PathBuf,
     paths: Arc<dyn WorkspacePaths>,
-) -> PermissionToolClass {
-    review_class_on(
+) -> ReviewReading {
+    review_on(
         &RESOLVER_THREADS,
         clock,
         in_flight,
-        kind,
-        locations,
+        subject,
         workspace,
         paths,
     )
@@ -107,27 +155,30 @@ pub(crate) async fn bounded_review_class(
 const MAX_RESOLVER_THREADS: usize = 16;
 static RESOLVER_THREADS: Semaphore = Semaphore::const_new(MAX_RESOLVER_THREADS);
 
-/// [`bounded_review_class`] with `threads` as the process's read bound.
-async fn review_class_on(
+/// [`bounded_review`] with `threads` as the process's read bound.
+async fn review_on(
     threads: &'static Semaphore,
     clock: &dyn Clock,
     in_flight: &Arc<Semaphore>,
-    kind: Option<ToolKind>,
-    locations: Option<Vec<FileLocation>>,
+    subject: ReviewSubject,
     workspace: PathBuf,
     paths: Arc<dyn WorkspacePaths>,
-) -> PermissionToolClass {
+) -> ReviewReading {
     let Ok(permit) = Arc::clone(in_flight).try_acquire_owned() else {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     };
     let Ok(thread) = threads.try_acquire() else {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     };
     let work = move || {
         let _permits = (permit, thread);
-        review_class_with(kind, &locations, &workspace, &mut |path| {
+        let class = review_class_with(subject.kind, &subject.locations, &workspace, &mut |path| {
             paths.resolve(path)
-        })
+        });
+        ReviewReading {
+            class,
+            places: real_places(&subject.files, &workspace, &*paths),
+        }
     };
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
@@ -136,12 +187,12 @@ async fn review_class_on(
             let _ = sender.send(work());
         });
     if spawned.is_err() {
-        return PermissionToolClass::Other;
+        return ReviewReading::UNREAD;
     }
     let deadline = clock.now() + PATH_RESOLUTION_BOUND;
     match within(clock, deadline, receiver).await {
-        Some(Ok(class)) => class,
-        _ => PermissionToolClass::Other,
+        Some(Ok(reading)) => reading,
+        _ => ReviewReading::UNREAD,
     }
 }
 
@@ -178,6 +229,14 @@ mod tests {
         FileLocation::new(FilePath::new(path.to_str().unwrap()).unwrap(), None)
     }
 
+    fn at_paths(kind: ToolKind, locations: Option<Vec<FileLocation>>) -> ReviewSubject {
+        ReviewSubject {
+            kind: Some(kind),
+            locations,
+            files: Vec::new(),
+        }
+    }
+
     fn link_outside(target: &Path, link: &Path) {
         #[cfg(unix)]
         std::os::unix::fs::symlink(target, link).unwrap();
@@ -189,6 +248,52 @@ mod tests {
         let path = root.join(name);
         fs::write(&path, "contents").unwrap();
         path
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_lasting_002_links_are_followed() {
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().canonicalize().unwrap();
+        fs::create_dir(real.join("project")).unwrap();
+        fs::create_dir(real.join("notes")).unwrap();
+        let link = |to: &str, from: &str| {
+            std::os::unix::fs::symlink(real.join(to), real.join(from)).unwrap();
+        };
+        link("project", "here");
+        link("notes", "project/linked");
+        link("nowhere", "project/broken");
+        let read = |arguments: serde_json::Value| {
+            let real = real.clone();
+            async move {
+                let clock = RuntimeClock::new();
+                let budget = Arc::new(Semaphore::new(1));
+                let subject = ReviewSubject {
+                    files: files_named(&arguments.to_string()),
+                    ..ReviewSubject::default()
+                };
+                let paths = Arc::new(crate::workspace_paths::FilesystemPaths);
+                let here = real.join("here");
+                super::bounded_review(&clock, &budget, subject, here, paths)
+                    .await
+                    .places
+            }
+        };
+        let edit = |file: &str| serde_json::json!({ "file_path": file });
+        let patch = serde_json::json!({ "changes": { "a.md": {}, "linked/b.md": {} } });
+        for (arguments, expected) in [
+            (edit("a.md"), Some(vec!["project/a.md"])),
+            (edit("linked/new.md"), Some(vec!["notes/new.md"])),
+            (edit("broken"), None),
+            (patch, Some(vec!["project/a.md", "notes/b.md"])),
+            (serde_json::json!({ "command": "ls" }), Some(vec![])),
+        ] {
+            let places = expected.map(|files| RealPlaces {
+                project: real.join("project"),
+                files: files.iter().map(|file| real.join(file)).collect(),
+            });
+            assert_eq!(read(arguments.clone()).await, places, "{arguments}");
+        }
     }
 
     #[test]
@@ -283,11 +388,10 @@ mod tests {
         let clock = RuntimeClock::new();
         let read = |name: &str| {
             let elsewhere = elsewhere.clone();
-            super::bounded_review_class(
+            super::bounded_review(
                 &clock,
                 &budget,
-                Some(ToolKind::Read),
-                Some(vec![location(&workspace.join(name))]),
+                at_paths(ToolKind::Read, Some(vec![location(&workspace.join(name))])),
                 workspace.clone(),
                 Arc::new(move |path: &Path| {
                     Some(if path.ends_with("link") {
@@ -299,8 +403,8 @@ mod tests {
             )
         };
         assert!(!workspace.exists());
-        assert_eq!(read("notes.txt").await, PermissionToolClass::ReadOnly);
-        assert_eq!(read("link").await, PermissionToolClass::Other);
+        assert_eq!(read("notes.txt").await.class, PermissionToolClass::ReadOnly);
+        assert_eq!(read("link").await.class, PermissionToolClass::Other);
     }
 
     #[tokio::test]
@@ -314,11 +418,10 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_for_read = Arc::clone(&stop);
         let started = std::time::Instant::now();
-        let class = super::bounded_review_class(
+        let class = super::bounded_review(
             &RuntimeClock::new(),
             &budget,
-            Some(ToolKind::Read),
-            locations,
+            at_paths(ToolKind::Read, locations),
             workspace,
             Arc::new(move |_: &Path| {
                 let began = std::time::Instant::now();
@@ -332,7 +435,7 @@ mod tests {
             }),
         )
         .await;
-        assert_eq!(class, PermissionToolClass::Other);
+        assert_eq!(class.class, PermissionToolClass::Other);
         assert!(
             started.elapsed() < Duration::from_secs(2),
             "classification waited on the filesystem for {:?}",
@@ -355,11 +458,10 @@ mod tests {
             let locations = Some(vec![location(&inside)]);
             let workspace = workspace.clone();
             tokio::spawn(async move {
-                super::bounded_review_class(
+                super::bounded_review(
                     &RuntimeClock::new(),
                     &budget,
-                    Some(ToolKind::Read),
-                    locations,
+                    at_paths(ToolKind::Read, locations),
                     workspace,
                     Arc::new(move |_: &Path| {
                         while !stop_for_read.load(Ordering::Relaxed) {
@@ -382,16 +484,15 @@ mod tests {
         .await
         .expect("the first classification never took its permit");
         let started = std::time::Instant::now();
-        let second = super::bounded_review_class(
+        let second = super::bounded_review(
             &RuntimeClock::new(),
             &budget,
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
+            at_paths(ToolKind::Read, Some(vec![location(&inside)])),
             workspace,
             Arc::new(|_: &Path| Some(std::path::PathBuf::from("/"))),
         )
         .await;
-        assert_eq!(second, PermissionToolClass::Other);
+        assert_eq!(second.class, PermissionToolClass::Other);
         assert!(
             started.elapsed() < Duration::from_millis(100),
             "a second classification waited {:?}",
@@ -402,7 +503,8 @@ mod tests {
             timeout(Duration::from_secs(2), first)
                 .await
                 .expect("the first classification did not finish")
-                .expect("the first classification panicked"),
+                .expect("the first classification panicked")
+                .class,
             PermissionToolClass::Other
         );
     }
@@ -427,12 +529,11 @@ mod tests {
             let locations = Some(vec![location(&inside)]);
             let workspace = workspace.clone();
             tokio::spawn(async move {
-                super::review_class_on(
+                super::review_on(
                     threads,
                     &RuntimeClock::new(),
                     &Arc::new(Semaphore::new(1)),
-                    Some(ToolKind::Read),
-                    locations,
+                    at_paths(ToolKind::Read, locations),
                     workspace,
                     Arc::new(move |_: &Path| {
                         while !stop_for_read.load(Ordering::Relaxed) {
@@ -453,12 +554,11 @@ mod tests {
         .expect("the stuck read never took its thread");
         let read = Arc::new(AtomicBool::new(false));
         let read_for_resolver = Arc::clone(&read);
-        let other = super::review_class_on(
+        let other = super::review_on(
             threads,
             &RuntimeClock::new(),
             &Arc::new(Semaphore::new(1)),
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
+            at_paths(ToolKind::Read, Some(vec![location(&inside)])),
             workspace,
             Arc::new(move |_: &Path| {
                 read_for_resolver.store(true, Ordering::Relaxed);
@@ -466,12 +566,12 @@ mod tests {
             }),
         )
         .await;
-        assert_eq!(other, PermissionToolClass::Other);
+        assert_eq!(other.class, PermissionToolClass::Other);
         assert!(
             !read.load(Ordering::Relaxed),
             "a second read thread started"
         );
-        assert_eq!(stuck.await.unwrap(), PermissionToolClass::Other);
+        assert_eq!(stuck.await.unwrap().class, PermissionToolClass::Other);
     }
 
     #[cfg(unix)]
@@ -493,11 +593,10 @@ mod tests {
             let class = runtime.block_on(async {
                 let clock = ManualClock::default();
                 let budget = Arc::new(Semaphore::new(1));
-                let classification = super::bounded_review_class(
+                let classification = super::bounded_review(
                     &clock,
                     &budget,
-                    Some(ToolKind::Read),
-                    Some(vec![location(&inside)]),
+                    at_paths(ToolKind::Read, Some(vec![location(&inside)])),
                     workspace,
                     Arc::new(move |_: &Path| {
                         while !stop_for_read.load(Ordering::Relaxed) {
@@ -516,7 +615,7 @@ mod tests {
         shutdown.join().unwrap();
         assert_eq!(
             class.expect("dropping the runtime waited for the stuck read"),
-            PermissionToolClass::Other
+            ReviewReading::UNREAD
         );
     }
 
@@ -539,11 +638,10 @@ mod tests {
         }
         let _release = Release(stop);
         let clock = ManualClock::default();
-        let mut classifying = Box::pin(super::bounded_review_class(
+        let mut classifying = Box::pin(super::bounded_review(
             &clock,
             &budget,
-            Some(ToolKind::Read),
-            Some(vec![location(&inside)]),
+            at_paths(ToolKind::Read, Some(vec![location(&inside)])),
             workspace,
             Arc::new(move |_: &Path| {
                 while !stop_for_read.load(Ordering::Relaxed) {
@@ -564,7 +662,7 @@ mod tests {
             timeout(Duration::from_secs(1), classifying)
                 .await
                 .expect("classification outlived the injected bound"),
-            PermissionToolClass::Other
+            ReviewReading::UNREAD
         );
     }
 }

@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
-use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+use nessa_agent_domain::agent_execution::permissions::{
+    LastingChoices, PermissionEffect, PermissionId, ReviewedCall, RuleSubject, TurnStanding,
+};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
-    RememberRequest, ReviewNotice, ReviewNotices, ReviewedMcpCall, SettledRule,
+    RememberRequest, ReviewNotice, ReviewNotices, SettledRule,
 };
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_auth_ports::application::ports::Clock;
@@ -15,10 +16,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
 use crate::application::{
-    rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
-    PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
-    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
+    rule_principal, standing_principal, AskedCall, ListedPermissionRule, OwnCall,
+    PermissionRuleCatalog, PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard,
+    RuleCatalogError, RuleChange, RuleDraft, RulePrincipal, RuleSettlement, StoredPermissionRule,
+    MAX_WAITING_REVIEWS,
 };
+
+use crate::domain::RuleReach;
 
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
@@ -77,7 +81,7 @@ impl PermissionMemory {
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, RulesOpenError> {
         let evaluator =
             CedarPermissionRuleEvaluator::validated().map_err(|_| RulesOpenError::Policy)?;
-        let store = RuleStore::open(path).map_err(RulesOpenError::Store)?;
+        let mut store = RuleStore::open(path).map_err(RulesOpenError::Store)?;
         let rows = store.load(MAX_RULES).map_err(|error| match error {
             LoadError::Database(cause) => RulesOpenError::Store(OpenError::Database(cause)),
             LoadError::TooManyRules => RulesOpenError::Store(OpenError::Damaged(format!(
@@ -87,6 +91,7 @@ impl PermissionMemory {
                 "a permission rule row is not a rule".to_owned(),
             )),
         })?;
+        let rows = keep_what_may_still_be_saved(&mut store, rows, &evaluator, &*clock)?;
         let (generation, _) = watch::channel(0);
         let (visibility, _) = watch::channel(0);
         Ok(Self {
@@ -109,6 +114,47 @@ impl PermissionMemory {
             evaluator,
             clock,
         })
+    }
+}
+
+fn keep_what_may_still_be_saved(
+    store: &mut RuleStore,
+    rows: Vec<StoredPermissionRule>,
+    evaluator: &CedarPermissionRuleEvaluator,
+    clock: &dyn Clock,
+) -> Result<Vec<StoredPermissionRule>, RulesOpenError> {
+    let nessa =
+        ActionContext::new("nessa", "host", "narrow-rules").map_err(|_| RulesOpenError::Policy)?;
+    let mut kept = Vec::with_capacity(rows.len());
+    for rule in rows {
+        let still = rule.effect == PermissionEffect::Deny
+            || evaluator
+                .may(
+                    RulePrincipal::Owner,
+                    RuleChange::Grant,
+                    Some(draft_of(&rule)),
+                )
+                .map_err(|_| RulesOpenError::Policy)?;
+        if still {
+            kept.push(rule);
+            continue;
+        }
+        store
+            .remove(&rule.id, "too-broad", &nessa, clock.unix_milliseconds())
+            .map_err(|_| {
+                RulesOpenError::Store(OpenError::Damaged(
+                    "a permission rule that is too broad could not be dropped".to_owned(),
+                ))
+            })?;
+    }
+    Ok(kept)
+}
+
+fn draft_of(rule: &StoredPermissionRule) -> RuleDraft<'_> {
+    RuleDraft {
+        tool: &rule.tool,
+        reach: &rule.reach,
+        effect: rule.effect,
     }
 }
 
@@ -184,27 +230,16 @@ impl PermissionRules for PermissionMemory {
         caller: PermissionCaller,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        about: RuleSubject<'_>,
     ) -> Option<SettledRule> {
-        if workspace.is_empty()
-            || tool.is_empty()
-            || crate::domain::ToolSource::named(source).is_none()
-            || site.is_some_and(|site| crate::domain::Site::parse(site).is_none())
-        {
+        if workspace.is_empty() || crate::domain::ToolSource::named(source).is_none() {
             return None;
         }
+        let call = AskedCall::of(about, workspace)?;
         let rules = lock(&self.rules).rows.clone();
         let settlement = self
             .evaluator
-            .settle(
-                rule_principal(caller),
-                workspace,
-                source,
-                tool,
-                site,
-                &rules,
-            )
+            .settle(rule_principal(caller), workspace, source, &call, &rules)
             .ok()?;
         let (rule_id, effect) = match settlement {
             RuleSettlement::Ask => return None,
@@ -219,25 +254,46 @@ impl PermissionRules for PermissionMemory {
         Some(SettledRule::new(reference, effect))
     }
 
+    fn lasting_choices(&self, workspace: &str, call: &ReviewedCall) -> LastingChoices {
+        let offered = |effect| {
+            let asked = AskedCall::of(RuleSubject::Call(call), workspace)?;
+            let draft = RuleDraft {
+                tool: asked.tool,
+                reach: &asked.reach.narrowest()?,
+                effect,
+            };
+            self.evaluator
+                .may(RulePrincipal::Owner, RuleChange::Grant, Some(draft))
+                .unwrap_or(false)
+                .then(|| asked.reach.words(effect))?
+        };
+        LastingChoices {
+            always: offered(PermissionEffect::Allow),
+            never: offered(PermissionEffect::Deny),
+        }
+    }
+
     fn settle_own_call(
         &self,
         conversation: &str,
         execution: &ExecutionId,
         workspace: &str,
         source: &str,
-        call: &ReviewedMcpCall,
+        call: &ReviewedCall,
     ) -> Option<SettledRule> {
+        let mcp = call.mcp.as_ref()?;
+        let asked = AskedCall::of(RuleSubject::Call(call), workspace)?;
         let standing = lock(&self.arms).of(conversation, execution);
         let rules = lock(&self.rules).rows.clone();
         let who = standing_principal(standing);
         let person = self
             .evaluator
-            .settle(who, workspace, source, &call.name, None, &rules)
+            .settle(who, workspace, source, &asked, &rules)
             .ok()?;
         if matches!(person, RuleSettlement::Deny { .. }) {
             return None;
         }
-        let own = OwnCall::of(call.tool.server(), call.tool.tool(), &call.arguments_json);
+        let own = OwnCall::of(mcp.server(), mcp.tool(), &call.arguments_json);
         let rule = self.evaluator.own_call_rule(standing, &own).ok()??;
         let nessa = ActionContext::new("nessa", "host", rule.as_str()).ok()?;
         let reference = ApprovalRuleReference::new(rule, "1", nessa).ok()?;
@@ -298,29 +354,24 @@ impl PermissionRules for PermissionMemory {
     }
 
     fn remember(&self, request: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
-        let site = match request.site {
-            None => "",
-            Some(site) => {
-                if crate::domain::Site::parse(site).is_none() {
-                    return Err(RememberError::Refused);
-                }
-                site
-            }
-        };
         if !self.offers_remember(request.conversation_id, request.execution_id)
             || request.workspace.is_empty()
-            || request.tool.is_empty()
             || crate::domain::ToolSource::named(request.source).is_none()
         {
             return Err(RememberError::Refused);
         }
+        let asked =
+            AskedCall::of(request.about, request.workspace).ok_or(RememberError::Refused)?;
+        let reach = asked.reach.narrowest().ok_or(RememberError::Refused)?;
+        let draft = RuleDraft {
+            tool: asked.tool,
+            reach: &reach,
+            effect: request.effect,
+        };
         match self.evaluator.may(
             rule_principal(request.caller),
             RuleChange::Grant,
-            Some(RuleSubject {
-                tool: request.tool,
-                site: if site.is_empty() { None } else { Some(site) },
-            }),
+            Some(draft),
         ) {
             Ok(true) => {}
             Ok(false) => return Err(RememberError::Refused),
@@ -330,8 +381,8 @@ impl PermissionRules for PermissionMemory {
         let replacing = rules.rows.iter().any(|rule| {
             rule.workspace == request.workspace
                 && rule.source == request.source
-                && rule.tool == request.tool
-                && rule.site.as_deref() == if site.is_empty() { None } else { Some(site) }
+                && rule.tool == asked.tool
+                && rule.reach == reach
         });
         if !replacing && rules.rows.len() >= MAX_RULES {
             return Err(RememberError::Unavailable);
@@ -343,8 +394,8 @@ impl PermissionRules for PermissionMemory {
             .remember(RememberWrite {
                 workspace: request.workspace,
                 source: request.source,
-                tool: request.tool,
-                site,
+                tool: asked.tool,
+                reach: &reach,
                 effect: request.effect,
                 granted_by: request.granted_by,
                 fresh_id: id,
@@ -415,9 +466,10 @@ impl PermissionRuleCatalog for PermissionMemory {
         change: RuleChange,
     ) -> Result<(), RuleCatalogError> {
         let grant = match change {
-            RuleChange::Grant => Some(RuleSubject {
+            RuleChange::Grant => Some(RuleDraft {
                 tool: "rule",
-                site: None,
+                reach: &RuleReach::Tool,
+                effect: PermissionEffect::Allow,
             }),
             RuleChange::Revoke | RuleChange::List => None,
         };
@@ -447,7 +499,7 @@ impl PermissionRuleCatalog for PermissionMemory {
                 workspace: rule.workspace.clone(),
                 source: rule.source.clone(),
                 tool: rule.tool.clone(),
-                site: rule.site.clone(),
+                reach: rule.reach.clone(),
                 effect: match rule.effect {
                     PermissionEffect::Allow => "allow",
                     PermissionEffect::Deny => "deny",
@@ -471,7 +523,7 @@ impl PermissionRuleCatalog for PermissionMemory {
         let observed = self.clock.unix_milliseconds();
         let removed = rules
             .store
-            .revoke(id, actor, observed)
+            .remove(id, "revoke", actor, observed)
             .map_err(|_| RuleCatalogError::Unavailable)?;
         if removed {
             rules.rows.retain(|rule| rule.id != id);
@@ -493,7 +545,7 @@ fn replace_row(rows: &mut Vec<StoredPermissionRule>, stored: StoredPermissionRul
         row.workspace == stored.workspace
             && row.source == stored.source
             && row.tool == stored.tool
-            && row.site == stored.site
+            && row.reach == stored.reach
     }) {
         rows[index] = stored;
         return;
@@ -752,6 +804,11 @@ mod tests {
         assert!(!memory.is_current(0, u64::MAX));
     }
 
+    fn asked(tool: &str) -> ReviewedCall {
+        let command = r#"{"command":"npm test"}"#;
+        ReviewedCall::named(tool, if tool == "Bash" { command } else { "{}" })
+    }
+
     fn remember(
         memory: &PermissionMemory,
         tool: &str,
@@ -762,8 +819,7 @@ mod tests {
         memory.remember(RememberRequest {
             workspace: "/work",
             source: "claude",
-            tool,
-            site: None,
+            about: RuleSubject::Call(&asked(tool)),
             effect,
             granted_by: &actor(),
             caller: PermissionCaller::Owner,
@@ -781,7 +837,7 @@ mod tests {
     #[test]
     fn the_live_rules_keep_the_rule_catalog_contract() {
         let (_directory, memory) = open();
-        let stored = ["Bash", "Write", "Read"].map(|tool| {
+        let stored = ["Bash", "mcp__app__write", "mcp__app__read"].map(|tool| {
             let settled = remember(&memory, tool, PermissionEffect::Allow).unwrap();
             settled.reference().rule_id().to_owned()
         });
@@ -797,7 +853,12 @@ mod tests {
         let (_dir, memory) = open();
         let stored = remember(&memory, "Bash", PermissionEffect::Allow).unwrap();
         let settled = memory
-            .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+            .settle(
+                PermissionCaller::Owner,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("Bash")),
+            )
             .unwrap();
         assert_eq!(settled.reference().rule_id(), stored.reference().rule_id());
         let rules = lock(&memory.rules);
@@ -833,7 +894,12 @@ mod tests {
             .revoke(stored.reference().rule_id(), RulePrincipal::Owner, &actor())
             .unwrap());
         assert!(memory
-            .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+            .settle(
+                PermissionCaller::Owner,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("Bash"))
+            )
             .is_none());
         let rules = lock(&memory.rules);
         assert!(rules.rows.is_empty());
@@ -858,7 +924,12 @@ mod tests {
         );
         drop(lock(&memory.rules));
         let settled = memory
-            .settle(PermissionCaller::Grant, "/work", "claude", "Bash", None)
+            .settle(
+                PermissionCaller::Grant,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("Bash")),
+            )
             .unwrap();
         assert_eq!(settled.reference().rule_id(), stored.reference().rule_id());
         let rules = lock(&memory.rules);
@@ -882,7 +953,12 @@ mod tests {
         assert_eq!(audits[1].after_effect, "deny");
         assert_eq!(
             memory
-                .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+                .settle(
+                    PermissionCaller::Owner,
+                    "/work",
+                    "claude",
+                    RuleSubject::Call(&asked("Bash"))
+                )
                 .unwrap()
                 .effect(),
             PermissionEffect::Deny
@@ -899,8 +975,7 @@ mod tests {
                 .remember(RememberRequest {
                     workspace: "/work",
                     source: "claude",
-                    tool: "Bash",
-                    site: None,
+                    about: RuleSubject::Call(&asked("Bash")),
                     effect: PermissionEffect::Allow,
                     granted_by: &actor(),
                     caller: PermissionCaller::Grant,
@@ -933,8 +1008,7 @@ mod tests {
                 .remember(RememberRequest {
                     workspace: "/work",
                     source: "claude",
-                    tool: "Bash",
-                    site: None,
+                    about: RuleSubject::Call(&asked("Bash")),
                     effect: PermissionEffect::Allow,
                     granted_by: &actor(),
                     caller: PermissionCaller::Owner,
@@ -944,12 +1018,17 @@ mod tests {
                 .unwrap_err(),
             RememberError::Refused
         );
-        let stored = remember(&memory, "Read", PermissionEffect::Allow).unwrap();
+        let stored = remember(&memory, "mcp__app__read", PermissionEffect::Allow).unwrap();
         let path = dir.path().join("rules").join("permission-rules.sqlite3");
         let reopened = PermissionMemory::open(&path, clock()).unwrap();
         assert_eq!(
             reopened
-                .settle(PermissionCaller::Owner, "/work", "claude", "Read", None)
+                .settle(
+                    PermissionCaller::Owner,
+                    "/work",
+                    "claude",
+                    RuleSubject::Call(&asked("mcp__app__read"))
+                )
                 .unwrap()
                 .reference()
                 .rule_id(),
@@ -971,8 +1050,7 @@ mod tests {
                 .remember(RememberRequest {
                     workspace: "/work",
                     source: "claude",
-                    tool: "Bash",
-                    site: None,
+                    about: RuleSubject::Call(&asked("Bash")),
                     effect: PermissionEffect::Allow,
                     granted_by: &actor(),
                     caller: PermissionCaller::Owner,
@@ -995,7 +1073,12 @@ mod tests {
             RememberError::Unavailable
         );
         assert!(memory
-            .settle(PermissionCaller::Owner, "/work", "claude", "overflow", None)
+            .settle(
+                PermissionCaller::Owner,
+                "/work",
+                "claude",
+                RuleSubject::Call(&asked("overflow"))
+            )
             .is_none());
         assert_eq!(memory.list(RulePrincipal::Owner).unwrap().len(), MAX_RULES);
     }
@@ -1010,7 +1093,7 @@ mod tests {
         db.execute(
             "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
              INSERT INTO permission_rule
-             SELECT 'r'||i,'1','/work','claude','tool'||i,'','allow','owner','surface','request' FROM ids",
+             SELECT 'r'||i,'1','/work','claude','tool'||i,'tool','','allow','owner','surface','request' FROM ids",
             [limit],
         ).unwrap();
         assert_eq!(
@@ -1021,7 +1104,7 @@ mod tests {
                 .len(),
             MAX_RULES
         );
-        db.execute("INSERT INTO permission_rule VALUES ('extra','1','/work','claude','extra','','deny','owner','surface','request')", []).unwrap();
+        db.execute("INSERT INTO permission_rule VALUES ('extra','1','/work','claude','extra','tool','','deny','owner','surface','request')", []).unwrap();
         assert!(matches!(
             PermissionMemory::open(&path, clock()),
             Err(RulesOpenError::Store(OpenError::Damaged(_)))

@@ -190,6 +190,7 @@ export {
   nessaShellNames,
   reasonIn,
 } from "./model/tool-input"
+export { offeredChoices } from "./model/permission-choices"
 export { PermissionQuestion } from "./ui/permission-question"
 export type { PermissionAsk, PermissionChoice } from "./model/permission-ask"
 export { usePermissionAsks } from "./ui/use-permission-asks"

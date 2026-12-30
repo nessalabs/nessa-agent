@@ -3193,6 +3193,30 @@ impl PermissionRuleEffect {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PermissionRuleReach {
+    #[serde(rename = "tool")]
+    Tool,
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "reading")]
+    Reading,
+    #[serde(rename = "changes")]
+    Changes,
+    #[serde(rename = "site")]
+    Site,
+}
+impl PermissionRuleReach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tool => "tool",
+            Self::Command => "command",
+            Self::Reading => "reading",
+            Self::Changes => "changes",
+            Self::Site => "site",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PermissionRule {
@@ -3201,8 +3225,9 @@ pub struct PermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
+    pub reach: PermissionRuleReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<String>,
+    pub target: Option<String>,
     pub effect: PermissionRuleEffect,
 }
 #[derive(Deserialize, Serialize)]

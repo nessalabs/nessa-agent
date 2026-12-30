@@ -12,6 +12,7 @@ import {
   shownNote,
   usageLimitOnClientClock,
   nudgeNames,
+  offeredChoices,
   wordsAlone,
 } from "../../../../conversation"
 import {
@@ -436,7 +437,7 @@ export function remembersAllow(option: SessionPermission["options"][number]): bo
 }
 
 function approvalOptions(permission: SessionPermission): readonly ApprovalOption[] {
-  return permission.options.map((option) => ({
+  return offeredChoices(permission).map((option) => ({
     id: option.id,
     label: option.label,
     choice: remembersAllow(option) ? "always" : approvalChoices[option.effect],

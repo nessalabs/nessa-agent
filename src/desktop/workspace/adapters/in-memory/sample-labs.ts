@@ -153,8 +153,8 @@ export const labsSamples: readonly SampleSession[] = [
       origin: { kind: "agent" },
       options: [
         { id: "no", label: "No", choice: "deny" },
-        { id: "never", label: "Always deny in this project", choice: "deny" },
-        { id: "project", label: "Always allow in this project", choice: "always" },
+        { id: "never", label: "Never allow this command", choice: "deny" },
+        { id: "project", label: "Always allow this command", choice: "always" },
         { id: "yes", label: "Yes", choice: "once" },
         {
           id: "shell",

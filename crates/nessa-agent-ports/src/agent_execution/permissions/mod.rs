@@ -50,5 +50,5 @@ pub use outcome::{admit_configured_outcome, ConfiguredRefusal, StopKind};
 pub use rules::{
     is_remember_option, once_option, remember_effect, IdlePermissionRules, IdleReviewNotices,
     PermissionCaller, PermissionRules, RememberError, RememberRequest, ReviewNotice, ReviewNotices,
-    ReviewedMcpCall, SettledRule, REMEMBER_ALLOW, REMEMBER_DENY,
+    SettledRule, REMEMBER_ALLOW, REMEMBER_DENY,
 };

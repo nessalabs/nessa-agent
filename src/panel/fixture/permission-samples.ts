@@ -1,20 +1,23 @@
 import type { PermissionAsk, PermissionChoice } from "../../conversation"
 
-const options: readonly PermissionChoice[] = [
-  { id: "allow", label: "Allow once", effect: "allow", remembers: false },
-  { id: "deny", label: "Deny", effect: "deny", remembers: false },
+const lasting = (covers: string): readonly PermissionChoice[] => [
   {
     id: "nessa.remember.allow",
-    label: "Always allow in this project",
+    label: `Always allow ${covers}`,
     effect: "allow",
     remembers: true,
   },
   {
     id: "nessa.remember.deny",
-    label: "Always deny in this project",
+    label: `Never allow ${covers}`,
     effect: "deny",
     remembers: true,
   },
+]
+
+const once: readonly PermissionChoice[] = [
+  { id: "allow", label: "Allow once", effect: "allow", remembers: false },
+  { id: "deny", label: "Deny", effect: "deny", remembers: false },
 ]
 
 const sample = (
@@ -30,33 +33,50 @@ const sample = (
   title: toolName,
   toolName,
   argumentsJson: JSON.stringify(input),
-  options,
+  options: once,
   origin: { kind: "harness" },
   ask: "tool",
   ...more,
 })
 
+const saying = (covers: string) => ({ options: [...once, ...lasting(covers)] })
+
 const edits = ["groceries.md", "packing.md", "ideas.md"].map((file) =>
-  sample(file, "Edit", {
-    file_path: `/Users/sam/Notes/${file}`,
-    old_string: "eggs\n",
-    new_string: "eggs\nmilk\n",
-  }),
+  sample(
+    file,
+    "Edit",
+    {
+      file_path: `/Users/sam/Notes/${file}`,
+      old_string: "eggs\n",
+      new_string: "eggs\nmilk\n",
+    },
+    saying("changes in Notes"),
+  ),
 )
 
 export const permissionSamples = {
   command: [
-    sample("command", "Bash", {
-      command: "du -sh ~/Downloads",
-      description: "Measure the Downloads folder",
-    }),
+    sample(
+      "command",
+      "Bash",
+      {
+        command: "du -sh ~/Downloads",
+        description: "Measure the Downloads folder",
+      },
+      saying("this command"),
+    ),
   ],
   long: [
-    sample("long", "Bash", {
-      command: Array.from({ length: 30 }, (_, line) => `echo "line ${line + 1}"`).join(
-        "\n",
-      ),
-    }),
+    sample(
+      "long",
+      "Bash",
+      {
+        command: Array.from({ length: 30 }, (_, line) => `echo "line ${line + 1}"`).join(
+          "\n",
+        ),
+      },
+      saying("this command"),
+    ),
   ],
   push: [
     sample(
@@ -85,17 +105,25 @@ export const permissionSamples = {
   ],
   several: edits,
   app: [
-    sample("app", "mcp__linear__create_issue", {
-      title: "Login fails on Safari",
-      priority: "High",
-    }),
+    sample(
+      "app",
+      "mcp__linear__create_issue",
+      {
+        title: "Login fails on Safari",
+        priority: "High",
+      },
+      saying("create_issue in linear"),
+    ),
   ],
   page: [
     sample(
       "page",
       "browser_read",
       {},
-      { browser: { tool: "browser_read", site: "airline.example" } },
+      {
+        browser: { tool: "browser_read", site: "airline.example" },
+        ...saying("this site"),
+      },
     ),
   ],
   timer: [

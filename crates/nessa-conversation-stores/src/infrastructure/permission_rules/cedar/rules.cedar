@@ -3,53 +3,85 @@
 permit (
   principal is Nessa::Owner,
   action == Nessa::Action::"rule.grant",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
 );
 
 @id("rule.grant.browser_needs_site")
 forbid (
   principal,
   action == Nessa::Action::"rule.grant",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
 )
 when {
-  ["browser_read", "browser_navigate", "browser_act"].contains(resource.name) &&
-  !(resource has site)
+  ["browser_read", "browser_navigate", "browser_act"].contains(resource.tool) &&
+  resource.reach != "site"
 };
 
 @id("rule.grant.reads_are_one_rule")
 forbid (
   principal,
   action == Nessa::Action::"rule.grant",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
 )
 when {
-  ["browser_tabs", "browser_screenshot"].contains(resource.name)
+  ["browser_tabs", "browser_screenshot"].contains(resource.tool)
 };
 
-@id("rule.grant.site_only_on_browser_rules")
+@id("rule.grant.site_only_on_web_rules")
 forbid (
   principal,
   action == Nessa::Action::"rule.grant",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
+)
+when { resource.reach == "site" && resource.kind != "page" };
+
+@id("rule.grant.always_is_narrow")
+forbid (
+  principal,
+  action == Nessa::Action::"rule.grant",
+  resource is Nessa::Rule
+)
+when { resource.allows && resource.reach == "tool" && resource.kind != "tool" };
+
+@id("rule.grant.push_always_asks")
+forbid (
+  principal,
+  action == Nessa::Action::"rule.grant",
+  resource is Nessa::Rule
+)
+when { resource.allows && resource.pushes };
+
+@id("rule.grant.consequential_tools_always_ask")
+forbid (
+  principal,
+  action == Nessa::Action::"rule.grant",
+  resource is Nessa::Rule
 )
 when {
-  resource has site &&
-  !(["browser_read", "browser_navigate", "browser_act"].contains(resource.name))
+  resource.allows &&
+  resource.own &&
+  [
+    "run_with_secrets",
+    "run_on_machine",
+    "machine_job",
+    "send_file_to_machine",
+    "publish_page",
+    "request_access"
+  ].contains(resource.tool)
 };
 
 @id("rule.revoke")
 permit (
   principal is Nessa::Owner,
   action == Nessa::Action::"rule.revoke",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
 );
 
 @id("rule.list")
 permit (
   principal is Nessa::Owner,
   action == Nessa::Action::"rule.list",
-  resource is Nessa::Tool
+  resource is Nessa::Rule
 );
 
 @id("nessa.own-history")

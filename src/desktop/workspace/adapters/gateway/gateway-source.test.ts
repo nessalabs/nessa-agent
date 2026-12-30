@@ -3591,7 +3591,7 @@ describe("writes", () => {
         { id: "opt-a", label: "Allow", effect: "allow", remembers: false },
         {
           id: "nessa.remember.allow",
-          label: "Always allow in this project",
+          label: "Always allow this command",
           effect: "allow",
           remembers: true,
         },

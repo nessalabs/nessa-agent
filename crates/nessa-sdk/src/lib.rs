@@ -194,15 +194,16 @@ pub mod models {
 pub mod permissions {
     pub use nessa_agent_domain::agent_execution::permissions::{
         wait_ms, CustomPermissionCancellationReason, DeadlineDenyPreference, DeadlineReason,
-        PendingQuestion, PendingReview, PermissionApplicationId, PermissionAuthority,
-        PermissionAuthorityError, PermissionCancellationReason, PermissionCancellationReasonView,
-        PermissionDeadlinePolicy, PermissionDeadlineSettlement, PermissionDecision,
-        PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
-        PermissionOptionId, PermissionOptions, PermissionRequest, PermissionReviewDeadline,
-        PermissionScope, PermissionScopeView, PermissionSessionId, PermissionStateView,
-        PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId,
-        ReviewDeclineReason, ReviewDeclineStage, TurnStanding, MAX_OPEN_REVIEWS,
-        MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+        LastingChoices, PendingQuestion, PendingReview, PermissionApplicationId,
+        PermissionAuthority, PermissionAuthorityError, PermissionCancellationReason,
+        PermissionCancellationReasonView, PermissionDeadlinePolicy, PermissionDeadlineSettlement,
+        PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
+        PermissionOption, PermissionOptionId, PermissionOptions, PermissionRequest,
+        PermissionReviewDeadline, PermissionScope, PermissionScopeView, PermissionSessionId,
+        PermissionStateView, PermissionToolClass, RealPlaces, RefusalOutcome, ReviewContent,
+        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, ReviewedCall,
+        RuleSubject, TurnStanding, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE,
+        STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     pub use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,
@@ -212,7 +213,7 @@ pub mod permissions {
         PermissionCancellationRequest, PermissionResolution, PermissionRules,
         PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
         RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice,
-        ReviewNotices, ReviewedMcpCall, SettledRule, StopKind, REMEMBER_ALLOW,
+        ReviewNotices, SettledRule, StopKind, REMEMBER_ALLOW,
     };
 }
 

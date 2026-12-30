@@ -1,6 +1,9 @@
+use super::call_reach::call_reach;
+use crate::domain::{CallReach, RuleReach, Site};
 use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+use nessa_agent_domain::agent_execution::permissions::{
+    PermissionEffect, RuleSubject, TurnStanding,
+};
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
 
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
@@ -20,9 +23,26 @@ pub enum RuleChange {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RuleSubject<'a> {
+pub struct RuleDraft<'a> {
     pub tool: &'a str,
-    pub site: Option<&'a str>,
+    pub reach: &'a RuleReach,
+    pub effect: PermissionEffect,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskedCall<'a> {
+    pub tool: &'a str,
+    pub reach: CallReach,
+}
+
+impl<'a> AskedCall<'a> {
+    pub fn of(about: RuleSubject<'a>, workspace: &str) -> Option<Self> {
+        let (tool, reach) = match about {
+            RuleSubject::Call(call) => (call.name.as_str(), call_reach(call, workspace)),
+            RuleSubject::Site { tool, site } => (tool, CallReach::on_site(&Site::parse(site)?)),
+        };
+        (!tool.is_empty()).then_some(Self { tool, reach })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,7 +52,7 @@ pub struct StoredPermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
-    pub site: Option<String>,
+    pub reach: RuleReach,
     pub effect: PermissionEffect,
     pub granted_by: ActionContext,
 }
@@ -86,8 +106,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         principal: RulePrincipal,
         workspace: &str,
         source: &str,
-        tool: &str,
-        site: Option<&str>,
+        call: &AskedCall<'_>,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable>;
 
@@ -95,7 +114,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         &self,
         principal: RulePrincipal,
         change: RuleChange,
-        grant: Option<RuleSubject<'_>>,
+        grant: Option<RuleDraft<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable>;
 }
 
@@ -106,7 +125,7 @@ pub struct ListedPermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
-    pub site: Option<String>,
+    pub reach: RuleReach,
     pub effect: &'static str,
 }
 

@@ -8593,10 +8593,15 @@
       "enum": ["allow", "deny"],
       "description": "Whether a remembered rule allows or denies the tool."
     },
+    "PermissionRuleReach": {
+      "type": "string",
+      "enum": ["tool", "command", "reading", "changes", "site"],
+      "description": "What a remembered rule covers. command is one command, letter for letter. reading and changes are files in one folder and below. site is one web host. tool is every use of the named tool."
+    },
     "PermissionRule": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One remembered rule: a tool in one workspace, granted by the owner.",
+      "description": "One remembered rule in one workspace, granted by the owner: one command, one folder, one site, or one tool.",
       "properties": {
         "ruleId": {
           "type": "string",
@@ -8631,19 +8636,23 @@
           "x-utf8MaxBytes": 256,
           "description": "Tool name the rule answers."
         },
-        "site": {
+        "reach": {
+          "$ref": "#/$defs/PermissionRuleReach",
+          "description": "What kind of thing the rule covers."
+        },
+        "target": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 253,
-          "x-utf8MaxBytes": 253,
-          "description": "Host this rule is scoped to. Present for a browser rule (reading, opening pages, or acting on one site), and absent for every other rule."
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The command, folder or site the rule covers, by reach. Absent when reach is tool."
         },
         "effect": {
           "$ref": "#/$defs/PermissionRuleEffect",
           "description": "Allow or deny."
         }
       },
-      "required": ["ruleId", "revision", "workspace", "source", "tool", "effect"]
+      "required": ["ruleId", "revision", "workspace", "source", "tool", "reach", "effect"]
     },
     "PermissionRulesListParams": {
       "type": "object",

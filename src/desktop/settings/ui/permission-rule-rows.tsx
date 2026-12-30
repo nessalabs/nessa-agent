@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { PermissionRule } from "@nessa/client/internal"
+import { shownCommand, shownName } from "../../../conversation"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { setting } from "../model/settings-catalogue"
 import { Group, ItemRow } from "./settings-controls"
@@ -141,20 +142,46 @@ const browserActions: Readonly<Record<string, string>> = {
   browser_act: "clicking and typing on",
 }
 
-function ruleLabel(rule: PermissionRule): string {
-  const verb = rule.effect === "allow" ? "Always allow" : "Always deny"
-  if (rule.site !== undefined && Object.hasOwn(browserActions, rule.tool)) {
-    return `${verb} ${browserActions[rule.tool]} ${rule.site}`
+const SHOWN_COMMAND = 120
+
+function commandLine(command: string): string {
+  const line = shownCommand(command).replace(/\s+/g, " ").trim()
+  const letters = [...line]
+  return letters.length > SHOWN_COMMAND
+    ? `${letters.slice(0, SHOWN_COMMAND).join("")}…`
+    : line
+}
+
+function covered({ reach, target, tool }: PermissionRule): string {
+  if (target === undefined) return tool
+  switch (reach) {
+    case "command":
+      return `“${commandLine(target)}”`
+    case "reading":
+      return `reading in ${shownName(target)}`
+    case "changes":
+      return `changes in ${shownName(target)}`
+    case "site":
+      return `${Object.hasOwn(browserActions, tool) ? browserActions[tool] : "reading"} ${target}`
+    case "tool":
+      return tool
   }
-  return `${verb} ${rule.tool}`
+}
+
+function ruleLabel(rule: PermissionRule): string {
+  return `${rule.effect === "allow" ? "Always" : "Never"} allow ${covered(rule)}`
 }
 
 function matches(rule: PermissionRule, query: string): boolean {
   const asked = query.trim().toLowerCase()
   if (asked === "") return true
-  return [ruleLabel(rule), rule.source, rule.workspace].some((text) =>
-    text.toLowerCase().includes(asked),
-  )
+  return [
+    ruleLabel(rule),
+    rule.tool,
+    rule.target ?? "",
+    rule.source,
+    rule.workspace,
+  ].some((text) => text.toLowerCase().includes(asked))
 }
 
 function projectsOf(rules: readonly PermissionRule[]): Project[] {
@@ -167,7 +194,7 @@ function projectsOf(rules: readonly PermissionRule[]): Project[] {
   return [...byWorkspace]
     .map(([workspace, listed]) => ({
       workspace,
-      rules: [...listed].sort((a, b) => a.tool.localeCompare(b.tool)),
+      rules: [...listed].sort((a, b) => ruleLabel(a).localeCompare(ruleLabel(b))),
     }))
     .sort(
       (a, b) =>
@@ -212,7 +239,7 @@ function RuleList({
               size="sm"
               value={query}
               onValueChange={setQuery}
-              placeholder="Tool, agent or project"
+              placeholder="Command, folder, site or project"
               aria-label="Search remembered rules"
               data-rule-search=""
             />
