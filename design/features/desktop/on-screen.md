@@ -116,8 +116,38 @@ buttons, closing and leaving are done once.
 - A question of who may use what, and one where a folder has to be picked, stay
   in the panel only.
 
-A drawing is a body with its own space. The agent gives shapes and labels in a
-grid of 1000 by 1000, and the card draws them behind and around its text.
+### Marks and drawings
+
+Both come with a line of text, in the same `show_card`, and leave with it. So
+closing, time and the newest card winning need no second set of rules. A card
+has marks or a drawing, not both: one is about the screen, the other stands on
+its own.
+
+- **Marks** are drawn over the app the ask was about: a circle, a box, an
+  underline, an arrow or a bracket, each with a label of up to 24 characters if
+  wanted. At most five. A mark is two corners in the picture, 0 to 1000 each
+  way, like the spot. The agent never gives a color or a width. If the screen
+  the ask was made on is gone, the marks are left out, like the pointer.
+- The mouse goes through marks. Only the card takes clicks.
+- The card is placed so that it covers neither the spot nor a mark, as long as
+  the screen has room. Without a spot, the card stands beside the last mark.
+- **A drawing** is a body of the card, 16 by 9. The agent gives parts and steps
+  on a grid of 1600 by 900. A part is a line, an arrow, a box, a circle, a
+  shape of 3 to 24 points, or a word, and has a name, one of eight named
+  colors, and whether it is filled. At most 40 parts.
+- A step is one line of text of up to 140 characters, the parts it shows and
+  hides, and how far it moves some of them from where they began. One to eight
+  steps. The first step is what the card opens with. Each step says where
+  things are, not how they got there, so going back is exact.
+- Back and Next go through the steps. There is no playing by itself, so the
+  person sets the pace. The time starts again with each step: twenty seconds.
+- A drawing that names a part it does not have, or puts something outside its
+  grid, is refused whole, and the agent is told which part. Nothing is half
+  drawn.
+- With reduced motion, parts appear and move at once.
+
+What moved on the screen since the picture was taken is not followed, so a mark
+may be off after scrolling. The person closes the card, or speaks again.
 
 ## Who owns what
 
@@ -131,6 +161,8 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 | What the card shows now, how long, and whether it was closed | The panel's page, one pure model |
 | Where the mouse was when the keys were held | The host, kept with the ask, and then the panel's page with the turn |
 | Where the card is, and whether the mouse is on it | The host |
+| Which step of a drawing shows | The same model, with the card |
+| What a drawing may hold | The protocol's schema, which the tool and the panel are checked against |
 | How large the card is | The card's page, which measures it |
 | The clipboard | The person |
 
@@ -140,7 +172,7 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
   It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `type {text, reading, replace?}`, or
-  `show {text, at?, copy?}`. `at` is a spot in the picture, 0 to 1000 each way.
+  `show {text, at?, copy?, marks?, drawing?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
   `shown`, or with why not.
 - `window.screenEnded {turnId, askId?}` says that the turn is over, and which question it asked.
@@ -178,6 +210,8 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The person closes the card | a question waits in it | The question keeps waiting in the panel |
 | The person closes the card | the turn goes on | It stays closed until the agent shows something new |
 | The person closes the card | a newer one has just taken its place | The newer one stays |
+| Next or Back is pressed | the card holds a drawing | The next or previous step shows, and its time starts again |
+| Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
 | The mouse is on the card | its time is up | It stays, and its time starts again when the mouse leaves |
 | Copy is pressed on a card | words are being typed | The words to copy are what comes back on the clipboard once the typing is over |
 | A choice is pressed | the answer is on its way | The other choices can't be pressed, and the card leaves once it is taken |
@@ -218,6 +252,12 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
 - **ONSCREEN-015**: The agent's answer shows beside the spot it is about, and a choice made there is carried out in the field the person was in.
   Required scenarios: line-beside-the-spot, pick-then-type
+- **ONSCREEN-016** [test]: Marks and drawings leave with their card, however it leaves, and a new card never keeps the marks of the one before.
+- **ONSCREEN-017** [test]: A mark is drawn where its two corners are in the picture, on the screen the ask was made on and nowhere else. The mouse goes through it, and the card covers no mark while there is room beside them.
+- **ONSCREEN-018** [test]: A drawing is taken whole or refused whole, with the part that is wrong. Its parts, steps, words and places have limits that the tool, the gateway and the panel share.
+- **ONSCREEN-019** [test]: What a step shows depends only on that step, not on how the person got there. A step starts the time again, and Back and Next stop at the ends.
+- **ONSCREEN-020**: Asked to explain, the agent marks what it means on the screen, or draws it one step at a time.
+  Required scenarios: marks-on-the-screen, drawing-step-by-step
 
 ## Plan
 
@@ -233,7 +273,9 @@ that step's pull request, so that no rule is on main without its check.
   done, it is tried on a Mac: a click on the card leaves the keyboard in the
   other app, also beside a full-screen app and on a second screen. An Undo
   button is left out, since Command+Z does it.
-- [ ] `drawing` Marks on the screen and the drawing body.
+- [ ] `drawing` ONSCREEN-016 to 020: marks on the screen and the drawing body.
+  Before it counts as done, it is tried on a Mac: marks land where they should
+  on a Retina and an outside screen, and the app under them still takes clicks.
 - [ ] `learning` A guess before the answer, and an answer to say or type.
 - [ ] `click` Click and browse for the person, with the train card in the
   colours each city publishes.
