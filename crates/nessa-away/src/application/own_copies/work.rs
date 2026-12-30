@@ -211,15 +211,6 @@ impl OwnCopies {
         self.settle(&mut copy).await
     }
 
-    pub(super) async fn owes_no_event(&self, chat: &str) -> Result<(), AwayError> {
-        let settled = self.settle_later(chat).await;
-        let copy = self.made(chat)?;
-        if copy.is_some_and(|copy| copy.owes_an_event()) {
-            return settled;
-        }
-        Ok(())
-    }
-
     fn writes_down(
         &self,
         copy: &mut OwnCopy,

@@ -161,11 +161,6 @@ impl OwnCopy {
             .retain(|step| step.kind != StepKind::Save || step.state != StepState::Noted);
     }
 
-    pub fn owes_an_event(&self) -> bool {
-        let mut steps = self.steps.iter();
-        steps.any(|step| step.state == StepState::Landed)
-    }
-
     pub fn branch_of(&self, kind: StepKind) -> &str {
         match kind {
             StepKind::Save => &self.branch,

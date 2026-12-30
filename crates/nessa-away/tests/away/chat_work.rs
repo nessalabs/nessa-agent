@@ -862,3 +862,29 @@ async fn spec_chatwork_008_a_step_is_audited_after_its_commit_is_gone() {
         assert_eq!(project.records().read(ONE).unwrap().is_none(), is_deleted);
     }
 }
+
+#[tokio::test]
+async fn spec_chatwork_008_a_copy_stays_until_its_steps_are_known() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    let records = project.records();
+    let mut stopped = records.read(ONE).unwrap().unwrap();
+    let after = project.tip("main");
+    stopped.marks(&after, StepState::Written);
+    records.save(&stopped).unwrap();
+    project.notes.0.lock().unwrap().clear();
+    let commit = project.at(&format!(".git/objects/{}/{}", &after[..2], &after[2..]));
+    let whole = std::fs::read(&commit).unwrap();
+    std::fs::remove_file(&commit).unwrap();
+    std::fs::write(&commit, "").unwrap();
+    *project.stands.0.lock().unwrap() = ThreadStands::Deleted;
+    project.own.look().await;
+    assert!(records.read(ONE).unwrap().is_some());
+    assert!(copy.exists());
+    std::fs::write(&commit, whole).unwrap();
+    project.own.look().await;
+    assert_eq!(project.noted(), [("work_added".to_owned(), false)]);
+    assert!(records.read(ONE).unwrap().is_none());
+}
