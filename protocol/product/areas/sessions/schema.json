@@ -2631,9 +2631,13 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many further commits are left out."
+        },
+        "forced": {
+          "type": "boolean",
+          "description": "Whether the command may replace commits the branch already has on the remote."
         }
       },
-      "required": ["remote", "branch", "commits", "more"]
+      "required": ["remote", "branch", "commits", "more", "forced"]
     },
     "SessionPushedCommit": {
       "type": "object",
@@ -6811,6 +6815,28 @@
       "enum": ["review", "hook", "deadline"],
       "description": "Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id."
     },
+    "SessionSkippedAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The tool call the question was about, which names its entry in tools when that is still shown."
+        },
+        "toolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The tool as the review named it."
+        }
+      },
+      "required": ["toolId", "toolName"],
+      "description": "The question nobody answered in time, which the deadline refused."
+    },
     "SessionPart": {
       "type": "object",
       "additionalProperties": false,
@@ -6848,6 +6874,10 @@
         "noticeKind": {
           "$ref": "#/$defs/SessionNoticeKind",
           "description": "Which local decision this notice is. Absent on every part that is not a local notice."
+        },
+        "skipped": {
+          "$ref": "#/$defs/SessionSkippedAsk",
+          "description": "What was asked, on a deadline notice whose deadline refused it. Absent on every other part."
         },
         "messageId": {
           "type": "string",

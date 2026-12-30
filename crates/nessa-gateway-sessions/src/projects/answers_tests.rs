@@ -11,6 +11,8 @@ use serde_json::{json, to_value};
 
 use super::*;
 
+const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
 fn stored(n: u8, notes: &str) -> Channel {
     Channel::new(
         ChannelId::from_random([n; 10]),
@@ -21,7 +23,7 @@ fn stored(n: u8, notes: &str) -> Channel {
         ChannelParts {
             name: ChannelName::new(&format!("channel-{n}")).unwrap(),
             folder: ChannelFolder {
-                path: ChannelPath::new(PathBuf::from(format!("/data/channels/{n}"))).unwrap(),
+                path: ChannelPath::new(PathBuf::from(format!("{ROOT}/data/channels/{n}"))).unwrap(),
                 made: true,
             },
             defaults: ChannelDefaults {

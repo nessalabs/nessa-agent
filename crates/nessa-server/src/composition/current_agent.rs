@@ -1360,7 +1360,7 @@ impl nessa_sdk::permissions::PermissionRules for HelperPermissionRules {
         &self,
         _conversation_id: &str,
         _execution: &nessa_sdk::executions::ExecutionId,
-        _owner: bool,
+        _standing: nessa_sdk::permissions::TurnStanding,
     ) {
     }
 

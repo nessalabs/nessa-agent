@@ -919,6 +919,47 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
+  ...[
+    ["command", null],
+    ["push", "Details"],
+    ["several", "More choices"],
+    ["app", "More choices"],
+    ["full", null],
+  ].map(([kind, open]) => ({
+    name: `panel-question-${kind}`,
+    page: `/tray-preview.html?permission=${kind}`,
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (open) await page.getByRole("button", { name: open }).click()
+      await page.locator(".question-dock-deny[aria-disabled=false]").waitFor()
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/permission-preview.tsx",
+      "src/panel/fixture/permission-samples.ts",
+      "src/panel/ui/access-ask.tsx",
+      "src/panel/ui/composer-model-picker.tsx",
+      "src/conversation/ui/question-dock.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/conversation/ui/permission-question.tsx",
+      "src/conversation/ui/access-question.tsx",
+    ],
+  })),
+  ...["short", "long", "two"].map((kind) => ({
+    name: `panel-missed-${kind}`,
+    page: `/tray-preview.html?missed=${kind}`,
+    ready: "[data-skipped-question] button",
+    size: { width: 420, height: 760 },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/missed-preview.tsx",
+      "src/conversation/ui/skipped-question.tsx",
+      "src/conversation/model/skipped-ask.ts",
+    ],
+  })),
   {
     name: "composer-tray",
     page: "/tray-preview.html",

@@ -1,8 +1,10 @@
+import type { PermissionAsk } from "./permission-ask"
 import type { ImageReference } from "./attachments"
 import type { AgentSource } from "./authorship"
 import type { MessageContent } from "./content"
 import type { PublishedFile } from "./held-files"
 import type { Note } from "./notes"
+import type { SkippedAsk } from "./skipped-ask"
 import type { UsageLimitNotice } from "./usage-limit"
 
 export type ConversationTranscriptState =
@@ -169,6 +171,7 @@ export type AgentPart = {
   toolId: string
   noticeId: string
   noticeKind?: "review" | "hook" | "deadline"
+  skipped?: SkippedAsk
 }
 
 export type AssistantTurn = {
@@ -225,23 +228,7 @@ type ConversationState = {
     }
     running: boolean
     reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
-    permissions: {
-      reviewId: string
-      turnId: string
-      permissionId: string
-      toolId: string
-      title: string
-      toolName: string
-      argumentsJson: string
-      options: { id: string; label: string }[]
-      deadline?: {
-        waitMs: number
-        dueAtMs: number
-        effect: "allow" | "deny"
-        reason: string
-        stopsTurn: boolean
-      }
-    }[]
+    permissions: PermissionAsk[]
     questionsWaiting: { questionSetId: string; message: string; failed: boolean }[]
     questions: {
       questionSetId: string

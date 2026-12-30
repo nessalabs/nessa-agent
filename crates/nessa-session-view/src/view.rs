@@ -462,6 +462,7 @@ pub struct ConversationPush {
     pub branch: String,
     pub commits: Vec<ConversationPushedCommit>,
     pub more: u64,
+    pub forced: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2020,6 +2021,15 @@ pub struct ConversationPart {
     pub notice_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notice_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<ConversationSkippedAsk>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationSkippedAsk {
+    pub tool_id: String,
+    pub tool_name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

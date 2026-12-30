@@ -2973,7 +2973,7 @@ fn a_repeated_permission_id_is_still_one_review() {
 }
 
 #[test]
-fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
+fn spec_panelask_010_the_gateway_names_what_was_skipped() {
     use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
     use nessa_contract_sessions::shapes::{SessionNoticeKind, SessionPart as WirePart};
     let decline = DeclinedReview::selected(
@@ -3013,6 +3013,10 @@ fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
         wire(shown_notices[0]).notice_kind,
         Some(SessionNoticeKind::Deadline)
     );
+    let skipped = wire(shown_notices[0]).skipped.unwrap();
+    assert_eq!(skipped.tool_id, "tool");
+    assert_eq!(skipped.tool_name, "write_file");
+    assert!(wire(shown_notices[1]).skipped.is_none());
     assert_eq!(
         wire(shown_notices[1]).notice_kind,
         Some(SessionNoticeKind::Review)

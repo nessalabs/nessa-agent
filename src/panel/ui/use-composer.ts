@@ -64,6 +64,11 @@ export function useComposer(
     setExpanded(false)
   }, [chat.active.id, chat.active.draft])
 
+  function ignoreHeldReturn(event: React.KeyboardEvent) {
+    if (!event.repeat || event.key !== "Enter" || event.shiftKey) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
   function changeExpanded(next: boolean, reason: PillComposerExpansionReason) {
     if (takesExpansion(next, reason === "submit")) setExpanded(next)
   }
@@ -95,6 +100,7 @@ export function useComposer(
     openPaste,
     focusComposer,
     submit,
+    ignoreHeldReturn,
     changeContent,
     pressChip,
     pasteAttachment,

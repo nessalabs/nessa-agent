@@ -1,3 +1,4 @@
+import { named, Saying, spoken } from "../../../../conversation"
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { answerFolderAsk } from "../../adapters/store/linked-folder-commands"
@@ -12,7 +13,6 @@ import type { FolderAsk } from "../../model/chat-place"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { folderName } from "../../model/folder-name"
 import { linkedFolderFailureText } from "../linked-folder-failure"
-import { named, Saying, spoken } from "./said"
 import "./publish-ask-card.css"
 
 export default function FolderQuestion({

@@ -265,7 +265,7 @@ test("one build uses the caller's packages, and each harness keeps libtest's def
   assert.match(io.text().err, /with concurrency 2/)
 })
 
-test("two harnesses run at a time, and a failure does not start the rest or the doctests", async () => {
+test("two harnesses run at a time, and a failure still runs the rest and the doctests", async () => {
   const started = []
   let active = 0
   let max = 0
@@ -281,21 +281,21 @@ test("two harnesses run at a time, and a failure does not start the rest or the 
           invocation.onStdout?.(`${harnessJson()}\n`)
           return 0
         }
-        if (args.includes("--doc"))
-          throw new Error("doctests started after a harness failure")
-        started.push(command)
+        started.push(args.includes("--doc") ? "doctests" : command)
         active += 1
         max = Math.max(max, active)
         active -= 1
-        return command.endsWith("nessa_sdk-abc") ? 1 : 0
+        return command.endsWith("nessa_sdk-abc") || args.includes("--doc") ? 1 : 0
       },
     }),
-    /nessa-sdk nessa_sdk exited with 1/,
+    /nessa-sdk nessa_sdk exited with 1\ncargo test --doc exited with 1/,
   )
   assert.equal(max, 1)
   assert.deepEqual(started, [
     "/repo/target/debug/deps/nessa_sdk-abc",
     "/repo/target/debug/deps/infrastructure-def",
+    "/repo/target/debug/deps/nessa_server-ghi",
+    "doctests",
   ])
 })
 

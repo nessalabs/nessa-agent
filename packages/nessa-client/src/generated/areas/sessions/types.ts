@@ -918,6 +918,8 @@ export interface SessionPush {
   commits: SessionPushedCommit[]
   /** How many further commits are left out. */
   more: number
+  /** Whether the command may replace commits the branch already has on the remote. */
+  forced: boolean
 }
 /** One commit a push would send. */
 export interface SessionPushedCommit {
@@ -2375,6 +2377,13 @@ export const SessionNoticeKind = {
   Deadline: "deadline",
 } as const
 export type SessionNoticeKind = (typeof SessionNoticeKind)[keyof typeof SessionNoticeKind]
+/** The question nobody answered in time, which the deadline refused. */
+export interface SessionSkippedAsk {
+  /** The tool call the question was about, which names its entry in tools when that is still shown. */
+  toolId: string
+  /** The tool as the review named it. */
+  toolName: string
+}
 /** One ordered observation fragment in a bounded execution projection; offsets may have gaps. */
 export interface SessionPart {
   /** Zero-based SDK observation offset within the owning execution, used to preserve order. */
@@ -2389,6 +2398,8 @@ export interface SessionPart {
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
   noticeKind?: SessionNoticeKind
+  /** What was asked, on a deadline notice whose deadline refused it. Absent on every other part. */
+  skipped?: SessionSkippedAsk
   /** Opaque provider message identity; only fragments with the same identity may be combined. */
   messageId?: string
 }

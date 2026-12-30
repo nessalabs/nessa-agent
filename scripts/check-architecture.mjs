@@ -100,6 +100,16 @@ import {
   crateSizeFailures,
   parseCrateSizeBudgets,
 } from "./architecture/crate-size.mjs"
+import {
+  FILE_SIZE_BUDGETS,
+  fileSizeFailures,
+  parseFileSizeBudgets,
+  rustFileSizes,
+} from "./architecture/file-size.mjs"
+import {
+  PACKAGING_MANIFESTS,
+  binaryPackagingFailures,
+} from "./architecture/binary-packaging.mjs"
 import { gatesFreshnessFailures } from "./generate-gates.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -749,6 +759,21 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     ))
       failures.push(failure)
   }
+  const fileSizeBudgets = parseFileSizeBudgets(headText(FILE_SIZE_BUDGETS))
+  failures.push(...fileSizeBudgets.failures)
+  if (fileSizeBudgets.budgets !== null) {
+    for (const failure of fileSizeFailures(
+      rustFileSizes(rustFiles),
+      fileSizeBudgets.budgets,
+      crateLayerBase(process.env, show, localBase, FILE_SIZE_BUDGETS),
+    ))
+      failures.push(failure)
+  }
+  const packagingManifestTexts = new Map(
+    PACKAGING_MANIFESTS.map((manifestPath) => [manifestPath, headText(manifestPath)]),
+  )
+  for (const failure of binaryPackagingFailures(placedPackages, packagingManifestTexts))
+    failures.push(failure)
   for (const failure of catalogRevisionFailures({
     base: catalogRevisionBase(process.env, show),
     head: {

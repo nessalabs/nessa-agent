@@ -25,6 +25,7 @@ import { Button } from "@nessa-ui/react/button"
 import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
+import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
 import { AgentMarkdown } from "./agent-markdown"
 import { ProviderSignInCard } from "../../provider-authentication/ui/provider-sign-in"
@@ -59,6 +60,8 @@ type TranscriptProps = {
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
   onSendAgain?: (words: string) => void
+  agentName?: string
+  ownerAsked?: boolean
 }
 
 function sameConversationForTranscript(a: Conversation, b: Conversation): boolean {
@@ -94,6 +97,8 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
     prev.onSendAgain === next.onSendAgain &&
+    prev.agentName === next.agentName &&
+    prev.ownerAsked === next.ownerAsked &&
     sameConversationForTranscript(prev.conversation, next.conversation)
   )
 }
@@ -111,6 +116,8 @@ export const Transcript = React.memo(function Transcript({
   canSignInToProvider,
   onUsageLimitAutoContinue,
   onSendAgain,
+  agentName = "the agent",
+  ownerAsked = false,
 }: TranscriptProps) {
   const [workFor, setWorkFor] = React.useState<{
     conversationId: string
@@ -131,6 +138,9 @@ export const Transcript = React.memo(function Transcript({
     [normalized],
   )
   const segments = rows.flatMap((row) => row.content)
+  const missedLast = (rows.at(-1)?.content ?? []).filter(
+    (part) => part.skipped !== undefined,
+  )
   const openWork = selectedWork(
     segments,
     workFor?.conversationId === conversation.id ? workFor.key : null,
@@ -240,7 +250,23 @@ export const Transcript = React.memo(function Transcript({
                           animateMount={animateMount}
                         />
                       )}
-                      {"notice" in part && (
+                      {part.skipped ? (
+                        <SkippedQuestion
+                          skipped={part.skipped}
+                          turnId={sourceTurn?.turnId}
+                          conversation={conversation}
+                          missed={
+                            part === missedLast.at(-1) && waitingUsers.length === 0
+                              ? missedLast.flatMap(({ skipped }) => skipped ?? [])
+                              : undefined
+                          }
+                          ownerAsked={ownerAsked}
+                          reachable={gatewayAvailable}
+                          agentName={agentName}
+                          onAskAgain={onSendAgain}
+                        />
+                      ) : null}
+                      {part.notice !== undefined && !part.skipped && (
                         <p
                           role="status"
                           className="rounded-lg border border-border/70 bg-muted/50 px-3 py-2 text-xs [overflow-wrap:anywhere]"
@@ -322,10 +348,7 @@ export const Transcript = React.memo(function Transcript({
               conversation={conversation}
               gatewayAvailable={gatewayAvailable}
             />
-            <ConversationControls
-              conversation={conversation}
-              gatewayAvailable={gatewayAvailable}
-            />
+            <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton />

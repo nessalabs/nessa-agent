@@ -10,6 +10,7 @@ import {
   executionTargets,
   executionTargetConversation,
   permissionTargetConversation,
+  permissionTargets,
   questionTargetConversation,
   captureQuestionChoices,
   type PreparedSubmission,
@@ -27,6 +28,7 @@ import {
   messageFiles,
   storedImages,
   type CommandFailure,
+  type Conversation,
   type ConversationSelection,
   type AttachmentResource,
   type MessageContent,
@@ -37,6 +39,7 @@ import {
 import {
   createAsyncThunk,
   createSlice,
+  type Draft,
   type GetThunkAPI,
   type PayloadAction,
 } from "@reduxjs/toolkit"
@@ -52,6 +55,7 @@ import {
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
+import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
@@ -69,6 +73,8 @@ import {
   restoreConversationTabs,
   type SavedConversationTabs,
 } from "../../application/saved-tabs"
+import type { ControlTurn, ControlTurns } from "./control-turns"
+export { createControlTurns } from "./control-turns"
 import { localConversationGateway as gateway } from "../gateway/local"
 import { forgetDeleted } from "../../application/usecases"
 import { conversationDeleted } from "./history"
@@ -82,6 +88,7 @@ type ThunkConfig = {
   extra: {
     conversation: ConversationEffects
     preparedOperations: PreparedOperationTable
+    controlTurns: ControlTurns
     canChoosePaths: boolean
   }
 }
@@ -94,6 +101,40 @@ export type SendDraftArg = {
   answersAsk?: string
   connected?: boolean
 }
+
+export type PermissionAnswer = {
+  readonly target: PermissionTarget
+  readonly optionId?: string | undefined
+}
+
+async function givePermissionAnswer(
+  effects: ConversationEffects,
+  { target, optionId }: PermissionAnswer,
+): Promise<void> {
+  try {
+    if (optionId === undefined) await effects.cancel(target)
+    else await effects.answer(target, optionId)
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "settled") return
+    throw error
+  }
+}
+
+async function turnedDown(
+  effects: ConversationEffects,
+  answer: PermissionAnswer,
+): Promise<void> {
+  try {
+    await givePermissionAnswer(effects, answer)
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "applied") return
+    throw error
+  }
+}
+
+const reviewsOf = (answers: readonly PermissionAnswer[], serverId: string) =>
+  answers.every(({ target }) => permissionTargetConversation(target) === serverId)
+
 const detail = (error: unknown) =>
   error instanceof Error ? error.message : "The gateway request failed."
 const refusalDetail = (error: unknown) =>
@@ -166,6 +207,15 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
+    const effect = sendEffect(conv.remote, input)
+    const targets = permissionTargets({
+      sessionId: serverId,
+      permissions: effect.turnDown.map(({ ask }) => ({ ...ask })),
+    })
+    const turnDown = effect.turnDown.flatMap(({ optionId }, index) => {
+      const target = targets[index]
+      return target ? [{ target, optionId }] : []
+    })
     const executionId = crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
@@ -174,7 +224,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         sessionId: serverId,
         turnId: executionId,
         requestId: actionId,
-        mode: input.steering ? "steering" : "queued",
+        mode: effect.steering ? "steering" : "queued",
         text,
         attachments: images,
         files,
@@ -201,11 +251,18 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       }),
     )
     let admissionAttempted = false
+    let turn: ControlTurn | undefined
     try {
+      extra.controlTurns.stop(id)
+      if (turnDown.length > 0 || extra.controlTurns.busy(id)) {
+        turn = await extra.controlTurns.takeNext(id)
+        dispatch(controlStarted(id))
+      }
       const created = await extra.conversation.create(serverId, conv.selection)
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
+      for (const answer of turnDown) await turnedDown(extra.conversation, answer)
       admissionAttempted = true
       const receipt = await extra.conversation.submit(prepared)
       if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
@@ -233,9 +290,12 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
           },
         }),
       )
+      if (turnDown.length > 0) await dispatch(refollowConversation(id))
       if (commandFailure(error) === "question-changed")
         return rejectWithValue({ kind: "question-changed" })
       throw error
+    } finally {
+      if (turn?.end()) dispatch(controlFinished(id))
     }
   },
 )
@@ -521,13 +581,12 @@ export type Control =
   | { kind: "close" }
   | { kind: "reorder"; executionIds: string[] }
   | { kind: "remove"; target: ExecutionTarget }
-  | { kind: "answer"; target: PermissionTarget; optionId: string }
+  | { kind: "answer"; answers: readonly PermissionAnswer[] }
   | {
       kind: "answerQuestion"
       target: QuestionTarget
       choices: readonly QuestionChoice[] | null
     }
-  | { kind: "cancel"; target: PermissionTarget }
   | { kind: "stop"; target: ExecutionTarget }
   | { kind: "retry"; target: ExecutionTarget }
 function captureControl(source: Control): Control {
@@ -538,6 +597,8 @@ function captureControl(source: Control): Control {
       executionIds.push(command.executionIds[index])
     command.executionIds = executionIds
   }
+  if (command.kind === "answer")
+    command.answers = command.answers.map((answer) => Object.freeze({ ...answer }))
   if (command.kind === "answerQuestion")
     command.choices = captureQuestionChoices(command.choices)
   return Object.freeze(command)
@@ -561,11 +622,7 @@ export const controlConversation = createAsyncThunk<
     const current = getState().conversation.conversations.find((item) => item.id === id)
     if (!current?.serverConversationId) return
     const serverId = current.serverConversationId
-    if (
-      (control.kind === "answer" || control.kind === "cancel") &&
-      permissionTargetConversation(control.target) !== serverId
-    )
-      return
+    if (control.kind === "answer" && !reviewsOf(control.answers, serverId)) return
     if (
       control.kind === "answerQuestion" &&
       questionTargetConversation(control.target) !== serverId
@@ -614,6 +671,8 @@ export const controlConversation = createAsyncThunk<
     )
       return
     const requestedOrder = control.kind === "reorder" ? control.executionIds : []
+    const turn = extra.controlTurns.take(id)
+    if (!turn) return
     if (retryOperation) retryOperation.inflight = true
     try {
       dispatch(controlStarted(id))
@@ -655,13 +714,13 @@ export const controlConversation = createAsyncThunk<
           await extra.conversation.remove(control.target)
           break
         case "answer":
-          await extra.conversation.answer(control.target, control.optionId)
+          for (const answer of control.answers) {
+            if (turn.stopped()) break
+            await givePermissionAnswer(extra.conversation, answer)
+          }
           break
         case "answerQuestion":
           await extra.conversation.answerQuestion(control.target, control.choices)
-          break
-        case "cancel":
-          await extra.conversation.cancel(control.target)
           break
         case "retry": {
           const executionId = control.target.turnId
@@ -707,7 +766,7 @@ export const controlConversation = createAsyncThunk<
         retryOperation.inflight = false
         extra.preparedOperations.prune(getState().conversation.conversations)
       }
-      dispatch(controlFinished(id))
+      if (turn.end()) dispatch(controlFinished(id))
     }
   },
 )
@@ -973,7 +1032,7 @@ const conversationSlice = createSlice({
         state.conversations[index] = {
           ...applyView(current, view),
           readRequest: requestId,
-        }
+        } as Draft<Conversation>
       }
     },
     controlStarted(state, action: PayloadAction<string>) {

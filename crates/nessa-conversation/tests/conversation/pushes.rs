@@ -267,10 +267,15 @@ impl Waiting {
 
 #[tokio::test]
 async fn spec_pushreview_005_the_review_says_what_a_push_would_send() {
-    for (tool, command) in [
-        ("Bash", json!("git push origin work")),
-        ("shell", json!(["bash", "-lc", "git push origin work"])),
-        ("shell", json!(["git", "push", "origin", "work"])),
+    for (tool, command, forced) in [
+        ("Bash", json!("git push origin work"), false),
+        ("Bash", json!("git push --force origin work"), true),
+        (
+            "shell",
+            json!(["bash", "-lc", "git push origin +work"]),
+            true,
+        ),
+        ("shell", json!(["git", "push", "origin", "work"]), false),
     ] {
         let waiting = Waiting::on(tool, json!({ "command": command })).await;
         let shown = waiting.whole().await;
@@ -281,6 +286,7 @@ async fn spec_pushreview_005_the_review_says_what_a_push_would_send() {
                 "branch": "work",
                 "commits": [{"id": "ab".repeat(20), "title": "Add the door"}],
                 "more": 2,
+                "forced": forced,
             }),
             "{command}"
         );

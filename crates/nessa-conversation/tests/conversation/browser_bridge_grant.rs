@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
@@ -113,7 +114,7 @@ fn memory() -> (tempfile::TempDir, PermissionMemory) {
 
 fn remember(memory: &PermissionMemory, tool: &str, host: Option<&str>, effect: PermissionEffect) {
     let execution = ExecutionId::new("turn-1").unwrap();
-    memory.arm("conversation", &execution, true);
+    memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
     memory
         .remember(RememberRequest {
             workspace: "/work",
@@ -143,7 +144,7 @@ fn spec_bridge_001_acts_follow_the_access_level_and_remember_one_site() {
     let (_dir, memory) = memory();
     for tool in ["browser_navigate", "browser_act"] {
         let execution = ExecutionId::new("turn-1").unwrap();
-        memory.arm("conversation", &execution, true);
+        memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
         memory
             .remember(RememberRequest {
                 workspace: "/work",
@@ -254,7 +255,7 @@ fn rules_are_scoped_to_one_site() {
     let (_dir, memory) = memory();
     for tool in ["browser_tabs", "browser_read", "browser_screenshot"] {
         let execution = ExecutionId::new("turn-1").unwrap();
-        memory.arm("conversation", &execution, true);
+        memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
         assert_eq!(
             memory
                 .remember(RememberRequest {
@@ -602,7 +603,7 @@ fn spec_bread_011_cedar_refuses_exactly_the_reads_that_follow_another_rule() {
             continue;
         }
         let execution = ExecutionId::new("turn-1").unwrap();
-        memory.arm("conversation", &execution, true);
+        memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
         assert!(
             memory
                 .remember(RememberRequest {

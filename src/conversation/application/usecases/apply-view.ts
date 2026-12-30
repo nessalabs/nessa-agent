@@ -53,7 +53,9 @@ function sameAgentParts(a: readonly AgentPart[], b: readonly AgentPart[]): boole
       left.toolId !== right.toolId ||
       left.noticeId !== right.noticeId ||
       left.messageId !== right.messageId ||
-      left.noticeKind !== right.noticeKind
+      left.noticeKind !== right.noticeKind ||
+      left.skipped?.toolId !== right.skipped?.toolId ||
+      left.skipped?.toolName !== right.skipped?.toolName
     )
       return false
   }

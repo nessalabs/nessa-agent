@@ -201,8 +201,8 @@ pub mod permissions {
         PermissionOptionId, PermissionOptions, PermissionRequest, PermissionReviewDeadline,
         PermissionScope, PermissionScopeView, PermissionSessionId, PermissionStateView,
         PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId,
-        ReviewDeclineReason, ReviewDeclineStage, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE,
-        STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+        ReviewDeclineReason, ReviewDeclineStage, TurnStanding, MAX_OPEN_REVIEWS,
+        MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     pub use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,
