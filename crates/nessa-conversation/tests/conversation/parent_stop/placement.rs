@@ -1,10 +1,11 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ConversationAgentFuture,
-    ConversationAgentSource, ConversationAgents, ConversationFolder, ConversationPlaces,
-    Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError, WorkChange,
-    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
+    AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ChatSetups,
+    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationFolder,
+    ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError,
+    WorkChange, WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
+use crate::domain::ChatSetup;
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{
@@ -729,6 +730,8 @@ struct OneCopy {
     folder: PathBuf,
     asked: Mutex<Vec<AskForWork>>,
     held: Mutex<Option<Held>>,
+    setup: Mutex<Option<ChatSetup>>,
+    answered: Mutex<Vec<(ConversationId, String)>>,
 }
 impl WorkingCopies for OneCopy {
     fn start(&self, _: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
@@ -770,6 +773,9 @@ impl WorkingCopies for OneCopy {
             }
             Ok(WorkOutcome::Done)
         })
+    }
+    fn setups(&self) -> Option<&dyn ChatSetups> {
+        Some(self)
     }
 }
 
@@ -831,6 +837,8 @@ impl Family {
             folder: copy.clone(),
             asked: Mutex::default(),
             held: Mutex::default(),
+            setup: Mutex::default(),
+            answered: Mutex::default(),
         });
         let agents = only(Arc::new(Provider::new(provider.clone())));
         let (ownership, _built) = ownership_wiring(&root, true, 32, None);
@@ -1098,3 +1106,5 @@ async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
     assert!(family.copies.asked.lock().unwrap().is_empty());
     family.end().await;
 }
+
+mod setups;

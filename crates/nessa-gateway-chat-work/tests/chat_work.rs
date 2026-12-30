@@ -2,7 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{SessionsAddWork, SessionsGetWork, SessionsUndoWork};
-use nessa_conversation::application::{ConversationCaller, WorkChange, WorkOutcome, WorkStanding};
+use nessa_conversation::application::{
+    ConversationCaller, SetupChange, SetupOutcome, WorkChange, WorkOutcome, WorkStanding,
+};
+use nessa_conversation::domain::ChatSetup;
 use nessa_gateway_chat_work::{ChatWork, ChatWorkArea, Failed, OpensChats, ServiceChatWork};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
@@ -67,6 +70,23 @@ impl ChatWork for Kept {
         self.asked.lock().unwrap().push((by, change));
         self.outcome.clone()
     }
+
+    async fn setup(
+        &self,
+        _: ConversationId,
+        _: ConversationCaller,
+    ) -> Result<Option<ChatSetup>, Failed> {
+        Ok(None)
+    }
+
+    async fn change_setup(
+        &self,
+        _: ConversationId,
+        _: ConversationCaller,
+        _: SetupChange,
+    ) -> Result<SetupOutcome, Failed> {
+        Ok(SetupOutcome::NothingToAsk)
+    }
 }
 
 fn area(door: Door, work: Arc<dyn ChatWork>) -> ChatWorkArea {
@@ -125,6 +145,7 @@ async fn spec_chatwork_009_each_outcome_is_told() {
         (WorkOutcome::BranchGone, "branch_gone", 0),
         (WorkOutcome::BranchInUse, "branch_in_use", 0),
         (WorkOutcome::BranchMoving, "branch_moving", 0),
+        (WorkOutcome::BeingSetUp, "being_set_up", 0),
         (WorkOutcome::ProjectUnfinished, "project_unfinished", 0),
     ] {
         let kept = Arc::new(Kept::with(Ok(outcome)));

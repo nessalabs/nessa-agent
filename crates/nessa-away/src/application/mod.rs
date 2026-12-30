@@ -10,6 +10,7 @@ mod keeper;
 mod locks;
 mod own_copies;
 mod ports;
+mod setups;
 mod steps;
 
 pub use aways::{Ask, AwaySettings, Aways, Place, Turn};
@@ -27,6 +28,7 @@ pub use own_copies::{
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CarriesWork, Cleared,
     Combined, CopyRecords, DroppedBranch, FarMachine, Files, Filling, HeldWork, Holds, Machines,
-    Merge, MoveFailure, Moved, Opened, Project, SharingChoice, SignIn, SignIns, ThreadStands,
-    Threads, Told, Worktrees,
+    Merge, MoveFailure, Moved, Opened, Project, Ran, RanTo, RunsCommands, SetupFiles, SetupRecords,
+    SharingChoice, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,
 };
+pub use setups::{NotAnswered, SetupView, Setups};

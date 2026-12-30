@@ -95,6 +95,7 @@ import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
+import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
@@ -319,6 +320,7 @@ const probes = [
   ...ownCopies,
   ...placeByItself,
   ...sharedFiles,
+  ...worktreeSetup,
   ...chatWork,
   ...chatBaseChoice,
   ...chatWorkCard,

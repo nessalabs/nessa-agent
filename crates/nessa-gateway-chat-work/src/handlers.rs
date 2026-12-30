@@ -21,7 +21,7 @@ fn reason<E: ReadBack>(code: &str) -> Reason<E> {
     )
 }
 
-fn refused<E: ReadBack>(Failed { code, applied }: Failed) -> Refused<E> {
+pub(crate) fn refused<E: ReadBack>(Failed { code, applied }: Failed) -> Refused<E> {
     let reason = reason(code.as_str());
     match applied {
         Applied::No => Refused::nothing_done(reason),
@@ -44,6 +44,7 @@ fn answer(request_id: String, outcome: WorkOutcome) -> SessionsWorkResult {
         WorkOutcome::BranchGone => (Wire::BranchGone, Vec::new()),
         WorkOutcome::BranchInUse => (Wire::BranchInUse, Vec::new()),
         WorkOutcome::BranchMoving => (Wire::BranchMoving, Vec::new()),
+        WorkOutcome::BeingSetUp => (Wire::BeingSetUp, Vec::new()),
         WorkOutcome::ProjectUnfinished => (Wire::ProjectUnfinished, Vec::new()),
     };
     let truncated = files.len() > MOST_FILES;
@@ -57,7 +58,7 @@ fn answer(request_id: String, outcome: WorkOutcome) -> SessionsWorkResult {
 }
 
 impl ChatWorkArea {
-    async fn opened<M: Method>(
+    pub(crate) async fn opened<M: Method>(
         &self,
         caller: &Caller,
         chat: &str,

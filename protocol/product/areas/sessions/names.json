@@ -328,6 +328,30 @@
       "permission": "sessions.change",
       "right": null
     },
+    "sessions.getSetup": {
+      "area": "sessions",
+      "client": "sessions.getSetup",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "sessions.answerSetup": {
+      "area": "sessions",
+      "client": "sessions.answerSetup",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.retrySetup": {
+      "area": "sessions",
+      "client": "sessions.retrySetup",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.closeSetup": {
+      "area": "sessions",
+      "client": "sessions.closeSetup",
+      "permission": "sessions.change",
+      "right": null
+    },
     "sessions.getWork": {
       "area": "sessions",
       "client": "sessions.getWork",

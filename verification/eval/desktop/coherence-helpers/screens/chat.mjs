@@ -76,6 +76,27 @@ async function openRefusedWork(page) {
   await page.locator("[data-chat-work-refused]").waitFor()
 }
 
+const setupCardSources = [
+  "src/desktop/workspace/ui/transcript/setup-card.",
+  "src/desktop/workspace/ui/transcript/setup-words.",
+  "src/desktop/workspace/adapters/in-memory/sample-setup.",
+]
+
+async function openSetup(page, title) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill(title)
+  await page.locator(".workspace-result").first().click()
+  await page.mouse.move(0, 0)
+  await page.locator("[data-chat-setup]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openFailedSetup(page) {
+  await openSetup(page, "Bump Tauri to 2.4")
+  await page.getByRole("button", { name: "Show log" }).click()
+  await page.mouse.move(0, 0)
+}
+
 async function openSideChat(page) {
   await page.getByRole("button", { name: "Pane actions" }).first().click()
   await page.getByRole("menuitem", { name: "Start side chat" }).click()
@@ -323,6 +344,20 @@ export const screens = [
       sources: workCardSources,
     },
   ]),
+  ...[1440, 820].flatMap((width) =>
+    [
+      ["asks", (page) => openSetup(page, "Night scene on 4K displays")],
+      ["running", (page) => openSetup(page, "Frosted sidebar loses blur mid-slide")],
+      ["failed", openFailedSetup],
+    ].map(([name, open]) => ({
+      name: `setup-${name}-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      size: { width, height: 800 },
+      open,
+      sources: setupCardSources,
+    })),
+  ),
   {
     name: "side-chat",
     page: "/desktop.html",

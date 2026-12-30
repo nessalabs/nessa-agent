@@ -1,16 +1,11 @@
 import {
   createContext,
   useContext,
-  useEffect,
   useMemo,
-  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react"
-import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectAtWork, selectGateway } from "../../adapters/store/selectors"
-import { chatGateway } from "../../application/workspace-state"
-import type { WorkSource } from "../../application/ports"
+import type { SetupSource, WorkSource } from "../../application/ports"
 import {
   canAsk,
   noWork,
@@ -19,6 +14,8 @@ import {
   type WorkEvent,
   type WorkState,
 } from "../../model/chat-work"
+import { useFreshReads } from "./fresh-reads"
+import { SetupProvider } from "./setup-source"
 
 export class WorkReads {
   private readonly states = new Map<string, WorkState>()
@@ -75,46 +72,29 @@ const WorkContext = createContext<WorkReads | null>(null)
 
 export function WorkProvider({
   source,
+  setups,
   children,
 }: {
   source: WorkSource | undefined
+  setups?: SetupSource
   children: ReactNode
 }) {
   const reads = useMemo(() => (source ? new WorkReads(source) : null), [source])
-  return <WorkContext.Provider value={reads}>{children}</WorkContext.Provider>
+  return (
+    <WorkContext.Provider value={reads}>
+      <SetupProvider source={setups}>{children}</SetupProvider>
+    </WorkContext.Provider>
+  )
 }
 
 const unsubscribed = () => () => {}
 
 export function useWork(sessionId: string) {
   const reads = useContext(WorkContext)
-  const gatewayId = useWorkspaceSelector((state) =>
-    chatGateway(state.workspace, sessionId),
-  )
-  const isAway = useWorkspaceSelector((state) => {
-    const status = selectGateway(state, gatewayId)?.status
-    return status !== undefined && status !== "connected"
-  })
-  const isWorking = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
   const state = useSyncExternalStore(reads?.subscribe ?? unsubscribed, () =>
     reads ? reads.get(sessionId) : noWork,
   )
-  useEffect(() => {
-    if (!isAway) reads?.look(sessionId)
-  }, [reads, sessionId, gatewayId, isAway])
-  useEffect(() => {
-    if (isAway) return
-    const comesBack = () => reads?.refresh(sessionId)
-    window.addEventListener("focus", comesBack)
-    return () => window.removeEventListener("focus", comesBack)
-  }, [reads, sessionId, isAway])
-  const was = useRef({ sessionId, isWorking })
-  useEffect(() => {
-    const before = was.current
-    was.current = { sessionId, isWorking }
-    if (before.sessionId === sessionId && before.isWorking && !isWorking)
-      reads?.look(sessionId)
-  }, [reads, sessionId, isWorking])
+  const { isWorking } = useFreshReads(sessionId, reads)
   return useMemo(
     () => ({
       state,

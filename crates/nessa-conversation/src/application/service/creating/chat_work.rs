@@ -71,7 +71,7 @@ impl ConversationService {
             .await
     }
 
-    async fn owner_asks(
+    pub(super) async fn owner_asks(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -90,7 +90,7 @@ impl ConversationService {
         }
     }
 
-    fn works_elsewhere(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+    pub(super) fn works_elsewhere(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let Some(machines) = self.inner.environment.other_machines() else {
             return Ok(false);
         };

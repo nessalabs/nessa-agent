@@ -1,0 +1,47 @@
+.setup-commands {
+  margin: 0;
+  padding: 0;
+  color: var(--foreground);
+  font-family: var(--nessa-font-mono);
+  font-size: 0.92em;
+  list-style: none;
+}
+
+.setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -4px -10px -4px 0;
+}
+
+.setup-refused:empty {
+  position: absolute;
+}
+
+.setup-more {
+  justify-self: start;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--desktop-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.setup-more:hover {
+  color: var(--foreground);
+}
+
+.setup-more:focus-visible,
+.setup-log:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.setup-log {
+  overflow: auto;
+  max-height: 200px;
+  margin: 0;
+  font-family: var(--nessa-font-mono);
+  font-size: 0.92em;
+  white-space: pre-wrap;
+}

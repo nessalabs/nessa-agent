@@ -40,6 +40,7 @@ pub enum NotDone {
     TargetElsewhere,
     TargetAtWork,
     TargetMoves,
+    SetupRuns,
     NothingToUndo,
     Failed(AwayError),
     Unrecorded(AwayError),
@@ -63,6 +64,7 @@ impl NotDone {
             Self::TargetElsewhere => "another folder is on the branch".into(),
             Self::TargetAtWork => "Git had not finished something in the project's folder".into(),
             Self::TargetMoves => "others kept working on the branch".into(),
+            Self::SetupRuns => "it is still being set up".into(),
             Self::NothingToUndo => "nothing was added".into(),
             Self::Failed(error) | Self::Unrecorded(error) => error.to_string(),
         }
@@ -138,6 +140,17 @@ impl OwnCopies {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
         let mut copy = self.made(chat)?.ok_or(NotDone::NoCopy)?;
+        let at_rest = match self.setups.get() {
+            Some(setups) => match setups.at_rest(chat).await? {
+                Some(at_rest) => Some(at_rest),
+                None => {
+                    let done = Err(NotDone::SetupRuns);
+                    self.note_refused(&copy, "work_added", &done, who).await?;
+                    return done;
+                }
+            },
+            None => None,
+        };
         let alone = self.alone_in_the_repository(&copy).await;
         let done = match alone {
             None => Err(NotDone::TargetMoves),
@@ -147,6 +160,7 @@ impl OwnCopies {
             },
         };
         self.note_refused(&copy, "work_added", &done, who).await?;
+        drop(at_rest);
         done
     }
 

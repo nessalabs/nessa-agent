@@ -27,6 +27,7 @@ const obstacles: Record<SessionWorkOutcome, WorkObstacle | null> = {
   branch_in_use: "branch-in-use",
   branch_moving: "branch-moving",
   project_unfinished: "project-unfinished",
+  being_set_up: "being-set-up",
 }
 
 export function workGateway(

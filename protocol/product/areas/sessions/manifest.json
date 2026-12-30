@@ -494,6 +494,30 @@
       "lane": "requests",
       "result": "SessionMutationResult"
     },
+    "sessions.getSetup": {
+      "params": "SessionsGetSetupParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsGetSetupResult"
+    },
+    "sessions.answerSetup": {
+      "params": "SessionsAnswerSetupParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetupResult"
+    },
+    "sessions.retrySetup": {
+      "params": "SessionsRetrySetupParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetupResult"
+    },
+    "sessions.closeSetup": {
+      "params": "SessionsCloseSetupParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetupResult"
+    },
     "sessions.getWork": {
       "params": "SessionsGetWorkParams",
       "grant": "sessions.read",

@@ -22,6 +22,7 @@ export { sampleDecisionInsights } from "./adapters/in-memory/sample-decision-ins
 export { sampleDecisionsCall } from "./adapters/in-memory/sample-decisions-call"
 export { sampleStepAgents } from "./adapters/in-memory/sample-step-agents"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
+export { sampleSetup } from "./adapters/in-memory/sample-setup"
 export { sampleWork } from "./adapters/in-memory/sample-work"
 export {
   sampleArtifactDigest,
