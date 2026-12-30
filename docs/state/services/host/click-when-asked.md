@@ -66,7 +66,7 @@ stateDiagram-v2
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
     Agreed --> Stopped: a No came before the click was made
-    Agreed --> Refused: it moved, changed or went, another app, held keys, or the turn is over
+    Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked
     Agreed --> Clicked: all is as it was shown / click once
     Agreed --> Unsure: the app didn't say whether it took the click
     Refused --> [*]
@@ -97,7 +97,9 @@ click is stopped. A press on the card itself doesn't count.
 ## One answer
 
 The agent's call stays open until the click is decided. The host stops waiting after
-45 seconds and the gateway after 55, so the gateway's answer is the host's. If the
+45 seconds and the gateway after 55, so the gateway's answer is the host's. An app
+can be slow to say what is at the spot, so the host looks at the clock once more after
+its last look and clicks nothing later than 50 seconds after the agent asked. If the
 panel's page goes, the gateway answers that it isn't sure, and the host drops the
 click, since its card is gone.
 

@@ -26,7 +26,7 @@ use crate::host_log;
 use crate::permission_grant::infrastructure::may_use_accessibility;
 use crate::platform::person_types_here;
 use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
-use crate::typing::domain::{Cannot, Lines, Look, MOST_NAME};
+use crate::typing::domain::{Cannot, Lines, Look};
 
 static READING: AtomicBool = AtomicBool::new(false);
 
@@ -262,7 +262,12 @@ impl Mac for ThisMac {
             Some(Front {
                 app: app
                     .localizedName()
-                    .map(|name| name.to_string().chars().take(MOST_NAME).collect())
+                    .map(|name| {
+                        name.to_string()
+                            .chars()
+                            .take(crate::screen_limits::MAX_FIELD_NAME_CHARS)
+                            .collect()
+                    })
                     .filter(|name: &String| !name.is_empty())
                     .unwrap_or_else(|| "another app".into()),
                 process: app.processIdentifier(),

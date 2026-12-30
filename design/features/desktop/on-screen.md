@@ -319,6 +319,8 @@ gives its reason.
   keys are held.
 - `changes` shows the same card with no countdown. It waits for Tab, Escape or a
   button, 45 seconds at most, and then nothing is clicked.
+- No click is made later than 50 seconds after the agent asked, also when the app was
+  slow to say what is there. The gateway gives up after 55.
 - The name on the card is the one the host read, not the agent's.
 - Tab and Escape are Nessa's only while the card waits, and only after it has
   shown for a second in which nothing was pressed. So a Tab meant for the app is

@@ -41,14 +41,30 @@ const screenLimits = {
   },
 }
 
-export function screenLimitsRust(schema) {
+const hostScreenLimits = {
+  usize: {
+    MAX_CLICK_NAME_CHARS: screenLimits.usize.MAX_NAME_CHARS,
+    MAX_FIELD_NAME_CHARS: ["ScreenField/app/maxLength", "SessionScreen/app/maxLength"],
+    MAX_READ_CHARS: [
+      "ScreenField/before/maxLength",
+      "ScreenField/selected/maxLength",
+      "ScreenField/after/maxLength",
+    ],
+  },
+}
+
+export const screenLimitsRust = (schema) => limitsRust(schema, screenLimits)
+
+export const hostScreenLimitsRust = (schema) => limitsRust(schema, hostScreenLimits)
+
+function limitsRust(schema, all) {
   const bound = (path) => {
     const [shape, ...parts] = path.split("/")
     const found = parts.reduce((at, part) => at?.[part], schema.$defs[shape]?.properties)
     if (!Number.isSafeInteger(found)) throw new Error(`The screen has no limit ${path}`)
     return found
   }
-  const limits = Object.entries(screenLimits).flatMap(([type, named]) =>
+  const limits = Object.entries(all).flatMap(([type, named]) =>
     Object.entries(named).map(([name, paths]) => {
       const [first, ...others] = paths.map(bound)
       if (others.some((other) => other !== first))

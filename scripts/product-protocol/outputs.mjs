@@ -28,6 +28,7 @@ export const productOutputs = {
   appRights: "crates/nessa-types/src/app_rights.rs",
   permissions: "crates/nessa-types/src/permissions.rs",
   screenLimits: "crates/nessa-workspace-windows/src/limits.rs",
+  hostScreenLimits: "src-tauri/src/screen_limits.rs",
 }
 
 export const surfaceCatalogAreaOutput = (area) =>

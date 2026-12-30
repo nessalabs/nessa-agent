@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use super::application::{
     Copied, Field, Fields, Front, Mac, Now, Reading, Request, Typed, LATE_MS, SHOW_MS,
 };
-use super::domain::{around, shown, words, Cannot, Lines, Look, Shown, MOST_NAME, MOST_READ};
+use super::domain::{around, shown, words, Cannot, Lines, Look, Shown};
 use crate::clicking::application::Turns;
 use crate::clicking::domain::Kind;
+use crate::screen_limits::{MAX_CLICK_NAME_CHARS, MAX_FIELD_NAME_CHARS, MAX_READ_CHARS};
 
 const TICK_MS: u64 = 40;
 const APP: i32 = 7;
@@ -767,16 +768,16 @@ fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
     let defs = &schema["$defs"];
     assert_eq!(defs["ScreenRefusal"]["enum"], serde_json::json!(codes));
     let thing = &defs["ScreenClicked"]["properties"]["name"];
-    assert_eq!(thing["maxLength"], crate::clicking::domain::MOST_NAME);
+    assert_eq!(thing["maxLength"], MAX_CLICK_NAME_CHARS);
     let field = &defs["ScreenField"]["properties"];
-    assert_eq!(field["app"]["maxLength"], MOST_NAME);
+    assert_eq!(field["app"]["maxLength"], MAX_FIELD_NAME_CHARS);
     for part in ["before", "selected", "after"] {
-        assert_eq!(field[part]["maxLength"], MOST_READ);
+        assert_eq!(field[part]["maxLength"], MAX_READ_CHARS);
     }
     let sent = include_str!("../../../protocol/product/areas/sessions/schema.json");
     let sent: serde_json::Value = serde_json::from_str(sent).unwrap();
     let app = &sent["$defs"]["SessionScreen"]["properties"]["app"];
-    assert_eq!(app["maxLength"], MOST_NAME);
+    assert_eq!(app["maxLength"], MAX_FIELD_NAME_CHARS);
 }
 
 #[test]

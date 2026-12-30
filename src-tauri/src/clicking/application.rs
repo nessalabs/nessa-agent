@@ -11,6 +11,7 @@ pub const COUNT_MS: u64 = 6_000;
 pub const QUIET_MS: u64 = 1_000;
 pub const SHOWN_MS: u64 = 5_000;
 pub const MOST_MS: u64 = 45_000;
+pub const LATEST_MS: u64 = 50_000;
 pub const OWN_KEY_MS: u64 = 120;
 const SECOND: u64 = 1_000;
 
@@ -139,6 +140,7 @@ struct Pending {
     kind: Kind,
     phase: Phase,
     asked_at: u64,
+    waits_from: u64,
     was_shown: bool,
     quiet: (u32, u64),
     counted: Count,
@@ -183,7 +185,7 @@ impl Pending {
             Some(Cannot::OtherApp)
         } else if self.was_shown && !is_shown {
             Some(Cannot::Stopped)
-        } else if !self.was_shown && passed > SHOWN_MS {
+        } else if !self.was_shown && now.saturating_sub(self.waits_from) > SHOWN_MS {
             Some(Cannot::NotShown)
         } else if passed > MOST_MS {
             Some(Cannot::NotAnswered)
@@ -284,6 +286,7 @@ impl Clicks {
     }
 
     pub fn ask(&self, ask: &Ask) -> (Answer, Option<Found>) {
+        let asked_at = self.things.now_ms();
         let refused = |cannot| Answer::Ended(End::Refused(cannot));
         if let Err(cannot) = self.turns.click_kind(&ask.turn, ask.kind) {
             return (refused(cannot), None);
@@ -333,7 +336,8 @@ impl Clicks {
                 } else {
                     Phase::Asked
                 },
-                asked_at: now,
+                asked_at,
+                waits_from: now,
                 was_shown: false,
                 quiet: (self.things.presses(), now),
                 counted: Count::first(found.kind == Kind::Unsure),
@@ -427,7 +431,7 @@ impl Clicks {
     }
 
     pub fn press(&self) {
-        let (process, turn, thing, before, by) = {
+        let (process, turn, thing, before, by, asked_at) = {
             let mut desk = held(&self.desk);
             let Some(pending) = &mut desk.pending else {
                 return;
@@ -437,7 +441,15 @@ impl Clicks {
             };
             pending.phase = Phase::Pressing;
             let (turn, seen) = (pending.turn.clone(), pending.seen.clone());
-            (pending.process, turn, pending.thing.clone(), seen, by)
+            let asked_at = pending.asked_at;
+            (
+                pending.process,
+                turn,
+                pending.thing.clone(),
+                seen,
+                by,
+                asked_at,
+            )
         };
         let ready = || {
             let now = thing.now()?;
@@ -451,6 +463,8 @@ impl Clicks {
                 Err(Cannot::KeysHeld)
             } else if said_no(&held(&self.desk)) {
                 Err(Cannot::Stopped)
+            } else if self.things.now_ms().saturating_sub(asked_at) > LATEST_MS {
+                Err(Cannot::AppSilent)
             } else {
                 Ok(())
             }

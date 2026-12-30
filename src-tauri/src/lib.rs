@@ -43,6 +43,8 @@ mod provider_authentication;
 mod review_notices;
 mod roles;
 mod saving;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod screen_limits;
 mod settings;
 mod shortcut;
 mod shortcuts;

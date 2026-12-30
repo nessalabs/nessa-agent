@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use super::application::{
     Answer, Ask, By, Clicks, Count, End, Ending, Keys, OnShow, Press, Said, Shows, Thing, Things,
-    Turns, COUNT_MS, MOST_MS, OWN_KEY_MS, QUIET_MS, SHOWN_MS,
+    Turns, COUNT_MS, LATEST_MS, MOST_MS, OWN_KEY_MS, QUIET_MS, SHOWN_MS,
 };
 use super::domain::{is_named, kind_of, plain, Kind, Role, Seen};
 use crate::card::domain::{Point, Rect};
@@ -92,6 +92,7 @@ type Change = fn(&mut World);
 
 struct World {
     now: u64,
+    slow: u64,
     presses: u32,
     keys_held: bool,
     can_take_keys: bool,
@@ -119,7 +120,10 @@ struct FakeThing(Arc<Fake>);
 
 impl Thing for FakeThing {
     fn now(&self) -> Result<Seen, Cannot> {
-        Ok(self.0.with(|world| world.seen.clone()))
+        Ok(self.0.with(|world| {
+            world.now += world.slow;
+            world.seen.clone()
+        }))
     }
     fn press(&self) -> Press {
         self.0.with(|world| {
@@ -194,6 +198,7 @@ impl Bench {
     fn new(name: &str) -> Self {
         let fake = Arc::new(Fake(Mutex::new(World {
             now: 1_000,
+            slow: 0,
             presses: 7,
             keys_held: false,
             can_take_keys: true,
@@ -442,7 +447,30 @@ fn spec_onscreen_029_the_gateway_waits_longer_than_the_host() {
         .expect("the gateway says how long it waits");
     let (seconds, _) = after.split_once(')').unwrap();
     let seconds: u64 = seconds.parse().unwrap();
-    assert!(seconds * 1_000 >= MOST_MS + SHOWN_MS);
+    assert!(seconds * 1_000 >= LATEST_MS + SHOWN_MS);
+}
+
+#[test]
+fn spec_onscreen_029_nothing_is_clicked_once_the_gateway_may_have_given_up() {
+    let bench = Bench::new("Next");
+    bench.fake.with(|world| world.slow = LATEST_MS / 2 + 1);
+    let late = ended(bench.ask("Next", Kind::Asked));
+    assert_eq!(late, End::Refused(Cannot::AppSilent));
+    assert_eq!(bench.pressed(), 0);
+
+    let bench = Bench::new("Send");
+    let mut ending = bench.armed("Send", Kind::Changes);
+    bench.fake.with(|world| world.slow = LATEST_MS);
+    bench.clicks.says(None, Said::Yes);
+    bench.run(TICK);
+    assert_eq!(ending.try_recv(), Ok(End::Refused(Cannot::AppSilent)));
+    assert_eq!(bench.pressed(), 0);
+
+    let bench = Bench::new("Next");
+    bench.fake.with(|world| world.slow = SHOWN_MS + 1);
+    let mut ending = bench.armed("Next", Kind::Unsure);
+    bench.run(COUNT_MS);
+    assert_eq!(ending.try_recv(), Ok(End::Clicked(By::Time)));
 }
 
 #[test]

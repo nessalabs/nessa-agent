@@ -1,6 +1,6 @@
 use crate::card::domain::Rect;
+use crate::screen_limits::MAX_CLICK_NAME_CHARS;
 
-pub const MOST_NAME: usize = 80;
 const MOVED: f64 = 8.0;
 const SHORT_LINK: usize = 4;
 
@@ -125,7 +125,7 @@ pub fn plain(name: &str) -> String {
         .filter(|each| !is_hidden(*each))
         .collect();
     let words: Vec<&str> = spaced.split_whitespace().collect();
-    words.join(" ").chars().take(MOST_NAME).collect()
+    words.join(" ").chars().take(MAX_CLICK_NAME_CHARS).collect()
 }
 
 fn words(name: &str) -> Vec<String> {
