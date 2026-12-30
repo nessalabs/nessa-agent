@@ -9,6 +9,8 @@ import {
   type SubagentSource,
 } from "./subagents"
 import { sampleSubagentSource } from "./subagents/sample"
+import type { Hearing } from "./dictation"
+import { sampleHearing } from "./dictation/sample"
 import { answerOutsideApp } from "./browser/browser-everyday"
 import { sampleBrowserJournal } from "./browser/sample-journal"
 import type { ConnectedFeed } from "./github-issues"
@@ -100,6 +102,7 @@ export interface SampleParts {
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
   readonly moves?: SampleChatPlaces
+  readonly hearing?: Hearing
   readonly handovers?: NonNullable<WorkspaceDependencies["handovers"]>
 }
 
@@ -114,9 +117,11 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const appProject = sampleAppProjectScene(search)
   const handed = sampleHandovers(search)
   const mac = sampleMacFor(search)
+  const says = new URLSearchParams(search).get("says")
   return (timers) => ({
     ...sampleParts(timers, scene, docs, moves, appProject, mac),
     ...(handed ? { handovers: handed(timers) } : {}),
+    ...(says === null ? {} : { hearing: sampleHearing({ says }) }),
   })
 }
 

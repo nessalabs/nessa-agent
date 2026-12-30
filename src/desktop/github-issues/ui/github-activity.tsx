@@ -1,3 +1,4 @@
+import { SpeakButton, useSpokenBox } from "../../dictation"
 import {
   isValidElement,
   useEffect,
@@ -137,6 +138,12 @@ export function GithubActivity({
   )
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
   const composerRef = useRef<HTMLInputElement>(null)
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text: draft,
+    onText: setDraft,
+    field: composerRef,
+  })
 
   const mountedRef = useRef(true)
   const visitSeqRef = useRef(0)
@@ -416,7 +423,7 @@ export function GithubActivity({
         onSubmit={async (e) => {
           e.preventDefault()
           const trimmed = draft.trim()
-          if (!trimmed || sendingDraft) return
+          if (!trimmed || sendingDraft || spoken.isLive) return
           const visitToken = visitSeqRef.current
           setSendingDraft(true)
           const ok = await postComment(trimmed)
@@ -428,13 +435,16 @@ export function GithubActivity({
         <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
         <input
           ref={composerRef}
-          value={draft}
+          value={spoken.shown}
+          readOnly={spoken.isLive}
           maxLength={8192}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
           disabled={sendingDraft}
           onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={spoken.onKeyDown}
         />
+        <SpeakButton spoken={spoken} disabled={sendingDraft} />
         <button
           type="button"
           className="gh-act-tool"
@@ -448,7 +458,7 @@ export function GithubActivity({
           className="gh-act-send"
           aria-label="Post comment"
           title="Post comment"
-          disabled={sendingDraft || !draft.trim()}
+          disabled={sendingDraft || spoken.isLive || !draft.trim()}
         >
           <ArrowUp />
         </button>

@@ -10,6 +10,19 @@ import {
   issuesLayout,
 } from "../shared.mjs"
 
+async function openTaskPage(page) {
+  await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+  await page.getByRole("button", { name: "Layout", exact: true }).click()
+  await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
+  await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+  await page.locator(css.settings).waitFor({ state: "detached" })
+  await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+  await page.getByRole("region", { name: "Tasks", exact: true }).waitFor()
+  await page.locator('[id^="issue-row-"]').first().click()
+  await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
+}
+
 export const screens = [
   {
     name: "issues-app-alone",
@@ -607,18 +620,7 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.keyboard.press(keys.settings)
-      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("button", { name: "Layout", exact: true }).click()
-      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
-      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
-      await page.locator(css.settings).waitFor({ state: "detached" })
-      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
-      await page.getByRole("region", { name: "Tasks", exact: true }).waitFor()
-      await page.locator('[id^="issue-row-"]').first().click()
-      await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
-    },
+    open: openTaskPage,
     sources: [
       "src/desktop/issues/ui/issue-texts.tsx",
       "src/desktop/issues/ui/issue-page.tsx",
@@ -626,5 +628,20 @@ export const screens = [
       "src/desktop/issues/ui/issue-detail.tsx",
       "src/desktop/issues/ui/thread-picker.tsx",
     ],
+  },
+  {
+    name: "speak-issue-comment",
+    page: "/desktop.html?says=Ask them why the totals moved last week.",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openTaskPage(page)
+      const speak = page.locator(".issue-comment-actions [data-speak]").last()
+      await speak.scrollIntoViewIfNeeded()
+      await speak.click()
+      await page.locator('[data-speak="listening"]').waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: ["src/desktop/dictation/ui/", "src/desktop/issues/ui/issue-detail.tsx"],
   },
 ]

@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react"
 import { composerFieldAttribute } from "../../../model/composer-field"
+import { SpeakButton, useSpokenReply } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
 import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
@@ -56,6 +57,7 @@ export function ReplyPill({
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
   const caret = useContext(ReplyCaret)
+  const spoken = useSpokenReply(sessionId, draft, field)
 
   useLayoutEffect(() => {
     const textarea = field.current
@@ -66,8 +68,8 @@ export function ReplyPill({
   useLayoutEffect(() => {
     const textarea = field.current
     if (!textarea) return
-    sizeReplyPill(textarea, draft)
-  }, [draft, field])
+    sizeReplyPill(textarea, spoken.shown)
+  }, [spoken.shown, field])
 
   const unsendable = useUnsendable(selection, undefined, sessionId)
 
@@ -84,7 +86,7 @@ export function ReplyPill({
   const waits = secrets.note ?? unsendable
 
   const send = () => {
-    if (draft.trim() === "" || waits) return
+    if (draft.trim() === "" || waits || spoken.isLive) return
     secrets.onSend?.()
   }
 
@@ -108,7 +110,8 @@ export function ReplyPill({
           rows={1}
           aria-label={`Reply to ${agent}`}
           placeholder={`Reply to ${agent}…`}
-          value={draft}
+          value={spoken.shown}
+          readOnly={spoken.isLive}
           onChange={(event) =>
             dispatch(setComposerText({ sessionId, text: event.target.value }))
           }
@@ -117,6 +120,7 @@ export function ReplyPill({
           }}
           onKeyDown={(event) => {
             event.stopPropagation()
+            if (spoken.onKeyDown(event)) return
             if (event.key === "Escape") {
               event.preventDefault()
               onLeave()
@@ -127,11 +131,12 @@ export function ReplyPill({
             send()
           }}
         />
+        <SpeakButton spoken={spoken} className="agents-reply-speak" />
         <button
           type="submit"
           className="desktop-send agents-reply-send"
           aria-label="Send"
-          disabled={held || draft.trim() === "" || waits !== undefined}
+          disabled={held || spoken.isLive || draft.trim() === "" || waits !== undefined}
           {...said(waits)}
           {...tooltip(held ? "Chat isn’t connected yet" : (waits?.text ?? "Send"), {
             shortcut: held || waits ? undefined : "↩",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client/internal"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"
@@ -82,6 +83,12 @@ export function CommentsRail({
   const [refused, setRefused] = useState<ArtifactRefusal>()
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const write = (typed: string) => {
+    if (asksOffered && !ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+      setAsk(true)
+    setText(typed)
+  }
+  const spoken = useSpokenBox({ name: "a comment", text, onText: write, field })
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const [width, setWidth] = artifactCommentsWidth.usePreference()
@@ -331,19 +338,11 @@ export function CommentsRail({
                     ? "Reply…"
                     : "Add a comment…"
               }
-              value={text}
-              onChange={(event) => {
-                const typed = event.target.value
-                if (
-                  asksOffered &&
-                  !ask &&
-                  namesAgent(typed, agent) &&
-                  !namesAgent(text, agent)
-                )
-                  setAsk(true)
-                setText(typed)
-              }}
+              value={spoken.shown}
+              readOnly={spoken.isLive}
+              onChange={(event) => write(event.target.value)}
               onKeyDown={(event) => {
+                if (spoken.onKeyDown(event)) return
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
                   void send()
@@ -362,11 +361,16 @@ export function CommentsRail({
                   Ask agent
                 </button>
               ) : null}
+              <SpeakButton
+                spoken={spoken}
+                disabled={sending}
+                className="artifact-speak"
+              />
               <button
                 type="submit"
                 className="artifact-send"
                 aria-label="Send"
-                disabled={sending}
+                disabled={sending || spoken.isLive}
                 data-empty={text.trim() === "" || undefined}
               >
                 <ArrowUp />

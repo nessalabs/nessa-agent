@@ -1,81 +1,15 @@
 import { forProjectWords } from "../../model/project-words"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
-import type { Dictation } from "../../application/ports"
 import {
   fitRuleText,
   helperFor,
   reasonAsksPerWindow,
 } from "../../model/decision-insights"
-import { useCallSource, useInsights, useInsightsSource } from "./decision-ports"
+import { useInsights, useInsightsSource } from "./decision-ports"
 import { composing } from "../../../ui/composing"
-
-export function useDictation(onText: (text: string) => void) {
-  const source = useCallSource()
-  const [held, setHeld] = useState<Dictation>()
-  const latest = useRef(onText)
-  latest.current = onText
-  const stopping = useRef<Dictation | undefined>(undefined)
-  useEffect(
-    () => () => {
-      if (stopping.current === held) stopping.current = undefined
-      held?.cancel()
-    },
-    [held],
-  )
-  if (!source) return undefined
-  const toggle = () => {
-    if (!held) {
-      setHeld(source.dictate())
-      return
-    }
-    if (stopping.current === held) return
-    stopping.current = held
-    void held.stop().then((text) => {
-      if (stopping.current !== held) return
-      stopping.current = undefined
-      setHeld(undefined)
-      if (text.trim()) latest.current(text.trim())
-    })
-  }
-  return { listening: held !== undefined, toggle }
-}
-
-export function MicButton({
-  onText,
-  label = "Say it instead",
-  disabled = false,
-  onListening,
-}: {
-  onText: (text: string) => void
-  label?: string
-  disabled?: boolean
-  onListening?: (listening: boolean) => void
-}) {
-  const dictation = useDictation(onText)
-  const listening = dictation?.listening ?? false
-  useEffect(() => {
-    onListening?.(listening)
-  }, [listening, onListening])
-  if (!dictation) return null
-  const words = dictation.listening ? "Stop, and use what you said" : label
-  return (
-    <Button
-      variant="plain"
-      size="icon-sm"
-      className="decision-pill-icon decisions-mic"
-      aria-label={words}
-      title={words}
-      aria-pressed={dictation.listening}
-      data-decisions-mic={dictation.listening ? "listening" : ""}
-      disabled={disabled && !dictation.listening}
-      onClick={dictation.toggle}
-    >
-      <DesktopIcon name="microphone" />
-    </Button>
-  )
-}
 
 export interface PendingReason {
   readonly sessionId: string
@@ -148,9 +82,15 @@ export function ReasonDock({
   const helper = read.insights ? helperFor(read.insights) : undefined
   const { step, shown } = progress
   const setStep = (next: ReasonStep) => onProgress((was) => ({ ...was, step: next }))
-  const [listening, setListening] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const kind = step.kind
+  const spoken = useSpokenBox({
+    name: "a reason",
+    text: step.kind === "why" ? step.text : "",
+    onText: (text) => setStep({ kind: "why", text }),
+    field,
+    isOpen: shown && step.kind === "why",
+  })
   useEffect(() => {
     if (kind !== "saved") return
     const timer = window.setTimeout(onDone, 1600)
@@ -173,7 +113,7 @@ export function ReasonDock({
   if (!source || !helper || !shown) return null
 
   const save = () => {
-    if (step.kind !== "why" || step.busy || listening) return
+    if (step.kind !== "why" || step.busy || spoken.isLive) return
     const text = step.text.trim()
     if (!text) {
       onDone()
@@ -240,11 +180,13 @@ export function ReasonDock({
             className="decision-pill-input"
             aria-label={`Why ${pending.letter}`}
             placeholder={`Why ${pending.letter}? (optional, helps the decision helper learn)`}
-            value={step.text}
+            value={spoken.shown}
+            readOnly={spoken.isLive}
             disabled={step.busy}
             data-decisions-why=""
             onChange={(event) => setStep({ kind: "why", text: event.target.value })}
             onKeyDown={(event) => {
+              if (spoken.onKeyDown(event)) return
               if (event.key === "Escape") {
                 event.preventDefault()
                 event.stopPropagation()
@@ -257,29 +199,12 @@ export function ReasonDock({
               }
             }}
           />
-          <MicButton
-            label="Say why instead"
-            disabled={step.busy === true}
-            onListening={setListening}
-            onText={(text) =>
-              onProgress((was) =>
-                was.step.kind === "why" && !was.step.busy
-                  ? {
-                      ...was,
-                      step: {
-                        kind: "why",
-                        text: was.step.text ? `${was.step.text} ${text}` : text,
-                      },
-                    }
-                  : was,
-              )
-            }
-          />
+          <SpeakButton spoken={spoken} disabled={step.busy === true} />
           <Button
             size="icon-sm"
             className="decision-pill-send"
             aria-label="Save the reason"
-            disabled={step.busy || listening || !step.text.trim()}
+            disabled={step.busy || spoken.isLive || !step.text.trim()}
             data-decisions-why-save=""
             onClick={save}
           >

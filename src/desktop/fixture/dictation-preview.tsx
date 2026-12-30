@@ -29,9 +29,13 @@ const said = "It does nothing when the report is long, and I think"
 const long = Array.from({ length: 40 }, (_, at) => `${said} (${at + 1}).`).join(" ")
 
 const acts = { press: () => {}, cancel: () => {}, undo: () => null }
-const live = (settled: string, open: string): ComposerDictation => ({
+const live = (
+  settled: string,
+  open: string,
+  phase: "listening" | "finishing" = "listening",
+): ComposerDictation => ({
   ...acts,
-  phase: "listening",
+  phase,
   at: draft.length,
   heard: { settled, open },
   startedAt,
@@ -51,6 +55,7 @@ const phases: Readonly<Record<string, ComposerDictation>> = {
   },
   quiet: live("", ""),
   listening: live(said, "the download"),
+  finishing: live(said, "the download", "finishing"),
   long: live(long, "the last words"),
 }
 

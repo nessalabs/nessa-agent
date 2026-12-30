@@ -14,50 +14,70 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { undoneAt, wordsAt } from "../../workspace/application/usecases/composer-speech"
-import { sessionOf } from "../../workspace/application/workspace-state"
 import type {
   DictationController,
   DictationSnapshot,
 } from "../application/dictation-controller"
+import type { SpokenBoxes } from "../application/spoken-boxes"
 
-const DictationContext = createContext<DictationController | undefined>(undefined)
+export interface WindowDictation {
+  readonly controller: Pick<
+    DictationController,
+    "snapshot" | "subscribe" | "level" | "press" | "done" | "cancel" | "show" | "leave"
+  >
+  readonly boxes: SpokenBoxes
+  readonly titleOf: (sessionId: string) => string | null
+}
+
+const DictationContext = createContext<WindowDictation | undefined>(undefined)
 
 export function DictationProvider({
-  controller,
+  dictation,
   children,
 }: {
-  controller: DictationController | undefined
+  dictation: WindowDictation | undefined
   children: ReactNode
 }) {
   return (
-    <DictationContext.Provider value={controller}>{children}</DictationContext.Provider>
+    <DictationContext.Provider value={dictation}>{children}</DictationContext.Provider>
   )
 }
 
 const noSubscription = () => () => {}
+
+export function useWindowDictation():
+  (WindowDictation & { readonly snapshot: DictationSnapshot }) | undefined {
+  const dictation = useContext(DictationContext)
+  const controller = dictation?.controller
+  const snapshot = useSyncExternalStore(
+    controller ? (listener) => controller.subscribe(listener) : noSubscription,
+    () => controller?.snapshot(),
+  )
+  return useMemo(
+    () => (dictation && snapshot ? { ...dictation, snapshot } : undefined),
+    [dictation, snapshot],
+  )
+}
 
 function received({ model }: DictationSnapshot): number {
   return model?.kind === "getting" ? model.received / Math.max(1, model.total) : 0
 }
 
 export function useComposerDictation(sessionId: string): ComposerDictation | undefined {
-  const controller = useContext(DictationContext)
+  const dictation = useWindowDictation()
+  const { controller, boxes, snapshot, titleOf } = dictation ?? {}
   const dispatch = useWorkspaceDispatch()
-  const snapshot = useSyncExternalStore(
-    controller ? (listener) => controller.subscribe(listener) : noSubscription,
-    () => controller?.snapshot(),
-  )
   const at = useWorkspaceSelector(({ workspace }) => wordsAt(workspace, sessionId))
   const undone = useWorkspaceSelector(({ workspace }) => undoneAt(workspace, sessionId))
   const speakingIn = snapshot?.sessionId ?? null
-  const title = useWorkspaceSelector(({ workspace }) =>
+  const title = useWorkspaceSelector(() =>
     speakingIn === null || speakingIn === sessionId
       ? ""
-      : sessionOf(workspace, speakingIn)?.title.trim() || "a new chat",
+      : titleOf?.(speakingIn)?.trim() || "a new chat",
   )
   useEffect(() => controller?.show(sessionId), [controller, sessionId])
   return useMemo((): ComposerDictation | undefined => {
-    if (!controller || !snapshot) return undefined
+    if (!controller || !boxes || !snapshot) return undefined
     const acts = {
       press: (caret: number) => controller.press(sessionId, caret),
       cancel: () => controller.cancel(),
@@ -72,7 +92,11 @@ export function useComposerDictation(sessionId: string): ComposerDictation | und
         phase: "elsewhere",
         title,
         hears: snapshot.phase === "listening" || snapshot.phase === "finishing",
-        goBack: () => void dispatch(openSession({ sessionId: speakingIn })),
+        goBack: () => {
+          const box = boxes.find(speakingIn)
+          if (box) box.show()
+          else void dispatch(openSession({ sessionId: speakingIn }))
+        },
       }
     const { phase, heard, startedAt } = snapshot
     switch (phase) {
@@ -93,5 +117,5 @@ export function useComposerDictation(sessionId: string): ComposerDictation | und
           done: () => controller.done(),
         }
     }
-  }, [controller, snapshot, speakingIn, sessionId, title, at, undone, dispatch])
+  }, [controller, boxes, snapshot, speakingIn, sessionId, title, at, undone, dispatch])
 }

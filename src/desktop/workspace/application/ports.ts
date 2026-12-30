@@ -287,11 +287,6 @@ export interface DecisionInsightsSource {
   subscribe(listener: () => void): () => void
 }
 
-export interface Dictation {
-  stop(): Promise<string>
-  cancel(): void
-}
-
 export interface DecisionsCallSource {
   start(): Promise<"started" | "refused" | "unavailable">
   end(): void
@@ -299,7 +294,6 @@ export interface DecisionsCallSource {
   subscribe(listener: () => void): () => void
   onAct(handler: (act: CallAct) => CallActAnswer): () => void
   tell(notice: CallNotice): void
-  dictate(): Dictation
 }
 
 export interface ChangesSource {

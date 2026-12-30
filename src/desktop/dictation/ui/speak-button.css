@@ -1,0 +1,8 @@
+.desktop-speak {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.desktop-speak:disabled:has(.desktop-listening-bars) {
+  opacity: 1;
+}

@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
@@ -144,6 +145,14 @@ function AnsweredRow({
   const followUp = useFollowUp(answer.sessionId, answer.askId)
   const [changing, setChanging] = useState(false)
   const [words, setWords] = useState("")
+  const field = useRef<HTMLInputElement>(null)
+  const spoken = useSpokenBox({
+    name: "a change of plan",
+    text: words,
+    onText: setWords,
+    field,
+    isOpen: changing,
+  })
   const delivered = () => {
     onSent()
     source?.readQueueAgain()
@@ -154,7 +163,7 @@ function AnsweredRow({
   }, [followUp.delivered])
   const send = () => {
     const text = words.trim()
-    if (!text || followUp.busy) return
+    if (!text || followUp.busy || spoken.isLive) return
     void followUp.send(changeOfPlan(text, answer)).then((sent) => {
       if (!sent) return
       setChanging(false)
@@ -197,11 +206,14 @@ function AnsweredRow({
               aria-label={`Change of plan for: ${answer.question}`}
               placeholder="Change of plan…"
               autoFocus
-              value={words}
+              ref={field}
+              value={spoken.shown}
+              readOnly={spoken.isLive}
               disabled={followUp.busy}
               data-decisions-change-input=""
               onChange={(event) => setWords(event.target.value)}
               onKeyDown={(event) => {
+                if (spoken.onKeyDown(event)) return
                 if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -209,12 +221,13 @@ function AnsweredRow({
                 }
               }}
             />
+            <SpeakButton spoken={spoken} disabled={followUp.busy} />
             <Button
               type="submit"
               size="icon-sm"
               className="decisions-view-change-send"
               aria-label="Send the change"
-              disabled={followUp.busy || !words.trim()}
+              disabled={followUp.busy || spoken.isLive || !words.trim()}
             >
               <DesktopIcon name="send" />
             </Button>

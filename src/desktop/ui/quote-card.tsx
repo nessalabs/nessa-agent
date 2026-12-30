@@ -3,6 +3,7 @@ import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
 import type { QuotedPassage } from "../workspace/model/quoted-selections"
 import { composerFieldSelector } from "../model/composer-field"
+import { SpeakButton, useSpokenBox } from "../dictation"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./quote-card.css"
@@ -29,6 +30,13 @@ export default function QuoteCard({
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
   const [refused, setRefused] = useState(false)
+  const write = (comment: string) => setRefused(onEdit ? !onEdit(comment) : false)
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text: passage.comment,
+    onText: write,
+    field,
+  })
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return
@@ -63,7 +71,9 @@ export default function QuoteCard({
     if (!card) return
     if (!card.matches(":popover-open")) card.showPopover()
     place()
-    field.current?.focus({ preventScroll: true })
+    const typed = field.current
+    typed?.focus({ preventScroll: true })
+    typed?.setSelectionRange(typed.value.length, typed.value.length)
     window.addEventListener("resize", place)
     document.addEventListener("scroll", place, true)
     const grown = new ResizeObserver(place)
@@ -114,17 +124,18 @@ export default function QuoteCard({
             aria-label="Comment"
             placeholder="Add a comment…"
             rows={2}
-            value={passage.comment}
+            value={spoken.shown}
+            readOnly={spoken.isLive}
             aria-describedby={refused ? `${id}-full` : undefined}
-            onChange={(event) => {
-              setRefused(!onEdit(event.target.value))
-            }}
+            onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
+              if (spoken.onKeyDown(event)) return
               if (event.key !== "Enter" || event.shiftKey || composing(event)) return
               event.preventDefault()
               finish()
             }}
           />
+          <SpeakButton spoken={spoken} />
           {onRemove ? (
             <button
               type="button"

@@ -1,11 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
 import type { WaitingDecision } from "../../model/waiting-decisions"
 import type { ViewerDraft } from "../../model/decisions-viewer"
 import type { OwnerAsk } from "../../model/workspace-index"
-import { MicButton } from "./decision-reason"
 import { composing } from "../../../ui/composing"
 
 export function optionLetter(index: number): string {
@@ -105,6 +105,13 @@ export function DecisionPill({
     box.focus()
     if (needs) box.scrollLeft = box.scrollWidth
   }, [typing, needs])
+  const spoken = useSpokenBox({
+    name: field?.kind === "note" ? "a note" : "an answer",
+    text: field?.text ?? "",
+    onText: onOwnText,
+    field: ownField,
+    isOpen: field !== undefined && !needs && !folded,
+  })
   const { ask } = decision
   const fieldWords =
     field?.kind === "note"
@@ -202,10 +209,12 @@ export function DecisionPill({
               aria-label={fieldWords.label}
               placeholder={fieldWords.placeholder}
               title={needs && field.text ? field.text : undefined}
-              value={field.text}
+              value={spoken.shown}
+              readOnly={spoken.isLive}
               data-decisions-own={field.kind}
               onChange={(event) => onOwnText(event.target.value)}
               onKeyDown={(event) => {
+                if (spoken.onKeyDown(event)) return
                 if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -223,18 +232,12 @@ export function DecisionPill({
                 }
               }}
             />
-            {field.kind === "rethink" ? (
-              <MicButton
-                onText={(said) =>
-                  onOwnText(field.text.trim() ? `${field.text.trim()} ${said}` : said)
-                }
-              />
-            ) : null}
+            <SpeakButton spoken={spoken} />
             <Button
               size="icon-sm"
               className="decision-pill-send"
               aria-label={fieldWords.send}
-              disabled={goDisabled}
+              disabled={goDisabled || spoken.isLive}
               data-decisions-send=""
               onClick={onGo}
             >

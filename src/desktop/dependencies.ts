@@ -33,6 +33,7 @@ import {
   windowReturns,
 } from "./cloud/adapters/gateway/follow"
 import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
+import type { Hearing } from "./dictation"
 import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
@@ -281,6 +282,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly cloud: CloudSources | undefined
   readonly ownCloud: CloudSources | undefined
   readonly libraryFolders: FolderSource | undefined
+  readonly sampleHearing: Hearing | undefined
   readonly replyStyle: ReplyStyleGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
@@ -1170,6 +1172,7 @@ export function createDesktopDependencies(
           on: (gatewayId) => settingsGatewaysOf(gatewayId).cloud,
         }
       : samples?.cloud,
+    sampleHearing: samples?.hearing,
     libraryFolders:
       source && artifacts
         ? foldersWhenUsed(async () => {
