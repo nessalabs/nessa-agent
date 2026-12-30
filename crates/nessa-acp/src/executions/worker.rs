@@ -5256,70 +5256,12 @@ fn admitted_before_deadline<T>(queue: &mut mpsc::Receiver<T>, admitted: usize) -
 }
 
 #[cfg(test)]
-mod remember_tests {
-    use super::{accepted_remember, PermissionContext};
-    use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    use nessa_agent_domain::agent_execution::permissions::{
-        PermissionEffect, PermissionOptionId, ReviewedCall,
-    };
-    use nessa_agent_ports::agent_execution::agents::AgentError;
-
-    fn context(once_allow: bool, once_deny: bool) -> PermissionContext {
-        PermissionContext {
-            execution: ExecutionId::new("turn").unwrap(),
-            call: ReviewedCall::named("Read", "{}"),
-            once_allow: once_allow.then(|| PermissionOptionId::new("allow-once").unwrap()),
-            once_deny: once_deny.then(|| PermissionOptionId::new("deny-once").unwrap()),
-            awaiting_consult: false,
-        }
-    }
-
-    #[test]
-    fn a_remember_choice_needs_the_once_option_of_its_own_execution() {
-        let review = context(true, false);
-        let execution = ExecutionId::new("turn").unwrap();
-        assert_eq!(
-            accepted_remember(&review, &execution, PermissionEffect::Allow)
-                .unwrap()
-                .as_str(),
-            "allow-once"
-        );
-        assert!(matches!(
-            accepted_remember(&review, &execution, PermissionEffect::Deny),
-            Err(AgentError::InvalidInput(text)) if text.contains("no once choice")
-        ));
-        let other = ExecutionId::new("other").unwrap();
-        assert!(matches!(
-            accepted_remember(&review, &other, PermissionEffect::Allow),
-            Err(AgentError::InvalidInput(text)) if text.contains("different execution")
-        ));
-        let unoffered = context(false, false);
-        assert!(matches!(
-            accepted_remember(&unoffered, &execution, PermissionEffect::Allow),
-            Err(AgentError::InvalidInput(text)) if text.contains("no once choice")
-        ));
-    }
-}
+#[path = "../../tests/acp/executions/worker_remember.rs"]
+mod remember_tests;
 
 #[cfg(test)]
-mod snapshot_tests {
-    use super::admitted_before_deadline;
-    use tokio::sync::mpsc;
-
-    #[test]
-    fn a_command_admitted_after_the_deadline_is_not_in_its_snapshot() {
-        let (sender, mut queue) = mpsc::channel(4);
-        sender.try_send("before").unwrap();
-        sender.try_send("also before").unwrap();
-        let admitted = queue.len();
-        sender.try_send("after").unwrap();
-        assert_eq!(
-            admitted_before_deadline(&mut queue, admitted),
-            vec!["before", "also before"]
-        );
-        assert_eq!(queue.try_recv().unwrap(), "after");
-    }
-}
+#[path = "../../tests/acp/executions/worker_snapshot.rs"]
+mod snapshot_tests;
 
 #[cfg(all(test, unix))]
 #[path = "../../tests/acp/executions/worker.rs"]

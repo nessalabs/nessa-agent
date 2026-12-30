@@ -498,10 +498,7 @@ pub(crate) fn remember_browser_site(
         .remember(RememberRequest {
             workspace: scope.workspace,
             source: scope.source,
-            about: RuleSubject::Site {
-                tool: tool.rule_tool(),
-                site: host,
-            },
+            about: RuleSubject::on_site(tool.rule_tool(), host),
             effect: PermissionEffect::Allow,
             granted_by: &answerer.by,
             caller: match answerer.principal() {

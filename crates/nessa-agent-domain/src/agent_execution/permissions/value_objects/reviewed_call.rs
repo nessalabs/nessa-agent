@@ -62,6 +62,21 @@ pub enum RuleSubject<'a> {
     },
 }
 
+impl<'a> RuleSubject<'a> {
+    /// The browser `tool` on `site`.
+    pub fn on_site(tool: &'a str, site: &'a str) -> Self {
+        Self::Site { tool, site }
+    }
+
+    /// The name the tool was asked about by.
+    pub fn tool(self) -> &'a str {
+        match self {
+            Self::Call(call) => &call.name,
+            Self::Site { tool, .. } => tool,
+        }
+    }
+}
+
 /// The words of the choices that would be saved. Absent when that one can't be.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LastingChoices {

@@ -1,3 +1,4 @@
+import { isGeneratedContract } from "../product-protocol/outputs.mjs"
 import {
   baseMonotonicityFailures,
   count,
@@ -20,6 +21,7 @@ export function isCheckedRustFile(path) {
   if (typeof path !== "string") return false
   const normalized = path.replaceAll("\\", "/")
   if (!normalized.startsWith("crates/") || !normalized.endsWith(".rs")) return false
+  if (isGeneratedContract(normalized)) return false
   const parts = normalized.split("/")
   for (let index = 0; index < parts.length - 1; index += 1) {
     if (EXCLUDED_DIRS.has(parts[index])) return false
