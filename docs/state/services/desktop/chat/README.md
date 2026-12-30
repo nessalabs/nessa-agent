@@ -21,6 +21,7 @@ diagramLinks:
   F7: "desktop-chat-find-archive-or-delete-a-conversation"
   F8: "desktop-chat-dictate-into-the-composer"
   F9: "desktop-chat-answer-a-permission-question-in-the-panel"
+  F10: "desktop-chat-edit-a-message-in-its-card"
 ---
 
 # Chat
@@ -56,6 +57,8 @@ flowchart TB
     Feature --> F8
     F9["Answer a permission question in the panel"]
     Feature --> F9
+    F10["Edit a message in its card"]
+    Feature --> F10
 ```
 
 ## Browse flows
@@ -64,6 +67,7 @@ flowchart TB
 - [Close, switch, reopen, and restore tabs](close-switch-reopen-and-restore-tabs.md)
 - [Compose and send the first message](compose-and-send-the-first-message.md)
 - [Dictate into the desktop composer](dictate-into-the-composer.md)
+- [Edit a message in its card](edit-a-message-in-its-card.md)
 - [Find, archive, or delete a conversation](find-archive-or-delete-a-conversation.md)
 - [Read a conversation and watch the response](read-a-conversation-and-watch-the-response.md)
 - [Recover a refused or unconfirmed send](recover-a-refused-or-unconfirmed-send.md)

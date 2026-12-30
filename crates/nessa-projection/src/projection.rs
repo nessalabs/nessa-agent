@@ -1,5 +1,5 @@
 use crate::agent_views::{
-    changed_views, pressed, turn_views, unlisted_views, MAX_CHANGED_VIEW_BYTES,
+    changed_views, pressed, room_for_changed, turn_views, unlisted, unlisted_views,
 };
 use crate::posts::PostedTurns;
 use crate::records;
@@ -2266,18 +2266,17 @@ pub fn bound_view_within(
     interactions: bool,
 ) -> ConversationView {
     let changed = std::mem::take(&mut view.changed_views);
-    let mut kept_free = if changed.is_empty() {
-        0
-    } else {
-        encoded_len(&changed)
-            .min(MAX_CHANGED_VIEW_BYTES)
-            .min(whole / 2)
-    };
+    let mut keeps_room = !changed.is_empty();
     if view.earlier {
         clear_fork_turns(&mut view);
     }
     let mut size = encoded_len(&view);
     loop {
+        let kept_free = if keeps_room {
+            room_for_changed(unlisted(&changed, &view.messages)).min(whole / 2)
+        } else {
+            0
+        };
         let limit = whole - kept_free;
         let crowded = view.tools.len() > MAX_VIEW_TOOLS;
         if size <= limit && !crowded {
@@ -2418,7 +2417,7 @@ pub fn bound_view_within(
             break;
         }
         if kept_free > 0 {
-            kept_free = 0;
+            keeps_room = false;
             continue;
         }
         view.truncated = true;
@@ -2436,7 +2435,7 @@ pub fn bound_view_within(
         }
     }
     let room = whole.saturating_sub(encoded_len(&view) + ",\"changedViews\":[]".len());
-    view.changed_views = unlisted_views(changed, &view.messages, room);
+    view.changed_views = unlisted_views(&changed, &view.messages, room);
     if view.pending.iter().any(|pending| {
         !view.messages.iter().any(|message| {
             message.execution_id == pending.execution_id && message.starts_at.is_none()

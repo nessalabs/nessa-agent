@@ -142,6 +142,10 @@ impl ViewContent {
     pub fn action(&self, id: &str) -> Option<&ViewAction> {
         self.actions.iter().find(|action| action.id == id)
     }
+
+    pub fn may_show(&self, words: &str) -> bool {
+        self.message.is_some() && paragraphs(words, MAX_VIEW_TEXT_CHARS).as_deref() == Some(words)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -160,6 +164,8 @@ pub struct ConversationAgentView {
     pub state: ViewState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pressed: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<ViewClock>,
     #[serde(flatten)]

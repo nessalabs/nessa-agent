@@ -412,7 +412,9 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
             MessageSender::Plugin(plugin) => plugin.as_str().len(),
         })
         .saturating_add(message.press().map_or(0, |press| {
-            size_of_val(press).saturating_add(press.action().len())
+            size_of_val(press)
+                .saturating_add(press.action().len())
+                .saturating_add(press.words().map_or(0, str::len))
         }))
         .saturating_add(message.artifact().map_or(0, |ask| {
             super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)

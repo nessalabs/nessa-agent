@@ -34,15 +34,89 @@
 }
 
 .agent-view-words {
-  margin: 0;
-  padding: 10px 14px;
+  display: grid;
   border-radius: 20px;
   background: var(--agent-view-bubble, var(--nessa-chat-accent));
   color: var(--agent-view-bubble-ink, white);
   line-height: var(--agent-view-line, inherit);
+}
+
+.agent-view-words::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+}
+
+.agent-view-words > textarea {
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  caret-color: currentColor;
+}
+
+.agent-view-words > textarea::placeholder {
+  color: currentColor;
+  opacity: 0.6;
+}
+
+.agent-view-words > textarea,
+.agent-view-words::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px;
+  font: inherit;
+  letter-spacing: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  user-select: text;
+}
+
+.agent-view-words:focus-within {
+  outline: 1px solid color-mix(in oklab, var(--foreground) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.agent-view-undo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-inline: auto -8px;
+  color: var(--muted-foreground);
+}
+
+.agent-view-undo[data-idle] {
+  visibility: hidden;
+}
+
+.agent-view-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin-block: -6px;
+  color: var(--muted-foreground);
+}
+
+.agent-view-problem > p {
+  margin: 0;
+}
+
+.agent-view-problem > button {
+  flex: none;
+  margin-inline: -14px;
+}
+
+.agent-view-sent {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .agent-view-actions {

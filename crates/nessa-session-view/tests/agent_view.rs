@@ -137,6 +137,7 @@ fn spec_chatsecret_001_the_ask_every_window_reads() {
         version: "1.0".into(),
         state: ViewState::Open,
         pressed: None,
+        words: None,
         clock: None,
         content: asking_for_key(ask).unwrap(),
     };

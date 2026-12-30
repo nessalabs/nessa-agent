@@ -2,6 +2,8 @@ import {
   AgentViewCard,
   pressOn,
   pressOnItsWay,
+  useArrival,
+  usePressedTurns,
   type AgentView,
 } from "../../../../conversation"
 import { KeyAskView } from "../../../secrets"
@@ -11,7 +13,11 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { selectOutbox, selectTranscript } from "../../adapters/store/selectors"
+import {
+  selectOutbox,
+  selectTranscript,
+  selectTurnTaken,
+} from "../../adapters/store/selectors"
 import { viewsShown } from "../../model/transcript"
 import { offers } from "../../model/viewer"
 import { useViewer } from "../panes/use-viewer"
@@ -36,15 +42,28 @@ export function AgentViews({
   const keysHere = useKeysHere(sessionId)
   const waits = useWorkspaceSelector((state) => sendWaits(state.workspace, sessionId))
   const outbox = useWorkspaceSelector((state) => selectOutbox(state, sessionId))
+  const { turnIds, arrived } = usePressedTurns(views)
+  useArrival(
+    useWorkspaceSelector((state) =>
+      turnIds.find((turnId) => selectTurnTaken(state, sessionId, turnId)),
+    ),
+    arrived,
+  )
   const sent = onTheirWay(outbox)
-  const press = (view: AgentView, actionId: string) => {
+  const press = (
+    view: AgentView,
+    actionId: string,
+    messageId?: string,
+    words?: string,
+  ) => {
     const action = view.actions?.find(({ id }) => id === actionId)
     if (action)
       void dispatch(
         sendMessage({
           sessionId,
+          messageId,
           text: action.answer,
-          press: pressOn(view, action.id),
+          press: pressOn(view, action.id, words),
           initiator: "person",
         }),
       )
@@ -75,7 +94,10 @@ export function AgentViews({
             view={view}
             pressing={pressOnItsWay(view, sent)}
             disabled={waits || !maySend}
-            onPress={(action) => press(view, action.id)}
+            editable={maySend}
+            onPress={(action, messageId, words) =>
+              press(view, action.id, messageId, words)
+            }
             onTimer={(timer) => dispatch(pressTimer({ sessionId, press: timer }))}
           />
         ),

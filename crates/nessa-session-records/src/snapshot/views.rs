@@ -117,6 +117,7 @@ mod tests {
             ViewVersion::new(2, 0).unwrap(),
             "send",
         )
+        .and_then(|press| press.showing(Some("Later today")))
         .unwrap();
         let request = &mut snapshot.invocations[1].request;
         request.user_message = request.user_message.clone().pressing(Some(press.clone()));

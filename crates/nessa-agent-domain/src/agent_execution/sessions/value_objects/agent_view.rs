@@ -73,6 +73,11 @@ pub struct ViewRecord {
 impl ViewRecord {
     /// Most views one turn shows.
     pub const MAX_PER_TURN: usize = 4;
+
+    /// The revision that wrote what it shows. Ending a view keeps its body.
+    pub fn written_at(&self) -> u32 {
+        self.revision - u32::from(self.ended)
+    }
 }
 
 /// Where a view stands.

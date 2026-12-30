@@ -1066,6 +1066,7 @@ pub(super) mod build {
         prompts::{
             AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
             PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
+            ViewPress,
         },
         providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
         sessions::ArtifactName,
@@ -1102,7 +1103,7 @@ pub(super) mod build {
                     + NoteContext::MAX_SURFACE_BYTES
                     + NoteContext::MAX_ABOUT_KIND_BYTES
                     + NoteContext::MAX_ABOUT_KEY_BYTES)
-            + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
+            + ESCAPED_TWICE * (CarriedHistory::MAX_TEXT_BYTES + ViewPress::MAX_WORDS_BYTES)
             + ESCAPED_TWICE
                 * (ArtifactAsk::MAX_QUOTE_BYTES + ArtifactName::MAX_BYTES + MediaType::MAX_BYTES)
             + ESCAPED_TWICE

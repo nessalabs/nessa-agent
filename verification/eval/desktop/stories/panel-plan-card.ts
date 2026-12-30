@@ -1,12 +1,8 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import { sendText } from "../../src/client-steps.ts"
-import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story } from "../../src/index.ts"
 import { STEP_MS, seedConversation } from "../../turns/turns.ts"
-
-const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
-const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
+import { openPanel } from "../panel.ts"
 
 type Status = "pending" | "in_progress" | "done"
 
@@ -28,8 +24,6 @@ export default story(
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
-    const served = world.gateway
-    assert.ok(served, "local gateway is running")
     const client = await people.owner.app()
     const kiro = world.agent("kiro")
     const { conversationId } = await seedConversation(
@@ -48,28 +42,8 @@ export default story(
         ),
       )
     const hostWindow = await people.owner.window("chromium", { host: "desktop" })
-    const credential = readFileSync(served.appTokenFile, "utf8").trim()
-    const panel = await hostWindow.page.context().newPage()
-    const errors: string[] = []
-    panel.on("pageerror", (error) => errors.push(error.message))
+    const { panel, errors } = await openPanel(hostWindow.page, world.gateway, title)
     try {
-      await panel.setViewportSize({ width: 420, height: 760 })
-      await panel.addInitScript(gatewayHost, {
-        endpoint: served.url.replace(/^http/, "ws"),
-        credential,
-        panel: true,
-      })
-      await panel.goto(`${new URL(hostWindow.page.url()).origin}/index.html`, {
-        waitUntil: "domcontentloaded",
-        timeout: 60_000,
-      })
-      await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
-      await panel
-        .locator(PANEL_LIST_ROW)
-        .filter({ hasText: title })
-        .first()
-        .click({ timeout: STEP_MS })
-
       await kiro.queueTurn({
         steps: [
           plan(

@@ -1,12 +1,19 @@
-import type { ReactNode } from "react"
 import {
   MiniView,
   MiniViewAction,
   MiniViewNote,
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
-import { pressedLabel, type AgentView, type AgentViewAction } from "../model/agent-view"
+import { Undo2 } from "lucide-react"
+import { useId, useRef, type ReactNode } from "react"
+import {
+  pressedLabel,
+  type AgentView,
+  type AgentViewAction,
+  type MessageDraft,
+} from "../model/agent-view"
 import type { TimerPress } from "../model/view-timer"
+import { useMessageEdit } from "./message-edits"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import "./agent-view.css"
@@ -31,31 +38,31 @@ export const stackWhenCrowded = (row: HTMLElement | null) => {
   return () => observer.disconnect()
 }
 
-export function AgentViewCard({
-  view,
-  pressing,
-  disabled = false,
-  settled,
-  giving,
-  onPress,
-  onTimer,
-}: {
+type MessageCardProps = {
   view: AgentView
   pressing?: string
-  disabled?: boolean
-  settled?: string
-  giving?: ReactNode
-  onPress: (action: AgentViewAction) => void
-  onTimer: (press: TimerPress) => Promise<void>
-}) {
-  if (view.kind === "timer" && view.timer)
-    return (
-      <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
-    )
-  if (view.key)
-    return <KeyAskCard view={view} ask={view.key} settled={settled} giving={giving} />
-  const draft = view.kind === "message" ? view.message : undefined
-  if (!draft) return <p className="agent-view-fallback">{view.fallback}</p>
+  disabled: boolean
+  editable: boolean
+  onPress: (action: AgentViewAction, turnId: string, words?: string) => void
+}
+
+function MessageCard({
+  view,
+  draft,
+  pressing,
+  disabled,
+  editable,
+  onPress,
+}: MessageCardProps & { draft: MessageDraft }) {
+  const { message, type, putBack, press } = useMessageEdit(view)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const problemId = useId()
+  const undoable = message.edited && !message.changedUnder
+  const problem = message.tooLong
+    ? "This message is too long to send"
+    : message.changedUnder
+      ? "The message changed"
+      : undefined
   const tile = (
     <MiniViewTile tone="blue" className="agent-view-tile">
       {initial(draft.to)}
@@ -75,9 +82,26 @@ export function AgentViewCard({
             title={draft.to}
           >{`Message to ${draft.to}`}</span>
         }
-        detail={chosen === undefined ? draft.text : `You chose ${chosen}`}
+        detail={
+          chosen === undefined ? (
+            (view.words ?? draft.text)
+          ) : view.words === undefined ? (
+            `You chose ${chosen}`
+          ) : (
+            <span className="agent-view-sent" title={view.words}>
+              {`You chose ${chosen}: “${view.words}”`}
+            </span>
+          )
+        }
       />
     )
+  const choose = (action: AgentViewAction) => {
+    onPress(action, press(), message.words)
+  }
+  const takeTheirs = () => {
+    putBack()
+    field.current?.focus()
+  }
   return (
     <MiniView
       label={`Message to ${draft.to}`}
@@ -93,8 +117,50 @@ export function AgentViewCard({
             <span className="agent-view-subject">{draft.subject}</span>
           )}
         </span>
+        {editable ? (
+          <MiniViewAction
+            size="round"
+            emphasis="quiet"
+            label="Undo changes"
+            title="Undo changes"
+            className="agent-view-undo"
+            data-idle={!undoable || undefined}
+            disabled={!undoable || pressing !== undefined}
+            onClick={takeTheirs}
+          >
+            <Undo2 />
+          </MiniViewAction>
+        ) : null}
       </header>
-      <p className="agent-view-words">{draft.text}</p>
+      <div className="agent-view-words" data-text={message.text}>
+        <textarea
+          ref={field}
+          aria-label={`Message to ${draft.to}`}
+          aria-describedby={problem === undefined ? undefined : problemId}
+          placeholder="Write a message"
+          rows={1}
+          readOnly={!editable || pressing !== undefined}
+          value={message.text}
+          onChange={(event) => type(event.target.value)}
+        />
+      </div>
+      {problem === undefined ? null : (
+        <div className="agent-view-problem nessa-text-3">
+          <p id={problemId} role="status">
+            {problem}
+          </p>
+          {message.changedUnder ? (
+            <MiniViewAction
+              size="small"
+              emphasis="quiet"
+              disabled={pressing !== undefined}
+              onClick={takeTheirs}
+            >
+              Use the new one
+            </MiniViewAction>
+          ) : null}
+        </div>
+      )}
       {view.actions?.length ? (
         <footer
           key={view.actions.map(({ label }) => label).join("\n")}
@@ -106,9 +172,9 @@ export function AgentViewCard({
               <MiniViewAction
                 key={action.id}
                 emphasis={index === 0 ? "main" : "quiet"}
-                disabled={disabled || pressing !== undefined}
+                disabled={disabled || pressing !== undefined || !message.sendable}
                 aria-busy={pressing === action.id || undefined}
-                onClick={() => onPress(action)}
+                onClick={() => choose(action)}
               >
                 {action.label}
               </MiniViewAction>
@@ -117,5 +183,38 @@ export function AgentViewCard({
         </footer>
       ) : null}
     </MiniView>
+  )
+}
+
+export function AgentViewCard({
+  view,
+  pressing,
+  disabled = false,
+  editable = true,
+  giving,
+  onPress,
+  onTimer,
+}: Omit<MessageCardProps, "disabled" | "editable"> & {
+  disabled?: boolean
+  editable?: boolean
+  giving?: ReactNode
+  onTimer: (press: TimerPress) => Promise<void>
+}) {
+  if (view.kind === "timer" && view.timer)
+    return (
+      <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
+    )
+  if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
+  if (view.kind !== "message" || !view.message)
+    return <p className="agent-view-fallback">{view.fallback}</p>
+  return (
+    <MessageCard
+      view={view}
+      draft={view.message}
+      pressing={pressing}
+      disabled={disabled}
+      editable={editable}
+      onPress={onPress}
+    />
   )
 }
