@@ -134,7 +134,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | --- | --- | --- |
 | The agent types | the text, the selection or the field changed, or keys are held | Nothing is typed, and the agent is told why |
 | The agent types | it has not read the field in this turn | Refused, and told to read first |
-| The words don't show for ten seconds after the paste | in this turn or a later one | Unsure, and nothing more is typed in that app until it shows them or is quit |
+| The words don't show for ten seconds after the paste | in this turn or a later one | Unsure, and nothing more is typed in that app while it may still paste. The agent gives the words in the chat |
 | The person typed a letter just before the paste | the app has not taken the paste yet | Nessa's words stay on the clipboard until they show |
 | The app doesn't select the text to replace | the agent replaces it | Refused, and the earlier selection comes back |
 | macOS wants to ask about the clipboard | the agent types for the first time | macOS asks, nothing is typed, and the agent says what to allow |
@@ -181,7 +181,7 @@ that step's pull request, so that no rule is on main without its check.
 
 - [ ] `typing` ONSCREEN-001 to 009 and 014. Before it counts as done, it is
   tried on a Mac in Mail, Notes, Messages, Slack, Chrome and VS Code: read,
-  type, replace, one Command+Z, holding the keys again right after typing, and
+  type, replace, type a link and two paragraphs, one Command+Z, holding the keys again right after typing, and
   typing for the first time on a fresh install.
 - [ ] `card` ONSCREEN-010 to 013: the pointer, the card with its cross and its
   time, a line of text, choices, Undo and Copy.
@@ -230,3 +230,6 @@ It now has one owner in the host.
 - Where macOS asks before the clipboard is read, every request would have been
   refused, with nothing the person could do.
 - Replacing text had no steps of its own. It has now, with its own rule.
+
+The fourth round said go, once it was written down when an app stops being
+stuck. That is in the state page now.

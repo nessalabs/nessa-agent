@@ -85,8 +85,15 @@ behind it. So Nessa's words stay on the clipboard until the field shows them or
 ten seconds have passed.
 
 An app that never showed them may still paste later. The host remembers that
-app, and types nothing in it until the words show up or the app is quit. A new
-ask doesn't change that.
+app as stuck and types nothing in it. A new ask doesn't change that. The mark
+goes when the app is quit, when the words show up, or when the field shows what
+the person typed or clicked after the paste, since that waited behind it.
+
+Apps reshape what they are given: a link gets a title, a dash becomes a bullet.
+The words count as shown when the text before and after the spot is the same
+and what is between them matches once spaces, line breaks and marks are left
+out. When something else of about that size is there after ten seconds, the
+paste did land. The answer is then unsure, and the app is not marked.
 
 ## Replacing text
 
@@ -109,7 +116,7 @@ and the selection from before comes back.
 
 | Event | While | Then |
 | --- | --- | --- |
-| The agent asks to type | the field is as in the reading it names | Typed once. The answer carries the new reading |
+| The agent asks to type | the field is as in the reading it names | Typed once. Only an answer of typed carries the new reading |
 | The agent asks to type | the text or the selection changed since, or it names an older reading, or none | Refused |
 | The agent asks to type | another field or app has the keyboard, or any modifier key is held | Refused |
 | The agent asks to type | another request is still typing | It waits for that one |
@@ -117,10 +124,12 @@ and the selection from before comes back.
 | The app does not select the text to replace | before the paste is pressed | Refused, the earlier selection comes back |
 | The person writes | the text to replace is selected | Unsure, since they may have written over it |
 | The person writes | after it is pressed | The host waits for the words, and the answer is unsure |
-| The app shows nothing for ten seconds | it was pressed | Unsure, the clipboard goes back, and nothing more is typed in that app until it shows the words or is quit |
+| The app shows nothing for ten seconds | it was pressed | Unsure, the clipboard goes back, and nothing more is typed in that app while it is marked as stuck |
 | The person copies something | while Nessa has the clipboard | What they copied stays |
 | The host hears that the turn is over | before the paste is pressed | Refused |
-| The panel quits or loses its connection | a request is on its way | The gateway answers unsure |
+| The panel's page reloads or loses its connection | a request is on its way | The gateway answers unsure, and the host still puts the clipboard back |
+| Nessa Panel is quit | Nessa has the clipboard | It puts the clipboard back first. A crash can't |
+| The agent was already told it isn't sure | the request still waits | It is dropped, so that no words appear late |
 | macOS would ask before Nessa may read the clipboard | the agent asks to type | The host reads it once, so that macOS asks and lists Nessa Panel in its settings. Refused, with what to allow |
 | macOS never lets Nessa read the clipboard, or it can't be kept whole | the agent asks to type | Refused before anything is touched |
 
