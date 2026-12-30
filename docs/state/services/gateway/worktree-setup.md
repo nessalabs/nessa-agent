@@ -13,15 +13,15 @@ sources:
   - crates/nessa-away/src/domain/setup.rs
   - crates/nessa-away/src/infrastructure/setup_runner.rs
   - crates/nessa-conversation/src/application/service/creating/chat_setup.rs
-sourceRevision: "cdaa9eee7788fc0fe8d643f95b2e86722565d86f"
+sourceRevision: "8afebcd74a037cde90f5094bd54992ff17140aed"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/WorktreeSetup.tla
   config: tla/services/gateway/WorktreeSetup.cfg
 modelCheck:
-  sourceRevision: "cdaa9eee7788fc0fe8d643f95b2e86722565d86f"
+  sourceRevision: "8afebcd74a037cde90f5094bd54992ff17140aed"
   checker: tlc-1.7.4
-  date: 2026-12-30T22:55:30.341Z
+  date: 2026-12-30T23:37:26.816Z
   config: tla/services/gateway/WorktreeSetup.cfg
   modelDigest: 657cd4fe3af627db21fc721cc37f9129c86037134742d699121c16441e9f243e
   states: 352
