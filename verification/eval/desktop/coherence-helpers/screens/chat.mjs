@@ -824,6 +824,26 @@ export const screens = [
     ],
   },
   {
+    name: "composer-place-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 850, height: 900 },
+    open: async (page) => {
+      await advancedMode(page)
+      await page.keyboard.press("ControlOrMeta+KeyN")
+      const place = page.locator(".desktop-composer-base")
+      await place.click()
+      await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
+      await place.click()
+      await page.getByRole("menuitem", { name: /^From / }).click()
+      await page.getByRole("menuitemradio", { name: "release" }).waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-base-picker.tsx",
+      "src/desktop/workspace/ui/panes/composer-base.ts",
+    ],
+  },
+  {
     name: "settings",
     page: "/desktop.html",
     ready: css.workspace,
