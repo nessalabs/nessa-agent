@@ -914,11 +914,6 @@ pub struct GroupChangeResult {
     pub revision: u64,
     pub group_id: String,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupRevisionConflictDetails {
-    pub revision: u64,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GroupErrorCode {
     #[serde(rename = "invalid_request")]
@@ -1952,11 +1947,6 @@ pub struct ConnectorRefParams {
     pub if_revision: u64,
     pub connector_id: String,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorRevisionConflictDetails {
-    pub revision: u64,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConnectorStatus {
     #[serde(rename = "ready")]
@@ -2080,11 +2070,6 @@ pub struct AgentProfilesDeleteParams {
     pub request_id: String,
     pub if_revision: u64,
     pub profile_id: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileRevisionConflictDetails {
-    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

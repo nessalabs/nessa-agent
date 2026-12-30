@@ -1,13 +1,250 @@
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
+use nessa_github_access::{RegistrationRefusal, Settled, REGISTRATION_TTL};
 
-use super::consent::{cross_site, escape, guarded, page, redirected, unavailable};
+use super::browser_flow::{
+    self, confirm_form, escape, page, single_param, unavailable, BrowserFlow, CallbackOutcome,
+    ConfirmAction, CookieScope, FlowStep, PageOutcome, StartedAttempt,
+};
 use crate::product::ProductRouteState;
-use nessa_github_access::{AppRegistrations, RegistrationRefusal, Settled, REGISTRATION_TTL};
 
-const COOKIE_PREFIX: &str = "nessa-github-app-";
+const COOKIES: CookieScope = CookieScope {
+    prefix: "nessa-github-app-",
+    insecure_path: "Path=/github-app",
+};
 const MAX_NONCE_BYTES: usize = 64;
+
+pub async fn start_page(
+    State(state): State<ProductRouteState>,
+    Path(token): Path<String>,
+) -> Response {
+    browser_flow::start_page(&GitHubAppFlow(&state), &token)
+}
+
+pub async fn start(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+) -> Response {
+    browser_flow::start(&GitHubAppFlow(&state), &headers, &token)
+}
+
+pub async fn callback(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Response {
+    browser_flow::callback(&GitHubAppFlow(&state), &headers, query.as_deref()).await
+}
+
+pub async fn confirm_page(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Response {
+    browser_flow::confirm_page(&GitHubAppFlow(&state), &headers, query.as_deref())
+}
+
+pub async fn confirm_submit(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    browser_flow::confirm_submit(&GitHubAppFlow(&state), &headers, &body).await
+}
+
+struct GitHubAppFlow<'a>(&'a ProductRouteState);
+
+impl BrowserFlow for GitHubAppFlow<'_> {
+    type Nonce = String;
+    type CallbackInput = String;
+
+    fn cookies(&self) -> CookieScope {
+        COOKIES
+    }
+
+    fn not_configured(&self, _step: FlowStep) -> Option<Response> {
+        self.0.mcp.github_app.is_none().then(not_here)
+    }
+
+    fn secure(&self) -> bool {
+        self.0
+            .mcp
+            .github_app
+            .as_ref()
+            .is_some_and(|registrations| registrations.site().secure())
+    }
+
+    fn site_origin(&self) -> Option<&url::Url> {
+        self.0
+            .mcp
+            .github_app
+            .as_ref()
+            .map(|registrations| &registrations.site().origin)
+    }
+
+    fn parse_nonce(&self, raw: &str) -> Option<Self::Nonce> {
+        plain(raw).then(|| raw.to_owned())
+    }
+
+    fn nonce_text(&self, nonce: &Self::Nonce) -> String {
+        nonce.clone()
+    }
+
+    fn no_such_attempt(&self) -> Response {
+        refused(RegistrationRefusal::NoSuchAttempt)
+    }
+
+    fn render_start_page(&self, token: &str) -> Response {
+        let body = format!(
+            "<p>A Nessa admin asked to register your organization's GitHub App. You will create it on GitHub, then confirm it here. Every team chat that has a GitHub App connector reaches GitHub as this App.</p><p>Continue only if you started this from Nessa yourself.</p><form method=post action=\"/github-app/start/{}\"><button name=action value=confirm>Continue</button></form>",
+            escape(token)
+        );
+        page(
+            StatusCode::OK,
+            "Register the team GitHub App",
+            "",
+            Some(&body),
+        )
+    }
+
+    fn begin_start(&self, token: &str) -> Result<StartedAttempt<Self::Nonce>, Box<Response>> {
+        let Some(registrations) = self.0.mcp.github_app.as_ref() else {
+            return Err(Box::new(not_here()));
+        };
+        let Some(form) = registrations.open_start(token) else {
+            return Err(Box::new(refused(RegistrationRefusal::NoSuchAttempt)));
+        };
+        let github = registrations.site().github.origin().ascii_serialization();
+        let body = format!(
+            "<p>GitHub opens with the App filled in. You may rename it; keep it private. After you create it, GitHub sends you back here to confirm it.</p><form method=post action=\"{}\"><input type=hidden name=manifest value=\"{}\"><button name=action value=confirm>Create the App on GitHub</button></form>",
+            escape(&form.action),
+            escape(&form.manifest)
+        );
+        let mut response = page(StatusCode::OK, "Create the App on GitHub", "", Some(&body));
+        if let Ok(policy) = HeaderValue::from_str(&format!(
+            "default-src 'none'; style-src 'unsafe-inline'; form-action {github}; frame-ancestors 'none'"
+        )) {
+            response
+                .headers_mut()
+                .insert(header::CONTENT_SECURITY_POLICY, policy);
+        }
+        Ok(StartedAttempt {
+            nonce: form.nonce,
+            binder: form.binder,
+            max_age_secs: REGISTRATION_TTL.as_secs(),
+            response,
+        })
+    }
+
+    fn parse_callback(
+        &self,
+        query: Option<&str>,
+    ) -> Result<(Self::Nonce, Self::CallbackInput), Box<Response>> {
+        let query = query.unwrap_or_default();
+        let (Some(nonce), Some(code)) = (single_param(query, "state"), single_param(query, "code"))
+        else {
+            return Err(Box::new(refused(RegistrationRefusal::NoSuchAttempt)));
+        };
+        if !plain(&nonce) {
+            return Err(Box::new(refused(RegistrationRefusal::NoSuchAttempt)));
+        }
+        Ok((nonce, code))
+    }
+
+    async fn deliver_callback(
+        &self,
+        nonce: &Self::Nonce,
+        binder: Option<String>,
+        code: Self::CallbackInput,
+    ) -> CallbackOutcome {
+        let Some(registrations) = self.0.mcp.github_app.as_ref() else {
+            return CallbackOutcome::Reject {
+                response: not_here(),
+                clear_cookie: false,
+            };
+        };
+        match registrations
+            .deliver(nonce, binder.as_deref(), &code)
+            .await
+        {
+            Ok(confirm) => CallbackOutcome::Redirect(confirm),
+            Err(refusal) => CallbackOutcome::Reject {
+                response: refused(refusal),
+                clear_cookie: true,
+            },
+        }
+    }
+
+    fn invalid_callback_redirect(&self) -> Response {
+        unavailable()
+    }
+
+    fn render_confirm_page(&self, nonce: &Self::Nonce, binder: Option<&str>) -> PageOutcome {
+        let Some(registrations) = self.0.mcp.github_app.as_ref() else {
+            return PageOutcome::keep(not_here());
+        };
+        let Some(pending) = registrations.pending(nonce, binder) else {
+            return PageOutcome::keep(refused(RegistrationRefusal::NoSuchAttempt));
+        };
+        let form = confirm_form(
+            "/github-app/confirm",
+            nonce,
+            &pending.confirm,
+            "Use this App",
+        );
+        let body = format!(
+            "<p>GitHub made the App <strong>{}</strong>, owned by <strong>{}</strong>.</p><p>Whoever owns the App can make new keys for it and reach every repository it is installed on. Confirm only if <strong>{}</strong> is your own account or your organization's.</p>{form}",
+            escape(&pending.slug),
+            escape(&pending.owner),
+            escape(&pending.owner),
+        );
+        PageOutcome::keep(page(
+            StatusCode::OK,
+            "Confirm the GitHub App",
+            "",
+            Some(&body),
+        ))
+    }
+
+    async fn submit_confirm(
+        &self,
+        nonce: &Self::Nonce,
+        binder: Option<&str>,
+        confirm: &str,
+        action: ConfirmAction,
+    ) -> PageOutcome {
+        let Some(registrations) = self.0.mcp.github_app.as_ref() else {
+            return PageOutcome::keep(not_here());
+        };
+        let accept = action == ConfirmAction::Confirm;
+        let response = match registrations.settle(nonce, binder, confirm, accept).await {
+            Ok(Settled::Registered { slug, install_url }) => {
+                let body = format!(
+                    "<p>Your organization's GitHub App is <strong>{}</strong>.</p><p><a href=\"{}\">Install it on the repositories your teams use</a>, then add each installation as a GitHub App connector in Nessa.</p>",
+                    escape(&slug),
+                    escape(&install_url)
+                );
+                page(StatusCode::OK, "GitHub App registered", "", Some(&body))
+            }
+            Ok(Settled::AlreadyRegistered) => page(
+                StatusCode::CONFLICT,
+                "A GitHub App is already registered",
+                "Your organization already has its GitHub App, so this one was not kept. Delete the new App on GitHub.",
+                None,
+            ),
+            Ok(Settled::Cancelled) => page(
+                StatusCode::OK,
+                "Nothing was kept",
+                "The App was not registered. Delete it on GitHub if you do not need it.",
+                None,
+            ),
+            Err(refusal) => refused(refusal),
+        };
+        PageOutcome::end(response)
+    }
+}
 
 fn not_here() -> Response {
     page(
@@ -22,46 +259,6 @@ fn plain(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_NONCE_BYTES
         && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
-fn same_origin(registrations: &AppRegistrations, headers: &HeaderMap) -> bool {
-    let expected = registrations.site().origin.origin().ascii_serialization();
-    let mut origins = headers.get_all(header::ORIGIN).iter();
-    matches!(
-        (origins.next(), origins.next()),
-        (Some(origin), None) if origin.as_bytes() == expected.as_bytes()
-    )
-}
-
-fn jar(secure: bool, nonce: &str) -> (String, &'static str) {
-    if secure {
-        (format!("__Host-{COOKIE_PREFIX}{nonce}"), "Path=/; Secure")
-    } else {
-        (format!("{COOKIE_PREFIX}{nonce}"), "Path=/github-app")
-    }
-}
-
-fn cookie(headers: &HeaderMap, secure: bool, nonce: &str) -> Option<String> {
-    let (name, _) = jar(secure, nonce);
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(key, _)| *key == name)
-        .map(|(_, value)| value.to_owned())
-}
-
-fn ended(nonce: &str, mut response: Response) -> Response {
-    for secure in [false, true] {
-        let (name, scope) = jar(secure, nonce);
-        let expired = format!("{name}=; {scope}; HttpOnly; SameSite=Lax; Max-Age=0");
-        if let Ok(value) = HeaderValue::from_str(&expired) {
-            response.headers_mut().append(header::SET_COOKIE, value);
-        }
-    }
-    response
 }
 
 fn refused(refusal: RegistrationRefusal) -> Response {
@@ -89,188 +286,4 @@ fn refused(refusal: RegistrationRefusal) -> Response {
         RegistrationRefusal::Unavailable => return unavailable(),
     };
     page(status, title, text, None)
-}
-
-fn query_value(query: &str, name: &str) -> Option<String> {
-    let mut found = None;
-    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        if key == name && found.replace(value.into_owned()).is_some() {
-            return None;
-        }
-    }
-    found
-}
-
-pub async fn start_page(
-    State(state): State<ProductRouteState>,
-    Path(token): Path<String>,
-) -> Response {
-    if state.mcp.github_app.is_none() {
-        return not_here();
-    }
-    let body = format!(
-        "<p>A Nessa admin asked to register your organization's GitHub App. You will create it on GitHub, then confirm it here. Every team chat that has a GitHub App connector reaches GitHub as this App.</p><p>Continue only if you started this from Nessa yourself.</p><form method=post action=\"/github-app/start/{}\"><button name=action value=confirm>Continue</button></form>",
-        escape(&token)
-    );
-    page(
-        StatusCode::OK,
-        "Register the team GitHub App",
-        "",
-        Some(&body),
-    )
-}
-
-pub async fn start(
-    State(state): State<ProductRouteState>,
-    headers: HeaderMap,
-    Path(token): Path<String>,
-) -> Response {
-    let Some(registrations) = state.mcp.github_app.as_ref() else {
-        return not_here();
-    };
-    if !same_origin(registrations, &headers) {
-        return cross_site();
-    }
-    let Some(form) = registrations.open_start(&token) else {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    };
-    let github = registrations.site().github.origin().ascii_serialization();
-    let body = format!(
-        "<p>GitHub opens with the App filled in. You may rename it; keep it private. After you create it, GitHub sends you back here to confirm it.</p><form method=post action=\"{}\"><input type=hidden name=manifest value=\"{}\"><button name=action value=confirm>Create the App on GitHub</button></form>",
-        escape(&form.action),
-        escape(&form.manifest)
-    );
-    let mut response = page(StatusCode::OK, "Create the App on GitHub", "", Some(&body));
-    let (name, scope) = jar(registrations.site().secure(), &form.nonce);
-    let cookie = format!(
-        "{name}={}; {scope}; HttpOnly; SameSite=Lax; Max-Age={}",
-        form.binder,
-        REGISTRATION_TTL.as_secs(),
-    );
-    let headers = response.headers_mut();
-    if let Ok(cookie) = HeaderValue::from_str(&cookie) {
-        headers.insert(header::SET_COOKIE, cookie);
-    }
-    if let Ok(policy) = HeaderValue::from_str(&format!(
-        "default-src 'none'; style-src 'unsafe-inline'; form-action {github}; frame-ancestors 'none'"
-    )) {
-        headers.insert(header::CONTENT_SECURITY_POLICY, policy);
-    }
-    response
-}
-
-pub async fn callback(
-    State(state): State<ProductRouteState>,
-    headers: HeaderMap,
-    RawQuery(query): RawQuery,
-) -> Response {
-    let Some(registrations) = state.mcp.github_app.as_ref() else {
-        return not_here();
-    };
-    let query = query.unwrap_or_default();
-    let (Some(nonce), Some(code)) = (query_value(&query, "state"), query_value(&query, "code"))
-    else {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    };
-    if !plain(&nonce) {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    }
-    let binder = cookie(&headers, registrations.site().secure(), &nonce);
-    match registrations
-        .deliver(&nonce, binder.as_deref(), &code)
-        .await
-    {
-        Ok(confirm) => match HeaderValue::from_str(&confirm) {
-            Ok(location) => {
-                let mut response = StatusCode::SEE_OTHER.into_response();
-                response.headers_mut().insert(header::LOCATION, location);
-                redirected(response.headers_mut());
-                response
-            }
-            Err(_) => unavailable(),
-        },
-        Err(refusal) => ended(&nonce, refused(refusal)),
-    }
-}
-
-pub async fn confirm_page(
-    State(state): State<ProductRouteState>,
-    headers: HeaderMap,
-    RawQuery(query): RawQuery,
-) -> Response {
-    let Some(registrations) = state.mcp.github_app.as_ref() else {
-        return not_here();
-    };
-    let Some(nonce) = query_value(&query.unwrap_or_default(), "attempt").filter(|n| plain(n))
-    else {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    };
-    let binder = cookie(&headers, registrations.site().secure(), &nonce);
-    let Some(pending) = registrations.pending(&nonce, binder.as_deref()) else {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    };
-    let body = format!(
-        "<p>GitHub made the App <strong>{}</strong>, owned by <strong>{}</strong>.</p><p>Whoever owns the App can make new keys for it and reach every repository it is installed on. Confirm only if <strong>{}</strong> is your own account or your organization's.</p><form method=post action=\"/github-app/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this App</button><button name=action value=cancel>Cancel</button></form>",
-        escape(&pending.slug),
-        escape(&pending.owner),
-        escape(&pending.owner),
-        escape(&nonce),
-        escape(&pending.confirm)
-    );
-    page(StatusCode::OK, "Confirm the GitHub App", "", Some(&body))
-}
-
-pub async fn confirm_submit(
-    State(state): State<ProductRouteState>,
-    headers: HeaderMap,
-    body: String,
-) -> Response {
-    let Some(registrations) = state.mcp.github_app.as_ref() else {
-        return not_here();
-    };
-    if !same_origin(registrations, &headers) {
-        return cross_site();
-    }
-    let (Some(nonce), Some(confirm), Some(action)) = (
-        query_value(&body, "attempt").filter(|n| plain(n)),
-        query_value(&body, "confirm"),
-        query_value(&body, "action"),
-    ) else {
-        return refused(RegistrationRefusal::NoSuchAttempt);
-    };
-    let binder = cookie(&headers, registrations.site().secure(), &nonce);
-    let accept = match action.as_str() {
-        "confirm" => true,
-        "cancel" => false,
-        _ => return refused(RegistrationRefusal::NoSuchAttempt),
-    };
-    let settled = registrations
-        .settle(&nonce, binder.as_deref(), &confirm, accept)
-        .await;
-    let response = match settled {
-        Ok(Settled::Registered { slug, install_url }) => {
-            let body = format!(
-                "<p>Your organization's GitHub App is <strong>{}</strong>.</p><p><a href=\"{}\">Install it on the repositories your teams use</a>, then add each installation as a GitHub App connector in Nessa.</p>",
-                escape(&slug),
-                escape(&install_url)
-            );
-            page(StatusCode::OK, "GitHub App registered", "", Some(&body))
-        }
-        Ok(Settled::AlreadyRegistered) => page(
-            StatusCode::CONFLICT,
-            "A GitHub App is already registered",
-            "Your organization already has its GitHub App, so this one was not kept. Delete the new App on GitHub.",
-            None,
-        ),
-        Ok(Settled::Cancelled) => page(
-            StatusCode::OK,
-            "Nothing was kept",
-            "The App was not registered. Delete it on GitHub if you do not need it.",
-            None,
-        ),
-        Err(refusal) => refused(refusal),
-    };
-    let mut response = ended(&nonce, response);
-    guarded(response.headers_mut());
-    response
 }

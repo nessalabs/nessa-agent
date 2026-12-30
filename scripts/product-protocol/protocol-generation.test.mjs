@@ -77,7 +77,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)
     assert.match(
       read("crates/nessa-gateway/src/product/method_list.rs"),
-      /ProductMethod::IssuesUpdate\s*=>\s*Some\(/,
+      /meta::<nessa_contract_work::methods::IssuesUpdate>\(\s*Some\(/,
     )
   }))
 
@@ -111,7 +111,9 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
     ).replace(/\s+/g, " ")
     const reach = (name) =>
       methods.match(
-        new RegExp(`ProductMethod::${name} => Some\\([^)]*AppRightReach::(\\w+)`),
+        new RegExp(
+          `meta::<[^:>]+::methods::${name}>\\( Some\\([^)]*AppRightReach::(\\w+)`,
+        ),
       )?.[1]
     assert.equal(reach("IssuesCreate"), "Everywhere")
     assert.equal(reach("IssuesList"), "Own")

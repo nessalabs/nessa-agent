@@ -127,25 +127,3 @@ impl Admitted {
         (self.request, self.place)
     }
 }
-
-pub struct Authorized {
-    method: ProductMethod,
-    frame: RequestFrame,
-}
-
-impl Authorized {
-    pub(super) fn new(request: Request) -> Option<Self> {
-        Some(Self {
-            method: request.method?,
-            frame: request.frame,
-        })
-    }
-
-    pub fn method(&self) -> ProductMethod {
-        self.method
-    }
-
-    pub fn into_frame(self) -> RequestFrame {
-        self.frame
-    }
-}
