@@ -5711,6 +5711,7 @@ dependencies = [
  "nessa-session-view",
  "nessa-ssh-forward",
  "nessa-telemetry",
+ "nessa-terminal-core",
  "nessa-timer",
  "nessa-types",
  "nessa-workspace-windows",
@@ -7236,6 +7237,10 @@ dependencies = [
  "time",
  "tokio",
 ]
+
+[[package]]
+name = "nessa-terminal-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-terminal-helper"
