@@ -42,10 +42,6 @@ pub(super) fn definitions() -> [Value; 2] {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Read {}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Typed {
     text: String,
     reading: u64,
@@ -55,10 +51,10 @@ struct Typed {
 
 pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, &'static str> {
     if tool == READ_FIELD_TOOL {
-        let read = serde_json::from_value::<Read>(arguments);
-        return read
-            .map(|_| ScreenAction::Read)
-            .map_err(|_| "invalid_request");
+        let is_bare = arguments.as_object().is_some_and(|given| given.is_empty());
+        return is_bare
+            .then_some(ScreenAction::Read)
+            .ok_or("invalid_request");
     }
     let Typed {
         text,
