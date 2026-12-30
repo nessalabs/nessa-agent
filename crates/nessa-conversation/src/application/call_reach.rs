@@ -9,6 +9,7 @@ use std::path::Path;
 
 const COMMAND_KEYS: [&str; 4] = ["command", "cmd", "argv", "script"];
 pub(super) const FOLDER_KEYS: [&str; 3] = ["cwd", "workdir", "working_directory"];
+const PAGE_KEYS: [&str; 4] = ["url", "prompt", "format", "timeout"];
 const KEYS_THAT_KEEP_THE_MEANING: [&str; 10] = [
     "description",
     "justification",
@@ -151,7 +152,11 @@ fn site_of(arguments: &Map<String, Value>) -> (Option<Site>, Option<Site>) {
     };
     let host = address.host_str().map(|host| host.trim_end_matches('.'));
     let host = host.and_then(Site::parse);
-    let ordinary = matches!(address.scheme(), "http" | "https")
+    let understood = arguments.iter().all(|(key, value)| {
+        PAGE_KEYS.contains(&key.as_str()) && !value.is_object() && !value.is_array()
+    });
+    let ordinary = understood
+        && matches!(address.scheme(), "http" | "https")
         && address.port().is_none()
         && address.username().is_empty()
         && address.password().is_none()

@@ -34,7 +34,7 @@ the chart and the model.
   Required scenarios: one-command-only, always-on-a-command-in-a-chat
 - **LASTING-002**: A rule saved on a file covers the project folder when the file is inside it, and otherwise the file's own folder, with what is below. It goes by where the file really is. A hidden file or folder in between, a folder as wide as a home folder, a path that leads to two places depending on how it is read, and a place that can't be read are asked about.
   Required scenarios: one-folder-only, links-are-followed
-- **LASTING-003**: A rule saved on a web page covers that site only. An address with no ordinary host name is asked about.
+- **LASTING-003**: A rule saved on a web page covers that site only. An address with no ordinary host name, and a call that says more than what to read there, are asked about.
   Required scenarios: one-site-only
 - **LASTING-004**: "Always" is never offered for a push, for a built-in tool that Nessa can't narrow, or for one of Nessa's own tools, except its shell for one command, and the gateway refuses to save one. An "always" that the agent program would remember by itself is left out wherever it also takes an answer for this once.
   Required scenarios: never-saved-as-always, only-nessa-offers-a-lasting-choice

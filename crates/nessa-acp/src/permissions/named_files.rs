@@ -36,6 +36,7 @@ fn beside_files(tool: &str) -> Option<&'static [&'static str]> {
             "-C",
             "-i",
             "-n",
+            "-o",
             "type",
             "context",
             "head_limit",
@@ -92,7 +93,9 @@ pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
         whole: parsed.is_ok() && beside.is_some(),
     };
     let patches = PATCHES.contains(&tool.as_str());
-    for (key, value) in &parsed.unwrap_or_default() {
+    let arguments = parsed.unwrap_or_default();
+    let from = arguments.get("path").and_then(Value::as_str);
+    for (key, value) in &arguments {
         match (key.as_str(), value) {
             ("changes", Value::Object(changes)) if patches => {
                 for (file, change) in changes {
@@ -107,7 +110,7 @@ pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
                     named.edit(edit);
                 }
             }
-            ("pattern", Value::String(pattern)) if tool == "glob" => named.pattern(pattern),
+            ("pattern", Value::String(pattern)) if tool == "glob" => named.pattern(from, pattern),
             (key, value) => named.argument(key, value, beside.unwrap_or_default()),
         }
     }
@@ -151,21 +154,20 @@ impl NamedFiles {
         }
     }
 
-    /// The folder a pattern starts from. A relative one starts from the call's
-    /// own path. One that climbs out, or could expand to another start, is not
+    /// The folder a pattern starts in, `from` the call's own path. One that climbs out, or could expand to another start, is not
     /// understood.
-    fn pattern(&mut self, pattern: &str) {
+    fn pattern(&mut self, from: Option<&str>, pattern: &str) {
         let odd = ["..", "~", "{/", ",/"];
         self.whole &= !odd.iter().any(|odd| pattern.contains(odd));
-        let path = Path::new(pattern);
-        if !path.has_root() {
-            return;
-        }
-        let literal = path.components().take_while(|part| {
+        let literal = Path::new(pattern).components().take_while(|part| {
             let text = part.as_os_str().to_string_lossy();
             *part != Component::ParentDir && !text.contains(['*', '?', '[', '{'])
         });
-        if let Some(folder) = literal.collect::<PathBuf>().to_str() {
+        let literal: PathBuf = literal.collect();
+        if literal.as_os_str().is_empty() {
+            return;
+        }
+        if let Some(folder) = Path::new(from.unwrap_or(".")).join(literal).to_str() {
             self.file(folder);
         }
     }

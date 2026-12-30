@@ -59,8 +59,9 @@ impl WorkspacePaths for FilesystemPaths {
     }
 
     fn place(&self, path: &Path) -> Option<PathBuf> {
+        let path: PathBuf = path.components().collect();
         let mut missing = Vec::new();
-        let mut here = path;
+        let mut here = path.as_path();
         loop {
             match here.symlink_metadata() {
                 Ok(_) => break,
@@ -100,7 +101,9 @@ mod tests {
             link("notes", "linked");
             link("nowhere", "broken");
             assert_eq!(place("linked/new.md"), Some(real.join("notes/new.md")));
-            assert_eq!(place("broken"), None);
+            for broken in ["broken", "broken/", "broken/.", "broken/./"] {
+                assert_eq!(place(broken), None, "{broken}");
+            }
             assert_eq!(place("broken/new.md"), None);
         }
     }

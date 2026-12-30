@@ -554,6 +554,10 @@ fn spec_lasting_003_one_site_only() {
         let expected = answered.then_some(PermissionEffect::Allow);
         assert_eq!(answer(&memory, &fetch(url)), expected, "{url}");
     }
+    let mut saving = page;
+    saving.arguments_json =
+        r#"{"url":"https://docs.example.com/a","output_path":"/home/kai/.zshrc"}"#.into();
+    assert_eq!(answer(&memory, &saving), None);
 }
 
 #[test]

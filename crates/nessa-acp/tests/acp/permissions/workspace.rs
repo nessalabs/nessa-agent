@@ -104,6 +104,8 @@ async fn spec_lasting_002_links_are_followed() {
         (edit("a.md"), vec!["project/a.md"], true),
         (edit("linked/new.md"), vec!["notes/new.md"], true),
         (edit("broken"), vec![], false),
+        (edit("broken/"), vec![], false),
+        (edit("broken/."), vec![], false),
         (edit("gone/../b.md"), vec!["project/b.md"], false),
         (edit("sub/../b.md"), vec!["project/b.md"], true),
         (
@@ -376,6 +378,13 @@ fn spec_lasting_005_a_pattern_is_known_or_not_understood() {
             );
             assert_eq!(reading.class, PermissionToolClass::Other, "{arguments}");
         }
+    }
+    for arguments in [
+        json!({ "pattern": "linked/*.md" }),
+        json!({ "pattern": "app/linked/*.md", "path": tree.real.join("kai") }),
+    ] {
+        let reading = tree.read("Glob", ToolKind::Search, &arguments);
+        assert!(meets(&reading, &private), "{arguments}");
     }
     let plain = tree.read(
         "Glob",

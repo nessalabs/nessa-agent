@@ -46,7 +46,7 @@ command in the project. A saved rule now covers what the question named.
 | --- | --- | --- |
 | a command | that command, letter for letter | the command pushes, is over 1,024 bytes, or the call carries an option Nessa doesn't know |
 | files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | a file's real place can't be read or depends on how `..` is read, a part of the call Nessa doesn't know could name another file, the folder is as wide as a home folder, or a hidden folder or file is in between |
-| a web page | that site | the address has no ordinary host name |
+| a web page | that site | the address has no ordinary host name, or the call carries an option Nessa doesn't know |
 | a connected app's tool, or searching the web | that tool | the name is over 256 bytes, or two tools could share it |
 | a search in files, or a file tool that doesn't say whether it reads or changes | nothing | always |
 | another built-in tool | that tool, for "never" only | the choice is "always" |

@@ -96,7 +96,7 @@ fn spec_lasting_005_a_search_starts_where_its_pattern_does() {
         ("Glob", "/home/kai/Notes/a.md", vec!["/home/kai/Notes/a.md"]),
         ("Glob", "/*", vec!["/"]),
         ("Glob", "../Notes/*", vec!["."]),
-        ("Glob", "src/**/*.rs", vec!["."]),
+        ("Glob", "src/**/*.rs", vec!["./src"]),
         ("Grep", "/home/kai", vec!["."]),
         ("Read", "/home/kai", vec![]),
     ] {

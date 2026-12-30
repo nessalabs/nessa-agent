@@ -161,6 +161,25 @@ fn spec_lasting_003_what_a_page_call_is_about() {
         let saved = site.map(|site| RuleReach::Site(site.to_owned()));
         assert_eq!(reach.narrowest(), saved, "{url}");
     }
+    let url = "https://docs.example.com/a";
+    for (arguments, understood) in [
+        (serde_json::json!({ "url": url, "prompt": "why" }), true),
+        (
+            serde_json::json!({ "url": url, "output_path": "/x" }),
+            false,
+        ),
+        (serde_json::json!({ "url": url, "path": "~/x" }), false),
+        (
+            serde_json::json!({ "url": url, "prompt": { "to": "/x" } }),
+            false,
+        ),
+    ] {
+        for tool in ["WebFetch", "Unheard"] {
+            let reach = call_reach(&call(tool, &arguments.to_string()), "/work");
+            assert_eq!(reach.site().is_some(), understood, "{tool} {arguments}");
+            assert_eq!(reach.host(), here, "{tool} {arguments}");
+        }
+    }
 }
 
 #[test]
