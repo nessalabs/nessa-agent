@@ -391,7 +391,10 @@ it("[SIM-018|test|once] knows a finger that came before many others, and says wh
   await expect(step("d", 1, 0.2)).rejects.toMatchObject({ why: "touchOff" })
 })
 
-function byHand(fails: (type: string, sent: readonly string[]) => Error | undefined) {
+function byHand(
+  fails: (type: string, sent: readonly string[]) => Error | undefined,
+  answered: (sent: string) => Promise<void> = () => Promise.resolve(),
+) {
   let time = 0
   const waits: { until: number; go: () => void }[] = []
   const sent: string[] = []
@@ -400,8 +403,9 @@ function byHand(fails: (type: string, sent: readonly string[]) => Error | undefi
     send: (touch) => {
       const { type, edge } = touch as { type: string; edge?: number }
       const error = fails(type, sent)
-      sent.push(edge ? `${type} ${edge}` : type)
-      return error ? Promise.reject(error) : Promise.resolve()
+      const said = edge ? `${type} ${edge}` : type
+      sent.push(said)
+      return error ? Promise.reject(error) : answered(said)
     },
     wait: (ms) => new Promise((go) => waits.push({ until: time + ms, go })),
     now: () => time,
@@ -425,6 +429,37 @@ it("[SIM-018|test|from-the-edge] holds a finger that rests at the bottom edge, a
   await step(1, 0.5)
   await finger.lift()
   expect(sent).toEqual(["begin 3", "move 3", "end 3"])
+})
+
+it("[SIM-018|test|one-finger] puts no finger down until the one before is lifted, however late that is told", async () => {
+  let told = () => {}
+  const begun = new Promise<void>((done) => (told = done))
+  const { finger, sent, passed, step } = byHand(
+    () => undefined,
+    (type) => (type === "begin 3" ? begun : Promise.resolve()),
+  )
+  await step(0, 0.98)
+  await passed(300)
+  await passed(quietMs)
+  const next = finger.step({
+    touch: "b",
+    step: 0,
+    at: { x: 0.5, y: 0.5 },
+    lifted: false,
+  })
+  await passed(0)
+  expect(sent).toEqual(["begin 3"])
+  told()
+  await next
+  expect(sent).toEqual(["begin 3", "end 3", "begin"])
+})
+
+it("[SIM-018|test|one-finger] lifts the first of two fingers that come at once", async () => {
+  const { finger, sent } = byHand(() => undefined)
+  const down = (touch: string) =>
+    finger.step({ touch, step: 0, at: { x: 0.5, y: 0.5 }, lifted: false })
+  await Promise.all([down("a"), down("b")])
+  expect(sent).toEqual(["begin", "end", "begin"])
 })
 
 it("[SIM-018|test|lifted] lifts a finger that is perhaps down, and tries once more when lifting fails", async () => {
@@ -553,11 +588,15 @@ it("[SIM-007|test|buttons] presses the home and the side button", async () => {
 })
 
 it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later letter fails, and that nothing was done when the first does", async () => {
-  const typing = async (text: string, failsAt: number) => {
+  const typing = async (
+    text: string,
+    failsAt: number,
+    why: "refused" | "touchOff" = "refused",
+  ) => {
     let sent = 0
     const next = () =>
       ++sent === failsAt
-        ? Promise.reject(new NotDone("refused", "no"))
+        ? Promise.reject(new NotDone(why, "no"))
         : Promise.resolve({ status: 200, body: {} })
     const simulator = new Simulator({
       get: next,
@@ -575,6 +614,7 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
   expect(await typing("ab", 1)).toMatchObject({ why: "refused" })
   expect(await typing("ab", 3)).toMatchObject({ why: "perhapsDone" })
   expect(await typing("aé", 3)).toMatchObject({ why: "perhapsDone" })
+  expect(await typing("ab", 3, "touchOff")).toMatchObject({ why: "touchOff" })
 })
 
 it("[SIM-007|test|keys] presses the delete and the return key", async () => {

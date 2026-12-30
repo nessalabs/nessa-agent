@@ -38,6 +38,7 @@ const isFar = (from: Spot, to: Spot) =>
 export class Finger {
   #held: Held | undefined
   #left: Held | undefined
+  #lifting: Promise<void> | undefined
   readonly #known = new Set<string>()
 
   constructor(private readonly hand: Hand) {}
@@ -58,9 +59,20 @@ export class Finger {
     void this.#liftWhenQuiet(held)
   }
 
-  async lift(): Promise<void> {
-    const held = this.#held ?? this.#left
+  lift(): Promise<void> {
+    const held = this.#held
     this.#held = undefined
+    const lifted = this.#liftAfter(this.#lifting, held)
+    this.#lifting = lifted.catch(() => {})
+    return lifted
+  }
+
+  async #liftAfter(
+    before: Promise<void> | undefined,
+    last: Held | undefined,
+  ): Promise<void> {
+    await before
+    const held = last ?? this.#left
     this.#left = undefined
     await held?.down?.catch(() => {})
     if (held?.downAt === undefined) return
@@ -76,9 +88,10 @@ export class Finger {
 
   async #begin(touch: string, first: Spot): Promise<Held | undefined> {
     if (this.#known.has(touch)) return undefined
-    await this.lift()
     const { screen, now } = this.hand
+    await this.lift()
     const shown = await screen()
+    while (this.#held) await this.lift()
     this.#learn(touch)
     this.#held = { screen: shown, began: now(), touch, first, at: first, step: 0 }
     return this.#held

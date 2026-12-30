@@ -255,6 +255,7 @@ async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
     return await step()
   } catch (error) {
+    if (error instanceof NotDone && error.why === "touchOff") throw error
     throw new NotDone("perhapsDone", wordsOf(error))
   }
 }
