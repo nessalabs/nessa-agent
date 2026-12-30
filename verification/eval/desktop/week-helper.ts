@@ -108,11 +108,7 @@ export async function openWeekHelper(
   await openChat(page, conversationId)
   await page.keyboard.press("ControlOrMeta+KeyK")
   await page.locator('[role="dialog"] input').fill("Week helper")
-  await page
-    .getByRole("option", { name: /Week helper/ })
-    .first()
-    .waitFor()
-  await page.keyboard.press("Enter")
+  await page.getByRole("option", { name: "Week helper App", exact: true }).click()
   const inside = page
     .locator(`[data-app-pane="${WEEK_HELPER}"]`)
     .frameLocator(`iframe[data-mounted-app-frame="${WEEK_HELPER}"]`)

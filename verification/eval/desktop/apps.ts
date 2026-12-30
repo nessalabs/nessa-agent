@@ -188,6 +188,7 @@ export async function openPagePlugin(
     { pluginId: appId, sidebar: true },
     { requestId: randomUUID() },
   )
+  await page.reload()
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page
     .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)

@@ -80,3 +80,24 @@ fn fast_direct_heartbeat() {
     assert_eq!(told(&mut changed, 1, 0), Quiet::Ask);
     assert_eq!(told(&mut changed, 60_000, 0), Quiet::Wait);
 }
+
+#[test]
+fn spec_call_012_a_wait_never_passes_the_end_of_its_step() {
+    const SLACK_MS: u64 = 20;
+    let mut silent = Silence::new(0, DIRECT);
+    let mut now_ms = 0;
+    loop {
+        match told(&mut silent, now_ms, 0) {
+            Quiet::Gone => break,
+            Quiet::Wait | Quiet::Ask => now_ms += silent.wait_ms(now_ms, 100) + SLACK_MS,
+        }
+    }
+    let steps = DIRECT.before_ask + DIRECT.for_answer;
+    assert_eq!(now_ms, steps * (DIRECT.step_ms + SLACK_MS));
+
+    let step = Silence::new(0, DIRECT);
+    assert_eq!(
+        [0, 150, 200, 900].map(|now_ms| step.wait_ms(now_ms, 100)),
+        [100, 50, 1, 1]
+    );
+}
