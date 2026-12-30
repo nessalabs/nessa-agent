@@ -402,7 +402,7 @@ export function ArtifactDocument({
   const commit = useCallback(
     async function commitOnce(cause: "done" | "close", again = false): Promise<void> {
       if (!drafts) return
-      if (!live && editing && editor.current) {
+      if (!again && !live && editing && editor.current) {
         const latest = editor.current.getMarkdown()
         if (latest !== loadedText.current)
           edit(latest, loadedBaseRef.current ?? shownBase)

@@ -899,3 +899,43 @@ it("[ARTIFACT-006|test|flush-keeps-frozen-base] commits against the editor's fro
     },
   ])
 })
+
+it("[ARTIFACT-006|test|merge-retry-does-not-overwrite] does not overwrite a merged draft with stale editor text during the post-merge retry", async () => {
+  const { artifacts, held, followers, edited, press } = await shown({
+    live: false,
+    mode: "editing",
+  })
+  await act(async () => void artifacts.publish(key, "# One, agent\n\nTwo\n", "agent"))
+  await act(async () => {})
+  await act(async () => editors.plainWrite("# One\n\nTwo mine\n"))
+  let commits = 0
+  held.commit = () => {
+    commits += 1
+    if (commits === 1) {
+      held.draft = {
+        key,
+        mimeType: file.mediaType,
+        baseVersion: 2,
+        baseText: "# One, agent\n\nTwo\n",
+        text: "# One, agent\n\nTwo mine\n",
+        kept: [],
+        merge: undefined,
+        phase: "editing",
+        sent: undefined,
+        refusal: undefined,
+        unsaved: false,
+      }
+      followers.forEach((listener) => listener())
+      return { kind: "merged" }
+    }
+    return { kind: "committed", version: 3 }
+  }
+  await press("edit")
+  expect(commits).toBe(2)
+  expect(edited).toEqual([
+    {
+      base: { version: 1, text: words },
+      text: "# One\n\nTwo mine\n",
+    },
+  ])
+})
