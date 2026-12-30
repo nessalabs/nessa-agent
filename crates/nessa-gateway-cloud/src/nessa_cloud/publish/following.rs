@@ -8,7 +8,7 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_cloud_contract::{PageKind, PageRole};
 use nessa_publish::{
-    application::{Caller, KeptUp, Ledger, LedgerUnavailable, Pages},
+    application::{By, Caller, KeptUp, Ledger, LedgerUnavailable, Newest, Pages},
     domain::PageRecord,
 };
 use nessa_publish_core::pace;
@@ -20,13 +20,25 @@ const SETTLES: Duration = Duration::from_secs(2);
 const LOOKS_AGAIN: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(2 * 60 * 60);
 const MOST_DOUBLINGS: u32 = 7;
-const DAY: Duration = Duration::from_millis(pace::DAY_MS);
+const NOT_SHOWN_RESTS: Duration = Duration::from_secs(10 * 60);
+const LONGEST_PACE_LOOK: Duration = Duration::from_secs(10 * 60);
 const FOLLOWS: &str = "page-follows-document";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
     pub organization: String,
-    pub newest: u32,
+    pub newest: Newest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DaysPublishes {
+    pub used: u64,
+    pub most: u64,
+}
+
+#[async_trait]
+pub trait PublishesToday: Send + Sync {
+    async fn today(&self) -> Option<DaysPublishes>;
 }
 
 #[async_trait]
@@ -45,7 +57,10 @@ impl WrittenDocs for ArtifactStore {
         let artifact = self.artifact(id).await.map_err(|_| LedgerUnavailable)?;
         Ok(artifact.map(|artifact| Written {
             organization: artifact.owner.owner.organization().as_str().to_owned(),
-            newest: artifact.newest.number,
+            newest: Newest {
+                version: artifact.newest.number,
+                saved_at_ms: artifact.newest.recorded_at_ms,
+            },
         }))
     }
 
@@ -59,20 +74,22 @@ pub struct PagesFollow {
     pub ledger: Arc<dyn Ledger>,
     pub docs: Arc<dyn WrittenDocs>,
     pub signed_in: Arc<SignedIn>,
-}
-
-struct Failed {
-    version: u32,
-    times: u32,
-    until: Instant,
+    pub publishes: Arc<dyn PublishesToday>,
 }
 
 #[derive(Default)]
 struct Kept {
     account: Option<String>,
     settled: HashMap<String, u32>,
-    failed: HashMap<String, Failed>,
-    sent: Vec<Instant>,
+    rests: HashMap<String, Rest>,
+    tried: HashMap<String, Instant>,
+    last_sent: Option<Instant>,
+    paced_until: Option<Instant>,
+}
+
+struct Rest {
+    failures: u32,
+    until: Instant,
 }
 
 impl Kept {
@@ -85,40 +102,44 @@ impl Kept {
         }
     }
 
-    fn may_send(&mut self) -> bool {
-        let now = clock::now();
-        self.sent.retain(|at| now - *at < DAY);
-        let since = self.sent.last().map_or(u64::MAX, |last| {
-            u64::try_from((now - *last).as_millis()).unwrap_or(u64::MAX)
-        });
-        pace::wait_ms(self.sent.len(), since) == 0
+    fn rests(&self, page: &str) -> bool {
+        self.rests
+            .get(page)
+            .is_some_and(|rest| clock::now() < rest.until)
     }
 
-    fn rests(&self, page: &str, version: u32) -> bool {
-        self.failed
-            .get(page)
-            .is_some_and(|failed| failed.version == version && clock::now() < failed.until)
+    fn is_paced(&self) -> bool {
+        self.paced_until.is_some_and(|until| clock::now() < until)
+    }
+
+    fn may_send(&mut self, today: Option<DaysPublishes>) -> bool {
+        let since = self.last_sent.map_or(u64::MAX, |last| {
+            u64::try_from((clock::now() - last).as_millis()).unwrap_or(u64::MAX)
+        });
+        let wait = today.map_or(LOOKS_AGAIN, |today| {
+            Duration::from_millis(pace::wait_ms(today.used, today.most, since))
+        });
+        if wait.is_zero() {
+            return true;
+        }
+        self.paced_until = Some(clock::now() + wait.min(LONGEST_PACE_LOOK));
+        false
     }
 
     fn settle(&mut self, page: &str, version: u32) {
-        self.failed.remove(page);
+        self.rests.remove(page);
         self.settled.insert(page.to_owned(), version);
     }
 
-    fn fail(&mut self, page: &str, version: u32) {
-        let before = self.failed.get(page);
-        let times = before
-            .filter(|failed| failed.version == version)
-            .map_or(0, |failed| failed.times + 1);
-        let rest = LOOKS_AGAIN * 2_u32.pow(times.min(MOST_DOUBLINGS));
-        self.failed.insert(
-            page.to_owned(),
-            Failed {
-                version,
-                times,
-                until: clock::now() + rest.min(LONGEST_REST),
-            },
-        );
+    fn rest(&mut self, page: &str, failures: u32, rest: Duration) {
+        let until = clock::now() + rest;
+        self.rests.insert(page.to_owned(), Rest { failures, until });
+    }
+
+    fn fail(&mut self, page: &str) {
+        let failures = self.rests.get(page).map_or(0, |rest| rest.failures);
+        let rest = LOOKS_AGAIN * 2_u32.pow(failures.min(MOST_DOUBLINGS));
+        self.rest(page, failures + 1, rest.min(LONGEST_REST));
     }
 }
 
@@ -153,60 +174,71 @@ impl PagesFollow {
         };
         let account = pass.session().account.clone();
         kept.of(&account);
+        let mut records = self.ledger.pages(&account).await?;
+        records.retain(|record| record.role == PageRole::Owner && record.kind == PageKind::Doc);
+        records.sort_by_key(|record| kept.tried.get(&record.page).copied());
         let mut is_done = true;
-        for record in self.ledger.pages(&account).await? {
-            if record.role == PageRole::Owner && record.kind == PageKind::Doc {
-                is_done &= self.keep_up(kept, &record).await?;
-            }
+        for record in &records {
+            is_done &= self.keep_up(kept, record).await;
         }
         Ok(is_done)
     }
 
-    async fn keep_up(
-        &self,
-        kept: &mut Kept,
-        record: &PageRecord,
-    ) -> Result<bool, LedgerUnavailable> {
+    async fn keep_up(&self, kept: &mut Kept, record: &PageRecord) -> bool {
         let page = record.page.as_str();
-        let Some(Written {
-            organization,
-            newest,
-        }) = self.docs.written(&record.artifact).await?
-        else {
-            return Ok(true);
+        let written = match self.docs.written(&record.artifact).await {
+            Ok(Some(written)) => written,
+            Ok(None) => return true,
+            Err(_) => {
+                tracing::warn!(page, "a page's document could not be read");
+                return false;
+            }
         };
-        if kept.settled.get(page).is_some_and(|last| *last >= newest) {
-            return Ok(true);
+        let newest = written.newest;
+        if kept
+            .settled
+            .get(page)
+            .is_some_and(|last| *last >= newest.version)
+        {
+            return true;
         }
-        if kept.rests(page, newest) || !kept.may_send() {
-            return Ok(false);
+        if kept.is_paced() || kept.rests(page) || !self.pages.is_carried(page) {
+            return false;
+        }
+        if !kept.may_send(self.publishes.today().await) {
+            return false;
         }
         let caller = Caller {
-            organization,
+            organization: written.organization,
             principal: record.owner.clone(),
             credential: FOLLOWS.to_owned(),
-            agent: None,
+            by: By::Gateway,
         };
+        kept.tried.insert(page.to_owned(), clock::now());
         match self.pages.keep_up(&caller, record, newest).await {
             Ok(KeptUp::Published) => {
-                kept.sent.push(clock::now());
-                kept.settle(page, newest);
-                Ok(true)
+                kept.last_sent = Some(clock::now());
+                kept.settle(page, newest.version);
+                true
             }
             Ok(KeptUp::Already) => {
-                kept.settle(page, newest);
-                Ok(true)
+                kept.settle(page, newest.version);
+                true
             }
-            Ok(KeptUp::NotFollowing) => Ok(false),
+            Ok(KeptUp::NotFollowing) => {
+                kept.rest(page, 0, NOT_SHOWN_RESTS);
+                false
+            }
             Err(problem) => {
                 tracing::warn!(
                     page,
-                    version = newest,
+                    version = newest.version,
                     cause = problem.cause(),
                     "a page was not brought up to its document"
                 );
-                kept.fail(page, newest);
-                Ok(false)
+                kept.last_sent = Some(clock::now());
+                kept.fail(page);
+                false
             }
         }
     }

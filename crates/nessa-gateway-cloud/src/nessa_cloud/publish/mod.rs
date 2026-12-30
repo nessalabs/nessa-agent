@@ -9,5 +9,5 @@ pub use accounts::{Opened, PublishingAccounts, SignedInAccounts};
 pub use agent::{Approvers, PagesForAgents};
 pub use artifacts::ConversationArtifacts;
 pub use audit::DurablePagesAudit;
-pub use following::{PagesFollow, Written, WrittenDocs};
+pub use following::{DaysPublishes, PagesFollow, PublishesToday, Written, WrittenDocs};
 pub use randomness::SystemRandomness;

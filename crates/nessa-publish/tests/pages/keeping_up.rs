@@ -1,9 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use crate::support::*;
-use nessa_cloud_contract::LivePage;
+use nessa_cloud_contract::{LivePage, PageStanding};
 use nessa_publish::{
-    application::{Follows, KeptUp, PageView, Session, SetAccess, SharedContent},
+    application::{
+        Follows, KeptUp, LiveSettings, Newest, PageView, Publish, Session, SetAccess,
+        SharedContent, Want,
+    },
     domain::{Access, Page, PageProblem, PageRecord},
 };
 
@@ -41,7 +44,11 @@ impl Followed {
         let carries = Arc::new(Carries(Mutex::new(Some(Follows::Following))));
         fixture.world.shared = carries.clone();
         fixture.restart();
-        let view = fixture.published("plan", access).await;
+        let mut publish = first("request_first", "plan", access);
+        if let Want::First(first) = &mut publish.want {
+            first.together = true;
+        }
+        let view = fixture.pages.publish(&caller(), &publish).await.unwrap();
         (Self { fixture, carries }, view)
     }
 
@@ -51,7 +58,15 @@ impl Followed {
         pages.remove(0)
     }
 
-    async fn keep_up(&self, newest: u32) -> Result<KeptUp, PageProblem> {
+    async fn keep_up(&self, version: u32) -> Result<KeptUp, PageProblem> {
+        self.keep_up_saved(version, 0).await
+    }
+
+    async fn keep_up_saved(&self, version: u32, saved_at_ms: u64) -> Result<KeptUp, PageProblem> {
+        let newest = Newest {
+            version,
+            saved_at_ms,
+        };
         let record = self.record().await;
         self.fixture.pages.keep_up(&caller(), &record, newest).await
     }
@@ -118,10 +133,45 @@ async fn spec_pagepub_025_going_back_to_an_earlier_version_is_left_alone() {
         .await
         .unwrap();
     assert_eq!(back.artifact_version, Some(1));
+    let PageStanding::Live { since_ms, .. } = back.page.standing else {
+        panic!("not live");
+    };
     assert_eq!(followed.keep_up(2).await, Ok(KeptUp::Already));
+    let held_back = followed.keep_up_saved(3, since_ms - 1).await;
+    assert_eq!(held_back, Ok(KeptUp::Already));
     assert_eq!(followed.shown(&first).await.artifact_version, Some(1));
-    assert_eq!(followed.keep_up(3).await, Ok(KeptUp::Published));
+    let written_since = followed.keep_up_saved(3, since_ms + 1).await;
+    assert_eq!(written_since, Ok(KeptUp::Published));
     assert_eq!(followed.shown(&first).await.artifact_version, Some(3));
+}
+
+#[tokio::test]
+async fn spec_pagepub_025_nothing_goes_live_with_the_switch_off() {
+    for carried in [Follows::Following, Follows::Waiting] {
+        let (followed, first) = Followed::page(Access::Private).await;
+        *followed.carries.0.lock().unwrap() = Some(carried);
+        let mut off = ask("request_off", &first);
+        off.change = first.live.as_ref().unwrap().revision;
+        let settings = LiveSettings {
+            together: false,
+            anyone: None,
+        };
+        let pages = &followed.fixture.pages;
+        pages.set_live(&caller(), &off, settings).await.unwrap();
+        assert_eq!(followed.keep_up(2).await, Ok(KeptUp::NotFollowing));
+        let shown = followed.shown(&first).await;
+        assert_eq!(shown.artifact_version, Some(1));
+        let waited = Publish {
+            want: Want::Follow {
+                page: shown.page.page.clone(),
+                change: shown.page.revision,
+            },
+            ..again("request_waited", "plan", 2, &shown)
+        };
+        let refused = pages.publish(&caller(), &waited).await;
+        assert!(matches!(refused, Err(PageProblem::Stale(_))), "{refused:?}");
+        assert_eq!(followed.fixture.cloud.switches().len(), 1);
+    }
 }
 
 #[tokio::test]

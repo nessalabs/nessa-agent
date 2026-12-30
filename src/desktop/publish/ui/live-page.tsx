@@ -99,10 +99,10 @@ export function LiveDoc({
         onAccess={live.onAsk}
       />
       <PageLinkRow {...live} />
-      <ReadyVersion {...live} />
       <div className="publish-rows">
         <DocRules {...live} />
       </div>
+      <ReadyVersion {...live} />
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} email={email} />
       <div className="publish-foot">
@@ -137,8 +137,10 @@ export function DocRules({ sharing, page }: Pick<LiveProps, "sharing" | "page">)
 function followNote(page: PublishedPage): string | undefined {
   if (keepsUp(page) === "waiting")
     return "Nessa is reconnecting. People see your changes once it’s back."
-  const isCut =
-    page.state === "live" && page.together.on && page.together.follows === "stopped"
+  if (page.state !== "live") return undefined
+  if (!page.together.on)
+    return "People see your changes when you press Update, and only you can type on the page."
+  const isCut = page.together.follows === "stopped"
   return isCut ? "Your changes aren’t reaching people right now." : undefined
 }
 

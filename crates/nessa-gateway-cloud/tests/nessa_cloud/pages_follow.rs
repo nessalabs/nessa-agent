@@ -10,8 +10,8 @@ use nessa_cloud_contract::{LivePage, PageOptions};
 use nessa_publish::{
     application::{
         Account, AccountProblem, Accounts, ArtifactProblem, ArtifactVersion, ArtifactVersions,
-        AuditRecord, AuditUnavailable, Caller, Follows, Ledger, LedgerUnavailable, PageView, Pages,
-        PagesAudit, Publish, PublishFirst, Session, SharedContent, Want, World,
+        AuditRecord, AuditUnavailable, By, Caller, Follows, Ledger, LedgerUnavailable, Newest,
+        PageView, Pages, PagesAudit, Publish, PublishFirst, Session, SharedContent, Want, World,
     },
     domain::{Access, Page, PageProblem, PageRecord},
     infrastructure::{
@@ -22,7 +22,9 @@ use nessa_publish::{
 use nessa_timer::clock;
 use tokio::{sync::watch, task::JoinHandle};
 
-use crate::nessa_cloud::publish::{PagesFollow, Written, WrittenDocs};
+use crate::nessa_cloud::publish::{
+    DaysPublishes, PagesFollow, PublishesToday, Written, WrittenDocs,
+};
 
 const ACCOUNT: &str = "user_1";
 const HOUR: Duration = Duration::from_secs(60 * 60);
@@ -36,7 +38,10 @@ impl WrittenDocs for Doc {
     async fn written(&self, _artifact: &str) -> Result<Option<Written>, LedgerUnavailable> {
         Ok(Some(Written {
             organization: "org_1".into(),
-            newest: u32::try_from(*self.newest.borrow()).unwrap(),
+            newest: Newest {
+                version: u32::try_from(*self.newest.borrow()).unwrap(),
+                saved_at_ms: 0,
+            },
         }))
     }
 
@@ -112,6 +117,18 @@ impl PagesAudit for Told {
     }
 }
 
+struct OfCloud(Arc<PagesStandIn>);
+
+#[async_trait]
+impl PublishesToday for OfCloud {
+    async fn today(&self) -> Option<DaysPublishes> {
+        Some(DaysPublishes {
+            used: self.0.switches().len() as u64,
+            most: 20,
+        })
+    }
+}
+
 struct Followed {
     doc: Arc<Doc>,
     carried: Arc<Carried>,
@@ -128,7 +145,7 @@ fn owner() -> Caller {
         organization: "org_1".into(),
         principal: "owner".into(),
         credential: "window".into(),
-        agent: None,
+        by: By::Person,
     }
 }
 
@@ -183,6 +200,7 @@ impl Followed {
             pages: pages.clone(),
             ledger,
             docs: doc.clone(),
+            publishes: Arc::new(OfCloud(cloud.clone())),
             signed_in: Arc::new(SignedIn::new(Arc::new(sign_ins))),
         };
         Self {
@@ -233,7 +251,7 @@ async fn spec_pagepub_025_a_page_is_brought_up_to_its_document_without_a_press()
     let told = followed.told.0.lock().unwrap();
     let last = told.last().unwrap();
     assert_eq!(last.caller.principal, "owner");
-    assert_eq!(last.caller.credential, "page-follows-document");
+    assert_eq!(last.caller.by, By::Gateway);
 }
 
 #[tokio::test(start_paused = true)]
@@ -260,14 +278,27 @@ async fn spec_pagepub_025_a_failed_version_is_tried_again_and_rests_in_between()
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_pagepub_025_typing_all_day_stays_under_the_days_limit_and_ends_up_whole() {
+async fn spec_pagepub_025_newer_versions_do_not_end_the_rest_after_a_failure() {
     let followed = Followed::new().await;
-    let mut version = 1;
+    for _ in 0..1000 {
+        followed.cloud.next(Operation::Switch, Fault::NeverSent);
+    }
+    let before = followed.told.0.lock().unwrap().len();
+    for _ in 0..24 {
+        followed.typed();
+        clock::sleep(Duration::from_secs(5 * 60)).await;
+    }
+    let told = followed.told.0.lock().unwrap().len() - before;
+    assert!((2..=14).contains(&told), "{told}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_pagepub_025_typing_all_day_leaves_presses_in_the_days_limit() {
+    let followed = Followed::new().await;
     for _ in 0..12 * 24 {
-        version = followed.typed();
+        followed.typed();
         clock::sleep(Duration::from_secs(5 * 60)).await;
     }
     let switched = followed.cloud.switches().len();
-    assert!((10..=19).contains(&switched), "{switched}");
-    followed.shows(version, 3 * HOUR).await;
+    assert!((12..=16).contains(&switched), "{switched}");
 }

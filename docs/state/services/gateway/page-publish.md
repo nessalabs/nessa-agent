@@ -81,8 +81,9 @@ stateDiagram-v2
   the page, so its request id stays saved and the next try uses it again.
 - **A followed document asks by itself.** While typing is carried to a document's
   page, the gateway asks for each newer version through this same machine, over
-  the revision it just read. It never asks for a version that was live once
-  (PAGEPUB-025).
+  the revision it just read. It reads the page's live switch before sending and
+  again before the switch to the new version, and stops when it is off. After
+  going back, it asks only for a version saved later (PAGEPUB-025).
 - Work for one artifact takes turns, in memory. Any call may still arrive late
   or twice.
 

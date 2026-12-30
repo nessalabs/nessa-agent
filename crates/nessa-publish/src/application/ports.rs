@@ -333,7 +333,14 @@ pub struct Caller {
     pub organization: String,
     pub principal: String,
     pub credential: String,
-    pub agent: Option<String>,
+    pub by: By,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum By {
+    Person,
+    Agent(String),
+    Gateway,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

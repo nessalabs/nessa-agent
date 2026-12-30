@@ -2,6 +2,7 @@
 
 pub mod bounds;
 pub mod content;
+pub mod follow;
 pub mod pace;
 mod publish;
 

@@ -66,6 +66,7 @@ pub(in super::super) fn compose(
         }
     };
     let gate = Arc::new(BuildersGate::default());
+    let publishes = accounts.clone();
     let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
@@ -84,6 +85,7 @@ pub(in super::super) fn compose(
             ledger,
             docs: Arc::new(docs),
             signed_in,
+            publishes,
         });
     let agent_pages: Arc<dyn AgentPages> = Arc::new(PagesForAgents::new(
         pages.clone(),
