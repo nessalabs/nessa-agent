@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_publish::application::{
-    AuditRecord, AuditUnavailable, CardAnswer, Found, Outcome, PageAct, PagesAudit,
+    AuditRecord, AuditUnavailable, By, CardAnswer, Found, Outcome, PageAct, PagesAudit,
 };
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
@@ -32,11 +32,18 @@ impl DurablePagesAudit {
             "decidedOnChange": record.decided_on,
             "before": record.found.as_ref().map(before),
             "initiator": {
-                "kind": if record.caller.agent.is_some() { "agent" } else { "person" },
+                "kind": match &record.caller.by {
+                    By::Person => "person",
+                    By::Agent(_) => "agent",
+                    By::Gateway => "gateway",
+                },
                 "organizationId": record.caller.organization,
                 "principalId": record.caller.principal,
                 "credentialId": record.caller.credential,
-                "agentId": record.caller.agent,
+                "agentId": match &record.caller.by {
+                    By::Agent(agent) => Some(agent),
+                    By::Person | By::Gateway => None,
+                },
             },
             "act": act(&record.act),
             "outcome": outcome(&record.outcome),

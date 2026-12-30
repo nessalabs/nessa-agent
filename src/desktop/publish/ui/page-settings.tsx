@@ -15,7 +15,7 @@ import { AccessRow, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PageBuilders, PageClash } from "./builders"
 import { DeletePage } from "./delete-page"
-import { AppRules, type LiveProps } from "./live-page"
+import { AppRules, DocRules, type LiveProps } from "./live-page"
 import { AccessAsk, type Asked } from "./mode-ask"
 import { PageLinkRow } from "./page-link"
 import { AppPeople, PeopleList } from "./page-people"
@@ -209,13 +209,16 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
         {page.kind === "app" ? (
           <AppRules {...live} />
         ) : (
-          <AccessRow
-            kind="doc"
-            access={page.access}
-            fixed={accessFixed(page)}
-            disabled={busy}
-            onAccess={live.onAsk}
-          />
+          <>
+            <AccessRow
+              kind="doc"
+              access={page.access}
+              fixed={accessFixed(page)}
+              disabled={busy}
+              onAccess={live.onAsk}
+            />
+            <DocRules {...live} />
+          </>
         )}
         {page.badge ? (
           <SettingRow name="Made with Nessa badge">

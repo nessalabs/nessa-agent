@@ -99,6 +99,9 @@ export function LiveDoc({
         onAccess={live.onAsk}
       />
       <PageLinkRow {...live} />
+      <div className="publish-rows">
+        <DocRules {...live} />
+      </div>
       <ReadyVersion {...live} />
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} email={email} />
@@ -108,6 +111,45 @@ export function LiveDoc({
       </div>
     </ShareFrame>
   )
+}
+
+export function DocRules({ sharing, page }: Pick<LiveProps, "sharing" | "page">) {
+  const { together } = pageAsPressed(page, openChange(sharing.change))
+  const note = followNote(page)
+  return (
+    <SwitchRow
+      name="Show changes as you make them"
+      {...(note === undefined ? {} : { note })}
+      on={together.on}
+      disabled={isBusy(sharing)}
+      onChange={(on) =>
+        sharing.send({
+          kind: "set_together",
+          pageId: page.pageId,
+          on,
+          overTogether: page.together.change,
+        })
+      }
+    />
+  )
+}
+
+export function followNote({
+  state,
+  together,
+}: Pick<PublishedPage, "state" | "together">): string | undefined {
+  if (state !== "live") return undefined
+  if (!together.on) return "Changes wait for Update. Only you can type on the page."
+  switch (together.follows) {
+    case "following":
+      return "The page stays up to date by itself."
+    case "waiting":
+      return "Nessa is reconnecting. People see your changes once it’s back."
+    case "stopped":
+      return "Your changes aren’t reaching people right now."
+    default:
+      return undefined
+  }
 }
 
 export function shareNote({ access }: PublishedPage): string {

@@ -117,6 +117,7 @@ describe("an agent's question before it publishes", () => {
     )
     expect(host.textContent).toContain("Update Trip planner?")
     expect(host.textContent).toContain("Version 4 goes live. Only people you add can")
+    expect(host.textContent).toContain("They see later changes as they’re made.")
     expect(button("Update").disabled).toBe(false)
   })
 

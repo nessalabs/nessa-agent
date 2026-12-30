@@ -25,6 +25,13 @@
   margin-top: max(0px, calc(50dvh - 230px));
 }
 
+.publish-dialog:has(.publish-gap) {
+  --publish-top: max(0px, calc(50dvh - 330px));
+  align-self: flex-start;
+  margin-top: var(--publish-top);
+  max-height: calc(100% - var(--publish-top));
+}
+
 .publish-panel {
   display: flex;
   flex-direction: column;

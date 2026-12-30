@@ -8,6 +8,7 @@ import type {
   PageKind,
   PublishRules,
   PublishOffer,
+  PageFollows,
   ReadyVersion,
 } from "../../../publish/model/page"
 import type { PageClash } from "../../../publish/model/clash"
@@ -54,6 +55,8 @@ interface Scene {
   readonly asleep?: boolean
   readonly unused?: boolean
   readonly notesPrivate?: boolean
+  readonly notesUnpublished?: boolean
+  readonly notesEdited?: PageFollows
   readonly notesCopy?: Exclude<CopyState, "off">
 }
 
@@ -113,6 +116,10 @@ const scenes = {
   "people-history": live,
   "doc-live": live,
   "doc-share": privateNotes,
+  "doc-first": { notesUnpublished: true },
+  "doc-edited": { ...privateNotes, notesEdited: "following" },
+  "doc-waiting": { ...privateNotes, notesEdited: "waiting" },
+  "doc-cut": { ...privateNotes, notesEdited: "stopped" },
   "build-builders": { draft: true, trip: "ready" },
   "build-draft": { draft: true, trip: "ready" },
   "build-merge": { trip: "clash" },
@@ -336,7 +343,7 @@ function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
   const trip = scene.trip ?? "live"
   return [
     ...(trip === "unpublished" ? [] : [tripPage(scene, now)]),
-    notesPage(scene, now),
+    ...(scene.notesUnpublished ? [] : [notesPage(scene, now)]),
     plainPage(tripArtifacts.sprint, "Sprint board", "app", "sprint-board", now - day, [
       owner,
       person("Maya", "edit", { here: false }),
@@ -381,7 +388,7 @@ function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
 }
 
 function notesPage(scene: Scene, now: number): HeldPage {
-  const held = plainPage(
+  const written = plainPage(
     tripArtifacts.notes,
     "Lisbon notes",
     "doc",
@@ -396,15 +403,19 @@ function notesPage(scene: Scene, now: number): HeldPage {
       person("Rita", "view"),
     ],
   )
-  return scene.notesPrivate
-    ? {
-        ...held,
-        page: {
-          ...held.page,
-          ...privateAt("https://nessa.page/p/k7x2m9qp4t3w"),
-        },
-      }
-    : held
+  const { page, newest } = written
+  const { notesEdited: follows, notesPrivate } = scene
+  const placed = notesPrivate
+    ? { ...page, ...privateAt("https://nessa.page/p/k7x2m9qp4t3w") }
+    : page
+  return {
+    ...written,
+    newest: follows ? { version: 2, at: now } : newest,
+    page: {
+      ...placed,
+      together: { ...placed.together, ...(follows ? { follows } : {}) },
+    },
+  }
 }
 
 function plainPage(
