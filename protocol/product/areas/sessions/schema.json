@@ -9336,6 +9336,153 @@
       },
       "required": ["sessionId", "requestId"]
     },
+    "SessionsGetWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the work of a session that has a worktree of its own stands. Read from Git each time.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "SessionsAddWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bring the work in the session's own worktree onto the branch it started from. Open changes are committed on the session's own branch first. When the project's folder is on that branch, its files move along. Nothing a person has open is overwritten. Refused turn_running while the session, or a thread that shares its worktree, works.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionsUndoWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take back what sessions.addWork brought last, and nothing else. Commits made since stay, and the session's own branch keeps the work, so it can be added again. Refused turn_running while the session, or a thread that shares its worktree, works.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionWorkStanding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the work in a session's own worktree stands.",
+      "properties": {
+        "into": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The branch the session started from, which its work goes onto."
+        },
+        "canAdd": {
+          "type": "boolean",
+          "description": "There is work that is not on that branch."
+        },
+        "canUndo": {
+          "type": "boolean",
+          "description": "The last thing that happened to that branch from here was that work was added."
+        }
+      },
+      "required": ["into", "canAdd", "canUndo"]
+    },
+    "SessionsGetWorkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the session's work stands.",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/SessionWorkStanding",
+          "description": "Absent when the session has no worktree of its own on this machine."
+        }
+      },
+      "required": []
+    },
+    "SessionWorkOutcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "nothing_new",
+        "nothing_to_undo",
+        "no_worktree",
+        "other_repository",
+        "worktree_unfinished",
+        "worktree_unreadable",
+        "worktree_on_other_branch",
+        "conflict",
+        "open_edits",
+        "branch_gone",
+        "branch_in_use",
+        "branch_moving",
+        "project_unfinished"
+      ],
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added."
+    },
+    "SessionsWorkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of the work.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The requestId of the command."
+        },
+        "outcome": {
+          "$ref": "#/$defs/SessionWorkOutcome"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "The first files that are in the way, for conflict and open_edits. Paths from the top of the repository."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "files",
+          "description": "True when more files are in the way."
+        }
+      },
+      "required": ["requestId", "outcome", "files", "truncated"]
+    },
     "SessionsSetAgentParams": {
       "type": "object",
       "additionalProperties": false,

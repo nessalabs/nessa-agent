@@ -100,6 +100,9 @@ answered_by_areas! {
     SessionsSetModel
     SessionsSetAgent
     SessionsStartFresh
+    SessionsGetWork
+    SessionsAddWork
+    SessionsUndoWork
     SessionsResetSandbox
     SessionsReorderTurns
     TurnsRemove

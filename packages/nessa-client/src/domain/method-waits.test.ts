@@ -37,6 +37,8 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "sessions.steer": 363_000 + travelMs,
     "artifacts.create": 363_000 + travelMs,
     "sessions.startFresh": 363_000 + travelMs,
+    "sessions.addWork": 120_000 + travelMs,
+    "sessions.undoWork": 120_000 + travelMs,
     "sessions.reorderTurns": 363_000 + travelMs,
     "turns.remove": 363_000 + travelMs,
     "sessions.close": 363_000 + travelMs,

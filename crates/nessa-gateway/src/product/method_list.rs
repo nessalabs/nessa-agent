@@ -314,6 +314,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessions.setModel",
     "sessions.setAgent",
     "sessions.startFresh",
+    "sessions.getWork",
+    "sessions.addWork",
+    "sessions.undoWork",
     "sessions.fork",
     "sessions.getWebhookCursor",
     "sessions.resetWebhookCursor",
@@ -868,6 +871,9 @@ pub enum ProductMethod {
     SessionsSetModel,
     SessionsSetAgent,
     SessionsStartFresh,
+    SessionsGetWork,
+    SessionsAddWork,
+    SessionsUndoWork,
     SessionsFork,
     SessionsGetWebhookCursor,
     SessionsResetWebhookCursor,
@@ -1420,6 +1426,9 @@ impl ProductMethod {
         ProductMethod::SessionsSetModel,
         ProductMethod::SessionsSetAgent,
         ProductMethod::SessionsStartFresh,
+        ProductMethod::SessionsGetWork,
+        ProductMethod::SessionsAddWork,
+        ProductMethod::SessionsUndoWork,
         ProductMethod::SessionsFork,
         ProductMethod::SessionsGetWebhookCursor,
         ProductMethod::SessionsResetWebhookCursor,
@@ -1974,6 +1983,9 @@ impl ProductMethod {
             "sessions.setModel" => Some(ProductMethod::SessionsSetModel),
             "sessions.setAgent" => Some(ProductMethod::SessionsSetAgent),
             "sessions.startFresh" => Some(ProductMethod::SessionsStartFresh),
+            "sessions.getWork" => Some(ProductMethod::SessionsGetWork),
+            "sessions.addWork" => Some(ProductMethod::SessionsAddWork),
+            "sessions.undoWork" => Some(ProductMethod::SessionsUndoWork),
             "sessions.fork" => Some(ProductMethod::SessionsFork),
             "sessions.getWebhookCursor" => Some(ProductMethod::SessionsGetWebhookCursor),
             "sessions.resetWebhookCursor" => Some(ProductMethod::SessionsResetWebhookCursor),
@@ -2528,6 +2540,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => "sessions.setModel",
             ProductMethod::SessionsSetAgent => "sessions.setAgent",
             ProductMethod::SessionsStartFresh => "sessions.startFresh",
+            ProductMethod::SessionsGetWork => "sessions.getWork",
+            ProductMethod::SessionsAddWork => "sessions.addWork",
+            ProductMethod::SessionsUndoWork => "sessions.undoWork",
             ProductMethod::SessionsFork => "sessions.fork",
             ProductMethod::SessionsGetWebhookCursor => "sessions.getWebhookCursor",
             ProductMethod::SessionsResetWebhookCursor => "sessions.resetWebhookCursor",
@@ -3081,6 +3096,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => Some("sessions.change"),
             ProductMethod::SessionsSetAgent => Some("sessions.change"),
             ProductMethod::SessionsStartFresh => Some("sessions.change"),
+            ProductMethod::SessionsGetWork => Some("sessions.read"),
+            ProductMethod::SessionsAddWork => Some("sessions.change"),
+            ProductMethod::SessionsUndoWork => Some("sessions.change"),
             ProductMethod::SessionsFork => Some("sessions.change"),
             ProductMethod::SessionsGetWebhookCursor => Some("sessions.manage"),
             ProductMethod::SessionsResetWebhookCursor => Some("sessions.manage"),
@@ -4022,6 +4040,9 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::SessionsStartFresh => None,
+            ProductMethod::SessionsGetWork => None,
+            ProductMethod::SessionsAddWork => None,
+            ProductMethod::SessionsUndoWork => None,
             ProductMethod::SessionsFork => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4795,6 +4816,8 @@ impl ProductMethod {
                 | Self::SessionsSetModel
                 | Self::SessionsSetAgent
                 | Self::SessionsStartFresh
+                | Self::SessionsAddWork
+                | Self::SessionsUndoWork
                 | Self::SessionsFork
                 | Self::SessionsGetWebhookCursor
                 | Self::SessionsResetWebhookCursor
@@ -5044,6 +5067,8 @@ impl ProductMethod {
                 | Self::SessionsSetModel
                 | Self::SessionsSetAgent
                 | Self::SessionsStartFresh
+                | Self::SessionsAddWork
+                | Self::SessionsUndoWork
                 | Self::SessionsFork
                 | Self::SessionsResetSandbox
                 | Self::SessionsSetProfile
@@ -5433,6 +5458,9 @@ impl ProductMethod {
             ProductMethod::SessionsSetModel => ProductLane::Requests,
             ProductMethod::SessionsSetAgent => ProductLane::Requests,
             ProductMethod::SessionsStartFresh => ProductLane::Requests,
+            ProductMethod::SessionsGetWork => ProductLane::Requests,
+            ProductMethod::SessionsAddWork => ProductLane::Requests,
+            ProductMethod::SessionsUndoWork => ProductLane::Requests,
             ProductMethod::SessionsFork => ProductLane::Requests,
             ProductMethod::SessionsGetWebhookCursor => ProductLane::Requests,
             ProductMethod::SessionsResetWebhookCursor => ProductLane::Requests,
@@ -5921,6 +5949,12 @@ impl ProductMethod {
             }
             ProductMethod::SessionsStartFresh => {
                 within::<nessa_contract_sessions::methods::SessionsStartFresh>()
+            }
+            ProductMethod::SessionsAddWork => {
+                within::<nessa_contract_sessions::methods::SessionsAddWork>()
+            }
+            ProductMethod::SessionsUndoWork => {
+                within::<nessa_contract_sessions::methods::SessionsUndoWork>()
             }
             ProductMethod::SessionsFork => {
                 within::<nessa_contract_sessions::methods::SessionsFork>()
@@ -7023,6 +7057,15 @@ impl ProductMethod {
             }
             ProductMethod::SessionsStartFresh => {
                 decodes::<nessa_contract_sessions::methods::SessionsStartFresh>(params)
+            }
+            ProductMethod::SessionsGetWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsGetWork>(params)
+            }
+            ProductMethod::SessionsAddWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsAddWork>(params)
+            }
+            ProductMethod::SessionsUndoWork => {
+                decodes::<nessa_contract_sessions::methods::SessionsUndoWork>(params)
             }
             ProductMethod::SessionsFork => {
                 decodes::<nessa_contract_sessions::methods::SessionsFork>(params)
