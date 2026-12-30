@@ -207,15 +207,19 @@ fn withdraw_entries(
             }
         }
         let mut statement = transaction
-            .prepare("SELECT DISTINCT stream FROM transcript_progress WHERE receiver = ?1")
+            .prepare(
+                "SELECT stream FROM transcript_progress WHERE receiver = ?1
+                 UNION
+                 SELECT entry_id FROM catalogue_entries WHERE receiver = ?1 AND deleted = 0",
+            )
             .map_err(super::rows::database_error)?;
-        let copied: Vec<String> = statement
+        let saved: Vec<String> = statement
             .query_map(params![receiver], |row| row.get(0))
             .map_err(super::rows::database_error)?
             .collect::<Result<_, _>>()
             .map_err(super::rows::database_error)?;
         drop(statement);
-        for id in copied {
+        for id in saved {
             if present.iter().any(|(kept, _, _)| kept == &id)
                 || withdrawn.iter().any(|gone| gone == &id)
             {
