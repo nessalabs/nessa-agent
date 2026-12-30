@@ -39,6 +39,7 @@ async function shown(given: Partial<ComposerBase> | null) {
                 from: undefined,
                 current: "main",
                 branches: ["main", "older"],
+                whole: true,
                 open: true,
                 onChange,
                 onAsk,
@@ -82,10 +83,11 @@ it("[BASECHOICE-001|component|one-chip-left-of-access] names the project's folde
 })
 
 it("[BASECHOICE-001|component|picks-a-branch] offers the branches of an own worktree", async () => {
-  const { chip, onChange } = await shown({ from: "main" })
+  const { chip, onChange } = await shown({ from: "main", whole: false })
   expect(chip?.textContent).toBe("Own worktreefrom main")
   await press(chip)
   await press(named("menuitem", "Branch from main"))
+  expect(document.body.textContent).toContain("Not all branches are shown")
   await press(named("menuitemradio", "older"))
   expect(onChange).toHaveBeenCalledWith("older")
 })

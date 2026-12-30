@@ -52,6 +52,7 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
       from,
       current: branches?.current,
       branches: branches?.items ?? [],
+      whole: branches?.whole ?? true,
       open: isOpen,
       onChange: (next) =>
         dispatch(

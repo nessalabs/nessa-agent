@@ -175,6 +175,7 @@ function sampleParts(
         "desktop-app": {
           items: ["main", "release", "fix/sign-in-after-a-long-sleep"],
           current: "main",
+          whole: true,
         },
       },
       suggested: sampleStepAgents,

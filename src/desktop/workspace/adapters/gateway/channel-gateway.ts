@@ -189,10 +189,14 @@ export function channelGateway(options: {
     async branches(channelId) {
       const { projects } = await options.connected()
       try {
-        const { items, current } = await projects.listBranches({
+        const { items, current, truncated } = await projects.listBranches({
           projectId: gatewayChannelRef(channelId),
         })
-        return { items, ...(current === undefined ? {} : { current }) }
+        return {
+          items,
+          whole: !truncated,
+          ...(current === undefined ? {} : { current }),
+        }
       } catch (error) {
         if (branchRefusal(error) === undefined) throw error
         return null

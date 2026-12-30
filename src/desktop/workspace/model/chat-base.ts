@@ -3,6 +3,7 @@ import type { FailureDiagnostic } from "./failure"
 export interface ProjectBranches {
   readonly items: readonly string[]
   readonly current?: string
+  readonly whole: boolean
 }
 
 export interface ChatBase {

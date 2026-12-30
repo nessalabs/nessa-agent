@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
+  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
@@ -16,6 +17,7 @@ export interface ComposerBase {
   readonly from: string | undefined
   readonly current: string | undefined
   readonly branches: readonly string[]
+  readonly whole: boolean
   readonly open: boolean
   readonly onChange: (from: string | undefined) => void
   readonly onAsk: () => void
@@ -31,7 +33,7 @@ export function ComposerBasePicker({
   base: ComposerBase
   side: "top" | "bottom"
 }) {
-  const { from, current, branches, open, onChange, onAsk } = base
+  const { from, current, branches, whole, open, onChange, onAsk } = base
   const own = from !== undefined
   const place = own ? "Own worktree" : "Project folder"
   const branch = own ? `from ${from}` : current && `on ${current}`
@@ -91,6 +93,7 @@ export function ComposerBasePicker({
                     </MenuRadioItem>
                   ))}
                 </MenuRadioGroup>
+                {whole ? null : <MenuLabel>Not all branches are shown</MenuLabel>}
               </MenuSubContent>
             </MenuSub>
           </>
