@@ -2,6 +2,7 @@ import { expect, it } from "vitest"
 import {
   newPhoneSession,
   nextStep,
+  onWithoutHelper,
   phoneSession,
   phonesShown,
   standsBeside,
@@ -122,4 +123,72 @@ it("[SIMVIEW-002|test|goes-on-by-itself] keeps the last list through one lost an
     phonesShown(after(listed(), { type: "refused", why: "denied" }), undefined),
   ).toEqual({ kind: "refused", why: "denied" })
   expect(phonesShown(after(lost, listed()), undefined)).toMatchObject({ kind: "phone" })
+})
+
+const isOn: Phone = { ...phone, power: "on" }
+
+it("[SIMVIEW-004|test|already-on] a phone that is on without its helper is made ready, never shown as if it worked", () => {
+  const session = after(listed({ phones: [isOn], missing: "helper" }))
+  expect(onWithoutHelper(session, undefined)).toBe("17")
+  expect(phonesShown(session, undefined)).toMatchObject({ power: "starting" })
+  const begun = phoneSession(session, {
+    type: "start",
+    phoneId: "17",
+    isAlreadyOn: true,
+  })
+  expect(onWithoutHelper(begun, undefined)).toBeUndefined()
+  expect(nextStep(begun, undefined)).toEqual({ do: "install", part: "helper" })
+  const turnedOff = phoneSession(begun, listed())
+  expect(nextStep(turnedOff, undefined)).toBeUndefined()
+  expect(phonesShown(turnedOff, undefined)).toMatchObject({ power: "off" })
+  const trouble = { words: "No network" }
+  const failed = phoneSession(begun, { type: "notStarted", trouble })
+  expect(onWithoutHelper(failed, undefined)).toBeUndefined()
+  expect(phonesShown(failed, undefined)).toMatchObject({ power: "off" })
+  const off = after(listed({ missing: "helper" }))
+  expect(onWithoutHelper(off, undefined)).toBeUndefined()
+  const stopping = phoneSession(session, { type: "stop", phoneId: "17" })
+  expect(onWithoutHelper(stopping, undefined)).toBeUndefined()
+  expect(phonesShown(stopping, undefined)).toMatchObject({ power: "stopping" })
+})
+
+it("[SIMVIEW-013|test|stays] says touch is off until a touch works or it is repaired", () => {
+  const trouble = { words: "Off", isTouchOff: true }
+  const off = after(listed({ phones: [isOn] }), { type: "troubled", trouble })
+  expect(phoneSession(off, { type: "worked", isTouchOn: false }).trouble).toEqual(trouble)
+  expect(phoneSession(off, { type: "worked", isTouchOn: true }).trouble).toBeUndefined()
+  const repairing = phoneSession(off, { type: "repair", phoneId: "17" })
+  expect(repairing).toMatchObject({ repairing: "17" })
+  expect(repairing.trouble).toBeUndefined()
+  const ended = phoneSession(repairing, { type: "repaired", phoneId: "17" })
+  expect(ended.repairing).toBeUndefined()
+  const lateAnswer = phoneSession(repairing, { type: "troubled", trouble })
+  expect(
+    phoneSession(lateAnswer, { type: "repaired", phoneId: "17" }).trouble,
+  ).toBeUndefined()
+  const picked = phoneSession(repairing, { type: "picked", phoneId: "16" })
+  const late: PhoneEvent = { type: "repaired", phoneId: "17", trouble }
+  expect(phoneSession(picked, late).trouble).toBeUndefined()
+  const other = phoneSession(repairing, { type: "beside", phoneId: "16" })
+  expect(phoneSession(other, late).trouble).toBeUndefined()
+  const same = phoneSession(repairing, { type: "beside", phoneId: "17" })
+  const failed = { type: "repaired", phoneId: "17", trouble: { words: "No answer" } }
+  expect(phoneSession(same, failed as PhoneEvent).trouble).toEqual({
+    words: "No answer",
+    isTouchOff: true,
+    phoneId: "17",
+  })
+})
+
+it("[SIMVIEW-013|test|stays] keeps what one phone refused off another that takes its place", () => {
+  const trouble = { words: "Off", isTouchOff: true }
+  const off = after(listed({ phones: [isOn] }), {
+    type: "troubled",
+    trouble,
+    phoneId: "17",
+  })
+  expect(phoneSession(off, { type: "beside", phoneId: "17" }).trouble).toMatchObject(
+    trouble,
+  )
+  expect(phoneSession(off, { type: "beside", phoneId: "16" }).trouble).toBeUndefined()
 })

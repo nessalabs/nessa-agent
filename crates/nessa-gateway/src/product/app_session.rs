@@ -524,6 +524,7 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             SimulatorErrorCode::SimulatorNotFound.as_str(),
             SimulatorErrorCode::SimulatorOff.as_str(),
             SimulatorErrorCode::SimulatorElementGone.as_str(),
+            SimulatorErrorCode::SimulatorTouchOff.as_str(),
         ],
         Some(AppMethodRight {
             group: AppRightGroup::Voice,

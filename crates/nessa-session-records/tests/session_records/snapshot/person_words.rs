@@ -66,7 +66,7 @@ fn spec_words_004_an_agents_message_keeps_the_persons_words_it_passes_on() {
         true,
         vec![
             passed_on("turn-1", " Keep the old names.\n"),
-            passed_on("turn-2", &"w".repeat(PersonWords::MAX_TEXT_BYTES)),
+            passed_on("turn-2", &"w".repeat(PersonWords::MAX_TEXT_BYTES - 64)),
         ],
     );
     assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);

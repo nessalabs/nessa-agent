@@ -494,6 +494,24 @@
       "lane": "requests",
       "result": "SessionMutationResult"
     },
+    "sessions.getWork": {
+      "params": "SessionsGetWorkParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsGetWorkResult"
+    },
+    "sessions.addWork": {
+      "params": "SessionsAddWorkParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsWorkResult"
+    },
+    "sessions.undoWork": {
+      "params": "SessionsUndoWorkParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsWorkResult"
+    },
     "sessions.fork": {
       "params": "SessionsForkParams",
       "grant": "sessions.change",

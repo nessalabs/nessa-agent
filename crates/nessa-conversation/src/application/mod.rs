@@ -359,7 +359,9 @@ pub use share_grants::{
     MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 pub use stop_fault::{StopCause, StopFault};
-pub use working_copies::{AskForBase, Base, BaseRefused, WorkingCopies};
+pub use working_copies::{
+    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkingCopies,
+};
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
     WorkspaceWindows, MAX_WINDOW_COMMANDS,

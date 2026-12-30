@@ -284,6 +284,14 @@ mod tests {
             Ok(())
         }
 
+        async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+            Ok(true)
+        }
+
+        async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            Ok(())
+        }
+
         async fn picture(&self, _: &SimulatorId, _: usize) -> Result<Vec<u8>, SimulatorError> {
             Ok(Vec::new())
         }

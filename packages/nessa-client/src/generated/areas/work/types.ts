@@ -352,7 +352,7 @@ export interface McpAppsSendMessageParams {
   mountId: McpAppReference
   /** The MCP server's configured name: the app's own server. Any other is refused mcp_server_mismatch. */
   server: string
-  /** The message, as text: at most 8192 UTF-8 bytes, what sessions.send takes (invalid_request past it, refused before anything is recorded), and not empty (invalid_request, refused before anything is recorded). Blank text, whitespace only, is invalid_request too, refused on record by the session. Past the session's own input bound, which is never larger, it is refused mcp_request_too_large. It is shown whole in its review, which must fit the 16 000 bytes an app's review may take of the view, encoded; text heavy in quotes or control characters can be past that while within 8192 bytes (mcp_request_too_large, and no review is opened). */
+  /** The message, as text: at most 49152 UTF-8 bytes, what sessions.send takes (invalid_request past it, refused before anything is recorded), and not empty (invalid_request, refused before anything is recorded). Blank text, whitespace only, is invalid_request too, refused on record by the session. Past the session's own input bound, which is never larger, it is refused mcp_request_too_large. It is shown whole in its review, which must fit the 16 000 bytes an app's review may take of the view, encoded; so where an app's message is reviewed, text past about 16 000 bytes, or less when heavy in quotes or control characters, is mcp_request_too_large and no review is opened. */
   text: string
 }
 /** The session's agent took the message. */

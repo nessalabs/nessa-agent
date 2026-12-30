@@ -1,9 +1,20 @@
-import type { RefObject } from "react"
-import type { AgentId } from "../../onboarding/model/onboarding"
 import {
-  ModelLevelPicker,
-  type ModelLevelPickerGroup,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from "react"
+import { ChevronDown, Zap } from "lucide-react"
+import type { AgentId } from "../../onboarding/model/onboarding"
+import type {
+  ModelLevelPickerGroup,
+  ModelLevelPickerProps,
 } from "@nessa-ui/react/model-level-picker"
+import { lazyCode } from "../lazy/lazy-code"
 import { AgentMark, agentMarkDrawing } from "../../onboarding/ui/agent-mark"
 import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
@@ -95,6 +106,210 @@ function levelPickerGroups(
   })
 }
 
+type PickerModule = typeof import("@nessa-ui/react/model-level-picker")
+
+const pickerCode = lazyCode(
+  "Model picker",
+  () => import("@nessa-ui/react/model-level-picker"),
+)
+
+export function LazyModelLevelPicker({
+  code = pickerCode,
+  onReload = () => window.location.reload(),
+  ...props
+}: ModelLevelPickerProps & {
+  code?: Pick<
+    ReturnType<typeof lazyCode<PickerModule>>,
+    "request" | "loaded" | "subscribe" | "load"
+  >
+  onReload?: () => void
+}) {
+  const Loaded = useSyncExternalStore(
+    code.subscribe,
+    () => code.loaded()?.ModelLevelPicker,
+  )
+  const loadFailed = useSyncExternalStore(
+    code.subscribe,
+    () => code.load().kind === "failed",
+  )
+  const [wantedOpen, setWantedOpen] = useState(false)
+  const [showFailure, setShowFailure] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const restoreFocus = useRef(false)
+  const {
+    ref: forwardedRef,
+    groups,
+    value,
+    levelFor,
+    fast,
+    open,
+    defaultOpen,
+    onOpenChange,
+    disabled,
+    placeholder = "Choose model",
+    triggerLabel,
+    className,
+  } = props
+
+  const setTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerRef.current = node
+      if (typeof forwardedRef === "function") forwardedRef(node)
+      else if (forwardedRef) forwardedRef.current = node
+    },
+    [forwardedRef],
+  )
+
+  useEffect(() => {
+    if (open !== true && defaultOpen !== true) return
+    void code.request().catch(() => {
+      setShowFailure(true)
+      if (open === true) onOpenChange?.(false)
+    })
+  }, [code, open, defaultOpen, onOpenChange])
+
+  useLayoutEffect(() => {
+    if (!Loaded || !restoreFocus.current) return
+    restoreFocus.current = false
+    if (wantedOpen || open === true || defaultOpen === true) return
+    triggerRef.current?.focus({ preventScroll: true })
+  }, [Loaded, wantedOpen, open, defaultOpen])
+
+  if (Loaded) {
+    return (
+      <Loaded
+        {...props}
+        ref={setTriggerRef}
+        defaultOpen={open === undefined ? wantedOpen || defaultOpen : defaultOpen}
+        onOpenChange={(next) => {
+          if (!next) setWantedOpen(false)
+          onOpenChange?.(next)
+        }}
+      />
+    )
+  }
+
+  const selectedGroup = value
+    ? groups.find((group) => group.id === value.providerId)
+    : undefined
+  const selectedModel =
+    selectedGroup && value
+      ? selectedGroup.models.find((model) => model.id === value.modelId)
+      : undefined
+  const levelValue =
+    selectedModel && selectedGroup ? levelFor?.(selectedModel, selectedGroup) : undefined
+  const selectedLevel =
+    selectedModel?.levels?.find((level) => level.value === levelValue) ?? undefined
+  const fastOn = fast !== undefined && fast.available && fast.pressed
+  const rowLabel = selectedModel
+    ? (selectedModel.shortLabel ?? selectedModel.label)
+    : placeholder
+
+  const failureShown = showFailure && loadFailed
+
+  return (
+    <>
+      <button
+        ref={setTriggerRef}
+        type="button"
+        data-slot="model-level-picker-trigger"
+        data-state="closed"
+        aria-haspopup="dialog"
+        aria-expanded={false}
+        disabled={disabled}
+        aria-label={
+          triggerLabel ??
+          (selectedModel
+            ? `Change model, currently ${[selectedModel.label, selectedLevel?.label, fastOn ? "Fast" : undefined].filter(Boolean).join(", ")}`
+            : placeholder)
+        }
+        className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
+        onPointerEnter={() => {
+          if (!disabled) void code.request().catch(() => {})
+        }}
+        onFocus={() => {
+          restoreFocus.current = true
+          if (!disabled) void code.request().catch(() => {})
+        }}
+        onBlur={(event) => {
+          if (event.relatedTarget !== null) restoreFocus.current = false
+        }}
+        onClick={() => {
+          if (disabled) return
+          restoreFocus.current = false
+          if (loadFailed) {
+            setShowFailure(true)
+            return
+          }
+          if (open === undefined) setWantedOpen(true)
+          else onOpenChange?.(true)
+          void code.request().catch(() => {
+            setShowFailure(true)
+            if (open === undefined) setWantedOpen(false)
+            else onOpenChange?.(false)
+          })
+        }}
+      >
+        {selectedGroup ? (
+          <span
+            aria-hidden="true"
+            data-slot="model-level-picker-mark"
+            style={
+              selectedGroup.accent
+                ? ({
+                    "--model-level-picker-accent": selectedGroup.accent,
+                  } as CSSProperties)
+                : undefined
+            }
+            className="flex size-4 shrink-0 items-center justify-center font-mono text-[0.6em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] [&_svg]:size-4"
+          >
+            {selectedGroup.icon ?? selectedGroup.label.slice(0, 2)}
+          </span>
+        ) : null}
+        <span data-slot="model-level-picker-trigger-label" className="min-w-0 truncate">
+          {rowLabel}
+        </span>
+        {fastOn ? (
+          <Zap
+            aria-hidden="true"
+            data-slot="model-level-picker-trigger-fast"
+            className="-ml-0.5 size-3.5 shrink-0"
+            fill="currentColor"
+          />
+        ) : null}
+        {selectedLevel ? (
+          <span
+            data-slot="model-level-picker-trigger-level"
+            className="shrink-0 font-normal text-muted-foreground"
+          >
+            {selectedLevel.label}
+          </span>
+        ) : null}
+        <ChevronDown
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+      </button>
+      {failureShown ? (
+        <span
+          role="alert"
+          data-slot="model-level-picker-error"
+          className="inline-flex items-center gap-1.5 nessa-text-2 text-destructive"
+        >
+          <span>Couldn’t load models.</span>
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={onReload}
+          >
+            Reload
+          </button>
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 export function ComposerModelPicker({
   models,
   value,
@@ -143,7 +358,7 @@ export function ComposerModelPicker({
         ),
       }))
   return (
-    <ModelLevelPicker
+    <LazyModelLevelPicker
       disabled={disabled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
@@ -238,7 +453,7 @@ export function CatalogueModelPicker({
     return levels[offeredLevelIndex(levels, level ?? defaultThinkingLevel)]?.value
   }
   return (
-    <ModelLevelPicker
+    <LazyModelLevelPicker
       disabled={disabled || !onChange}
       open={open}
       onOpenChange={onOpenChange}

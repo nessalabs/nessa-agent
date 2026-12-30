@@ -1115,11 +1115,12 @@ export function createDesktopDependencies(
       : samples?.machineFolders,
     simulators: source
       ? {
-          source: simulatorsWhenUsed(async () =>
-            (await import("./simulators/adapters/gateway/simulators")).gatewaySimulators(
-              () => callsAt(LOCAL_GATEWAY_ID),
-              newId,
-            ),
+          source: simulatorsWhenUsed(
+            async () =>
+              (
+                await import("./simulators/adapters/gateway/simulators")
+              ).gatewaySimulators(() => callsAt(LOCAL_GATEWAY_ID), newId),
+            newId,
           ),
           draw: drawOnCanvas,
         }

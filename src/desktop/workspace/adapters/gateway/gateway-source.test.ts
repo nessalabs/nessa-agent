@@ -4424,7 +4424,7 @@ describe("writes", () => {
       source.send({
         sessionId: conversationA,
         messageId: "m",
-        text: "x".repeat(9000),
+        text: "x".repeat(50_000),
         model,
         initiator: "person",
       }),

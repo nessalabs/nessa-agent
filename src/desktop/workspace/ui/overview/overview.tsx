@@ -7,11 +7,13 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from "react"
 import { DesktopIcon } from "../../../ui/icons"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
+import { VirtualStack } from "@nessa-ui/react/virtual-stack"
 import { flushSync } from "react-dom"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useNow } from "../../../../clock"
@@ -74,7 +76,8 @@ import "./overview.css"
 
 const heldAtMost = 2000
 
-const rowsPerOpenFrame = 1
+const identity = (id: string) => id
+const alwaysHoldEnd = () => true
 
 const steps: Partial<Record<string, Step>> = {
   next: "next",
@@ -125,16 +128,15 @@ export default function AgentsOverview({
     })
     return () => cancelAnimationFrame(frame)
   }, [filled])
-  const [drawn, setDrawn] = useState(0)
   const rowCount = order.length
   const [peekDrawn, setPeekDrawn] = useState(false)
   useEffect(() => {
-    if (drawn === 0 || peekDrawn) return
+    if (!filled || peekDrawn) return
     const frame = requestAnimationFrame(() => {
       flushSync(() => setPeekDrawn(true))
     })
     return () => cancelAnimationFrame(frame)
-  }, [drawn, peekDrawn])
+  }, [filled, peekDrawn])
   const current = selected !== null && order.includes(selected) ? selected : null
   const choose = useCallback(
     (sessionId: string) => dispatch(selectInOverview({ sessionId })),
@@ -150,7 +152,11 @@ export default function AgentsOverview({
     [dispatch, group],
   )
   const [expanded, setExpanded] = useState<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const pendingFocus = useRef<{ readonly id: string; readonly scroll: boolean } | null>(
+    null,
+  )
 
   const section = useRef<HTMLElement>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -183,6 +189,7 @@ export default function AgentsOverview({
       const column = list.current
       if (!column) return
       if (id === null) {
+        pendingFocus.current = null
         column.focus({ preventScroll: true })
         column.closest(".agents-overview-scroll")?.scrollTo({
           top: 0,
@@ -193,7 +200,12 @@ export default function AgentsOverview({
       const item = column.querySelector<HTMLElement>(
         `[data-overview-item="${CSS.escape(id)}"]`,
       )
-      if (!item) return choose(id)
+      if (!item) {
+        pendingFocus.current = { id, scroll }
+        choose(id)
+        return
+      }
+      pendingFocus.current = null
       item.focus({ preventScroll: true })
       if (!scroll) return
       if (scrollFrame.current) cancelAnimationFrame(scrollFrame.current)
@@ -209,6 +221,27 @@ export default function AgentsOverview({
     [choose],
   )
 
+  useEffect(() => {
+    const wanted = pendingFocus.current
+    if (!wanted) return
+    if (!order.includes(wanted.id)) {
+      pendingFocus.current = null
+      return
+    }
+    const item = list.current?.querySelector<HTMLElement>(
+      `[data-overview-item="${CSS.escape(wanted.id)}"]`,
+    )
+    if (!item) return
+    pendingFocus.current = null
+    item.focus({ preventScroll: true })
+    if (wanted.scroll) {
+      item.scrollIntoView?.({
+        block: "nearest",
+        behavior: reducedMotion() ? "auto" : "smooth",
+      })
+    }
+  }, [current, order])
+
   const currentNow = useRef(current)
   currentNow.current = current
 
@@ -217,7 +250,7 @@ export default function AgentsOverview({
   useEffect(() => () => cancelLand.current?.(), [])
   useEffect(() => {
     if (landed.current === "item" || cancelLand.current !== null || !ready) return
-    if (drawn > 0 && !peekDrawn) return
+    if (filled && !peekDrawn) return
     const id = currentNow.current
     const column = list.current
     if (!column) return
@@ -250,18 +283,7 @@ export default function AgentsOverview({
       },
     )
     cancelLand.current = cancel
-  }, [ready, drawn, peekDrawn, current, focusItem])
-
-  useEffect(() => {
-    if (!filled || drawn >= rowCount) return
-    if (drawn === 1 && !peekDrawn) return
-    const frame = requestAnimationFrame(() => {
-      flushSync(() =>
-        setDrawn((current) => Math.min(rowCount, current + rowsPerOpenFrame)),
-      )
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [filled, drawn, rowCount, peekDrawn])
+  }, [ready, filled, peekDrawn, current, focusItem])
 
   const timers = useRef(new Set<number>())
   const watches = useRef(new Set<() => void>())
@@ -420,12 +442,7 @@ export default function AgentsOverview({
         ? (event.target.closest<HTMLElement>("[data-overview-item]")?.dataset
             .overviewItem ?? null)
         : null
-    const visible = [
-      ...(list.current?.querySelectorAll<HTMLElement>("[data-overview-item]") ?? []),
-    ]
-      .map((item) => item.dataset.overviewItem)
-      .filter((id): id is string => id !== undefined)
-    const to = stepFrom(visible, from, step)
+    const to = stepFrom(order, from, step)
     if (to !== null) flushSync(() => focusItem(to))
   }
 
@@ -609,27 +626,26 @@ export default function AgentsOverview({
                 className="agents-overview-title"
                 title="Agents"
                 actions={
-                  drawn > 0 ? (
+                  filled && rowCount > 0 ? (
                     <FilterMenu filter={filter} onChange={setFilter} />
                   ) : undefined
                 }
               />
             </header>
-            <div className="agents-overview-scroll">
+            <div ref={scrollRef} className="agents-overview-scroll">
               <div
                 ref={list}
                 className="agents-overview-column"
                 tabIndex={-1}
                 data-overview-listed={
-                  ready && (rowCount === 0 || drawn >= rowCount) ? "" : undefined
+                  ready && (rowCount === 0 || filled) ? "" : undefined
                 }
                 onKeyDown={onKeyDown}
               >
-                {ready && (rowCount === 0 || drawn > 0) ? (
+                {ready && (rowCount === 0 || filled) ? (
                   <Groups
-                    glance={
-                      rowCount === 0 ? glance : listedThrough(glance, drawn, expanded)
-                    }
+                    glance={glance}
+                    scrollRef={scrollRef}
                     current={current}
                     selected={split ? current : null}
                     expanded={split ? null : expanded}
@@ -695,39 +711,6 @@ export default function AgentsOverview({
 const listMin = 340
 const peekMin = 320
 const listMax = (surface: number) => Math.max(listMin, surface - peekMin)
-
-function listedThrough(
-  glance: AgentsGlance,
-  count: number,
-  kept: string | null,
-): AgentsGlance {
-  let left = count
-  const take = (ids: readonly string[]) => {
-    const slice = ids.slice(0, Math.max(0, left))
-    left -= slice.length
-    return kept !== null && ids.includes(kept) && !slice.includes(kept)
-      ? ids.filter((id) => id === kept || slice.includes(id))
-      : slice
-  }
-  const needsYou = take(glance.needsYou)
-  const working = take(glance.working)
-  const finished = take(glance.finished)
-  const earlier = take(glance.earlier)
-  const complete =
-    needsYou.length + working.length + finished.length + earlier.length >=
-    glance.needsYou.length +
-      glance.working.length +
-      glance.finished.length +
-      glance.earlier.length
-  return {
-    ...glance,
-    needsYou,
-    working,
-    finished,
-    earlier,
-    hidden: complete ? glance.hidden : 0,
-  }
-}
 
 const everySession: AgentsFilter = { scope: "all", range: "any", tags: [] }
 
@@ -821,6 +804,8 @@ function OverviewRow({
   current,
   selected,
   expanded,
+  first,
+  last,
   settling,
   onFocus,
   onChoose,
@@ -835,6 +820,8 @@ function OverviewRow({
   current: boolean
   selected: boolean
   expanded: boolean
+  first: boolean
+  last: boolean
   settling: Settling | undefined
   onFocus: (id: string) => void
   onChoose: (id: string) => void
@@ -855,6 +842,8 @@ function OverviewRow({
         current={current}
         selected={selected}
         expanded={expanded}
+        first={first}
+        last={last}
         onFocus={onFocus}
         onChoose={onChoose}
         onOpen={onOpenTerminal}
@@ -869,6 +858,8 @@ function OverviewRow({
         current={current}
         selected={selected}
         expanded={expanded}
+        first={first}
+        last={last}
         settling={settling}
         onFocus={onFocus}
         onChoose={onChoose}
@@ -886,6 +877,8 @@ function OverviewRow({
       current={current}
       selected={selected}
       expanded={expanded}
+      first={first}
+      last={last}
       onFocus={onFocus}
       onChoose={onChoose}
       onOpen={onOpen}
@@ -897,6 +890,7 @@ function OverviewRow({
 
 function Groups({
   glance,
+  scrollRef,
   current,
   selected,
   expanded,
@@ -912,6 +906,7 @@ function Groups({
   onToggleGroup,
 }: {
   glance: AgentsGlance
+  scrollRef: RefObject<HTMLElement | null>
   current: string | null
   selected: string | null
   expanded: string | null
@@ -941,6 +936,18 @@ function Groups({
     takesKey,
   })
   const quiet = quietOf(glance)
+  const keptByGroup = useMemo(() => {
+    const map = new Map<AgentsGroup, readonly string[]>()
+    for (const group of agentsGroups) {
+      const ids = glance[group]
+      const kept: string[] = []
+      if (current !== null && ids.includes(current)) kept.push(current)
+      if (expanded !== null && expanded !== current && ids.includes(expanded))
+        kept.push(expanded)
+      if (kept.length > 0) map.set(group, kept)
+    }
+    return map
+  }, [glance, current, expanded])
   return (
     <>
       {quiet === "all" ? (
@@ -955,22 +962,41 @@ function Groups({
           />
         </section>
       ) : null}
-      {agentsGroups.map((group) =>
-        glance[group].length > 0 ? (
+      {agentsGroups.map((group) => {
+        const ids = glance[group]
+        if (ids.length === 0) return null
+        const kept = keptByGroup.get(group)
+        return (
           <section
             key={group}
             className="agents-overview-group"
             aria-labelledby={headingIds[group]}
           >
             <GroupHeading group={group} glance={glance} onToggle={onToggleGroup} />
-            <ul role="list" className="agents-overview-list">
-              {glance[group].map((id) => (
-                <OverviewRow key={id} {...row(id)} kind={group} />
-              ))}
-            </ul>
+            <div role="list" className="agents-overview-list">
+              <VirtualStack
+                items={ids}
+                getKey={identity}
+                scrollRef={scrollRef}
+                estimate={group === "needsYou" ? 116 : 64}
+                overscan={500}
+                holdEnd={alwaysHoldEnd}
+                keep={kept}
+                rowClassName="agents-overview-virtual-row"
+              >
+                {(id, index) => (
+                  <OverviewRow
+                    {...row(id)}
+                    kind={group}
+                    first={index === 0}
+                    last={index === ids.length - 1}
+                  />
+                )}
+              </VirtualStack>
+            </div>
           </section>
-        ) : null,
-      )}
+        )
+      })}
       {glance.hidden > 0 ? (
         <p className="agents-overview-footnote">
           {glance.hidden} more {glance.hidden === 1 ? "chat" : "chats"} outside this view

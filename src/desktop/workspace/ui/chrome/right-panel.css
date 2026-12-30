@@ -38,6 +38,13 @@
     visibility 0s linear var(--desktop-drawer);
 }
 
+.workspace[data-panel="closed"] .workspace-panel[data-parked] {
+  transform: none;
+  content-visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+
 .workspace-panel[data-maximized] {
   position: absolute;
   z-index: 35;

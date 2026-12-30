@@ -6,6 +6,7 @@ use super::super::{
     ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
+use super::message_room::passed_on;
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
@@ -23,8 +24,7 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
-    ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
-    UserMessage,
+    ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
@@ -35,6 +35,7 @@ use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionU
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
+use nessa_product_values::message_fits;
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
@@ -192,21 +193,11 @@ impl ConversationService {
                 .transpose()?,
         )
         .pressing(message.press)
-        .passing_on(
-            message
-                .person_words
-                .into_iter()
-                .map(|words| {
-                    PersonWords::new(
-                        ExecutionId::new(words.turn)
-                            .map_err(|_| ConversationError::InvalidInput)?,
-                        PromptText::new(words.text).map_err(|_| ConversationError::InvalidInput)?,
-                    )
-                    .map_err(|_| ConversationError::InvalidInput)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        )
+        .passing_on(passed_on(message.person_words).map_err(|_| ConversationError::InvalidInput)?)
         .map_err(|_| ConversationError::InvalidInput)?;
+        if !message_fits(message.written_texts()) {
+            return Err(ConversationError::InvalidInput);
+        }
         Ok((execution, message))
     }
 

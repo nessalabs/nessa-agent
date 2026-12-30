@@ -82,6 +82,9 @@ pub mod names {
     pub const SESSIONS_SET_MODEL: &str = "sessions.setModel";
     pub const SESSIONS_SET_AGENT: &str = "sessions.setAgent";
     pub const SESSIONS_START_FRESH: &str = "sessions.startFresh";
+    pub const SESSIONS_GET_WORK: &str = "sessions.getWork";
+    pub const SESSIONS_ADD_WORK: &str = "sessions.addWork";
+    pub const SESSIONS_UNDO_WORK: &str = "sessions.undoWork";
     pub const SESSIONS_FORK: &str = "sessions.fork";
     pub const SESSIONS_GET_WEBHOOK_CURSOR: &str = "sessions.getWebhookCursor";
     pub const SESSIONS_RESET_WEBHOOK_CURSOR: &str = "sessions.resetWebhookCursor";
@@ -178,6 +181,9 @@ pub mod names {
         SESSIONS_SET_MODEL,
         SESSIONS_SET_AGENT,
         SESSIONS_START_FRESH,
+        SESSIONS_GET_WORK,
+        SESSIONS_ADD_WORK,
+        SESSIONS_UNDO_WORK,
         SESSIONS_FORK,
         SESSIONS_GET_WEBHOOK_CURSOR,
         SESSIONS_RESET_WEBHOOK_CURSOR,
@@ -3473,6 +3479,117 @@ impl ReadBack for SessionsStartFreshError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsGetWorkError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsGetWorkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsGetWorkError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsAddWorkError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    TurnRunning,
+}
+impl ErrorCode for SessionsAddWorkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::TurnRunning => "turn_running",
+        }
+    }
+}
+impl ReadBack for SessionsAddWorkError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "turn_running" => Some(Self::TurnRunning),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsUndoWorkError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    TurnRunning,
+}
+impl ErrorCode for SessionsUndoWorkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::TurnRunning => "turn_running",
+        }
+    }
+}
+impl ReadBack for SessionsUndoWorkError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "turn_running" => Some(Self::TurnRunning),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionsForkError {
     SessionNotFound,
@@ -4935,6 +5052,39 @@ impl Method for SessionsStartFresh {
     type Params = shapes::SessionsStartFreshParams;
     type Answer = nessa_product_values::shapes::SessionMutationResult;
     type Error = SessionsStartFreshError;
+}
+pub struct SessionsGetWork;
+impl Method for SessionsGetWork {
+    const NAME: &'static str = names::SESSIONS_GET_WORK;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsGetWorkParams;
+    type Answer = shapes::SessionsGetWorkResult;
+    type Error = SessionsGetWorkError;
+}
+pub struct SessionsAddWork;
+impl Method for SessionsAddWork {
+    const NAME: &'static str = names::SESSIONS_ADD_WORK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionsAddWorkParams;
+    type Answer = shapes::SessionsWorkResult;
+    type Error = SessionsAddWorkError;
+}
+pub struct SessionsUndoWork;
+impl Method for SessionsUndoWork {
+    const NAME: &'static str = names::SESSIONS_UNDO_WORK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionsUndoWorkParams;
+    type Answer = shapes::SessionsWorkResult;
+    type Error = SessionsUndoWorkError;
 }
 pub struct SessionsFork;
 impl Method for SessionsFork {

@@ -15,7 +15,7 @@ pub struct PersonWords {
 }
 impl PersonWords {
     /// Most UTF-8 bytes of one copied message: what a sent message may hold.
-    pub const MAX_TEXT_BYTES: usize = 8 * 1024;
+    pub const MAX_TEXT_BYTES: usize = 48 * 1024;
 
     /// The words `text`, written in `turn`.
     ///

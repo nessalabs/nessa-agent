@@ -1,7 +1,7 @@
 use super::saved_files::SavedFiles;
 use crate::{
     application::CopyRecords,
-    domain::{AwayError, OwnCopy},
+    domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -17,6 +17,81 @@ struct Stored {
     folder: PathBuf,
     made_by: String,
     is_made: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    steps: Vec<StoredStep>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredKind {
+    Save,
+    Add,
+    Undo,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredState {
+    Written,
+    Landed,
+    Noted,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredStep {
+    kind: StoredKind,
+    before: String,
+    after: String,
+    who: String,
+    state: StoredState,
+}
+
+impl From<WorkStep> for StoredStep {
+    fn from(step: WorkStep) -> Self {
+        let WorkStep {
+            kind,
+            before,
+            after,
+            who,
+            state,
+        } = step;
+        Self {
+            kind: match kind {
+                StepKind::Save => StoredKind::Save,
+                StepKind::Add => StoredKind::Add,
+                StepKind::Undo => StoredKind::Undo,
+            },
+            before,
+            after,
+            who,
+            state: match state {
+                StepState::Written => StoredState::Written,
+                StepState::Landed => StoredState::Landed,
+                StepState::Noted => StoredState::Noted,
+            },
+        }
+    }
+}
+
+impl From<StoredStep> for WorkStep {
+    fn from(stored: StoredStep) -> Self {
+        Self {
+            kind: match stored.kind {
+                StoredKind::Save => StepKind::Save,
+                StoredKind::Add => StepKind::Add,
+                StoredKind::Undo => StepKind::Undo,
+            },
+            before: stored.before,
+            after: stored.after,
+            who: stored.who,
+            state: match stored.state {
+                StoredState::Written => StepState::Written,
+                StoredState::Landed => StepState::Landed,
+                StoredState::Noted => StepState::Noted,
+            },
+        }
+    }
 }
 
 impl From<OwnCopy> for Stored {
@@ -30,6 +105,7 @@ impl From<OwnCopy> for Stored {
             folder,
             made_by,
             is_made,
+            steps,
         } = copy;
         Self {
             chat,
@@ -40,6 +116,7 @@ impl From<OwnCopy> for Stored {
             folder,
             made_by,
             is_made,
+            steps: steps.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -55,6 +132,7 @@ impl From<Stored> for OwnCopy {
             folder: stored.folder,
             made_by: stored.made_by,
             is_made: stored.is_made,
+            steps: stored.steps.into_iter().map(Into::into).collect(),
         }
     }
 }

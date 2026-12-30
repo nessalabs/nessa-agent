@@ -17,11 +17,11 @@ export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
 export {
   AgentMarkdown,
-  AgentMessageMarkdown,
   agentDocumentImage,
-  agentFileRenderers,
   agentMarkdownElements,
 } from "./ui/agent-markdown"
+export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
+export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard } from "./ui/agent-view"
 export {

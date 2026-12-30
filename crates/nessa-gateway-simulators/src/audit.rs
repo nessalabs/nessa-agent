@@ -5,7 +5,8 @@ use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_simulators::{
     application::{
-        Audit, Change, InstallChange, InstallEnd, PowerChange, PowerEnd, Request, SimulatorError,
+        Audit, Change, InstallChange, InstallEnd, PowerChange, PowerEnd, Repair, Request,
+        SimulatorError,
     },
     domain::Power,
 };
@@ -28,6 +29,7 @@ const fn failure(error: &SimulatorError) -> &'static str {
         SimulatorError::RequestReused => "request_reused",
         SimulatorError::Stopped { .. } => "stopped",
         SimulatorError::ElementGone => "element_gone",
+        SimulatorError::TouchOff { .. } => "touch_off",
         SimulatorError::Failed { .. } => "failed",
     }
 }
@@ -79,6 +81,25 @@ fn power(change: &PowerChange) -> (Value, Option<Fact>) {
     (told, fact)
 }
 
+fn repair(change: &Repair) -> (Value, Option<Fact>) {
+    let end = change.end.as_ref().map(|end| match end {
+        PowerEnd::Done => (json!({ "after": "takes_touches" }), "simulators.repaired"),
+        PowerEnd::Failed(error) => (
+            json!({ "after": null, "failure": failure(error) }),
+            "simulators.repair_failed",
+        ),
+    });
+    let (end, name) = end.unzip();
+    let told = json!({
+        "kind": "simulator_repair",
+        "simulatorId": change.simulator.as_str(),
+        "before": "touch_off",
+        "asked": "takes_touches",
+        "end": end,
+    });
+    (told, name.map(Fact::new))
+}
+
 fn by(request: &Request) -> Value {
     json!({ "kind": "principal", "principalId": request.by })
 }
@@ -121,6 +142,7 @@ impl Audit for DurableSimulatorAudit {
             let id = format!("simulator-{at:013}-{}", Uuid::new_v4());
             let ((mut value, fact), request) = match &change {
                 Change::Power(change) => (power(change), &change.request),
+                Change::Repair(change) => (repair(change), &change.request),
                 Change::Install(change) => (install(change), &change.request),
             };
             value["recordId"] = json!(id);
