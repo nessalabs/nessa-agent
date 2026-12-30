@@ -4,6 +4,8 @@ import {
   initialSidebarView,
   nextSidebarView,
   pageKey,
+  pageOpening,
+  pageStanding,
   sidebarPlaces,
   type PageKeyRole,
   type SidebarViewEvent,
@@ -226,6 +228,8 @@ describe("the sidebar's view, every state by every event", () => {
 describe("what a window key does while a page shows", () => {
   const expected = {
     toggleSidebar: "acts",
+    goBack: "acts",
+    goForward: "acts",
     togglePanel: "declined",
     toggleSessionList: "declined",
     switcher: "asks",
@@ -267,9 +271,20 @@ describe("what a window key does while a page shows", () => {
     expect(pageKey("search", withList)).toBe("leaves")
   })
 
-  it("the sidebar's key is the only one that acts and keeps the page", () => {
+  it("only the sidebar's key and the ways back and forward act on a page as they do anywhere", () => {
     expect(Object.entries(expected).filter(([, role]) => role === "acts")).toEqual([
       ["toggleSidebar", "acts"],
+      ["goBack", "acts"],
+      ["goForward", "acts"],
     ])
   })
+})
+
+it("[WINDOWTRAIL-002|test|app-taken-out] calls an app's page gone once the app is, and no other page", () => {
+  const app = pageOpening({ ...initialSidebarView, view: "app", appId: "board" })!
+  expect(pageStanding(app, ["board"])).toBe("away")
+  expect(pageStanding(app, [])).toBe("gone")
+  expect(pageStanding(app, undefined)).toBe("away")
+  const library = pageOpening({ ...initialSidebarView, view: "library" })!
+  expect(pageStanding(library, [])).toBe("away")
 })

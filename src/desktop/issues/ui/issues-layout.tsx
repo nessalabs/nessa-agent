@@ -6,6 +6,7 @@ import { issuesActions, type IssuesState } from "../adapters/store/issues-store"
 import { shownChannel } from "../adapters/store/project-tabs-root"
 import { newTask, showLibrary } from "../adapters/store/project-tabs-commands"
 import { projectLanding } from "../adapters/store/link-landing"
+import { issuesPlace } from "../adapters/store/window-places"
 import { IssuesContent } from "./issues-view"
 import { KeptPagesProvider } from "./kept-pages"
 import { IssuesSidebar } from "./issues-sidebar"
@@ -28,6 +29,7 @@ const region: SidebarRegion = {
   titlebarExtra: TitlebarNewTab,
   newItem: newTask,
   links: projectLanding,
+  placeInFront: issuesPlace,
   activeChannel: (state) =>
     shownChannel(state as { issues: IssuesState; workspace: WorkspaceState }),
 }

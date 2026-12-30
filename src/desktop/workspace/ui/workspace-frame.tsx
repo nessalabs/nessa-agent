@@ -16,6 +16,8 @@ export type ShortcutCommand =
   | "search"
   | "switcher"
   | "openBeside"
+  | "goBack"
+  | "goForward"
   | "focusPane1"
   | "focusPane2"
   | "focusPane3"

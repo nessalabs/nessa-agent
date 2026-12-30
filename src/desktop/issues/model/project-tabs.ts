@@ -220,11 +220,9 @@ function chosenTab(
       }
     }
     case "chats":
-      return { kind: "chats", id: "chats", peek: null }
     case "artifacts":
-      return { kind: "artifacts", id: "artifacts" }
     case "handoffs":
-      return { kind: "handoffs", id: "handoffs" }
+      return tabOfList(choice.kind)
     case "chat":
       return {
         kind: "chat",
@@ -340,9 +338,8 @@ export function arrivingTab(tab: Exclude<ArrivingTab, { kind: "page" }>): Projec
         terminalId: tab.terminalId,
       }
     case "artifacts":
-      return { kind: "artifacts", id: "artifacts" }
     case "chats":
-      return { kind: "chats", id: "chats", peek: null }
+      return tabOfList(tab.kind)
   }
 }
 
@@ -376,12 +373,25 @@ export function arrive(
   return front ? select(opened, arriving.id) : opened
 }
 
-export function openHistory(state: ProjectTabs): ProjectTabs {
-  return select(ensure(state, { kind: "history", id: "history" }), "history")
+export type ListTab = "chats" | "artifacts" | "handoffs" | "history" | "bookmarks"
+
+function tabOfList(list: ListTab): ProjectTab {
+  switch (list) {
+    case "chats":
+      return { kind: list, id: list, peek: null }
+    case "artifacts":
+      return { kind: list, id: list }
+    case "handoffs":
+      return { kind: list, id: list }
+    case "history":
+      return { kind: list, id: list }
+    case "bookmarks":
+      return { kind: list, id: list }
+  }
 }
 
-export function openBookmarks(state: ProjectTabs): ProjectTabs {
-  return select(ensure(state, { kind: "bookmarks", id: "bookmarks" }), "bookmarks")
+export function openList(state: ProjectTabs, list: ListTab): ProjectTabs {
+  return select(ensure(state, tabOfList(list)), list)
 }
 
 export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): ProjectTabs {

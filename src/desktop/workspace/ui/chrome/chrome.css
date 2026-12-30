@@ -125,6 +125,10 @@
   gap: inherit;
 }
 
+.workspace-titlebar-navigation .desktop-icon-button:disabled {
+  opacity: 0.35;
+}
+
 .workspace-titlebar-extra {
   pointer-events: auto;
   display: flex;
@@ -362,7 +366,8 @@
   animation: none;
 }
 
-body:has(.artifact-view) :is(.workspace-titlebar-navigation, .workspace-titlebar-extra) {
+body:has(.artifact-view:not(.artifact-tab-page))
+  :is(.workspace-titlebar-navigation, .workspace-titlebar-extra) {
   opacity: 0.3;
   pointer-events: none;
   transition: opacity var(--desktop-fast) var(--desktop-ease);

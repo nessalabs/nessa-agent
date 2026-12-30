@@ -71,7 +71,7 @@ export default story(
 
     await page.locator(".sidebar-view-toggle").click()
     const entered = await until(onDevices, "Devices in front")
-    assert.deepEqual(entered.titlebar, ["Hide Sidebar"])
+    assert.deepEqual(entered.titlebar, ["Hide Sidebar", "Go back", "Go forward"])
     assert.equal(entered.panelVisible, "hidden")
     assert.ok(
       entered.coverRight !== null && entered.coverRight >= entered.windowWidth - 24,
@@ -85,7 +85,7 @@ export default story(
       (now) => now.sidebar === "closed" && onDevices(now),
       "Devices kept with the sidebar hidden",
     )
-    assert.deepEqual(hidden.titlebar, ["Show Sidebar"])
+    assert.deepEqual(hidden.titlebar, ["Show Sidebar", "Go back", "Go forward"])
     await page.getByRole("button", { name: /^Show Sidebar/ }).click()
     await until(
       (now) => now.sidebar === "open" && onDevices(now),
