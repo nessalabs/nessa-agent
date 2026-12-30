@@ -3,11 +3,10 @@ import {
   draftOf,
   entry,
   sessionOf,
+  startsIn,
   type WorkspaceState,
-  chatGateway,
 } from "../../application/workspace-state"
 import { knownToSource } from "../../model/revision"
-import { channelOnGateway } from "../../model/project-join"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
   profileToBind,
@@ -39,16 +38,6 @@ export function pickProfile({
 
 function channelIdOf(state: WorkspaceState, sessionId: string): string | undefined {
   return (draftOf(state, sessionId) ?? sessionOf(state, sessionId))?.channelId
-}
-
-export function startsIn(
-  state: WorkspaceState,
-  project: string,
-  sessionId: string,
-): string {
-  const channel = channelOf(state, project)
-  if (!channel) return project
-  return channelOnGateway(channel, chatGateway(state, sessionId)) ?? project
 }
 
 export function teamProject(state: WorkspaceState, channelId: string): boolean {

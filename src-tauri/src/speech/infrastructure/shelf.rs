@@ -1,7 +1,8 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use nessa_https_archives::application::{
@@ -13,6 +14,8 @@ use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles};
 
 const PART: &str = "part-";
 const PACKED: &str = "packed";
+const PLACING: &str = ".placing";
+const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(60 * 60);
 
 pub type Archives = Box<dyn Fn() -> Result<Arc<dyn ArchiveSource>, NotFetched> + Send + Sync>;
 
@@ -23,9 +26,41 @@ pub struct FolderShelf {
 }
 
 struct Folder {
+    root: PathBuf,
     part: PathBuf,
     placed: PathBuf,
+    files: SpeechFiles,
     archives: Arc<dyn ArchiveSource>,
+}
+
+fn holds_all(folder: &Path, files: &SpeechFiles) -> bool {
+    files.each().iter().all(|file| {
+        fs::metadata(folder.join(file.name))
+            .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
+    })
+}
+
+fn place_alone(root: &Path) -> io::Result<File> {
+    let turn = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(PLACING))?;
+    turn.lock()?;
+    Ok(turn)
+}
+
+fn being_filled(entry: &fs::DirEntry) -> bool {
+    let is_part = entry.file_name().to_string_lossy().starts_with(PART);
+    is_part
+        && entry
+            .metadata()
+            .and_then(|found| found.modified())
+            .is_ok_and(|changed| {
+                nessa_timer::clock::wall_now()
+                    .duration_since(changed)
+                    .is_ok_and(|age| age < LEFT_BEHIND_AFTER)
+            })
 }
 
 fn not_written(error: io::Error) -> NotFetched {
@@ -87,6 +122,11 @@ impl PartFolder for Folder {
     }
 
     fn place(&self) -> Result<(), NotFetched> {
+        let _turn = place_alone(&self.root).map_err(not_written)?;
+        if holds_all(&self.placed, &self.files) {
+            self.remove();
+            return Ok(());
+        }
         if self.placed.exists() {
             fs::remove_dir_all(&self.placed).map_err(not_written)?;
         }
@@ -115,21 +155,15 @@ impl FolderShelf {
 impl ModelShelf for FolderShelf {
     fn placed(&self) -> Option<PathBuf> {
         let folder = self.folder()?;
-        self.files
-            .each()
-            .iter()
-            .all(|file| {
-                fs::metadata(folder.join(file.name))
-                    .is_ok_and(|found| found.is_file() && found.len() == file.bytes)
-            })
-            .then_some(folder)
+        holds_all(&folder, &self.files).then_some(folder)
     }
 
     fn sweep(&self) {
         let Some(root) = &self.root else { return };
         let kept = self.files.folder();
         for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-            if entry.file_name() != kept.as_str() {
+            let name = entry.file_name();
+            if name != kept.as_str() && name != PLACING && !being_filled(&entry) {
                 let _ = fs::remove_dir_all(entry.path());
             }
         }
@@ -147,15 +181,19 @@ impl ModelShelf for FolderShelf {
         fs::create_dir_all(root).map_err(not_written)?;
         fs::create_dir(&part).map_err(not_written)?;
         Ok(Box::new(Folder {
+            root: root.clone(),
             part,
             placed,
+            files: self.files.clone(),
             archives,
         }))
     }
 
     fn discard(&self) {
-        if let Some(folder) = self.folder() {
-            let _ = fs::remove_dir_all(folder);
-        }
+        let (Some(root), Some(folder)) = (&self.root, self.folder()) else {
+            return;
+        };
+        let _turn = place_alone(root);
+        let _ = fs::remove_dir_all(folder);
     }
 }

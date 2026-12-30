@@ -32,7 +32,28 @@
         "alwaysOnTop": true,
         "visibleOnAllWorkspaces": true,
         "skipTaskbar": true,
-        "visible": false
+        "visible": false,
+        "backgroundThrottling": "disabled"
+      },
+      {
+        "label": "ask",
+        "url": "ask.html",
+        "title": "Ask Nessa",
+        "width": 420,
+        "height": 280,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": false,
+        "visible": false,
+        "backgroundThrottling": "disabled"
       }
     ]
   },

@@ -213,6 +213,7 @@ tokio = { version = "1", features = ["test-util", "io-util"] }
 # Composition tests dial the tunnel ingress and the session socket; already
 # in the build graph through axum, same version.
 tokio-tungstenite = "0.29"
+socket2 = "0.6"
 
 [lints]
 workspace = true

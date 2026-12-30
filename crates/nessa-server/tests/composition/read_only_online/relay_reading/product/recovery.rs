@@ -5,6 +5,7 @@ use nessa_device_client::{
     NativeProductCloseReason, NativeProductSession,
 };
 use nessa_timer::clock::os;
+use socket2::{Domain, Socket, Type};
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
@@ -88,6 +89,32 @@ impl Tap {
             after.0 - before.0,
             after.1 - before.1
         );
+    }
+}
+
+struct Closed {
+    address: SocketAddr,
+    held: Option<Socket>,
+}
+
+fn stop_listening(listener: TcpListener) -> Closed {
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let held = cfg!(windows).then(|| {
+        let held = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        held.bind(&address.into()).unwrap();
+        held
+    });
+    Closed { address, held }
+}
+
+fn listen_again(closed: Closed) -> TcpListener {
+    match closed.held {
+        Some(held) => {
+            held.listen(16).unwrap();
+            held.into()
+        }
+        None => TcpListener::bind(closed.address).unwrap(),
     }
 }
 
@@ -199,7 +226,7 @@ fn recover(outage: Outage) {
         }
         first.reads(&product, &expected, "healthy direct after path hint");
     }
-    drop(local);
+    let closed = stop_listening(local);
     let lost = os::now();
     if matches!(
         outage,
@@ -229,7 +256,10 @@ fn recover(outage: Outage) {
     }
     let detected = os::now();
     first.worker.join().unwrap();
-    let stalled = matches!(outage, Outage::StalledTls).then(|| TcpListener::bind(direct).unwrap());
+    let (stalled, closed) = match outage {
+        Outage::StalledTls => (Some(listen_again(closed)), None),
+        _ => (None, Some(closed)),
+    };
 
     let (native, product) = dial();
     through_relay.reads(&product, &expected, "relay after direct loss");
@@ -246,7 +276,7 @@ fn recover(outage: Outage) {
         assert_eq!(hello[0], 22);
         listener
     } else {
-        TcpListener::bind(direct).unwrap()
+        listen_again(closed.unwrap())
     };
     if matches!(outage, Outage::InvalidRestoration) {
         let mut invalid = Stream::accept(&restored, os::now() + LIMIT).unwrap();

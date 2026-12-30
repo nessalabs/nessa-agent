@@ -49,6 +49,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "not_a_repository",
       "branch_not_found",
       "folder_on_other_branch",
+      "own_copy_not_made",
     ],
     answeredWithin: { ms: 363000 },
   },

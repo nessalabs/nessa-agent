@@ -1,5 +1,5 @@
 import type { PillSource } from "../../voice"
-import type { DictationController } from "./dictation-controller"
+import type { DictationController } from "../../../dictation/application/dictation-controller"
 
 export interface DictationOnPill {
   readonly dictation: Pick<

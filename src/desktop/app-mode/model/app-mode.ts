@@ -51,6 +51,13 @@ export const appFeatures = [
     simple: false,
     advanced: true,
   },
+  {
+    id: "own-worktree",
+    label: "Where a chat works",
+    detail: "Give a new chat its own Git worktree, away from your files.",
+    simple: false,
+    advanced: true,
+  },
 ] as const satisfies readonly AppFeatureShape[]
 
 export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
@@ -66,9 +73,16 @@ export const appPresets = [
   {
     id: "everything",
     label: "Everything",
-    features: ["terminal-settings", "ssh-hosts", "teams", "step-agents", "services"],
+    features: [
+      "terminal-settings",
+      "ssh-hosts",
+      "teams",
+      "step-agents",
+      "services",
+      "own-worktree",
+    ],
   },
-  { id: "agents", label: "Several agents", features: ["step-agents"] },
+  { id: "agents", label: "Several agents", features: ["step-agents", "own-worktree"] },
   { id: "team", label: "Working as a team", features: ["teams", "step-agents"] },
 ] as const satisfies readonly AppPresetShape[]
 

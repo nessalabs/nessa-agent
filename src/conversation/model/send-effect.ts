@@ -19,10 +19,15 @@ export function sendEffect(
   send: {
     readonly answersAsk?: string | undefined
     readonly steering?: boolean | undefined
+    readonly leavesAsks?: boolean | undefined
   },
 ): SendEffect {
   const steering = send.steering === true
-  if (send.answersAsk !== undefined || waiting?.capabilities.permissions !== true)
+  if (
+    send.leavesAsks ||
+    send.answersAsk !== undefined ||
+    waiting?.capabilities.permissions !== true
+  )
     return { turnDown: [], steering }
   const turnDown = waiting.permissions.map((ask) => {
     const deny = askChoices(ask).deny

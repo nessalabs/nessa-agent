@@ -243,6 +243,7 @@ describe("Advanced", () => {
         ["teams", "true"],
         ["step-agents", "true"],
         ["services", "true"],
+        ["own-worktree", "true"],
       ])
       expect(navItem("Terminal")).toBeDefined()
       const pick = panel()?.querySelector<HTMLButtonElement>(

@@ -34,7 +34,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **DICTATE-001**: The words land in the message at the cursor after Done, with the cursor behind them, or at its end when the message changed meanwhile. Cancel changes nothing, and undo brings the cancelled words back until the message changes. A failure keeps the words heard so far; when the chat itself is removed they go with it and the person is told. Words that go on a sentence start with a small letter, except “I”, days, months that are not also ordinary words (March and May are), and words with two capitals; other names are not known to be names. Speaking never sends, and a message is not sent while it is spoken into.
+- **DICTATE-001**: The words land in the message at the cursor after Done, with the cursor behind them, or at its end when the message changed meanwhile. Cancel changes nothing, and undo brings the cancelled words back until the message changes. A failure keeps the words heard so far; when the chat itself is removed they go with it and the person is told. Words that go on a sentence start with a small letter, except “I”, days, months that are not also ordinary words (March and May are), and words with two capitals; other names are not known to be names. Speaking in a composer never sends, and a message is not sent while it is spoken into.
   Required scenarios: words-land-at-the-cursor, at-the-end-after-a-change, undo-after-cancel, not-sent-while-speaking, words-kept-on-failure, last-words-before-done
 
 - **DICTATE-002**: Listening goes on when another chat or another app comes to the front, and the words go to the chat they were spoken to. The chat's row shows that it listens, the microphone in any other chat leads back to it, and the floating pill offers Done and Cancel in other apps.
@@ -56,7 +56,7 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` Stories `verification/eval/desktop/stories/dictate-into-the-draft.ts`,
   `dictate-elsewhere.ts`, `dictate-first-use.ts` and `dictate-into-a-quote.ts` in the Chromium window with
   the fake host.
-- [x] `unit` `src/desktop/dictation/application/dictation-controller.test.ts`
+- [x] `unit` `src/dictation/application/dictation-controller.test.ts`
   drives the controller through random orders of presses, answers and failures.
 - [x] `unit` `src/desktop/workspace/application/usecases/composer-speech.test.ts`
   for where the words land, undo and Send.
@@ -69,10 +69,10 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/dictate-elsewhere.ts`
 - `verification/eval/desktop/stories/dictate-first-use.ts`
 - `verification/eval/desktop/stories/dictate-into-a-quote.ts`
-- `src/desktop/dictation/application/dictation-controller.test.ts`
+- `src/dictation/application/dictation-controller.test.ts`
 - `src/desktop/workspace/application/usecases/composer-speech.test.ts`
-- `src/desktop/dictation/adapters/microphone.test.ts`
-- `src/desktop/dictation/adapters/sound-worklet.test.ts`
+- `src/dictation/adapters/microphone.test.ts`
+- `src/dictation/adapters/sound-worklet.test.ts`
 - `src/desktop/dictation/application/spoken-boxes.test.ts`
 - `src/desktop/dictation/ui/spoken-field.test.tsx`
 - `src/desktop/ui/composer-dictation.test.tsx`

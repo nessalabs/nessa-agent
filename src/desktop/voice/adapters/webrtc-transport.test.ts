@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { VoiceCall } from "@nessa/client/internal"
-import { createCaptureArbiter } from "../../capture"
+import { createCaptureArbiter } from "../../../capture"
 import { TransportRefused } from "../application/ports"
 import { audioBytesIn, tracksLive, webrtcTransport } from "./webrtc-transport"
 
