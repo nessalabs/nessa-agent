@@ -55,9 +55,9 @@ afterEach(() => {
 
 const away = () => document.querySelector("#away")!
 
-const press = (key: string) =>
+const press = (key: string, more = {}) =>
   (document.activeElement ?? document.body).dispatchEvent(
-    new KeyboardEvent("keydown", { bubbles: true, key }),
+    new KeyboardEvent("keydown", { bubbles: true, key, ...more }),
   )
 
 describe("which chat has the focus", () => {
@@ -81,6 +81,17 @@ describe("which chat has the focus", () => {
       row("a").focus()
       pass(1_000)
       expect(chatShown(), key).toBeNull()
+      row("a").blur()
+    }
+  })
+
+  it("[CHATCARD-001|unit|returned] nor does focus after a shortcut, which can close Settings", () => {
+    for (const held of ["metaKey", "ctrlKey", "altKey"]) {
+      press("Tab")
+      press(",", { [held]: true })
+      row("a").focus()
+      pass(1_000)
+      expect(chatShown(), held).toBeNull()
       row("a").blur()
     }
   })

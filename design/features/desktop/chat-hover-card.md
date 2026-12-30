@@ -16,7 +16,7 @@ Sources:
 - A pull request opened from a fork's branch is not found.
 - GitHub reads go through the gateway's sign-in, its saved answers and its rate limit pause (`GithubConnections`). The window adds only how long it shows what it read. A sign-in changed from another window is noticed at the next read, within 60 seconds.
 - The Changes view reads a chat's whole diff when it is opened. The card reads only the branch and the totals, so the two may differ for up to 60 seconds after an edit.
-- With a keyboard, the card shows for the chat that a key moved the focus to, and describes it to a screen reader. Focus that a closing dialog or menu gives back to a chat shows no card: focus that follows Escape, Enter or Space was not moved there by the person. Its actions are also in the chat's own details, so Tab goes on to the next chat and not through every card.
+- With a keyboard, the card shows for the chat that a key moved the focus to, and describes it to a screen reader. Focus that a closing dialog or menu gives back to a chat shows no card: focus that follows Escape, Enter, Space or a shortcut was not moved there by the person. Its actions are also in the chat's own details, so Tab goes on to the next chat and not through every card.
 
 ## Where a chat is shown
 

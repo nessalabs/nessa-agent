@@ -6,9 +6,9 @@ let moving = false
 if (typeof window !== "undefined") {
   window.addEventListener(
     "keydown",
-    ({ key }) => {
+    ({ key, metaKey, ctrlKey, altKey }) => {
       keyed = true
-      moving = !pressesOrCloses.includes(key)
+      moving = !(metaKey || ctrlKey || altKey || pressesOrCloses.includes(key))
     },
     true,
   )
