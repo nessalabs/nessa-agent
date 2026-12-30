@@ -18,7 +18,10 @@ fn spec_onscreen_009_a_call_reads_or_types_at_a_reading() {
         json!({"text": "a".repeat(MAX_TYPED_CHARS + 1), "reading": 3}),
         json!({"text": "at six", "reading": 3, "send": true}),
     ] {
-        assert_eq!(checked(TYPE_TEXT_TOOL, wrong), Err("invalid_request"));
+        assert_eq!(
+            checked(TYPE_TEXT_TOOL, wrong),
+            Err("invalid_request".into())
+        );
     }
     assert!(checked(READ_FIELD_TOOL, json!({"app": "Mail"})).is_err());
 }

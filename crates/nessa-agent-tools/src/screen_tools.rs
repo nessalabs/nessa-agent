@@ -1,3 +1,4 @@
+use super::owner_ask::parse;
 use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
     TYPE_TEXT_TOOL,
@@ -42,6 +43,10 @@ pub(super) fn definitions() -> [Value; 2] {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Read {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Typed {
     text: String,
     reading: u64,
@@ -49,21 +54,18 @@ struct Typed {
     replace: Option<String>,
 }
 
-pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, &'static str> {
+pub(super) fn checked(tool: &str, arguments: Value) -> Result<ScreenAction, String> {
     if tool == READ_FIELD_TOOL {
-        let is_bare = arguments.as_object().is_some_and(|given| given.is_empty());
-        return is_bare
-            .then_some(ScreenAction::Read)
-            .ok_or("invalid_request");
+        return parse::<Read>(arguments).map(|_| ScreenAction::Read);
     }
     let Typed {
         text,
         reading,
         replace,
-    } = serde_json::from_value(arguments).map_err(|_| "invalid_request")?;
+    } = parse(arguments)?;
     let fits = |text: &str| !text.is_empty() && text.chars().count() <= MAX_TYPED_CHARS;
     if reading == 0 || !fits(&text) || !replace.as_deref().is_none_or(fits) {
-        return Err("invalid_request");
+        return Err("invalid_request".into());
     }
     Ok(ScreenAction::Type {
         text,

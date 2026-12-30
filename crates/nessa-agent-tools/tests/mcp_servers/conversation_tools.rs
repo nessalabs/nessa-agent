@@ -370,9 +370,9 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
-            "read_field" | "type_text" => super::super::screen_tools::checked(tool, arguments)
-                .map(|_| ())
-                .map_err(str::to_owned),
+            "read_field" | "type_text" => {
+                super::super::screen_tools::checked(tool, arguments).map(|_| ())
+            }
             "list_threads" => super::super::project_tools::checked(arguments).map(|_| ()),
             _ => panic!("uncovered published tool: {tool}"),
         }
