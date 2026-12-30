@@ -77,6 +77,7 @@ export function sampleChatFacts(
   const wait = () => new Promise<void>((done) => after(120, done))
   const of = (chat: string) => (Object.hasOwn(chats, chat) ? chats[chat] : undefined)
   return {
+    gatewayOf: () => "sample",
     async code(chat) {
       await wait()
       const held = of(chat)?.[0]

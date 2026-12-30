@@ -574,7 +574,7 @@ function startWindow(
                                                     source={dependencies.changes}
                                                   >
                                                     <ChatFactsProvider
-                                                      source={dependencies.chatFacts}
+                                                      reads={dependencies.chatFacts}
                                                     >
                                                       <NativeHooksProvider
                                                         gateway={dependencies.nativeHooks}

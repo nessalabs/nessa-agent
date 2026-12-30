@@ -60,6 +60,7 @@ export type BranchPull =
     }
 
 const keepsPullsFrom: ReadonlySet<GithubRefusal> = new Set([
+  GithubRefusalCode.InvalidRequest,
   GithubRefusalCode.GithubNotFound,
   GithubRefusalCode.GithubRejected,
   GithubRefusalCode.NotSupported,

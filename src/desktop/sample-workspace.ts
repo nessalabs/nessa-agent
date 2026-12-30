@@ -52,7 +52,7 @@ import type { FolderSource } from "./library"
 import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
-import type { ChatFactsSource } from "./chat-card/adapters/chat-facts-reads"
+import { ChatFactsReads } from "./chat-card/adapters/chat-facts-reads"
 import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-facts"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import type { SimulatorsSource } from "./simulators/application/ports"
@@ -95,7 +95,7 @@ export interface SampleParts {
   readonly decisionInsights: DecisionInsightsSource
   readonly decisionsCall: DecisionsCallSource
   readonly changes: ChangesSource
-  readonly chatFacts: ChatFactsSource
+  readonly chatFacts: ChatFactsReads
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
@@ -187,7 +187,7 @@ function sampleParts(
     }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes,
-    chatFacts: sampleChatFacts(changes, after),
+    chatFacts: new ChatFactsReads(sampleChatFacts(changes, after), now),
     artifacts,
     ...(docs
       ? {

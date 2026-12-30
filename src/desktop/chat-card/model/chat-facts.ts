@@ -31,6 +31,7 @@ export type PullAnswer =
 
 export interface ChatFacts {
   readonly read: number
+  readonly gateway: string
   readonly signIn: number
   readonly reading: boolean
   readonly failed: boolean
@@ -39,14 +40,24 @@ export interface ChatFacts {
   readonly pull: PullAnswer | null
 }
 
+export interface GithubSignIn {
+  readonly turn: number
+  readonly account: number | "none" | "unknown"
+}
+
 export interface FactsBook {
   readonly reads: number
-  readonly signIn: number
+  readonly signIns: ReadonlyMap<string, GithubSignIn>
   readonly chats: ReadonlyMap<string, ChatFacts>
 }
 
 export type FactsEvent =
-  | { readonly kind: "asked"; readonly chat: string }
+  | {
+      readonly kind: "account"
+      readonly gateway: string
+      readonly account: number | "none"
+    }
+  | { readonly kind: "asked"; readonly chat: string; readonly gateway: string }
   | {
       readonly kind: "code"
       readonly chat: string
@@ -70,10 +81,15 @@ export type FactsEvent =
 
 export const chatsKept = 64
 
-export const emptyBook: FactsBook = { reads: 0, signIn: 0, chats: new Map() }
+export const emptyBook: FactsBook = {
+  reads: 0,
+  signIns: new Map(),
+  chats: new Map(),
+}
 
 const unread: ChatFacts = {
   read: 0,
+  gateway: "",
   signIn: 0,
   reading: false,
   failed: false,
@@ -100,34 +116,71 @@ function samePlace(a: ChatCode | null, b: ChatCode | null): boolean {
   return one?.github === other?.github && one?.branch === other?.branch
 }
 
+const neverTold: GithubSignIn = { turn: 0, account: "unknown" }
+
+const signInOf = (book: FactsBook, gateway: string) =>
+  book.signIns.get(gateway) ?? neverTold
+
+function changeAccount(
+  book: FactsBook,
+  gateway: string,
+  account: GithubSignIn["account"],
+): FactsBook {
+  const known = signInOf(book, gateway)
+  if (known.account === account) return book
+  const chats = new Map(book.chats)
+  for (const [chat, facts] of chats)
+    if (facts.gateway === gateway && facts.pull !== null)
+      chats.set(chat, { ...facts, pull: null, settledAt: null })
+  const signIns = new Map(book.signIns)
+  return {
+    ...book,
+    chats,
+    signIns: signIns.set(gateway, { turn: known.turn + 1, account }),
+  }
+}
+
+function answeredSignedIn(book: FactsBook, gateway: string): FactsBook {
+  const known = signInOf(book, gateway)
+  if (known.account !== "none") return book
+  const signIns = new Map(book.signIns)
+  return { ...book, signIns: signIns.set(gateway, { ...known, account: "unknown" }) }
+}
+
+function ask(book: FactsBook, chat: string, gateway: string, kept: number): FactsBook {
+  const reads = book.reads + 1
+  const held = factsOf(book, chat)
+  const chats = new Map(book.chats)
+  chats.delete(chat)
+  chats.set(chat, {
+    ...held,
+    pull: held.gateway === gateway ? held.pull : null,
+    read: reads,
+    gateway,
+    signIn: signInOf(book, gateway).turn,
+    reading: true,
+    failed: false,
+  })
+  for (const oldest of chats.keys()) {
+    if (chats.size <= kept) break
+    chats.delete(oldest)
+  }
+  return { ...book, reads, chats }
+}
+
 export function stepFacts(
   book: FactsBook,
   event: FactsEvent,
   kept: number = chatsKept,
 ): FactsBook {
+  if (event.kind === "account") return changeAccount(book, event.gateway, event.account)
+  if (event.kind === "asked") return ask(book, event.chat, event.gateway, kept)
   const held = factsOf(book, event.chat)
-  if (event.kind === "asked") {
-    const reads = book.reads + 1
-    const chats = new Map(book.chats)
-    chats.delete(event.chat)
-    chats.set(event.chat, {
-      ...held,
-      read: reads,
-      signIn: book.signIn,
-      reading: true,
-      failed: false,
-    })
-    for (const chat of chats.keys()) {
-      if (chats.size <= kept) break
-      chats.delete(chat)
-    }
-    return { ...book, reads, chats }
-  }
   if (!held.reading || held.read !== event.read) return book
   const settled = { reading: false, settledAt: event.at } as const
-  const write = (next: ChatFacts, chats = new Map(book.chats)): FactsBook => ({
-    ...book,
-    chats: chats.set(event.chat, next),
+  const write = (next: ChatFacts, over = book): FactsBook => ({
+    ...over,
+    chats: new Map(over.chats).set(event.chat, next),
   })
   switch (event.kind) {
     case "code": {
@@ -139,16 +192,14 @@ export function stepFacts(
       return write({ ...held, ...settled, failed: true })
     case "pull": {
       if (pullPlace(held.code) === null) return book
-      if (held.signIn !== book.signIn)
+      if (held.signIn !== signInOf(book, held.gateway).turn)
         return write({ ...held, ...settled, pull: null, failed: true })
-      if (event.answer.kind !== "signedOut")
-        return write({ ...held, ...settled, pull: event.answer })
-      const chats = new Map<string, ChatFacts>()
-      for (const [chat, facts] of book.chats) chats.set(chat, { ...facts, pull: null })
-      return {
-        ...write({ ...held, ...settled, pull: event.answer }, chats),
-        signIn: book.signIn + 1,
-      }
+      const { answer } = event
+      const over =
+        answer.kind === "signedOut"
+          ? changeAccount(book, held.gateway, "none")
+          : answeredSignedIn(book, held.gateway)
+      return write({ ...held, ...settled, pull: answer }, over)
     }
   }
 }

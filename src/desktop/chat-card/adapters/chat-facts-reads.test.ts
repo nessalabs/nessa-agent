@@ -19,6 +19,7 @@ const code: ChatCode = {
 function reads(source: Partial<ChatFactsSource> = {}) {
   let now = 0
   const calls = {
+    gatewayOf: (chat: string) => (chat.startsWith("far") ? "far" : "near"),
     code: vi.fn(source.code ?? (async () => code)),
     pull: vi.fn(source.pull ?? (async () => ({ kind: "none" }) as const)),
   }
@@ -77,6 +78,22 @@ describe("reading what a chat’s card tells", () => {
     held.rest("a")
     await rested()
     expect(calls.pull).not.toHaveBeenCalled()
+  })
+
+  it("[CHATCARD-002|unit|account] another GitHub account on a gateway asks again there only", async () => {
+    const { held, calls } = reads()
+    for (const chat of ["a", "far"]) {
+      held.rest(chat)
+      await rested()
+    }
+    held.account("near", 7)
+    held.account("near", 7)
+    expect([held.get("a").pull, held.get("far").pull]).toEqual([null, { kind: "none" }])
+    for (const chat of ["a", "far"]) {
+      held.rest(chat)
+      await rested()
+    }
+    expect(calls.pull.mock.calls.map(([chat]) => chat)).toEqual(["a", "far", "a"])
   })
 
   it("[CHATCARD-002|unit|failed-read] a failed read is told apart and tried again", async () => {

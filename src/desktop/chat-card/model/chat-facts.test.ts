@@ -46,42 +46,59 @@ const codes: readonly ChatCode[] = [
   { kind: "none" },
 ]
 const chats = ["a", "b"] as const
-const mostReads = 3
-
+const gatewayOf = { a: "near", b: "near" } as Record<string, string>
+const across = { a: "near", b: "far" } as Record<string, string>
 const answersFor = (held: ChatCode | null): readonly PullAnswer[] => {
   const branch = held?.kind === "repository" ? held.branch : null
   const number = branch === "one" || branch === "two" ? branches[branch] : 9
   return [pullOf(number), { kind: "none" }, { kind: "signedOut" }]
 }
 
-const reached = reachableStates<FactsBook, FactsEvent>({
-  initial: emptyBook,
-  actions: (book) => [
-    ...(book.reads < mostReads
-      ? chats.map((chat) => ({ kind: "asked", chat }) as const)
-      : []),
-    ...chats.flatMap((chat) =>
-      Array.from({ length: book.reads }, (_, at) => at + 1).flatMap((read) => [
-        { kind: "failed", chat, read, at: 0 } as const,
-        ...codes.map(
-          (each) => ({ kind: "code", chat, read, code: each, at: 0 }) as const,
-        ),
-        ...answersFor(factsOf(book, chat).code).map(
-          (answer) => ({ kind: "pull", chat, read, answer, at: 0 }) as const,
-        ),
+const explore = (
+  home: Record<string, string>,
+  most: { readonly reads: number; readonly turns: number },
+) =>
+  reachableStates<FactsBook, FactsEvent>({
+    initial: emptyBook,
+    actions: (book) => [
+      ...([...book.signIns.values()].every(({ turn }) => turn < most.turns) &&
+      most.turns > 0
+        ? ([1, "none"] as const).map(
+            (account) => ({ kind: "account", gateway: "near", account }) as const,
+          )
+        : []),
+      ...(book.reads < most.reads
+        ? chats.map((chat) => ({ kind: "asked", chat, gateway: home[chat] }) as const)
+        : []),
+      ...chats.flatMap((chat) =>
+        Array.from({ length: book.reads }, (_, at) => at + 1).flatMap((read) => [
+          { kind: "failed", chat, read, at: 0 } as const,
+          ...codes.map(
+            (each) => ({ kind: "code", chat, read, code: each, at: 0 }) as const,
+          ),
+          ...answersFor(factsOf(book, chat).code).map(
+            (answer) => ({ kind: "pull", chat, read, answer, at: 0 }) as const,
+          ),
+        ]),
+      ),
+    ],
+    step: (book, event) => stepFacts(book, event),
+    key: ({ reads, signIns, chats: held }) =>
+      JSON.stringify([
+        reads,
+        [...signIns].sort(),
+        [...held].sort(([a], [b]) => (a < b ? -1 : 1)),
       ]),
-    ),
-  ],
-  step: (book, event) => stepFacts(book, event),
-  key: ({ reads, signIn, chats: held }) =>
-    JSON.stringify([reads, signIn, [...held].sort(([a], [b]) => (a < b ? -1 : 1))]),
-  maxStates: 60_000,
-})
+    maxStates: 60_000,
+  })
+const reached = explore(gatewayOf, { reads: 3, turns: 0 })
+const apart = explore(across, { reads: 2, turns: 2 })
+const turnOf = (book: FactsBook, gateway: string) => book.signIns.get(gateway)?.turn ?? 0
 
 describe("what the window read of a chat", () => {
   it("[CHATCARD-002|unit|branch] never holds a pull request of another branch or repository", () => {
-    expect(reached.truncated).toBe(false)
-    for (const { state } of reached.states)
+    expect([reached.truncated, apart.truncated]).toEqual([false, false])
+    for (const { state } of [...reached.states, ...apart.states])
       for (const facts of state.chats.values()) {
         if (facts.pull?.kind !== "found") continue
         const branch = facts.code?.kind === "repository" ? facts.code.branch : null
@@ -108,36 +125,65 @@ describe("what the window read of a chat", () => {
       }
   })
 
-  it("[CHATCARD-002|unit|signed-out] signing out of GitHub drops every pull request held or on its way", () => {
-    let dropped = 0
-    for (const { state } of reached.states)
-      for (const chat of chats) {
-        const { read } = factsOf(state, chat)
-        const next = stepFacts(state, {
-          kind: "pull",
-          chat,
-          read,
-          answer: { kind: "signedOut" },
-          at: 1,
-        })
-        if (next.signIn === state.signIn) continue
+  it("[CHATCARD-002|unit|signed-out] a GitHub sign-in that changes drops its gateway's pull requests, held or on their way, and no others", () => {
+    let [dropped, spared] = [0, 0]
+    for (const { state } of [...reached.states, ...apart.states])
+      for (const event of [
+        ...(["none", 1, 2] as const).map(
+          (account) => ({ kind: "account", gateway: "near", account }) as const,
+        ),
+        ...chats.map(
+          (chat) =>
+            ({
+              kind: "pull",
+              chat,
+              read: factsOf(state, chat).read,
+              answer: { kind: "signedOut" },
+              at: 1,
+            }) as const,
+        ),
+      ]) {
+        const next = stepFacts(state, event)
+        const gateway =
+          event.kind === "account" ? event.gateway : factsOf(state, event.chat).gateway
+        if (turnOf(next, gateway) === turnOf(state, gateway)) continue
         dropped += 1
-        for (const facts of next.chats.values())
-          expect(facts.pull?.kind).not.toBe("found")
-        for (const other of chats) {
-          const held = factsOf(next, other)
+        for (const chat of chats) {
+          const held = factsOf(next, chat)
+          if (held.gateway !== gateway) {
+            if (held.pull !== null) spared += 1
+            expect(held).toBe(factsOf(state, chat))
+            continue
+          }
+          expect(held.pull?.kind).not.toBe("found")
           if (!held.reading) continue
-          const later = stepFacts(next, {
+          const late = {
             kind: "pull",
-            chat: other,
+            chat,
             read: held.read,
             answer: pullOf(9),
             at: 2,
-          })
-          expect(factsOf(later, other).pull).toBeNull()
+          } as const
+          expect(factsOf(stepFacts(next, late), chat).pull).toBeNull()
         }
       }
     expect(dropped).toBeGreaterThan(0)
+    expect(spared).toBeGreaterThan(0)
+  })
+
+  it("[CHATCARD-002|unit|back-in] signing out again after an answered read is noticed again", () => {
+    const steps = (...events: FactsEvent[]) =>
+      events.reduce((book, event) => stepFacts(book, event), emptyBook)
+    const read = (number: number, answer: PullAnswer): FactsEvent[] => [
+      { kind: "asked", chat: "a", gateway: "near" },
+      { kind: "code", chat: "a", read: number, code: code("one"), at: 0 },
+      { kind: "pull", chat: "a", read: number, answer, at: 0 },
+    ]
+    const out: PullAnswer = { kind: "signedOut" }
+    expect(turnOf(steps(...read(1, out), ...read(2, out)), "near")).toBe(1)
+    expect(
+      turnOf(steps(...read(1, out), ...read(2, pullOf(1)), ...read(3, out)), "near"),
+    ).toBe(2)
   })
 
   it("[CHATCARD-002|unit|keeps] a failed read keeps what an earlier one told", () => {
@@ -155,14 +201,15 @@ describe("what the window read of a chat", () => {
 
   it("[CHATCARD-008|unit|bounded] keeps the chats read last and drops answers for the others", () => {
     let book = emptyBook
-    for (const chat of ["a", "b", "c"]) book = stepFacts(book, { kind: "asked", chat }, 2)
+    for (const chat of ["a", "b", "c"])
+      book = stepFacts(book, { kind: "asked", chat, gateway: "near" }, 2)
     expect([...book.chats.keys()]).toEqual(["b", "c"])
     expect(stepFacts(book, { kind: "failed", chat: "a", read: 1, at: 1 }, 2)).toBe(book)
   })
 
   it("[CHATCARD-008|unit|fresh] reads again only once the last read is old", () => {
     const readWith = (answer: PullAnswer | null) => {
-      const asked = stepFacts(emptyBook, { kind: "asked", chat: "a" })
+      const asked = stepFacts(emptyBook, { kind: "asked", chat: "a", gateway: "near" })
       expect(wantsRead(factsOf(asked, "a"), Number.MAX_SAFE_INTEGER)).toBe(false)
       const coded = stepFacts(asked, {
         kind: "code",

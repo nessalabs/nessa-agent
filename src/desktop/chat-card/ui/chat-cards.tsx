@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -42,7 +43,6 @@ export function ChatCards() {
     watch.current = watching
     return watching.stop
   }, [])
-  useBrowserOverlay(shown !== null, shown?.key)
   return shown
     ? createPortal(
         <PointedChatCard
@@ -88,11 +88,22 @@ function PointedChatCard({ shown, onDone }: { shown: PointedChat; onDone: () => 
     return cardRows(facts, { names, made })
   }, [facts, names, published])
   const card = useRef<HTMLDivElement>(null)
+  const cardId = useId()
   const [place, setPlace] = useState<CardPlace | null>(null)
   const question = asked?.page?.message ?? asked?.ask.question
   useLayoutEffect(() => {
     if (card.current) setPlace(placeBeside(shown, card.current))
   }, [shown, rows, question, session?.title])
+  useBrowserOverlay(place !== null, place ? `${place.x} ${place.y} ${rows.length}` : "")
+  useEffect(() => {
+    const { anchor } = shown
+    const described = anchor.getAttribute("aria-describedby")
+    anchor.setAttribute("aria-describedby", cardId)
+    return () => {
+      if (described === null) anchor.removeAttribute("aria-describedby")
+      else anchor.setAttribute("aria-describedby", described)
+    }
+  }, [shown, cardId])
   const inList = shown.place === "pointer"
   if (!session || (inList && rows.length === 0)) return null
   const act = (chosen: ChatCardAct) => {
@@ -117,6 +128,7 @@ function PointedChatCard({ shown, onDone }: { shown: PointedChat; onDone: () => 
   return (
     <ChatCard
       ref={card}
+      id={cardId}
       title={session.title.trim() || "New chat"}
       state={state}
       question={inList ? undefined : question}

@@ -393,6 +393,7 @@ describe("finding a branch’s pull request", () => {
     for (const code of [
       "github_not_found",
       "github_rejected",
+      "invalid_request",
       "not_supported",
       "not_allowed",
     ])

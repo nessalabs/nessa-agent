@@ -115,13 +115,16 @@ function failed(cause: unknown): GithubOutcome {
 export function githubGateway(options: {
   connected: () => Promise<GithubCalls>
   pollMs?: number
+  onAccount?: (accountId: number | null) => void
 }): GithubGateway {
   const ask = async (
     call: (issues: GithubCalls["issues"]) => Promise<GithubConnection>,
   ): Promise<GithubOutcome> => {
     try {
       const { issues } = await options.connected()
-      return { ok: true, view: viewOf(await call(issues)) }
+      const view = viewOf(await call(issues))
+      options.onAccount?.(view.kind === "connected" ? view.accountId : null)
+      return { ok: true, view }
     } catch (cause) {
       return failed(cause)
     }

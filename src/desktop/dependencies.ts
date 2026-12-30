@@ -1,4 +1,4 @@
-import { chatFactsSource, type ChatFactsSource } from "./chat-card"
+import { chatFactsSource, ChatFactsReads } from "./chat-card"
 import type { CloudSources } from "./cloud"
 import { lazyCode } from "./lazy/lazy-code"
 import { cachedLoad, lazyAsyncGateway, lazySubscription } from "./lazy/lazy-gateway"
@@ -312,7 +312,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly decisionInsights: DecisionInsightsSource | undefined
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
-  readonly chatFacts: ChatFactsSource | undefined
+  readonly chatFacts: ChatFactsReads | undefined
   readonly issues: IssuesSource | undefined
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
@@ -936,9 +936,12 @@ export function createDesktopDependencies(
       ),
       github: lazyAsyncGateway<GithubGateway>(
         () =>
-          settingsGatewaysCode
-            .request()
-            .then((gateways) => gateways.githubGateway({ connected: calls })),
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.githubGateway({
+              connected: calls,
+              onAccount: (accountId) => chatFacts?.account(gatewayId(), accountId),
+            }),
+          ),
         { pollMs: GITHUB_POLL_MS },
       ),
     }
@@ -973,6 +976,12 @@ export function createDesktopDependencies(
           .then((gateways) => gateways.changesGateway(callsAt, chats)),
       )
     : undefined
+  const chatFacts = gatewayChanges
+    ? new ChatFactsReads(
+        chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats }),
+        now,
+      )
+    : samples?.chatFacts
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
@@ -1216,9 +1225,7 @@ export function createDesktopDependencies(
           )
         : undefined),
     changes: gatewayChanges ?? samples?.changes,
-    chatFacts: gatewayChanges
-      ? chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats })
-      : samples?.chatFacts,
+    chatFacts,
     heldFiles,
   }
 }

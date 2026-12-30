@@ -14,7 +14,9 @@ Sources:
 - A chat works in one folder, so it has at most one repository and one branch. The folder may be shared: chats that work in the same folder show the same branch and pull request.
 - The gateway already tells a chat's repository, branch and lines changed (`changes.list`). It did not say which GitHub repository that is, nor which pull request a branch is in. Both are added here.
 - A pull request opened from a fork's branch is not found.
-- GitHub reads go through the gateway's sign-in, its saved answers and its rate limit pause (`GithubConnections`). The window adds only how long it shows what it read.
+- GitHub reads go through the gateway's sign-in, its saved answers and its rate limit pause (`GithubConnections`). The window adds only how long it shows what it read. A sign-in changed from another window is noticed at the next read, within 60 seconds.
+- The Changes view reads a chat's whole diff when it is opened. The card reads only the branch and the totals, so the two may differ for up to 60 seconds after an edit.
+- With a keyboard, the card shows for the focused chat and describes it to a screen reader. Its actions are also in the chat's own details, so Tab goes on to the next chat and not through every card.
 
 ## Where a chat is shown
 
@@ -74,13 +76,13 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
 | read 2 answers another branch or repository | the pull request of read 1 is shown | it goes at once; the new branch's comes in |
 | the changes cannot be read | earlier rows are shown | they stay |
 | GitHub cannot be reached | an earlier pull request is shown | it stays |
-| GitHub is signed out | pull requests of any chat are held | all go, and answers of reads begun before are dropped |
+| a gateway's GitHub account changes: Settings connects or signs out, or a read is refused for want of a sign-in | pull requests of chats on that gateway are held | they go, and answers of reads begun before are dropped; chats on other gateways keep theirs |
 
 ## Rules
 
 - **CHATCARD-001**: A chat's card shows only for the chat last pointed at: after 300 ms, or at once within 400 ms of another card. It stays while the pointer is on the chat, in the card, between them or on its way to the card, and goes 250 ms after the pointer left. Escape, a scroll, a press and the chat going away close it, and a late timer changes nothing.
-  Check: `src/desktop/model/hover-card.test.ts` (every reachable state), `src/desktop/chat-card/model/chat-card-place.test.ts` (the way to the card).
-- **CHATCARD-002**: An answer changes the card only when it belongs to the chat's newest read and to the GitHub sign-in it was asked under. A pull request is never shown beside a branch or repository it was not read for.
+  Check: `src/desktop/model/hover-card.test.ts` (every reachable state), `src/desktop/chat-card/adapters/watch-chat-cards.test.ts` (what a pointer, a key and a scroll do).
+- **CHATCARD-002**: An answer changes the card only when it belongs to the chat's newest read and to the GitHub sign-in, of the chat's gateway, it was asked under. A pull request is never shown beside a branch or repository it was not read for.
   Check: `src/desktop/chat-card/model/chat-facts.test.ts` (every reachable state).
 - **CHATCARD-003**: Moving straight up or down a list shows each chat's card in turn, and the card is never in the pointer's way. In the sidebar it lies beside the list, over no chat. In the Chats page, whose rows are as wide as the page, it lies to the side of the pointer. It always lies inside the window.
   Required scenarios: chat-card-down-the-list, chat-card-down-the-list-webkit
@@ -94,7 +96,7 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
   Required scenarios: chat-card-of-a-repository
   Check: `src/desktop/chat-card/model/card-rows.test.ts`
 - **CHATCARD-007**: `changes.list` tells the chat's GitHub repository as `owner/name`: of the branch's remote, else of origin, else of the first remote on github.com, or null.
-  Check: `crates/nessa-changes-git/tests/reader.rs`, `crates/nessa-changes/tests/application/service.rs`
+  Check: `crates/nessa-changes-git/tests/reader.rs`
 - **CHATCARD-008**: Resting on a chat costs at most one read of its changes and one of its pull request, and none while the last read is fresh: 15 seconds while checks run, 60 seconds otherwise, and 5 seconds after a failed or signed-out read. Passing over chats without staying 150 ms on a card reads nothing. The window keeps what it read for 64 chats, the ones read last.
   Check: `src/desktop/chat-card/adapters/chat-facts-reads.test.ts`
 

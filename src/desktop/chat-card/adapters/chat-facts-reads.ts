@@ -12,6 +12,7 @@ import {
 } from "../model/chat-facts"
 
 export interface ChatFactsSource {
+  gatewayOf(sessionId: string): string
   code(sessionId: string): Promise<ChatCode>
   pull(sessionId: string, github: string, branch: string): Promise<PullAnswer>
 }
@@ -43,9 +44,13 @@ export class ChatFactsReads {
     return () => clearTimeout(timer)
   }
 
+  account(gateway: string, account: number | null) {
+    this.apply({ kind: "account", gateway, account: account ?? "none" })
+  }
+
   private want(chat: string) {
     if (!wantsRead(this.get(chat), this.now())) return
-    this.apply({ kind: "asked", chat })
+    this.apply({ kind: "asked", chat, gateway: this.source.gatewayOf(chat) })
     const { read } = this.get(chat)
     this.read(chat, read).catch((cause: unknown) => {
       console.error("Reading a chat’s card failed", cause)

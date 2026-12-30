@@ -12,7 +12,9 @@ export function chatFactsSource({
   readonly connected: (gatewayId: string) => Promise<Pick<GithubFeedCalls, "issues">>
   readonly chats: Pick<ChatIds, "runsOn">
 }): ChatFactsSource {
+  const gatewayOf = (sessionId: string) => chats.runsOn(sessionId).gatewayId
   return {
+    gatewayOf,
     async code(sessionId) {
       const seen = await changes.glance(sessionId)
       if (seen.state === "moved") throw new Error("The folder changed while it was read")
@@ -29,7 +31,7 @@ export function chatFactsSource({
     async pull(sessionId, github, branch) {
       const { findPull } =
         await import("../../github-issues/adapters/github-feed-gateway")
-      return findPull(await connected(chats.runsOn(sessionId).gatewayId), github, branch)
+      return findPull(await connected(gatewayOf(sessionId)), github, branch)
     },
   }
 }

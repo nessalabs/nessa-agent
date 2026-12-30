@@ -22,6 +22,7 @@ export interface ChatCardState {
 
 export function ChatCard({
   ref,
+  id,
   title,
   state,
   question,
@@ -31,6 +32,7 @@ export function ChatCard({
   onAct,
 }: {
   ref?: Ref<HTMLDivElement>
+  id?: string
   title: string
   state: ChatCardState | null
   question?: string
@@ -42,6 +44,7 @@ export function ChatCard({
   return (
     <PopoverSurface
       ref={ref}
+      id={id}
       role="group"
       aria-label={`About ${title}`}
       className="chat-card"

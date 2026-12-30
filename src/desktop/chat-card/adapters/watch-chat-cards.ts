@@ -51,6 +51,7 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   }
 
   const step = (event: HoverCardEvent) => {
+    clearTimeout(still)
     const before = card
     card = stepCard(before, event)
     if (card === before) return
