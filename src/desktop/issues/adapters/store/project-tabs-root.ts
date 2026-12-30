@@ -84,6 +84,7 @@ import {
   sessionsRenamed,
   shownTab,
   terminalsGone,
+  waitingLetIn,
   type FollowedTarget,
   type PlacesState,
   without,
@@ -325,6 +326,10 @@ function stillShown(root: Root, drawn: Drawn): boolean {
     : shown.includes(lead)
 }
 
+const isListed = (workspace: WorkspaceState, sessionId: string): boolean =>
+  sessionOf(workspace, sessionId) !== undefined ||
+  Object.hasOwn(workspace.drafts, sessionId)
+
 function openDrawn(
   reducer: RootReducer,
   root: Root,
@@ -344,12 +349,9 @@ function openDrawn(
         draftId: draftId ?? leadOf(root.workspace, drawn.project),
       }),
     )
-  const listed =
-    sessionOf(root.workspace, drawn.sessionId) !== undefined ||
-    Object.hasOwn(root.workspace.drafts, drawn.sessionId)
   return reducer(
     root,
-    listed
+    isListed(root.workspace, drawn.sessionId)
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
@@ -1018,10 +1020,38 @@ function closingTabs(reducer: RootReducer): RootReducer {
     reducer(state, state?.issues === undefined ? action : lastPaneIsItsTab(state, action))
 }
 
+function lettingIn(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    const after = reducer(state, action)
+    const { workspace, issues } = after
+    if (
+      issues === undefined ||
+      issues.places.waiting.length === 0 ||
+      (issues.places === state?.issues?.places &&
+        workspace.channels === state.workspace.channels &&
+        workspace.sessions === state.workspace.sessions &&
+        workspace.guests === state.workspace.guests &&
+        workspace.sideChats === state.workspace.sideChats &&
+        workspace.drafts === state.workspace.drafts)
+    )
+      return after
+    const projects = new Set(workspace.channels.map((each) => each.id))
+    return withPlaces(
+      after,
+      waitingLetIn(issues.places, {
+        project: (id) => projects.has(id),
+        session: (id) => isListed(workspace, id),
+      }),
+    )
+  }
+}
+
 export function withProjectTabs<R>(reducer: R): R {
-  return parkingPanes(
-    closingTabs(
-      placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+  return lettingIn(
+    parkingPanes(
+      closingTabs(
+        placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+      ),
     ),
   ) as unknown as R
 }
