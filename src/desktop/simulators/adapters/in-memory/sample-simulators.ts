@@ -21,10 +21,8 @@ const newScreen: Omit<SampleScreen, "shape"> = { typed: "", locked: false }
 
 function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
   switch (input.kind) {
-    case "tap":
+    case "touch":
       return { ...screen, touched: input.at }
-    case "drag":
-      return { ...screen, touched: undefined }
     case "type":
     case "paste":
       return { ...screen, typed: screen.typed + input.text }
@@ -41,11 +39,21 @@ function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
   }
 }
 
-const macs: Readonly<Record<string, Partial<PhonesListed>>> = {
+export interface SampleMac extends Partial<PhonesListed> {
+  readonly isTouchOff?: boolean
+}
+
+const oneOn = samplePhones.map((phone) =>
+  phone.phoneId === "17" ? { ...phone, power: "on" as const } : phone,
+)
+
+const macs: Readonly<Record<string, SampleMac>> = {
+  "touch-off": { isTouchOff: true },
+  "no-helper": { phones: oneOn, missing: "helper" },
   "no-system": { phones: [], missing: "system", freeMegabytes: 98_000 },
 }
 
-export function sampleMacFor(search: string): Partial<PhonesListed> {
+export function sampleMacFor(search: string): SampleMac {
   const name = new URLSearchParams(search).get("simulatorsOn")
   if (name === null) return {}
   if (!Object.hasOwn(macs, name))
@@ -61,12 +69,15 @@ export function sampleSimulators({
   startMs = 1_800,
 }: {
   after: (ms: number, run: () => void) => unknown
-  mac?: Partial<PhonesListed>
+  mac?: SampleMac
   startMs?: number
 }): SimulatorsSource {
-  let listed: PhonesListed = { phones: samplePhones, ...mac }
+  const { isTouchOff: startsOff = false, ...told } = mac
+  let isTouchOff = startsOff
+  let listed: PhonesListed = { phones: samplePhones, ...told }
   const screens = new Map<string, SampleScreen>()
   const readers = new Map<PictureReader, string>()
+  let touches = 0
   const done = async () => ({ ok: true, value: undefined }) as const
   const turn = (phoneId: string, power: Phone["power"]) => {
     const phones = listed.phones.map((phone) =>
@@ -103,6 +114,7 @@ export function sampleSimulators({
   }
   return {
     limits: simulatorBounds,
+    newTouchId: () => `touch-${++touches}`,
     list: async () => ({ ok: true, value: listed }),
     start: (phoneId) => {
       turn(phoneId, "starting")
@@ -120,6 +132,13 @@ export function sampleSimulators({
         if (watched === phoneId) reader.ended("lost")
       return done()
     },
+    repair: () =>
+      new Promise((resolve) =>
+        after(startMs, () => {
+          isTouchOff = false
+          resolve({ ok: true, value: undefined })
+        }),
+      ),
     install: (part) => {
       listed = { ...listed, install: { part } }
       after(200, () => goOn(part, 0))
@@ -130,6 +149,7 @@ export function sampleSimulators({
       return done()
     },
     input: async (phoneId, input) => {
+      if (isTouchOff) return { ok: false, why: "touchOff" }
       screens.set(phoneId, screenAfter(screenOf(phoneId), input))
       await show(phoneId)
       return done()

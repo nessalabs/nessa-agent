@@ -206,6 +206,8 @@ export type AreaShapeName =
   | "SessionViewAction"
   | "SessionViewFollowed"
   | "SessionViewPress"
+  | "SessionWorkOutcome"
+  | "SessionWorkStanding"
   | "SessionsGetActiveTurnResult"
   | "SessionsGetCatalogEntryResult"
   | "SessionsGetCatalogHeadResult"
@@ -213,6 +215,7 @@ export type AreaShapeName =
   | "SessionsGetReceiptResult"
   | "SessionsGetRecordsHeadResult"
   | "SessionsGetWebhookCursorResult"
+  | "SessionsGetWorkResult"
   | "SessionsListAllResult"
   | "SessionsListCatalogResult"
   | "SessionsListDecisionsResult"
@@ -227,6 +230,7 @@ export type AreaShapeName =
   | "SessionsSetApprovalModeResult"
   | "SessionsSetModelResult"
   | "SessionsShared"
+  | "SessionsWorkResult"
   | "StepAgent"
   | "StepAgents"
   | "StepPick"
@@ -572,7 +576,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionPartPosition:
     '{"type":["object"],"additionalProperties":false,"properties":{"part":{"type":["integer"],"minimum":0,"maximum":4294967295},"byte":{"type":["integer"],"minimum":0,"maximum":4294967295}},"required":["part","byte"]}',
   SessionPending:
-    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"text":{"type":["string"],"minLength":0,"maxLength":8192,"x-utf8MaxBytes":8192},"attachments":{"type":["array"],"maxItems":10,"items":{"$ref":"ImageAttachment"}},"uploads":{"type":["array"],"maxItems":10,"items":{"$ref":"UploadedFileAttachment"}},"files":{"type":["array"],"maxItems":10,"items":{"$ref":"LinkedFile"}},"mcpApp":{"$ref":"SessionMessageMcpApp"},"agent":{"$ref":"SessionAgentSource"},"plugin":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"mode":{"$ref":"SessionPendingMode"}},"required":["turnId","text","attachments","files","mode"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"text":{"type":["string"],"minLength":0,"maxLength":49152,"x-utf8MaxBytes":49152},"attachments":{"type":["array"],"maxItems":10,"items":{"$ref":"ImageAttachment"}},"uploads":{"type":["array"],"maxItems":10,"items":{"$ref":"UploadedFileAttachment"}},"files":{"type":["array"],"maxItems":10,"items":{"$ref":"LinkedFile"}},"mcpApp":{"$ref":"SessionMessageMcpApp"},"agent":{"$ref":"SessionAgentSource"},"plugin":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"mode":{"$ref":"SessionPendingMode"}},"required":["turnId","text","attachments","files","mode"]}',
   SessionPendingMode: '{"type":["string"],"enum":["queued","steering"]}',
   SessionPermission:
     '{"type":["object"],"additionalProperties":false,"properties":{"reviewId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"permissionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"toolId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"title":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":2048},"options":{"type":["array"],"items":{"$ref":"SessionPermissionOption"},"maxItems":64,"minItems":1},"toolName":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256},"origin":{"$ref":"SessionPermissionOrigin"},"ask":{"$ref":"SessionPermissionAsk"},"argumentsJson":{"type":["string"],"maxLength":33554432,"x-utf8MaxBytes":33554432},"deadline":{"$ref":"SessionPermissionDeadline"},"browser":{"$ref":"SessionBrowserAsk"},"publish":{"$ref":"SessionPublishAsk"},"push":{"$ref":"SessionPush"}},"required":["reviewId","turnId","permissionId","toolId","title","options","toolName","argumentsJson","origin","ask"]}',
@@ -586,7 +590,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"SessionPermissionOriginKind"},"server":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"tool":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}},"required":["kind"]}',
   SessionPermissionOriginKind: '{"type":["string"],"enum":["harness","mcpApp"]}',
   SessionPersonWords:
-    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256},"text":{"type":["string"],"maxLength":8192}},"required":["turnId","text"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256},"text":{"type":["string"],"maxLength":49152}},"required":["turnId","text"]}',
   SessionPlanStep:
     '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":800},"status":{"type":["string"],"enum":["pending","in_progress","done","failed","skipped"]},"note":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":800}},"required":["text","status"]}',
   SessionPublishAsk:
@@ -642,6 +646,10 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"SessionViewCursor"},"view":{"$ref":"SessionView"}},"required":["cursor","view"]}',
   SessionViewPress:
     '{"type":["object"],"additionalProperties":false,"properties":{"viewId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"version":{"type":["string"],"minLength":3,"maxLength":21,"pattern":"^[1-9][0-9]{0,9}\\\\.(0|[1-9][0-9]{0,9})$"},"action":{"type":["string"],"minLength":1,"maxLength":32,"pattern":"^[a-z0-9_-]{1,32}$"}},"required":["viewId","version","action"]}',
+  SessionWorkOutcome:
+    '{"type":["string"],"enum":["done","nothing_new","nothing_to_undo","no_worktree","other_repository","worktree_unfinished","worktree_unreadable","worktree_on_other_branch","conflict","open_edits","branch_gone","branch_in_use","branch_moving","project_unfinished"]}',
+  SessionWorkStanding:
+    '{"type":["object"],"additionalProperties":false,"properties":{"into":{"type":["string"],"minLength":1,"maxLength":1024},"canAdd":{"type":["boolean"]},"canUndo":{"type":["boolean"]}},"required":["into","canAdd","canUndo"]}',
   SessionsGetActiveTurnResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"turnId":{"type":["string","null"],"minLength":1,"maxLength":256}},"required":["sessionId","turnId"]}',
   SessionsGetCatalogEntryResult:
@@ -656,6 +664,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"scope":{"$ref":"RecordScope"},"head":{"type":["string"],"pattern":"^(0|[1-9][0-9]{0,19})$","maxLength":20}},"required":["scope","head"]}',
   SessionsGetWebhookCursorResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"scope":{"$ref":"RecordScope"},"position":{"type":["string"],"pattern":"^(0|[1-9][0-9]{0,19})$","maxLength":20},"resetRequired":{"type":["boolean"]},"requestId":{"type":["string","null"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"observedSourceHead":{"$ref":"SessionsGetRecordsHeadResult"}},"required":["scope","position","resetRequired","requestId"]}',
+  SessionsGetWorkResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"work":{"$ref":"SessionWorkStanding"}},"required":[]}',
   SessionsListAllResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SessionSummary"},"maxItems":256},"complete":{"type":["boolean"]},"next":{"$ref":"SessionObserveCursor"}},"required":["items","complete"]}',
   SessionsListCatalogResult:
@@ -684,6 +694,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"effect":{"$ref":"ModelChangeEffect"}},"required":["requestId","model","approvalMode","effect"]}',
   SessionsShared:
     '{"type":["object"],"additionalProperties":false,"required":["part","of","complete","sessions"],"properties":{"part":{"type":["integer"],"minimum":0,"maximum":4095},"of":{"type":["integer"],"minimum":1,"maximum":4096},"complete":{"type":["boolean"]},"sessions":{"type":["array"],"items":{"$ref":"SessionSummary"},"maxItems":500}}}',
+  SessionsWorkResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"outcome":{"$ref":"SessionWorkOutcome"},"files":{"type":["array"],"minItems":0,"maxItems":100,"items":{"type":["string"],"minLength":1,"maxLength":4096}},"truncated":{"type":["boolean"]}},"required":["requestId","outcome","files","truncated"]}',
   StepAgent:
     '{"type":["object"],"additionalProperties":false,"required":["step"],"properties":{"step":{"$ref":"WorkStep"},"suggested":{"$ref":"StepPick"},"picked":{"$ref":"StepPick"},"used":{"$ref":"StepPick"}}}',
   StepAgents:
@@ -800,6 +812,9 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "sessions.setModel": ["SessionsSetModelResult"],
   "sessions.setAgent": ["SessionsSetAgentResult"],
   "sessions.startFresh": ["SessionMutationResult"],
+  "sessions.getWork": ["SessionsGetWorkResult"],
+  "sessions.addWork": ["SessionsWorkResult"],
+  "sessions.undoWork": ["SessionsWorkResult"],
   "sessions.fork": ["SessionCreateResult"],
   "sessions.getWebhookCursor": ["SessionsGetWebhookCursorResult"],
   "sessions.resetWebhookCursor": ["SessionsResetWebhookCursorResult"],

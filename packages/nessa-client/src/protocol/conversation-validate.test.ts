@@ -781,11 +781,11 @@ describe("conversation view agreement", () => {
 
   it("accepts matching pending and message text above the former preview limit", () => {
     const value = view()
-    const text = "😀".repeat(2048)
+    const text = "😀".repeat(12288)
     value.messages[0]!.userText = text
     value.pending[0]!.text = text
 
-    expect(new TextEncoder().encode(text)).toHaveLength(8192)
+    expect(new TextEncoder().encode(text)).toHaveLength(49152)
     expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   })
 

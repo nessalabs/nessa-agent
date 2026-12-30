@@ -126,15 +126,15 @@ export function simMiddleware({ basePath, device, authToken }) {
     inputs.handleUpgrade(asked, socket, head, (line) => {
       line.on("message", (data) => {
         const { ack, ...message } = JSON.parse(data.subarray(1).toString())
-        const { refuses, dies } = world()
+        const { refuses, shadowed, dies } = world()
         writeSync(1, "[input] sent\n")
         if (dies) process.exit(1)
-        const ok = refuses === undefined || message.type !== refuses
+        const ok = !shadowed && (refuses === undefined || message.type !== refuses)
         if (ok) note({ input: data[0], ...message })
         line.send(
           Buffer.concat([
             Buffer.from([0x84]),
-            Buffer.from(JSON.stringify(ok ? { ack, ok } : { ack, ok, error: "refused" })),
+            Buffer.from(JSON.stringify(ok || !shadowed ? { ack, ok } : { ack, ok, error: "disconnected" })),
           ]),
         )
       })

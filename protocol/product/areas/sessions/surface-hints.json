@@ -251,6 +251,18 @@
     "readOnly": false,
     "destructive": false
   },
+  "sessions.getWork": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.addWork": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.undoWork": {
+    "readOnly": false,
+    "destructive": true
+  },
   "sessions.fork": {
     "readOnly": false,
     "destructive": false

@@ -390,8 +390,14 @@ async fn m3_m4_a_blank_message_or_one_past_the_input_bound_is_refused() {
         ]
     );
     assert!(fixture.app_reviews().await.is_empty());
-    let execution = fixture.sent(INSTANCE, &"x".repeat(bound)).await.unwrap();
-    assert_eq!(fixture.given(&execution).await.text_str().len(), bound);
+    assert_eq!(
+        refused(fixture.send_message(INSTANCE, &"x".repeat(bound)).await),
+        McpAppError::RequestTooLarge,
+        "no review holds it"
+    );
+    assert!(fixture.app_reviews().await.is_empty());
+    let execution = fixture.sent(INSTANCE, &"x".repeat(15_000)).await.unwrap();
+    assert_eq!(fixture.given(&execution).await.text_str().len(), 15_000);
 }
 
 #[tokio::test]

@@ -24,9 +24,25 @@ mod unix {
 
     const OPEN_TIME: Duration = Duration::from_secs(30);
     const HEAD_BYTES: u64 = 16 * 1024;
+    const WORDS_BYTES: u64 = 4 * 1024;
     const PACKET_BYTES: usize = 32 * 1024 * 1024;
 
     struct Packets(BufReader<UnixStream>);
+
+    #[derive(serde::Deserialize)]
+    struct Said {
+        message: String,
+    }
+
+    async fn why(first: &str, stream: BufReader<UnixStream>) -> String {
+        let mut body = Vec::new();
+        let read = stream.take(WORDS_BYTES).read_to_end(&mut body).await;
+        let said = read.ok().and_then(|_| serde_json::from_slice(&body).ok());
+        said.map_or_else(
+            || format!("serve-sim answered {}", first.trim()),
+            |Said { message }| message,
+        )
+    }
 
     async fn begun(asks: &Asks) -> io::Result<Result<Packets, String>> {
         let mut stream = UnixStream::connect(&asks.socket).await?;
@@ -47,7 +63,7 @@ mod unix {
         }
         match first.split(' ').nth(1) {
             Some("200") => Ok(Ok(Packets(stream))),
-            _ => Ok(Err(format!("serve-sim answered {}", first.trim()))),
+            _ => Ok(Err(why(&first, stream).await)),
         }
     }
 
@@ -79,7 +95,7 @@ mod unix {
             match self.packet().await {
                 Ok(packet) => Some(packet),
                 Err(error) => {
-                    tracing::debug!(%error, "the picture of a simulator ended");
+                    tracing::info!(%error, "the picture of a simulator ended");
                     None
                 }
             }

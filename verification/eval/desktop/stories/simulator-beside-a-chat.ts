@@ -60,21 +60,30 @@ export default story(
 
       const box = await screen.boundingBox()
       assert.ok(box)
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 4)
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 4)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+      await waitFor(
+        async () => phone.did(),
+        (did) => did.some(({ type }) => type === "move"),
+        abort,
+        "the phone to follow the finger before it is lifted",
+      )
+      await page.mouse.up()
       await page.keyboard.type("tides")
       await page.keyboard.press("Enter")
       const keys = [0x17, 0x0c, 0x07, 0x08, 0x16, 0x28]
       const did = await waitFor(
         async () => phone.did(),
-        (did) => did.length >= 2 + 2 * keys.length,
+        (did) => did.filter(({ input }) => input === 6).length >= 2 * keys.length,
         abort,
         "the phone to be used",
       )
       const touches = did.filter(({ input }) => input === 3)
-      assert.deepEqual(
-        touches.map(({ type }) => type),
-        ["begin", "end"],
-      )
+      const kinds = touches.map(({ type }) => type)
+      assert.equal(kinds[0], "begin")
+      assert.equal(kinds.at(-1), "end")
+      assert.ok(Math.abs(Number(touches.at(-1)?.y) - 0.5) < 0.01, "lifted half way down")
       assert.ok(Math.abs(Number(touches[0]?.x) - 0.5) < 0.01, "in the middle")
       assert.ok(Math.abs(Number(touches[0]?.y) - 0.25) < 0.01, "a quarter down")
       assert.deepEqual(

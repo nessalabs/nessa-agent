@@ -15,7 +15,8 @@ use async_trait::async_trait;
 use nessa_https_archives::application::{ArchiveSource, SourceFailure, StagedArchive};
 use nessa_simulators::{
     application::{
-        Audit, Change, InstallEnd, PowerChange, PowerEnd, Request, SimulatorError, Simulators,
+        Audit, Change, InstallEnd, PowerChange, PowerEnd, Repair, Request, SimulatorError,
+        Simulators,
     },
     domain::{Ask, Button, Install, Listed, Missing, Part, Power, SimulatorId, Spot},
 };
@@ -34,6 +35,7 @@ const WATCH: &str = "4F2E1B6A-0000-4000-8000-000000000003";
 struct Kept {
     changes: Mutex<Vec<PowerChange>>,
     installs: Mutex<Vec<Option<InstallEnd>>>,
+    repairs: Mutex<Vec<Repair>>,
     room: AtomicUsize,
     is_captured: watch::Sender<bool>,
     captures_again: AtomicBool,
@@ -44,6 +46,10 @@ impl Audit for Kept {
     async fn record(&self, change: Change) -> Result<(), String> {
         let change = match change {
             Change::Power(change) => change,
+            Change::Repair(change) => {
+                self.repairs.lock().unwrap().push(change);
+                return Ok(());
+            }
             Change::Install(change) => {
                 if self.captures_again.load(Ordering::Relaxed) {
                     self.is_captured.send_replace(false);
@@ -132,6 +138,7 @@ fn world_on(
     let audit = Arc::new(Kept {
         changes: Mutex::default(),
         installs: Mutex::default(),
+        repairs: Mutex::default(),
         room: usize::MAX.into(),
         is_captured: watch::channel(true).0,
         captures_again: false.into(),
@@ -922,15 +929,16 @@ async fn spec_sim_015_a_refused_tap_or_a_refused_picture_leaves_the_picture_of_o
     let world = world();
     let mut watched = world.all.watch(&id(ON)).await.unwrap();
     soon(watched.next()).await.unwrap();
-    world.shows(json!({ "screen": { "width": 800, "height": 400 } }));
-    let refused = world.all.act(new(), id(ON), spot()).await.unwrap_err();
-    assert!(matches!(
+    world.shows(json!({ "refuses": "begin" }));
+    world.all.act(new(), id(ON), spot()).await.unwrap_err();
+    world.shows(json!({ "shadowed": true }));
+    let refused = world.all.act(new(), id(ON), spot()).await;
+    assert_eq!(
         refused,
-        SimulatorError::Failed {
-            perhaps_done: false,
-            ..
-        }
-    ));
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
     world.shows(json!({ "noPicture": true }));
     assert!(world.all.watch(&id(ON)).await.is_err());
     for _ in 0..8 {
@@ -946,6 +954,120 @@ async fn spec_sim_015_a_stop_is_told_before_the_packets_that_wait() {
     let stopped = watched.stopped();
     world.all.stop(new(), id(ON)).await.unwrap();
     soon(stopped).await;
+}
+
+fn touches(world: &World) -> Vec<Value> {
+    let touch = |line: &Value| {
+        ["begin", "move", "end"]
+            .contains(&line["type"].as_str()?)
+            .then(|| line["type"].clone())
+    };
+    world.done(ON).iter().filter_map(touch).collect()
+}
+
+#[tokio::test]
+async fn spec_sim_018_a_finger_is_followed_while_it_moves() {
+    let world = world();
+    let (phone, at) = (id(ON), |x| Spot::new(x, 0.5).unwrap());
+    let step = |step, x, lifted| {
+        world
+            .all
+            .touch(&phone, "one".to_owned(), step, at(x), lifted)
+    };
+    step(0, 0.5, false).await.unwrap();
+    step(1, 0.6, false).await.unwrap();
+    assert_eq!(touches(&world), ["begin", "move"]);
+    step(2, 0.7, true).await.unwrap();
+    assert_eq!(touches(&world).last().unwrap(), "end");
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_makes_touches_work_again() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    let refused = world.all.act(new(), id(ON), spot()).await;
+    assert_eq!(
+        refused,
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
+    world
+        .all
+        .repair(asked("one", "person"), id(ON))
+        .await
+        .unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
+    let repair = |end| Repair {
+        simulator: id(ON),
+        end,
+        request: asked("one", "person"),
+    };
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl list")), 6);
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept, [repair(None), repair(Some(PowerEnd::Done))]);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_asked_again_is_done_once() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    let repair = || world.all.repair(asked("one", "person"), id(ON));
+    let (first, again) = tokio::join!(repair(), repair());
+    assert_eq!((first, again), (Ok(()), Ok(())));
+    repair().await.unwrap();
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    assert_eq!(world.asked(&restarted), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_that_fails_or_has_nothing_to_repair_says_so() {
+    let world = world();
+    let off = world.all.repair(new(), id(OFF)).await;
+    assert_eq!(off, Err(SimulatorError::Off));
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl")), 0);
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["kickFails"] = json!(true));
+    let failed = world.all.repair(new(), id(ON)).await.unwrap_err();
+    assert!(matches!(failed, SimulatorError::Failed { .. }));
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Failed(failed)));
+    world.change(|devices| devices["kickFails"] = json!(false));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sim_009_a_helper_that_fails_three_times_in_a_row_is_replaced() {
+    let world = world();
+    let tap = || world.all.act(new(), id(ON), spot());
+    for fails in [2, 2, 3] {
+        world.shows(json!({}));
+        tap().await.unwrap();
+        assert_eq!(world.helpers(ON).len(), 1);
+        world.shows(json!({ "refuses": "begin" }));
+        for _ in 0..fails {
+            tap().await.unwrap_err();
+        }
+    }
+    world.shows(json!({}));
+    tap().await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_phone_with_two_screens_is_ready_too() {
+    let world = world();
+    world.change(|devices| devices["twoScreens"] = json!(true));
+    let began = clock::now();
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert!(clock::now() - began < START_SCREEN_TIME);
+    assert_eq!(world.asked("simctl io "), 2);
 }
 
 fn no_phones(with: Value) -> Value {

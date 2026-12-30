@@ -683,6 +683,20 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
+async function touchOff(page) {
+  await simulatorOn(page)
+  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await page.getByRole("button", { name: "Repair", exact: true }).waitFor()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(400)
+}
+
+async function touchRepairing(page) {
+  await touchOff(page)
+  await page.getByRole("button", { name: "Repair", exact: true }).click()
+  await page.getByText("Repairing touch").waitFor()
+}
+
 async function agentAccess(page) {
   await simulatorOn(page)
   await page.locator("[data-agent-may]").click()
@@ -695,6 +709,15 @@ const simulatorScreens = [
   ["on", "", simulatorOn, { width: 1280, height: 860 }],
   ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
   ["agent-access", "", agentAccess, { width: 1280, height: 860 }],
+  ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
+  ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
+  ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
+  [
+    "getting-ready",
+    "?simulatorsOn=no-helper",
+    simulatorOff,
+    { width: 1280, height: 860 },
+  ],
   ["no-system", "?simulatorsOn=no-system", simulatorOff, { width: 1280, height: 860 }],
 ].map(([name, search, open, size]) => ({
   name: `simulator-${name}`,

@@ -1376,7 +1376,8 @@ async fn run(
                     ConversationError::PlaceRefused(why) => place_refused(&why),
                     error => code(error),
                 })?;
-            let words = match service.person_words(&source, &args.attach).await {
+            let words = service.person_words(&source, &args.attach, &args.message);
+            let words = match words.await {
                 Ok(words) => words,
                 Err(refused) => {
                     return Err(match service.conversation_exists(&target).await {
@@ -1506,10 +1507,8 @@ async fn run(
             if !args.attach.is_empty() && service.placed_thread(&target).map_err(code)?.is_some() {
                 return Err(MACHINE_TAKES_NO_WORDS.into());
             }
-            let words = service
-                .person_words(&source, &args.attach)
-                .await
-                .map_err(|refused| refused.code())?;
+            let words = service.person_words(&source, &args.attach, &args.message);
+            let words = words.await.map_err(|refused| refused.code())?;
             let (submitted, reports) = queue_turn(
                 &service,
                 storage,

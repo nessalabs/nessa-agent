@@ -116,6 +116,25 @@ it("projects exact review and tool targets while preserving the next unsent draf
   expect(projected.remote?.tools).toEqual(view.tools)
   expect(projected.remote?.truncated).toBe(true)
 })
+it("keeps the plan with the turn that set it, also before the answer has words (CHATVIEW-012)", () => {
+  const plan = {
+    version: "run/1",
+    turnId: "run",
+    running: true,
+    steps: [{ text: "Read the test", status: "in_progress" as const }],
+  }
+  const planned = (shown: typeof plan) => ({
+    ...view,
+    tools: [],
+    messages: [{ ...view.messages[0]!, parts: [], plan: shown }],
+  })
+  const first = applyView(conversation("tab"), planned(plan))
+  expect(first.turns[1]).toMatchObject({ from: "assistant", plan })
+  const same = applyView(first, planned({ ...plan }))
+  expect(same.turns[1]).toBe(first.turns[1])
+  const over = applyView(same, planned({ ...plan, running: false }))
+  expect(over.turns[1]).toMatchObject({ plan: { running: false } })
+})
 it("keeps error and status separate from actual assistant text, and handles empty permission views honestly", () => {
   const projected = applyView(conversation("tab"), {
     ...view,

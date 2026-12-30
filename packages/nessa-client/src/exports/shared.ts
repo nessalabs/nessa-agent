@@ -115,7 +115,9 @@ export {
   MAX_IMAGE_ATTACHMENT_BYTES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_JSON_BYTES,
   MAX_MESSAGE_TEXT_BYTES,
+  messageTextFits,
 } from "../protocol/attachment-validate.js"
 export { conversationErrorCode } from "../domain/conversation-error-code.js"
 export { isRetryableConnectionError } from "../application/connect-retry.js"

@@ -16,9 +16,11 @@ pub use chats::{
     Handed, Handovers, Histories, InvitationDesk, MoveSettings, ParcelFiles, Received, SignedInAs,
 };
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
-pub use own_copies::{AskForStart, NotStarted, OwnCopies, StartsFrom};
+pub use own_copies::{
+    AskForStart, NotDone, NotStarted, OwnCopies, StartsFrom, WorkDone, WorkStands,
+};
 pub use ports::{
-    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, Cleared, CopyRecords,
-    DroppedBranch, FarMachine, Files, HeldWork, Machines, MoveFailure, Opened, Project, SignIn,
-    SignIns, ThreadStands, Threads, Told, Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CarriesWork, Cleared,
+    Combined, CopyRecords, DroppedBranch, FarMachine, Files, HeldWork, Machines, Merge,
+    MoveFailure, Moved, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,
 };

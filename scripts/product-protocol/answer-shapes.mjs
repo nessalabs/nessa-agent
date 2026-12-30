@@ -29,6 +29,7 @@ const annotations = new Set([
   "description",
   "contentEncoding",
   "x-maxEncodedBytes",
+  "x-jsonMaxBytes",
   "x-maxTotalBytes",
   "x-maxGrants",
   "x-maxDepth",

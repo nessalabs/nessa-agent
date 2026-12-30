@@ -22,7 +22,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 162);
+    assert_eq!(open.len(), 164);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -681,6 +681,7 @@ fn spec_appright_021_a_refused_change_names_the_simulator_it_was_for() {
         "simulator_not_found",
         "simulator_off",
         "simulator_element_gone",
+        "simulator_touch_off",
     ] {
         let response = failure("1", code);
         assert!(refused_a_change("simulators.tap", &response), "{code}");
