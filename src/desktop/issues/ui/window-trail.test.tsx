@@ -39,6 +39,7 @@ import {
   showProject,
   spinOffTab,
 } from "../adapters/store/project-tabs-commands"
+import { leadOf } from "../adapters/store/project-tabs-root"
 import { chatTabId, type NewTabChoice } from "../model/project-tabs"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
@@ -82,8 +83,17 @@ const looseTerminal: TerminalEntry = {
 
 const timers = { now: () => 1_700_000_000_000, after: () => () => undefined }
 
-async function render(looseIn?: string) {
+async function render(looseIn?: string, lead?: string) {
   let index = testIndex()
+  const led = index.sessions.find(({ id }) => id === lead)?.channelId
+  index = {
+    ...index,
+    channels: index.channels.map((each) =>
+      each.id === led
+        ? { ...each, coordinatorConversationId: lead, coordinatorOn: true }
+        : each,
+    ),
+  }
   if (looseIn !== undefined)
     index = {
       ...index,
@@ -491,7 +501,7 @@ describe("back and forward in the Issues layout", () => {
       const panes = store.getState().workspace.panes
       const keys = panes ? panesOf(panes).map(({ key }) => key) : []
       expect([at(), keys.length]).toEqual(["desktop/lead", 2])
-      for (const pane of [...keys, ...keys])
+      for (const pane of [...keys, ...keys, keys[0]])
         await slow(() => store.dispatch(focusPane({ pane })))
       await back()
       expect(at()).toBe("all")
@@ -503,4 +513,25 @@ describe("back and forward in the Issues layout", () => {
       await act(async () => root.unmount())
     },
   )
+
+  it("[WINDOWTRAIL-001|test|widget-over-a-home] keeps the step of a coordinator and of the library under a widget", async () => {
+    const { store, root, run, at } = await render(undefined, "d")
+    const cover = (id: string) =>
+      run(() =>
+        store.dispatch(showContent({ content: { widget: { plugin: "charts", id } } })),
+      )
+    await run(() => store.dispatch(showProject("gateway")))
+    expect(leadOf(store.getState().workspace, "gateway")).toBeDefined()
+    await cover("one")
+    await run(() => store.dispatch(showLibrary()))
+    await cover("two")
+    const seen = []
+    while (enabled()[0]) {
+      await back()
+      const { content } = store.getState().workspace
+      seen.push(typeof content === "object" ? content.widget.id : at())
+    }
+    expect(seen).toEqual(["~library/lead", "one", "gateway/lead", "all"])
+    await act(async () => root.unmount())
+  })
 })

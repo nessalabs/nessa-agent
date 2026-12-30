@@ -1,4 +1,5 @@
 import type { UnknownAction } from "@reduxjs/toolkit"
+import { panesOf } from "../../../split-panes/model/pane-layout"
 import type { DesktopDispatch, DesktopState } from "../../../store"
 import {
   openSession,
@@ -100,10 +101,15 @@ function conversationInFront(state: DesktopState): PaneItem | null {
 }
 
 function chatAtHome(state: DesktopState, { project, tab }: ShownTab): PaneItem | null {
-  const free =
-    homeOf(project) === "lead" && leadOf(state.workspace, project) === undefined
-  const item = tab === null && free ? paneItemOf(selectInFront(state)) : null
-  return item?.kind === "session" ? item : null
+  if (tab !== null || homeOf(project) !== "lead") return null
+  if (leadOf(state.workspace, project) !== undefined) return null
+  const { panes } = state.workspace
+  const drawn = panes ? panesOf(panes).map(({ item }) => item) : []
+  return (
+    [selectInFront(state), ...drawn]
+      .map(paneItemOf)
+      .find((item) => item?.kind === "session") ?? null
+  )
 }
 
 function besideAtHome(
@@ -115,7 +121,8 @@ function besideAtHome(
   return (
     front?.project === project &&
     front.tab === null &&
-    (conversation === null || itemStanding(state, conversation) === "here")
+    conversation !== null &&
+    itemStanding(state, conversation) === "here"
   )
 }
 
