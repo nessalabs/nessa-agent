@@ -217,4 +217,4 @@ export {
   runSshHost,
   type SshForward,
 } from "./window"
-export type { HostDrawing, HostMark } from "./ipc-contract"
+export type { HostDrawing, HostMark, HostTrips } from "./ipc-contract"

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
+import { inkContrast, inkOn } from "../../../contrast"
 import {
   heldReads,
-  inkContrast,
-  inkOn,
   noTint,
   quietContrast,
   quietInk,

@@ -92,7 +92,7 @@ export default story(
       assert.ok(await button("Check").isDisabled(), "nothing is written yet")
       assert.equal(await cardHasKeys(card), false, "a card never takes the keyboard")
       await field.click()
-      assert.ok(await cardHasKeys(card))
+      await waitFor(() => cardHasKeys(card), Boolean, abort, "the card has the keyboard")
       await card.keyboard.type("Something pulls it")
       await card.keyboard.press("Shift+Enter")
       await card.keyboard.type("with a rope")

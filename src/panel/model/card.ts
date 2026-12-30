@@ -2,12 +2,26 @@ import { toldAbout, type Drawing, type Mark, type Spot } from "./drawing"
 
 export type { Spot } from "./drawing"
 
+export interface Trips {
+  readonly title: string
+  readonly rows: readonly {
+    readonly line: string
+    readonly color: string
+    readonly letters?: "white" | "black"
+    readonly text: string
+    readonly time?: string
+    readonly note?: string
+  }[]
+  readonly source: string
+}
+
 export interface CardLine {
   readonly text: string
   readonly at?: Spot
   readonly copy?: string
   readonly marks?: readonly Mark[]
   readonly drawing?: Drawing
+  readonly trips?: Trips
   readonly reply?: { readonly tried?: boolean }
 }
 
@@ -131,6 +145,7 @@ const LETTER_MS = 60
 const LONGEST_MS = 20_000
 export const QUESTION_MS = 60_000
 export const GUESS_MS = 60_000
+export const TRIPS_MS = 60_000
 export const REPLY_MS = 60_000
 export const REPLY_WAITS_MS = 600_000
 export const LONGEST_REPLY = 1_000
@@ -141,7 +156,9 @@ export function staysFor({
   copy,
   marks,
   drawing,
+  trips,
 }: Omit<CardLine, "reply">): number {
+  if (trips) return TRIPS_MS
   if (copy !== undefined || marks || drawing) return LONGEST_MS
   return Math.min(LINE_MS + LETTER_MS * [...text].length, LONGEST_MS)
 }
@@ -158,7 +175,7 @@ function stays(line: Said): number {
 
 export function shownCard({ number, line, kept, asks }: CardState): CardShown | null {
   if (line) {
-    const { copy, at, from, marks, drawing, step, guess, reply } = line
+    const { copy, at, from, marks, drawing, trips, step, guess, reply } = line
     const text = drawing?.steps[step]?.text ?? line.text
     return {
       kind: "line",
@@ -169,6 +186,7 @@ export function shownCard({ number, line, kept, asks }: CardState): CardShown | 
       at,
       marks,
       drawing,
+      trips,
       step,
       guess,
       reply,

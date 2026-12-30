@@ -2,6 +2,7 @@ use super::owner_ask::parse;
 use super::screen_drawing::{
     drawing, drawing_schema, marks, marks_schema, one_line, DrawingGiven, MarkGiven, Spot,
 };
+use super::screen_trips::{trips, trips_schema, TripsGiven};
 use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
     SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
@@ -44,7 +45,7 @@ pub(super) fn definitions() -> [Value; 3] {
         }),
         json!({
             "name": SHOW_CARD_TOOL,
-            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot. Give marks to circle, box, underline, bracket or point an arrow at things on their screen. Give drawing instead when something needs a picture that the screen does not have. When you teach, do not only tell: let them guess first with a drawing's guess, and then give reply to have them say it back in their own words.",
+            "description": "Show one short line on a small card over whatever app the person is in, when they held the keys to ask you. They may never open the chat, so this is how they get your answer: say it in a sentence or two, plainly. Give at to point at what the line is about. A new card takes the place of the last one, and it leaves by itself, so show one thing at a time. When you could not type words for them, pass the words in copy and they get a Copy button. The card has its own look, so send plain text with no markup. To let them choose, use ask_owner, which shows beside the same spot. Give marks to circle, box, underline, bracket or point an arrow at things on their screen. Give drawing instead when something needs a picture that the screen does not have. For a train, bus or ferry, give trips and they see a station sign in the lines' own colors. When you teach, do not only tell: let them guess first with a drawing's guess, and then give reply to have them say it back in their own words.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -62,9 +63,10 @@ pub(super) fn definitions() -> [Value; 3] {
                     "copy": {"type": "string", "minLength": 1, "maxLength": MAX_TYPED_CHARS, "description": "Words ready to use, which the person can copy."},
                     "marks": marks_schema(),
                     "drawing": drawing_schema(),
+                    "trips": trips_schema(),
                     "reply": {
                         "type": "object",
-                        "description": "Let the person answer in their own words, by typing on the card or by holding the keys and saying it. text asks the question. End your turn after it: the place to write opens then, and the answer is their next message. Judge what they meant, not how they put it. When they miss, show the question again with a hint and tried, not the answer. When they are right, say so on a plain card with one thing to add. There is no copy, marks or drawing with it.",
+                        "description": "Let the person answer in their own words, by typing on the card or by holding the keys and saying it. text asks the question. End your turn after it: the place to write opens then, and the answer is their next message. Judge what they meant, not how they put it. When they miss, show the question again with a hint and tried, not the answer. When they are right, say so on a plain card with one thing to add. There is no copy, marks, drawing or trips with it.",
                         "properties": {
                             "tried": {"type": "boolean", "description": "Set it once they have tried. They then also get a Show me button, which sends the words Show me."},
                         },
@@ -104,6 +106,8 @@ struct Shown {
     marks: Option<Vec<MarkGiven>>,
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     drawing: Option<DrawingGiven>,
+    #[serde(default, deserialize_with = "super::owner_ask::supplied")]
+    trips: Option<TripsGiven>,
     #[serde(default, deserialize_with = "super::owner_ask::supplied")]
     reply: Option<ReplyGiven>,
 }
@@ -147,6 +151,7 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         copy,
         marks: marked,
         drawing: drawn,
+        trips: board,
         reply,
     } = parse(arguments)?;
     let text = one_line(&text);
@@ -161,6 +166,12 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
     }
     if drawn.is_some() && (copy.is_some() || marked.is_some()) {
         return Err(Refusal::because("A drawing takes no copy and no marks."));
+    }
+    if board.is_some() && (copy.is_some() || marked.is_some() || drawn.is_some() || reply.is_some())
+    {
+        return Err(Refusal::because(
+            "Trips take no copy, no marks, no drawing and no reply.",
+        ));
     }
     if reply.is_some() && (copy.is_some() || marked.is_some() || drawn.is_some()) {
         return Err(Refusal::because(
@@ -178,7 +189,16 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         at: at.map(Into::into),
         copy,
         marks: marks(marked.unwrap_or_default()).map_err(Refusal::because)?,
-        drawing: drawn.map(drawing).transpose().map_err(Refusal::because)?,
+        drawing: drawn
+            .map(drawing)
+            .transpose()
+            .map_err(Refusal::because)?
+            .map(Box::new),
+        trips: board
+            .map(trips)
+            .transpose()
+            .map_err(Refusal::because)?
+            .map(Box::new),
         reply: reply.map(|ReplyGiven { tried }| CardReply { is_tried: tried }),
     })
 }

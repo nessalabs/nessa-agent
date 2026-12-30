@@ -165,10 +165,7 @@ impl BrowserFlow for GitHubAppFlow<'_> {
                 clear_cookie: false,
             };
         };
-        match registrations
-            .deliver(nonce, binder.as_deref(), &code)
-            .await
-        {
+        match registrations.deliver(nonce, binder.as_deref(), &code).await {
             Ok(confirm) => CallbackOutcome::Redirect(confirm),
             Err(refusal) => CallbackOutcome::Reject {
                 response: refused(refusal),

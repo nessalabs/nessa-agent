@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::words::is_word;
 use crate::ScreenSpot;
 
 pub const MAX_PARTS: usize = 40;
@@ -119,10 +120,6 @@ pub struct Drawing {
     pub parts: Vec<DrawnPart>,
     pub steps: Vec<DrawingStep>,
     pub guess: Option<DrawnGuess>,
-}
-
-fn is_word(word: &str, most: usize) -> bool {
-    !word.trim().is_empty() && word.chars().count() <= most
 }
 
 impl Mark {

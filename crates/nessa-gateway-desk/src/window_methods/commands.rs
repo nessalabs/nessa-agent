@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
 use super::drawing::{drawing as drawing_to_wire, marks as marks_to_wire, spot};
+use super::trips::trips as trips_to_wire;
 
 pub(super) async fn tell_each(mut commands: mpsc::Receiver<WindowCommand>, tell: Arc<dyn Tell>) {
     while let Some(command) = commands.recv().await {
@@ -68,6 +69,7 @@ fn screen_action(action: ScreenAction) -> WireAction {
         copy: None,
         marks: None,
         drawing: None,
+        trips: None,
         reply: None,
     };
     match action {
@@ -88,13 +90,15 @@ fn screen_action(action: ScreenAction) -> WireAction {
             copy,
             marks,
             drawing,
+            trips,
             reply,
         } => WireAction {
             text: Some(text),
             at: at.map(spot),
             copy,
             marks: marks_to_wire(marks),
-            drawing: drawing.map(drawing_to_wire),
+            drawing: drawing.map(|drawing| drawing_to_wire(*drawing)),
+            trips: trips.map(|trips| trips_to_wire(*trips)),
             reply: reply.map(|reply| ScreenReply {
                 tried: reply.is_tried.then_some(true),
             }),

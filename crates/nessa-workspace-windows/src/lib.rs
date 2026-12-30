@@ -4,7 +4,9 @@ mod action;
 pub mod drawing;
 mod exchange;
 mod screen;
+pub mod trips;
 mod window;
+mod words;
 
 pub use action::{OpenPlace, WindowAction, WindowActionSeverity, WindowSide, WindowView};
 pub use drawing::{
@@ -15,6 +17,7 @@ pub use exchange::{PublishedWindow, WindowAnswer, WindowCannot, WindowCommand, W
 pub use screen::{
     CardReply, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField, ScreenSpot, ScreenTold,
 };
+pub use trips::{LineLetters, TripRow, Trips};
 pub use window::{
     AppViewRef, PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane,
     WindowPanel, WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,

@@ -806,12 +806,93 @@
           "$ref": "#/$defs/ScreenDrawing",
           "description": "For show: a drawing on the card. Not with copy or marks."
         },
+        "trips": {
+          "$ref": "#/$defs/ScreenTrips",
+          "description": "For show: a station sign on the card. Not with copy, marks, drawing or reply."
+        },
         "reply": {
           "$ref": "#/$defs/ScreenReply",
           "description": "For show: the person answers in their own words. Not with copy, marks or drawing."
         }
       },
       "required": ["kind"]
+    },
+    "LineLetters": {
+      "type": "string",
+      "enum": ["white", "black"],
+      "description": "The color of a line's name on its sign."
+    },
+    "TripRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One line on a station sign.",
+      "properties": {
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "description": "The line's name."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The line's color, as its city publishes it."
+        },
+        "letters": {
+          "$ref": "#/$defs/LineLetters",
+          "description": "The color of its name, if it is known."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Where it goes, or how it runs."
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8,
+          "description": "When it leaves."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8,
+          "description": "When it gets there, or its platform."
+        }
+      },
+      "required": ["line", "color", "text"]
+    },
+    "ScreenTrips": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A station sign on a card.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "What the sign is about."
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/TripRow"
+          },
+          "description": "Its lines, from the top."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Where the times are from."
+        }
+      },
+      "required": ["title", "rows", "source"]
     },
     "ScreenReply": {
       "type": "object",

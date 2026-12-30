@@ -56,6 +56,7 @@ fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
         copy: Some("Hi".into()),
         marks: Vec::new(),
         drawing: None,
+        trips: None,
         reply: None,
     };
     assert_eq!(checked(SHOW_CARD_TOOL, shown), Ok(action));

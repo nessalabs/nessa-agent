@@ -574,7 +574,44 @@ pub struct ScreenAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing: Option<ScreenDrawing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trips: Option<ScreenTrips>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<ScreenReply>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum LineLetters {
+    #[serde(rename = "white")]
+    White,
+    #[serde(rename = "black")]
+    Black,
+}
+impl LineLetters {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Black => "black",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TripRow {
+    pub line: String,
+    pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<LineLetters>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenTrips {
+    pub title: String,
+    pub rows: Vec<TripRow>,
+    pub source: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
