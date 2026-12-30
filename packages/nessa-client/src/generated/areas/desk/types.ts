@@ -380,14 +380,14 @@ export interface ScreenAsk {
   /** The gateway's id for this request, for the answer to name. */
   commandId: number
   /** The turn. */
-  executionId: string
+  turnId: string
   /** What is asked. */
   action: ScreenAction
 }
 /** A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it. */
 export interface ScreenEnded {
   /** The turn. */
-  executionId: string
+  turnId: string
 }
 /** Whether a field takes one line, several, or is a terminal, which takes no line break. */
 export const ScreenLines = {
@@ -448,6 +448,8 @@ export const ScreenRefusal = {
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
 /** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. */
 export interface WindowAnswerScreenParams {
+  /** Stable action identifier; a request is settled by its first answer only. */
+  requestId: string
   /** The request answered. */
   commandId: number
   /** What happened. */

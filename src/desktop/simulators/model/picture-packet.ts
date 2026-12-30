@@ -1,10 +1,16 @@
+import { heldFrom, type Held } from "./held"
+
 export type PicturePacket =
+  | { readonly kind: "held"; readonly held: Held }
   | { readonly kind: "how"; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: "whole"; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: "changed"; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: "still"; readonly bytes: Uint8Array<ArrayBuffer> }
 
-const kinds: ReadonlyMap<number, PicturePacket["kind"]> = new Map([
+type Drawn = Exclude<PicturePacket, { kind: "held" }>
+
+const heldKind = 5
+const kinds: ReadonlyMap<number, Drawn["kind"]> = new Map([
   [1, "how"],
   [2, "whole"],
   [3, "changed"],
@@ -14,6 +20,10 @@ const kinds: ReadonlyMap<number, PicturePacket["kind"]> = new Map([
 export function picturePacket(
   packet: Uint8Array<ArrayBuffer>,
 ): PicturePacket | undefined {
+  if (packet[0] === heldKind) {
+    const held = heldFrom(new TextDecoder().decode(packet.subarray(1)))
+    return held && { kind: "held", held }
+  }
   const kind = kinds.get(packet[0] ?? 0)
   return kind && { kind, bytes: packet.subarray(1) }
 }

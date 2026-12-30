@@ -1,3 +1,5 @@
+import type { Orientation } from "./turned"
+
 export interface Spot {
   readonly x: number
   readonly y: number
@@ -24,6 +26,8 @@ export type Asked = { readonly id: number } & (
     }
   | { readonly ask: "type"; readonly text: string; readonly byKeys?: boolean }
   | { readonly ask: "press"; readonly button: PhoneButton }
+  | { readonly ask: "fold"; readonly degrees: number }
+  | { readonly ask: "turn"; readonly to: Orientation }
 )
 
 export interface Element {

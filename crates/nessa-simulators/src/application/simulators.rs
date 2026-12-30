@@ -11,7 +11,7 @@ use std::{
 use nessa_timer::clock;
 use tokio::sync::{watch, Mutex as Turn, OwnedMutexGuard};
 
-use crate::domain::{listed, Ask, Element, Listed, Mac, Power, SimulatorId, Spot, Told};
+use crate::domain::{listed, Ask, Element, Listed, Look, Mac, Power, SimulatorId, Spot, Told};
 
 use super::{
     installs::Installs,
@@ -339,6 +339,38 @@ impl Simulators {
         self.told(id, phone, done)
     }
 
+    pub async fn look(&self, id: &SimulatorId) -> Result<Look, SimulatorError> {
+        let phone = self.phone(id);
+        let mut taken = phone.turn().await?;
+        let read = async {
+            self.is_on(id).await?;
+            self.apple.read_look(id).await
+        };
+        let done = unless_stopped(&mut taken.stops, false, read).await;
+        self.told(id, phone, done)
+    }
+
+    pub async fn set_look(
+        self: &Arc<Self>,
+        request: Request,
+        id: SimulatorId,
+        look: Look,
+    ) -> Result<(), SimulatorError> {
+        let all = self.clone();
+        let asked = format!("{look:?} {id}");
+        let work = async move {
+            let phone = all.phone(&id);
+            let mut taken = phone.turn().await?;
+            let set = async {
+                all.is_on(&id).await?;
+                all.apple.set_look(&id, look).await
+            };
+            let done = unless_stopped(&mut taken.stops, true, set).await;
+            all.told(&id, phone, done)
+        };
+        self.requests.once(request, &asked, work).await
+    }
+
     async fn ask(&self, id: &SimulatorId, ask: &Ask) -> Result<Told, SimulatorError> {
         let phone = self.phone(id);
         let mut taken = phone.turn().await?;
@@ -540,6 +572,7 @@ mod tests {
                     } else {
                         Power::Starting
                     },
+                    model: None,
                 }],
                 ..Mac::default()
             })
@@ -565,6 +598,14 @@ mod tests {
         }
 
         async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            Ok(())
+        }
+
+        async fn read_look(&self, _: &SimulatorId) -> Result<Look, SimulatorError> {
+            Ok(Look::default())
+        }
+
+        async fn set_look(&self, _: &SimulatorId, _: Look) -> Result<(), SimulatorError> {
             Ok(())
         }
 

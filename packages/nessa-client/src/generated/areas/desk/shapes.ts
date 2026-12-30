@@ -112,9 +112,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type"]}',
   ScreenAsk:
-    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"executionId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","executionId","action"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
   ScreenEnded:
-    '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["executionId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["turnId"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   TabKind:

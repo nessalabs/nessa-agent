@@ -25,6 +25,8 @@ export const spotIn = ({ left, top, width, height }: Box, finger: Finger): Spot 
   y: part(finger.y - top, height),
 })
 
+export const spotAt = ({ x, y }: Finger): Spot => ({ x: part(x, 1), y: part(y, 1) })
+
 export const touchDown = (touchId: string, at: Spot): Touch => ({
   kind: "touch",
   touchId,

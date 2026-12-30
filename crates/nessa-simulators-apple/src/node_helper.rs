@@ -235,6 +235,8 @@ fn asked(ask: &Ask) -> Value {
         Ask::Type { text, by_keys } => {
             json!({ "ask": "type", "text": text, "byKeys": by_keys })
         }
+        Ask::Fold { degrees } => json!({ "ask": "fold", "degrees": degrees }),
+        Ask::Turn(orientation) => json!({ "ask": "turn", "to": orientation.as_str() }),
         Ask::Press(button) => json!({
             "ask": "press",
             "button": match button {

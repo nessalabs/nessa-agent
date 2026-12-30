@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>capabilities</key>
+  <dict>
+    <key>displays</key>
+    <array>
+      <dict>
+        <key>deviceName</key><string>primary-1</string>
+        <key>displayType</key><string>integrated</string>
+        <key>chromeIdentifier</key><string>com.apple.dt.devicekit.chrome.phone</string>
+        <key>hasDigitizer</key><true/>
+        <key>width</key><integer>2007</integer>
+        <key>height</key><integer>2853</integer>
+      </dict>
+      <dict>
+        <key>deviceName</key><string>primary</string>
+        <key>displayType</key><string>integrated</string>
+        <key>chromeIdentifier</key><string>com.apple.dt.devicekit.chrome.phone</string>
+        <key>hasDigitizer</key><true/>
+        <key>width</key><integer>1398</integer>
+        <key>height</key><integer>2034</integer>
+      </dict>
+      <dict>
+        <key>deviceName</key><string>scene</string>
+        <key>displayType</key><string>integrated</string>
+        <key>chromeIdentifier</key><string></string>
+        <key>hasDigitizer</key><true/>
+        <key>width</key><integer>7680</integer>
+        <key>height</key><integer>4320</integer>
+      </dict>
+    </array>
+  </dict>
+</dict>
+</plist>

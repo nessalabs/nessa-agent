@@ -22,6 +22,9 @@ export function simulatorsWhenUsed(
     repair: (phoneId) => source().then((from) => from.repair(phoneId), refused),
     install: (part) => source().then((from) => from.install(part), refused),
     cancelInstall: () => source().then((from) => from.cancelInstall(), refused),
+    look: (phoneId) => source().then((from) => from.look(phoneId), refused),
+    setLook: (phoneId, look) =>
+      source().then((from) => from.setLook(phoneId, look), refused),
     input: (phoneId, input) =>
       source().then((from) => from.input(phoneId, input), refused),
     watch: (phoneId, reader) => {

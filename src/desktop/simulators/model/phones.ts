@@ -1,10 +1,18 @@
 export type PhonePower = "off" | "starting" | "on" | "stopping"
 
+export interface PhoneModel {
+  readonly name: string
+  readonly width: number
+  readonly height: number
+  readonly folds: boolean
+}
+
 export interface Phone {
   readonly phoneId: string
   readonly name: string
   readonly system: string
   readonly power: PhonePower
+  readonly model?: PhoneModel
 }
 
 export type MissingPart =
@@ -39,10 +47,26 @@ export const comesWithStart = (
   part: MissingPart | InstallPart | undefined,
 ): part is StartsWith => part === "phone" || part === "helper"
 
-export const isTablet = ({ name }: Pick<Phone, "name">) => /^iPad/i.test(name)
+type Named = Pick<Phone, "name" | "model">
 
-export const hasHomeButton = ({ name }: Pick<Phone, "name">) =>
-  /iPhone (SE|[678])\b/i.test(name)
+const modelName = ({ name, model }: Named) => model?.name ?? name
+
+export const isTablet = (phone: Named) => /^iPad/i.test(modelName(phone))
+
+export const hasHomeButton = (phone: Named) =>
+  /iPhone (SE|[678])\b/i.test(modelName(phone))
+
+const usual = {
+  phone: { width: 1_206, height: 2_622 },
+  tablet: { width: 1_668, height: 2_420 },
+}
+
+export function shapeOf(phone: Named | undefined): {
+  readonly width: number
+  readonly height: number
+} {
+  return phone?.model ?? (phone && isTablet(phone) ? usual.tablet : usual.phone)
+}
 
 export function phoneShown(
   phones: readonly Phone[],

@@ -2695,6 +2695,19 @@ export interface Simulator {
   system: string
   /** Whether it is on. */
   power: SimulatorPower
+  /** Which phone or tablet it is. Left out when Apple’s files don’t say. */
+  model?: SimulatorModel
+}
+/** Which of Apple’s phones or tablets a simulator is. */
+export interface SimulatorModel {
+  /** Apple’s name for it, such as iPhone 17, whatever the simulator itself is called. */
+  name: string
+  /** How many pixels its screen is wide, held upright. For one that folds, the screen on its outside. */
+  width: number
+  /** How many pixels that screen is high. */
+  height: number
+  /** Whether it has a hinge, and a second screen inside. */
+  folds: boolean
 }
 /** The iOS simulators on this computer (simulators.list): those that are on first, then the newest system. */
 export interface Simulators {
@@ -2709,7 +2722,7 @@ export interface Simulators {
   /** Free space on this computer. There while iOS is missing. */
   freeMegabytes?: number
 }
-/** One simulator (simulators.getScreen, simulators.watch). */
+/** One simulator (simulators.getScreen, simulators.getLook, simulators.watch). */
 export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
@@ -2806,6 +2819,71 @@ export interface SimulatorTouchParams {
   spot: SimulatorSpot
   /** Whether it is lifted there. A finger nobody tells about for 3 seconds is lifted, and so is one that is down when any other input comes. */
   lifted: boolean
+}
+/** How far a phone with a hinge is to be open (simulators.fold). */
+export interface SimulatorFoldParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** The angle between its two halves: 0 is closed, 180 is open and flat. */
+  degrees: number
+}
+/** How a phone is held: upright, upside down, or with its top to the left or to the right, as Apple names them. */
+export const SimulatorOrientation = {
+  Portrait: "portrait",
+  PortraitUpsideDown: "portrait_upside_down",
+  LandscapeLeft: "landscape_left",
+  LandscapeRight: "landscape_right",
+} as const
+export type SimulatorOrientation =
+  (typeof SimulatorOrientation)[keyof typeof SimulatorOrientation]
+/** How a phone is to be held (simulators.turn). */
+export interface SimulatorTurnParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** How it is held after the call. */
+  orientation: SimulatorOrientation
+}
+/** Light or dark, as in the phone’s settings. */
+export const SimulatorAppearance = { Light: "light", Dark: "dark" } as const
+export type SimulatorAppearance =
+  (typeof SimulatorAppearance)[keyof typeof SimulatorAppearance]
+/** The size of the text, from the smallest to the largest, as Apple names them. large is what a new phone has. */
+export const SimulatorTextSize = {
+  ExtraSmall: "extra_small",
+  Small: "small",
+  Medium: "medium",
+  Large: "large",
+  ExtraLarge: "extra_large",
+  ExtraExtraLarge: "extra_extra_large",
+  ExtraExtraExtraLarge: "extra_extra_extra_large",
+  AccessibilityMedium: "accessibility_medium",
+  AccessibilityLarge: "accessibility_large",
+  AccessibilityExtraLarge: "accessibility_extra_large",
+  AccessibilityExtraExtraLarge: "accessibility_extra_extra_large",
+  AccessibilityExtraExtraExtraLarge: "accessibility_extra_extra_extra_large",
+} as const
+export type SimulatorTextSize = (typeof SimulatorTextSize)[keyof typeof SimulatorTextSize]
+/** How a simulator looks (simulators.getLook). A part the phone doesn’t say is left out. */
+export interface SimulatorLook {
+  /** Whether it shows its light or its dark side. */
+  appearance?: SimulatorAppearance
+  /** How large its text is. */
+  textSize?: SimulatorTextSize
+}
+/** How a simulator is to look (simulators.setLook). At least one of the two. */
+export interface SimulatorSetLookParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** Whether it shows its light or its dark side. */
+  appearance?: SimulatorAppearance
+  /** How large its text is. */
+  textSize?: SimulatorTextSize
 }
 /** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {

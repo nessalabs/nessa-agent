@@ -155,25 +155,27 @@ it("[SIMVIEW-004|test|already-on] a phone that is on without its helper is made 
 it("[SIMVIEW-013|test|stays] says touch is off until a touch works or it is repaired", () => {
   const trouble = { words: "Off", isTouchOff: true }
   const off = after(listed({ phones: [isOn] }), { type: "troubled", trouble })
-  expect(phoneSession(off, { type: "worked", isTouchOn: false }).trouble).toEqual(trouble)
-  expect(phoneSession(off, { type: "worked", isTouchOn: true }).trouble).toBeUndefined()
+  expect(phoneSession(off, { type: "worked", isTouchOn: false }).touchOff).toEqual(
+    trouble,
+  )
+  expect(phoneSession(off, { type: "worked", isTouchOn: true }).touchOff).toBeUndefined()
   const repairing = phoneSession(off, { type: "repair", phoneId: "17" })
   expect(repairing).toMatchObject({ repairing: "17" })
-  expect(repairing.trouble).toBeUndefined()
+  expect(repairing.touchOff).toBeUndefined()
   const ended = phoneSession(repairing, { type: "repaired", phoneId: "17" })
   expect(ended.repairing).toBeUndefined()
   const lateAnswer = phoneSession(repairing, { type: "troubled", trouble })
   expect(
-    phoneSession(lateAnswer, { type: "repaired", phoneId: "17" }).trouble,
+    phoneSession(lateAnswer, { type: "repaired", phoneId: "17" }).touchOff,
   ).toBeUndefined()
   const picked = phoneSession(repairing, { type: "picked", phoneId: "16" })
   const late: PhoneEvent = { type: "repaired", phoneId: "17", trouble }
-  expect(phoneSession(picked, late).trouble).toBeUndefined()
+  expect(phoneSession(picked, late).touchOff).toBeUndefined()
   const other = phoneSession(repairing, { type: "beside", phoneId: "16" })
-  expect(phoneSession(other, late).trouble).toBeUndefined()
+  expect(phoneSession(other, late).touchOff).toBeUndefined()
   const same = phoneSession(repairing, { type: "beside", phoneId: "17" })
   const failed = { type: "repaired", phoneId: "17", trouble: { words: "No answer" } }
-  expect(phoneSession(same, failed as PhoneEvent).trouble).toEqual({
+  expect(phoneSession(same, failed as PhoneEvent).touchOff).toEqual({
     words: "No answer",
     isTouchOff: true,
     phoneId: "17",
@@ -187,8 +189,26 @@ it("[SIMVIEW-013|test|stays] keeps what one phone refused off another that takes
     trouble,
     phoneId: "17",
   })
-  expect(phoneSession(off, { type: "beside", phoneId: "17" }).trouble).toMatchObject(
+  expect(phoneSession(off, { type: "beside", phoneId: "17" }).touchOff).toMatchObject(
     trouble,
   )
-  expect(phoneSession(off, { type: "beside", phoneId: "16" }).trouble).toBeUndefined()
+  expect(phoneSession(off, { type: "beside", phoneId: "16" }).touchOff).toBeUndefined()
+})
+
+it("[SIMVIEW-013|test|stays] keeps saying touch is off when something else goes wrong", () => {
+  const touchOff = { words: "Off", isTouchOff: true, phoneId: "17" }
+  const off = after(listed({ phones: [isOn] }), {
+    type: "troubled",
+    trouble: touchOff,
+    phoneId: "17",
+  })
+  const tooLong = { words: "Too long" }
+  const both = phoneSession(off, { type: "troubled", trouble: tooLong, phoneId: "17" })
+  expect(both).toMatchObject({ touchOff, trouble: tooLong })
+  const pressed = phoneSession(both, { type: "worked", isTouchOn: false })
+  expect(pressed.trouble).toBeUndefined()
+  expect(pressed.touchOff).toEqual(touchOff)
+  const touched = phoneSession(both, { type: "worked", isTouchOn: true })
+  expect(touched.trouble).toBeUndefined()
+  expect(touched.touchOff).toBeUndefined()
 })
