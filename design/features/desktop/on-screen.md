@@ -142,6 +142,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | An answer is lost | the words may be typed | The agent hears that it isn't sure, and must read before it types again |
 | The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
 | Nessa Panel quits | a turn runs | The turn goes on without the screen |
+| Somebody other than the owner, or another agent, writes into the running turn | the turn goes on | The turn has no field from then on |
 | An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
 | The person is asked to allow Accessibility | a turn runs | The agent says to hold the keys again afterwards |
 | The app doesn't answer | the field is read | Nessa stops waiting after one second and says it can't read there |

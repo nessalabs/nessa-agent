@@ -17,6 +17,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
+sourceRevision: "ff2445bbc147d6e59dac8227e030a70da185b211"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -133,6 +134,7 @@ and the selection from before comes back.
 | The app shows nothing for ten seconds | it was pressed | Unsure, the clipboard goes back, and nothing more is typed in that app while it is marked as stuck |
 | The person copies something | while Nessa has the clipboard | What they copied stays |
 | The host hears that the turn is over | before the paste is pressed | Refused |
+| Somebody other than the owner, or another agent, writes into the turn | any | For the host the turn is over, so its words can't lead to typing |
 | The panel's page reloads or loses its connection | a request is on its way | The gateway answers unsure, and the host still puts the clipboard back |
 | Nessa Panel is quit | Nessa has the clipboard | It puts the clipboard back first. A crash can't |
 | The agent was already told it isn't sure | the request still waits | It is dropped, so that no words appear late |
