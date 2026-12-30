@@ -3280,11 +3280,6 @@ pub struct BudgetsDeleteParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BudgetRevisionConflictDetails {
-    pub revision: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BudgetScopeRef {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3351,11 +3346,6 @@ impl nessa_product_values::ErrorCode for ModelAccountErrorCode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelKeysListParams {
     pub group_id: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelAccountRevisionConflictDetails {
-    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

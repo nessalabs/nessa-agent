@@ -10,7 +10,7 @@ use nessa_installed_apps::{
     record::Cursor,
     records::RecordsError,
 };
-use nessa_product_codecs::plugin_records::shown;
+use crate::records::shown;
 use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 use tokio::sync::watch;

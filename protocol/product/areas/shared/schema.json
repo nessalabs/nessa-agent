@@ -272,6 +272,20 @@
       },
       "description": "What an app is told beside not_allowed. It is read from the method, what the call asks for and the rights held, never from what the call named, so it doesn't tell whether that exists. Neither field is there when the app holds every right the call can need."
     },
+    "RevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The current revision. Read or list again before retrying the change."
+        }
+      },
+      "description": "Attached to a refusal coded revision_moved."
+    },
     "ConnectionCloseReason": {
       "type": "string",
       "enum": [

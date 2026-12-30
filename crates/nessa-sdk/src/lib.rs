@@ -397,15 +397,9 @@ pub mod workspace_paths {
 #[cfg(feature = "mcp")]
 pub mod mcp {
     pub use nessa_mcp_client::{
-        answered_protocol_version, configuration_problem, reaches_server, Bearer, CallGate,
-        ExperimentalEvent, ExperimentalEventsBatch, ExperimentalEventsError,
-        ExperimentalEventsPoll, HeaderWait, HttpBody, HttpChunks, HttpExchange, HttpFailure,
-        HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured, McpDeclaredUis,
-        McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams, McpOwner,
-        McpServerLaunch, McpServerSet, McpServers, McpSession, McpSessionCalls, NoAuthorization,
-        OpenMcpSession, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
-        SessionClaims, VerifiedSkillFile, INITIALIZE_TIMEOUT, MCP_SESSION_VARIABLE,
-        NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS, REQUEST_TIMEOUT,
+        answered_protocol_version, ExperimentalEvent, ExperimentalEventsBatch,
+        ExperimentalEventsError, ExperimentalEventsPoll, McpServers, McpSession, SessionClaims,
+        VerifiedSkillFile, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
     };
 }
 

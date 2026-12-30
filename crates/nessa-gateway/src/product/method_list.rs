@@ -1,3 +1,4 @@
+use nessa_gateway_frame::Routes;
 use nessa_product_values::{Method, ProductLane, TimeLimit};
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[
@@ -567,6 +568,2147 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
 pub fn action_for_method(method: &str) -> Option<&'static str> {
     ProductMethod::parse(method).and_then(ProductMethod::grant)
 }
+
+struct MethodMeta {
+    name: &'static str,
+    grant: Option<&'static str>,
+    right: Option<nessa_types::app_rights::AppMethodRight>,
+    every_caller: bool,
+    guest: bool,
+    changes: bool,
+    takes_a_request_id: bool,
+    lane: ProductLane,
+    answered_within: TimeLimit,
+    not_set_up: fn(Routes) -> Routes,
+    #[cfg(test)]
+    decodes: fn(serde_json::Value) -> bool,
+}
+
+const fn meta<M: Method>(
+    right: Option<nessa_types::app_rights::AppMethodRight>,
+    every_caller: bool,
+    guest: bool,
+    takes_a_request_id: bool,
+) -> MethodMeta {
+    MethodMeta {
+        name: M::NAME,
+        grant: M::GRANT,
+        right,
+        every_caller,
+        guest,
+        changes: M::CHANGES,
+        takes_a_request_id,
+        lane: M::LANE,
+        answered_within: M::ANSWERED_WITHIN,
+        not_set_up: not_set_up_route::<M>,
+        #[cfg(test)]
+        decodes: decodes::<M>,
+    }
+}
+
+const META: &[MethodMeta] = &[
+    meta::<nessa_contract_people::methods::CredentialsIssue>(None, false, false, true),
+    meta::<nessa_contract_people::methods::CredentialsIssueForWindow>(None, false, false, false),
+    meta::<nessa_contract_people::methods::CredentialsList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::CredentialsRevoke>(None, false, false, true),
+    meta::<nessa_contract_people::methods::GroupsList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsListMembers>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsCreate>(None, false, false, false),
+    meta::<nessa_contract_people::methods::PeopleRename>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationGetMembershipSource>(
+        None, false, false, false,
+    ),
+    meta::<nessa_contract_people::methods::InvitesCreate>(None, false, false, false),
+    meta::<nessa_contract_people::methods::InvitesList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::InvitesRevoke>(None, false, false, false),
+    meta::<nessa_contract_people::methods::PeopleRemove>(None, false, false, false),
+    meta::<nessa_contract_people::methods::PeopleRestore>(None, false, false, false),
+    meta::<nessa_contract_people::methods::PeopleSetRole>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsRename>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsMove>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsDelete>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsAddMember>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GroupsRemoveMember>(None, false, false, false),
+    meta::<nessa_contract_people::methods::CredentialsCreateLoginCode>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GrantsFollow>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GrantsSet>(None, false, false, true),
+    meta::<nessa_contract_people::methods::GrantsRevoke>(None, false, false, true),
+    meta::<nessa_contract_people::methods::GrantsList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::LinkedFoldersAdd>(None, false, false, true),
+    meta::<nessa_contract_people::methods::LinkedFoldersRemove>(None, false, false, true),
+    meta::<nessa_contract_people::methods::LinkedFoldersList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::FolderAsksAnswer>(None, false, false, true),
+    meta::<nessa_contract_people::methods::FolderGrantsSet>(None, false, false, true),
+    meta::<nessa_contract_people::methods::FolderGrantsRevoke>(None, false, false, true),
+    meta::<nessa_contract_people::methods::FolderGrantsList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OwnersSet>(None, false, false, true),
+    meta::<nessa_contract_people::methods::OwnersList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OwnersListPeople>(None, false, false, false),
+    meta::<nessa_contract_people::methods::SharesSet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sharing,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_people::methods::SharesRevoke>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sharing,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_people::methods::SharesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sharing,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_people::methods::SharesListReceived>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sharing,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_people::methods::SharesListSessions>(None, false, true, false),
+    meta::<nessa_contract_people::methods::SharesGetCandidates>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sharing,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_people::methods::OrganizationListKeys>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationAttestGateway>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationAttestGuest>(None, false, false, false),
+    meta::<nessa_contract_people::methods::ShareOffersCreate>(None, false, false, true),
+    meta::<nessa_contract_people::methods::ShareOffersRevoke>(None, false, false, false),
+    meta::<nessa_contract_people::methods::ShareOffersList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationLink>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationProveGateway>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationUnlink>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseGet>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseLeave>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseGetInvite>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseGetWaitingInvite>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseJoin>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRenewLink>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseListInvites>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseListAdmins>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterprisePrepareChange>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseCreateInvite>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRevokeInvite>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRemoveOrganization>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseSetPolicy>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseSetIdentity>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseSetAdmins>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRenamePerson>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseSuspendPerson>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRemovePerson>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseRestorePerson>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseListPeople>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationGetPolicy>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationSetPolicy>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseSearchPeople>(None, false, false, false),
+    meta::<nessa_contract_people::methods::EnterpriseListTeams>(None, false, false, false),
+    meta::<nessa_contract_people::methods::OrganizationGetLink>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GuestsRefresh>(None, false, true, false),
+    meta::<nessa_contract_people::methods::GuestsGetKey>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GuestsDial>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GuestsHangUp>(None, false, false, false),
+    meta::<nessa_contract_people::methods::VisitorsAttest>(None, false, false, false),
+    meta::<nessa_contract_people::methods::VisitorsListOffers>(None, false, false, false),
+    meta::<nessa_contract_people::methods::AgentProfilesList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::AgentProfilesSave>(None, false, false, true),
+    meta::<nessa_contract_people::methods::AgentProfilesDelete>(None, false, false, true),
+    meta::<nessa_contract_people::methods::AgentProfilesAddConnector>(None, false, false, true),
+    meta::<nessa_contract_people::methods::AgentProfilesRemoveConnector>(None, false, false, true),
+    meta::<nessa_contract_people::methods::ConnectorsList>(None, false, false, false),
+    meta::<nessa_contract_people::methods::ConnectorsCreate>(None, false, false, true),
+    meta::<nessa_contract_people::methods::ConnectorsDelete>(None, false, false, true),
+    meta::<nessa_contract_people::methods::ConnectorsAuthorize>(None, false, false, true),
+    meta::<nessa_contract_people::methods::ConnectorsRevoke>(None, false, false, true),
+    meta::<nessa_contract_people::methods::GithubAppGet>(None, false, false, false),
+    meta::<nessa_contract_people::methods::GithubAppRegister>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AgentAccountsList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AgentAccountsAdd>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AgentAccountsRename>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AgentAccountsSetDefault>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AgentAccountsSetKey>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AgentAccountsDelete>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AgentAccountsGetSignInCommand>(
+        None, false, false, false,
+    ),
+    meta::<nessa_contract_machines::methods::AwayKeysList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwayKeysSet>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwayKeysDelete>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwayKeysLend>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionCopiesGet>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::SessionCopiesAdd>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionCopiesOpen>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionCopiesClose>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionCopiesPack>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionCopiesDelete>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::FolderCallsTake>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::FolderCallsAnswer>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SessionPlacesList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::SessionPlacesMove>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::HandoversList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::HandoversListAsks>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::HandoversStart>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::HandoversAccept>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::HandoversDecline>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::HandoversEnd>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AgentsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsListDetails>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsApplyLaunchSources>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsSetLaunchSource>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsSetNativeHooks>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsFollow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsListRuntimes>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsCheckRuntimes>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsUpdateRuntimes>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsSetExecutablePath>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::AgentsSetEnabled>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Agents,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::PhonesGetEndpoint>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PhonesAuthorize>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PhonesGetAuthorization>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PhoneAlertsSet>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::PhoneAlertsRemove>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::PairingsCreate>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsGet>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsApprove>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsDeny>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsCancel>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsSetLinking>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsSetTunnel>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsGetTunnel>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsGetAccountDevices>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PairingsSetAccountDevices>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::MachinesGetOverview>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::PeerGatewaysAdd>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PeerGatewaysList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PeerGatewaysRemove>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PeerGatewaysSetRelay>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::PeerGatewaysSetCopied>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::RemoteGatewaysList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::RemoteGatewaysAdd>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::RemoteGatewaysRemove>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::RemoteGatewaysGetCredential>(
+        None, false, false, false,
+    ),
+    meta::<nessa_contract_machines::methods::SecretsList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::SecretsSet>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SecretsLend>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SecretsReplace>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SecretsRevoke>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::SecretsDelete>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::VaultGetStatus>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultCreate>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultUnlock>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultSetPassphrase>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultCreateRecoveryCode>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultConfirmRecoveryCode>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>(
+        None, false, false, false,
+    ),
+    meta::<nessa_contract_machines::methods::VaultLock>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoatGetStatus>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoatConnect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoatSignIn>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoatCancelSignIn>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoatDisconnect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::Agent37GetStatus>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::Agent37Connect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::Agent37Disconnect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoxesGetProvider>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesSetProvider>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::WorktreesGetSettings>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::WorktreesSetSettings>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::MachineFoldersListPlaces>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::MachineFoldersList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::MachineFoldersSearch>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::MachineFoldersCreate>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwsSetupListProfiles>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupBegin>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupGet>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupPlan>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupGoBack>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupApprove>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupDelete>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupRetry>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupClose>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupGetGateway>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSetupGetTemplate>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSignInBegin>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwsSignInRenew>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwsSignInGet>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::AwsSignInAnswer>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::AwsSignInCancel>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::BoxesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesCreate>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoxesEnsure>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::BoxesWake>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesSleep>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesRename>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesDelete>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BoxesRemove>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::BudgetsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Usage,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::BudgetsSet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Usage,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::BudgetsDelete>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Usage,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::UsageListModelRequests>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Usage,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::UsageGetSummary>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Usage,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ModelKeysList>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::ModelKeysSet>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::ModelKeysDelete>(None, false, false, true),
+    meta::<nessa_contract_machines::methods::ComputeAccountsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeAccountsConnect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::ComputeAccountsDisconnect>(None, false, false, false),
+    meta::<nessa_contract_machines::methods::ComputePricesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeOffersList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsStart>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsStop>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsListAddresses>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeGroupsRunScript>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeJobsStart>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeJobsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::ComputeJobsStop>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Compute,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsGetScreen>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsGetPicture>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsWatch>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsStart>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsStop>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsTap>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsDrag>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsTouch>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsFold>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsTurn>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsGetLook>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsSetLook>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsType>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsPress>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsRepair>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsInstall>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_machines::methods::SimulatorsCancelInstall>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Simulators,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsCreate>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGetRecordsHead>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsListRecords>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsListAll>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSend>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSteer>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::TurnsRemove>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::TurnsStop>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGetReceipt>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsAddNote>(None, false, true, true),
+    meta::<nessa_contract_sessions::methods::SessionsGetNote>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ReviewsAnswer>(None, false, true, true),
+    meta::<nessa_contract_sessions::methods::ReviewsRead>(None, false, true, false),
+    meta::<nessa_contract_sessions::methods::QuestionsRead>(None, false, true, false),
+    meta::<nessa_contract_sessions::methods::QuestionsAnswer>(None, false, true, true),
+    meta::<nessa_contract_sessions::methods::ReviewsCancel>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsClose>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsArchive>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsUnarchive>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSetCompanion>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsRemoveCompanion>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsRename>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsListDecisions>(None, false, true, false),
+    meta::<nessa_contract_sessions::methods::DecisionsSetAutoPick>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsExplain>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsListSettled>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsGetOverview>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsGetHelper>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsSetHelper>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsGetHelperQueue>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsShowAnyway>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::DecisionsDeleteHelperNote>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::ProjectsListRules>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsChangeRule>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsDelete>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsReorderTurns>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::AttachmentsBeginUpload>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::AttachmentsWriteUpload>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSetApprovalMode>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsGetCatalogHead>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsListCatalog>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsGetCatalogEntry>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsFollowView>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::TurnsFollowView>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsFollowList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::PermissionRulesList>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::PermissionRulesRevoke>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::ProjectsCreate>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsSetCoordinator>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsSetDefaults>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsSetHome>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::ProjectsPackFolder>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsReadFolderPack>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsGetIcon>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsWriteFolderPack>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::ReplyStylesGet>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::ReplyStylesSet>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::StepAgentsGet>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::StepAgentsSet>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsFollow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGetEarlier>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGetIdentity>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsGetTranscript>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSearchTranscript>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::AttachmentsRead>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsGetActiveTurn>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSetModel>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSetAgent>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsStartFresh>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsGetWork>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsAddWork>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsUndoWork>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::SessionsFork>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Sessions,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsGetWebhookCursor>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsResetWebhookCursor>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::SessionsResetSandbox>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::VoiceGetStatus>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Voice,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::VoiceSetKey>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::VoiceDeleteKey>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::VoiceStartCall>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Voice,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::VoiceCallTool>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::VoiceRenewCall>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::VoiceEndCall>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::ChangesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ChangesReadFile>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ChangesGetGuide>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::PullGuidesGet>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::ChangesSetGuide>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectFilesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectFilesSearch>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectFilesRead>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectFilesGetBranch>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::ProjectsListBranches>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_sessions::methods::SessionsSetProfile>(None, false, false, true),
+    meta::<nessa_contract_work::methods::IssueProvidersCloseIssue>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssueProvidersCheck>(None, false, false, false),
+    meta::<nessa_contract_work::methods::ArtifactsRead>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsListVersions>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsMarkOpened>(None, false, false, false),
+    meta::<nessa_contract_work::methods::ArtifactsAddVersion>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsCreate>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::RecordsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Records,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::RecordsFollow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Records,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::RecordsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Records,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::RecordsSet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Records,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::RecordsDelete>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Records,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsListComments>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsListReplies>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsAddComment>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsAddReply>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsResolveComment>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::McpAppsCallTool>(None, false, false, true),
+    meta::<nessa_contract_work::methods::McpAppsGetResource>(None, false, false, true),
+    meta::<nessa_contract_work::methods::McpAppsRelease>(None, false, false, true),
+    meta::<nessa_contract_work::methods::McpAppsSendMessage>(None, false, false, true),
+    meta::<nessa_contract_work::methods::McpAppsSetModelContext>(None, false, false, true),
+    meta::<nessa_contract_work::methods::McpServersList>(None, false, false, false),
+    meta::<nessa_contract_work::methods::McpServersSave>(None, false, false, false),
+    meta::<nessa_contract_work::methods::McpServersDelete>(None, false, false, false),
+    meta::<nessa_contract_work::methods::McpServersCheck>(None, false, false, false),
+    meta::<nessa_contract_work::methods::McpServersAuthorize>(None, false, false, false),
+    meta::<nessa_contract_work::methods::McpServersRevoke>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsListTrusted>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsRevokeTrust>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsCreateStarter>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsReview>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsInstall>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsUpdate>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsList>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsGetPackage>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsListCatalog>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsGetCatalogPackage>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsUninstall>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsSetVersionApproved>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsSetSourceBlocked>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsSetPinned>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsGetPermissions>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsSetPermission>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsIssueCredential>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsRevokeCredentials>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsStopSessions>(None, false, false, true),
+    meta::<nessa_contract_work::methods::PluginsBeginTransfer>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsWriteTransfer>(None, false, false, false),
+    meta::<nessa_contract_work::methods::PluginsReadTransfer>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubSetLiveEvents>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubGetStatus>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubConnect>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubCancelConnect>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubDisconnect>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubListRepositories>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubGetFeed>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubListIssues>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubGetDescription>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubFindPull>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubGetPull>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubListPullFiles>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubMergePull>(None, false, false, true),
+    meta::<nessa_contract_work::methods::GithubCreateIssue>(None, false, false, true),
+    meta::<nessa_contract_work::methods::GithubListComments>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubAddComment>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubAddReaction>(None, false, false, false),
+    meta::<nessa_contract_work::methods::GithubRemoveReaction>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesCreate>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::IssuesList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesOpenSlot>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesCallSlot>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesCloseSlot>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesGetText>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesUpdate>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesSetStatus>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesSetLead>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesSetHelper>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesAddComment>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::IssuesSetExternalLink>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesGetSource>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesSetSource>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesSyncSource>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesGetGithub>(None, false, false, false),
+    meta::<nessa_contract_work::methods::IssuesFollow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::IssuesListChildren>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Issues,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsCreateBlank>(None, false, false, true),
+    meta::<nessa_contract_work::methods::ArtifactsRename>(None, false, false, true),
+    meta::<nessa_contract_work::methods::ArtifactsMove>(None, false, false, true),
+    meta::<nessa_contract_work::methods::ArtifactsDelete>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::ArtifactsListSessions>(None, false, false, false),
+    meta::<nessa_contract_work::methods::ArtifactsLinkSession>(None, false, false, true),
+    meta::<nessa_contract_work::methods::ArtifactsUnlinkSession>(None, false, false, true),
+    meta::<nessa_contract_work::methods::ArtifactsFollow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Artifacts,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        true,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::FoldersList>(None, false, false, false),
+    meta::<nessa_contract_work::methods::FoldersCreate>(None, false, false, true),
+    meta::<nessa_contract_work::methods::FoldersRename>(None, false, false, true),
+    meta::<nessa_contract_work::methods::FoldersMove>(None, false, false, true),
+    meta::<nessa_contract_work::methods::FoldersDelete>(None, false, false, true),
+    meta::<nessa_contract_work::methods::WorkflowsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowsFollowList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowsSave>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowsDelete>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowsRunScript>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsFollowList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsFollowView>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsGetStep>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsStart>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsAnswer>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsStop>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_work::methods::WorkflowRunsRetry>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Workflows,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_cloud::methods::CloudGetStatus>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CloudSignIn>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CloudCancelSignIn>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CloudDisconnect>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksList>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksCreate>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksSetSigningSecret>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksRevoke>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksListDeadLetters>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::WebhooksRemoveDeadLetter>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsJoin>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsKeep>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsGetPersonKey>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsGetPart>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsChange>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsSetPresence>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsSaveVersion>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::DocsLeave>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesList>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesFindByArtifact>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesGet>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesListReleases>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesListSaves>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesListVisits>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesPublish>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesRestoreRelease>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesRestoreSave>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesSetAccess>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesReplaceLink>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesSetOptions>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesSetLive>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesUnpublish>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesDelete>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesInvite>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesSetRole>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesRemovePerson>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesPublishDraft>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesCloseDraft>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesListPeople>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::PagesCopy>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesCreateArtifact>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::PagesGetStanding>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CopiesGetStatus>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CopiesSet>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::CopiesSetArtifact>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::CopiesListComputers>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CopiesList>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CopiesFind>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CopiesRead>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CloudDevicesList>(None, false, false, false),
+    meta::<nessa_contract_cloud::methods::CloudDevicesSignOut>(None, false, false, true),
+    meta::<nessa_contract_cloud::methods::CloudGetUsage>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::ConnectionAuthenticate>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::ConnectionGet>(None, true, false, false),
+    meta::<nessa_contract_desk::methods::ConnectionRefresh>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::GatewayGetHealth>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::GatewayGetReach>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::GatewayGetActivity>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Machines,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::GatewayDrain>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::GatewayReopen>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::WindowOpenTab>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Window,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::WindowShow>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Window,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::FollowsStop>(None, false, true, false),
+    meta::<nessa_contract_desk::methods::GatewaySetAutoContinue>(None, false, false, true),
+    meta::<nessa_contract_desk::methods::WindowPublish>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::WindowAnswer>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::WindowAnswerScreen>(None, false, false, true),
+    meta::<nessa_contract_desk::methods::WindowGet>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Window,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::WindowArrange>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Window,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::WindowClosePane>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Window,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::PreviewsOpen>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsOpen>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        true,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsList>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsAttach>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsFocus>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsFit>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsDetach>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsWrite>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsGetHistory>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsGetText>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsClose>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsRename>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Terminals,
+            access: nessa_types::app_rights::AppRightAccess::Change,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_desk::methods::TerminalsGetResumeSettings>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsSetResumeSettings>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::TerminalsDeleteSaved>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::LocalPagesRequest>(None, false, false, true),
+    meta::<nessa_contract_desk::methods::LocalPagesRead>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::WindowPublishBrowserPages>(None, false, false, true),
+    meta::<nessa_contract_desk::methods::BrowserPagesList>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::BookmarksList>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::BookmarksFollow>(None, false, false, false),
+    meta::<nessa_contract_desk::methods::BookmarksChange>(None, false, false, true),
+    meta::<nessa_contract_services::methods::ServicesList>(None, false, false, false),
+    meta::<nessa_contract_services::methods::ServicesStart>(None, false, false, true),
+    meta::<nessa_contract_services::methods::ServicesStop>(None, false, false, true),
+    meta::<nessa_contract_services::methods::ServicesRemove>(None, false, false, true),
+    meta::<nessa_contract_services::methods::ServicesGetLog>(None, false, false, false),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
     CredentialsIssue,
@@ -1132,6 +3274,8 @@ pub enum ProductMethod {
     ServicesRemove,
     ServicesGetLog,
 }
+
+const _: () = assert!(META.len() == ProductMethod::ALL.len());
 
 impl ProductMethod {
     pub const ALL: &'static [ProductMethod] = &[
@@ -2270,5684 +4414,53 @@ impl ProductMethod {
     }
 
     pub const fn as_str(self) -> &'static str {
-        match self {
-            ProductMethod::CredentialsIssue => "credentials.issue",
-            ProductMethod::CredentialsIssueForWindow => "credentials.issueForWindow",
-            ProductMethod::CredentialsList => "credentials.list",
-            ProductMethod::CredentialsRevoke => "credentials.revoke",
-            ProductMethod::GroupsList => "groups.list",
-            ProductMethod::GroupsListMembers => "groups.listMembers",
-            ProductMethod::GroupsCreate => "groups.create",
-            ProductMethod::PeopleRename => "people.rename",
-            ProductMethod::OrganizationGetMembershipSource => "organization.getMembershipSource",
-            ProductMethod::InvitesCreate => "invites.create",
-            ProductMethod::InvitesList => "invites.list",
-            ProductMethod::InvitesRevoke => "invites.revoke",
-            ProductMethod::PeopleRemove => "people.remove",
-            ProductMethod::PeopleRestore => "people.restore",
-            ProductMethod::PeopleSetRole => "people.setRole",
-            ProductMethod::GroupsRename => "groups.rename",
-            ProductMethod::GroupsMove => "groups.move",
-            ProductMethod::GroupsDelete => "groups.delete",
-            ProductMethod::GroupsAddMember => "groups.addMember",
-            ProductMethod::GroupsRemoveMember => "groups.removeMember",
-            ProductMethod::CredentialsCreateLoginCode => "credentials.createLoginCode",
-            ProductMethod::GrantsFollow => "grants.follow",
-            ProductMethod::GrantsSet => "grants.set",
-            ProductMethod::GrantsRevoke => "grants.revoke",
-            ProductMethod::GrantsList => "grants.list",
-            ProductMethod::LinkedFoldersAdd => "linkedFolders.add",
-            ProductMethod::LinkedFoldersRemove => "linkedFolders.remove",
-            ProductMethod::LinkedFoldersList => "linkedFolders.list",
-            ProductMethod::FolderAsksAnswer => "folderAsks.answer",
-            ProductMethod::FolderGrantsSet => "folderGrants.set",
-            ProductMethod::FolderGrantsRevoke => "folderGrants.revoke",
-            ProductMethod::FolderGrantsList => "folderGrants.list",
-            ProductMethod::OwnersSet => "owners.set",
-            ProductMethod::OwnersList => "owners.list",
-            ProductMethod::OwnersListPeople => "owners.listPeople",
-            ProductMethod::SharesSet => "shares.set",
-            ProductMethod::SharesRevoke => "shares.revoke",
-            ProductMethod::SharesList => "shares.list",
-            ProductMethod::SharesListReceived => "shares.listReceived",
-            ProductMethod::SharesListSessions => "shares.listSessions",
-            ProductMethod::SharesGetCandidates => "shares.getCandidates",
-            ProductMethod::OrganizationListKeys => "organization.listKeys",
-            ProductMethod::OrganizationAttestGateway => "organization.attestGateway",
-            ProductMethod::OrganizationAttestGuest => "organization.attestGuest",
-            ProductMethod::ShareOffersCreate => "shareOffers.create",
-            ProductMethod::ShareOffersRevoke => "shareOffers.revoke",
-            ProductMethod::ShareOffersList => "shareOffers.list",
-            ProductMethod::OrganizationLink => "organization.link",
-            ProductMethod::OrganizationProveGateway => "organization.proveGateway",
-            ProductMethod::OrganizationUnlink => "organization.unlink",
-            ProductMethod::EnterpriseGet => "enterprise.get",
-            ProductMethod::EnterpriseLeave => "enterprise.leave",
-            ProductMethod::EnterpriseGetInvite => "enterprise.getInvite",
-            ProductMethod::EnterpriseGetWaitingInvite => "enterprise.getWaitingInvite",
-            ProductMethod::EnterpriseJoin => "enterprise.join",
-            ProductMethod::EnterpriseRenewLink => "enterprise.renewLink",
-            ProductMethod::EnterpriseListInvites => "enterprise.listInvites",
-            ProductMethod::EnterpriseListAdmins => "enterprise.listAdmins",
-            ProductMethod::EnterprisePrepareChange => "enterprise.prepareChange",
-            ProductMethod::EnterpriseCreateInvite => "enterprise.createInvite",
-            ProductMethod::EnterpriseRevokeInvite => "enterprise.revokeInvite",
-            ProductMethod::EnterpriseRemoveOrganization => "enterprise.removeOrganization",
-            ProductMethod::EnterpriseSetPolicy => "enterprise.setPolicy",
-            ProductMethod::EnterpriseSetIdentity => "enterprise.setIdentity",
-            ProductMethod::EnterpriseSetAdmins => "enterprise.setAdmins",
-            ProductMethod::EnterpriseRenamePerson => "enterprise.renamePerson",
-            ProductMethod::EnterpriseSuspendPerson => "enterprise.suspendPerson",
-            ProductMethod::EnterpriseRemovePerson => "enterprise.removePerson",
-            ProductMethod::EnterpriseRestorePerson => "enterprise.restorePerson",
-            ProductMethod::EnterpriseListPeople => "enterprise.listPeople",
-            ProductMethod::OrganizationGetPolicy => "organization.getPolicy",
-            ProductMethod::OrganizationSetPolicy => "organization.setPolicy",
-            ProductMethod::EnterpriseSearchPeople => "enterprise.searchPeople",
-            ProductMethod::EnterpriseListTeams => "enterprise.listTeams",
-            ProductMethod::OrganizationGetLink => "organization.getLink",
-            ProductMethod::GuestsRefresh => "guests.refresh",
-            ProductMethod::GuestsGetKey => "guests.getKey",
-            ProductMethod::GuestsDial => "guests.dial",
-            ProductMethod::GuestsHangUp => "guests.hangUp",
-            ProductMethod::VisitorsAttest => "visitors.attest",
-            ProductMethod::VisitorsListOffers => "visitors.listOffers",
-            ProductMethod::AgentProfilesList => "agentProfiles.list",
-            ProductMethod::AgentProfilesSave => "agentProfiles.save",
-            ProductMethod::AgentProfilesDelete => "agentProfiles.delete",
-            ProductMethod::AgentProfilesAddConnector => "agentProfiles.addConnector",
-            ProductMethod::AgentProfilesRemoveConnector => "agentProfiles.removeConnector",
-            ProductMethod::ConnectorsList => "connectors.list",
-            ProductMethod::ConnectorsCreate => "connectors.create",
-            ProductMethod::ConnectorsDelete => "connectors.delete",
-            ProductMethod::ConnectorsAuthorize => "connectors.authorize",
-            ProductMethod::ConnectorsRevoke => "connectors.revoke",
-            ProductMethod::GithubAppGet => "githubApp.get",
-            ProductMethod::GithubAppRegister => "githubApp.register",
-            ProductMethod::AgentAccountsList => "agentAccounts.list",
-            ProductMethod::AgentAccountsAdd => "agentAccounts.add",
-            ProductMethod::AgentAccountsRename => "agentAccounts.rename",
-            ProductMethod::AgentAccountsSetDefault => "agentAccounts.setDefault",
-            ProductMethod::AgentAccountsSetKey => "agentAccounts.setKey",
-            ProductMethod::AgentAccountsDelete => "agentAccounts.delete",
-            ProductMethod::AgentAccountsGetSignInCommand => "agentAccounts.getSignInCommand",
-            ProductMethod::AwayKeysList => "awayKeys.list",
-            ProductMethod::AwayKeysSet => "awayKeys.set",
-            ProductMethod::AwayKeysDelete => "awayKeys.delete",
-            ProductMethod::AwayKeysLend => "awayKeys.lend",
-            ProductMethod::SessionCopiesGet => "sessionCopies.get",
-            ProductMethod::SessionCopiesAdd => "sessionCopies.add",
-            ProductMethod::SessionCopiesOpen => "sessionCopies.open",
-            ProductMethod::SessionCopiesClose => "sessionCopies.close",
-            ProductMethod::SessionCopiesPack => "sessionCopies.pack",
-            ProductMethod::SessionCopiesDelete => "sessionCopies.delete",
-            ProductMethod::FolderCallsTake => "folderCalls.take",
-            ProductMethod::FolderCallsAnswer => "folderCalls.answer",
-            ProductMethod::SessionPlacesList => "sessionPlaces.list",
-            ProductMethod::SessionPlacesMove => "sessionPlaces.move",
-            ProductMethod::HandoversList => "handovers.list",
-            ProductMethod::HandoversListAsks => "handovers.listAsks",
-            ProductMethod::HandoversStart => "handovers.start",
-            ProductMethod::HandoversAccept => "handovers.accept",
-            ProductMethod::HandoversDecline => "handovers.decline",
-            ProductMethod::HandoversEnd => "handovers.end",
-            ProductMethod::AgentsList => "agents.list",
-            ProductMethod::AgentsListDetails => "agents.listDetails",
-            ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
-            ProductMethod::AgentsSetLaunchSource => "agents.setLaunchSource",
-            ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
-            ProductMethod::AgentsFollow => "agents.follow",
-            ProductMethod::AgentsListRuntimes => "agents.listRuntimes",
-            ProductMethod::AgentsCheckRuntimes => "agents.checkRuntimes",
-            ProductMethod::AgentsUpdateRuntimes => "agents.updateRuntimes",
-            ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
-            ProductMethod::AgentsSetEnabled => "agents.setEnabled",
-            ProductMethod::PhonesGetEndpoint => "phones.getEndpoint",
-            ProductMethod::PhonesAuthorize => "phones.authorize",
-            ProductMethod::PhonesGetAuthorization => "phones.getAuthorization",
-            ProductMethod::PhoneAlertsSet => "phoneAlerts.set",
-            ProductMethod::PhoneAlertsRemove => "phoneAlerts.remove",
-            ProductMethod::PairingsCreate => "pairings.create",
-            ProductMethod::PairingsList => "pairings.list",
-            ProductMethod::PairingsGet => "pairings.get",
-            ProductMethod::PairingsApprove => "pairings.approve",
-            ProductMethod::PairingsDeny => "pairings.deny",
-            ProductMethod::PairingsCancel => "pairings.cancel",
-            ProductMethod::PairingsSetLinking => "pairings.setLinking",
-            ProductMethod::PairingsSetTunnel => "pairings.setTunnel",
-            ProductMethod::PairingsGetTunnel => "pairings.getTunnel",
-            ProductMethod::PairingsGetAccountDevices => "pairings.getAccountDevices",
-            ProductMethod::PairingsSetAccountDevices => "pairings.setAccountDevices",
-            ProductMethod::MachinesGetOverview => "machines.getOverview",
-            ProductMethod::PeerGatewaysAdd => "peerGateways.add",
-            ProductMethod::PeerGatewaysList => "peerGateways.list",
-            ProductMethod::PeerGatewaysRemove => "peerGateways.remove",
-            ProductMethod::PeerGatewaysSetRelay => "peerGateways.setRelay",
-            ProductMethod::PeerGatewaysSetCopied => "peerGateways.setCopied",
-            ProductMethod::RemoteGatewaysList => "remoteGateways.list",
-            ProductMethod::RemoteGatewaysAdd => "remoteGateways.add",
-            ProductMethod::RemoteGatewaysRemove => "remoteGateways.remove",
-            ProductMethod::RemoteGatewaysGetCredential => "remoteGateways.getCredential",
-            ProductMethod::SecretsList => "secrets.list",
-            ProductMethod::SecretsSet => "secrets.set",
-            ProductMethod::SecretsLend => "secrets.lend",
-            ProductMethod::SecretsReplace => "secrets.replace",
-            ProductMethod::SecretsRevoke => "secrets.revoke",
-            ProductMethod::SecretsDelete => "secrets.delete",
-            ProductMethod::VaultGetStatus => "vault.getStatus",
-            ProductMethod::VaultCreate => "vault.create",
-            ProductMethod::VaultUnlock => "vault.unlock",
-            ProductMethod::VaultSetPassphrase => "vault.setPassphrase",
-            ProductMethod::VaultCreateRecoveryCode => "vault.createRecoveryCode",
-            ProductMethod::VaultConfirmRecoveryCode => "vault.confirmRecoveryCode",
-            ProductMethod::VaultUnlockWithRecoveryCode => "vault.unlockWithRecoveryCode",
-            ProductMethod::VaultLock => "vault.lock",
-            ProductMethod::BoatGetStatus => "boat.getStatus",
-            ProductMethod::BoatConnect => "boat.connect",
-            ProductMethod::BoatSignIn => "boat.signIn",
-            ProductMethod::BoatCancelSignIn => "boat.cancelSignIn",
-            ProductMethod::BoatDisconnect => "boat.disconnect",
-            ProductMethod::Agent37GetStatus => "agent37.getStatus",
-            ProductMethod::Agent37Connect => "agent37.connect",
-            ProductMethod::Agent37Disconnect => "agent37.disconnect",
-            ProductMethod::BoxesGetProvider => "boxes.getProvider",
-            ProductMethod::BoxesSetProvider => "boxes.setProvider",
-            ProductMethod::WorktreesGetSettings => "worktrees.getSettings",
-            ProductMethod::WorktreesSetSettings => "worktrees.setSettings",
-            ProductMethod::MachineFoldersListPlaces => "machineFolders.listPlaces",
-            ProductMethod::MachineFoldersList => "machineFolders.list",
-            ProductMethod::MachineFoldersSearch => "machineFolders.search",
-            ProductMethod::MachineFoldersCreate => "machineFolders.create",
-            ProductMethod::AwsSetupListProfiles => "awsSetup.listProfiles",
-            ProductMethod::AwsSetupBegin => "awsSetup.begin",
-            ProductMethod::AwsSetupGet => "awsSetup.get",
-            ProductMethod::AwsSetupPlan => "awsSetup.plan",
-            ProductMethod::AwsSetupGoBack => "awsSetup.goBack",
-            ProductMethod::AwsSetupApprove => "awsSetup.approve",
-            ProductMethod::AwsSetupDelete => "awsSetup.delete",
-            ProductMethod::AwsSetupRetry => "awsSetup.retry",
-            ProductMethod::AwsSetupClose => "awsSetup.close",
-            ProductMethod::AwsSetupGetGateway => "awsSetup.getGateway",
-            ProductMethod::AwsSetupGetTemplate => "awsSetup.getTemplate",
-            ProductMethod::AwsSignInBegin => "awsSignIn.begin",
-            ProductMethod::AwsSignInRenew => "awsSignIn.renew",
-            ProductMethod::AwsSignInGet => "awsSignIn.get",
-            ProductMethod::AwsSignInAnswer => "awsSignIn.answer",
-            ProductMethod::AwsSignInCancel => "awsSignIn.cancel",
-            ProductMethod::BoxesList => "boxes.list",
-            ProductMethod::BoxesCreate => "boxes.create",
-            ProductMethod::BoxesEnsure => "boxes.ensure",
-            ProductMethod::BoxesWake => "boxes.wake",
-            ProductMethod::BoxesSleep => "boxes.sleep",
-            ProductMethod::BoxesRename => "boxes.rename",
-            ProductMethod::BoxesDelete => "boxes.delete",
-            ProductMethod::BoxesRemove => "boxes.remove",
-            ProductMethod::BudgetsList => "budgets.list",
-            ProductMethod::BudgetsSet => "budgets.set",
-            ProductMethod::BudgetsDelete => "budgets.delete",
-            ProductMethod::UsageListModelRequests => "usage.listModelRequests",
-            ProductMethod::UsageGetSummary => "usage.getSummary",
-            ProductMethod::ModelKeysList => "modelKeys.list",
-            ProductMethod::ModelKeysSet => "modelKeys.set",
-            ProductMethod::ModelKeysDelete => "modelKeys.delete",
-            ProductMethod::ComputeAccountsList => "computeAccounts.list",
-            ProductMethod::ComputeAccountsConnect => "computeAccounts.connect",
-            ProductMethod::ComputeAccountsDisconnect => "computeAccounts.disconnect",
-            ProductMethod::ComputePricesList => "computePrices.list",
-            ProductMethod::ComputeOffersList => "computeOffers.list",
-            ProductMethod::ComputeGroupsList => "computeGroups.list",
-            ProductMethod::ComputeGroupsGet => "computeGroups.get",
-            ProductMethod::ComputeGroupsStart => "computeGroups.start",
-            ProductMethod::ComputeGroupsStop => "computeGroups.stop",
-            ProductMethod::ComputeGroupsListAddresses => "computeGroups.listAddresses",
-            ProductMethod::ComputeGroupsRunScript => "computeGroups.runScript",
-            ProductMethod::ComputeJobsStart => "computeJobs.start",
-            ProductMethod::ComputeJobsGet => "computeJobs.get",
-            ProductMethod::ComputeJobsStop => "computeJobs.stop",
-            ProductMethod::SimulatorsList => "simulators.list",
-            ProductMethod::SimulatorsGetScreen => "simulators.getScreen",
-            ProductMethod::SimulatorsGetPicture => "simulators.getPicture",
-            ProductMethod::SimulatorsWatch => "simulators.watch",
-            ProductMethod::SimulatorsStart => "simulators.start",
-            ProductMethod::SimulatorsStop => "simulators.stop",
-            ProductMethod::SimulatorsTap => "simulators.tap",
-            ProductMethod::SimulatorsDrag => "simulators.drag",
-            ProductMethod::SimulatorsTouch => "simulators.touch",
-            ProductMethod::SimulatorsFold => "simulators.fold",
-            ProductMethod::SimulatorsTurn => "simulators.turn",
-            ProductMethod::SimulatorsGetLook => "simulators.getLook",
-            ProductMethod::SimulatorsSetLook => "simulators.setLook",
-            ProductMethod::SimulatorsType => "simulators.type",
-            ProductMethod::SimulatorsPress => "simulators.press",
-            ProductMethod::SimulatorsRepair => "simulators.repair",
-            ProductMethod::SimulatorsInstall => "simulators.install",
-            ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
-            ProductMethod::SessionsCreate => "sessions.create",
-            ProductMethod::SessionsGet => "sessions.get",
-            ProductMethod::SessionsGetRecordsHead => "sessions.getRecordsHead",
-            ProductMethod::SessionsListRecords => "sessions.listRecords",
-            ProductMethod::SessionsList => "sessions.list",
-            ProductMethod::SessionsListAll => "sessions.listAll",
-            ProductMethod::SessionsSend => "sessions.send",
-            ProductMethod::SessionsSteer => "sessions.steer",
-            ProductMethod::TurnsRemove => "turns.remove",
-            ProductMethod::TurnsStop => "turns.stop",
-            ProductMethod::SessionsGetReceipt => "sessions.getReceipt",
-            ProductMethod::SessionsAddNote => "sessions.addNote",
-            ProductMethod::SessionsGetNote => "sessions.getNote",
-            ProductMethod::ReviewsAnswer => "reviews.answer",
-            ProductMethod::ReviewsRead => "reviews.read",
-            ProductMethod::QuestionsRead => "questions.read",
-            ProductMethod::QuestionsAnswer => "questions.answer",
-            ProductMethod::ReviewsCancel => "reviews.cancel",
-            ProductMethod::SessionsClose => "sessions.close",
-            ProductMethod::SessionsArchive => "sessions.archive",
-            ProductMethod::SessionsUnarchive => "sessions.unarchive",
-            ProductMethod::SessionsSetCompanion => "sessions.setCompanion",
-            ProductMethod::SessionsRemoveCompanion => "sessions.removeCompanion",
-            ProductMethod::SessionsRename => "sessions.rename",
-            ProductMethod::SessionsListDecisions => "sessions.listDecisions",
-            ProductMethod::DecisionsSetAutoPick => "decisions.setAutoPick",
-            ProductMethod::DecisionsExplain => "decisions.explain",
-            ProductMethod::DecisionsListSettled => "decisions.listSettled",
-            ProductMethod::DecisionsGetOverview => "decisions.getOverview",
-            ProductMethod::DecisionsGetHelper => "decisions.getHelper",
-            ProductMethod::DecisionsSetHelper => "decisions.setHelper",
-            ProductMethod::DecisionsGetHelperQueue => "decisions.getHelperQueue",
-            ProductMethod::DecisionsShowAnyway => "decisions.showAnyway",
-            ProductMethod::DecisionsDeleteHelperNote => "decisions.deleteHelperNote",
-            ProductMethod::ProjectsListRules => "projects.listRules",
-            ProductMethod::ProjectsChangeRule => "projects.changeRule",
-            ProductMethod::SessionsDelete => "sessions.delete",
-            ProductMethod::SessionsReorderTurns => "sessions.reorderTurns",
-            ProductMethod::AttachmentsBeginUpload => "attachments.beginUpload",
-            ProductMethod::AttachmentsWriteUpload => "attachments.writeUpload",
-            ProductMethod::SessionsSetApprovalMode => "sessions.setApprovalMode",
-            ProductMethod::SessionsGetCatalogHead => "sessions.getCatalogHead",
-            ProductMethod::SessionsListCatalog => "sessions.listCatalog",
-            ProductMethod::SessionsGetCatalogEntry => "sessions.getCatalogEntry",
-            ProductMethod::SessionsFollowView => "sessions.followView",
-            ProductMethod::TurnsFollowView => "turns.followView",
-            ProductMethod::SessionsFollowList => "sessions.followList",
-            ProductMethod::PermissionRulesList => "permissionRules.list",
-            ProductMethod::PermissionRulesRevoke => "permissionRules.revoke",
-            ProductMethod::ProjectsCreate => "projects.create",
-            ProductMethod::ProjectsList => "projects.list",
-            ProductMethod::ProjectsSetCoordinator => "projects.setCoordinator",
-            ProductMethod::ProjectsSetDefaults => "projects.setDefaults",
-            ProductMethod::ProjectsSetHome => "projects.setHome",
-            ProductMethod::ProjectsPackFolder => "projects.packFolder",
-            ProductMethod::ProjectsReadFolderPack => "projects.readFolderPack",
-            ProductMethod::ProjectsGetIcon => "projects.getIcon",
-            ProductMethod::ProjectsWriteFolderPack => "projects.writeFolderPack",
-            ProductMethod::ReplyStylesGet => "replyStyles.get",
-            ProductMethod::ReplyStylesSet => "replyStyles.set",
-            ProductMethod::StepAgentsGet => "stepAgents.get",
-            ProductMethod::StepAgentsSet => "stepAgents.set",
-            ProductMethod::SessionsFollow => "sessions.follow",
-            ProductMethod::SessionsGetEarlier => "sessions.getEarlier",
-            ProductMethod::SessionsGetIdentity => "sessions.getIdentity",
-            ProductMethod::SessionsGetTranscript => "sessions.getTranscript",
-            ProductMethod::SessionsSearchTranscript => "sessions.searchTranscript",
-            ProductMethod::AttachmentsRead => "attachments.read",
-            ProductMethod::SessionsGetActiveTurn => "sessions.getActiveTurn",
-            ProductMethod::SessionsSetModel => "sessions.setModel",
-            ProductMethod::SessionsSetAgent => "sessions.setAgent",
-            ProductMethod::SessionsStartFresh => "sessions.startFresh",
-            ProductMethod::SessionsGetWork => "sessions.getWork",
-            ProductMethod::SessionsAddWork => "sessions.addWork",
-            ProductMethod::SessionsUndoWork => "sessions.undoWork",
-            ProductMethod::SessionsFork => "sessions.fork",
-            ProductMethod::SessionsGetWebhookCursor => "sessions.getWebhookCursor",
-            ProductMethod::SessionsResetWebhookCursor => "sessions.resetWebhookCursor",
-            ProductMethod::SessionsResetSandbox => "sessions.resetSandbox",
-            ProductMethod::VoiceGetStatus => "voice.getStatus",
-            ProductMethod::VoiceSetKey => "voice.setKey",
-            ProductMethod::VoiceDeleteKey => "voice.deleteKey",
-            ProductMethod::VoiceStartCall => "voice.startCall",
-            ProductMethod::VoiceCallTool => "voice.callTool",
-            ProductMethod::VoiceRenewCall => "voice.renewCall",
-            ProductMethod::VoiceEndCall => "voice.endCall",
-            ProductMethod::ChangesList => "changes.list",
-            ProductMethod::ChangesReadFile => "changes.readFile",
-            ProductMethod::ChangesGetGuide => "changes.getGuide",
-            ProductMethod::PullGuidesGet => "pullGuides.get",
-            ProductMethod::ChangesSetGuide => "changes.setGuide",
-            ProductMethod::ProjectFilesList => "projectFiles.list",
-            ProductMethod::ProjectFilesSearch => "projectFiles.search",
-            ProductMethod::ProjectFilesRead => "projectFiles.read",
-            ProductMethod::ProjectFilesGetBranch => "projectFiles.getBranch",
-            ProductMethod::ProjectsListBranches => "projects.listBranches",
-            ProductMethod::SessionsSetProfile => "sessions.setProfile",
-            ProductMethod::IssueProvidersCloseIssue => "issueProviders.closeIssue",
-            ProductMethod::IssueProvidersCheck => "issueProviders.check",
-            ProductMethod::ArtifactsRead => "artifacts.read",
-            ProductMethod::ArtifactsGet => "artifacts.get",
-            ProductMethod::ArtifactsListVersions => "artifacts.listVersions",
-            ProductMethod::ArtifactsList => "artifacts.list",
-            ProductMethod::ArtifactsMarkOpened => "artifacts.markOpened",
-            ProductMethod::ArtifactsAddVersion => "artifacts.addVersion",
-            ProductMethod::ArtifactsCreate => "artifacts.create",
-            ProductMethod::RecordsList => "records.list",
-            ProductMethod::RecordsFollow => "records.follow",
-            ProductMethod::RecordsGet => "records.get",
-            ProductMethod::RecordsSet => "records.set",
-            ProductMethod::RecordsDelete => "records.delete",
-            ProductMethod::ArtifactsListComments => "artifacts.listComments",
-            ProductMethod::ArtifactsListReplies => "artifacts.listReplies",
-            ProductMethod::ArtifactsAddComment => "artifacts.addComment",
-            ProductMethod::ArtifactsAddReply => "artifacts.addReply",
-            ProductMethod::ArtifactsResolveComment => "artifacts.resolveComment",
-            ProductMethod::McpAppsCallTool => "mcpApps.callTool",
-            ProductMethod::McpAppsGetResource => "mcpApps.getResource",
-            ProductMethod::McpAppsRelease => "mcpApps.release",
-            ProductMethod::McpAppsSendMessage => "mcpApps.sendMessage",
-            ProductMethod::McpAppsSetModelContext => "mcpApps.setModelContext",
-            ProductMethod::McpServersList => "mcpServers.list",
-            ProductMethod::McpServersSave => "mcpServers.save",
-            ProductMethod::McpServersDelete => "mcpServers.delete",
-            ProductMethod::McpServersCheck => "mcpServers.check",
-            ProductMethod::McpServersAuthorize => "mcpServers.authorize",
-            ProductMethod::McpServersRevoke => "mcpServers.revoke",
-            ProductMethod::PluginsListTrusted => "plugins.listTrusted",
-            ProductMethod::PluginsRevokeTrust => "plugins.revokeTrust",
-            ProductMethod::PluginsCreateStarter => "plugins.createStarter",
-            ProductMethod::PluginsReview => "plugins.review",
-            ProductMethod::PluginsInstall => "plugins.install",
-            ProductMethod::PluginsUpdate => "plugins.update",
-            ProductMethod::PluginsList => "plugins.list",
-            ProductMethod::PluginsGetPackage => "plugins.getPackage",
-            ProductMethod::PluginsListCatalog => "plugins.listCatalog",
-            ProductMethod::PluginsGetCatalogPackage => "plugins.getCatalogPackage",
-            ProductMethod::PluginsUninstall => "plugins.uninstall",
-            ProductMethod::PluginsSetVersionApproved => "plugins.setVersionApproved",
-            ProductMethod::PluginsSetSourceBlocked => "plugins.setSourceBlocked",
-            ProductMethod::PluginsSetPinned => "plugins.setPinned",
-            ProductMethod::PluginsGetPermissions => "plugins.getPermissions",
-            ProductMethod::PluginsSetPermission => "plugins.setPermission",
-            ProductMethod::PluginsIssueCredential => "plugins.issueCredential",
-            ProductMethod::PluginsRevokeCredentials => "plugins.revokeCredentials",
-            ProductMethod::PluginsStopSessions => "plugins.stopSessions",
-            ProductMethod::PluginsBeginTransfer => "plugins.beginTransfer",
-            ProductMethod::PluginsWriteTransfer => "plugins.writeTransfer",
-            ProductMethod::PluginsReadTransfer => "plugins.readTransfer",
-            ProductMethod::GithubSetLiveEvents => "github.setLiveEvents",
-            ProductMethod::GithubGetStatus => "github.getStatus",
-            ProductMethod::GithubConnect => "github.connect",
-            ProductMethod::GithubCancelConnect => "github.cancelConnect",
-            ProductMethod::GithubDisconnect => "github.disconnect",
-            ProductMethod::GithubListRepositories => "github.listRepositories",
-            ProductMethod::GithubGetFeed => "github.getFeed",
-            ProductMethod::GithubListIssues => "github.listIssues",
-            ProductMethod::GithubGetDescription => "github.getDescription",
-            ProductMethod::GithubFindPull => "github.findPull",
-            ProductMethod::GithubGetPull => "github.getPull",
-            ProductMethod::GithubListPullFiles => "github.listPullFiles",
-            ProductMethod::GithubMergePull => "github.mergePull",
-            ProductMethod::GithubCreateIssue => "github.createIssue",
-            ProductMethod::GithubListComments => "github.listComments",
-            ProductMethod::GithubAddComment => "github.addComment",
-            ProductMethod::GithubAddReaction => "github.addReaction",
-            ProductMethod::GithubRemoveReaction => "github.removeReaction",
-            ProductMethod::IssuesCreate => "issues.create",
-            ProductMethod::IssuesList => "issues.list",
-            ProductMethod::IssuesGet => "issues.get",
-            ProductMethod::IssuesOpenSlot => "issues.openSlot",
-            ProductMethod::IssuesCallSlot => "issues.callSlot",
-            ProductMethod::IssuesCloseSlot => "issues.closeSlot",
-            ProductMethod::IssuesGetText => "issues.getText",
-            ProductMethod::IssuesUpdate => "issues.update",
-            ProductMethod::IssuesSetStatus => "issues.setStatus",
-            ProductMethod::IssuesSetLead => "issues.setLead",
-            ProductMethod::IssuesSetHelper => "issues.setHelper",
-            ProductMethod::IssuesAddComment => "issues.addComment",
-            ProductMethod::IssuesSetExternalLink => "issues.setExternalLink",
-            ProductMethod::IssuesGetSource => "issues.getSource",
-            ProductMethod::IssuesSetSource => "issues.setSource",
-            ProductMethod::IssuesSyncSource => "issues.syncSource",
-            ProductMethod::IssuesGetGithub => "issues.getGithub",
-            ProductMethod::IssuesFollow => "issues.follow",
-            ProductMethod::IssuesListChildren => "issues.listChildren",
-            ProductMethod::ArtifactsCreateBlank => "artifacts.createBlank",
-            ProductMethod::ArtifactsRename => "artifacts.rename",
-            ProductMethod::ArtifactsMove => "artifacts.move",
-            ProductMethod::ArtifactsDelete => "artifacts.delete",
-            ProductMethod::ArtifactsListSessions => "artifacts.listSessions",
-            ProductMethod::ArtifactsLinkSession => "artifacts.linkSession",
-            ProductMethod::ArtifactsUnlinkSession => "artifacts.unlinkSession",
-            ProductMethod::ArtifactsFollow => "artifacts.follow",
-            ProductMethod::FoldersList => "folders.list",
-            ProductMethod::FoldersCreate => "folders.create",
-            ProductMethod::FoldersRename => "folders.rename",
-            ProductMethod::FoldersMove => "folders.move",
-            ProductMethod::FoldersDelete => "folders.delete",
-            ProductMethod::WorkflowsList => "workflows.list",
-            ProductMethod::WorkflowsFollowList => "workflows.followList",
-            ProductMethod::WorkflowsGet => "workflows.get",
-            ProductMethod::WorkflowsSave => "workflows.save",
-            ProductMethod::WorkflowsDelete => "workflows.delete",
-            ProductMethod::WorkflowsRunScript => "workflows.runScript",
-            ProductMethod::WorkflowRunsList => "workflowRuns.list",
-            ProductMethod::WorkflowRunsFollowList => "workflowRuns.followList",
-            ProductMethod::WorkflowRunsGet => "workflowRuns.get",
-            ProductMethod::WorkflowRunsFollowView => "workflowRuns.followView",
-            ProductMethod::WorkflowRunsGetStep => "workflowRuns.getStep",
-            ProductMethod::WorkflowRunsStart => "workflowRuns.start",
-            ProductMethod::WorkflowRunsAnswer => "workflowRuns.answer",
-            ProductMethod::WorkflowRunsStop => "workflowRuns.stop",
-            ProductMethod::WorkflowRunsRetry => "workflowRuns.retry",
-            ProductMethod::CloudGetStatus => "cloud.getStatus",
-            ProductMethod::CloudSignIn => "cloud.signIn",
-            ProductMethod::CloudCancelSignIn => "cloud.cancelSignIn",
-            ProductMethod::CloudDisconnect => "cloud.disconnect",
-            ProductMethod::WebhooksList => "webhooks.list",
-            ProductMethod::WebhooksCreate => "webhooks.create",
-            ProductMethod::WebhooksSetSigningSecret => "webhooks.setSigningSecret",
-            ProductMethod::WebhooksRevoke => "webhooks.revoke",
-            ProductMethod::WebhooksListDeadLetters => "webhooks.listDeadLetters",
-            ProductMethod::WebhooksRemoveDeadLetter => "webhooks.removeDeadLetter",
-            ProductMethod::DocsJoin => "docs.join",
-            ProductMethod::DocsKeep => "docs.keep",
-            ProductMethod::DocsGetPersonKey => "docs.getPersonKey",
-            ProductMethod::DocsGetPart => "docs.getPart",
-            ProductMethod::DocsChange => "docs.change",
-            ProductMethod::DocsSetPresence => "docs.setPresence",
-            ProductMethod::DocsSaveVersion => "docs.saveVersion",
-            ProductMethod::DocsLeave => "docs.leave",
-            ProductMethod::PagesList => "pages.list",
-            ProductMethod::PagesFindByArtifact => "pages.findByArtifact",
-            ProductMethod::PagesGet => "pages.get",
-            ProductMethod::PagesListReleases => "pages.listReleases",
-            ProductMethod::PagesListSaves => "pages.listSaves",
-            ProductMethod::PagesListVisits => "pages.listVisits",
-            ProductMethod::PagesPublish => "pages.publish",
-            ProductMethod::PagesRestoreRelease => "pages.restoreRelease",
-            ProductMethod::PagesRestoreSave => "pages.restoreSave",
-            ProductMethod::PagesSetAccess => "pages.setAccess",
-            ProductMethod::PagesReplaceLink => "pages.replaceLink",
-            ProductMethod::PagesSetOptions => "pages.setOptions",
-            ProductMethod::PagesSetLive => "pages.setLive",
-            ProductMethod::PagesUnpublish => "pages.unpublish",
-            ProductMethod::PagesDelete => "pages.delete",
-            ProductMethod::PagesInvite => "pages.invite",
-            ProductMethod::PagesSetRole => "pages.setRole",
-            ProductMethod::PagesRemovePerson => "pages.removePerson",
-            ProductMethod::PagesPublishDraft => "pages.publishDraft",
-            ProductMethod::PagesCloseDraft => "pages.closeDraft",
-            ProductMethod::PagesListPeople => "pages.listPeople",
-            ProductMethod::PagesCopy => "pages.copy",
-            ProductMethod::PagesCreateArtifact => "pages.createArtifact",
-            ProductMethod::PagesGetStanding => "pages.getStanding",
-            ProductMethod::CopiesGetStatus => "copies.getStatus",
-            ProductMethod::CopiesSet => "copies.set",
-            ProductMethod::CopiesSetArtifact => "copies.setArtifact",
-            ProductMethod::CopiesListComputers => "copies.listComputers",
-            ProductMethod::CopiesList => "copies.list",
-            ProductMethod::CopiesFind => "copies.find",
-            ProductMethod::CopiesRead => "copies.read",
-            ProductMethod::CloudDevicesList => "cloudDevices.list",
-            ProductMethod::CloudDevicesSignOut => "cloudDevices.signOut",
-            ProductMethod::CloudGetUsage => "cloud.getUsage",
-            ProductMethod::ConnectionAuthenticate => "connection.authenticate",
-            ProductMethod::ConnectionGet => "connection.get",
-            ProductMethod::ConnectionRefresh => "connection.refresh",
-            ProductMethod::GatewayGetHealth => "gateway.getHealth",
-            ProductMethod::GatewayGetReach => "gateway.getReach",
-            ProductMethod::GatewayGetActivity => "gateway.getActivity",
-            ProductMethod::GatewayDrain => "gateway.drain",
-            ProductMethod::GatewayReopen => "gateway.reopen",
-            ProductMethod::WindowOpenTab => "window.openTab",
-            ProductMethod::WindowShow => "window.show",
-            ProductMethod::FollowsStop => "follows.stop",
-            ProductMethod::GatewaySetAutoContinue => "gateway.setAutoContinue",
-            ProductMethod::WindowPublish => "window.publish",
-            ProductMethod::WindowAnswer => "window.answer",
-            ProductMethod::WindowAnswerScreen => "window.answerScreen",
-            ProductMethod::WindowGet => "window.get",
-            ProductMethod::WindowArrange => "window.arrange",
-            ProductMethod::WindowClosePane => "window.closePane",
-            ProductMethod::PreviewsOpen => "previews.open",
-            ProductMethod::TerminalsOpen => "terminals.open",
-            ProductMethod::TerminalsList => "terminals.list",
-            ProductMethod::TerminalsAttach => "terminals.attach",
-            ProductMethod::TerminalsFocus => "terminals.focus",
-            ProductMethod::TerminalsFit => "terminals.fit",
-            ProductMethod::TerminalsDetach => "terminals.detach",
-            ProductMethod::TerminalsWrite => "terminals.write",
-            ProductMethod::TerminalsGetHistory => "terminals.getHistory",
-            ProductMethod::TerminalsGetText => "terminals.getText",
-            ProductMethod::TerminalsClose => "terminals.close",
-            ProductMethod::TerminalsRename => "terminals.rename",
-            ProductMethod::TerminalsGetResumeSettings => "terminals.getResumeSettings",
-            ProductMethod::TerminalsSetResumeSettings => "terminals.setResumeSettings",
-            ProductMethod::TerminalsDeleteSaved => "terminals.deleteSaved",
-            ProductMethod::LocalPagesRequest => "localPages.request",
-            ProductMethod::LocalPagesRead => "localPages.read",
-            ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
-            ProductMethod::BrowserPagesList => "browserPages.list",
-            ProductMethod::BookmarksList => "bookmarks.list",
-            ProductMethod::BookmarksFollow => "bookmarks.follow",
-            ProductMethod::BookmarksChange => "bookmarks.change",
-            ProductMethod::ServicesList => "services.list",
-            ProductMethod::ServicesStart => "services.start",
-            ProductMethod::ServicesStop => "services.stop",
-            ProductMethod::ServicesRemove => "services.remove",
-            ProductMethod::ServicesGetLog => "services.getLog",
-        }
+        META[self as usize].name
     }
 
     pub const fn grant(self) -> Option<&'static str> {
-        match self {
-            ProductMethod::CredentialsIssue => Some("organization.manage"),
-            ProductMethod::CredentialsIssueForWindow => Some("organization.manage"),
-            ProductMethod::CredentialsList => Some("organization.manage"),
-            ProductMethod::CredentialsRevoke => Some("organization.manage"),
-            ProductMethod::GroupsList => Some("organization.manage"),
-            ProductMethod::GroupsListMembers => Some("organization.manage"),
-            ProductMethod::GroupsCreate => Some("organization.manage"),
-            ProductMethod::PeopleRename => Some("organization.manage"),
-            ProductMethod::OrganizationGetMembershipSource => Some("organization.manage"),
-            ProductMethod::InvitesCreate => Some("organization.manage"),
-            ProductMethod::InvitesList => Some("organization.manage"),
-            ProductMethod::InvitesRevoke => Some("organization.manage"),
-            ProductMethod::PeopleRemove => Some("organization.manage"),
-            ProductMethod::PeopleRestore => Some("organization.manage"),
-            ProductMethod::PeopleSetRole => Some("organization.manage"),
-            ProductMethod::GroupsRename => Some("organization.manage"),
-            ProductMethod::GroupsMove => Some("organization.manage"),
-            ProductMethod::GroupsDelete => Some("organization.manage"),
-            ProductMethod::GroupsAddMember => Some("organization.manage"),
-            ProductMethod::GroupsRemoveMember => Some("organization.manage"),
-            ProductMethod::CredentialsCreateLoginCode => Some("organization.manage"),
-            ProductMethod::GrantsFollow => Some("sharing.read"),
-            ProductMethod::GrantsSet => Some("sharing.manage"),
-            ProductMethod::GrantsRevoke => Some("sharing.manage"),
-            ProductMethod::GrantsList => Some("sharing.manage"),
-            ProductMethod::LinkedFoldersAdd => Some("sharing.manage"),
-            ProductMethod::LinkedFoldersRemove => Some("sharing.manage"),
-            ProductMethod::LinkedFoldersList => Some("sharing.manage"),
-            ProductMethod::FolderAsksAnswer => Some("sharing.manage"),
-            ProductMethod::FolderGrantsSet => Some("sharing.manage"),
-            ProductMethod::FolderGrantsRevoke => Some("sharing.manage"),
-            ProductMethod::FolderGrantsList => Some("sharing.manage"),
-            ProductMethod::OwnersSet => Some("organization.change"),
-            ProductMethod::OwnersList => Some("organization.read"),
-            ProductMethod::OwnersListPeople => Some("organization.read"),
-            ProductMethod::SharesSet => Some("sharing.change"),
-            ProductMethod::SharesRevoke => Some("sharing.change"),
-            ProductMethod::SharesList => Some("sharing.read"),
-            ProductMethod::SharesListReceived => Some("sharing.read"),
-            ProductMethod::SharesListSessions => Some("sharing.read"),
-            ProductMethod::SharesGetCandidates => Some("sharing.read"),
-            ProductMethod::OrganizationListKeys => Some("organization.read"),
-            ProductMethod::OrganizationAttestGateway => Some("organization.change"),
-            ProductMethod::OrganizationAttestGuest => Some("organization.change"),
-            ProductMethod::ShareOffersCreate => Some("sharing.change"),
-            ProductMethod::ShareOffersRevoke => Some("sharing.change"),
-            ProductMethod::ShareOffersList => Some("sharing.read"),
-            ProductMethod::OrganizationLink => Some("organization.manage"),
-            ProductMethod::OrganizationProveGateway => Some("organization.manage"),
-            ProductMethod::OrganizationUnlink => Some("organization.manage"),
-            ProductMethod::EnterpriseGet => Some("organization.read"),
-            ProductMethod::EnterpriseLeave => Some("organization.manage"),
-            ProductMethod::EnterpriseGetInvite => Some("organization.manage"),
-            ProductMethod::EnterpriseGetWaitingInvite => Some("organization.manage"),
-            ProductMethod::EnterpriseJoin => Some("organization.manage"),
-            ProductMethod::EnterpriseRenewLink => Some("organization.manage"),
-            ProductMethod::EnterpriseListInvites => Some("organization.read"),
-            ProductMethod::EnterpriseListAdmins => Some("organization.read"),
-            ProductMethod::EnterprisePrepareChange => Some("organization.read"),
-            ProductMethod::EnterpriseCreateInvite => Some("organization.change"),
-            ProductMethod::EnterpriseRevokeInvite => Some("organization.change"),
-            ProductMethod::EnterpriseRemoveOrganization => Some("organization.change"),
-            ProductMethod::EnterpriseSetPolicy => Some("organization.change"),
-            ProductMethod::EnterpriseSetIdentity => Some("organization.change"),
-            ProductMethod::EnterpriseSetAdmins => Some("organization.change"),
-            ProductMethod::EnterpriseRenamePerson => Some("organization.change"),
-            ProductMethod::EnterpriseSuspendPerson => Some("organization.change"),
-            ProductMethod::EnterpriseRemovePerson => Some("organization.change"),
-            ProductMethod::EnterpriseRestorePerson => Some("organization.change"),
-            ProductMethod::EnterpriseListPeople => Some("organization.read"),
-            ProductMethod::OrganizationGetPolicy => Some("organization.read"),
-            ProductMethod::OrganizationSetPolicy => Some("organization.manage"),
-            ProductMethod::EnterpriseSearchPeople => Some("organization.read"),
-            ProductMethod::EnterpriseListTeams => Some("organization.read"),
-            ProductMethod::OrganizationGetLink => Some("organization.read"),
-            ProductMethod::GuestsRefresh => Some("sharing.change"),
-            ProductMethod::GuestsGetKey => Some("sharing.manage"),
-            ProductMethod::GuestsDial => Some("sharing.manage"),
-            ProductMethod::GuestsHangUp => Some("sharing.manage"),
-            ProductMethod::VisitorsAttest => Some("organization.visit"),
-            ProductMethod::VisitorsListOffers => Some("organization.visit"),
-            ProductMethod::AgentProfilesList => Some("organization.read"),
-            ProductMethod::AgentProfilesSave => Some("organization.change"),
-            ProductMethod::AgentProfilesDelete => Some("organization.change"),
-            ProductMethod::AgentProfilesAddConnector => Some("organization.change"),
-            ProductMethod::AgentProfilesRemoveConnector => Some("organization.change"),
-            ProductMethod::ConnectorsList => Some("organization.read"),
-            ProductMethod::ConnectorsCreate => Some("organization.change"),
-            ProductMethod::ConnectorsDelete => Some("organization.change"),
-            ProductMethod::ConnectorsAuthorize => Some("organization.change"),
-            ProductMethod::ConnectorsRevoke => Some("organization.change"),
-            ProductMethod::GithubAppGet => Some("organization.read"),
-            ProductMethod::GithubAppRegister => Some("organization.change"),
-            ProductMethod::AgentAccountsList => Some("agents.read"),
-            ProductMethod::AgentAccountsAdd => Some("agents.change"),
-            ProductMethod::AgentAccountsRename => Some("agents.change"),
-            ProductMethod::AgentAccountsSetDefault => Some("agents.change"),
-            ProductMethod::AgentAccountsSetKey => Some("agents.change"),
-            ProductMethod::AgentAccountsDelete => Some("agents.change"),
-            ProductMethod::AgentAccountsGetSignInCommand => Some("agents.change"),
-            ProductMethod::AwayKeysList => Some("machines.manage"),
-            ProductMethod::AwayKeysSet => Some("machines.manage"),
-            ProductMethod::AwayKeysDelete => Some("machines.manage"),
-            ProductMethod::AwayKeysLend => Some("machines.manage"),
-            ProductMethod::SessionCopiesGet => Some("machines.manage"),
-            ProductMethod::SessionCopiesAdd => Some("machines.manage"),
-            ProductMethod::SessionCopiesOpen => Some("machines.manage"),
-            ProductMethod::SessionCopiesClose => Some("machines.manage"),
-            ProductMethod::SessionCopiesPack => Some("machines.manage"),
-            ProductMethod::SessionCopiesDelete => Some("machines.manage"),
-            ProductMethod::FolderCallsTake => Some("machines.manage"),
-            ProductMethod::FolderCallsAnswer => Some("machines.manage"),
-            ProductMethod::SessionPlacesList => Some("machines.manage"),
-            ProductMethod::SessionPlacesMove => Some("machines.manage"),
-            ProductMethod::HandoversList => Some("machines.manage"),
-            ProductMethod::HandoversListAsks => Some("machines.manage"),
-            ProductMethod::HandoversStart => Some("machines.manage"),
-            ProductMethod::HandoversAccept => Some("machines.manage"),
-            ProductMethod::HandoversDecline => Some("machines.manage"),
-            ProductMethod::HandoversEnd => Some("machines.manage"),
-            ProductMethod::AgentsList => Some("agents.read"),
-            ProductMethod::AgentsListDetails => Some("agents.read"),
-            ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
-            ProductMethod::AgentsSetLaunchSource => Some("agents.manage"),
-            ProductMethod::AgentsSetNativeHooks => Some("agents.manage"),
-            ProductMethod::AgentsFollow => Some("agents.read"),
-            ProductMethod::AgentsListRuntimes => Some("agents.read"),
-            ProductMethod::AgentsCheckRuntimes => Some("agents.manage"),
-            ProductMethod::AgentsUpdateRuntimes => Some("agents.manage"),
-            ProductMethod::AgentsSetExecutablePath => Some("agents.manage"),
-            ProductMethod::AgentsSetEnabled => Some("agents.manage"),
-            ProductMethod::PhonesGetEndpoint => Some("machines.read"),
-            ProductMethod::PhonesAuthorize => Some("machines.manage"),
-            ProductMethod::PhonesGetAuthorization => Some("machines.manage"),
-            ProductMethod::PhoneAlertsSet => Some("sessions.read"),
-            ProductMethod::PhoneAlertsRemove => Some("sessions.read"),
-            ProductMethod::PairingsCreate => Some("machines.manage"),
-            ProductMethod::PairingsList => Some("machines.manage"),
-            ProductMethod::PairingsGet => Some("machines.manage"),
-            ProductMethod::PairingsApprove => Some("machines.manage"),
-            ProductMethod::PairingsDeny => Some("machines.manage"),
-            ProductMethod::PairingsCancel => Some("machines.manage"),
-            ProductMethod::PairingsSetLinking => Some("machines.manage"),
-            ProductMethod::PairingsSetTunnel => Some("machines.manage"),
-            ProductMethod::PairingsGetTunnel => Some("machines.manage"),
-            ProductMethod::PairingsGetAccountDevices => Some("machines.manage"),
-            ProductMethod::PairingsSetAccountDevices => Some("machines.manage"),
-            ProductMethod::MachinesGetOverview => Some("machines.read"),
-            ProductMethod::PeerGatewaysAdd => Some("machines.manage"),
-            ProductMethod::PeerGatewaysList => Some("machines.manage"),
-            ProductMethod::PeerGatewaysRemove => Some("machines.manage"),
-            ProductMethod::PeerGatewaysSetRelay => Some("machines.manage"),
-            ProductMethod::PeerGatewaysSetCopied => Some("machines.manage"),
-            ProductMethod::RemoteGatewaysList => Some("machines.read"),
-            ProductMethod::RemoteGatewaysAdd => Some("machines.manage"),
-            ProductMethod::RemoteGatewaysRemove => Some("machines.manage"),
-            ProductMethod::RemoteGatewaysGetCredential => Some("machines.manage"),
-            ProductMethod::SecretsList => Some("account.manage"),
-            ProductMethod::SecretsSet => Some("account.manage"),
-            ProductMethod::SecretsLend => Some("account.manage"),
-            ProductMethod::SecretsReplace => Some("account.manage"),
-            ProductMethod::SecretsRevoke => Some("account.manage"),
-            ProductMethod::SecretsDelete => Some("account.manage"),
-            ProductMethod::VaultGetStatus => Some("account.manage"),
-            ProductMethod::VaultCreate => Some("account.manage"),
-            ProductMethod::VaultUnlock => Some("account.manage"),
-            ProductMethod::VaultSetPassphrase => Some("account.manage"),
-            ProductMethod::VaultCreateRecoveryCode => Some("account.manage"),
-            ProductMethod::VaultConfirmRecoveryCode => Some("account.manage"),
-            ProductMethod::VaultUnlockWithRecoveryCode => Some("account.manage"),
-            ProductMethod::VaultLock => Some("account.manage"),
-            ProductMethod::BoatGetStatus => Some("machines.manage"),
-            ProductMethod::BoatConnect => Some("machines.manage"),
-            ProductMethod::BoatSignIn => Some("machines.manage"),
-            ProductMethod::BoatCancelSignIn => Some("machines.manage"),
-            ProductMethod::BoatDisconnect => Some("machines.manage"),
-            ProductMethod::Agent37GetStatus => Some("machines.manage"),
-            ProductMethod::Agent37Connect => Some("machines.manage"),
-            ProductMethod::Agent37Disconnect => Some("machines.manage"),
-            ProductMethod::BoxesGetProvider => Some("machines.manage"),
-            ProductMethod::BoxesSetProvider => Some("machines.manage"),
-            ProductMethod::WorktreesGetSettings => Some("machines.manage"),
-            ProductMethod::WorktreesSetSettings => Some("machines.manage"),
-            ProductMethod::MachineFoldersListPlaces => Some("machines.manage"),
-            ProductMethod::MachineFoldersList => Some("machines.manage"),
-            ProductMethod::MachineFoldersSearch => Some("machines.manage"),
-            ProductMethod::MachineFoldersCreate => Some("machines.manage"),
-            ProductMethod::AwsSetupListProfiles => Some("machines.manage"),
-            ProductMethod::AwsSetupBegin => Some("machines.manage"),
-            ProductMethod::AwsSetupGet => Some("machines.manage"),
-            ProductMethod::AwsSetupPlan => Some("machines.manage"),
-            ProductMethod::AwsSetupGoBack => Some("machines.manage"),
-            ProductMethod::AwsSetupApprove => Some("machines.manage"),
-            ProductMethod::AwsSetupDelete => Some("machines.manage"),
-            ProductMethod::AwsSetupRetry => Some("machines.manage"),
-            ProductMethod::AwsSetupClose => Some("machines.manage"),
-            ProductMethod::AwsSetupGetGateway => Some("machines.manage"),
-            ProductMethod::AwsSetupGetTemplate => Some("machines.manage"),
-            ProductMethod::AwsSignInBegin => Some("machines.manage"),
-            ProductMethod::AwsSignInRenew => Some("machines.manage"),
-            ProductMethod::AwsSignInGet => Some("machines.manage"),
-            ProductMethod::AwsSignInAnswer => Some("machines.manage"),
-            ProductMethod::AwsSignInCancel => Some("machines.manage"),
-            ProductMethod::BoxesList => Some("machines.manage"),
-            ProductMethod::BoxesCreate => Some("machines.manage"),
-            ProductMethod::BoxesEnsure => Some("machines.manage"),
-            ProductMethod::BoxesWake => Some("machines.manage"),
-            ProductMethod::BoxesSleep => Some("machines.manage"),
-            ProductMethod::BoxesRename => Some("machines.manage"),
-            ProductMethod::BoxesDelete => Some("machines.manage"),
-            ProductMethod::BoxesRemove => Some("machines.manage"),
-            ProductMethod::BudgetsList => Some("usage.manage"),
-            ProductMethod::BudgetsSet => Some("usage.manage"),
-            ProductMethod::BudgetsDelete => Some("usage.manage"),
-            ProductMethod::UsageListModelRequests => Some("usage.manage"),
-            ProductMethod::UsageGetSummary => Some("usage.manage"),
-            ProductMethod::ModelKeysList => Some("account.manage"),
-            ProductMethod::ModelKeysSet => Some("account.manage"),
-            ProductMethod::ModelKeysDelete => Some("account.manage"),
-            ProductMethod::ComputeAccountsList => Some("compute.manage"),
-            ProductMethod::ComputeAccountsConnect => Some("compute.manage"),
-            ProductMethod::ComputeAccountsDisconnect => Some("compute.manage"),
-            ProductMethod::ComputePricesList => Some("compute.manage"),
-            ProductMethod::ComputeOffersList => Some("compute.manage"),
-            ProductMethod::ComputeGroupsList => Some("compute.manage"),
-            ProductMethod::ComputeGroupsGet => Some("compute.manage"),
-            ProductMethod::ComputeGroupsStart => Some("compute.manage"),
-            ProductMethod::ComputeGroupsStop => Some("compute.manage"),
-            ProductMethod::ComputeGroupsListAddresses => Some("compute.manage"),
-            ProductMethod::ComputeGroupsRunScript => Some("compute.manage"),
-            ProductMethod::ComputeJobsStart => Some("compute.manage"),
-            ProductMethod::ComputeJobsGet => Some("compute.manage"),
-            ProductMethod::ComputeJobsStop => Some("compute.manage"),
-            ProductMethod::SimulatorsList => Some("simulators.manage"),
-            ProductMethod::SimulatorsGetScreen => Some("simulators.manage"),
-            ProductMethod::SimulatorsGetPicture => Some("simulators.manage"),
-            ProductMethod::SimulatorsWatch => Some("simulators.manage"),
-            ProductMethod::SimulatorsStart => Some("simulators.manage"),
-            ProductMethod::SimulatorsStop => Some("simulators.manage"),
-            ProductMethod::SimulatorsTap => Some("simulators.manage"),
-            ProductMethod::SimulatorsDrag => Some("simulators.manage"),
-            ProductMethod::SimulatorsTouch => Some("simulators.manage"),
-            ProductMethod::SimulatorsFold => Some("simulators.manage"),
-            ProductMethod::SimulatorsTurn => Some("simulators.manage"),
-            ProductMethod::SimulatorsGetLook => Some("simulators.manage"),
-            ProductMethod::SimulatorsSetLook => Some("simulators.manage"),
-            ProductMethod::SimulatorsType => Some("simulators.manage"),
-            ProductMethod::SimulatorsPress => Some("simulators.manage"),
-            ProductMethod::SimulatorsRepair => Some("simulators.manage"),
-            ProductMethod::SimulatorsInstall => Some("simulators.manage"),
-            ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
-            ProductMethod::SessionsCreate => Some("sessions.change"),
-            ProductMethod::SessionsGet => Some("sessions.read"),
-            ProductMethod::SessionsGetRecordsHead => Some("sessions.history"),
-            ProductMethod::SessionsListRecords => Some("sessions.history"),
-            ProductMethod::SessionsList => Some("sessions.read"),
-            ProductMethod::SessionsListAll => Some("sessions.read"),
-            ProductMethod::SessionsSend => Some("sessions.change"),
-            ProductMethod::SessionsSteer => Some("sessions.change"),
-            ProductMethod::TurnsRemove => Some("sessions.change"),
-            ProductMethod::TurnsStop => Some("sessions.change"),
-            ProductMethod::SessionsGetReceipt => Some("sessions.read"),
-            ProductMethod::SessionsAddNote => Some("sessions.change"),
-            ProductMethod::SessionsGetNote => Some("sessions.read"),
-            ProductMethod::ReviewsAnswer => Some("sessions.change"),
-            ProductMethod::ReviewsRead => Some("sessions.read"),
-            ProductMethod::QuestionsRead => Some("sessions.read"),
-            ProductMethod::QuestionsAnswer => Some("sessions.change"),
-            ProductMethod::ReviewsCancel => Some("sessions.change"),
-            ProductMethod::SessionsClose => Some("sessions.change"),
-            ProductMethod::SessionsArchive => Some("sessions.change"),
-            ProductMethod::SessionsUnarchive => Some("sessions.change"),
-            ProductMethod::SessionsSetCompanion => Some("sessions.change"),
-            ProductMethod::SessionsRemoveCompanion => Some("sessions.change"),
-            ProductMethod::SessionsRename => Some("sessions.change"),
-            ProductMethod::SessionsListDecisions => Some("sessions.read"),
-            ProductMethod::DecisionsSetAutoPick => Some("sessions.change"),
-            ProductMethod::DecisionsExplain => Some("sessions.change"),
-            ProductMethod::DecisionsListSettled => Some("sessions.read"),
-            ProductMethod::DecisionsGetOverview => Some("sessions.read"),
-            ProductMethod::DecisionsGetHelper => Some("sessions.read"),
-            ProductMethod::DecisionsSetHelper => Some("sessions.change"),
-            ProductMethod::DecisionsGetHelperQueue => Some("sessions.read"),
-            ProductMethod::DecisionsShowAnyway => Some("sessions.change"),
-            ProductMethod::DecisionsDeleteHelperNote => Some("sessions.change"),
-            ProductMethod::ProjectsListRules => Some("projects.read"),
-            ProductMethod::ProjectsChangeRule => Some("projects.change"),
-            ProductMethod::SessionsDelete => Some("sessions.change"),
-            ProductMethod::SessionsReorderTurns => Some("sessions.change"),
-            ProductMethod::AttachmentsBeginUpload => Some("artifacts.change"),
-            ProductMethod::AttachmentsWriteUpload => Some("artifacts.change"),
-            ProductMethod::SessionsSetApprovalMode => Some("sessions.change"),
-            ProductMethod::SessionsGetCatalogHead => Some("sessions.history"),
-            ProductMethod::SessionsListCatalog => Some("sessions.history"),
-            ProductMethod::SessionsGetCatalogEntry => Some("sessions.history"),
-            ProductMethod::SessionsFollowView => Some("sessions.read"),
-            ProductMethod::TurnsFollowView => Some("sessions.read"),
-            ProductMethod::SessionsFollowList => Some("sessions.read"),
-            ProductMethod::PermissionRulesList => Some("sessions.read"),
-            ProductMethod::PermissionRulesRevoke => Some("sessions.change"),
-            ProductMethod::ProjectsCreate => Some("projects.change"),
-            ProductMethod::ProjectsList => Some("projects.read"),
-            ProductMethod::ProjectsSetCoordinator => Some("projects.change"),
-            ProductMethod::ProjectsSetDefaults => Some("projects.change"),
-            ProductMethod::ProjectsSetHome => Some("projects.change"),
-            ProductMethod::ProjectsPackFolder => Some("projects.change"),
-            ProductMethod::ProjectsReadFolderPack => Some("projects.read"),
-            ProductMethod::ProjectsGetIcon => Some("projects.read"),
-            ProductMethod::ProjectsWriteFolderPack => Some("projects.change"),
-            ProductMethod::ReplyStylesGet => Some("projects.read"),
-            ProductMethod::ReplyStylesSet => Some("projects.change"),
-            ProductMethod::StepAgentsGet => Some("projects.read"),
-            ProductMethod::StepAgentsSet => Some("projects.change"),
-            ProductMethod::SessionsFollow => Some("sessions.read"),
-            ProductMethod::SessionsGetEarlier => Some("sessions.read"),
-            ProductMethod::SessionsGetIdentity => Some("sessions.history"),
-            ProductMethod::SessionsGetTranscript => Some("sessions.history"),
-            ProductMethod::SessionsSearchTranscript => Some("sessions.history"),
-            ProductMethod::AttachmentsRead => Some("sessions.history"),
-            ProductMethod::SessionsGetActiveTurn => Some("sessions.read"),
-            ProductMethod::SessionsSetModel => Some("sessions.change"),
-            ProductMethod::SessionsSetAgent => Some("sessions.change"),
-            ProductMethod::SessionsStartFresh => Some("sessions.change"),
-            ProductMethod::SessionsGetWork => Some("sessions.read"),
-            ProductMethod::SessionsAddWork => Some("sessions.change"),
-            ProductMethod::SessionsUndoWork => Some("sessions.change"),
-            ProductMethod::SessionsFork => Some("sessions.change"),
-            ProductMethod::SessionsGetWebhookCursor => Some("sessions.manage"),
-            ProductMethod::SessionsResetWebhookCursor => Some("sessions.manage"),
-            ProductMethod::SessionsResetSandbox => Some("sessions.change"),
-            ProductMethod::VoiceGetStatus => Some("voice.manage"),
-            ProductMethod::VoiceSetKey => Some("voice.manage"),
-            ProductMethod::VoiceDeleteKey => Some("voice.manage"),
-            ProductMethod::VoiceStartCall => Some("voice.change"),
-            ProductMethod::VoiceCallTool => Some("voice.read"),
-            ProductMethod::VoiceRenewCall => Some("voice.change"),
-            ProductMethod::VoiceEndCall => Some("voice.change"),
-            ProductMethod::ChangesList => Some("projects.read"),
-            ProductMethod::ChangesReadFile => Some("projects.read"),
-            ProductMethod::ChangesGetGuide => Some("projects.read"),
-            ProductMethod::PullGuidesGet => Some("issues.manage"),
-            ProductMethod::ChangesSetGuide => Some("projects.change"),
-            ProductMethod::ProjectFilesList => Some("projects.read"),
-            ProductMethod::ProjectFilesSearch => Some("projects.read"),
-            ProductMethod::ProjectFilesRead => Some("projects.read"),
-            ProductMethod::ProjectFilesGetBranch => Some("projects.read"),
-            ProductMethod::ProjectsListBranches => Some("projects.read"),
-            ProductMethod::SessionsSetProfile => Some("sessions.change"),
-            ProductMethod::IssueProvidersCloseIssue => Some("issues.change"),
-            ProductMethod::IssueProvidersCheck => Some("issues.manage"),
-            ProductMethod::ArtifactsRead => Some("artifacts.read"),
-            ProductMethod::ArtifactsGet => Some("artifacts.read"),
-            ProductMethod::ArtifactsListVersions => Some("artifacts.read"),
-            ProductMethod::ArtifactsList => Some("artifacts.read"),
-            ProductMethod::ArtifactsMarkOpened => Some("artifacts.read"),
-            ProductMethod::ArtifactsAddVersion => Some("artifacts.change"),
-            ProductMethod::ArtifactsCreate => Some("artifacts.change"),
-            ProductMethod::RecordsList => Some("records.read"),
-            ProductMethod::RecordsFollow => Some("records.read"),
-            ProductMethod::RecordsGet => Some("records.read"),
-            ProductMethod::RecordsSet => Some("records.change"),
-            ProductMethod::RecordsDelete => Some("records.change"),
-            ProductMethod::ArtifactsListComments => Some("artifacts.read"),
-            ProductMethod::ArtifactsListReplies => Some("artifacts.read"),
-            ProductMethod::ArtifactsAddComment => Some("artifacts.change"),
-            ProductMethod::ArtifactsAddReply => Some("artifacts.change"),
-            ProductMethod::ArtifactsResolveComment => Some("artifacts.change"),
-            ProductMethod::McpAppsCallTool => Some("plugins.change"),
-            ProductMethod::McpAppsGetResource => Some("plugins.change"),
-            ProductMethod::McpAppsRelease => Some("plugins.change"),
-            ProductMethod::McpAppsSendMessage => Some("plugins.change"),
-            ProductMethod::McpAppsSetModelContext => Some("plugins.change"),
-            ProductMethod::McpServersList => Some("plugins.manage"),
-            ProductMethod::McpServersSave => Some("plugins.manage"),
-            ProductMethod::McpServersDelete => Some("plugins.manage"),
-            ProductMethod::McpServersCheck => Some("plugins.manage"),
-            ProductMethod::McpServersAuthorize => Some("plugins.manage"),
-            ProductMethod::McpServersRevoke => Some("plugins.manage"),
-            ProductMethod::PluginsListTrusted => Some("plugins.manage"),
-            ProductMethod::PluginsRevokeTrust => Some("plugins.manage"),
-            ProductMethod::PluginsCreateStarter => Some("plugins.manage"),
-            ProductMethod::PluginsReview => Some("plugins.manage"),
-            ProductMethod::PluginsInstall => Some("plugins.manage"),
-            ProductMethod::PluginsUpdate => Some("plugins.manage"),
-            ProductMethod::PluginsList => Some("plugins.manage"),
-            ProductMethod::PluginsGetPackage => Some("plugins.manage"),
-            ProductMethod::PluginsListCatalog => Some("plugins.manage"),
-            ProductMethod::PluginsGetCatalogPackage => Some("plugins.manage"),
-            ProductMethod::PluginsUninstall => Some("plugins.manage"),
-            ProductMethod::PluginsSetVersionApproved => Some("plugins.manage"),
-            ProductMethod::PluginsSetSourceBlocked => Some("plugins.manage"),
-            ProductMethod::PluginsSetPinned => Some("plugins.manage"),
-            ProductMethod::PluginsGetPermissions => Some("plugins.manage"),
-            ProductMethod::PluginsSetPermission => Some("plugins.manage"),
-            ProductMethod::PluginsIssueCredential => Some("plugins.manage"),
-            ProductMethod::PluginsRevokeCredentials => Some("plugins.manage"),
-            ProductMethod::PluginsStopSessions => Some("plugins.manage"),
-            ProductMethod::PluginsBeginTransfer => Some("plugins.manage"),
-            ProductMethod::PluginsWriteTransfer => Some("plugins.manage"),
-            ProductMethod::PluginsReadTransfer => Some("plugins.read"),
-            ProductMethod::GithubSetLiveEvents => Some("issues.manage"),
-            ProductMethod::GithubGetStatus => Some("issues.manage"),
-            ProductMethod::GithubConnect => Some("issues.manage"),
-            ProductMethod::GithubCancelConnect => Some("issues.manage"),
-            ProductMethod::GithubDisconnect => Some("issues.manage"),
-            ProductMethod::GithubListRepositories => Some("issues.manage"),
-            ProductMethod::GithubGetFeed => Some("issues.manage"),
-            ProductMethod::GithubListIssues => Some("issues.manage"),
-            ProductMethod::GithubGetDescription => Some("issues.manage"),
-            ProductMethod::GithubFindPull => Some("issues.manage"),
-            ProductMethod::GithubGetPull => Some("issues.manage"),
-            ProductMethod::GithubListPullFiles => Some("issues.manage"),
-            ProductMethod::GithubMergePull => Some("issues.manage"),
-            ProductMethod::GithubCreateIssue => Some("issues.manage"),
-            ProductMethod::GithubListComments => Some("issues.manage"),
-            ProductMethod::GithubAddComment => Some("issues.manage"),
-            ProductMethod::GithubAddReaction => Some("issues.manage"),
-            ProductMethod::GithubRemoveReaction => Some("issues.manage"),
-            ProductMethod::IssuesCreate => Some("issues.change"),
-            ProductMethod::IssuesList => Some("issues.read"),
-            ProductMethod::IssuesGet => Some("issues.read"),
-            ProductMethod::IssuesOpenSlot => Some("issues.change"),
-            ProductMethod::IssuesCallSlot => Some("issues.change"),
-            ProductMethod::IssuesCloseSlot => Some("issues.change"),
-            ProductMethod::IssuesGetText => Some("issues.read"),
-            ProductMethod::IssuesUpdate => Some("issues.change"),
-            ProductMethod::IssuesSetStatus => Some("issues.change"),
-            ProductMethod::IssuesSetLead => Some("issues.change"),
-            ProductMethod::IssuesSetHelper => Some("issues.change"),
-            ProductMethod::IssuesAddComment => Some("issues.change"),
-            ProductMethod::IssuesSetExternalLink => Some("issues.change"),
-            ProductMethod::IssuesGetSource => Some("issues.read"),
-            ProductMethod::IssuesSetSource => Some("issues.change"),
-            ProductMethod::IssuesSyncSource => Some("issues.change"),
-            ProductMethod::IssuesGetGithub => Some("issues.read"),
-            ProductMethod::IssuesFollow => Some("issues.read"),
-            ProductMethod::IssuesListChildren => Some("issues.read"),
-            ProductMethod::ArtifactsCreateBlank => Some("artifacts.change"),
-            ProductMethod::ArtifactsRename => Some("artifacts.change"),
-            ProductMethod::ArtifactsMove => Some("artifacts.change"),
-            ProductMethod::ArtifactsDelete => Some("artifacts.change"),
-            ProductMethod::ArtifactsListSessions => Some("artifacts.read"),
-            ProductMethod::ArtifactsLinkSession => Some("artifacts.change"),
-            ProductMethod::ArtifactsUnlinkSession => Some("artifacts.change"),
-            ProductMethod::ArtifactsFollow => Some("artifacts.read"),
-            ProductMethod::FoldersList => Some("artifacts.read"),
-            ProductMethod::FoldersCreate => Some("artifacts.change"),
-            ProductMethod::FoldersRename => Some("artifacts.change"),
-            ProductMethod::FoldersMove => Some("artifacts.change"),
-            ProductMethod::FoldersDelete => Some("artifacts.change"),
-            ProductMethod::WorkflowsList => Some("workflows.read"),
-            ProductMethod::WorkflowsFollowList => Some("workflows.read"),
-            ProductMethod::WorkflowsGet => Some("workflows.read"),
-            ProductMethod::WorkflowsSave => Some("workflows.change"),
-            ProductMethod::WorkflowsDelete => Some("workflows.change"),
-            ProductMethod::WorkflowsRunScript => Some("workflows.change"),
-            ProductMethod::WorkflowRunsList => Some("workflows.read"),
-            ProductMethod::WorkflowRunsFollowList => Some("workflows.read"),
-            ProductMethod::WorkflowRunsGet => Some("workflows.read"),
-            ProductMethod::WorkflowRunsFollowView => Some("workflows.read"),
-            ProductMethod::WorkflowRunsGetStep => Some("workflows.read"),
-            ProductMethod::WorkflowRunsStart => Some("workflows.change"),
-            ProductMethod::WorkflowRunsAnswer => Some("workflows.change"),
-            ProductMethod::WorkflowRunsStop => Some("workflows.change"),
-            ProductMethod::WorkflowRunsRetry => Some("workflows.change"),
-            ProductMethod::CloudGetStatus => Some("cloud.manage"),
-            ProductMethod::CloudSignIn => Some("cloud.manage"),
-            ProductMethod::CloudCancelSignIn => Some("cloud.manage"),
-            ProductMethod::CloudDisconnect => Some("cloud.manage"),
-            ProductMethod::WebhooksList => Some("cloud.manage"),
-            ProductMethod::WebhooksCreate => Some("cloud.manage"),
-            ProductMethod::WebhooksSetSigningSecret => Some("cloud.manage"),
-            ProductMethod::WebhooksRevoke => Some("cloud.manage"),
-            ProductMethod::WebhooksListDeadLetters => Some("cloud.manage"),
-            ProductMethod::WebhooksRemoveDeadLetter => Some("cloud.manage"),
-            ProductMethod::DocsJoin => Some("docs.read"),
-            ProductMethod::DocsKeep => Some("docs.read"),
-            ProductMethod::DocsGetPersonKey => Some("docs.read"),
-            ProductMethod::DocsGetPart => Some("docs.read"),
-            ProductMethod::DocsChange => Some("docs.change"),
-            ProductMethod::DocsSetPresence => Some("docs.read"),
-            ProductMethod::DocsSaveVersion => Some("docs.change"),
-            ProductMethod::DocsLeave => Some("docs.read"),
-            ProductMethod::PagesList => Some("pages.read"),
-            ProductMethod::PagesFindByArtifact => Some("pages.read"),
-            ProductMethod::PagesGet => Some("pages.read"),
-            ProductMethod::PagesListReleases => Some("pages.read"),
-            ProductMethod::PagesListSaves => Some("pages.read"),
-            ProductMethod::PagesListVisits => Some("pages.read"),
-            ProductMethod::PagesPublish => Some("pages.publish"),
-            ProductMethod::PagesRestoreRelease => Some("pages.publish"),
-            ProductMethod::PagesRestoreSave => Some("pages.publish"),
-            ProductMethod::PagesSetAccess => Some("pages.share"),
-            ProductMethod::PagesReplaceLink => Some("pages.share"),
-            ProductMethod::PagesSetOptions => Some("pages.share"),
-            ProductMethod::PagesSetLive => Some("pages.share"),
-            ProductMethod::PagesUnpublish => Some("pages.publish"),
-            ProductMethod::PagesDelete => Some("pages.publish"),
-            ProductMethod::PagesInvite => Some("pages.share"),
-            ProductMethod::PagesSetRole => Some("pages.share"),
-            ProductMethod::PagesRemovePerson => Some("pages.share"),
-            ProductMethod::PagesPublishDraft => Some("pages.publish"),
-            ProductMethod::PagesCloseDraft => Some("pages.publish"),
-            ProductMethod::PagesListPeople => Some("pages.read"),
-            ProductMethod::PagesCopy => Some("pages.publish"),
-            ProductMethod::PagesCreateArtifact => Some("pages.publish"),
-            ProductMethod::PagesGetStanding => Some("pages.read"),
-            ProductMethod::CopiesGetStatus => Some("copies.read"),
-            ProductMethod::CopiesSet => Some("copies.change"),
-            ProductMethod::CopiesSetArtifact => Some("copies.change"),
-            ProductMethod::CopiesListComputers => Some("copies.read"),
-            ProductMethod::CopiesList => Some("copies.read"),
-            ProductMethod::CopiesFind => Some("copies.read"),
-            ProductMethod::CopiesRead => Some("copies.read"),
-            ProductMethod::CloudDevicesList => Some("cloudDevices.read"),
-            ProductMethod::CloudDevicesSignOut => Some("cloudDevices.change"),
-            ProductMethod::CloudGetUsage => Some("cloud.manage"),
-            ProductMethod::ConnectionAuthenticate => None,
-            ProductMethod::ConnectionGet => None,
-            ProductMethod::ConnectionRefresh => None,
-            ProductMethod::GatewayGetHealth => Some("machines.read"),
-            ProductMethod::GatewayGetReach => Some("machines.read"),
-            ProductMethod::GatewayGetActivity => Some("machines.manage"),
-            ProductMethod::GatewayDrain => Some("machines.manage"),
-            ProductMethod::GatewayReopen => Some("machines.manage"),
-            ProductMethod::WindowOpenTab => Some("window.change"),
-            ProductMethod::WindowShow => Some("window.change"),
-            ProductMethod::FollowsStop => None,
-            ProductMethod::GatewaySetAutoContinue => Some("machines.manage"),
-            ProductMethod::WindowPublish => Some("window.change"),
-            ProductMethod::WindowAnswer => Some("window.change"),
-            ProductMethod::WindowAnswerScreen => Some("window.change"),
-            ProductMethod::WindowGet => Some("window.read"),
-            ProductMethod::WindowArrange => Some("window.change"),
-            ProductMethod::WindowClosePane => Some("window.change"),
-            ProductMethod::PreviewsOpen => Some("window.manage"),
-            ProductMethod::TerminalsOpen => Some("terminals.manage"),
-            ProductMethod::TerminalsList => Some("terminals.manage"),
-            ProductMethod::TerminalsAttach => Some("terminals.manage"),
-            ProductMethod::TerminalsFocus => Some("terminals.manage"),
-            ProductMethod::TerminalsFit => Some("terminals.manage"),
-            ProductMethod::TerminalsDetach => Some("terminals.manage"),
-            ProductMethod::TerminalsWrite => Some("terminals.manage"),
-            ProductMethod::TerminalsGetHistory => Some("terminals.manage"),
-            ProductMethod::TerminalsGetText => Some("terminals.manage"),
-            ProductMethod::TerminalsClose => Some("terminals.manage"),
-            ProductMethod::TerminalsRename => Some("terminals.manage"),
-            ProductMethod::TerminalsGetResumeSettings => Some("terminals.manage"),
-            ProductMethod::TerminalsSetResumeSettings => Some("terminals.manage"),
-            ProductMethod::TerminalsDeleteSaved => Some("terminals.manage"),
-            ProductMethod::LocalPagesRequest => Some("terminals.manage"),
-            ProductMethod::LocalPagesRead => Some("terminals.manage"),
-            ProductMethod::WindowPublishBrowserPages => Some("window.change"),
-            ProductMethod::BrowserPagesList => Some("projects.read"),
-            ProductMethod::BookmarksList => Some("window.read"),
-            ProductMethod::BookmarksFollow => Some("window.read"),
-            ProductMethod::BookmarksChange => Some("window.change"),
-            ProductMethod::ServicesList => Some("terminals.manage"),
-            ProductMethod::ServicesStart => Some("terminals.manage"),
-            ProductMethod::ServicesStop => Some("terminals.manage"),
-            ProductMethod::ServicesRemove => Some("terminals.manage"),
-            ProductMethod::ServicesGetLog => Some("terminals.manage"),
-        }
+        META[self as usize].grant
     }
 
     pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
-        match self {
-            ProductMethod::CredentialsIssue => None,
-            ProductMethod::CredentialsIssueForWindow => None,
-            ProductMethod::CredentialsList => None,
-            ProductMethod::CredentialsRevoke => None,
-            ProductMethod::GroupsList => None,
-            ProductMethod::GroupsListMembers => None,
-            ProductMethod::GroupsCreate => None,
-            ProductMethod::PeopleRename => None,
-            ProductMethod::OrganizationGetMembershipSource => None,
-            ProductMethod::InvitesCreate => None,
-            ProductMethod::InvitesList => None,
-            ProductMethod::InvitesRevoke => None,
-            ProductMethod::PeopleRemove => None,
-            ProductMethod::PeopleRestore => None,
-            ProductMethod::PeopleSetRole => None,
-            ProductMethod::GroupsRename => None,
-            ProductMethod::GroupsMove => None,
-            ProductMethod::GroupsDelete => None,
-            ProductMethod::GroupsAddMember => None,
-            ProductMethod::GroupsRemoveMember => None,
-            ProductMethod::CredentialsCreateLoginCode => None,
-            ProductMethod::GrantsFollow => None,
-            ProductMethod::GrantsSet => None,
-            ProductMethod::GrantsRevoke => None,
-            ProductMethod::GrantsList => None,
-            ProductMethod::LinkedFoldersAdd => None,
-            ProductMethod::LinkedFoldersRemove => None,
-            ProductMethod::LinkedFoldersList => None,
-            ProductMethod::FolderAsksAnswer => None,
-            ProductMethod::FolderGrantsSet => None,
-            ProductMethod::FolderGrantsRevoke => None,
-            ProductMethod::FolderGrantsList => None,
-            ProductMethod::OwnersSet => None,
-            ProductMethod::OwnersList => None,
-            ProductMethod::OwnersListPeople => None,
-            ProductMethod::SharesSet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sharing,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SharesRevoke => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sharing,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SharesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sharing,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SharesListReceived => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sharing,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SharesListSessions => None,
-            ProductMethod::SharesGetCandidates => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sharing,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::OrganizationListKeys => None,
-            ProductMethod::OrganizationAttestGateway => None,
-            ProductMethod::OrganizationAttestGuest => None,
-            ProductMethod::ShareOffersCreate => None,
-            ProductMethod::ShareOffersRevoke => None,
-            ProductMethod::ShareOffersList => None,
-            ProductMethod::OrganizationLink => None,
-            ProductMethod::OrganizationProveGateway => None,
-            ProductMethod::OrganizationUnlink => None,
-            ProductMethod::EnterpriseGet => None,
-            ProductMethod::EnterpriseLeave => None,
-            ProductMethod::EnterpriseGetInvite => None,
-            ProductMethod::EnterpriseGetWaitingInvite => None,
-            ProductMethod::EnterpriseJoin => None,
-            ProductMethod::EnterpriseRenewLink => None,
-            ProductMethod::EnterpriseListInvites => None,
-            ProductMethod::EnterpriseListAdmins => None,
-            ProductMethod::EnterprisePrepareChange => None,
-            ProductMethod::EnterpriseCreateInvite => None,
-            ProductMethod::EnterpriseRevokeInvite => None,
-            ProductMethod::EnterpriseRemoveOrganization => None,
-            ProductMethod::EnterpriseSetPolicy => None,
-            ProductMethod::EnterpriseSetIdentity => None,
-            ProductMethod::EnterpriseSetAdmins => None,
-            ProductMethod::EnterpriseRenamePerson => None,
-            ProductMethod::EnterpriseSuspendPerson => None,
-            ProductMethod::EnterpriseRemovePerson => None,
-            ProductMethod::EnterpriseRestorePerson => None,
-            ProductMethod::EnterpriseListPeople => None,
-            ProductMethod::OrganizationGetPolicy => None,
-            ProductMethod::OrganizationSetPolicy => None,
-            ProductMethod::EnterpriseSearchPeople => None,
-            ProductMethod::EnterpriseListTeams => None,
-            ProductMethod::OrganizationGetLink => None,
-            ProductMethod::GuestsRefresh => None,
-            ProductMethod::GuestsGetKey => None,
-            ProductMethod::GuestsDial => None,
-            ProductMethod::GuestsHangUp => None,
-            ProductMethod::VisitorsAttest => None,
-            ProductMethod::VisitorsListOffers => None,
-            ProductMethod::AgentProfilesList => None,
-            ProductMethod::AgentProfilesSave => None,
-            ProductMethod::AgentProfilesDelete => None,
-            ProductMethod::AgentProfilesAddConnector => None,
-            ProductMethod::AgentProfilesRemoveConnector => None,
-            ProductMethod::ConnectorsList => None,
-            ProductMethod::ConnectorsCreate => None,
-            ProductMethod::ConnectorsDelete => None,
-            ProductMethod::ConnectorsAuthorize => None,
-            ProductMethod::ConnectorsRevoke => None,
-            ProductMethod::GithubAppGet => None,
-            ProductMethod::GithubAppRegister => None,
-            ProductMethod::AgentAccountsList => None,
-            ProductMethod::AgentAccountsAdd => None,
-            ProductMethod::AgentAccountsRename => None,
-            ProductMethod::AgentAccountsSetDefault => None,
-            ProductMethod::AgentAccountsSetKey => None,
-            ProductMethod::AgentAccountsDelete => None,
-            ProductMethod::AgentAccountsGetSignInCommand => None,
-            ProductMethod::AwayKeysList => None,
-            ProductMethod::AwayKeysSet => None,
-            ProductMethod::AwayKeysDelete => None,
-            ProductMethod::AwayKeysLend => None,
-            ProductMethod::SessionCopiesGet => None,
-            ProductMethod::SessionCopiesAdd => None,
-            ProductMethod::SessionCopiesOpen => None,
-            ProductMethod::SessionCopiesClose => None,
-            ProductMethod::SessionCopiesPack => None,
-            ProductMethod::SessionCopiesDelete => None,
-            ProductMethod::FolderCallsTake => None,
-            ProductMethod::FolderCallsAnswer => None,
-            ProductMethod::SessionPlacesList => None,
-            ProductMethod::SessionPlacesMove => None,
-            ProductMethod::HandoversList => None,
-            ProductMethod::HandoversListAsks => None,
-            ProductMethod::HandoversStart => None,
-            ProductMethod::HandoversAccept => None,
-            ProductMethod::HandoversDecline => None,
-            ProductMethod::HandoversEnd => None,
-            ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::AgentsListDetails => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::AgentsApplyLaunchSources => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Agents,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::AgentsSetLaunchSource => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::AgentsSetNativeHooks => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::AgentsFollow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::AgentsListRuntimes => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::AgentsCheckRuntimes => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::AgentsUpdateRuntimes => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::AgentsSetExecutablePath => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Agents,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::AgentsSetEnabled => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Agents,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::PhonesGetEndpoint => None,
-            ProductMethod::PhonesAuthorize => None,
-            ProductMethod::PhonesGetAuthorization => None,
-            ProductMethod::PhoneAlertsSet => None,
-            ProductMethod::PhoneAlertsRemove => None,
-            ProductMethod::PairingsCreate => None,
-            ProductMethod::PairingsList => None,
-            ProductMethod::PairingsGet => None,
-            ProductMethod::PairingsApprove => None,
-            ProductMethod::PairingsDeny => None,
-            ProductMethod::PairingsCancel => None,
-            ProductMethod::PairingsSetLinking => None,
-            ProductMethod::PairingsSetTunnel => None,
-            ProductMethod::PairingsGetTunnel => None,
-            ProductMethod::PairingsGetAccountDevices => None,
-            ProductMethod::PairingsSetAccountDevices => None,
-            ProductMethod::MachinesGetOverview => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::PeerGatewaysAdd => None,
-            ProductMethod::PeerGatewaysList => None,
-            ProductMethod::PeerGatewaysRemove => None,
-            ProductMethod::PeerGatewaysSetRelay => None,
-            ProductMethod::PeerGatewaysSetCopied => None,
-            ProductMethod::RemoteGatewaysList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::RemoteGatewaysAdd => None,
-            ProductMethod::RemoteGatewaysRemove => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::RemoteGatewaysGetCredential => None,
-            ProductMethod::SecretsList => None,
-            ProductMethod::SecretsSet => None,
-            ProductMethod::SecretsLend => None,
-            ProductMethod::SecretsReplace => None,
-            ProductMethod::SecretsRevoke => None,
-            ProductMethod::SecretsDelete => None,
-            ProductMethod::VaultGetStatus => None,
-            ProductMethod::VaultCreate => None,
-            ProductMethod::VaultUnlock => None,
-            ProductMethod::VaultSetPassphrase => None,
-            ProductMethod::VaultCreateRecoveryCode => None,
-            ProductMethod::VaultConfirmRecoveryCode => None,
-            ProductMethod::VaultUnlockWithRecoveryCode => None,
-            ProductMethod::VaultLock => None,
-            ProductMethod::BoatGetStatus => None,
-            ProductMethod::BoatConnect => None,
-            ProductMethod::BoatSignIn => None,
-            ProductMethod::BoatCancelSignIn => None,
-            ProductMethod::BoatDisconnect => None,
-            ProductMethod::Agent37GetStatus => None,
-            ProductMethod::Agent37Connect => None,
-            ProductMethod::Agent37Disconnect => None,
-            ProductMethod::BoxesGetProvider => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesSetProvider => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorktreesGetSettings => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorktreesSetSettings => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::MachineFoldersListPlaces => None,
-            ProductMethod::MachineFoldersList => None,
-            ProductMethod::MachineFoldersSearch => None,
-            ProductMethod::MachineFoldersCreate => None,
-            ProductMethod::AwsSetupListProfiles => None,
-            ProductMethod::AwsSetupBegin => None,
-            ProductMethod::AwsSetupGet => None,
-            ProductMethod::AwsSetupPlan => None,
-            ProductMethod::AwsSetupGoBack => None,
-            ProductMethod::AwsSetupApprove => None,
-            ProductMethod::AwsSetupDelete => None,
-            ProductMethod::AwsSetupRetry => None,
-            ProductMethod::AwsSetupClose => None,
-            ProductMethod::AwsSetupGetGateway => None,
-            ProductMethod::AwsSetupGetTemplate => None,
-            ProductMethod::AwsSignInBegin => None,
-            ProductMethod::AwsSignInRenew => None,
-            ProductMethod::AwsSignInGet => None,
-            ProductMethod::AwsSignInAnswer => None,
-            ProductMethod::AwsSignInCancel => None,
-            ProductMethod::BoxesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesCreate => None,
-            ProductMethod::BoxesEnsure => None,
-            ProductMethod::BoxesWake => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesSleep => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesRename => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesDelete => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BoxesRemove => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BudgetsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Usage,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BudgetsSet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Usage,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::BudgetsDelete => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Usage,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::UsageListModelRequests => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Usage,
-                    access: nessa_types::app_rights::AppRightAccess::Read,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::UsageGetSummary => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Usage,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ModelKeysList => None,
-            ProductMethod::ModelKeysSet => None,
-            ProductMethod::ModelKeysDelete => None,
-            ProductMethod::ComputeAccountsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeAccountsConnect => None,
-            ProductMethod::ComputeAccountsDisconnect => None,
-            ProductMethod::ComputePricesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeOffersList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeGroupsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeGroupsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeGroupsStart => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeGroupsStop => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeGroupsListAddresses => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Compute,
-                    access: nessa_types::app_rights::AppRightAccess::Read,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::ComputeGroupsRunScript => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Compute,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::ComputeJobsStart => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeJobsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ComputeJobsStop => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Compute,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsGetScreen => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsGetPicture => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsWatch => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsStart => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsStop => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsTap => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsDrag => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsTouch => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsFold => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsTurn => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsGetLook => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsSetLook => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsType => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsPress => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsRepair => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsInstall => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Simulators,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::SimulatorsCancelInstall => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Simulators,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::SessionsCreate => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGetRecordsHead => None,
-            ProductMethod::SessionsListRecords => None,
-            ProductMethod::SessionsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsListAll => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSend => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSteer => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::TurnsRemove => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::TurnsStop => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGetReceipt => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsAddNote => None,
-            ProductMethod::SessionsGetNote => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ReviewsAnswer => None,
-            ProductMethod::ReviewsRead => None,
-            ProductMethod::QuestionsRead => None,
-            ProductMethod::QuestionsAnswer => None,
-            ProductMethod::ReviewsCancel => None,
-            ProductMethod::SessionsClose => None,
-            ProductMethod::SessionsArchive => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsUnarchive => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSetCompanion => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsRemoveCompanion => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Sessions,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::SessionsRename => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsListDecisions => None,
-            ProductMethod::DecisionsSetAutoPick => None,
-            ProductMethod::DecisionsExplain => None,
-            ProductMethod::DecisionsListSettled => None,
-            ProductMethod::DecisionsGetOverview => None,
-            ProductMethod::DecisionsGetHelper => None,
-            ProductMethod::DecisionsSetHelper => None,
-            ProductMethod::DecisionsGetHelperQueue => None,
-            ProductMethod::DecisionsShowAnyway => None,
-            ProductMethod::DecisionsDeleteHelperNote => None,
-            ProductMethod::ProjectsListRules => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsChangeRule => None,
-            ProductMethod::SessionsDelete => None,
-            ProductMethod::SessionsReorderTurns => None,
-            ProductMethod::AttachmentsBeginUpload => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::AttachmentsWriteUpload => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::SessionsSetApprovalMode => None,
-            ProductMethod::SessionsGetCatalogHead => None,
-            ProductMethod::SessionsListCatalog => None,
-            ProductMethod::SessionsGetCatalogEntry => None,
-            ProductMethod::SessionsFollowView => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::TurnsFollowView => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsFollowList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::PermissionRulesList => None,
-            ProductMethod::PermissionRulesRevoke => None,
-            ProductMethod::ProjectsCreate => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::ProjectsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsSetCoordinator => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Projects,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::ProjectsSetDefaults => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsSetHome => None,
-            ProductMethod::ProjectsPackFolder => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsReadFolderPack => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Projects,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::ProjectsGetIcon => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsWriteFolderPack => None,
-            ProductMethod::ReplyStylesGet => None,
-            ProductMethod::ReplyStylesSet => None,
-            ProductMethod::StepAgentsGet => None,
-            ProductMethod::StepAgentsSet => None,
-            ProductMethod::SessionsFollow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGetEarlier => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGetIdentity => None,
-            ProductMethod::SessionsGetTranscript => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSearchTranscript => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Sessions,
-                    access: nessa_types::app_rights::AppRightAccess::Read,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::AttachmentsRead => None,
-            ProductMethod::SessionsGetActiveTurn => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSetModel => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSetAgent => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsStartFresh => None,
-            ProductMethod::SessionsGetWork => None,
-            ProductMethod::SessionsAddWork => None,
-            ProductMethod::SessionsUndoWork => None,
-            ProductMethod::SessionsFork => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Sessions,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsGetWebhookCursor => None,
-            ProductMethod::SessionsResetWebhookCursor => None,
-            ProductMethod::SessionsResetSandbox => None,
-            ProductMethod::VoiceGetStatus => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Voice,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::VoiceSetKey => None,
-            ProductMethod::VoiceDeleteKey => None,
-            ProductMethod::VoiceStartCall => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Voice,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::VoiceCallTool => None,
-            ProductMethod::VoiceRenewCall => None,
-            ProductMethod::VoiceEndCall => None,
-            ProductMethod::ChangesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ChangesReadFile => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ChangesGetGuide => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::PullGuidesGet => None,
-            ProductMethod::ChangesSetGuide => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectFilesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectFilesSearch => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectFilesRead => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectFilesGetBranch => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ProjectsListBranches => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Projects,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::SessionsSetProfile => None,
-            ProductMethod::IssueProvidersCloseIssue => None,
-            ProductMethod::IssueProvidersCheck => None,
-            ProductMethod::ArtifactsRead => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsListVersions => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsMarkOpened => None,
-            ProductMethod::ArtifactsAddVersion => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsCreate => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::RecordsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Records,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::RecordsFollow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Records,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::RecordsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Records,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::RecordsSet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Records,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::RecordsDelete => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Records,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsListComments => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsListReplies => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsAddComment => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsAddReply => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsResolveComment => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                    access: nessa_types::app_rights::AppRightAccess::Change,
-                    reach: nessa_types::app_rights::AppRightReach::Own,
-                })
-            }
-            ProductMethod::McpAppsCallTool => None,
-            ProductMethod::McpAppsGetResource => None,
-            ProductMethod::McpAppsRelease => None,
-            ProductMethod::McpAppsSendMessage => None,
-            ProductMethod::McpAppsSetModelContext => None,
-            ProductMethod::McpServersList => None,
-            ProductMethod::McpServersSave => None,
-            ProductMethod::McpServersDelete => None,
-            ProductMethod::McpServersCheck => None,
-            ProductMethod::McpServersAuthorize => None,
-            ProductMethod::McpServersRevoke => None,
-            ProductMethod::PluginsListTrusted => None,
-            ProductMethod::PluginsRevokeTrust => None,
-            ProductMethod::PluginsCreateStarter => None,
-            ProductMethod::PluginsReview => None,
-            ProductMethod::PluginsInstall => None,
-            ProductMethod::PluginsUpdate => None,
-            ProductMethod::PluginsList => None,
-            ProductMethod::PluginsGetPackage => None,
-            ProductMethod::PluginsListCatalog => None,
-            ProductMethod::PluginsGetCatalogPackage => None,
-            ProductMethod::PluginsUninstall => None,
-            ProductMethod::PluginsSetVersionApproved => None,
-            ProductMethod::PluginsSetSourceBlocked => None,
-            ProductMethod::PluginsSetPinned => None,
-            ProductMethod::PluginsGetPermissions => None,
-            ProductMethod::PluginsSetPermission => None,
-            ProductMethod::PluginsIssueCredential => None,
-            ProductMethod::PluginsRevokeCredentials => None,
-            ProductMethod::PluginsStopSessions => None,
-            ProductMethod::PluginsBeginTransfer => None,
-            ProductMethod::PluginsWriteTransfer => None,
-            ProductMethod::PluginsReadTransfer => None,
-            ProductMethod::GithubSetLiveEvents => None,
-            ProductMethod::GithubGetStatus => None,
-            ProductMethod::GithubConnect => None,
-            ProductMethod::GithubCancelConnect => None,
-            ProductMethod::GithubDisconnect => None,
-            ProductMethod::GithubListRepositories => None,
-            ProductMethod::GithubGetFeed => None,
-            ProductMethod::GithubListIssues => None,
-            ProductMethod::GithubGetDescription => None,
-            ProductMethod::GithubFindPull => None,
-            ProductMethod::GithubGetPull => None,
-            ProductMethod::GithubListPullFiles => None,
-            ProductMethod::GithubMergePull => None,
-            ProductMethod::GithubCreateIssue => None,
-            ProductMethod::GithubListComments => None,
-            ProductMethod::GithubAddComment => None,
-            ProductMethod::GithubAddReaction => None,
-            ProductMethod::GithubRemoveReaction => None,
-            ProductMethod::IssuesCreate => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesOpenSlot => None,
-            ProductMethod::IssuesCallSlot => None,
-            ProductMethod::IssuesCloseSlot => None,
-            ProductMethod::IssuesGetText => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesUpdate => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesSetStatus => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesSetLead => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesSetHelper => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesAddComment => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesSetExternalLink => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesGetSource => None,
-            ProductMethod::IssuesSetSource => None,
-            ProductMethod::IssuesSyncSource => None,
-            ProductMethod::IssuesGetGithub => None,
-            ProductMethod::IssuesFollow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::IssuesListChildren => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Issues,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsCreateBlank => None,
-            ProductMethod::ArtifactsRename => None,
-            ProductMethod::ArtifactsMove => None,
-            ProductMethod::ArtifactsDelete => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::ArtifactsListSessions => None,
-            ProductMethod::ArtifactsLinkSession => None,
-            ProductMethod::ArtifactsUnlinkSession => None,
-            ProductMethod::ArtifactsFollow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Artifacts,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::FoldersList => None,
-            ProductMethod::FoldersCreate => None,
-            ProductMethod::FoldersRename => None,
-            ProductMethod::FoldersMove => None,
-            ProductMethod::FoldersDelete => None,
-            ProductMethod::WorkflowsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowsFollowList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowsSave => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowsDelete => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowsRunScript => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsFollowList => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Workflows,
-                    access: nessa_types::app_rights::AppRightAccess::Read,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::WorkflowRunsGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsFollowView => {
-                Some(nessa_types::app_rights::AppMethodRight {
-                    group: nessa_types::app_rights::AppRightGroup::Workflows,
-                    access: nessa_types::app_rights::AppRightAccess::Read,
-                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
-                })
-            }
-            ProductMethod::WorkflowRunsGetStep => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsStart => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsAnswer => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsStop => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WorkflowRunsRetry => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Workflows,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::CloudGetStatus => None,
-            ProductMethod::CloudSignIn => None,
-            ProductMethod::CloudCancelSignIn => None,
-            ProductMethod::CloudDisconnect => None,
-            ProductMethod::WebhooksList => None,
-            ProductMethod::WebhooksCreate => None,
-            ProductMethod::WebhooksSetSigningSecret => None,
-            ProductMethod::WebhooksRevoke => None,
-            ProductMethod::WebhooksListDeadLetters => None,
-            ProductMethod::WebhooksRemoveDeadLetter => None,
-            ProductMethod::DocsJoin => None,
-            ProductMethod::DocsKeep => None,
-            ProductMethod::DocsGetPersonKey => None,
-            ProductMethod::DocsGetPart => None,
-            ProductMethod::DocsChange => None,
-            ProductMethod::DocsSetPresence => None,
-            ProductMethod::DocsSaveVersion => None,
-            ProductMethod::DocsLeave => None,
-            ProductMethod::PagesList => None,
-            ProductMethod::PagesFindByArtifact => None,
-            ProductMethod::PagesGet => None,
-            ProductMethod::PagesListReleases => None,
-            ProductMethod::PagesListSaves => None,
-            ProductMethod::PagesListVisits => None,
-            ProductMethod::PagesPublish => None,
-            ProductMethod::PagesRestoreRelease => None,
-            ProductMethod::PagesRestoreSave => None,
-            ProductMethod::PagesSetAccess => None,
-            ProductMethod::PagesReplaceLink => None,
-            ProductMethod::PagesSetOptions => None,
-            ProductMethod::PagesSetLive => None,
-            ProductMethod::PagesUnpublish => None,
-            ProductMethod::PagesDelete => None,
-            ProductMethod::PagesInvite => None,
-            ProductMethod::PagesSetRole => None,
-            ProductMethod::PagesRemovePerson => None,
-            ProductMethod::PagesPublishDraft => None,
-            ProductMethod::PagesCloseDraft => None,
-            ProductMethod::PagesListPeople => None,
-            ProductMethod::PagesCopy => None,
-            ProductMethod::PagesCreateArtifact => None,
-            ProductMethod::PagesGetStanding => None,
-            ProductMethod::CopiesGetStatus => None,
-            ProductMethod::CopiesSet => None,
-            ProductMethod::CopiesSetArtifact => None,
-            ProductMethod::CopiesListComputers => None,
-            ProductMethod::CopiesList => None,
-            ProductMethod::CopiesFind => None,
-            ProductMethod::CopiesRead => None,
-            ProductMethod::CloudDevicesList => None,
-            ProductMethod::CloudDevicesSignOut => None,
-            ProductMethod::CloudGetUsage => None,
-            ProductMethod::ConnectionAuthenticate => None,
-            ProductMethod::ConnectionGet => None,
-            ProductMethod::ConnectionRefresh => None,
-            ProductMethod::GatewayGetHealth => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::GatewayGetReach => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::GatewayGetActivity => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Machines,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::GatewayDrain => None,
-            ProductMethod::GatewayReopen => None,
-            ProductMethod::WindowOpenTab => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Window,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::WindowShow => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Window,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Own,
-            }),
-            ProductMethod::FollowsStop => None,
-            ProductMethod::GatewaySetAutoContinue => None,
-            ProductMethod::WindowPublish => None,
-            ProductMethod::WindowAnswer => None,
-            ProductMethod::WindowAnswerScreen => None,
-            ProductMethod::WindowGet => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Window,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WindowArrange => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Window,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::WindowClosePane => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Window,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::PreviewsOpen => None,
-            ProductMethod::TerminalsOpen => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsList => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsAttach => None,
-            ProductMethod::TerminalsFocus => None,
-            ProductMethod::TerminalsFit => None,
-            ProductMethod::TerminalsDetach => None,
-            ProductMethod::TerminalsWrite => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsGetHistory => None,
-            ProductMethod::TerminalsGetText => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Read,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsClose => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsRename => Some(nessa_types::app_rights::AppMethodRight {
-                group: nessa_types::app_rights::AppRightGroup::Terminals,
-                access: nessa_types::app_rights::AppRightAccess::Change,
-                reach: nessa_types::app_rights::AppRightReach::Everywhere,
-            }),
-            ProductMethod::TerminalsGetResumeSettings => None,
-            ProductMethod::TerminalsSetResumeSettings => None,
-            ProductMethod::TerminalsDeleteSaved => None,
-            ProductMethod::LocalPagesRequest => None,
-            ProductMethod::LocalPagesRead => None,
-            ProductMethod::WindowPublishBrowserPages => None,
-            ProductMethod::BrowserPagesList => None,
-            ProductMethod::BookmarksList => None,
-            ProductMethod::BookmarksFollow => None,
-            ProductMethod::BookmarksChange => None,
-            ProductMethod::ServicesList => None,
-            ProductMethod::ServicesStart => None,
-            ProductMethod::ServicesStop => None,
-            ProductMethod::ServicesRemove => None,
-            ProductMethod::ServicesGetLog => None,
-        }
+        META[self as usize].right
     }
 
     pub const fn every_caller(self) -> bool {
-        matches!(self, Self::ConnectionGet)
+        META[self as usize].every_caller
     }
 
     pub const fn guest(self) -> bool {
-        matches!(
-            self,
-            Self::SharesListReceived
-                | Self::SharesListSessions
-                | Self::GuestsRefresh
-                | Self::SessionsGet
-                | Self::SessionsListAll
-                | Self::SessionsSend
-                | Self::SessionsSteer
-                | Self::TurnsStop
-                | Self::SessionsGetReceipt
-                | Self::SessionsAddNote
-                | Self::SessionsGetNote
-                | Self::ReviewsAnswer
-                | Self::ReviewsRead
-                | Self::QuestionsRead
-                | Self::QuestionsAnswer
-                | Self::SessionsListDecisions
-                | Self::SessionsFollowView
-                | Self::SessionsFollow
-                | Self::SessionsGetEarlier
-                | Self::SessionsGetActiveTurn
-                | Self::ArtifactsRead
-                | Self::ArtifactsGet
-                | Self::ArtifactsListVersions
-                | Self::ArtifactsListComments
-                | Self::ArtifactsListReplies
-                | Self::ArtifactsAddComment
-                | Self::ArtifactsAddReply
-                | Self::ArtifactsResolveComment
-                | Self::IssuesList
-                | Self::IssuesGet
-                | Self::IssuesGetText
-                | Self::IssuesAddComment
-                | Self::IssuesFollow
-                | Self::IssuesListChildren
-                | Self::ArtifactsFollow
-                | Self::FollowsStop
-        )
+        META[self as usize].guest
     }
 
     pub const fn changes(self) -> bool {
-        matches!(
-            self,
-            Self::CredentialsIssue
-                | Self::CredentialsIssueForWindow
-                | Self::CredentialsRevoke
-                | Self::GroupsCreate
-                | Self::PeopleRename
-                | Self::InvitesCreate
-                | Self::InvitesRevoke
-                | Self::PeopleRemove
-                | Self::PeopleRestore
-                | Self::PeopleSetRole
-                | Self::GroupsRename
-                | Self::GroupsMove
-                | Self::GroupsDelete
-                | Self::GroupsAddMember
-                | Self::GroupsRemoveMember
-                | Self::CredentialsCreateLoginCode
-                | Self::GrantsSet
-                | Self::GrantsRevoke
-                | Self::LinkedFoldersAdd
-                | Self::LinkedFoldersRemove
-                | Self::FolderAsksAnswer
-                | Self::FolderGrantsSet
-                | Self::FolderGrantsRevoke
-                | Self::OwnersSet
-                | Self::SharesSet
-                | Self::SharesRevoke
-                | Self::OrganizationAttestGateway
-                | Self::OrganizationAttestGuest
-                | Self::ShareOffersCreate
-                | Self::ShareOffersRevoke
-                | Self::OrganizationLink
-                | Self::OrganizationUnlink
-                | Self::EnterpriseLeave
-                | Self::EnterpriseJoin
-                | Self::EnterpriseRenewLink
-                | Self::EnterpriseCreateInvite
-                | Self::EnterpriseRevokeInvite
-                | Self::EnterpriseRemoveOrganization
-                | Self::EnterpriseSetPolicy
-                | Self::EnterpriseSetIdentity
-                | Self::EnterpriseSetAdmins
-                | Self::EnterpriseRenamePerson
-                | Self::EnterpriseSuspendPerson
-                | Self::EnterpriseRemovePerson
-                | Self::EnterpriseRestorePerson
-                | Self::OrganizationSetPolicy
-                | Self::GuestsRefresh
-                | Self::GuestsDial
-                | Self::GuestsHangUp
-                | Self::VisitorsAttest
-                | Self::AgentProfilesSave
-                | Self::AgentProfilesDelete
-                | Self::AgentProfilesAddConnector
-                | Self::AgentProfilesRemoveConnector
-                | Self::ConnectorsCreate
-                | Self::ConnectorsDelete
-                | Self::ConnectorsAuthorize
-                | Self::ConnectorsRevoke
-                | Self::GithubAppRegister
-                | Self::AgentAccountsAdd
-                | Self::AgentAccountsRename
-                | Self::AgentAccountsSetDefault
-                | Self::AgentAccountsSetKey
-                | Self::AgentAccountsDelete
-                | Self::AwayKeysSet
-                | Self::AwayKeysDelete
-                | Self::AwayKeysLend
-                | Self::SessionCopiesAdd
-                | Self::SessionCopiesOpen
-                | Self::SessionCopiesClose
-                | Self::SessionCopiesPack
-                | Self::SessionCopiesDelete
-                | Self::FolderCallsTake
-                | Self::FolderCallsAnswer
-                | Self::SessionPlacesMove
-                | Self::HandoversStart
-                | Self::HandoversAccept
-                | Self::HandoversDecline
-                | Self::HandoversEnd
-                | Self::AgentsApplyLaunchSources
-                | Self::AgentsSetLaunchSource
-                | Self::AgentsSetNativeHooks
-                | Self::AgentsCheckRuntimes
-                | Self::AgentsUpdateRuntimes
-                | Self::AgentsSetExecutablePath
-                | Self::AgentsSetEnabled
-                | Self::PhonesAuthorize
-                | Self::PhoneAlertsSet
-                | Self::PhoneAlertsRemove
-                | Self::PairingsCreate
-                | Self::PairingsApprove
-                | Self::PairingsDeny
-                | Self::PairingsCancel
-                | Self::PairingsSetLinking
-                | Self::PairingsSetTunnel
-                | Self::PairingsSetAccountDevices
-                | Self::PeerGatewaysAdd
-                | Self::PeerGatewaysRemove
-                | Self::PeerGatewaysSetRelay
-                | Self::PeerGatewaysSetCopied
-                | Self::RemoteGatewaysAdd
-                | Self::RemoteGatewaysRemove
-                | Self::RemoteGatewaysGetCredential
-                | Self::SecretsSet
-                | Self::SecretsLend
-                | Self::SecretsReplace
-                | Self::SecretsRevoke
-                | Self::SecretsDelete
-                | Self::VaultCreate
-                | Self::VaultUnlock
-                | Self::VaultSetPassphrase
-                | Self::VaultCreateRecoveryCode
-                | Self::VaultConfirmRecoveryCode
-                | Self::VaultUnlockWithRecoveryCode
-                | Self::VaultLock
-                | Self::BoatConnect
-                | Self::BoatSignIn
-                | Self::BoatCancelSignIn
-                | Self::BoatDisconnect
-                | Self::Agent37Connect
-                | Self::Agent37Disconnect
-                | Self::BoxesSetProvider
-                | Self::WorktreesSetSettings
-                | Self::MachineFoldersCreate
-                | Self::AwsSetupBegin
-                | Self::AwsSetupPlan
-                | Self::AwsSetupGoBack
-                | Self::AwsSetupApprove
-                | Self::AwsSetupDelete
-                | Self::AwsSetupRetry
-                | Self::AwsSetupClose
-                | Self::AwsSignInBegin
-                | Self::AwsSignInRenew
-                | Self::AwsSignInAnswer
-                | Self::AwsSignInCancel
-                | Self::BoxesCreate
-                | Self::BoxesEnsure
-                | Self::BoxesWake
-                | Self::BoxesSleep
-                | Self::BoxesRename
-                | Self::BoxesDelete
-                | Self::BoxesRemove
-                | Self::BudgetsSet
-                | Self::BudgetsDelete
-                | Self::ModelKeysSet
-                | Self::ModelKeysDelete
-                | Self::ComputeAccountsConnect
-                | Self::ComputeAccountsDisconnect
-                | Self::ComputeGroupsStart
-                | Self::ComputeGroupsStop
-                | Self::ComputeGroupsRunScript
-                | Self::ComputeJobsStart
-                | Self::ComputeJobsStop
-                | Self::SimulatorsStart
-                | Self::SimulatorsStop
-                | Self::SimulatorsTap
-                | Self::SimulatorsDrag
-                | Self::SimulatorsTouch
-                | Self::SimulatorsFold
-                | Self::SimulatorsTurn
-                | Self::SimulatorsSetLook
-                | Self::SimulatorsType
-                | Self::SimulatorsPress
-                | Self::SimulatorsRepair
-                | Self::SimulatorsInstall
-                | Self::SimulatorsCancelInstall
-                | Self::SessionsCreate
-                | Self::SessionsSend
-                | Self::SessionsSteer
-                | Self::TurnsRemove
-                | Self::TurnsStop
-                | Self::SessionsAddNote
-                | Self::ReviewsAnswer
-                | Self::QuestionsAnswer
-                | Self::ReviewsCancel
-                | Self::SessionsClose
-                | Self::SessionsArchive
-                | Self::SessionsUnarchive
-                | Self::SessionsSetCompanion
-                | Self::SessionsRemoveCompanion
-                | Self::SessionsRename
-                | Self::DecisionsSetAutoPick
-                | Self::DecisionsExplain
-                | Self::DecisionsSetHelper
-                | Self::DecisionsShowAnyway
-                | Self::DecisionsDeleteHelperNote
-                | Self::ProjectsChangeRule
-                | Self::SessionsDelete
-                | Self::SessionsReorderTurns
-                | Self::AttachmentsBeginUpload
-                | Self::AttachmentsWriteUpload
-                | Self::SessionsSetApprovalMode
-                | Self::PermissionRulesRevoke
-                | Self::ProjectsCreate
-                | Self::ProjectsSetCoordinator
-                | Self::ProjectsSetDefaults
-                | Self::ProjectsSetHome
-                | Self::ProjectsPackFolder
-                | Self::ProjectsWriteFolderPack
-                | Self::ReplyStylesSet
-                | Self::StepAgentsSet
-                | Self::SessionsSetModel
-                | Self::SessionsSetAgent
-                | Self::SessionsStartFresh
-                | Self::SessionsAddWork
-                | Self::SessionsUndoWork
-                | Self::SessionsFork
-                | Self::SessionsGetWebhookCursor
-                | Self::SessionsResetWebhookCursor
-                | Self::SessionsResetSandbox
-                | Self::VoiceSetKey
-                | Self::VoiceDeleteKey
-                | Self::VoiceStartCall
-                | Self::VoiceRenewCall
-                | Self::VoiceEndCall
-                | Self::ChangesSetGuide
-                | Self::SessionsSetProfile
-                | Self::IssueProvidersCloseIssue
-                | Self::IssueProvidersCheck
-                | Self::ArtifactsMarkOpened
-                | Self::ArtifactsAddVersion
-                | Self::ArtifactsCreate
-                | Self::RecordsSet
-                | Self::RecordsDelete
-                | Self::ArtifactsAddComment
-                | Self::ArtifactsAddReply
-                | Self::ArtifactsResolveComment
-                | Self::McpAppsCallTool
-                | Self::McpAppsGetResource
-                | Self::McpAppsRelease
-                | Self::McpAppsSendMessage
-                | Self::McpAppsSetModelContext
-                | Self::McpServersSave
-                | Self::McpServersDelete
-                | Self::McpServersCheck
-                | Self::McpServersAuthorize
-                | Self::McpServersRevoke
-                | Self::PluginsRevokeTrust
-                | Self::PluginsInstall
-                | Self::PluginsUpdate
-                | Self::PluginsUninstall
-                | Self::PluginsSetVersionApproved
-                | Self::PluginsSetSourceBlocked
-                | Self::PluginsSetPinned
-                | Self::PluginsSetPermission
-                | Self::PluginsIssueCredential
-                | Self::PluginsRevokeCredentials
-                | Self::PluginsStopSessions
-                | Self::PluginsBeginTransfer
-                | Self::PluginsWriteTransfer
-                | Self::PluginsReadTransfer
-                | Self::GithubSetLiveEvents
-                | Self::GithubConnect
-                | Self::GithubCancelConnect
-                | Self::GithubDisconnect
-                | Self::GithubMergePull
-                | Self::GithubCreateIssue
-                | Self::GithubAddComment
-                | Self::GithubAddReaction
-                | Self::GithubRemoveReaction
-                | Self::IssuesCreate
-                | Self::IssuesOpenSlot
-                | Self::IssuesCallSlot
-                | Self::IssuesCloseSlot
-                | Self::IssuesUpdate
-                | Self::IssuesSetStatus
-                | Self::IssuesSetLead
-                | Self::IssuesSetHelper
-                | Self::IssuesAddComment
-                | Self::IssuesSetExternalLink
-                | Self::IssuesSetSource
-                | Self::IssuesSyncSource
-                | Self::ArtifactsCreateBlank
-                | Self::ArtifactsRename
-                | Self::ArtifactsMove
-                | Self::ArtifactsDelete
-                | Self::ArtifactsLinkSession
-                | Self::ArtifactsUnlinkSession
-                | Self::FoldersCreate
-                | Self::FoldersRename
-                | Self::FoldersMove
-                | Self::FoldersDelete
-                | Self::WorkflowsSave
-                | Self::WorkflowsDelete
-                | Self::WorkflowRunsStart
-                | Self::WorkflowRunsAnswer
-                | Self::WorkflowRunsStop
-                | Self::WorkflowRunsRetry
-                | Self::CloudSignIn
-                | Self::CloudCancelSignIn
-                | Self::CloudDisconnect
-                | Self::WebhooksCreate
-                | Self::WebhooksSetSigningSecret
-                | Self::WebhooksRevoke
-                | Self::WebhooksRemoveDeadLetter
-                | Self::DocsJoin
-                | Self::DocsKeep
-                | Self::DocsGetPersonKey
-                | Self::DocsChange
-                | Self::DocsSetPresence
-                | Self::DocsSaveVersion
-                | Self::DocsLeave
-                | Self::PagesPublish
-                | Self::PagesRestoreRelease
-                | Self::PagesRestoreSave
-                | Self::PagesSetAccess
-                | Self::PagesReplaceLink
-                | Self::PagesSetOptions
-                | Self::PagesSetLive
-                | Self::PagesUnpublish
-                | Self::PagesDelete
-                | Self::PagesInvite
-                | Self::PagesSetRole
-                | Self::PagesRemovePerson
-                | Self::PagesPublishDraft
-                | Self::PagesCloseDraft
-                | Self::PagesCopy
-                | Self::PagesCreateArtifact
-                | Self::CopiesSet
-                | Self::CopiesSetArtifact
-                | Self::CloudDevicesSignOut
-                | Self::ConnectionAuthenticate
-                | Self::ConnectionRefresh
-                | Self::GatewayDrain
-                | Self::GatewayReopen
-                | Self::WindowOpenTab
-                | Self::WindowShow
-                | Self::GatewaySetAutoContinue
-                | Self::WindowPublish
-                | Self::WindowAnswer
-                | Self::WindowAnswerScreen
-                | Self::WindowArrange
-                | Self::WindowClosePane
-                | Self::PreviewsOpen
-                | Self::TerminalsOpen
-                | Self::TerminalsAttach
-                | Self::TerminalsFocus
-                | Self::TerminalsFit
-                | Self::TerminalsDetach
-                | Self::TerminalsWrite
-                | Self::TerminalsClose
-                | Self::TerminalsRename
-                | Self::TerminalsSetResumeSettings
-                | Self::TerminalsDeleteSaved
-                | Self::LocalPagesRequest
-                | Self::WindowPublishBrowserPages
-                | Self::BookmarksChange
-                | Self::ServicesStart
-                | Self::ServicesStop
-                | Self::ServicesRemove
-        )
+        META[self as usize].changes
     }
 
     pub const fn takes_a_request_id(self) -> bool {
-        matches!(
-            self,
-            Self::CredentialsIssue
-                | Self::CredentialsRevoke
-                | Self::GrantsSet
-                | Self::GrantsRevoke
-                | Self::LinkedFoldersAdd
-                | Self::LinkedFoldersRemove
-                | Self::FolderAsksAnswer
-                | Self::FolderGrantsSet
-                | Self::FolderGrantsRevoke
-                | Self::OwnersSet
-                | Self::SharesSet
-                | Self::SharesRevoke
-                | Self::ShareOffersCreate
-                | Self::AgentProfilesSave
-                | Self::AgentProfilesDelete
-                | Self::AgentProfilesAddConnector
-                | Self::AgentProfilesRemoveConnector
-                | Self::ConnectorsCreate
-                | Self::ConnectorsDelete
-                | Self::ConnectorsAuthorize
-                | Self::ConnectorsRevoke
-                | Self::GithubAppRegister
-                | Self::AgentAccountsAdd
-                | Self::AgentAccountsSetKey
-                | Self::AwayKeysSet
-                | Self::AwayKeysDelete
-                | Self::AwayKeysLend
-                | Self::SessionCopiesAdd
-                | Self::SessionCopiesOpen
-                | Self::SessionCopiesClose
-                | Self::SessionCopiesPack
-                | Self::SessionCopiesDelete
-                | Self::FolderCallsTake
-                | Self::FolderCallsAnswer
-                | Self::SessionPlacesMove
-                | Self::HandoversStart
-                | Self::HandoversAccept
-                | Self::HandoversDecline
-                | Self::HandoversEnd
-                | Self::AgentsApplyLaunchSources
-                | Self::AgentsSetLaunchSource
-                | Self::AgentsSetNativeHooks
-                | Self::AgentsCheckRuntimes
-                | Self::AgentsUpdateRuntimes
-                | Self::AgentsSetExecutablePath
-                | Self::AgentsSetEnabled
-                | Self::PhoneAlertsSet
-                | Self::PhoneAlertsRemove
-                | Self::PairingsSetAccountDevices
-                | Self::SecretsSet
-                | Self::SecretsLend
-                | Self::SecretsReplace
-                | Self::SecretsRevoke
-                | Self::SecretsDelete
-                | Self::MachineFoldersCreate
-                | Self::AwsSignInBegin
-                | Self::AwsSignInRenew
-                | Self::AwsSignInAnswer
-                | Self::AwsSignInCancel
-                | Self::BoxesRemove
-                | Self::BudgetsSet
-                | Self::BudgetsDelete
-                | Self::ModelKeysSet
-                | Self::ModelKeysDelete
-                | Self::SimulatorsStart
-                | Self::SimulatorsStop
-                | Self::SimulatorsTap
-                | Self::SimulatorsDrag
-                | Self::SimulatorsTouch
-                | Self::SimulatorsFold
-                | Self::SimulatorsTurn
-                | Self::SimulatorsSetLook
-                | Self::SimulatorsType
-                | Self::SimulatorsPress
-                | Self::SimulatorsRepair
-                | Self::SimulatorsInstall
-                | Self::SimulatorsCancelInstall
-                | Self::SessionsCreate
-                | Self::SessionsSend
-                | Self::SessionsSteer
-                | Self::TurnsRemove
-                | Self::TurnsStop
-                | Self::SessionsAddNote
-                | Self::ReviewsAnswer
-                | Self::QuestionsAnswer
-                | Self::ReviewsCancel
-                | Self::SessionsClose
-                | Self::SessionsArchive
-                | Self::SessionsUnarchive
-                | Self::SessionsSetCompanion
-                | Self::SessionsRemoveCompanion
-                | Self::SessionsRename
-                | Self::SessionsDelete
-                | Self::SessionsReorderTurns
-                | Self::AttachmentsBeginUpload
-                | Self::SessionsSetApprovalMode
-                | Self::PermissionRulesRevoke
-                | Self::ProjectsCreate
-                | Self::ProjectsSetCoordinator
-                | Self::ProjectsSetDefaults
-                | Self::ProjectsSetHome
-                | Self::ProjectsPackFolder
-                | Self::ProjectsWriteFolderPack
-                | Self::StepAgentsSet
-                | Self::SessionsSetModel
-                | Self::SessionsSetAgent
-                | Self::SessionsStartFresh
-                | Self::SessionsAddWork
-                | Self::SessionsUndoWork
-                | Self::SessionsFork
-                | Self::SessionsResetSandbox
-                | Self::SessionsSetProfile
-                | Self::ArtifactsAddVersion
-                | Self::ArtifactsCreate
-                | Self::ArtifactsAddComment
-                | Self::ArtifactsAddReply
-                | Self::ArtifactsResolveComment
-                | Self::McpAppsCallTool
-                | Self::McpAppsGetResource
-                | Self::McpAppsRelease
-                | Self::McpAppsSendMessage
-                | Self::McpAppsSetModelContext
-                | Self::PluginsRevokeTrust
-                | Self::PluginsInstall
-                | Self::PluginsUpdate
-                | Self::PluginsUninstall
-                | Self::PluginsSetVersionApproved
-                | Self::PluginsSetSourceBlocked
-                | Self::PluginsSetPinned
-                | Self::PluginsSetPermission
-                | Self::PluginsIssueCredential
-                | Self::PluginsRevokeCredentials
-                | Self::PluginsStopSessions
-                | Self::GithubMergePull
-                | Self::GithubCreateIssue
-                | Self::IssuesCreate
-                | Self::IssuesAddComment
-                | Self::ArtifactsCreateBlank
-                | Self::ArtifactsRename
-                | Self::ArtifactsMove
-                | Self::ArtifactsDelete
-                | Self::ArtifactsLinkSession
-                | Self::ArtifactsUnlinkSession
-                | Self::FoldersCreate
-                | Self::FoldersRename
-                | Self::FoldersMove
-                | Self::FoldersDelete
-                | Self::WorkflowsSave
-                | Self::WorkflowsDelete
-                | Self::WorkflowRunsStart
-                | Self::WorkflowRunsAnswer
-                | Self::WorkflowRunsStop
-                | Self::WorkflowRunsRetry
-                | Self::PagesPublish
-                | Self::PagesRestoreRelease
-                | Self::PagesRestoreSave
-                | Self::PagesSetAccess
-                | Self::PagesReplaceLink
-                | Self::PagesSetOptions
-                | Self::PagesSetLive
-                | Self::PagesUnpublish
-                | Self::PagesDelete
-                | Self::PagesInvite
-                | Self::PagesSetRole
-                | Self::PagesRemovePerson
-                | Self::PagesPublishDraft
-                | Self::PagesCloseDraft
-                | Self::PagesCopy
-                | Self::PagesCreateArtifact
-                | Self::CopiesSet
-                | Self::CopiesSetArtifact
-                | Self::CloudDevicesSignOut
-                | Self::GatewaySetAutoContinue
-                | Self::WindowAnswerScreen
-                | Self::TerminalsOpen
-                | Self::LocalPagesRequest
-                | Self::WindowPublishBrowserPages
-                | Self::BookmarksChange
-                | Self::ServicesStart
-                | Self::ServicesStop
-                | Self::ServicesRemove
-        )
+        META[self as usize].takes_a_request_id
     }
 
     pub const fn lane(self) -> ProductLane {
-        match self {
-            ProductMethod::CredentialsIssue => ProductLane::Requests,
-            ProductMethod::CredentialsIssueForWindow => ProductLane::Requests,
-            ProductMethod::CredentialsList => ProductLane::Requests,
-            ProductMethod::CredentialsRevoke => ProductLane::Requests,
-            ProductMethod::GroupsList => ProductLane::Requests,
-            ProductMethod::GroupsListMembers => ProductLane::Requests,
-            ProductMethod::GroupsCreate => ProductLane::Requests,
-            ProductMethod::PeopleRename => ProductLane::Requests,
-            ProductMethod::OrganizationGetMembershipSource => ProductLane::Requests,
-            ProductMethod::InvitesCreate => ProductLane::Requests,
-            ProductMethod::InvitesList => ProductLane::Requests,
-            ProductMethod::InvitesRevoke => ProductLane::Requests,
-            ProductMethod::PeopleRemove => ProductLane::Requests,
-            ProductMethod::PeopleRestore => ProductLane::Requests,
-            ProductMethod::PeopleSetRole => ProductLane::Requests,
-            ProductMethod::GroupsRename => ProductLane::Requests,
-            ProductMethod::GroupsMove => ProductLane::Requests,
-            ProductMethod::GroupsDelete => ProductLane::Requests,
-            ProductMethod::GroupsAddMember => ProductLane::Requests,
-            ProductMethod::GroupsRemoveMember => ProductLane::Requests,
-            ProductMethod::CredentialsCreateLoginCode => ProductLane::Requests,
-            ProductMethod::GrantsFollow => ProductLane::Requests,
-            ProductMethod::GrantsSet => ProductLane::Requests,
-            ProductMethod::GrantsRevoke => ProductLane::Requests,
-            ProductMethod::GrantsList => ProductLane::Requests,
-            ProductMethod::LinkedFoldersAdd => ProductLane::Requests,
-            ProductMethod::LinkedFoldersRemove => ProductLane::Requests,
-            ProductMethod::LinkedFoldersList => ProductLane::Requests,
-            ProductMethod::FolderAsksAnswer => ProductLane::Requests,
-            ProductMethod::FolderGrantsSet => ProductLane::Requests,
-            ProductMethod::FolderGrantsRevoke => ProductLane::Requests,
-            ProductMethod::FolderGrantsList => ProductLane::Requests,
-            ProductMethod::OwnersSet => ProductLane::Requests,
-            ProductMethod::OwnersList => ProductLane::Requests,
-            ProductMethod::OwnersListPeople => ProductLane::Requests,
-            ProductMethod::SharesSet => ProductLane::Requests,
-            ProductMethod::SharesRevoke => ProductLane::Requests,
-            ProductMethod::SharesList => ProductLane::Requests,
-            ProductMethod::SharesListReceived => ProductLane::Requests,
-            ProductMethod::SharesListSessions => ProductLane::Requests,
-            ProductMethod::SharesGetCandidates => ProductLane::Requests,
-            ProductMethod::OrganizationListKeys => ProductLane::Requests,
-            ProductMethod::OrganizationAttestGateway => ProductLane::Requests,
-            ProductMethod::OrganizationAttestGuest => ProductLane::Requests,
-            ProductMethod::ShareOffersCreate => ProductLane::Requests,
-            ProductMethod::ShareOffersRevoke => ProductLane::Requests,
-            ProductMethod::ShareOffersList => ProductLane::Requests,
-            ProductMethod::OrganizationLink => ProductLane::Requests,
-            ProductMethod::OrganizationProveGateway => ProductLane::Requests,
-            ProductMethod::OrganizationUnlink => ProductLane::Requests,
-            ProductMethod::EnterpriseGet => ProductLane::Requests,
-            ProductMethod::EnterpriseLeave => ProductLane::Requests,
-            ProductMethod::EnterpriseGetInvite => ProductLane::Requests,
-            ProductMethod::EnterpriseGetWaitingInvite => ProductLane::Requests,
-            ProductMethod::EnterpriseJoin => ProductLane::Requests,
-            ProductMethod::EnterpriseRenewLink => ProductLane::Requests,
-            ProductMethod::EnterpriseListInvites => ProductLane::Requests,
-            ProductMethod::EnterpriseListAdmins => ProductLane::Requests,
-            ProductMethod::EnterprisePrepareChange => ProductLane::Requests,
-            ProductMethod::EnterpriseCreateInvite => ProductLane::Requests,
-            ProductMethod::EnterpriseRevokeInvite => ProductLane::Requests,
-            ProductMethod::EnterpriseRemoveOrganization => ProductLane::Requests,
-            ProductMethod::EnterpriseSetPolicy => ProductLane::Requests,
-            ProductMethod::EnterpriseSetIdentity => ProductLane::Requests,
-            ProductMethod::EnterpriseSetAdmins => ProductLane::Requests,
-            ProductMethod::EnterpriseRenamePerson => ProductLane::Requests,
-            ProductMethod::EnterpriseSuspendPerson => ProductLane::Requests,
-            ProductMethod::EnterpriseRemovePerson => ProductLane::Requests,
-            ProductMethod::EnterpriseRestorePerson => ProductLane::Requests,
-            ProductMethod::EnterpriseListPeople => ProductLane::Requests,
-            ProductMethod::OrganizationGetPolicy => ProductLane::Requests,
-            ProductMethod::OrganizationSetPolicy => ProductLane::Requests,
-            ProductMethod::EnterpriseSearchPeople => ProductLane::Requests,
-            ProductMethod::EnterpriseListTeams => ProductLane::Requests,
-            ProductMethod::OrganizationGetLink => ProductLane::Requests,
-            ProductMethod::GuestsRefresh => ProductLane::Requests,
-            ProductMethod::GuestsGetKey => ProductLane::Requests,
-            ProductMethod::GuestsDial => ProductLane::Requests,
-            ProductMethod::GuestsHangUp => ProductLane::Requests,
-            ProductMethod::VisitorsAttest => ProductLane::Requests,
-            ProductMethod::VisitorsListOffers => ProductLane::Requests,
-            ProductMethod::AgentProfilesList => ProductLane::Requests,
-            ProductMethod::AgentProfilesSave => ProductLane::Requests,
-            ProductMethod::AgentProfilesDelete => ProductLane::Requests,
-            ProductMethod::AgentProfilesAddConnector => ProductLane::Requests,
-            ProductMethod::AgentProfilesRemoveConnector => ProductLane::Requests,
-            ProductMethod::ConnectorsList => ProductLane::Requests,
-            ProductMethod::ConnectorsCreate => ProductLane::Requests,
-            ProductMethod::ConnectorsDelete => ProductLane::Requests,
-            ProductMethod::ConnectorsAuthorize => ProductLane::Requests,
-            ProductMethod::ConnectorsRevoke => ProductLane::Requests,
-            ProductMethod::GithubAppGet => ProductLane::Requests,
-            ProductMethod::GithubAppRegister => ProductLane::Requests,
-            ProductMethod::AgentAccountsList => ProductLane::Requests,
-            ProductMethod::AgentAccountsAdd => ProductLane::Requests,
-            ProductMethod::AgentAccountsRename => ProductLane::Requests,
-            ProductMethod::AgentAccountsSetDefault => ProductLane::Requests,
-            ProductMethod::AgentAccountsSetKey => ProductLane::Requests,
-            ProductMethod::AgentAccountsDelete => ProductLane::Requests,
-            ProductMethod::AgentAccountsGetSignInCommand => ProductLane::Requests,
-            ProductMethod::AwayKeysList => ProductLane::Requests,
-            ProductMethod::AwayKeysSet => ProductLane::Requests,
-            ProductMethod::AwayKeysDelete => ProductLane::Requests,
-            ProductMethod::AwayKeysLend => ProductLane::Requests,
-            ProductMethod::SessionCopiesGet => ProductLane::Requests,
-            ProductMethod::SessionCopiesAdd => ProductLane::Requests,
-            ProductMethod::SessionCopiesOpen => ProductLane::Requests,
-            ProductMethod::SessionCopiesClose => ProductLane::Requests,
-            ProductMethod::SessionCopiesPack => ProductLane::Requests,
-            ProductMethod::SessionCopiesDelete => ProductLane::Requests,
-            ProductMethod::FolderCallsTake => ProductLane::Requests,
-            ProductMethod::FolderCallsAnswer => ProductLane::Requests,
-            ProductMethod::SessionPlacesList => ProductLane::Requests,
-            ProductMethod::SessionPlacesMove => ProductLane::Requests,
-            ProductMethod::HandoversList => ProductLane::Requests,
-            ProductMethod::HandoversListAsks => ProductLane::Requests,
-            ProductMethod::HandoversStart => ProductLane::Requests,
-            ProductMethod::HandoversAccept => ProductLane::Requests,
-            ProductMethod::HandoversDecline => ProductLane::Requests,
-            ProductMethod::HandoversEnd => ProductLane::Requests,
-            ProductMethod::AgentsList => ProductLane::Requests,
-            ProductMethod::AgentsListDetails => ProductLane::Requests,
-            ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
-            ProductMethod::AgentsSetLaunchSource => ProductLane::Requests,
-            ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
-            ProductMethod::AgentsFollow => ProductLane::Requests,
-            ProductMethod::AgentsListRuntimes => ProductLane::Requests,
-            ProductMethod::AgentsCheckRuntimes => ProductLane::Requests,
-            ProductMethod::AgentsUpdateRuntimes => ProductLane::Requests,
-            ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
-            ProductMethod::AgentsSetEnabled => ProductLane::Requests,
-            ProductMethod::PhonesGetEndpoint => ProductLane::Requests,
-            ProductMethod::PhonesAuthorize => ProductLane::Requests,
-            ProductMethod::PhonesGetAuthorization => ProductLane::Requests,
-            ProductMethod::PhoneAlertsSet => ProductLane::Requests,
-            ProductMethod::PhoneAlertsRemove => ProductLane::Requests,
-            ProductMethod::PairingsCreate => ProductLane::Requests,
-            ProductMethod::PairingsList => ProductLane::Requests,
-            ProductMethod::PairingsGet => ProductLane::Requests,
-            ProductMethod::PairingsApprove => ProductLane::Requests,
-            ProductMethod::PairingsDeny => ProductLane::Controls,
-            ProductMethod::PairingsCancel => ProductLane::Controls,
-            ProductMethod::PairingsSetLinking => ProductLane::Requests,
-            ProductMethod::PairingsSetTunnel => ProductLane::Requests,
-            ProductMethod::PairingsGetTunnel => ProductLane::Requests,
-            ProductMethod::PairingsGetAccountDevices => ProductLane::Requests,
-            ProductMethod::PairingsSetAccountDevices => ProductLane::Requests,
-            ProductMethod::MachinesGetOverview => ProductLane::Requests,
-            ProductMethod::PeerGatewaysAdd => ProductLane::Requests,
-            ProductMethod::PeerGatewaysList => ProductLane::Requests,
-            ProductMethod::PeerGatewaysRemove => ProductLane::Requests,
-            ProductMethod::PeerGatewaysSetRelay => ProductLane::Requests,
-            ProductMethod::PeerGatewaysSetCopied => ProductLane::Requests,
-            ProductMethod::RemoteGatewaysList => ProductLane::Requests,
-            ProductMethod::RemoteGatewaysAdd => ProductLane::Requests,
-            ProductMethod::RemoteGatewaysRemove => ProductLane::Requests,
-            ProductMethod::RemoteGatewaysGetCredential => ProductLane::Requests,
-            ProductMethod::SecretsList => ProductLane::Requests,
-            ProductMethod::SecretsSet => ProductLane::Requests,
-            ProductMethod::SecretsLend => ProductLane::Requests,
-            ProductMethod::SecretsReplace => ProductLane::Requests,
-            ProductMethod::SecretsRevoke => ProductLane::Requests,
-            ProductMethod::SecretsDelete => ProductLane::Requests,
-            ProductMethod::VaultGetStatus => ProductLane::Requests,
-            ProductMethod::VaultCreate => ProductLane::Requests,
-            ProductMethod::VaultUnlock => ProductLane::Requests,
-            ProductMethod::VaultSetPassphrase => ProductLane::Requests,
-            ProductMethod::VaultCreateRecoveryCode => ProductLane::Requests,
-            ProductMethod::VaultConfirmRecoveryCode => ProductLane::Requests,
-            ProductMethod::VaultUnlockWithRecoveryCode => ProductLane::Requests,
-            ProductMethod::VaultLock => ProductLane::Requests,
-            ProductMethod::BoatGetStatus => ProductLane::Requests,
-            ProductMethod::BoatConnect => ProductLane::Requests,
-            ProductMethod::BoatSignIn => ProductLane::Requests,
-            ProductMethod::BoatCancelSignIn => ProductLane::Requests,
-            ProductMethod::BoatDisconnect => ProductLane::Requests,
-            ProductMethod::Agent37GetStatus => ProductLane::Requests,
-            ProductMethod::Agent37Connect => ProductLane::Requests,
-            ProductMethod::Agent37Disconnect => ProductLane::Requests,
-            ProductMethod::BoxesGetProvider => ProductLane::Requests,
-            ProductMethod::BoxesSetProvider => ProductLane::Requests,
-            ProductMethod::WorktreesGetSettings => ProductLane::Requests,
-            ProductMethod::WorktreesSetSettings => ProductLane::Requests,
-            ProductMethod::MachineFoldersListPlaces => ProductLane::Requests,
-            ProductMethod::MachineFoldersList => ProductLane::Requests,
-            ProductMethod::MachineFoldersSearch => ProductLane::Requests,
-            ProductMethod::MachineFoldersCreate => ProductLane::Requests,
-            ProductMethod::AwsSetupListProfiles => ProductLane::Requests,
-            ProductMethod::AwsSetupBegin => ProductLane::Requests,
-            ProductMethod::AwsSetupGet => ProductLane::Requests,
-            ProductMethod::AwsSetupPlan => ProductLane::Requests,
-            ProductMethod::AwsSetupGoBack => ProductLane::Requests,
-            ProductMethod::AwsSetupApprove => ProductLane::Requests,
-            ProductMethod::AwsSetupDelete => ProductLane::Requests,
-            ProductMethod::AwsSetupRetry => ProductLane::Requests,
-            ProductMethod::AwsSetupClose => ProductLane::Requests,
-            ProductMethod::AwsSetupGetGateway => ProductLane::Requests,
-            ProductMethod::AwsSetupGetTemplate => ProductLane::Requests,
-            ProductMethod::AwsSignInBegin => ProductLane::Requests,
-            ProductMethod::AwsSignInRenew => ProductLane::Requests,
-            ProductMethod::AwsSignInGet => ProductLane::Requests,
-            ProductMethod::AwsSignInAnswer => ProductLane::Requests,
-            ProductMethod::AwsSignInCancel => ProductLane::Requests,
-            ProductMethod::BoxesList => ProductLane::Requests,
-            ProductMethod::BoxesCreate => ProductLane::Requests,
-            ProductMethod::BoxesEnsure => ProductLane::Requests,
-            ProductMethod::BoxesWake => ProductLane::Requests,
-            ProductMethod::BoxesSleep => ProductLane::Requests,
-            ProductMethod::BoxesRename => ProductLane::Requests,
-            ProductMethod::BoxesDelete => ProductLane::Requests,
-            ProductMethod::BoxesRemove => ProductLane::Requests,
-            ProductMethod::BudgetsList => ProductLane::Requests,
-            ProductMethod::BudgetsSet => ProductLane::Requests,
-            ProductMethod::BudgetsDelete => ProductLane::Requests,
-            ProductMethod::UsageListModelRequests => ProductLane::Requests,
-            ProductMethod::UsageGetSummary => ProductLane::Requests,
-            ProductMethod::ModelKeysList => ProductLane::Requests,
-            ProductMethod::ModelKeysSet => ProductLane::Requests,
-            ProductMethod::ModelKeysDelete => ProductLane::Requests,
-            ProductMethod::ComputeAccountsList => ProductLane::Requests,
-            ProductMethod::ComputeAccountsConnect => ProductLane::Requests,
-            ProductMethod::ComputeAccountsDisconnect => ProductLane::Requests,
-            ProductMethod::ComputePricesList => ProductLane::Requests,
-            ProductMethod::ComputeOffersList => ProductLane::Requests,
-            ProductMethod::ComputeGroupsList => ProductLane::Requests,
-            ProductMethod::ComputeGroupsGet => ProductLane::Requests,
-            ProductMethod::ComputeGroupsStart => ProductLane::Requests,
-            ProductMethod::ComputeGroupsStop => ProductLane::Controls,
-            ProductMethod::ComputeGroupsListAddresses => ProductLane::Requests,
-            ProductMethod::ComputeGroupsRunScript => ProductLane::Requests,
-            ProductMethod::ComputeJobsStart => ProductLane::Requests,
-            ProductMethod::ComputeJobsGet => ProductLane::Requests,
-            ProductMethod::ComputeJobsStop => ProductLane::Controls,
-            ProductMethod::SimulatorsList => ProductLane::Requests,
-            ProductMethod::SimulatorsGetScreen => ProductLane::Requests,
-            ProductMethod::SimulatorsGetPicture => ProductLane::Requests,
-            ProductMethod::SimulatorsWatch => ProductLane::Requests,
-            ProductMethod::SimulatorsStart => ProductLane::Requests,
-            ProductMethod::SimulatorsStop => ProductLane::Controls,
-            ProductMethod::SimulatorsTap => ProductLane::Requests,
-            ProductMethod::SimulatorsDrag => ProductLane::Requests,
-            ProductMethod::SimulatorsTouch => ProductLane::Requests,
-            ProductMethod::SimulatorsFold => ProductLane::Requests,
-            ProductMethod::SimulatorsTurn => ProductLane::Requests,
-            ProductMethod::SimulatorsGetLook => ProductLane::Requests,
-            ProductMethod::SimulatorsSetLook => ProductLane::Requests,
-            ProductMethod::SimulatorsType => ProductLane::Requests,
-            ProductMethod::SimulatorsPress => ProductLane::Requests,
-            ProductMethod::SimulatorsRepair => ProductLane::Requests,
-            ProductMethod::SimulatorsInstall => ProductLane::Requests,
-            ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
-            ProductMethod::SessionsCreate => ProductLane::Requests,
-            ProductMethod::SessionsGet => ProductLane::Requests,
-            ProductMethod::SessionsGetRecordsHead => ProductLane::RecordReads,
-            ProductMethod::SessionsListRecords => ProductLane::RecordReads,
-            ProductMethod::SessionsList => ProductLane::Requests,
-            ProductMethod::SessionsListAll => ProductLane::Requests,
-            ProductMethod::SessionsSend => ProductLane::Requests,
-            ProductMethod::SessionsSteer => ProductLane::Requests,
-            ProductMethod::TurnsRemove => ProductLane::Controls,
-            ProductMethod::TurnsStop => ProductLane::Controls,
-            ProductMethod::SessionsGetReceipt => ProductLane::Requests,
-            ProductMethod::SessionsAddNote => ProductLane::Requests,
-            ProductMethod::SessionsGetNote => ProductLane::Requests,
-            ProductMethod::ReviewsAnswer => ProductLane::Controls,
-            ProductMethod::ReviewsRead => ProductLane::Controls,
-            ProductMethod::QuestionsRead => ProductLane::Controls,
-            ProductMethod::QuestionsAnswer => ProductLane::Controls,
-            ProductMethod::ReviewsCancel => ProductLane::Controls,
-            ProductMethod::SessionsClose => ProductLane::Controls,
-            ProductMethod::SessionsArchive => ProductLane::Controls,
-            ProductMethod::SessionsUnarchive => ProductLane::Controls,
-            ProductMethod::SessionsSetCompanion => ProductLane::Controls,
-            ProductMethod::SessionsRemoveCompanion => ProductLane::Controls,
-            ProductMethod::SessionsRename => ProductLane::Controls,
-            ProductMethod::SessionsListDecisions => ProductLane::Requests,
-            ProductMethod::DecisionsSetAutoPick => ProductLane::Requests,
-            ProductMethod::DecisionsExplain => ProductLane::Requests,
-            ProductMethod::DecisionsListSettled => ProductLane::Requests,
-            ProductMethod::DecisionsGetOverview => ProductLane::Requests,
-            ProductMethod::DecisionsGetHelper => ProductLane::Requests,
-            ProductMethod::DecisionsSetHelper => ProductLane::Requests,
-            ProductMethod::DecisionsGetHelperQueue => ProductLane::Requests,
-            ProductMethod::DecisionsShowAnyway => ProductLane::Requests,
-            ProductMethod::DecisionsDeleteHelperNote => ProductLane::Requests,
-            ProductMethod::ProjectsListRules => ProductLane::Requests,
-            ProductMethod::ProjectsChangeRule => ProductLane::Requests,
-            ProductMethod::SessionsDelete => ProductLane::Deletions,
-            ProductMethod::SessionsReorderTurns => ProductLane::Controls,
-            ProductMethod::AttachmentsBeginUpload => ProductLane::UploadBegins,
-            ProductMethod::AttachmentsWriteUpload => ProductLane::Requests,
-            ProductMethod::SessionsSetApprovalMode => ProductLane::Requests,
-            ProductMethod::SessionsGetCatalogHead => ProductLane::RecordReads,
-            ProductMethod::SessionsListCatalog => ProductLane::RecordReads,
-            ProductMethod::SessionsGetCatalogEntry => ProductLane::RecordReads,
-            ProductMethod::SessionsFollowView => ProductLane::Requests,
-            ProductMethod::TurnsFollowView => ProductLane::Requests,
-            ProductMethod::SessionsFollowList => ProductLane::Requests,
-            ProductMethod::PermissionRulesList => ProductLane::Requests,
-            ProductMethod::PermissionRulesRevoke => ProductLane::Requests,
-            ProductMethod::ProjectsCreate => ProductLane::Requests,
-            ProductMethod::ProjectsList => ProductLane::Requests,
-            ProductMethod::ProjectsSetCoordinator => ProductLane::Requests,
-            ProductMethod::ProjectsSetDefaults => ProductLane::Requests,
-            ProductMethod::ProjectsSetHome => ProductLane::Requests,
-            ProductMethod::ProjectsPackFolder => ProductLane::Requests,
-            ProductMethod::ProjectsReadFolderPack => ProductLane::Requests,
-            ProductMethod::ProjectsGetIcon => ProductLane::Requests,
-            ProductMethod::ProjectsWriteFolderPack => ProductLane::Requests,
-            ProductMethod::ReplyStylesGet => ProductLane::Requests,
-            ProductMethod::ReplyStylesSet => ProductLane::Requests,
-            ProductMethod::StepAgentsGet => ProductLane::Requests,
-            ProductMethod::StepAgentsSet => ProductLane::Requests,
-            ProductMethod::SessionsFollow => ProductLane::Requests,
-            ProductMethod::SessionsGetEarlier => ProductLane::Requests,
-            ProductMethod::SessionsGetIdentity => ProductLane::Requests,
-            ProductMethod::SessionsGetTranscript => ProductLane::Requests,
-            ProductMethod::SessionsSearchTranscript => ProductLane::Requests,
-            ProductMethod::AttachmentsRead => ProductLane::ArtifactReads,
-            ProductMethod::SessionsGetActiveTurn => ProductLane::Requests,
-            ProductMethod::SessionsSetModel => ProductLane::Requests,
-            ProductMethod::SessionsSetAgent => ProductLane::Requests,
-            ProductMethod::SessionsStartFresh => ProductLane::Requests,
-            ProductMethod::SessionsGetWork => ProductLane::Requests,
-            ProductMethod::SessionsAddWork => ProductLane::Requests,
-            ProductMethod::SessionsUndoWork => ProductLane::Requests,
-            ProductMethod::SessionsFork => ProductLane::Requests,
-            ProductMethod::SessionsGetWebhookCursor => ProductLane::Requests,
-            ProductMethod::SessionsResetWebhookCursor => ProductLane::Requests,
-            ProductMethod::SessionsResetSandbox => ProductLane::Requests,
-            ProductMethod::VoiceGetStatus => ProductLane::Requests,
-            ProductMethod::VoiceSetKey => ProductLane::Requests,
-            ProductMethod::VoiceDeleteKey => ProductLane::Requests,
-            ProductMethod::VoiceStartCall => ProductLane::Requests,
-            ProductMethod::VoiceCallTool => ProductLane::Requests,
-            ProductMethod::VoiceRenewCall => ProductLane::Requests,
-            ProductMethod::VoiceEndCall => ProductLane::Requests,
-            ProductMethod::ChangesList => ProductLane::ChangeReads,
-            ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
-            ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
-            ProductMethod::PullGuidesGet => ProductLane::ChangeReads,
-            ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
-            ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
-            ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
-            ProductMethod::ProjectFilesRead => ProductLane::ChangeReads,
-            ProductMethod::ProjectFilesGetBranch => ProductLane::ChangeReads,
-            ProductMethod::ProjectsListBranches => ProductLane::ChangeReads,
-            ProductMethod::SessionsSetProfile => ProductLane::Requests,
-            ProductMethod::IssueProvidersCloseIssue => ProductLane::Requests,
-            ProductMethod::IssueProvidersCheck => ProductLane::Requests,
-            ProductMethod::ArtifactsRead => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactsGet => ProductLane::Requests,
-            ProductMethod::ArtifactsListVersions => ProductLane::Requests,
-            ProductMethod::ArtifactsList => ProductLane::Requests,
-            ProductMethod::ArtifactsMarkOpened => ProductLane::Controls,
-            ProductMethod::ArtifactsAddVersion => ProductLane::Controls,
-            ProductMethod::ArtifactsCreate => ProductLane::Controls,
-            ProductMethod::RecordsList => ProductLane::Controls,
-            ProductMethod::RecordsFollow => ProductLane::Requests,
-            ProductMethod::RecordsGet => ProductLane::Controls,
-            ProductMethod::RecordsSet => ProductLane::Controls,
-            ProductMethod::RecordsDelete => ProductLane::Controls,
-            ProductMethod::ArtifactsListComments => ProductLane::Requests,
-            ProductMethod::ArtifactsListReplies => ProductLane::Requests,
-            ProductMethod::ArtifactsAddComment => ProductLane::Requests,
-            ProductMethod::ArtifactsAddReply => ProductLane::Requests,
-            ProductMethod::ArtifactsResolveComment => ProductLane::Requests,
-            ProductMethod::McpAppsCallTool => ProductLane::AppCalls,
-            ProductMethod::McpAppsGetResource => ProductLane::AppCalls,
-            ProductMethod::McpAppsRelease => ProductLane::Controls,
-            ProductMethod::McpAppsSendMessage => ProductLane::AppCalls,
-            ProductMethod::McpAppsSetModelContext => ProductLane::AppCalls,
-            ProductMethod::McpServersList => ProductLane::Requests,
-            ProductMethod::McpServersSave => ProductLane::Requests,
-            ProductMethod::McpServersDelete => ProductLane::Requests,
-            ProductMethod::McpServersCheck => ProductLane::Requests,
-            ProductMethod::McpServersAuthorize => ProductLane::Requests,
-            ProductMethod::McpServersRevoke => ProductLane::Requests,
-            ProductMethod::PluginsListTrusted => ProductLane::Requests,
-            ProductMethod::PluginsRevokeTrust => ProductLane::Requests,
-            ProductMethod::PluginsCreateStarter => ProductLane::Requests,
-            ProductMethod::PluginsReview => ProductLane::Requests,
-            ProductMethod::PluginsInstall => ProductLane::Requests,
-            ProductMethod::PluginsUpdate => ProductLane::Requests,
-            ProductMethod::PluginsList => ProductLane::Requests,
-            ProductMethod::PluginsGetPackage => ProductLane::Requests,
-            ProductMethod::PluginsListCatalog => ProductLane::Requests,
-            ProductMethod::PluginsGetCatalogPackage => ProductLane::Requests,
-            ProductMethod::PluginsUninstall => ProductLane::Requests,
-            ProductMethod::PluginsSetVersionApproved => ProductLane::Requests,
-            ProductMethod::PluginsSetSourceBlocked => ProductLane::Requests,
-            ProductMethod::PluginsSetPinned => ProductLane::Requests,
-            ProductMethod::PluginsGetPermissions => ProductLane::Requests,
-            ProductMethod::PluginsSetPermission => ProductLane::Requests,
-            ProductMethod::PluginsIssueCredential => ProductLane::Requests,
-            ProductMethod::PluginsRevokeCredentials => ProductLane::Requests,
-            ProductMethod::PluginsStopSessions => ProductLane::Requests,
-            ProductMethod::PluginsBeginTransfer => ProductLane::Requests,
-            ProductMethod::PluginsWriteTransfer => ProductLane::Requests,
-            ProductMethod::PluginsReadTransfer => ProductLane::Requests,
-            ProductMethod::GithubSetLiveEvents => ProductLane::Requests,
-            ProductMethod::GithubGetStatus => ProductLane::Requests,
-            ProductMethod::GithubConnect => ProductLane::Requests,
-            ProductMethod::GithubCancelConnect => ProductLane::Requests,
-            ProductMethod::GithubDisconnect => ProductLane::Requests,
-            ProductMethod::GithubListRepositories => ProductLane::Requests,
-            ProductMethod::GithubGetFeed => ProductLane::Requests,
-            ProductMethod::GithubListIssues => ProductLane::Requests,
-            ProductMethod::GithubGetDescription => ProductLane::Requests,
-            ProductMethod::GithubFindPull => ProductLane::Requests,
-            ProductMethod::GithubGetPull => ProductLane::Requests,
-            ProductMethod::GithubListPullFiles => ProductLane::Requests,
-            ProductMethod::GithubMergePull => ProductLane::Requests,
-            ProductMethod::GithubCreateIssue => ProductLane::Requests,
-            ProductMethod::GithubListComments => ProductLane::Requests,
-            ProductMethod::GithubAddComment => ProductLane::Requests,
-            ProductMethod::GithubAddReaction => ProductLane::Requests,
-            ProductMethod::GithubRemoveReaction => ProductLane::Requests,
-            ProductMethod::IssuesCreate => ProductLane::Requests,
-            ProductMethod::IssuesList => ProductLane::Requests,
-            ProductMethod::IssuesGet => ProductLane::Requests,
-            ProductMethod::IssuesOpenSlot => ProductLane::Requests,
-            ProductMethod::IssuesCallSlot => ProductLane::Requests,
-            ProductMethod::IssuesCloseSlot => ProductLane::Requests,
-            ProductMethod::IssuesGetText => ProductLane::Requests,
-            ProductMethod::IssuesUpdate => ProductLane::Requests,
-            ProductMethod::IssuesSetStatus => ProductLane::Requests,
-            ProductMethod::IssuesSetLead => ProductLane::Requests,
-            ProductMethod::IssuesSetHelper => ProductLane::Requests,
-            ProductMethod::IssuesAddComment => ProductLane::Requests,
-            ProductMethod::IssuesSetExternalLink => ProductLane::Requests,
-            ProductMethod::IssuesGetSource => ProductLane::Requests,
-            ProductMethod::IssuesSetSource => ProductLane::Requests,
-            ProductMethod::IssuesSyncSource => ProductLane::Requests,
-            ProductMethod::IssuesGetGithub => ProductLane::Requests,
-            ProductMethod::IssuesFollow => ProductLane::Requests,
-            ProductMethod::IssuesListChildren => ProductLane::Requests,
-            ProductMethod::ArtifactsCreateBlank => ProductLane::Controls,
-            ProductMethod::ArtifactsRename => ProductLane::Controls,
-            ProductMethod::ArtifactsMove => ProductLane::Controls,
-            ProductMethod::ArtifactsDelete => ProductLane::Controls,
-            ProductMethod::ArtifactsListSessions => ProductLane::Requests,
-            ProductMethod::ArtifactsLinkSession => ProductLane::Controls,
-            ProductMethod::ArtifactsUnlinkSession => ProductLane::Controls,
-            ProductMethod::ArtifactsFollow => ProductLane::Requests,
-            ProductMethod::FoldersList => ProductLane::Requests,
-            ProductMethod::FoldersCreate => ProductLane::Controls,
-            ProductMethod::FoldersRename => ProductLane::Controls,
-            ProductMethod::FoldersMove => ProductLane::Controls,
-            ProductMethod::FoldersDelete => ProductLane::Controls,
-            ProductMethod::WorkflowsList => ProductLane::Requests,
-            ProductMethod::WorkflowsFollowList => ProductLane::Requests,
-            ProductMethod::WorkflowsGet => ProductLane::Requests,
-            ProductMethod::WorkflowsSave => ProductLane::Requests,
-            ProductMethod::WorkflowsDelete => ProductLane::Requests,
-            ProductMethod::WorkflowsRunScript => ProductLane::Requests,
-            ProductMethod::WorkflowRunsList => ProductLane::Requests,
-            ProductMethod::WorkflowRunsFollowList => ProductLane::Requests,
-            ProductMethod::WorkflowRunsGet => ProductLane::Requests,
-            ProductMethod::WorkflowRunsFollowView => ProductLane::Requests,
-            ProductMethod::WorkflowRunsGetStep => ProductLane::Requests,
-            ProductMethod::WorkflowRunsStart => ProductLane::Requests,
-            ProductMethod::WorkflowRunsAnswer => ProductLane::Requests,
-            ProductMethod::WorkflowRunsStop => ProductLane::Requests,
-            ProductMethod::WorkflowRunsRetry => ProductLane::Requests,
-            ProductMethod::CloudGetStatus => ProductLane::Requests,
-            ProductMethod::CloudSignIn => ProductLane::Requests,
-            ProductMethod::CloudCancelSignIn => ProductLane::Requests,
-            ProductMethod::CloudDisconnect => ProductLane::Requests,
-            ProductMethod::WebhooksList => ProductLane::Requests,
-            ProductMethod::WebhooksCreate => ProductLane::Requests,
-            ProductMethod::WebhooksSetSigningSecret => ProductLane::Requests,
-            ProductMethod::WebhooksRevoke => ProductLane::Requests,
-            ProductMethod::WebhooksListDeadLetters => ProductLane::Requests,
-            ProductMethod::WebhooksRemoveDeadLetter => ProductLane::Requests,
-            ProductMethod::DocsJoin => ProductLane::ArtifactReads,
-            ProductMethod::DocsKeep => ProductLane::ArtifactReads,
-            ProductMethod::DocsGetPersonKey => ProductLane::Requests,
-            ProductMethod::DocsGetPart => ProductLane::ArtifactReads,
-            ProductMethod::DocsChange => ProductLane::Requests,
-            ProductMethod::DocsSetPresence => ProductLane::Requests,
-            ProductMethod::DocsSaveVersion => ProductLane::Requests,
-            ProductMethod::DocsLeave => ProductLane::Requests,
-            ProductMethod::PagesList => ProductLane::Requests,
-            ProductMethod::PagesFindByArtifact => ProductLane::Requests,
-            ProductMethod::PagesGet => ProductLane::Requests,
-            ProductMethod::PagesListReleases => ProductLane::Requests,
-            ProductMethod::PagesListSaves => ProductLane::Requests,
-            ProductMethod::PagesListVisits => ProductLane::Requests,
-            ProductMethod::PagesPublish => ProductLane::Requests,
-            ProductMethod::PagesRestoreRelease => ProductLane::Requests,
-            ProductMethod::PagesRestoreSave => ProductLane::Requests,
-            ProductMethod::PagesSetAccess => ProductLane::Requests,
-            ProductMethod::PagesReplaceLink => ProductLane::Requests,
-            ProductMethod::PagesSetOptions => ProductLane::Requests,
-            ProductMethod::PagesSetLive => ProductLane::Requests,
-            ProductMethod::PagesUnpublish => ProductLane::Requests,
-            ProductMethod::PagesDelete => ProductLane::Requests,
-            ProductMethod::PagesInvite => ProductLane::Requests,
-            ProductMethod::PagesSetRole => ProductLane::Requests,
-            ProductMethod::PagesRemovePerson => ProductLane::Requests,
-            ProductMethod::PagesPublishDraft => ProductLane::Requests,
-            ProductMethod::PagesCloseDraft => ProductLane::Requests,
-            ProductMethod::PagesListPeople => ProductLane::Requests,
-            ProductMethod::PagesCopy => ProductLane::Requests,
-            ProductMethod::PagesCreateArtifact => ProductLane::Requests,
-            ProductMethod::PagesGetStanding => ProductLane::Requests,
-            ProductMethod::CopiesGetStatus => ProductLane::Requests,
-            ProductMethod::CopiesSet => ProductLane::Requests,
-            ProductMethod::CopiesSetArtifact => ProductLane::Requests,
-            ProductMethod::CopiesListComputers => ProductLane::Requests,
-            ProductMethod::CopiesList => ProductLane::Requests,
-            ProductMethod::CopiesFind => ProductLane::Requests,
-            ProductMethod::CopiesRead => ProductLane::ArtifactReads,
-            ProductMethod::CloudDevicesList => ProductLane::Requests,
-            ProductMethod::CloudDevicesSignOut => ProductLane::Requests,
-            ProductMethod::CloudGetUsage => ProductLane::Requests,
-            ProductMethod::ConnectionAuthenticate => ProductLane::Requests,
-            ProductMethod::ConnectionGet => ProductLane::Requests,
-            ProductMethod::ConnectionRefresh => ProductLane::Requests,
-            ProductMethod::GatewayGetHealth => ProductLane::Requests,
-            ProductMethod::GatewayGetReach => ProductLane::Requests,
-            ProductMethod::GatewayGetActivity => ProductLane::Requests,
-            ProductMethod::GatewayDrain => ProductLane::Requests,
-            ProductMethod::GatewayReopen => ProductLane::Requests,
-            ProductMethod::WindowOpenTab => ProductLane::Controls,
-            ProductMethod::WindowShow => ProductLane::Controls,
-            ProductMethod::FollowsStop => ProductLane::Requests,
-            ProductMethod::GatewaySetAutoContinue => ProductLane::Requests,
-            ProductMethod::WindowPublish => ProductLane::Requests,
-            ProductMethod::WindowAnswer => ProductLane::Requests,
-            ProductMethod::WindowAnswerScreen => ProductLane::Requests,
-            ProductMethod::WindowGet => ProductLane::Requests,
-            ProductMethod::WindowArrange => ProductLane::Requests,
-            ProductMethod::WindowClosePane => ProductLane::Requests,
-            ProductMethod::PreviewsOpen => ProductLane::Requests,
-            ProductMethod::TerminalsOpen => ProductLane::Requests,
-            ProductMethod::TerminalsList => ProductLane::Requests,
-            ProductMethod::TerminalsAttach => ProductLane::Requests,
-            ProductMethod::TerminalsFocus => ProductLane::Requests,
-            ProductMethod::TerminalsFit => ProductLane::Requests,
-            ProductMethod::TerminalsDetach => ProductLane::Requests,
-            ProductMethod::TerminalsWrite => ProductLane::Requests,
-            ProductMethod::TerminalsGetHistory => ProductLane::Requests,
-            ProductMethod::TerminalsGetText => ProductLane::Requests,
-            ProductMethod::TerminalsClose => ProductLane::Requests,
-            ProductMethod::TerminalsRename => ProductLane::Requests,
-            ProductMethod::TerminalsGetResumeSettings => ProductLane::Requests,
-            ProductMethod::TerminalsSetResumeSettings => ProductLane::Requests,
-            ProductMethod::TerminalsDeleteSaved => ProductLane::Requests,
-            ProductMethod::LocalPagesRequest => ProductLane::Requests,
-            ProductMethod::LocalPagesRead => ProductLane::Requests,
-            ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
-            ProductMethod::BrowserPagesList => ProductLane::Requests,
-            ProductMethod::BookmarksList => ProductLane::Requests,
-            ProductMethod::BookmarksFollow => ProductLane::Requests,
-            ProductMethod::BookmarksChange => ProductLane::Requests,
-            ProductMethod::ServicesList => ProductLane::Requests,
-            ProductMethod::ServicesStart => ProductLane::Requests,
-            ProductMethod::ServicesStop => ProductLane::Requests,
-            ProductMethod::ServicesRemove => ProductLane::Requests,
-            ProductMethod::ServicesGetLog => ProductLane::Requests,
-        }
+        META[self as usize].lane
     }
 
     pub const fn answered_within(self) -> TimeLimit {
-        match self {
-            ProductMethod::CredentialsIssue => {
-                within::<nessa_contract_people::methods::CredentialsIssue>()
-            }
-            ProductMethod::EnterpriseJoin => {
-                within::<nessa_contract_people::methods::EnterpriseJoin>()
-            }
-            ProductMethod::EnterpriseRenewLink => {
-                within::<nessa_contract_people::methods::EnterpriseRenewLink>()
-            }
-            ProductMethod::ConnectorsCreate => {
-                within::<nessa_contract_people::methods::ConnectorsCreate>()
-            }
-            ProductMethod::ConnectorsDelete => {
-                within::<nessa_contract_people::methods::ConnectorsDelete>()
-            }
-            ProductMethod::ConnectorsAuthorize => {
-                within::<nessa_contract_people::methods::ConnectorsAuthorize>()
-            }
-            ProductMethod::ConnectorsRevoke => {
-                within::<nessa_contract_people::methods::ConnectorsRevoke>()
-            }
-            ProductMethod::SessionCopiesAdd => {
-                within::<nessa_contract_machines::methods::SessionCopiesAdd>()
-            }
-            ProductMethod::SessionCopiesClose => {
-                within::<nessa_contract_machines::methods::SessionCopiesClose>()
-            }
-            ProductMethod::SessionCopiesPack => {
-                within::<nessa_contract_machines::methods::SessionCopiesPack>()
-            }
-            ProductMethod::SessionCopiesDelete => {
-                within::<nessa_contract_machines::methods::SessionCopiesDelete>()
-            }
-            ProductMethod::FolderCallsTake => {
-                within::<nessa_contract_machines::methods::FolderCallsTake>()
-            }
-            ProductMethod::SessionPlacesMove => {
-                within::<nessa_contract_machines::methods::SessionPlacesMove>()
-            }
-            ProductMethod::HandoversListAsks => {
-                within::<nessa_contract_machines::methods::HandoversListAsks>()
-            }
-            ProductMethod::HandoversStart => {
-                within::<nessa_contract_machines::methods::HandoversStart>()
-            }
-            ProductMethod::HandoversAccept => {
-                within::<nessa_contract_machines::methods::HandoversAccept>()
-            }
-            ProductMethod::HandoversDecline => {
-                within::<nessa_contract_machines::methods::HandoversDecline>()
-            }
-            ProductMethod::HandoversEnd => {
-                within::<nessa_contract_machines::methods::HandoversEnd>()
-            }
-            ProductMethod::PeerGatewaysAdd => {
-                within::<nessa_contract_machines::methods::PeerGatewaysAdd>()
-            }
-            ProductMethod::PeerGatewaysRemove => {
-                within::<nessa_contract_machines::methods::PeerGatewaysRemove>()
-            }
-            ProductMethod::PeerGatewaysSetRelay => {
-                within::<nessa_contract_machines::methods::PeerGatewaysSetRelay>()
-            }
-            ProductMethod::PeerGatewaysSetCopied => {
-                within::<nessa_contract_machines::methods::PeerGatewaysSetCopied>()
-            }
-            ProductMethod::VaultCreate => within::<nessa_contract_machines::methods::VaultCreate>(),
-            ProductMethod::VaultUnlock => within::<nessa_contract_machines::methods::VaultUnlock>(),
-            ProductMethod::VaultSetPassphrase => {
-                within::<nessa_contract_machines::methods::VaultSetPassphrase>()
-            }
-            ProductMethod::VaultUnlockWithRecoveryCode => {
-                within::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>()
-            }
-            ProductMethod::BoatGetStatus => {
-                within::<nessa_contract_machines::methods::BoatGetStatus>()
-            }
-            ProductMethod::BoatConnect => within::<nessa_contract_machines::methods::BoatConnect>(),
-            ProductMethod::BoatSignIn => within::<nessa_contract_machines::methods::BoatSignIn>(),
-            ProductMethod::BoatCancelSignIn => {
-                within::<nessa_contract_machines::methods::BoatCancelSignIn>()
-            }
-            ProductMethod::BoatDisconnect => {
-                within::<nessa_contract_machines::methods::BoatDisconnect>()
-            }
-            ProductMethod::Agent37Connect => {
-                within::<nessa_contract_machines::methods::Agent37Connect>()
-            }
-            ProductMethod::BoxesSetProvider => {
-                within::<nessa_contract_machines::methods::BoxesSetProvider>()
-            }
-            ProductMethod::AwsSetupBegin => {
-                within::<nessa_contract_machines::methods::AwsSetupBegin>()
-            }
-            ProductMethod::AwsSetupGetGateway => {
-                within::<nessa_contract_machines::methods::AwsSetupGetGateway>()
-            }
-            ProductMethod::BoxesCreate => within::<nessa_contract_machines::methods::BoxesCreate>(),
-            ProductMethod::BoxesEnsure => within::<nessa_contract_machines::methods::BoxesEnsure>(),
-            ProductMethod::BoxesWake => within::<nessa_contract_machines::methods::BoxesWake>(),
-            ProductMethod::BoxesSleep => within::<nessa_contract_machines::methods::BoxesSleep>(),
-            ProductMethod::BoxesDelete => within::<nessa_contract_machines::methods::BoxesDelete>(),
-            ProductMethod::BoxesRemove => within::<nessa_contract_machines::methods::BoxesRemove>(),
-            ProductMethod::ModelKeysSet => {
-                within::<nessa_contract_machines::methods::ModelKeysSet>()
-            }
-            ProductMethod::ComputeAccountsList => {
-                within::<nessa_contract_machines::methods::ComputeAccountsList>()
-            }
-            ProductMethod::ComputeAccountsConnect => {
-                within::<nessa_contract_machines::methods::ComputeAccountsConnect>()
-            }
-            ProductMethod::ComputeAccountsDisconnect => {
-                within::<nessa_contract_machines::methods::ComputeAccountsDisconnect>()
-            }
-            ProductMethod::ComputeOffersList => {
-                within::<nessa_contract_machines::methods::ComputeOffersList>()
-            }
-            ProductMethod::ComputeGroupsList => {
-                within::<nessa_contract_machines::methods::ComputeGroupsList>()
-            }
-            ProductMethod::ComputeGroupsGet => {
-                within::<nessa_contract_machines::methods::ComputeGroupsGet>()
-            }
-            ProductMethod::ComputeGroupsStart => {
-                within::<nessa_contract_machines::methods::ComputeGroupsStart>()
-            }
-            ProductMethod::ComputeGroupsStop => {
-                within::<nessa_contract_machines::methods::ComputeGroupsStop>()
-            }
-            ProductMethod::ComputeGroupsListAddresses => {
-                within::<nessa_contract_machines::methods::ComputeGroupsListAddresses>()
-            }
-            ProductMethod::ComputeGroupsRunScript => {
-                within::<nessa_contract_machines::methods::ComputeGroupsRunScript>()
-            }
-            ProductMethod::ComputeJobsStart => {
-                within::<nessa_contract_machines::methods::ComputeJobsStart>()
-            }
-            ProductMethod::ComputeJobsGet => {
-                within::<nessa_contract_machines::methods::ComputeJobsGet>()
-            }
-            ProductMethod::ComputeJobsStop => {
-                within::<nessa_contract_machines::methods::ComputeJobsStop>()
-            }
-            ProductMethod::SimulatorsList => {
-                within::<nessa_contract_machines::methods::SimulatorsList>()
-            }
-            ProductMethod::SimulatorsGetScreen => {
-                within::<nessa_contract_machines::methods::SimulatorsGetScreen>()
-            }
-            ProductMethod::SimulatorsGetPicture => {
-                within::<nessa_contract_machines::methods::SimulatorsGetPicture>()
-            }
-            ProductMethod::SimulatorsWatch => {
-                within::<nessa_contract_machines::methods::SimulatorsWatch>()
-            }
-            ProductMethod::SimulatorsStart => {
-                within::<nessa_contract_machines::methods::SimulatorsStart>()
-            }
-            ProductMethod::SimulatorsStop => {
-                within::<nessa_contract_machines::methods::SimulatorsStop>()
-            }
-            ProductMethod::SimulatorsTap => {
-                within::<nessa_contract_machines::methods::SimulatorsTap>()
-            }
-            ProductMethod::SimulatorsDrag => {
-                within::<nessa_contract_machines::methods::SimulatorsDrag>()
-            }
-            ProductMethod::SimulatorsTouch => {
-                within::<nessa_contract_machines::methods::SimulatorsTouch>()
-            }
-            ProductMethod::SimulatorsFold => {
-                within::<nessa_contract_machines::methods::SimulatorsFold>()
-            }
-            ProductMethod::SimulatorsTurn => {
-                within::<nessa_contract_machines::methods::SimulatorsTurn>()
-            }
-            ProductMethod::SimulatorsGetLook => {
-                within::<nessa_contract_machines::methods::SimulatorsGetLook>()
-            }
-            ProductMethod::SimulatorsSetLook => {
-                within::<nessa_contract_machines::methods::SimulatorsSetLook>()
-            }
-            ProductMethod::SimulatorsType => {
-                within::<nessa_contract_machines::methods::SimulatorsType>()
-            }
-            ProductMethod::SimulatorsPress => {
-                within::<nessa_contract_machines::methods::SimulatorsPress>()
-            }
-            ProductMethod::SimulatorsRepair => {
-                within::<nessa_contract_machines::methods::SimulatorsRepair>()
-            }
-            ProductMethod::SimulatorsInstall => {
-                within::<nessa_contract_machines::methods::SimulatorsInstall>()
-            }
-            ProductMethod::SimulatorsCancelInstall => {
-                within::<nessa_contract_machines::methods::SimulatorsCancelInstall>()
-            }
-            ProductMethod::SessionsCreate => {
-                within::<nessa_contract_sessions::methods::SessionsCreate>()
-            }
-            ProductMethod::SessionsGetRecordsHead => {
-                within::<nessa_contract_sessions::methods::SessionsGetRecordsHead>()
-            }
-            ProductMethod::SessionsListRecords => {
-                within::<nessa_contract_sessions::methods::SessionsListRecords>()
-            }
-            ProductMethod::SessionsSend => {
-                within::<nessa_contract_sessions::methods::SessionsSend>()
-            }
-            ProductMethod::SessionsSteer => {
-                within::<nessa_contract_sessions::methods::SessionsSteer>()
-            }
-            ProductMethod::TurnsRemove => within::<nessa_contract_sessions::methods::TurnsRemove>(),
-            ProductMethod::TurnsStop => within::<nessa_contract_sessions::methods::TurnsStop>(),
-            ProductMethod::SessionsAddNote => {
-                within::<nessa_contract_sessions::methods::SessionsAddNote>()
-            }
-            ProductMethod::SessionsClose => {
-                within::<nessa_contract_sessions::methods::SessionsClose>()
-            }
-            ProductMethod::SessionsDelete => {
-                within::<nessa_contract_sessions::methods::SessionsDelete>()
-            }
-            ProductMethod::SessionsReorderTurns => {
-                within::<nessa_contract_sessions::methods::SessionsReorderTurns>()
-            }
-            ProductMethod::AttachmentsBeginUpload => {
-                within::<nessa_contract_sessions::methods::AttachmentsBeginUpload>()
-            }
-            ProductMethod::AttachmentsWriteUpload => {
-                within::<nessa_contract_sessions::methods::AttachmentsWriteUpload>()
-            }
-            ProductMethod::SessionsSetApprovalMode => {
-                within::<nessa_contract_sessions::methods::SessionsSetApprovalMode>()
-            }
-            ProductMethod::SessionsGetCatalogHead => {
-                within::<nessa_contract_sessions::methods::SessionsGetCatalogHead>()
-            }
-            ProductMethod::SessionsListCatalog => {
-                within::<nessa_contract_sessions::methods::SessionsListCatalog>()
-            }
-            ProductMethod::SessionsGetCatalogEntry => {
-                within::<nessa_contract_sessions::methods::SessionsGetCatalogEntry>()
-            }
-            ProductMethod::ProjectsCreate => {
-                within::<nessa_contract_sessions::methods::ProjectsCreate>()
-            }
-            ProductMethod::ProjectsPackFolder => {
-                within::<nessa_contract_sessions::methods::ProjectsPackFolder>()
-            }
-            ProductMethod::ProjectsWriteFolderPack => {
-                within::<nessa_contract_sessions::methods::ProjectsWriteFolderPack>()
-            }
-            ProductMethod::SessionsGetActiveTurn => {
-                within::<nessa_contract_sessions::methods::SessionsGetActiveTurn>()
-            }
-            ProductMethod::SessionsSetModel => {
-                within::<nessa_contract_sessions::methods::SessionsSetModel>()
-            }
-            ProductMethod::SessionsSetAgent => {
-                within::<nessa_contract_sessions::methods::SessionsSetAgent>()
-            }
-            ProductMethod::SessionsStartFresh => {
-                within::<nessa_contract_sessions::methods::SessionsStartFresh>()
-            }
-            ProductMethod::SessionsAddWork => {
-                within::<nessa_contract_sessions::methods::SessionsAddWork>()
-            }
-            ProductMethod::SessionsUndoWork => {
-                within::<nessa_contract_sessions::methods::SessionsUndoWork>()
-            }
-            ProductMethod::SessionsFork => {
-                within::<nessa_contract_sessions::methods::SessionsFork>()
-            }
-            ProductMethod::SessionsGetWebhookCursor => {
-                within::<nessa_contract_sessions::methods::SessionsGetWebhookCursor>()
-            }
-            ProductMethod::SessionsResetSandbox => {
-                within::<nessa_contract_sessions::methods::SessionsResetSandbox>()
-            }
-            ProductMethod::ChangesList => within::<nessa_contract_sessions::methods::ChangesList>(),
-            ProductMethod::ChangesReadFile => {
-                within::<nessa_contract_sessions::methods::ChangesReadFile>()
-            }
-            ProductMethod::ChangesGetGuide => {
-                within::<nessa_contract_sessions::methods::ChangesGetGuide>()
-            }
-            ProductMethod::PullGuidesGet => {
-                within::<nessa_contract_sessions::methods::PullGuidesGet>()
-            }
-            ProductMethod::ChangesSetGuide => {
-                within::<nessa_contract_sessions::methods::ChangesSetGuide>()
-            }
-            ProductMethod::IssueProvidersCloseIssue => {
-                within::<nessa_contract_work::methods::IssueProvidersCloseIssue>()
-            }
-            ProductMethod::IssueProvidersCheck => {
-                within::<nessa_contract_work::methods::IssueProvidersCheck>()
-            }
-            ProductMethod::ArtifactsCreate => {
-                within::<nessa_contract_work::methods::ArtifactsCreate>()
-            }
-            ProductMethod::McpAppsCallTool => {
-                within::<nessa_contract_work::methods::McpAppsCallTool>()
-            }
-            ProductMethod::McpAppsGetResource => {
-                within::<nessa_contract_work::methods::McpAppsGetResource>()
-            }
-            ProductMethod::McpAppsSendMessage => {
-                within::<nessa_contract_work::methods::McpAppsSendMessage>()
-            }
-            ProductMethod::McpAppsSetModelContext => {
-                within::<nessa_contract_work::methods::McpAppsSetModelContext>()
-            }
-            ProductMethod::McpServersSave => {
-                within::<nessa_contract_work::methods::McpServersSave>()
-            }
-            ProductMethod::McpServersDelete => {
-                within::<nessa_contract_work::methods::McpServersDelete>()
-            }
-            ProductMethod::McpServersCheck => {
-                within::<nessa_contract_work::methods::McpServersCheck>()
-            }
-            ProductMethod::McpServersAuthorize => {
-                within::<nessa_contract_work::methods::McpServersAuthorize>()
-            }
-            ProductMethod::McpServersRevoke => {
-                within::<nessa_contract_work::methods::McpServersRevoke>()
-            }
-            ProductMethod::PluginsUpdate => within::<nessa_contract_work::methods::PluginsUpdate>(),
-            ProductMethod::PluginsUninstall => {
-                within::<nessa_contract_work::methods::PluginsUninstall>()
-            }
-            ProductMethod::PluginsSetSourceBlocked => {
-                within::<nessa_contract_work::methods::PluginsSetSourceBlocked>()
-            }
-            ProductMethod::PluginsSetPermission => {
-                within::<nessa_contract_work::methods::PluginsSetPermission>()
-            }
-            ProductMethod::PluginsRevokeCredentials => {
-                within::<nessa_contract_work::methods::PluginsRevokeCredentials>()
-            }
-            ProductMethod::PluginsStopSessions => {
-                within::<nessa_contract_work::methods::PluginsStopSessions>()
-            }
-            ProductMethod::GithubSetLiveEvents => {
-                within::<nessa_contract_work::methods::GithubSetLiveEvents>()
-            }
-            ProductMethod::GithubGetStatus => {
-                within::<nessa_contract_work::methods::GithubGetStatus>()
-            }
-            ProductMethod::GithubConnect => within::<nessa_contract_work::methods::GithubConnect>(),
-            ProductMethod::GithubCancelConnect => {
-                within::<nessa_contract_work::methods::GithubCancelConnect>()
-            }
-            ProductMethod::GithubDisconnect => {
-                within::<nessa_contract_work::methods::GithubDisconnect>()
-            }
-            ProductMethod::GithubListRepositories => {
-                within::<nessa_contract_work::methods::GithubListRepositories>()
-            }
-            ProductMethod::GithubGetFeed => within::<nessa_contract_work::methods::GithubGetFeed>(),
-            ProductMethod::GithubListIssues => {
-                within::<nessa_contract_work::methods::GithubListIssues>()
-            }
-            ProductMethod::GithubGetDescription => {
-                within::<nessa_contract_work::methods::GithubGetDescription>()
-            }
-            ProductMethod::GithubFindPull => {
-                within::<nessa_contract_work::methods::GithubFindPull>()
-            }
-            ProductMethod::GithubGetPull => within::<nessa_contract_work::methods::GithubGetPull>(),
-            ProductMethod::GithubListPullFiles => {
-                within::<nessa_contract_work::methods::GithubListPullFiles>()
-            }
-            ProductMethod::GithubMergePull => {
-                within::<nessa_contract_work::methods::GithubMergePull>()
-            }
-            ProductMethod::GithubCreateIssue => {
-                within::<nessa_contract_work::methods::GithubCreateIssue>()
-            }
-            ProductMethod::GithubListComments => {
-                within::<nessa_contract_work::methods::GithubListComments>()
-            }
-            ProductMethod::GithubAddComment => {
-                within::<nessa_contract_work::methods::GithubAddComment>()
-            }
-            ProductMethod::GithubAddReaction => {
-                within::<nessa_contract_work::methods::GithubAddReaction>()
-            }
-            ProductMethod::GithubRemoveReaction => {
-                within::<nessa_contract_work::methods::GithubRemoveReaction>()
-            }
-            ProductMethod::IssuesCreate => within::<nessa_contract_work::methods::IssuesCreate>(),
-            ProductMethod::IssuesOpenSlot => {
-                within::<nessa_contract_work::methods::IssuesOpenSlot>()
-            }
-            ProductMethod::IssuesCallSlot => {
-                within::<nessa_contract_work::methods::IssuesCallSlot>()
-            }
-            ProductMethod::IssuesSetLead => within::<nessa_contract_work::methods::IssuesSetLead>(),
-            ProductMethod::IssuesSetSource => {
-                within::<nessa_contract_work::methods::IssuesSetSource>()
-            }
-            ProductMethod::IssuesSyncSource => {
-                within::<nessa_contract_work::methods::IssuesSyncSource>()
-            }
-            ProductMethod::IssuesGetGithub => {
-                within::<nessa_contract_work::methods::IssuesGetGithub>()
-            }
-            ProductMethod::WorkflowsRunScript => {
-                within::<nessa_contract_work::methods::WorkflowsRunScript>()
-            }
-            ProductMethod::PagesPublish => within::<nessa_contract_cloud::methods::PagesPublish>(),
-            ProductMethod::PagesSetAccess => {
-                within::<nessa_contract_cloud::methods::PagesSetAccess>()
-            }
-            ProductMethod::PagesPublishDraft => {
-                within::<nessa_contract_cloud::methods::PagesPublishDraft>()
-            }
-            ProductMethod::PagesCopy => within::<nessa_contract_cloud::methods::PagesCopy>(),
-            ProductMethod::PagesCreateArtifact => {
-                within::<nessa_contract_cloud::methods::PagesCreateArtifact>()
-            }
-            ProductMethod::LocalPagesRequest => {
-                within::<nessa_contract_desk::methods::LocalPagesRequest>()
-            }
-            _ => TimeLimit::Ordinary,
-        }
+        META[self as usize].answered_within
+    }
+
+    pub fn not_set_up(self, routes: Routes) -> Routes {
+        (META[self as usize].not_set_up)(routes)
     }
 
     #[cfg(test)]
     pub fn takes(self, params: serde_json::Value) -> bool {
-        match self {
-            ProductMethod::CredentialsIssue => {
-                decodes::<nessa_contract_people::methods::CredentialsIssue>(params)
-            }
-            ProductMethod::CredentialsIssueForWindow => {
-                decodes::<nessa_contract_people::methods::CredentialsIssueForWindow>(params)
-            }
-            ProductMethod::CredentialsList => {
-                decodes::<nessa_contract_people::methods::CredentialsList>(params)
-            }
-            ProductMethod::CredentialsRevoke => {
-                decodes::<nessa_contract_people::methods::CredentialsRevoke>(params)
-            }
-            ProductMethod::GroupsList => {
-                decodes::<nessa_contract_people::methods::GroupsList>(params)
-            }
-            ProductMethod::GroupsListMembers => {
-                decodes::<nessa_contract_people::methods::GroupsListMembers>(params)
-            }
-            ProductMethod::GroupsCreate => {
-                decodes::<nessa_contract_people::methods::GroupsCreate>(params)
-            }
-            ProductMethod::PeopleRename => {
-                decodes::<nessa_contract_people::methods::PeopleRename>(params)
-            }
-            ProductMethod::OrganizationGetMembershipSource => {
-                decodes::<nessa_contract_people::methods::OrganizationGetMembershipSource>(params)
-            }
-            ProductMethod::InvitesCreate => {
-                decodes::<nessa_contract_people::methods::InvitesCreate>(params)
-            }
-            ProductMethod::InvitesList => {
-                decodes::<nessa_contract_people::methods::InvitesList>(params)
-            }
-            ProductMethod::InvitesRevoke => {
-                decodes::<nessa_contract_people::methods::InvitesRevoke>(params)
-            }
-            ProductMethod::PeopleRemove => {
-                decodes::<nessa_contract_people::methods::PeopleRemove>(params)
-            }
-            ProductMethod::PeopleRestore => {
-                decodes::<nessa_contract_people::methods::PeopleRestore>(params)
-            }
-            ProductMethod::PeopleSetRole => {
-                decodes::<nessa_contract_people::methods::PeopleSetRole>(params)
-            }
-            ProductMethod::GroupsRename => {
-                decodes::<nessa_contract_people::methods::GroupsRename>(params)
-            }
-            ProductMethod::GroupsMove => {
-                decodes::<nessa_contract_people::methods::GroupsMove>(params)
-            }
-            ProductMethod::GroupsDelete => {
-                decodes::<nessa_contract_people::methods::GroupsDelete>(params)
-            }
-            ProductMethod::GroupsAddMember => {
-                decodes::<nessa_contract_people::methods::GroupsAddMember>(params)
-            }
-            ProductMethod::GroupsRemoveMember => {
-                decodes::<nessa_contract_people::methods::GroupsRemoveMember>(params)
-            }
-            ProductMethod::CredentialsCreateLoginCode => {
-                decodes::<nessa_contract_people::methods::CredentialsCreateLoginCode>(params)
-            }
-            ProductMethod::GrantsFollow => {
-                decodes::<nessa_contract_people::methods::GrantsFollow>(params)
-            }
-            ProductMethod::GrantsSet => {
-                decodes::<nessa_contract_people::methods::GrantsSet>(params)
-            }
-            ProductMethod::GrantsRevoke => {
-                decodes::<nessa_contract_people::methods::GrantsRevoke>(params)
-            }
-            ProductMethod::GrantsList => {
-                decodes::<nessa_contract_people::methods::GrantsList>(params)
-            }
-            ProductMethod::LinkedFoldersAdd => {
-                decodes::<nessa_contract_people::methods::LinkedFoldersAdd>(params)
-            }
-            ProductMethod::LinkedFoldersRemove => {
-                decodes::<nessa_contract_people::methods::LinkedFoldersRemove>(params)
-            }
-            ProductMethod::LinkedFoldersList => {
-                decodes::<nessa_contract_people::methods::LinkedFoldersList>(params)
-            }
-            ProductMethod::FolderAsksAnswer => {
-                decodes::<nessa_contract_people::methods::FolderAsksAnswer>(params)
-            }
-            ProductMethod::FolderGrantsSet => {
-                decodes::<nessa_contract_people::methods::FolderGrantsSet>(params)
-            }
-            ProductMethod::FolderGrantsRevoke => {
-                decodes::<nessa_contract_people::methods::FolderGrantsRevoke>(params)
-            }
-            ProductMethod::FolderGrantsList => {
-                decodes::<nessa_contract_people::methods::FolderGrantsList>(params)
-            }
-            ProductMethod::OwnersSet => {
-                decodes::<nessa_contract_people::methods::OwnersSet>(params)
-            }
-            ProductMethod::OwnersList => {
-                decodes::<nessa_contract_people::methods::OwnersList>(params)
-            }
-            ProductMethod::OwnersListPeople => {
-                decodes::<nessa_contract_people::methods::OwnersListPeople>(params)
-            }
-            ProductMethod::SharesSet => {
-                decodes::<nessa_contract_people::methods::SharesSet>(params)
-            }
-            ProductMethod::SharesRevoke => {
-                decodes::<nessa_contract_people::methods::SharesRevoke>(params)
-            }
-            ProductMethod::SharesList => {
-                decodes::<nessa_contract_people::methods::SharesList>(params)
-            }
-            ProductMethod::SharesListReceived => {
-                decodes::<nessa_contract_people::methods::SharesListReceived>(params)
-            }
-            ProductMethod::SharesListSessions => {
-                decodes::<nessa_contract_people::methods::SharesListSessions>(params)
-            }
-            ProductMethod::SharesGetCandidates => {
-                decodes::<nessa_contract_people::methods::SharesGetCandidates>(params)
-            }
-            ProductMethod::OrganizationListKeys => {
-                decodes::<nessa_contract_people::methods::OrganizationListKeys>(params)
-            }
-            ProductMethod::OrganizationAttestGateway => {
-                decodes::<nessa_contract_people::methods::OrganizationAttestGateway>(params)
-            }
-            ProductMethod::OrganizationAttestGuest => {
-                decodes::<nessa_contract_people::methods::OrganizationAttestGuest>(params)
-            }
-            ProductMethod::ShareOffersCreate => {
-                decodes::<nessa_contract_people::methods::ShareOffersCreate>(params)
-            }
-            ProductMethod::ShareOffersRevoke => {
-                decodes::<nessa_contract_people::methods::ShareOffersRevoke>(params)
-            }
-            ProductMethod::ShareOffersList => {
-                decodes::<nessa_contract_people::methods::ShareOffersList>(params)
-            }
-            ProductMethod::OrganizationLink => {
-                decodes::<nessa_contract_people::methods::OrganizationLink>(params)
-            }
-            ProductMethod::OrganizationProveGateway => {
-                decodes::<nessa_contract_people::methods::OrganizationProveGateway>(params)
-            }
-            ProductMethod::OrganizationUnlink => {
-                decodes::<nessa_contract_people::methods::OrganizationUnlink>(params)
-            }
-            ProductMethod::EnterpriseGet => {
-                decodes::<nessa_contract_people::methods::EnterpriseGet>(params)
-            }
-            ProductMethod::EnterpriseLeave => {
-                decodes::<nessa_contract_people::methods::EnterpriseLeave>(params)
-            }
-            ProductMethod::EnterpriseGetInvite => {
-                decodes::<nessa_contract_people::methods::EnterpriseGetInvite>(params)
-            }
-            ProductMethod::EnterpriseGetWaitingInvite => {
-                decodes::<nessa_contract_people::methods::EnterpriseGetWaitingInvite>(params)
-            }
-            ProductMethod::EnterpriseJoin => {
-                decodes::<nessa_contract_people::methods::EnterpriseJoin>(params)
-            }
-            ProductMethod::EnterpriseRenewLink => {
-                decodes::<nessa_contract_people::methods::EnterpriseRenewLink>(params)
-            }
-            ProductMethod::EnterpriseListInvites => {
-                decodes::<nessa_contract_people::methods::EnterpriseListInvites>(params)
-            }
-            ProductMethod::EnterpriseListAdmins => {
-                decodes::<nessa_contract_people::methods::EnterpriseListAdmins>(params)
-            }
-            ProductMethod::EnterprisePrepareChange => {
-                decodes::<nessa_contract_people::methods::EnterprisePrepareChange>(params)
-            }
-            ProductMethod::EnterpriseCreateInvite => {
-                decodes::<nessa_contract_people::methods::EnterpriseCreateInvite>(params)
-            }
-            ProductMethod::EnterpriseRevokeInvite => {
-                decodes::<nessa_contract_people::methods::EnterpriseRevokeInvite>(params)
-            }
-            ProductMethod::EnterpriseRemoveOrganization => {
-                decodes::<nessa_contract_people::methods::EnterpriseRemoveOrganization>(params)
-            }
-            ProductMethod::EnterpriseSetPolicy => {
-                decodes::<nessa_contract_people::methods::EnterpriseSetPolicy>(params)
-            }
-            ProductMethod::EnterpriseSetIdentity => {
-                decodes::<nessa_contract_people::methods::EnterpriseSetIdentity>(params)
-            }
-            ProductMethod::EnterpriseSetAdmins => {
-                decodes::<nessa_contract_people::methods::EnterpriseSetAdmins>(params)
-            }
-            ProductMethod::EnterpriseRenamePerson => {
-                decodes::<nessa_contract_people::methods::EnterpriseRenamePerson>(params)
-            }
-            ProductMethod::EnterpriseSuspendPerson => {
-                decodes::<nessa_contract_people::methods::EnterpriseSuspendPerson>(params)
-            }
-            ProductMethod::EnterpriseRemovePerson => {
-                decodes::<nessa_contract_people::methods::EnterpriseRemovePerson>(params)
-            }
-            ProductMethod::EnterpriseRestorePerson => {
-                decodes::<nessa_contract_people::methods::EnterpriseRestorePerson>(params)
-            }
-            ProductMethod::EnterpriseListPeople => {
-                decodes::<nessa_contract_people::methods::EnterpriseListPeople>(params)
-            }
-            ProductMethod::OrganizationGetPolicy => {
-                decodes::<nessa_contract_people::methods::OrganizationGetPolicy>(params)
-            }
-            ProductMethod::OrganizationSetPolicy => {
-                decodes::<nessa_contract_people::methods::OrganizationSetPolicy>(params)
-            }
-            ProductMethod::EnterpriseSearchPeople => {
-                decodes::<nessa_contract_people::methods::EnterpriseSearchPeople>(params)
-            }
-            ProductMethod::EnterpriseListTeams => {
-                decodes::<nessa_contract_people::methods::EnterpriseListTeams>(params)
-            }
-            ProductMethod::OrganizationGetLink => {
-                decodes::<nessa_contract_people::methods::OrganizationGetLink>(params)
-            }
-            ProductMethod::GuestsRefresh => {
-                decodes::<nessa_contract_people::methods::GuestsRefresh>(params)
-            }
-            ProductMethod::GuestsGetKey => {
-                decodes::<nessa_contract_people::methods::GuestsGetKey>(params)
-            }
-            ProductMethod::GuestsDial => {
-                decodes::<nessa_contract_people::methods::GuestsDial>(params)
-            }
-            ProductMethod::GuestsHangUp => {
-                decodes::<nessa_contract_people::methods::GuestsHangUp>(params)
-            }
-            ProductMethod::VisitorsAttest => {
-                decodes::<nessa_contract_people::methods::VisitorsAttest>(params)
-            }
-            ProductMethod::VisitorsListOffers => {
-                decodes::<nessa_contract_people::methods::VisitorsListOffers>(params)
-            }
-            ProductMethod::AgentProfilesList => {
-                decodes::<nessa_contract_people::methods::AgentProfilesList>(params)
-            }
-            ProductMethod::AgentProfilesSave => {
-                decodes::<nessa_contract_people::methods::AgentProfilesSave>(params)
-            }
-            ProductMethod::AgentProfilesDelete => {
-                decodes::<nessa_contract_people::methods::AgentProfilesDelete>(params)
-            }
-            ProductMethod::AgentProfilesAddConnector => {
-                decodes::<nessa_contract_people::methods::AgentProfilesAddConnector>(params)
-            }
-            ProductMethod::AgentProfilesRemoveConnector => {
-                decodes::<nessa_contract_people::methods::AgentProfilesRemoveConnector>(params)
-            }
-            ProductMethod::ConnectorsList => {
-                decodes::<nessa_contract_people::methods::ConnectorsList>(params)
-            }
-            ProductMethod::ConnectorsCreate => {
-                decodes::<nessa_contract_people::methods::ConnectorsCreate>(params)
-            }
-            ProductMethod::ConnectorsDelete => {
-                decodes::<nessa_contract_people::methods::ConnectorsDelete>(params)
-            }
-            ProductMethod::ConnectorsAuthorize => {
-                decodes::<nessa_contract_people::methods::ConnectorsAuthorize>(params)
-            }
-            ProductMethod::ConnectorsRevoke => {
-                decodes::<nessa_contract_people::methods::ConnectorsRevoke>(params)
-            }
-            ProductMethod::GithubAppGet => {
-                decodes::<nessa_contract_people::methods::GithubAppGet>(params)
-            }
-            ProductMethod::GithubAppRegister => {
-                decodes::<nessa_contract_people::methods::GithubAppRegister>(params)
-            }
-            ProductMethod::AgentAccountsList => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsList>(params)
-            }
-            ProductMethod::AgentAccountsAdd => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsAdd>(params)
-            }
-            ProductMethod::AgentAccountsRename => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsRename>(params)
-            }
-            ProductMethod::AgentAccountsSetDefault => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsSetDefault>(params)
-            }
-            ProductMethod::AgentAccountsSetKey => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsSetKey>(params)
-            }
-            ProductMethod::AgentAccountsDelete => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsDelete>(params)
-            }
-            ProductMethod::AgentAccountsGetSignInCommand => {
-                decodes::<nessa_contract_machines::methods::AgentAccountsGetSignInCommand>(params)
-            }
-            ProductMethod::AwayKeysList => {
-                decodes::<nessa_contract_machines::methods::AwayKeysList>(params)
-            }
-            ProductMethod::AwayKeysSet => {
-                decodes::<nessa_contract_machines::methods::AwayKeysSet>(params)
-            }
-            ProductMethod::AwayKeysDelete => {
-                decodes::<nessa_contract_machines::methods::AwayKeysDelete>(params)
-            }
-            ProductMethod::AwayKeysLend => {
-                decodes::<nessa_contract_machines::methods::AwayKeysLend>(params)
-            }
-            ProductMethod::SessionCopiesGet => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesGet>(params)
-            }
-            ProductMethod::SessionCopiesAdd => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesAdd>(params)
-            }
-            ProductMethod::SessionCopiesOpen => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesOpen>(params)
-            }
-            ProductMethod::SessionCopiesClose => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesClose>(params)
-            }
-            ProductMethod::SessionCopiesPack => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesPack>(params)
-            }
-            ProductMethod::SessionCopiesDelete => {
-                decodes::<nessa_contract_machines::methods::SessionCopiesDelete>(params)
-            }
-            ProductMethod::FolderCallsTake => {
-                decodes::<nessa_contract_machines::methods::FolderCallsTake>(params)
-            }
-            ProductMethod::FolderCallsAnswer => {
-                decodes::<nessa_contract_machines::methods::FolderCallsAnswer>(params)
-            }
-            ProductMethod::SessionPlacesList => {
-                decodes::<nessa_contract_machines::methods::SessionPlacesList>(params)
-            }
-            ProductMethod::SessionPlacesMove => {
-                decodes::<nessa_contract_machines::methods::SessionPlacesMove>(params)
-            }
-            ProductMethod::HandoversList => {
-                decodes::<nessa_contract_machines::methods::HandoversList>(params)
-            }
-            ProductMethod::HandoversListAsks => {
-                decodes::<nessa_contract_machines::methods::HandoversListAsks>(params)
-            }
-            ProductMethod::HandoversStart => {
-                decodes::<nessa_contract_machines::methods::HandoversStart>(params)
-            }
-            ProductMethod::HandoversAccept => {
-                decodes::<nessa_contract_machines::methods::HandoversAccept>(params)
-            }
-            ProductMethod::HandoversDecline => {
-                decodes::<nessa_contract_machines::methods::HandoversDecline>(params)
-            }
-            ProductMethod::HandoversEnd => {
-                decodes::<nessa_contract_machines::methods::HandoversEnd>(params)
-            }
-            ProductMethod::AgentsList => {
-                decodes::<nessa_contract_machines::methods::AgentsList>(params)
-            }
-            ProductMethod::AgentsListDetails => {
-                decodes::<nessa_contract_machines::methods::AgentsListDetails>(params)
-            }
-            ProductMethod::AgentsApplyLaunchSources => {
-                decodes::<nessa_contract_machines::methods::AgentsApplyLaunchSources>(params)
-            }
-            ProductMethod::AgentsSetLaunchSource => {
-                decodes::<nessa_contract_machines::methods::AgentsSetLaunchSource>(params)
-            }
-            ProductMethod::AgentsSetNativeHooks => {
-                decodes::<nessa_contract_machines::methods::AgentsSetNativeHooks>(params)
-            }
-            ProductMethod::AgentsFollow => {
-                decodes::<nessa_contract_machines::methods::AgentsFollow>(params)
-            }
-            ProductMethod::AgentsListRuntimes => {
-                decodes::<nessa_contract_machines::methods::AgentsListRuntimes>(params)
-            }
-            ProductMethod::AgentsCheckRuntimes => {
-                decodes::<nessa_contract_machines::methods::AgentsCheckRuntimes>(params)
-            }
-            ProductMethod::AgentsUpdateRuntimes => {
-                decodes::<nessa_contract_machines::methods::AgentsUpdateRuntimes>(params)
-            }
-            ProductMethod::AgentsSetExecutablePath => {
-                decodes::<nessa_contract_machines::methods::AgentsSetExecutablePath>(params)
-            }
-            ProductMethod::AgentsSetEnabled => {
-                decodes::<nessa_contract_machines::methods::AgentsSetEnabled>(params)
-            }
-            ProductMethod::PhonesGetEndpoint => {
-                decodes::<nessa_contract_machines::methods::PhonesGetEndpoint>(params)
-            }
-            ProductMethod::PhonesAuthorize => {
-                decodes::<nessa_contract_machines::methods::PhonesAuthorize>(params)
-            }
-            ProductMethod::PhonesGetAuthorization => {
-                decodes::<nessa_contract_machines::methods::PhonesGetAuthorization>(params)
-            }
-            ProductMethod::PhoneAlertsSet => {
-                decodes::<nessa_contract_machines::methods::PhoneAlertsSet>(params)
-            }
-            ProductMethod::PhoneAlertsRemove => {
-                decodes::<nessa_contract_machines::methods::PhoneAlertsRemove>(params)
-            }
-            ProductMethod::PairingsCreate => {
-                decodes::<nessa_contract_machines::methods::PairingsCreate>(params)
-            }
-            ProductMethod::PairingsList => {
-                decodes::<nessa_contract_machines::methods::PairingsList>(params)
-            }
-            ProductMethod::PairingsGet => {
-                decodes::<nessa_contract_machines::methods::PairingsGet>(params)
-            }
-            ProductMethod::PairingsApprove => {
-                decodes::<nessa_contract_machines::methods::PairingsApprove>(params)
-            }
-            ProductMethod::PairingsDeny => {
-                decodes::<nessa_contract_machines::methods::PairingsDeny>(params)
-            }
-            ProductMethod::PairingsCancel => {
-                decodes::<nessa_contract_machines::methods::PairingsCancel>(params)
-            }
-            ProductMethod::PairingsSetLinking => {
-                decodes::<nessa_contract_machines::methods::PairingsSetLinking>(params)
-            }
-            ProductMethod::PairingsSetTunnel => {
-                decodes::<nessa_contract_machines::methods::PairingsSetTunnel>(params)
-            }
-            ProductMethod::PairingsGetTunnel => {
-                decodes::<nessa_contract_machines::methods::PairingsGetTunnel>(params)
-            }
-            ProductMethod::PairingsGetAccountDevices => {
-                decodes::<nessa_contract_machines::methods::PairingsGetAccountDevices>(params)
-            }
-            ProductMethod::PairingsSetAccountDevices => {
-                decodes::<nessa_contract_machines::methods::PairingsSetAccountDevices>(params)
-            }
-            ProductMethod::MachinesGetOverview => {
-                decodes::<nessa_contract_machines::methods::MachinesGetOverview>(params)
-            }
-            ProductMethod::PeerGatewaysAdd => {
-                decodes::<nessa_contract_machines::methods::PeerGatewaysAdd>(params)
-            }
-            ProductMethod::PeerGatewaysList => {
-                decodes::<nessa_contract_machines::methods::PeerGatewaysList>(params)
-            }
-            ProductMethod::PeerGatewaysRemove => {
-                decodes::<nessa_contract_machines::methods::PeerGatewaysRemove>(params)
-            }
-            ProductMethod::PeerGatewaysSetRelay => {
-                decodes::<nessa_contract_machines::methods::PeerGatewaysSetRelay>(params)
-            }
-            ProductMethod::PeerGatewaysSetCopied => {
-                decodes::<nessa_contract_machines::methods::PeerGatewaysSetCopied>(params)
-            }
-            ProductMethod::RemoteGatewaysList => {
-                decodes::<nessa_contract_machines::methods::RemoteGatewaysList>(params)
-            }
-            ProductMethod::RemoteGatewaysAdd => {
-                decodes::<nessa_contract_machines::methods::RemoteGatewaysAdd>(params)
-            }
-            ProductMethod::RemoteGatewaysRemove => {
-                decodes::<nessa_contract_machines::methods::RemoteGatewaysRemove>(params)
-            }
-            ProductMethod::RemoteGatewaysGetCredential => {
-                decodes::<nessa_contract_machines::methods::RemoteGatewaysGetCredential>(params)
-            }
-            ProductMethod::SecretsList => {
-                decodes::<nessa_contract_machines::methods::SecretsList>(params)
-            }
-            ProductMethod::SecretsSet => {
-                decodes::<nessa_contract_machines::methods::SecretsSet>(params)
-            }
-            ProductMethod::SecretsLend => {
-                decodes::<nessa_contract_machines::methods::SecretsLend>(params)
-            }
-            ProductMethod::SecretsReplace => {
-                decodes::<nessa_contract_machines::methods::SecretsReplace>(params)
-            }
-            ProductMethod::SecretsRevoke => {
-                decodes::<nessa_contract_machines::methods::SecretsRevoke>(params)
-            }
-            ProductMethod::SecretsDelete => {
-                decodes::<nessa_contract_machines::methods::SecretsDelete>(params)
-            }
-            ProductMethod::VaultGetStatus => {
-                decodes::<nessa_contract_machines::methods::VaultGetStatus>(params)
-            }
-            ProductMethod::VaultCreate => {
-                decodes::<nessa_contract_machines::methods::VaultCreate>(params)
-            }
-            ProductMethod::VaultUnlock => {
-                decodes::<nessa_contract_machines::methods::VaultUnlock>(params)
-            }
-            ProductMethod::VaultSetPassphrase => {
-                decodes::<nessa_contract_machines::methods::VaultSetPassphrase>(params)
-            }
-            ProductMethod::VaultCreateRecoveryCode => {
-                decodes::<nessa_contract_machines::methods::VaultCreateRecoveryCode>(params)
-            }
-            ProductMethod::VaultConfirmRecoveryCode => {
-                decodes::<nessa_contract_machines::methods::VaultConfirmRecoveryCode>(params)
-            }
-            ProductMethod::VaultUnlockWithRecoveryCode => {
-                decodes::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>(params)
-            }
-            ProductMethod::VaultLock => {
-                decodes::<nessa_contract_machines::methods::VaultLock>(params)
-            }
-            ProductMethod::BoatGetStatus => {
-                decodes::<nessa_contract_machines::methods::BoatGetStatus>(params)
-            }
-            ProductMethod::BoatConnect => {
-                decodes::<nessa_contract_machines::methods::BoatConnect>(params)
-            }
-            ProductMethod::BoatSignIn => {
-                decodes::<nessa_contract_machines::methods::BoatSignIn>(params)
-            }
-            ProductMethod::BoatCancelSignIn => {
-                decodes::<nessa_contract_machines::methods::BoatCancelSignIn>(params)
-            }
-            ProductMethod::BoatDisconnect => {
-                decodes::<nessa_contract_machines::methods::BoatDisconnect>(params)
-            }
-            ProductMethod::Agent37GetStatus => {
-                decodes::<nessa_contract_machines::methods::Agent37GetStatus>(params)
-            }
-            ProductMethod::Agent37Connect => {
-                decodes::<nessa_contract_machines::methods::Agent37Connect>(params)
-            }
-            ProductMethod::Agent37Disconnect => {
-                decodes::<nessa_contract_machines::methods::Agent37Disconnect>(params)
-            }
-            ProductMethod::BoxesGetProvider => {
-                decodes::<nessa_contract_machines::methods::BoxesGetProvider>(params)
-            }
-            ProductMethod::BoxesSetProvider => {
-                decodes::<nessa_contract_machines::methods::BoxesSetProvider>(params)
-            }
-            ProductMethod::WorktreesGetSettings => {
-                decodes::<nessa_contract_machines::methods::WorktreesGetSettings>(params)
-            }
-            ProductMethod::WorktreesSetSettings => {
-                decodes::<nessa_contract_machines::methods::WorktreesSetSettings>(params)
-            }
-            ProductMethod::MachineFoldersListPlaces => {
-                decodes::<nessa_contract_machines::methods::MachineFoldersListPlaces>(params)
-            }
-            ProductMethod::MachineFoldersList => {
-                decodes::<nessa_contract_machines::methods::MachineFoldersList>(params)
-            }
-            ProductMethod::MachineFoldersSearch => {
-                decodes::<nessa_contract_machines::methods::MachineFoldersSearch>(params)
-            }
-            ProductMethod::MachineFoldersCreate => {
-                decodes::<nessa_contract_machines::methods::MachineFoldersCreate>(params)
-            }
-            ProductMethod::AwsSetupListProfiles => {
-                decodes::<nessa_contract_machines::methods::AwsSetupListProfiles>(params)
-            }
-            ProductMethod::AwsSetupBegin => {
-                decodes::<nessa_contract_machines::methods::AwsSetupBegin>(params)
-            }
-            ProductMethod::AwsSetupGet => {
-                decodes::<nessa_contract_machines::methods::AwsSetupGet>(params)
-            }
-            ProductMethod::AwsSetupPlan => {
-                decodes::<nessa_contract_machines::methods::AwsSetupPlan>(params)
-            }
-            ProductMethod::AwsSetupGoBack => {
-                decodes::<nessa_contract_machines::methods::AwsSetupGoBack>(params)
-            }
-            ProductMethod::AwsSetupApprove => {
-                decodes::<nessa_contract_machines::methods::AwsSetupApprove>(params)
-            }
-            ProductMethod::AwsSetupDelete => {
-                decodes::<nessa_contract_machines::methods::AwsSetupDelete>(params)
-            }
-            ProductMethod::AwsSetupRetry => {
-                decodes::<nessa_contract_machines::methods::AwsSetupRetry>(params)
-            }
-            ProductMethod::AwsSetupClose => {
-                decodes::<nessa_contract_machines::methods::AwsSetupClose>(params)
-            }
-            ProductMethod::AwsSetupGetGateway => {
-                decodes::<nessa_contract_machines::methods::AwsSetupGetGateway>(params)
-            }
-            ProductMethod::AwsSetupGetTemplate => {
-                decodes::<nessa_contract_machines::methods::AwsSetupGetTemplate>(params)
-            }
-            ProductMethod::AwsSignInBegin => {
-                decodes::<nessa_contract_machines::methods::AwsSignInBegin>(params)
-            }
-            ProductMethod::AwsSignInRenew => {
-                decodes::<nessa_contract_machines::methods::AwsSignInRenew>(params)
-            }
-            ProductMethod::AwsSignInGet => {
-                decodes::<nessa_contract_machines::methods::AwsSignInGet>(params)
-            }
-            ProductMethod::AwsSignInAnswer => {
-                decodes::<nessa_contract_machines::methods::AwsSignInAnswer>(params)
-            }
-            ProductMethod::AwsSignInCancel => {
-                decodes::<nessa_contract_machines::methods::AwsSignInCancel>(params)
-            }
-            ProductMethod::BoxesList => {
-                decodes::<nessa_contract_machines::methods::BoxesList>(params)
-            }
-            ProductMethod::BoxesCreate => {
-                decodes::<nessa_contract_machines::methods::BoxesCreate>(params)
-            }
-            ProductMethod::BoxesEnsure => {
-                decodes::<nessa_contract_machines::methods::BoxesEnsure>(params)
-            }
-            ProductMethod::BoxesWake => {
-                decodes::<nessa_contract_machines::methods::BoxesWake>(params)
-            }
-            ProductMethod::BoxesSleep => {
-                decodes::<nessa_contract_machines::methods::BoxesSleep>(params)
-            }
-            ProductMethod::BoxesRename => {
-                decodes::<nessa_contract_machines::methods::BoxesRename>(params)
-            }
-            ProductMethod::BoxesDelete => {
-                decodes::<nessa_contract_machines::methods::BoxesDelete>(params)
-            }
-            ProductMethod::BoxesRemove => {
-                decodes::<nessa_contract_machines::methods::BoxesRemove>(params)
-            }
-            ProductMethod::BudgetsList => {
-                decodes::<nessa_contract_machines::methods::BudgetsList>(params)
-            }
-            ProductMethod::BudgetsSet => {
-                decodes::<nessa_contract_machines::methods::BudgetsSet>(params)
-            }
-            ProductMethod::BudgetsDelete => {
-                decodes::<nessa_contract_machines::methods::BudgetsDelete>(params)
-            }
-            ProductMethod::UsageListModelRequests => {
-                decodes::<nessa_contract_machines::methods::UsageListModelRequests>(params)
-            }
-            ProductMethod::UsageGetSummary => {
-                decodes::<nessa_contract_machines::methods::UsageGetSummary>(params)
-            }
-            ProductMethod::ModelKeysList => {
-                decodes::<nessa_contract_machines::methods::ModelKeysList>(params)
-            }
-            ProductMethod::ModelKeysSet => {
-                decodes::<nessa_contract_machines::methods::ModelKeysSet>(params)
-            }
-            ProductMethod::ModelKeysDelete => {
-                decodes::<nessa_contract_machines::methods::ModelKeysDelete>(params)
-            }
-            ProductMethod::ComputeAccountsList => {
-                decodes::<nessa_contract_machines::methods::ComputeAccountsList>(params)
-            }
-            ProductMethod::ComputeAccountsConnect => {
-                decodes::<nessa_contract_machines::methods::ComputeAccountsConnect>(params)
-            }
-            ProductMethod::ComputeAccountsDisconnect => {
-                decodes::<nessa_contract_machines::methods::ComputeAccountsDisconnect>(params)
-            }
-            ProductMethod::ComputePricesList => {
-                decodes::<nessa_contract_machines::methods::ComputePricesList>(params)
-            }
-            ProductMethod::ComputeOffersList => {
-                decodes::<nessa_contract_machines::methods::ComputeOffersList>(params)
-            }
-            ProductMethod::ComputeGroupsList => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsList>(params)
-            }
-            ProductMethod::ComputeGroupsGet => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsGet>(params)
-            }
-            ProductMethod::ComputeGroupsStart => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsStart>(params)
-            }
-            ProductMethod::ComputeGroupsStop => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsStop>(params)
-            }
-            ProductMethod::ComputeGroupsListAddresses => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsListAddresses>(params)
-            }
-            ProductMethod::ComputeGroupsRunScript => {
-                decodes::<nessa_contract_machines::methods::ComputeGroupsRunScript>(params)
-            }
-            ProductMethod::ComputeJobsStart => {
-                decodes::<nessa_contract_machines::methods::ComputeJobsStart>(params)
-            }
-            ProductMethod::ComputeJobsGet => {
-                decodes::<nessa_contract_machines::methods::ComputeJobsGet>(params)
-            }
-            ProductMethod::ComputeJobsStop => {
-                decodes::<nessa_contract_machines::methods::ComputeJobsStop>(params)
-            }
-            ProductMethod::SimulatorsList => {
-                decodes::<nessa_contract_machines::methods::SimulatorsList>(params)
-            }
-            ProductMethod::SimulatorsGetScreen => {
-                decodes::<nessa_contract_machines::methods::SimulatorsGetScreen>(params)
-            }
-            ProductMethod::SimulatorsGetPicture => {
-                decodes::<nessa_contract_machines::methods::SimulatorsGetPicture>(params)
-            }
-            ProductMethod::SimulatorsWatch => {
-                decodes::<nessa_contract_machines::methods::SimulatorsWatch>(params)
-            }
-            ProductMethod::SimulatorsStart => {
-                decodes::<nessa_contract_machines::methods::SimulatorsStart>(params)
-            }
-            ProductMethod::SimulatorsStop => {
-                decodes::<nessa_contract_machines::methods::SimulatorsStop>(params)
-            }
-            ProductMethod::SimulatorsTap => {
-                decodes::<nessa_contract_machines::methods::SimulatorsTap>(params)
-            }
-            ProductMethod::SimulatorsDrag => {
-                decodes::<nessa_contract_machines::methods::SimulatorsDrag>(params)
-            }
-            ProductMethod::SimulatorsTouch => {
-                decodes::<nessa_contract_machines::methods::SimulatorsTouch>(params)
-            }
-            ProductMethod::SimulatorsFold => {
-                decodes::<nessa_contract_machines::methods::SimulatorsFold>(params)
-            }
-            ProductMethod::SimulatorsTurn => {
-                decodes::<nessa_contract_machines::methods::SimulatorsTurn>(params)
-            }
-            ProductMethod::SimulatorsGetLook => {
-                decodes::<nessa_contract_machines::methods::SimulatorsGetLook>(params)
-            }
-            ProductMethod::SimulatorsSetLook => {
-                decodes::<nessa_contract_machines::methods::SimulatorsSetLook>(params)
-            }
-            ProductMethod::SimulatorsType => {
-                decodes::<nessa_contract_machines::methods::SimulatorsType>(params)
-            }
-            ProductMethod::SimulatorsPress => {
-                decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
-            }
-            ProductMethod::SimulatorsRepair => {
-                decodes::<nessa_contract_machines::methods::SimulatorsRepair>(params)
-            }
-            ProductMethod::SimulatorsInstall => {
-                decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)
-            }
-            ProductMethod::SimulatorsCancelInstall => {
-                decodes::<nessa_contract_machines::methods::SimulatorsCancelInstall>(params)
-            }
-            ProductMethod::SessionsCreate => {
-                decodes::<nessa_contract_sessions::methods::SessionsCreate>(params)
-            }
-            ProductMethod::SessionsGet => {
-                decodes::<nessa_contract_sessions::methods::SessionsGet>(params)
-            }
-            ProductMethod::SessionsGetRecordsHead => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetRecordsHead>(params)
-            }
-            ProductMethod::SessionsListRecords => {
-                decodes::<nessa_contract_sessions::methods::SessionsListRecords>(params)
-            }
-            ProductMethod::SessionsList => {
-                decodes::<nessa_contract_sessions::methods::SessionsList>(params)
-            }
-            ProductMethod::SessionsListAll => {
-                decodes::<nessa_contract_sessions::methods::SessionsListAll>(params)
-            }
-            ProductMethod::SessionsSend => {
-                decodes::<nessa_contract_sessions::methods::SessionsSend>(params)
-            }
-            ProductMethod::SessionsSteer => {
-                decodes::<nessa_contract_sessions::methods::SessionsSteer>(params)
-            }
-            ProductMethod::TurnsRemove => {
-                decodes::<nessa_contract_sessions::methods::TurnsRemove>(params)
-            }
-            ProductMethod::TurnsStop => {
-                decodes::<nessa_contract_sessions::methods::TurnsStop>(params)
-            }
-            ProductMethod::SessionsGetReceipt => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetReceipt>(params)
-            }
-            ProductMethod::SessionsAddNote => {
-                decodes::<nessa_contract_sessions::methods::SessionsAddNote>(params)
-            }
-            ProductMethod::SessionsGetNote => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetNote>(params)
-            }
-            ProductMethod::ReviewsAnswer => {
-                decodes::<nessa_contract_sessions::methods::ReviewsAnswer>(params)
-            }
-            ProductMethod::ReviewsRead => {
-                decodes::<nessa_contract_sessions::methods::ReviewsRead>(params)
-            }
-            ProductMethod::QuestionsRead => {
-                decodes::<nessa_contract_sessions::methods::QuestionsRead>(params)
-            }
-            ProductMethod::QuestionsAnswer => {
-                decodes::<nessa_contract_sessions::methods::QuestionsAnswer>(params)
-            }
-            ProductMethod::ReviewsCancel => {
-                decodes::<nessa_contract_sessions::methods::ReviewsCancel>(params)
-            }
-            ProductMethod::SessionsClose => {
-                decodes::<nessa_contract_sessions::methods::SessionsClose>(params)
-            }
-            ProductMethod::SessionsArchive => {
-                decodes::<nessa_contract_sessions::methods::SessionsArchive>(params)
-            }
-            ProductMethod::SessionsUnarchive => {
-                decodes::<nessa_contract_sessions::methods::SessionsUnarchive>(params)
-            }
-            ProductMethod::SessionsSetCompanion => {
-                decodes::<nessa_contract_sessions::methods::SessionsSetCompanion>(params)
-            }
-            ProductMethod::SessionsRemoveCompanion => {
-                decodes::<nessa_contract_sessions::methods::SessionsRemoveCompanion>(params)
-            }
-            ProductMethod::SessionsRename => {
-                decodes::<nessa_contract_sessions::methods::SessionsRename>(params)
-            }
-            ProductMethod::SessionsListDecisions => {
-                decodes::<nessa_contract_sessions::methods::SessionsListDecisions>(params)
-            }
-            ProductMethod::DecisionsSetAutoPick => {
-                decodes::<nessa_contract_sessions::methods::DecisionsSetAutoPick>(params)
-            }
-            ProductMethod::DecisionsExplain => {
-                decodes::<nessa_contract_sessions::methods::DecisionsExplain>(params)
-            }
-            ProductMethod::DecisionsListSettled => {
-                decodes::<nessa_contract_sessions::methods::DecisionsListSettled>(params)
-            }
-            ProductMethod::DecisionsGetOverview => {
-                decodes::<nessa_contract_sessions::methods::DecisionsGetOverview>(params)
-            }
-            ProductMethod::DecisionsGetHelper => {
-                decodes::<nessa_contract_sessions::methods::DecisionsGetHelper>(params)
-            }
-            ProductMethod::DecisionsSetHelper => {
-                decodes::<nessa_contract_sessions::methods::DecisionsSetHelper>(params)
-            }
-            ProductMethod::DecisionsGetHelperQueue => {
-                decodes::<nessa_contract_sessions::methods::DecisionsGetHelperQueue>(params)
-            }
-            ProductMethod::DecisionsShowAnyway => {
-                decodes::<nessa_contract_sessions::methods::DecisionsShowAnyway>(params)
-            }
-            ProductMethod::DecisionsDeleteHelperNote => {
-                decodes::<nessa_contract_sessions::methods::DecisionsDeleteHelperNote>(params)
-            }
-            ProductMethod::ProjectsListRules => {
-                decodes::<nessa_contract_sessions::methods::ProjectsListRules>(params)
-            }
-            ProductMethod::ProjectsChangeRule => {
-                decodes::<nessa_contract_sessions::methods::ProjectsChangeRule>(params)
-            }
-            ProductMethod::SessionsDelete => {
-                decodes::<nessa_contract_sessions::methods::SessionsDelete>(params)
-            }
-            ProductMethod::SessionsReorderTurns => {
-                decodes::<nessa_contract_sessions::methods::SessionsReorderTurns>(params)
-            }
-            ProductMethod::AttachmentsBeginUpload => {
-                decodes::<nessa_contract_sessions::methods::AttachmentsBeginUpload>(params)
-            }
-            ProductMethod::AttachmentsWriteUpload => {
-                decodes::<nessa_contract_sessions::methods::AttachmentsWriteUpload>(params)
-            }
-            ProductMethod::SessionsSetApprovalMode => {
-                decodes::<nessa_contract_sessions::methods::SessionsSetApprovalMode>(params)
-            }
-            ProductMethod::SessionsGetCatalogHead => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetCatalogHead>(params)
-            }
-            ProductMethod::SessionsListCatalog => {
-                decodes::<nessa_contract_sessions::methods::SessionsListCatalog>(params)
-            }
-            ProductMethod::SessionsGetCatalogEntry => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetCatalogEntry>(params)
-            }
-            ProductMethod::SessionsFollowView => {
-                decodes::<nessa_contract_sessions::methods::SessionsFollowView>(params)
-            }
-            ProductMethod::TurnsFollowView => {
-                decodes::<nessa_contract_sessions::methods::TurnsFollowView>(params)
-            }
-            ProductMethod::SessionsFollowList => {
-                decodes::<nessa_contract_sessions::methods::SessionsFollowList>(params)
-            }
-            ProductMethod::PermissionRulesList => {
-                decodes::<nessa_contract_sessions::methods::PermissionRulesList>(params)
-            }
-            ProductMethod::PermissionRulesRevoke => {
-                decodes::<nessa_contract_sessions::methods::PermissionRulesRevoke>(params)
-            }
-            ProductMethod::ProjectsCreate => {
-                decodes::<nessa_contract_sessions::methods::ProjectsCreate>(params)
-            }
-            ProductMethod::ProjectsList => {
-                decodes::<nessa_contract_sessions::methods::ProjectsList>(params)
-            }
-            ProductMethod::ProjectsSetCoordinator => {
-                decodes::<nessa_contract_sessions::methods::ProjectsSetCoordinator>(params)
-            }
-            ProductMethod::ProjectsSetDefaults => {
-                decodes::<nessa_contract_sessions::methods::ProjectsSetDefaults>(params)
-            }
-            ProductMethod::ProjectsSetHome => {
-                decodes::<nessa_contract_sessions::methods::ProjectsSetHome>(params)
-            }
-            ProductMethod::ProjectsPackFolder => {
-                decodes::<nessa_contract_sessions::methods::ProjectsPackFolder>(params)
-            }
-            ProductMethod::ProjectsReadFolderPack => {
-                decodes::<nessa_contract_sessions::methods::ProjectsReadFolderPack>(params)
-            }
-            ProductMethod::ProjectsGetIcon => {
-                decodes::<nessa_contract_sessions::methods::ProjectsGetIcon>(params)
-            }
-            ProductMethod::ProjectsWriteFolderPack => {
-                decodes::<nessa_contract_sessions::methods::ProjectsWriteFolderPack>(params)
-            }
-            ProductMethod::ReplyStylesGet => {
-                decodes::<nessa_contract_sessions::methods::ReplyStylesGet>(params)
-            }
-            ProductMethod::ReplyStylesSet => {
-                decodes::<nessa_contract_sessions::methods::ReplyStylesSet>(params)
-            }
-            ProductMethod::StepAgentsGet => {
-                decodes::<nessa_contract_sessions::methods::StepAgentsGet>(params)
-            }
-            ProductMethod::StepAgentsSet => {
-                decodes::<nessa_contract_sessions::methods::StepAgentsSet>(params)
-            }
-            ProductMethod::SessionsFollow => {
-                decodes::<nessa_contract_sessions::methods::SessionsFollow>(params)
-            }
-            ProductMethod::SessionsGetEarlier => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetEarlier>(params)
-            }
-            ProductMethod::SessionsGetIdentity => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetIdentity>(params)
-            }
-            ProductMethod::SessionsGetTranscript => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetTranscript>(params)
-            }
-            ProductMethod::SessionsSearchTranscript => {
-                decodes::<nessa_contract_sessions::methods::SessionsSearchTranscript>(params)
-            }
-            ProductMethod::AttachmentsRead => {
-                decodes::<nessa_contract_sessions::methods::AttachmentsRead>(params)
-            }
-            ProductMethod::SessionsGetActiveTurn => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetActiveTurn>(params)
-            }
-            ProductMethod::SessionsSetModel => {
-                decodes::<nessa_contract_sessions::methods::SessionsSetModel>(params)
-            }
-            ProductMethod::SessionsSetAgent => {
-                decodes::<nessa_contract_sessions::methods::SessionsSetAgent>(params)
-            }
-            ProductMethod::SessionsStartFresh => {
-                decodes::<nessa_contract_sessions::methods::SessionsStartFresh>(params)
-            }
-            ProductMethod::SessionsGetWork => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetWork>(params)
-            }
-            ProductMethod::SessionsAddWork => {
-                decodes::<nessa_contract_sessions::methods::SessionsAddWork>(params)
-            }
-            ProductMethod::SessionsUndoWork => {
-                decodes::<nessa_contract_sessions::methods::SessionsUndoWork>(params)
-            }
-            ProductMethod::SessionsFork => {
-                decodes::<nessa_contract_sessions::methods::SessionsFork>(params)
-            }
-            ProductMethod::SessionsGetWebhookCursor => {
-                decodes::<nessa_contract_sessions::methods::SessionsGetWebhookCursor>(params)
-            }
-            ProductMethod::SessionsResetWebhookCursor => {
-                decodes::<nessa_contract_sessions::methods::SessionsResetWebhookCursor>(params)
-            }
-            ProductMethod::SessionsResetSandbox => {
-                decodes::<nessa_contract_sessions::methods::SessionsResetSandbox>(params)
-            }
-            ProductMethod::VoiceGetStatus => {
-                decodes::<nessa_contract_sessions::methods::VoiceGetStatus>(params)
-            }
-            ProductMethod::VoiceSetKey => {
-                decodes::<nessa_contract_sessions::methods::VoiceSetKey>(params)
-            }
-            ProductMethod::VoiceDeleteKey => {
-                decodes::<nessa_contract_sessions::methods::VoiceDeleteKey>(params)
-            }
-            ProductMethod::VoiceStartCall => {
-                decodes::<nessa_contract_sessions::methods::VoiceStartCall>(params)
-            }
-            ProductMethod::VoiceCallTool => {
-                decodes::<nessa_contract_sessions::methods::VoiceCallTool>(params)
-            }
-            ProductMethod::VoiceRenewCall => {
-                decodes::<nessa_contract_sessions::methods::VoiceRenewCall>(params)
-            }
-            ProductMethod::VoiceEndCall => {
-                decodes::<nessa_contract_sessions::methods::VoiceEndCall>(params)
-            }
-            ProductMethod::ChangesList => {
-                decodes::<nessa_contract_sessions::methods::ChangesList>(params)
-            }
-            ProductMethod::ChangesReadFile => {
-                decodes::<nessa_contract_sessions::methods::ChangesReadFile>(params)
-            }
-            ProductMethod::ChangesGetGuide => {
-                decodes::<nessa_contract_sessions::methods::ChangesGetGuide>(params)
-            }
-            ProductMethod::PullGuidesGet => {
-                decodes::<nessa_contract_sessions::methods::PullGuidesGet>(params)
-            }
-            ProductMethod::ChangesSetGuide => {
-                decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)
-            }
-            ProductMethod::ProjectFilesList => {
-                decodes::<nessa_contract_sessions::methods::ProjectFilesList>(params)
-            }
-            ProductMethod::ProjectFilesSearch => {
-                decodes::<nessa_contract_sessions::methods::ProjectFilesSearch>(params)
-            }
-            ProductMethod::ProjectFilesRead => {
-                decodes::<nessa_contract_sessions::methods::ProjectFilesRead>(params)
-            }
-            ProductMethod::ProjectFilesGetBranch => {
-                decodes::<nessa_contract_sessions::methods::ProjectFilesGetBranch>(params)
-            }
-            ProductMethod::ProjectsListBranches => {
-                decodes::<nessa_contract_sessions::methods::ProjectsListBranches>(params)
-            }
-            ProductMethod::SessionsSetProfile => {
-                decodes::<nessa_contract_sessions::methods::SessionsSetProfile>(params)
-            }
-            ProductMethod::IssueProvidersCloseIssue => {
-                decodes::<nessa_contract_work::methods::IssueProvidersCloseIssue>(params)
-            }
-            ProductMethod::IssueProvidersCheck => {
-                decodes::<nessa_contract_work::methods::IssueProvidersCheck>(params)
-            }
-            ProductMethod::ArtifactsRead => {
-                decodes::<nessa_contract_work::methods::ArtifactsRead>(params)
-            }
-            ProductMethod::ArtifactsGet => {
-                decodes::<nessa_contract_work::methods::ArtifactsGet>(params)
-            }
-            ProductMethod::ArtifactsListVersions => {
-                decodes::<nessa_contract_work::methods::ArtifactsListVersions>(params)
-            }
-            ProductMethod::ArtifactsList => {
-                decodes::<nessa_contract_work::methods::ArtifactsList>(params)
-            }
-            ProductMethod::ArtifactsMarkOpened => {
-                decodes::<nessa_contract_work::methods::ArtifactsMarkOpened>(params)
-            }
-            ProductMethod::ArtifactsAddVersion => {
-                decodes::<nessa_contract_work::methods::ArtifactsAddVersion>(params)
-            }
-            ProductMethod::ArtifactsCreate => {
-                decodes::<nessa_contract_work::methods::ArtifactsCreate>(params)
-            }
-            ProductMethod::RecordsList => {
-                decodes::<nessa_contract_work::methods::RecordsList>(params)
-            }
-            ProductMethod::RecordsFollow => {
-                decodes::<nessa_contract_work::methods::RecordsFollow>(params)
-            }
-            ProductMethod::RecordsGet => {
-                decodes::<nessa_contract_work::methods::RecordsGet>(params)
-            }
-            ProductMethod::RecordsSet => {
-                decodes::<nessa_contract_work::methods::RecordsSet>(params)
-            }
-            ProductMethod::RecordsDelete => {
-                decodes::<nessa_contract_work::methods::RecordsDelete>(params)
-            }
-            ProductMethod::ArtifactsListComments => {
-                decodes::<nessa_contract_work::methods::ArtifactsListComments>(params)
-            }
-            ProductMethod::ArtifactsListReplies => {
-                decodes::<nessa_contract_work::methods::ArtifactsListReplies>(params)
-            }
-            ProductMethod::ArtifactsAddComment => {
-                decodes::<nessa_contract_work::methods::ArtifactsAddComment>(params)
-            }
-            ProductMethod::ArtifactsAddReply => {
-                decodes::<nessa_contract_work::methods::ArtifactsAddReply>(params)
-            }
-            ProductMethod::ArtifactsResolveComment => {
-                decodes::<nessa_contract_work::methods::ArtifactsResolveComment>(params)
-            }
-            ProductMethod::McpAppsCallTool => {
-                decodes::<nessa_contract_work::methods::McpAppsCallTool>(params)
-            }
-            ProductMethod::McpAppsGetResource => {
-                decodes::<nessa_contract_work::methods::McpAppsGetResource>(params)
-            }
-            ProductMethod::McpAppsRelease => {
-                decodes::<nessa_contract_work::methods::McpAppsRelease>(params)
-            }
-            ProductMethod::McpAppsSendMessage => {
-                decodes::<nessa_contract_work::methods::McpAppsSendMessage>(params)
-            }
-            ProductMethod::McpAppsSetModelContext => {
-                decodes::<nessa_contract_work::methods::McpAppsSetModelContext>(params)
-            }
-            ProductMethod::McpServersList => {
-                decodes::<nessa_contract_work::methods::McpServersList>(params)
-            }
-            ProductMethod::McpServersSave => {
-                decodes::<nessa_contract_work::methods::McpServersSave>(params)
-            }
-            ProductMethod::McpServersDelete => {
-                decodes::<nessa_contract_work::methods::McpServersDelete>(params)
-            }
-            ProductMethod::McpServersCheck => {
-                decodes::<nessa_contract_work::methods::McpServersCheck>(params)
-            }
-            ProductMethod::McpServersAuthorize => {
-                decodes::<nessa_contract_work::methods::McpServersAuthorize>(params)
-            }
-            ProductMethod::McpServersRevoke => {
-                decodes::<nessa_contract_work::methods::McpServersRevoke>(params)
-            }
-            ProductMethod::PluginsListTrusted => {
-                decodes::<nessa_contract_work::methods::PluginsListTrusted>(params)
-            }
-            ProductMethod::PluginsRevokeTrust => {
-                decodes::<nessa_contract_work::methods::PluginsRevokeTrust>(params)
-            }
-            ProductMethod::PluginsCreateStarter => {
-                decodes::<nessa_contract_work::methods::PluginsCreateStarter>(params)
-            }
-            ProductMethod::PluginsReview => {
-                decodes::<nessa_contract_work::methods::PluginsReview>(params)
-            }
-            ProductMethod::PluginsInstall => {
-                decodes::<nessa_contract_work::methods::PluginsInstall>(params)
-            }
-            ProductMethod::PluginsUpdate => {
-                decodes::<nessa_contract_work::methods::PluginsUpdate>(params)
-            }
-            ProductMethod::PluginsList => {
-                decodes::<nessa_contract_work::methods::PluginsList>(params)
-            }
-            ProductMethod::PluginsGetPackage => {
-                decodes::<nessa_contract_work::methods::PluginsGetPackage>(params)
-            }
-            ProductMethod::PluginsListCatalog => {
-                decodes::<nessa_contract_work::methods::PluginsListCatalog>(params)
-            }
-            ProductMethod::PluginsGetCatalogPackage => {
-                decodes::<nessa_contract_work::methods::PluginsGetCatalogPackage>(params)
-            }
-            ProductMethod::PluginsUninstall => {
-                decodes::<nessa_contract_work::methods::PluginsUninstall>(params)
-            }
-            ProductMethod::PluginsSetVersionApproved => {
-                decodes::<nessa_contract_work::methods::PluginsSetVersionApproved>(params)
-            }
-            ProductMethod::PluginsSetSourceBlocked => {
-                decodes::<nessa_contract_work::methods::PluginsSetSourceBlocked>(params)
-            }
-            ProductMethod::PluginsSetPinned => {
-                decodes::<nessa_contract_work::methods::PluginsSetPinned>(params)
-            }
-            ProductMethod::PluginsGetPermissions => {
-                decodes::<nessa_contract_work::methods::PluginsGetPermissions>(params)
-            }
-            ProductMethod::PluginsSetPermission => {
-                decodes::<nessa_contract_work::methods::PluginsSetPermission>(params)
-            }
-            ProductMethod::PluginsIssueCredential => {
-                decodes::<nessa_contract_work::methods::PluginsIssueCredential>(params)
-            }
-            ProductMethod::PluginsRevokeCredentials => {
-                decodes::<nessa_contract_work::methods::PluginsRevokeCredentials>(params)
-            }
-            ProductMethod::PluginsStopSessions => {
-                decodes::<nessa_contract_work::methods::PluginsStopSessions>(params)
-            }
-            ProductMethod::PluginsBeginTransfer => {
-                decodes::<nessa_contract_work::methods::PluginsBeginTransfer>(params)
-            }
-            ProductMethod::PluginsWriteTransfer => {
-                decodes::<nessa_contract_work::methods::PluginsWriteTransfer>(params)
-            }
-            ProductMethod::PluginsReadTransfer => {
-                decodes::<nessa_contract_work::methods::PluginsReadTransfer>(params)
-            }
-            ProductMethod::GithubSetLiveEvents => {
-                decodes::<nessa_contract_work::methods::GithubSetLiveEvents>(params)
-            }
-            ProductMethod::GithubGetStatus => {
-                decodes::<nessa_contract_work::methods::GithubGetStatus>(params)
-            }
-            ProductMethod::GithubConnect => {
-                decodes::<nessa_contract_work::methods::GithubConnect>(params)
-            }
-            ProductMethod::GithubCancelConnect => {
-                decodes::<nessa_contract_work::methods::GithubCancelConnect>(params)
-            }
-            ProductMethod::GithubDisconnect => {
-                decodes::<nessa_contract_work::methods::GithubDisconnect>(params)
-            }
-            ProductMethod::GithubListRepositories => {
-                decodes::<nessa_contract_work::methods::GithubListRepositories>(params)
-            }
-            ProductMethod::GithubGetFeed => {
-                decodes::<nessa_contract_work::methods::GithubGetFeed>(params)
-            }
-            ProductMethod::GithubListIssues => {
-                decodes::<nessa_contract_work::methods::GithubListIssues>(params)
-            }
-            ProductMethod::GithubGetDescription => {
-                decodes::<nessa_contract_work::methods::GithubGetDescription>(params)
-            }
-            ProductMethod::GithubFindPull => {
-                decodes::<nessa_contract_work::methods::GithubFindPull>(params)
-            }
-            ProductMethod::GithubGetPull => {
-                decodes::<nessa_contract_work::methods::GithubGetPull>(params)
-            }
-            ProductMethod::GithubListPullFiles => {
-                decodes::<nessa_contract_work::methods::GithubListPullFiles>(params)
-            }
-            ProductMethod::GithubMergePull => {
-                decodes::<nessa_contract_work::methods::GithubMergePull>(params)
-            }
-            ProductMethod::GithubCreateIssue => {
-                decodes::<nessa_contract_work::methods::GithubCreateIssue>(params)
-            }
-            ProductMethod::GithubListComments => {
-                decodes::<nessa_contract_work::methods::GithubListComments>(params)
-            }
-            ProductMethod::GithubAddComment => {
-                decodes::<nessa_contract_work::methods::GithubAddComment>(params)
-            }
-            ProductMethod::GithubAddReaction => {
-                decodes::<nessa_contract_work::methods::GithubAddReaction>(params)
-            }
-            ProductMethod::GithubRemoveReaction => {
-                decodes::<nessa_contract_work::methods::GithubRemoveReaction>(params)
-            }
-            ProductMethod::IssuesCreate => {
-                decodes::<nessa_contract_work::methods::IssuesCreate>(params)
-            }
-            ProductMethod::IssuesList => {
-                decodes::<nessa_contract_work::methods::IssuesList>(params)
-            }
-            ProductMethod::IssuesGet => decodes::<nessa_contract_work::methods::IssuesGet>(params),
-            ProductMethod::IssuesOpenSlot => {
-                decodes::<nessa_contract_work::methods::IssuesOpenSlot>(params)
-            }
-            ProductMethod::IssuesCallSlot => {
-                decodes::<nessa_contract_work::methods::IssuesCallSlot>(params)
-            }
-            ProductMethod::IssuesCloseSlot => {
-                decodes::<nessa_contract_work::methods::IssuesCloseSlot>(params)
-            }
-            ProductMethod::IssuesGetText => {
-                decodes::<nessa_contract_work::methods::IssuesGetText>(params)
-            }
-            ProductMethod::IssuesUpdate => {
-                decodes::<nessa_contract_work::methods::IssuesUpdate>(params)
-            }
-            ProductMethod::IssuesSetStatus => {
-                decodes::<nessa_contract_work::methods::IssuesSetStatus>(params)
-            }
-            ProductMethod::IssuesSetLead => {
-                decodes::<nessa_contract_work::methods::IssuesSetLead>(params)
-            }
-            ProductMethod::IssuesSetHelper => {
-                decodes::<nessa_contract_work::methods::IssuesSetHelper>(params)
-            }
-            ProductMethod::IssuesAddComment => {
-                decodes::<nessa_contract_work::methods::IssuesAddComment>(params)
-            }
-            ProductMethod::IssuesSetExternalLink => {
-                decodes::<nessa_contract_work::methods::IssuesSetExternalLink>(params)
-            }
-            ProductMethod::IssuesGetSource => {
-                decodes::<nessa_contract_work::methods::IssuesGetSource>(params)
-            }
-            ProductMethod::IssuesSetSource => {
-                decodes::<nessa_contract_work::methods::IssuesSetSource>(params)
-            }
-            ProductMethod::IssuesSyncSource => {
-                decodes::<nessa_contract_work::methods::IssuesSyncSource>(params)
-            }
-            ProductMethod::IssuesGetGithub => {
-                decodes::<nessa_contract_work::methods::IssuesGetGithub>(params)
-            }
-            ProductMethod::IssuesFollow => {
-                decodes::<nessa_contract_work::methods::IssuesFollow>(params)
-            }
-            ProductMethod::IssuesListChildren => {
-                decodes::<nessa_contract_work::methods::IssuesListChildren>(params)
-            }
-            ProductMethod::ArtifactsCreateBlank => {
-                decodes::<nessa_contract_work::methods::ArtifactsCreateBlank>(params)
-            }
-            ProductMethod::ArtifactsRename => {
-                decodes::<nessa_contract_work::methods::ArtifactsRename>(params)
-            }
-            ProductMethod::ArtifactsMove => {
-                decodes::<nessa_contract_work::methods::ArtifactsMove>(params)
-            }
-            ProductMethod::ArtifactsDelete => {
-                decodes::<nessa_contract_work::methods::ArtifactsDelete>(params)
-            }
-            ProductMethod::ArtifactsListSessions => {
-                decodes::<nessa_contract_work::methods::ArtifactsListSessions>(params)
-            }
-            ProductMethod::ArtifactsLinkSession => {
-                decodes::<nessa_contract_work::methods::ArtifactsLinkSession>(params)
-            }
-            ProductMethod::ArtifactsUnlinkSession => {
-                decodes::<nessa_contract_work::methods::ArtifactsUnlinkSession>(params)
-            }
-            ProductMethod::ArtifactsFollow => {
-                decodes::<nessa_contract_work::methods::ArtifactsFollow>(params)
-            }
-            ProductMethod::FoldersList => {
-                decodes::<nessa_contract_work::methods::FoldersList>(params)
-            }
-            ProductMethod::FoldersCreate => {
-                decodes::<nessa_contract_work::methods::FoldersCreate>(params)
-            }
-            ProductMethod::FoldersRename => {
-                decodes::<nessa_contract_work::methods::FoldersRename>(params)
-            }
-            ProductMethod::FoldersMove => {
-                decodes::<nessa_contract_work::methods::FoldersMove>(params)
-            }
-            ProductMethod::FoldersDelete => {
-                decodes::<nessa_contract_work::methods::FoldersDelete>(params)
-            }
-            ProductMethod::WorkflowsList => {
-                decodes::<nessa_contract_work::methods::WorkflowsList>(params)
-            }
-            ProductMethod::WorkflowsFollowList => {
-                decodes::<nessa_contract_work::methods::WorkflowsFollowList>(params)
-            }
-            ProductMethod::WorkflowsGet => {
-                decodes::<nessa_contract_work::methods::WorkflowsGet>(params)
-            }
-            ProductMethod::WorkflowsSave => {
-                decodes::<nessa_contract_work::methods::WorkflowsSave>(params)
-            }
-            ProductMethod::WorkflowsDelete => {
-                decodes::<nessa_contract_work::methods::WorkflowsDelete>(params)
-            }
-            ProductMethod::WorkflowsRunScript => {
-                decodes::<nessa_contract_work::methods::WorkflowsRunScript>(params)
-            }
-            ProductMethod::WorkflowRunsList => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsList>(params)
-            }
-            ProductMethod::WorkflowRunsFollowList => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsFollowList>(params)
-            }
-            ProductMethod::WorkflowRunsGet => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsGet>(params)
-            }
-            ProductMethod::WorkflowRunsFollowView => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsFollowView>(params)
-            }
-            ProductMethod::WorkflowRunsGetStep => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsGetStep>(params)
-            }
-            ProductMethod::WorkflowRunsStart => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsStart>(params)
-            }
-            ProductMethod::WorkflowRunsAnswer => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsAnswer>(params)
-            }
-            ProductMethod::WorkflowRunsStop => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsStop>(params)
-            }
-            ProductMethod::WorkflowRunsRetry => {
-                decodes::<nessa_contract_work::methods::WorkflowRunsRetry>(params)
-            }
-            ProductMethod::CloudGetStatus => {
-                decodes::<nessa_contract_cloud::methods::CloudGetStatus>(params)
-            }
-            ProductMethod::CloudSignIn => {
-                decodes::<nessa_contract_cloud::methods::CloudSignIn>(params)
-            }
-            ProductMethod::CloudCancelSignIn => {
-                decodes::<nessa_contract_cloud::methods::CloudCancelSignIn>(params)
-            }
-            ProductMethod::CloudDisconnect => {
-                decodes::<nessa_contract_cloud::methods::CloudDisconnect>(params)
-            }
-            ProductMethod::WebhooksList => {
-                decodes::<nessa_contract_cloud::methods::WebhooksList>(params)
-            }
-            ProductMethod::WebhooksCreate => {
-                decodes::<nessa_contract_cloud::methods::WebhooksCreate>(params)
-            }
-            ProductMethod::WebhooksSetSigningSecret => {
-                decodes::<nessa_contract_cloud::methods::WebhooksSetSigningSecret>(params)
-            }
-            ProductMethod::WebhooksRevoke => {
-                decodes::<nessa_contract_cloud::methods::WebhooksRevoke>(params)
-            }
-            ProductMethod::WebhooksListDeadLetters => {
-                decodes::<nessa_contract_cloud::methods::WebhooksListDeadLetters>(params)
-            }
-            ProductMethod::WebhooksRemoveDeadLetter => {
-                decodes::<nessa_contract_cloud::methods::WebhooksRemoveDeadLetter>(params)
-            }
-            ProductMethod::DocsJoin => decodes::<nessa_contract_cloud::methods::DocsJoin>(params),
-            ProductMethod::DocsKeep => decodes::<nessa_contract_cloud::methods::DocsKeep>(params),
-            ProductMethod::DocsGetPersonKey => {
-                decodes::<nessa_contract_cloud::methods::DocsGetPersonKey>(params)
-            }
-            ProductMethod::DocsGetPart => {
-                decodes::<nessa_contract_cloud::methods::DocsGetPart>(params)
-            }
-            ProductMethod::DocsChange => {
-                decodes::<nessa_contract_cloud::methods::DocsChange>(params)
-            }
-            ProductMethod::DocsSetPresence => {
-                decodes::<nessa_contract_cloud::methods::DocsSetPresence>(params)
-            }
-            ProductMethod::DocsSaveVersion => {
-                decodes::<nessa_contract_cloud::methods::DocsSaveVersion>(params)
-            }
-            ProductMethod::DocsLeave => decodes::<nessa_contract_cloud::methods::DocsLeave>(params),
-            ProductMethod::PagesList => decodes::<nessa_contract_cloud::methods::PagesList>(params),
-            ProductMethod::PagesFindByArtifact => {
-                decodes::<nessa_contract_cloud::methods::PagesFindByArtifact>(params)
-            }
-            ProductMethod::PagesGet => decodes::<nessa_contract_cloud::methods::PagesGet>(params),
-            ProductMethod::PagesListReleases => {
-                decodes::<nessa_contract_cloud::methods::PagesListReleases>(params)
-            }
-            ProductMethod::PagesListSaves => {
-                decodes::<nessa_contract_cloud::methods::PagesListSaves>(params)
-            }
-            ProductMethod::PagesListVisits => {
-                decodes::<nessa_contract_cloud::methods::PagesListVisits>(params)
-            }
-            ProductMethod::PagesPublish => {
-                decodes::<nessa_contract_cloud::methods::PagesPublish>(params)
-            }
-            ProductMethod::PagesRestoreRelease => {
-                decodes::<nessa_contract_cloud::methods::PagesRestoreRelease>(params)
-            }
-            ProductMethod::PagesRestoreSave => {
-                decodes::<nessa_contract_cloud::methods::PagesRestoreSave>(params)
-            }
-            ProductMethod::PagesSetAccess => {
-                decodes::<nessa_contract_cloud::methods::PagesSetAccess>(params)
-            }
-            ProductMethod::PagesReplaceLink => {
-                decodes::<nessa_contract_cloud::methods::PagesReplaceLink>(params)
-            }
-            ProductMethod::PagesSetOptions => {
-                decodes::<nessa_contract_cloud::methods::PagesSetOptions>(params)
-            }
-            ProductMethod::PagesSetLive => {
-                decodes::<nessa_contract_cloud::methods::PagesSetLive>(params)
-            }
-            ProductMethod::PagesUnpublish => {
-                decodes::<nessa_contract_cloud::methods::PagesUnpublish>(params)
-            }
-            ProductMethod::PagesDelete => {
-                decodes::<nessa_contract_cloud::methods::PagesDelete>(params)
-            }
-            ProductMethod::PagesInvite => {
-                decodes::<nessa_contract_cloud::methods::PagesInvite>(params)
-            }
-            ProductMethod::PagesSetRole => {
-                decodes::<nessa_contract_cloud::methods::PagesSetRole>(params)
-            }
-            ProductMethod::PagesRemovePerson => {
-                decodes::<nessa_contract_cloud::methods::PagesRemovePerson>(params)
-            }
-            ProductMethod::PagesPublishDraft => {
-                decodes::<nessa_contract_cloud::methods::PagesPublishDraft>(params)
-            }
-            ProductMethod::PagesCloseDraft => {
-                decodes::<nessa_contract_cloud::methods::PagesCloseDraft>(params)
-            }
-            ProductMethod::PagesListPeople => {
-                decodes::<nessa_contract_cloud::methods::PagesListPeople>(params)
-            }
-            ProductMethod::PagesCopy => decodes::<nessa_contract_cloud::methods::PagesCopy>(params),
-            ProductMethod::PagesCreateArtifact => {
-                decodes::<nessa_contract_cloud::methods::PagesCreateArtifact>(params)
-            }
-            ProductMethod::PagesGetStanding => {
-                decodes::<nessa_contract_cloud::methods::PagesGetStanding>(params)
-            }
-            ProductMethod::CopiesGetStatus => {
-                decodes::<nessa_contract_cloud::methods::CopiesGetStatus>(params)
-            }
-            ProductMethod::CopiesSet => decodes::<nessa_contract_cloud::methods::CopiesSet>(params),
-            ProductMethod::CopiesSetArtifact => {
-                decodes::<nessa_contract_cloud::methods::CopiesSetArtifact>(params)
-            }
-            ProductMethod::CopiesListComputers => {
-                decodes::<nessa_contract_cloud::methods::CopiesListComputers>(params)
-            }
-            ProductMethod::CopiesList => {
-                decodes::<nessa_contract_cloud::methods::CopiesList>(params)
-            }
-            ProductMethod::CopiesFind => {
-                decodes::<nessa_contract_cloud::methods::CopiesFind>(params)
-            }
-            ProductMethod::CopiesRead => {
-                decodes::<nessa_contract_cloud::methods::CopiesRead>(params)
-            }
-            ProductMethod::CloudDevicesList => {
-                decodes::<nessa_contract_cloud::methods::CloudDevicesList>(params)
-            }
-            ProductMethod::CloudDevicesSignOut => {
-                decodes::<nessa_contract_cloud::methods::CloudDevicesSignOut>(params)
-            }
-            ProductMethod::CloudGetUsage => {
-                decodes::<nessa_contract_cloud::methods::CloudGetUsage>(params)
-            }
-            ProductMethod::ConnectionAuthenticate => {
-                decodes::<nessa_contract_desk::methods::ConnectionAuthenticate>(params)
-            }
-            ProductMethod::ConnectionGet => {
-                decodes::<nessa_contract_desk::methods::ConnectionGet>(params)
-            }
-            ProductMethod::ConnectionRefresh => {
-                decodes::<nessa_contract_desk::methods::ConnectionRefresh>(params)
-            }
-            ProductMethod::GatewayGetHealth => {
-                decodes::<nessa_contract_desk::methods::GatewayGetHealth>(params)
-            }
-            ProductMethod::GatewayGetReach => {
-                decodes::<nessa_contract_desk::methods::GatewayGetReach>(params)
-            }
-            ProductMethod::GatewayGetActivity => {
-                decodes::<nessa_contract_desk::methods::GatewayGetActivity>(params)
-            }
-            ProductMethod::GatewayDrain => {
-                decodes::<nessa_contract_desk::methods::GatewayDrain>(params)
-            }
-            ProductMethod::GatewayReopen => {
-                decodes::<nessa_contract_desk::methods::GatewayReopen>(params)
-            }
-            ProductMethod::WindowOpenTab => {
-                decodes::<nessa_contract_desk::methods::WindowOpenTab>(params)
-            }
-            ProductMethod::WindowShow => {
-                decodes::<nessa_contract_desk::methods::WindowShow>(params)
-            }
-            ProductMethod::FollowsStop => {
-                decodes::<nessa_contract_desk::methods::FollowsStop>(params)
-            }
-            ProductMethod::GatewaySetAutoContinue => {
-                decodes::<nessa_contract_desk::methods::GatewaySetAutoContinue>(params)
-            }
-            ProductMethod::WindowPublish => {
-                decodes::<nessa_contract_desk::methods::WindowPublish>(params)
-            }
-            ProductMethod::WindowAnswer => {
-                decodes::<nessa_contract_desk::methods::WindowAnswer>(params)
-            }
-            ProductMethod::WindowAnswerScreen => {
-                decodes::<nessa_contract_desk::methods::WindowAnswerScreen>(params)
-            }
-            ProductMethod::WindowGet => decodes::<nessa_contract_desk::methods::WindowGet>(params),
-            ProductMethod::WindowArrange => {
-                decodes::<nessa_contract_desk::methods::WindowArrange>(params)
-            }
-            ProductMethod::WindowClosePane => {
-                decodes::<nessa_contract_desk::methods::WindowClosePane>(params)
-            }
-            ProductMethod::PreviewsOpen => {
-                decodes::<nessa_contract_desk::methods::PreviewsOpen>(params)
-            }
-            ProductMethod::TerminalsOpen => {
-                decodes::<nessa_contract_desk::methods::TerminalsOpen>(params)
-            }
-            ProductMethod::TerminalsList => {
-                decodes::<nessa_contract_desk::methods::TerminalsList>(params)
-            }
-            ProductMethod::TerminalsAttach => {
-                decodes::<nessa_contract_desk::methods::TerminalsAttach>(params)
-            }
-            ProductMethod::TerminalsFocus => {
-                decodes::<nessa_contract_desk::methods::TerminalsFocus>(params)
-            }
-            ProductMethod::TerminalsFit => {
-                decodes::<nessa_contract_desk::methods::TerminalsFit>(params)
-            }
-            ProductMethod::TerminalsDetach => {
-                decodes::<nessa_contract_desk::methods::TerminalsDetach>(params)
-            }
-            ProductMethod::TerminalsWrite => {
-                decodes::<nessa_contract_desk::methods::TerminalsWrite>(params)
-            }
-            ProductMethod::TerminalsGetHistory => {
-                decodes::<nessa_contract_desk::methods::TerminalsGetHistory>(params)
-            }
-            ProductMethod::TerminalsGetText => {
-                decodes::<nessa_contract_desk::methods::TerminalsGetText>(params)
-            }
-            ProductMethod::TerminalsClose => {
-                decodes::<nessa_contract_desk::methods::TerminalsClose>(params)
-            }
-            ProductMethod::TerminalsRename => {
-                decodes::<nessa_contract_desk::methods::TerminalsRename>(params)
-            }
-            ProductMethod::TerminalsGetResumeSettings => {
-                decodes::<nessa_contract_desk::methods::TerminalsGetResumeSettings>(params)
-            }
-            ProductMethod::TerminalsSetResumeSettings => {
-                decodes::<nessa_contract_desk::methods::TerminalsSetResumeSettings>(params)
-            }
-            ProductMethod::TerminalsDeleteSaved => {
-                decodes::<nessa_contract_desk::methods::TerminalsDeleteSaved>(params)
-            }
-            ProductMethod::LocalPagesRequest => {
-                decodes::<nessa_contract_desk::methods::LocalPagesRequest>(params)
-            }
-            ProductMethod::LocalPagesRead => {
-                decodes::<nessa_contract_desk::methods::LocalPagesRead>(params)
-            }
-            ProductMethod::WindowPublishBrowserPages => {
-                decodes::<nessa_contract_desk::methods::WindowPublishBrowserPages>(params)
-            }
-            ProductMethod::BrowserPagesList => {
-                decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
-            }
-            ProductMethod::BookmarksList => {
-                decodes::<nessa_contract_desk::methods::BookmarksList>(params)
-            }
-            ProductMethod::BookmarksFollow => {
-                decodes::<nessa_contract_desk::methods::BookmarksFollow>(params)
-            }
-            ProductMethod::BookmarksChange => {
-                decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
-            }
-            ProductMethod::ServicesList => {
-                decodes::<nessa_contract_services::methods::ServicesList>(params)
-            }
-            ProductMethod::ServicesStart => {
-                decodes::<nessa_contract_services::methods::ServicesStart>(params)
-            }
-            ProductMethod::ServicesStop => {
-                decodes::<nessa_contract_services::methods::ServicesStop>(params)
-            }
-            ProductMethod::ServicesRemove => {
-                decodes::<nessa_contract_services::methods::ServicesRemove>(params)
-            }
-            ProductMethod::ServicesGetLog => {
-                decodes::<nessa_contract_services::methods::ServicesGetLog>(params)
-            }
-        }
+        (META[self as usize].decodes)(params)
     }
 }
 
-const fn within<M: Method>() -> TimeLimit {
-    M::ANSWERED_WITHIN
+fn not_set_up_route<M: Method>(routes: Routes) -> Routes {
+    routes.not_set_up::<M>()
 }
 
 #[cfg(test)]

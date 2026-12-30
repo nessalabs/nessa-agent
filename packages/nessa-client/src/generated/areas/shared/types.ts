@@ -97,6 +97,11 @@ export interface NotAllowedDetails {
   /** The method is open to no app, whatever its rights. */
   closed?: true
 }
+/** Attached to a refusal coded revision_moved. */
+export interface RevisionConflictDetails {
+  /** The current revision. Read or list again before retrying the change. */
+  revision: number
+}
 /** Connection termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A connection bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
 export const ConnectionCloseReason = {
   AuthenticationFailed: "authentication_failed",

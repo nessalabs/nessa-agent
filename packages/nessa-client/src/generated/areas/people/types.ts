@@ -102,7 +102,7 @@ export interface OrganizationSetPolicyResult {
   /** The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision. */
   revision: number
 }
-/** Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_moved: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). unavailable: the registry could not be read or written. organization_policy_limit_reached: the registry is full. */
+/** Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_moved: the registry moved past the revision the change named (details: RevisionConflictDetails). unavailable: the registry could not be read or written. organization_policy_limit_reached: the registry is full. */
 export const OrganizationPolicyErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -858,12 +858,7 @@ export interface GroupChangeResult {
   /** The group the change was about; for groups.create, the new group's id. */
   groupId: string
 }
-/** Attached to a refusal coded revision_moved. */
-export interface GroupRevisionConflictDetails {
-  /** The registry revision now. List again before making the change again. */
-  revision: number
-}
-/** Why the gateway refused a group method. Nothing changed, except that unavailable may come after the change was saved: the refusal's `applied` says which. invalid_request: a name or id that is not one a group holds. revision_moved: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns projects, sessions or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_member_exists and group_not_member: the membership is already in, or not in, the group. group_limit_reached: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method. Nothing changed, except that unavailable may come after the change was saved: the refusal's `applied` says which. invalid_request: a name or id that is not one a group holds. revision_moved: the registry moved past the revision the change named (details: RevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns projects, sessions or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_member_exists and group_not_member: the membership is already in, or not in, the group. group_limit_reached: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -882,7 +877,7 @@ export const GroupErrorCode = {
   Unavailable: "unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_moved: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: people.rename: no active human of the caller's organization has that id; people.remove, people.restore and people.setRole: the roster let no such person in. person_limit_reached: the registry keeps no more renames, or no more waiting invites. unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (organization.getMembershipSource says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: people.restore named a person who is not removed, or people.setRole a person who is. person_last_admin: people.remove or people.setRole would leave the organization with no admin; make someone else an admin first. */
+/** Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_moved: the registry moved past the revision the rename named (details: RevisionConflictDetails). person_not_found: people.rename: no active human of the caller's organization has that id; people.remove, people.restore and people.setRole: the roster let no such person in. person_limit_reached: the registry keeps no more renames, or no more waiting invites. unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (organization.getMembershipSource says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: people.restore named a person who is not removed, or people.setRole a person who is. person_last_admin: people.remove or people.setRole would leave the organization with no admin; make someone else an admin first. */
 export const PersonErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -1562,7 +1557,7 @@ export interface ConnectorsCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_moved: the connectors.list revision moved (details: ConnectorRevisionConflictDetails). not_allowed: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_moved: the connectors.list revision moved (details: RevisionConflictDetails). not_allowed: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -1604,11 +1599,6 @@ export interface ConnectorRefParams {
   /** A team or org connector id. */
   connectorId: string
 }
-/** Attached to a refusal coded revision_moved. */
-export interface ConnectorRevisionConflictDetails {
-  /** The revision now. Call connectors.list again before making the change again. */
-  revision: number
-}
 /** ready: a token is usable. needs_consent: never authorized, revoked, or a refresh could not complete (a leader change inside a refresh ends here, by design). consent_pending: an attempt is open. not_required: the server accepted a probe with no credentials. unavailable: the store could not be read. */
 export const ConnectorStatus = {
   Ready: "ready",
@@ -1640,7 +1630,7 @@ export interface ProfileConnectorParams {
   /** A team or org connector id. */
   connectorId: string
 }
-/** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_moved: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: sessions are still bound to the profile. profile_limit_reached: the organization already holds 256 profiles, or the profile 32 connectors. unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. not_allowed: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
+/** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_moved: the organization's profiles moved past the revision the change named (details: RevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: sessions are still bound to the profile. profile_limit_reached: the organization already holds 256 profiles, or the profile 32 connectors. unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. not_allowed: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
 export const ProfileErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionMoved: "revision_moved",
@@ -1693,11 +1683,6 @@ export interface AgentProfilesDeleteParams {
   ifRevision: number
   /** A profile id. */
   profileId: string
-}
-/** Attached to a refusal coded revision_moved. */
-export interface ProfileRevisionConflictDetails {
-  /** The revision now. Call agentProfiles.list again before making the change again. */
-  revision: number
 }
 /** Create a profile (profileId absent) or replace one's name, agent, model and approval mode. Connectors are attached separately. The caller must be in the owning group, or an organization admin; for an organization-owned profile, an admin. */
 export interface AgentProfilesSaveParams {
