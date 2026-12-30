@@ -42,12 +42,16 @@ impl FirstLine {
                 }
                 _ if unseen > 0 => false,
                 Event::Text(text) if in_code => {
-                    let (first, more) = match text.split_once('\n') {
-                        Some((first, _)) => (first, true),
-                        None => (text.as_ref(), false),
-                    };
-                    line.push_str(first);
-                    more
+                    let mut lines = text.split('\n');
+                    line.push_str(lines.next().unwrap_or_default());
+                    for next in lines {
+                        if let Some(found) = Self::new(&line) {
+                            return Some(found);
+                        }
+                        line.clear();
+                        line.push_str(next);
+                    }
+                    false
                 }
                 Event::Text(text) | Event::Code(text) => {
                     line.push_str(text);

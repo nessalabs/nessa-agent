@@ -16,7 +16,10 @@ export function commentPlace(
   if (!seen) return undefined
   const there = source === saved ? span : spanOfAnchor(saved, seen)
   const anchor = there && anchorOfSpan(saved, there, limits)
-  const same = anchor?.prefix === seen.prefix || anchor?.suffix === seen.suffix
+  const isOnly = onlySpanOf(source, seen.quote) !== undefined
+  const isKept = (side: "prefix" | "suffix") =>
+    anchor?.[side] === seen[side] && (seen[side] !== "" || isOnly)
+  const same = isKept("prefix") || isKept("suffix")
   return anchor && same ? { in: "saved", anchor } : { in: "unsaved", anchor: seen }
 }
 
@@ -25,6 +28,8 @@ export function anchorNow(
   anchor: ArtifactAnchor,
   limits: ArtifactAnchorLimits,
 ): ArtifactAnchor | undefined {
+  const whole = anchor.prefix + anchor.quote + anchor.suffix
+  if (source.indexOf(whole) !== source.lastIndexOf(whole)) return undefined
   const span = spanOfAnchor(source, anchor)
   return span && anchorOfSpan(source, span, limits)
 }

@@ -46,6 +46,21 @@ describe("where a comment's passage is", () => {
     expect(anchorNow("# Trip\n", before.anchor, limits)).toBeUndefined()
   })
 
+  it("[LIVEUI-007|test|comment-while-typing] is not the saved copy when the same words were typed again at the edge", () => {
+    const source = "Buy milk\n\nBuy milk"
+    const place = commentPlace(source, "Buy milk", { start: 10, end: 18 }, limits)
+    expect(place).toMatchObject({ in: "unsaved", anchor: { prefix: "Buy milk\n\n" } })
+    expect(
+      commentPlace("Buy milk", "Buy milk", { start: 0, end: 8 }, limits),
+    ).toMatchObject({ in: "saved" })
+  })
+
+  it("[LIVEUI-007|test|comment-not-sent] is not guessed between two copies that look the same", () => {
+    const anchor = { quote: "Hello", prefix: "", suffix: "" }
+    expect(anchorNow("Hello", anchor, limits)).toBeDefined()
+    expect(anchorNow("Hello Hello", anchor, limits)).toBeUndefined()
+  })
+
   it("is only known from its words alone when they stand once", () => {
     expect(onlySpanOf("é one", "one")).toEqual({ start: 3, end: 6 })
     expect(onlySpanOf("one one", "one")).toBeUndefined()

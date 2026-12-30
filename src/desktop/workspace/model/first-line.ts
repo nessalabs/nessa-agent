@@ -11,6 +11,7 @@ const hidden =
   /[\p{Cc}\u00ad\u061c\u115f\u1160\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\u034f|[\u17b4\u17b5]|[\u180b-\u180f]|[\ufe00-\ufe0f]|[\u{e0000}-\u{e0fff}]/gu
 const joiner = /\u200c|\u200d|[\ufe00-\ufe0f]/u
 
+const mostMarks = 2000
 const openings = [1024, 4 * 1024, readBytes]
 const tooDeep =
   /^(?![ \t]*(?:[-*_][ \t]*)+$)(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))){64}/m
@@ -23,6 +24,7 @@ export function firstLineOf(markdown: string): string | undefined {
       const part = wholeLines(read, size)
       const deep = part.search(tooDeep)
       if (deep >= 0) return firstLineIn(part.slice(0, deep))?.words
+      if ((part.match(/[<[\]*_]/g)?.length ?? 0) > mostMarks) return undefined
       const found = firstLineIn(part)
       const mayLinkBelow = found?.hasBracket && read.includes("]:")
       if (part === read || (found?.isEnded && !mayLinkBelow)) return found?.words
