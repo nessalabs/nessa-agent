@@ -74,6 +74,9 @@ pub enum GithubReadKind {
     PullsOfBranch {
         branch: BranchName,
     },
+    OpenPullsOfBranch {
+        branch: BranchName,
+    },
     IssueComments {
         number: u64,
         page: u32,
@@ -185,6 +188,7 @@ impl GithubReadKind {
             | Self::Issues { .. }
             | Self::Pulls { .. }
             | Self::PullsOfBranch { .. }
+            | Self::OpenPullsOfBranch { .. }
             | Self::IssueComments { .. } => 4 * 1024 * 1024,
             Self::Issue(_) | Self::PullRequest(_) | Self::CombinedStatus { .. } => 1024 * 1024,
             _ => 64 * 1024,
@@ -344,12 +348,10 @@ impl GithubRepository {
                 format!("{root}/pulls?{}&per_page={per_page}", state.query())
             }
             GithubReadKind::PullsOfBranch { branch } => {
-                let owner = self.owner().ok_or(GithubReadInputError::Repository)?;
-                format!(
-                    "{root}/pulls?state=all&sort=updated&direction=desc&per_page={}&head={owner}:{}",
-                    GithubReadKind::PULLS_OF_A_BRANCH,
-                    branch.query()
-                )
+                format!("{root}/pulls?state=all&{}", self.of_branch(&branch)?)
+            }
+            GithubReadKind::OpenPullsOfBranch { branch } => {
+                format!("{root}/pulls?state=open&{}", self.of_branch(&branch)?)
             }
             GithubReadKind::IssueComments { number, page }
                 if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
@@ -358,6 +360,15 @@ impl GithubRepository {
             }
             _ => return Err(GithubReadInputError::Number),
         })
+    }
+
+    fn of_branch(&self, branch: &BranchName) -> Result<String, GithubReadInputError> {
+        let owner = self.owner().ok_or(GithubReadInputError::Repository)?;
+        Ok(format!(
+            "sort=updated&direction=desc&per_page={}&head={owner}:{}",
+            GithubReadKind::PULLS_OF_A_BRANCH,
+            branch.query()
+        ))
     }
 
     pub fn write_path(&self, kind: GithubWriteKind) -> Result<String, GithubReadInputError> {
@@ -542,6 +553,13 @@ mod tests {
         assert_eq!(
             repo.path(of_branch("fix/a&b #1é")).unwrap(),
             "repos/nessalabs/nessa-agent/pulls?state=all&sort=updated&direction=desc&per_page=20&head=nessalabs:fix%2Fa%26b%20%231%C3%A9"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::OpenPullsOfBranch {
+                branch: BranchName::parse("fix").unwrap(),
+            })
+            .unwrap(),
+            "repos/nessalabs/nessa-agent/pulls?state=open&sort=updated&direction=desc&per_page=20&head=nessalabs:fix"
         );
         assert_eq!(
             GithubRepository::by_id(7).unwrap().path(of_branch("main")),

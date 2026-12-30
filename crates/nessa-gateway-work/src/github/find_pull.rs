@@ -36,12 +36,15 @@ async fn pull_of_branch(
     let branch = BranchName::parse(&params.branch).ok_or_else(malformed)?;
     let (_stop, stop) = watch::channel(false);
     let reading = Reading { github, on, stop };
-    let listed = reading
-        .one(GithubReadKind::PullsOfBranch { branch })
-        .await
-        .map_err(unopened)?;
-    let listed = rows(listed).ok_or_else(unreadable)?;
-    let Some(listed) = the_one_to_show(&listed, branch.as_str()) else {
+    let listed = of_branch(&reading, GithubReadKind::PullsOfBranch { branch }).await?;
+    let among_all = the_one_to_show(&listed, branch.as_str());
+    let more_exist = listed.len() >= GithubReadKind::PULLS_OF_A_BRANCH;
+    let open = if more_exist && !among_all.is_some_and(is_open) {
+        of_branch(&reading, GithubReadKind::OpenPullsOfBranch { branch }).await?
+    } else {
+        Vec::new()
+    };
+    let Some(listed) = the_one_to_show(&open, branch.as_str()).or(among_all) else {
         return Ok(GithubFindPullResult { found: None });
     };
     let found = if is_open(listed) {
@@ -56,6 +59,11 @@ async fn pull_of_branch(
         }
     };
     Ok(GithubFindPullResult { found: Some(found) })
+}
+
+async fn of_branch(reading: &Reading<'_>, kind: GithubReadKind) -> Result<Vec<Value>, Refusal> {
+    let listed = reading.one(kind).await.map_err(unopened)?;
+    rows(listed).ok_or_else(unreadable)
 }
 
 fn the_one_to_show<'a>(listed: &'a [Value], branch: &str) -> Option<&'a Value> {

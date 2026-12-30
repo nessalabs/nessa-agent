@@ -2333,6 +2333,31 @@ async fn spec_chatcard_005_without_an_open_one_the_one_touched_last_is_found_in_
 }
 
 #[tokio::test]
+async fn spec_chatcard_005_an_open_one_behind_a_full_page_of_closed_ones_is_still_found() {
+    let open_ones = GithubReadKind::OpenPullsOfBranch {
+        branch: BranchName::parse("topic").unwrap(),
+    };
+    let full = u64::try_from(GithubReadKind::PULLS_OF_A_BRANCH).unwrap();
+    let closed: Vec<Value> = (100..100 + full)
+        .map(|number| numbered(number, merged_pull()))
+        .collect();
+    for (open, shown, state) in [
+        (json!([open_pull()]), 8, "open"),
+        (json!([]), 100, "merged"),
+    ] {
+        let desk = Desk::signed_in().await;
+        pull_is(&desk.github, &open_pull());
+        desk.github.says(of_branch("topic"), Ok(json!(closed)));
+        desk.github.says(open_ones, Ok(open));
+        let told = desk
+            .answer("github.findPull", params("github.findPull"))
+            .await;
+        assert_eq!(told["found"]["pull"]["number"], shown);
+        assert_eq!(told["found"]["pull"]["state"], state);
+    }
+}
+
+#[tokio::test]
 async fn spec_chatcard_005_a_branch_in_no_pull_request_or_of_another_name_finds_none() {
     let mut other = open_pull();
     other["head"]["ref"] = json!("topic-2");
