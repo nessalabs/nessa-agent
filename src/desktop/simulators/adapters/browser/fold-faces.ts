@@ -8,6 +8,7 @@ export interface FoldFaces {
 
 export interface FacePainter {
   readonly paint: (from: HTMLCanvasElement, side: Side) => void
+  readonly look: () => void
   readonly rest: (isAtRest: boolean) => void
 }
 
@@ -71,11 +72,15 @@ export function facePainter(faces: FoldFaces, elapsed: () => number): FacePainte
     lights.set(side, isDark ? shown : Math.max(shown, light))
     return isDark
   }
+  const paint = (from: HTMLCanvasElement, side: Side) => {
+    if (side !== latest?.side) darkSince = undefined
+    latest = { from, side }
+    if (isAtRest || !isFade(from, side)) show(from, side)
+  }
   return {
-    paint: (from, side) => {
-      if (side !== latest?.side) darkSince = undefined
-      latest = { from, side }
-      if (isAtRest || !isFade(from, side)) show(from, side)
+    paint,
+    look: () => {
+      if (latest && darkSince !== undefined) paint(latest.from, latest.side)
     },
     rest: (next) => {
       if (next === isAtRest) return

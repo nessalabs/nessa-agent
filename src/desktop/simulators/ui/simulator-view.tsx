@@ -26,6 +26,7 @@ import { WaitingPhone } from "./waiting-phone"
 
 const slowMs = 15_000
 const toldMs = 5_000
+const fadeLookMs = 200
 
 type ShownPicture = Pick<LivePicture, "state" | "again">
 
@@ -76,6 +77,12 @@ function PhoneOn({
   const seen = useSeenFold(folding, lit)
   const { isAtRest } = seen
   useLayoutEffect(() => painter.rest(isAtRest), [isAtRest, painter])
+  useVisibilityPoll({
+    enabled: !isAtRest,
+    intervalMs: fadeLookMs,
+    refreshOnVisible: false,
+    onPoll: painter.look,
+  })
   const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>

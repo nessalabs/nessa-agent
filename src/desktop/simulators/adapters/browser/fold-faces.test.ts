@@ -68,3 +68,16 @@ it("[SIMVIEW-014|test|keeps-its-picture] shows a screen that really is dark afte
   paint("outside", 10)
   expect(seen()[0]).toBe(10)
 })
+
+it("[SIMVIEW-014|test|keeps-its-picture] shows a dark screen after a moment also when no newer picture comes", () => {
+  const { painter, paint, seen } = phone()
+  paint("outside", 240)
+  painter.rest(false)
+  paint("outside", 20)
+  now = 600
+  painter.look()
+  expect(seen()[0]).toBe(240)
+  now = 800
+  painter.look()
+  expect(seen()[0]).toBe(20)
+})
