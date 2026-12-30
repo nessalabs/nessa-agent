@@ -37,19 +37,25 @@ const packet = (kind, bytes) => {
 
 const large = Buffer.alloc(3_000_000, 7)
 
-const still = (isInner) => {
+const shotOf = (isInner) => {
   const inner = join(folder, "inner.jpg")
   const picture = isInner && existsSync(inner) ? inner : join(folder, "picture.jpg")
-  return existsSync(picture) ? packet(4, readFileSync(picture)) : undefined
+  if (existsSync(picture)) return readFileSync(picture)
+  return Buffer.alloc(100_000, isInner ? "inner" : "outer")
 }
 
-function stream(answer, note, isInner, watching) {
-  const shown = still(isInner)
-  if (shown) {
-    watching.add(answer)
-    answer.on("close", () => watching.delete(answer))
-    return void answer.write(shown)
-  }
+const part = (shot) =>
+  Buffer.concat([
+    Buffer.from(
+      `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${shot.length}\r\n\r\n`,
+    ),
+    shot,
+    Buffer.from("\r\n"),
+  ])
+
+function stream(answer, note, isInner) {
+  if (existsSync(join(folder, "picture.jpg")) || isInner())
+    return void answer.write(packet(4, shotOf(isInner())))
   const start = Buffer.concat([
     packet(4, Buffer.from("seed")),
     packet(1, Buffer.from("how")),
@@ -58,6 +64,7 @@ function stream(answer, note, isInner, watching) {
   answer.write(start.subarray(0, 7))
   let number = 0
   const more = () => {
+    if (isInner()) return
     number += 1
     const bytes = Buffer.alloc(4)
     bytes.writeUInt32BE(number)
@@ -85,6 +92,8 @@ export function simMiddleware({ basePath, device, authToken }) {
   const now = {}
   const lines = new Set()
   const watching = new Set()
+  let real = 0
+  let bending
   const isInner = () => Boolean(world().folds) && (now.hinge ?? 0) >= 90
   const config = () => {
     const { width, height, orientation, folds } = { ...world(), ...now }
@@ -130,7 +139,19 @@ export function simMiddleware({ basePath, device, authToken }) {
         "content-type": "application/octet-stream",
         connection: "keep-alive",
       })
-      return stream(answer, note, isInner(), watching)
+      return stream(answer, note, isInner)
+    }
+    if (asked.url === `${helper}/stream.mjpeg`) {
+      if (noPicture) return say(503, { error: "no_picture" })
+      answer.writeHead(200, {
+        "content-type": "multipart/x-mixed-replace; boundary=frame",
+        connection: "keep-alive",
+      })
+      const show = () => answer.write(part(shotOf(isInner())))
+      watching.add(show)
+      answer.on("close", () => watching.delete(show))
+      show()
+      return void show()
     }
     if (asked.url === `${helper}/ax/act`) {
       const ref = `@${JSON.parse(await text(asked)).ref}`
@@ -166,12 +187,19 @@ export function simMiddleware({ basePath, device, authToken }) {
         if (data[0] === 0x0e) {
           const ok = Boolean(world().folds)
           if (ok) {
-            const was = isInner()
+            const from = real
             now.hinge = message.hinge
-            const shown = was === isInner() ? undefined : still(isInner())
-            if (shown) for (const each of watching) each.write(shown)
-            note({ folded: message.hinge })
             tellAll()
+            note({ folded: message.hinge })
+            clearTimeout(bending)
+            const bend = (part) => {
+              real = from + (message.hinge - from) * part
+              now.hinge = real
+              tellAll()
+              for (const show of watching) show()
+              if (part < 1) bending = setTimeout(() => bend(part + 0.25), 15)
+            }
+            bending = setTimeout(() => bend(0), 15)
           }
           return line.send(told(0x0e, { ok }))
         }

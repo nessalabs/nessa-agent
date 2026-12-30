@@ -311,6 +311,12 @@
   border-radius: 0 calc(var(--fold-round) * 0.72) calc(var(--fold-round) * 0.72) 0;
 }
 
+.phone-fold[data-lit="inside"] .fold-face[data-part="outside"] .phone-picture,
+.phone-fold[data-lit="outside"] .fold-face:not([data-part="outside"]) .phone-picture {
+  transition: opacity var(--desktop-slow) var(--desktop-out);
+  opacity: 0;
+}
+
 .fold-over {
   position: absolute;
   inset: 0;

@@ -99,8 +99,8 @@ what the person is doing.
   Required scenarios: agent-uses-the-phone
 - **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done, also when something else goes wrong meanwhile.
   Required scenarios: repair, stays
-- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone is there, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. A phone that doesn't fold has none of this.
-  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, asks, refused, only-folding
+- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone has stayed there half a second, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. iOS decides which screen is lit, not the angle: when the lit one still faces away a moment after the bend has settled and the slider is let go, the phone turns to it, though never when closed or flat, and the percent stays what the phone says. The other screen goes dark then. iOS fades a screen out before it leaves it and in when it comes, so while the phone bends a picture much darker than the one shown is not drawn, for 0.8 seconds at most. A phone that doesn't fold has none of this.
+  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, lit-side, keeps-its-picture, asks, refused, only-folding
 - **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
@@ -123,6 +123,7 @@ what the person is doing.
 | Where the agent's arrow is | `src/desktop/simulators/model/agent-touch.ts`, from the companion's last use |
 | How far a phone is open and how it is held | the phone, told with its picture |
 | What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
+| Which side of the phone is seen once the bend has settled | `src/desktop/simulators/ui/use-seen-fold.ts` |
 | Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
 | Where the finger is, step by step | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
@@ -142,7 +143,7 @@ what the person is doing.
 - SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts`, with the same stand-in.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
-- SIMVIEW-014: `model/fold.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-014: `model/fold.test.ts`, `adapters/browser/fold-faces.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.

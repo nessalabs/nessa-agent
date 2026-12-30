@@ -65,7 +65,7 @@ async function open(library: string, device: string): Promise<Opened> {
   })
   const reach = { socketPath, secret }
   const helper = `${basePath}/helper/${encodeURIComponent(device)}`
-  const poses = new Poses()
+  const poses = new Poses((ms) => wait(ms))
   const input = new InputLine(reach, `${helper}/ws`, (screen) =>
     poses.hear(poseOf(screen)),
   )
@@ -74,7 +74,12 @@ async function open(library: string, device: string): Promise<Opened> {
   const server = createServer((asked, answer) => {
     if (isPicture(asked)) {
       void input.open().catch(() => {})
-      return sendPicture(answer, reach, `${helper}/stream.avcc`, poses)
+      return sendPicture(
+        answer,
+        reach,
+        { video: `${helper}/stream.avcc`, stills: `${helper}/stream.mjpeg` },
+        poses,
+      )
     }
     middleware(asked, answer, () => {
       answer.writeHead(404)

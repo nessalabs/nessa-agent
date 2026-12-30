@@ -42,7 +42,7 @@ export interface Parts {
   readonly post: (path: string, sent: object) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
   readonly input: Input
-  readonly poses: Pick<Poses, "now">
+  readonly poses: Pick<Poses, "now" | "folding">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
   readonly run: string
@@ -151,7 +151,7 @@ export class Simulator {
       case "press":
         return this.#press(asked.button)
       case "fold":
-        await this.parts.input.fold(asked.degrees)
+        await this.parts.poses.folding(() => this.parts.input.fold(asked.degrees))
         return undefined
       case "turn":
         return this.#turn(asked.to)
