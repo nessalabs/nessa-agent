@@ -7,7 +7,7 @@ parent: desktop
 summary: The first press of the microphone downloads the speech model once; the
   microphone opens only for a chat that is still waiting, and only a checked
   file is used.
-sourceRevision: "6ce0643655748fd3137df294d070a4af4467325e"
+sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
 sources:
   - src-tauri/src/speech/domain.rs
   - src-tauri/src/speech/application/model.rs
@@ -22,9 +22,9 @@ model:
   spec: tla/services/desktop/SpeechModelFile.tla
   config: tla/services/desktop/SpeechModelFile.cfg
 modelCheck:
-  sourceRevision: "6ce0643655748fd3137df294d070a4af4467325e"
+  sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
   checker: tlc-1.7.4
-  date: 2026-12-30T00:51:40.696Z
+  date: 2026-12-30T01:29:23.687Z
   config: tla/services/desktop/SpeechModelFile.cfg
   modelDigest: 3188c864551198730efc8b1c20834532120c7276e406416665930d1d0e7d5939
   states: 115
