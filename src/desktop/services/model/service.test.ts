@@ -24,7 +24,7 @@ const service = (state: ServiceState, more: Partial<Service> = {}): Service => (
 describe("how a service is shown", () => {
   it.each([
     ["starting", "waiting", "Starting", true],
-    ["running", "on", "Waiting for port 3000", true],
+    ["running", "waiting", "Waiting for port 3000", true],
     ["answering", "on", "pnpm dev", true],
     ["stopping", "waiting", "Stopping", false],
     ["still_running", "bad", "It didn’t stop. Try again.", true],
@@ -35,7 +35,7 @@ describe("how a service is shown", () => {
     "[SERVICES-010|test|each-state] %s has a mark, words and what can be done",
     (state, mark, words, stops) => {
       const shown = service(state)
-      expect(markOf(state)).toBe(mark)
+      expect(markOf(shown)).toBe(mark)
       expect(lineOf(shown, undefined, undefined).words).toBe(words)
       expect(mayStop(shown)).toBe(stops)
       expect(isOver(shown) && mayStop(shown)).toBe(false)
@@ -48,6 +48,7 @@ describe("how a service is shown", () => {
       words: "pnpm dev",
       isCommand: true,
     })
+    expect(markOf(shown)).toBe("on")
   })
 
   it("says that something may still run", () => {

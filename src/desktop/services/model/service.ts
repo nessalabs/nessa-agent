@@ -51,9 +51,10 @@ export const isOver = ({ state }: Pick<Service, "state">) => over.has(state)
 export const mayStop = ({ state }: Pick<Service, "state">) =>
   !over.has(state) && state !== "stopping"
 
-export function markOf(state: ServiceState): ServiceMark {
+export function markOf({ state, port }: Pick<Service, "state" | "port">): ServiceMark {
   switch (state) {
     case "running":
+      return port === undefined ? "on" : "waiting"
     case "answering":
       return "on"
     case "starting":

@@ -50,7 +50,7 @@ export function ServiceRow({
         >
           <span
             className="service-mark"
-            data-mark={act === undefined ? markOf(state) : "waiting"}
+            data-mark={act === undefined ? markOf(service) : "waiting"}
             aria-hidden="true"
           />
           <span className="service-words">
