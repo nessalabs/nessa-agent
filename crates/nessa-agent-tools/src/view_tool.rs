@@ -9,6 +9,7 @@ use nessa_session_view::agent_view::{
     self, ViewKind, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
     MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
 };
+use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -47,7 +48,7 @@ pub(super) fn definition() -> Value {
                     "items": {
                         "type": "object",
                         "properties": {
-                            "id": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$"},
+                            "id": {"type": "string", "pattern": VIEW_ACTION_ID_PATTERN},
                             "label": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LABEL_CHARS, "description": "One or two words."},
                             "answer": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_ANSWER_CHARS, "description": "What the person says to you by pressing it, one line."},
                         },

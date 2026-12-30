@@ -2,6 +2,7 @@
 
 use super::ArtifactId;
 use crate::agent_execution::ExecutionError;
+use nessa_types::view_action::{is_view_action_id, MAX_VIEW_ACTION_ID_BYTES};
 use std::fmt;
 
 /// The identity of one view in a conversation: 128 bits its gateway made,
@@ -84,7 +85,7 @@ pub struct ViewPress {
 }
 impl ViewPress {
     /// Most characters in a button's id.
-    pub const MAX_ACTION_BYTES: usize = 32;
+    pub const MAX_ACTION_BYTES: usize = MAX_VIEW_ACTION_ID_BYTES;
 
     /// A press of `action` on `version` of `view`.
     ///
@@ -117,10 +118,7 @@ impl ViewPress {
     /// Whether `value` can name a button: 1 to [`Self::MAX_ACTION_BYTES`]
     /// lowercase letters, digits, `_` or `-`.
     pub fn is_action(value: &str) -> bool {
-        (1..=Self::MAX_ACTION_BYTES).contains(&value.len())
-            && value
-                .bytes()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+        is_view_action_id(value)
     }
     /// The view.
     pub fn view(&self) -> ViewId {

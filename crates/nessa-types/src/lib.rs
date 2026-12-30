@@ -32,6 +32,9 @@ pub mod http_origin;
 /// What Nessa knows about each coding agent, as plain data.
 pub mod agents;
 
+/// How a button on a small view in a chat is named.
+pub mod view_action;
+
 /// Bounds on what one lease's environment publishes and fetches.
 pub mod leases {
     /// Most bytes one published file may have: the most one attachment may

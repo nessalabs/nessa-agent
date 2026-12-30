@@ -1,3 +1,4 @@
+use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -141,13 +142,6 @@ fn paragraphs(text: &str, most: usize) -> Option<String> {
     .then(|| text.to_owned())
 }
 
-fn action_id(id: &str) -> bool {
-    (1..=32).contains(&id.len())
-        && id.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
-        })
-}
-
 fn draft(draft: MessageDraft) -> Option<MessageDraft> {
     Some(MessageDraft {
         to: line(&draft.to, MAX_VIEW_LINE_CHARS)?,
@@ -181,7 +175,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         .actions
         .into_iter()
         .map(|action| {
-            (action_id(&action.id) && ids.insert(action.id.clone())).then_some(())?;
+            (is_view_action_id(&action.id) && ids.insert(action.id.clone())).then_some(())?;
             Some(ViewAction {
                 label: line(&action.label, MAX_VIEW_LABEL_CHARS)?,
                 answer: line(&action.answer, MAX_VIEW_ANSWER_CHARS)?,
