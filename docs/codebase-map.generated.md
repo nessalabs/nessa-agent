@@ -34,7 +34,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-contract-services` | 301 | 5 | 103,808 |  |
 | `nessa-contract-sessions` | 9,579 | 28 | 447,655 |  |
 | `nessa-contract-work` | 8,201 | 17 | 268,665 |  |
-| `nessa-conversation-core` | 2,966 | 42 | 576,065 |  |
+| `nessa-conversation-core` | 2,966 | 42 | 576,071 |  |
 | `nessa-copies-core` | 86 | 3 | 65,211 |  |
 | `nessa-deployment-core` | 1,888 | 62 | 725,581 |  |
 | `nessa-docs-core` | 891 | 11 | 157,824 |  |
@@ -57,10 +57,10 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-session-view` | 3,467 | 31 | 539,174 |  |
 | `nessa-shared-docs-core` | 107 | 3 | 64,183 |  |
 | `nessa-terminal-core` | 3,227 | 3 | 72,359 |  |
-| `nessa-types` | 3,689 | 86 | 905,668 |  |
+| `nessa-types` | 3,689 | 86 | 905,674 |  |
 | `nessa-vault-core` | 314 | 8 | 146,682 |  |
 | `nessa-workflows-core` | 737 | 4 | 65,483 |  |
-| `nessa-workspace-windows` | 1,319 | 20 | 376,534 |  |
+| `nessa-workspace-windows` | 1,325 | 20 | 376,540 |  |
 
 ### Layer: `ports` (9 crates)
 
