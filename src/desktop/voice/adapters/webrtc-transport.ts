@@ -5,7 +5,7 @@ import {
   type CaptureArbiter,
   type MicrophoneCapture,
   type MicrophoneRefusal,
-} from "../../capture"
+} from "../../../capture"
 import {
   TransportRefused,
   type RealtimeConnection,

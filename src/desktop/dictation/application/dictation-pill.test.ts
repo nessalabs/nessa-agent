@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { nothingHeard, type DictationPhase } from "../model/dictation"
+import { nothingHeard, type DictationPhase } from "../../../dictation/model/dictation"
 import { dictationOnPill } from "./dictation-pill"
 
 function scene(phase: DictationPhase, title: string | null = "Fix the build") {

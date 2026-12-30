@@ -50,6 +50,7 @@ struct TauriPanel(AppHandle);
 
 impl PanelHost for TauriPanel {
     fn applied(&self, applied: Applied) {
+        crate::ask::infrastructure::keys_may_have_changed(&self.0);
         apply(&self.0, applied);
     }
 
@@ -166,6 +167,9 @@ pub fn panel_ready(
     }
     if let Some(link) = app.try_state::<PanelLink>() {
         link.listen(own, deps.gateway.gateway_home.clone());
+    }
+    if let Some(ask) = &deps.ask {
+        crate::ask::infrastructure::watch(app, ask.asks.clone());
     }
 }
 
