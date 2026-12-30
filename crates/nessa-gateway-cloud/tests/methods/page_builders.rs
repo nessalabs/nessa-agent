@@ -76,7 +76,6 @@ impl PageViews for Views {
 struct Building {
     builders: Arc<PageBuilders>,
     pages: Arc<StandInPages>,
-    shelf: Arc<StandInShelf>,
 }
 
 #[async_trait::async_trait]
@@ -88,15 +87,6 @@ impl PageBuilding for Building {
                 .asking(Arc::new(StandInWire::pages(self.pages.clone()))),
             views: Arc::new(Views(self.pages.clone())),
         }
-    }
-
-    async fn may_open_up(
-        &self,
-        caller: &nessa_builders::application::Caller,
-        page: &str,
-    ) -> Result<(), BuildersProblem> {
-        use nessa_builders::application::Shelf as _;
-        self.shelf.may_open_up(caller, page).await
     }
 }
 
@@ -141,7 +131,6 @@ impl Gateway {
             builders: Some(Arc::new(Building {
                 builders: builders.clone(),
                 pages: pages.clone(),
-                shelf: shelf.clone(),
             })),
             ..Front::default()
         };

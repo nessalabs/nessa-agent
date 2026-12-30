@@ -1,15 +1,16 @@
-use nessa_builders::domain::BuildersProblem;
 use nessa_contract_cloud::shapes::{
     PageChangeResult, PageErrorCode, PagesDeleteParams, PagesDeleteResult, PagesPublishParams,
     PagesReplaceLinkParams, PagesRestoreReleaseParams, PagesSetAccessParams, PagesSetLiveParams,
     PagesSetOptionsParams, PagesUnpublishParams,
 };
 use nessa_gateway_frame::Caller;
-use nessa_publish::application::{LiveSettings, PageView, Restore, SetAccess};
+use nessa_publish::{
+    application::{LiveSettings, PageView, Restore, SetAccess},
+    domain::PageProblem,
+};
 
 use super::asked::{access, anyone, ask, options, publish as publish_of, release_id};
-use super::people::builder;
-use super::refusals::{not_built_before, own, refused, refused_before};
+use super::refusals::{own, refused, refused_before};
 use super::shown::page;
 use super::{person, PagesArea};
 use crate::methods::refusal::Refusal;
@@ -22,20 +23,12 @@ fn changed(request_id: String, view: &PageView) -> Changed {
 }
 
 async fn may_open_up(area: &PagesArea, caller: &Caller, page: &str) -> Result<(), Refusal> {
-    if let Some(building) = area.builders.as_deref() {
-        return match building.may_open_up(&builder(caller.session()), page).await {
-            Ok(()) => Ok(()),
-            Err(BuildersProblem::ArtifactNotFound) => Err(own(PageErrorCode::PageRoleTooLow)),
-            Err(problem) => Err(not_built_before(problem)),
-        };
-    }
     let pages = area.pages()?;
-    if let Some(record) = pages.kept(page).await.map_err(refused_before)? {
-        if record.owner != caller.principal().as_str() {
-            return Err(own(PageErrorCode::PageRoleTooLow));
-        }
+    match pages.may_open(&person(caller.session()), page).await {
+        Ok(()) => Ok(()),
+        Err(PageProblem::ArtifactNotFound) => Err(own(PageErrorCode::PageRoleTooLow)),
+        Err(problem) => Err(refused_before(problem)),
     }
-    Ok(())
 }
 
 pub(super) async fn publish(

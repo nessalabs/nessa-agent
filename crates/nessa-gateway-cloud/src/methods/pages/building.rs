@@ -48,8 +48,6 @@ pub struct PageBuilderRoutes {
 #[async_trait]
 pub trait PageBuilding: Send + Sync {
     async fn for_one_sign_in(&self) -> PageBuilderRoutes;
-
-    async fn may_open_up(&self, caller: &Caller, page: &str) -> Result<(), BuildersProblem>;
 }
 
 pub struct SignedInBuilding {
@@ -75,15 +73,5 @@ impl PageBuilding for SignedInBuilding {
             builders: self.builders.signed_in_as(signed_in),
             views: Arc::new(PublishedViews::new(pages)),
         }
-    }
-
-    async fn may_open_up(&self, caller: &Caller, page: &str) -> Result<(), BuildersProblem> {
-        use nessa_builders::application::Shelf as _;
-        let shelf = ArtifactShelf::new(
-            self.conversations.clone(),
-            self.pages.clone(),
-            self.now.clone(),
-        );
-        shelf.may_open_up(caller, page).await
     }
 }

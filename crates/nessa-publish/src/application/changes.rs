@@ -730,6 +730,11 @@ impl Pages {
         Ok(version)
     }
 
+    pub async fn may_open(&self, caller: &Caller, page: &str) -> Result<(), PageProblem> {
+        let record = self.kept(page).await?;
+        self.can_open(caller, record.as_ref()).await
+    }
+
     async fn can_open(
         &self,
         caller: &Caller,

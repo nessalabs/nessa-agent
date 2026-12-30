@@ -519,8 +519,17 @@ impl Shelf for ArtifactShelf {
                         )
                 );
                 if written.added && definite {
-                    if let Ok(store) = self.store() {
-                        let _ = store.delete(written.id, writer.author, writer.at_ms).await;
+                    let unclaimed_here = match self.linked(page).await {
+                        Ok(Some(current)) => current != made,
+                        Ok(None) => true,
+                        Err(_) => false,
+                    };
+                    let unclaimed_elsewhere =
+                        matches!(self.pages.is_another_page(page, &made).await, Ok(false));
+                    if unclaimed_here && unclaimed_elsewhere {
+                        if let Ok(store) = self.store() {
+                            let _ = store.delete(written.id, writer.author, writer.at_ms).await;
+                        }
                     }
                 }
                 return Err(problem);

@@ -31,16 +31,13 @@ pub(super) fn refused(problem: PageProblem) -> Refusal {
     refused_before(problem).perhaps_done()
 }
 
-pub(super) fn not_built_before(problem: BuildersProblem) -> Refusal {
-    match &problem {
+pub(super) fn not_built(problem: BuildersProblem) -> Refusal {
+    let refusal = match &problem {
         BuildersProblem::Pages(PagesProblem::Paused { for_everyone }) => paused(*for_everyone),
         BuildersProblem::Pages(PagesProblem::LimitReached(limit)) => limit_reached(*limit),
         problem => code_of(problem).map_or(Refusal::INVALID, own),
-    }
-}
-
-pub(super) fn not_built(problem: BuildersProblem) -> Refusal {
-    not_built_before(problem).perhaps_done()
+    };
+    refusal.perhaps_done()
 }
 
 fn limit_reached(limit: Option<ReachedLimit>) -> Refusal {

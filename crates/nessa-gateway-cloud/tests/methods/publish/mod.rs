@@ -51,11 +51,13 @@ struct Held {
 impl ArtifactVersions for Held {
     async fn version(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         artifact: &str,
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
-        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst)
+            || caller.principal == "colleague"
+        {
             return Err(ArtifactProblem::NotFound);
         }
         let (title, media_type) = match artifact {
