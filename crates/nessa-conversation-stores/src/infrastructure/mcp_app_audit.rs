@@ -13,8 +13,6 @@ use nessa_product_values::shapes::SessionErrorCode;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-#[cfg(test)]
-use std::io::Write;
 use std::{
     io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
