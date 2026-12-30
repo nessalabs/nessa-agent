@@ -132,7 +132,7 @@ export function gatewayHost({
     screenAsks.set(data.id, screenField)
     asksWaiting.push({
       ...data,
-      screen: screenField && { app: screenField.app, field: true },
+      screen: screenField && { app: screenField.app },
     })
     window.__fakeHostEmit(ASKED, null)
   })
@@ -213,6 +213,7 @@ export function gatewayHost({
           .then((picture) => picture.arrayBuffer())
       }
       case "ask_taken":
+        screenAsks.delete(args.id)
         if (waiting) asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
         return Promise.resolve(null)
       case "ask_panel_open":

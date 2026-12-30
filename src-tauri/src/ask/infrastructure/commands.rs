@@ -20,7 +20,6 @@ pub struct AskedWire {
 #[derive(Serialize)]
 pub struct ScreenWire {
     app: String,
-    field: bool,
 }
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -57,10 +56,7 @@ pub(crate) fn ask_next(
     only(&window, MAIN_WINDOW)?;
     Ok(deps.asks.next().map(|asked| AskedWire {
         id: asked.id,
-        screen: deps
-            .fields
-            .of(asked.id)
-            .map(|(app, field)| ScreenWire { app, field }),
+        screen: deps.fields.of(asked.id).map(|app| ScreenWire { app }),
         words: asked.words,
         seen: asked.seen,
     }))
@@ -90,6 +86,7 @@ pub(crate) fn ask_taken(
 ) -> Result<(), String> {
     only(&window, MAIN_WINDOW)?;
     deps.asks.taken(id);
+    deps.fields.forget(id);
     Ok(())
 }
 

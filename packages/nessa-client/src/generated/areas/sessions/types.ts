@@ -1985,8 +1985,6 @@ export interface SessionsListAllResult {
 export interface SessionScreen {
   /** The app that was in front, by its name. */
   app: string
-  /** Whether a field that Nessa can read had the keyboard. */
-  field: boolean
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {

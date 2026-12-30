@@ -25,7 +25,6 @@ export interface AskPicture {
 
 export interface AskScreen {
   readonly app: string
-  readonly field: boolean
   begin(turn: string): Promise<void>
   over(turn: string): Promise<void>
 }
@@ -161,9 +160,9 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const id = open()
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
-    await ask.handedOver()
     const { screen } = ask
     if (screen) await screen.begin(executionId)
+    await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
         id,
@@ -171,7 +170,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         besideDraft: true,
         leavesAsks: true,
         executionId,
-        ...(screen ? { screen: { app: screen.app, field: screen.field } } : {}),
+        ...(screen ? { screen: { app: screen.app } } : {}),
         refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),

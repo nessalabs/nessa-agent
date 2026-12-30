@@ -106,7 +106,7 @@ export type SendDraftArg = {
   refused?: () => void
   answersAsk?: string
   press?: ViewPress
-  screen?: { readonly app: string; readonly field: boolean }
+  screen?: { readonly app: string }
   connected?: boolean
 }
 

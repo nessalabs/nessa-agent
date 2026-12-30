@@ -1,8 +1,9 @@
 use std::ffi::c_void;
 use std::ops::Range;
 use std::ptr::{null, NonNull};
-use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::ProtocolObject;
@@ -21,8 +22,10 @@ use tauri::AppHandle;
 
 use super::text::{from_units, to_units};
 use crate::host_log;
-use crate::typing::application::{Copied, Field, Front, Mac, Now};
+use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
 use crate::typing::domain::{Cannot, Lines, Look};
+
+static READING: AtomicBool = AtomicBool::new(false);
 
 const MOST_NAME: usize = 200;
 const ANSWER_SECONDS: f32 = 1.0;
@@ -320,6 +323,41 @@ impl ThisMac {
     }
 }
 
+fn read_clipboard() -> Result<Copied, Cannot> {
+    autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        if is_refused(&board) {
+            return Err(Cannot::ClipboardNotAllowed);
+        }
+        let missing = || {
+            if may_ask_first(&board) {
+                Cannot::ClipboardNotAllowed
+            } else {
+                Cannot::ClipboardNotKept
+            }
+        };
+        let mut size = 0;
+        let mut copied = Copied::new();
+        for item in board.pasteboardItems().iter().flatten() {
+            let mut kinds = Vec::new();
+            for kind in item.types() {
+                let name = kind.to_string();
+                if name.contains("promise") {
+                    return Err(Cannot::ClipboardNotKept);
+                }
+                let data = item.dataForType(&kind).ok_or_else(missing)?;
+                size += data.len();
+                if size > MOST_COPIED {
+                    return Err(Cannot::ClipboardNotKept);
+                }
+                kinds.push((name, data.to_vec()));
+            }
+            copied.push(kinds);
+        }
+        Ok(copied)
+    })
+}
+
 impl Mac for ThisMac {
     fn front(&self) -> Option<Front> {
         autoreleasepool(|_| {
@@ -365,38 +403,24 @@ impl Mac for ThisMac {
     }
 
     fn copied(&self) -> Result<Copied, Cannot> {
-        autoreleasepool(|_| {
-            let board = NSPasteboard::generalPasteboard();
-            if is_refused(&board) {
-                return Err(Cannot::ClipboardNotAllowed);
-            }
-            let missing = || {
-                if may_ask_first(&board) {
-                    Cannot::ClipboardNotAllowed
-                } else {
-                    Cannot::ClipboardNotKept
-                }
-            };
-            let mut size = 0;
-            let mut copied = Copied::new();
-            for item in board.pasteboardItems().iter().flatten() {
-                let mut kinds = Vec::new();
-                for kind in item.types() {
-                    let name = kind.to_string();
-                    if name.contains("promise") {
-                        return Err(Cannot::ClipboardNotKept);
-                    }
-                    let data = item.dataForType(&kind).ok_or_else(missing)?;
-                    size += data.len();
-                    if size > MOST_COPIED {
-                        return Err(Cannot::ClipboardNotKept);
-                    }
-                    kinds.push((name, data.to_vec()));
-                }
-                copied.push(kinds);
-            }
-            Ok(copied)
-        })
+        if READING.swap(true, Ordering::SeqCst) {
+            return Err(Cannot::ClipboardNotAllowed);
+        }
+        let (tell, told) = mpsc::channel();
+        let reading = std::thread::Builder::new()
+            .name("read-clipboard".into())
+            .spawn(move || {
+                let copied = read_clipboard();
+                READING.store(false, Ordering::SeqCst);
+                let _ = tell.send(copied);
+            });
+        if let Err(error) = reading {
+            READING.store(false, Ordering::SeqCst);
+            host_log::warn(format!("the clipboard was not read: {error}"));
+            return Err(Cannot::ClipboardNotKept);
+        }
+        let read = told.recv_timeout(Duration::from_millis(LATE_MS));
+        read.unwrap_or(Err(Cannot::ClipboardNotAllowed))
     }
 
     fn copy(&self, words: &str) -> u64 {

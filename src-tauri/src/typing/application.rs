@@ -144,11 +144,15 @@ impl Fields {
 
     pub fn find(&self, ask: u64, still_held: &dyn Fn() -> bool) {
         let presses = self.mac.presses();
-        let first = self.mac.front();
+        let mut first = self.mac.front();
+        let has_moved = self.mac.presses() != presses;
+        if let Some(front) = first.as_mut().filter(|_| has_moved) {
+            front.field = Err(Cannot::NoField);
+        }
         let process = first.as_ref().map(|front| front.process);
         let found = first.as_ref().is_some_and(|front| front.field.is_ok());
         keep(&mut held(&self.desk).asks, Asked { ask, front: first });
-        if found {
+        if found || has_moved {
             return;
         }
         let until = self.mac.now_ms() + FIND_MS;
@@ -173,11 +177,15 @@ impl Fields {
         }
     }
 
-    pub fn of(&self, ask: u64) -> Option<(String, bool)> {
+    pub fn forget(&self, ask: u64) {
+        held(&self.desk).asks.retain(|asked| asked.ask != ask);
+    }
+
+    pub fn of(&self, ask: u64) -> Option<String> {
         let desk = held(&self.desk);
         let front = desk.asks.iter().find(|asked| asked.ask == ask)?;
         let front = front.front.as_ref()?;
-        Some((front.app.clone(), front.field.is_ok()))
+        Some(front.app.clone())
     }
 
     pub fn begin(&self, ask: u64, turn: &str) {

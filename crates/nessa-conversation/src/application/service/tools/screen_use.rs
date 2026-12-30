@@ -1,6 +1,6 @@
 use super::super::{ConversationError, ConversationService};
 use crate::application::{
-    AgentToolSource, NotAsked, ScreenAsks, ScreenUseAuditRecord, ScreenUseOutcome,
+    AgentToolSource, NotAsked, ScreenAsks, ScreenTurn, ScreenUseAuditRecord, ScreenUseOutcome,
 };
 use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenField};
 use std::{sync::Arc, time::Duration};
@@ -33,7 +33,11 @@ impl ConversationService {
             ScreenAction::Read => (0, SCREEN_READ_TIMEOUT),
             ScreenAction::Type { text, .. } => (text.chars().count(), SCREEN_TYPE_TIMEOUT),
         };
-        let offered = asks.offered(admitted.execution());
+        let turn = ScreenTurn {
+            conversation: admitted.conversation().clone(),
+            execution: admitted.execution().to_owned(),
+        };
+        let offered = asks.offered(&turn);
         let mut record = ScreenUseAuditRecord {
             operation_id: uuid::Uuid::new_v4().to_string(),
             caller: admitted.caller(),
@@ -57,7 +61,7 @@ impl ConversationService {
                 (Err(ScreenUseError::Refused("app_silent")), "app_silent")
             }
         };
-        let (done, code) = match asks.ask(admitted.execution(), action) {
+        let (done, code) = match asks.ask(&turn, action) {
             Err(NotAsked::Gone) => (Err(ScreenUseError::Refused("over")), "over"),
             Err(NotAsked::Busy) => (Err(ScreenUseError::Refused("busy")), "busy"),
             Ok(answer) => match nessa_timer::clock::timeout(timeout, answer).await {
@@ -75,7 +79,9 @@ impl ConversationService {
             Err(_) => ScreenUseOutcome::Refused { code: code.into() },
         };
         match audit.record(record).await {
-            Err(_) if types && done.is_ok() => Err(ScreenUseError::Unsure),
+            Err(_) if types && !matches!(done, Err(ScreenUseError::Refused(_))) => {
+                Err(ScreenUseError::Unsure)
+            }
             Err(error) => Err(ScreenUseError::Conversation(error)),
             Ok(()) => done,
         }

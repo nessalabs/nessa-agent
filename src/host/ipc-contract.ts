@@ -344,7 +344,7 @@ export interface HostAsk {
   readonly id: number
   readonly words: string
   readonly seen: boolean
-  readonly screen: { readonly app: string; readonly field: boolean } | null
+  readonly screen: { readonly app: string } | null
 }
 
 export type HostCommandName = keyof HostCommands

@@ -124,7 +124,7 @@ pub use service::{
 };
 mod screen_asks;
 pub use screen_asks::{
-    NotAsked, OfferedScreen, ScreenAsks, ScreenSlot, SubmittedScreen, MAX_SCREEN_ASKS,
+    NotAsked, OfferedScreen, ScreenAsks, ScreenSlot, ScreenTurn, SubmittedScreen, MAX_SCREEN_ASKS,
     MAX_SCREEN_TURNS,
 };
 mod screen_use_audit;

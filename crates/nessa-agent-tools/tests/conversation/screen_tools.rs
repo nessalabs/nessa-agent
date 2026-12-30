@@ -30,6 +30,10 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
     let codes = shapes["$defs"]["ScreenRefusal"]["enum"].as_array().unwrap();
     assert!(codes.len() > 15);
     let last = meaning("anything else");
+    let typed = &shapes["$defs"]["ScreenAction"]["properties"];
+    for part in ["text", "replace"] {
+        assert_eq!(typed[part]["maxLength"], MAX_TYPED_CHARS);
+    }
     for code in codes {
         let code = code.as_str().unwrap();
         assert_ne!(meaning(code), last, "{code}");

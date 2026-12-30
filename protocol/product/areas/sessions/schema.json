@@ -5748,13 +5748,9 @@
           "minLength": 1,
           "maxLength": 200,
           "description": "The app that was in front, by its name."
-        },
-        "field": {
-          "type": "boolean",
-          "description": "Whether a field that Nessa can read had the keyboard."
         }
       },
-      "required": ["app", "field"]
+      "required": ["app"]
     },
     "SessionSendParams": {
       "type": "object",

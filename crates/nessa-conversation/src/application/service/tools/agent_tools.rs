@@ -4,6 +4,7 @@ use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use super::project_messages::{messages_its_project, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 use crate::application::source_permits::SourcePermit;
+use crate::application::ScreenTurn;
 use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
@@ -744,7 +745,11 @@ impl ConversationService {
             .contains(&tool.as_str())
             .then(|| {
                 let asks = &self.inner.tools.screen_asks;
-                asks.offered(execution.as_str()).is_some()
+                let turn = ScreenTurn {
+                    conversation: source.clone(),
+                    execution: execution.as_str().to_owned(),
+                };
+                asks.offered(&turn).is_some()
             });
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,

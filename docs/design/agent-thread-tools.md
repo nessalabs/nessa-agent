@@ -103,7 +103,7 @@ person who pressed. Showing a card sends nothing and allows nothing.
 
 `read_field {}` and `type_text {text, reading, replace}` use the text field the
 person was in when they held the keys to ask. The ask's own message says so on
-the wire, as `screen {app, field}` on `sessions.send`; it is saved nowhere.
+the wire, as `screen {app}` on `sessions.send`; it is saved nowhere.
 Cedar's `screen.use` admits only the owner's own turn started by such an ask, and
 any other call answers `not_asked_here`. The gateway asks the connection that
 sent the message (`window.screenAsked`, answered by `window.answerScreen`), and

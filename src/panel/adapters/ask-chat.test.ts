@@ -360,7 +360,7 @@ it("[ONSCREEN-008|test|offered-with-the-message] keeps the field for the message
       return effects.submit(prepared)
     },
   }))
-  const place = { app: "Mail", field: true }
+  const place = { app: "Mail" }
   expect(await opened()("fix this", null, async () => {}, place)).toBe(true)
   const turn = sent[1]
   expect(sent).toEqual([`begin 1 ${turn}`, turn, "Mail"])
@@ -373,7 +373,7 @@ it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was
       throw new SubmissionRefusedError("invalid-request")
     },
   }))
-  await opened()("fix this", null, async () => {}, { app: "Mail", field: true })
+  await opened()("fix this", null, async () => {}, { app: "Mail" })
   expect(did).toHaveLength(2)
   expect(did[1]).toBe(did[0].replace("begin 1", "over"))
 })

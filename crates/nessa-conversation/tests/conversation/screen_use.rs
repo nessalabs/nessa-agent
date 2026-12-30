@@ -45,7 +45,6 @@ fn asked_from(connection: u64) -> SubmittedMessage {
     SubmittedMessage {
         screen: Some(SubmittedScreen {
             app: "Mail".into(),
-            field: true,
             connection,
         }),
         ..message("make it six")
@@ -184,6 +183,8 @@ async fn spec_onscreen_003_words_that_may_be_there_are_never_called_refused() {
     for (room, answer, unsure) in [
         (0, None, false),
         (1, Some(ScreenAnswer::Typed(field(2))), true),
+        (1, Some(ScreenAnswer::Unsure), true),
+        (1, Some(ScreenAnswer::Refused { code: "changed" }), false),
         (usize::MAX, Some(ScreenAnswer::Unsure), true),
         (usize::MAX, Some(ScreenAnswer::Read(field(2))), true),
     ] {

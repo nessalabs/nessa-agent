@@ -71,6 +71,7 @@ struct World {
     wrong: Vec<&'static str>,
     newest_copy: String,
     stuck_since: Option<u32>,
+    clicked_while_found: bool,
 }
 
 impl World {
@@ -93,6 +94,7 @@ impl World {
             runs: true,
             allowed: true,
             reshapes: None,
+            clicked_while_found: false,
             presses: 0,
             ms: 0,
             calls: 0,
@@ -242,7 +244,10 @@ struct Handle(Arc<Pretend>);
 
 impl Mac for Handle {
     fn front(&self) -> Option<Front> {
-        let world = self.0.called();
+        let mut world = self.0.called();
+        if std::mem::take(&mut world.clicked_while_found) {
+            world.presses += 1;
+        }
         let field: Result<Arc<dyn Field>, _> = if !world.allowed {
             Err(Cannot::NotAllowed)
         } else if world.has_keyboard {
@@ -588,7 +593,9 @@ fn a_field_found_while_the_keys_are_held_counts_only_if_nothing_else_happened() 
         true
     };
     at.fields.find(5, &shows_late);
-    assert_eq!(at.fields.of(5), Some(("Mail".into(), true)));
+    assert_eq!(at.fields.of(5), Some("Mail".into()));
+    at.fields.begin(5, "late");
+    assert!(at.fields.read("late").is_ok());
 
     at.mac.world().has_keyboard = false;
     let clicks = || {
@@ -598,7 +605,19 @@ fn a_field_found_while_the_keys_are_held_counts_only_if_nothing_else_happened() 
         true
     };
     at.fields.find(6, &clicks);
-    assert_eq!(at.fields.of(6), Some(("Mail".into(), false)));
+    at.fields.begin(6, "clicked");
+    assert_eq!(at.fields.read("clicked"), Err(Cannot::NoField));
+
+    at.mac.world().clicked_while_found = true;
+    at.fields.find(8, &|| true);
+    at.fields.begin(8, "clicked at once");
+    assert_eq!(at.fields.read("clicked at once"), Err(Cannot::NoField));
+
+    at.fields.find(9, &|| true);
+    at.fields.forget(9);
+    assert_eq!(at.fields.of(9), None);
+    at.fields.begin(9, "not sent");
+    assert_eq!(at.fields.read("not sent"), Err(Cannot::Over));
 
     at.mac.world().allowed = false;
     at.fields.find(7, &|| false);
@@ -638,4 +657,38 @@ fn a_long_text_is_cut_around_the_caret_and_says_so() {
     assert_eq!(sizes(&look(&text, 20..20)), ((4, 0, 4), true));
     assert_eq!(sizes(&look(&text, 40..40)), ((8, 0, 0), true));
     assert_eq!(sizes(&look(&text, 0..40)), ((0, 8, 0), true));
+}
+
+#[test]
+fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
+    let all = [
+        Cannot::NotAllowed,
+        Cannot::NoField,
+        Cannot::OtherField,
+        Cannot::Changed,
+        Cannot::ReadFirst,
+        Cannot::KeysHeld,
+        Cannot::Private,
+        Cannot::LineBreak,
+        Cannot::ControlCharacters,
+        Cannot::Empty,
+        Cannot::AlreadyThere,
+        Cannot::NotFound,
+        Cannot::FoundTwice,
+        Cannot::NotSelected,
+        Cannot::AppStuck,
+        Cannot::AppSilent,
+        Cannot::TooLong,
+        Cannot::ClipboardNotAllowed,
+        Cannot::ClipboardNotKept,
+        Cannot::Busy,
+        Cannot::Over,
+    ];
+    let schema = include_str!("../../../protocol/product/areas/desk/schema.json");
+    let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
+    let codes: Vec<_> = all.iter().map(|cannot| cannot.code()).collect();
+    assert_eq!(
+        schema["$defs"]["ScreenRefusal"]["enum"],
+        serde_json::json!(codes)
+    );
 }

@@ -1,3 +1,4 @@
+use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenTold};
 use std::{
     collections::{HashMap, VecDeque},
@@ -18,8 +19,13 @@ pub enum NotAsked {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmittedScreen {
     pub app: String,
-    pub field: bool,
     pub connection: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenTurn {
+    pub conversation: ConversationId,
+    pub execution: String,
 }
 
 #[derive(Default)]
@@ -31,26 +37,27 @@ pub struct ScreenAsks {
 struct Desk {
     asked: u64,
     panels: HashMap<u64, Panel>,
-    turns: VecDeque<(String, SubmittedScreen)>,
+    turns: VecDeque<(ScreenTurn, SubmittedScreen)>,
 }
 
 struct Panel {
     told: mpsc::Sender<ScreenTold>,
-    owed: HashMap<u64, (String, oneshot::Sender<ScreenAnswer>)>,
+    owed: HashMap<u64, (ScreenTurn, oneshot::Sender<ScreenAnswer>)>,
 }
 
 impl Desk {
-    fn screen(&self, execution: &str) -> Option<&SubmittedScreen> {
-        let turn = self.turns.iter().find(|(turn, _)| turn == execution);
+    fn screen(&self, asked: &ScreenTurn) -> Option<&SubmittedScreen> {
+        let turn = self.turns.iter().find(|(turn, _)| turn == asked);
         turn.map(|(_, screen)| screen)
     }
 
     fn end(&mut self, at: usize) {
-        let Some((execution, screen)) = self.turns.remove(at) else {
+        let Some((ended, screen)) = self.turns.remove(at) else {
             return;
         };
         if let Some(panel) = self.panels.get_mut(&screen.connection) {
-            panel.owed.retain(|_, (turn, _)| *turn != execution);
+            panel.owed.retain(|_, (turn, _)| *turn != ended);
+            let execution = ended.execution;
             let _ = panel.told.try_send(ScreenTold::Ended { execution });
         }
     }
@@ -72,39 +79,48 @@ impl ScreenAsks {
         (ScreenSlot { asks, connection }, telling)
     }
 
-    pub fn offer(&self, execution: &str, screen: SubmittedScreen) -> bool {
+    pub fn offer(&self, turn: &ScreenTurn, screen: SubmittedScreen) -> bool {
         let mut desk = self.desk();
-        if desk.screen(execution).is_some() || !desk.panels.contains_key(&screen.connection) {
+        if desk.screen(turn).is_some() || !desk.panels.contains_key(&screen.connection) {
             return false;
         }
-        let of_panel = |turn: &(String, SubmittedScreen)| turn.1.connection == screen.connection;
-        if desk.turns.iter().filter(|turn| of_panel(turn)).count() >= MAX_SCREEN_TURNS {
+        let of_panel =
+            |each: &(ScreenTurn, SubmittedScreen)| each.1.connection == screen.connection;
+        if desk.turns.iter().filter(|each| of_panel(each)).count() >= MAX_SCREEN_TURNS {
             if let Some(oldest) = desk.turns.iter().position(of_panel) {
                 desk.end(oldest);
             }
         }
-        desk.turns.push_back((execution.to_owned(), screen));
+        desk.turns.push_back((turn.clone(), screen));
         true
     }
 
-    pub fn offered(&self, execution: &str) -> Option<SubmittedScreen> {
-        self.desk().screen(execution).cloned()
+    pub fn offered(&self, turn: &ScreenTurn) -> Option<SubmittedScreen> {
+        self.desk().screen(turn).cloned()
     }
 
-    pub fn over(&self, execution: &str) {
+    pub fn over(&self, ended: &ScreenTurn) {
         let mut desk = self.desk();
-        if let Some(at) = desk.turns.iter().position(|(turn, _)| turn == execution) {
+        if let Some(at) = desk.turns.iter().position(|(turn, _)| turn == ended) {
+            desk.end(at);
+        }
+    }
+
+    pub fn let_go(&self, conversation: &ConversationId) {
+        let mut desk = self.desk();
+        let of_chat = |each: &(ScreenTurn, _)| each.0.conversation == *conversation;
+        while let Some(at) = desk.turns.iter().position(of_chat) {
             desk.end(at);
         }
     }
 
     pub fn ask(
         &self,
-        execution: &str,
+        turn: &ScreenTurn,
         action: ScreenAction,
     ) -> Result<oneshot::Receiver<ScreenAnswer>, NotAsked> {
         let mut desk = self.desk();
-        let connection = desk.screen(execution).ok_or(NotAsked::Gone)?.connection;
+        let connection = desk.screen(turn).ok_or(NotAsked::Gone)?.connection;
         desk.asked += 1;
         let id = desk.asked;
         let panel = desk.panels.get_mut(&connection).ok_or(NotAsked::Gone)?;
@@ -114,7 +130,7 @@ impl ScreenAsks {
         }
         let told = ScreenTold::Asked {
             id,
-            execution: execution.to_owned(),
+            execution: turn.execution.clone(),
             action,
         };
         panel.told.try_send(told).map_err(|error| match error {
@@ -122,7 +138,7 @@ impl ScreenAsks {
             mpsc::error::TrySendError::Closed(_) => NotAsked::Gone,
         })?;
         let (answer, answered) = oneshot::channel();
-        panel.owed.insert(id, (execution.to_owned(), answer));
+        panel.owed.insert(id, (turn.clone(), answer));
         Ok(answered)
     }
 }
@@ -152,24 +168,24 @@ impl Drop for ScreenSlot {
 
 pub struct OfferedScreen {
     asks: Arc<ScreenAsks>,
-    execution: Option<String>,
+    turn: Option<ScreenTurn>,
 }
 
 impl OfferedScreen {
-    pub fn new(asks: Arc<ScreenAsks>, execution: &str, screen: SubmittedScreen) -> Self {
-        let execution = asks.offer(execution, screen).then(|| execution.to_owned());
-        Self { asks, execution }
+    pub fn new(asks: Arc<ScreenAsks>, turn: ScreenTurn, screen: SubmittedScreen) -> Self {
+        let turn = asks.offer(&turn, screen).then_some(turn);
+        Self { asks, turn }
     }
 
     pub fn sent(mut self) {
-        self.execution = None;
+        self.turn = None;
     }
 }
 
 impl Drop for OfferedScreen {
     fn drop(&mut self) {
-        if let Some(execution) = &self.execution {
-            self.asks.over(execution);
+        if let Some(turn) = &self.turn {
+            self.asks.over(turn);
         }
     }
 }

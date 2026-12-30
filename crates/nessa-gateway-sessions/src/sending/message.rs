@@ -94,7 +94,6 @@ pub(super) fn sent(
         press: params.press.map(press).transpose()?,
         screen: params.screen.map(|screen| SubmittedScreen {
             app: screen.app,
-            field: screen.field,
             connection,
         }),
     })
