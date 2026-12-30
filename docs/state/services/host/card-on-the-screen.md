@@ -23,7 +23,7 @@ sources:
   - src/card/ui/trips.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "09c76de0decacce797ad39e3bb5f6f034915f279"
+sourceRevision: "70495b9ed004e6317e7de845fe2b8b8dec808b0c"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
