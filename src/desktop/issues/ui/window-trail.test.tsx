@@ -32,6 +32,7 @@ import { shownTab, tabsOf } from "../adapters/store/places-slice"
 import {
   chooseInNewTab,
   closeTab,
+  peekChat,
   pickChat,
   selectTab,
   showLead,
@@ -548,6 +549,46 @@ describe("back and forward in the Issues layout", () => {
     expect(shownIn(store.getState().workspace.panes)).toContain("loose")
     await back()
     expect(at()).toBe("desktop/lead")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|own-tab-beside-a-page] passes over a chat's own tab while a web page has it beside", async () => {
+    const { store, root, run, open, at } = await render(DEFAULT_CHANNEL_ID)
+    await run(() => store.dispatch(showProject("desktop")))
+    await open({ kind: "chat", sessionId: "a" })
+    const chat = `desktop/${chatTabId("a")}`
+    expect(at()).toBe(chat)
+    await open({ kind: "browser", url: "https://example.com" })
+    const page = at()
+    await run(() => store.dispatch(openBeside({ sessionId: "a" })))
+    expect(at()).toBe(page)
+    expect(shownIn(store.getState().workspace.panes)).toContain("a")
+    await back()
+    expect(at()).toBe("all")
+    await forward()
+    expect(at()).toBe(chat)
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-001|test|peeked-chat] keeps the step of a chat that a list draws for a while", async () => {
+    const { store, root, run, at } = await render(DEFAULT_CHANNEL_ID)
+    const space = "~general/one"
+    await run(() => store.dispatch(showProject(space)))
+    await run(() => {
+      store.dispatch(issuesActions.newTabAdded({ project: space }))
+      const tab = tabsOf(store.getState().issues.places, space).front
+      store.dispatch(chooseInNewTab(space, tab, { kind: "chats" }))
+    })
+    await run(() => store.dispatch(peekChat(space, "loose")))
+    expect(selectFocusedSessionId(store.getState())).toBe("loose")
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    await run(() => store.dispatch(openSession({ sessionId: "loose" })))
+    expect(at()).toBe("panes")
+    await run(() => store.dispatch(selectTab(space, "chats")))
+    expect(selectFocusedSessionId(store.getState())).toBe("loose")
+    await run(() => store.dispatch(peekChat(space, null)))
+    await back()
+    expect([at(), selectFocusedSessionId(store.getState())]).toEqual(["panes", "loose"])
     await act(async () => root.unmount())
   })
 })

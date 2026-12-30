@@ -79,25 +79,6 @@ function drawsPanes({ issues: { places } }: DesktopState): boolean {
   return places.shown.kind === "panes" || drawnConversation(places) !== null
 }
 
-function conversationStanding(
-  state: DesktopState,
-  project: string,
-  id: string,
-  conversation: PaneItem,
-): PlaceStanding {
-  const standing = drawnStanding(state, itemStanding(state, conversation))
-  if (standing !== "here" || !isHeld(state, project, id)) return standing
-  const front = conversationInFront(state)
-  return front !== null && paneItemKey(front) === paneItemKey(conversation)
-    ? "here"
-    : "away"
-}
-
-function conversationInFront(state: DesktopState): PaneItem | null {
-  const front = shownTab(state.issues.places)
-  return front && (conversationOf(front.tab) ?? chatAtHome(state, front))
-}
-
 function chatAtHome(state: DesktopState, { project, tab }: ShownTab): PaneItem | null {
   if (tab !== null || homeOf(project) !== "lead") return null
   if (leadOf(state.workspace, project) !== undefined) return null
@@ -107,20 +88,6 @@ function chatAtHome(state: DesktopState, { project, tab }: ShownTab): PaneItem |
     [selectInFront(state), ...drawn]
       .map(paneItemOf)
       .find((item) => item?.kind === "session") ?? null
-  )
-}
-
-function besideAtHome(
-  state: DesktopState,
-  project: string,
-  conversation: PaneItem | null,
-): boolean {
-  const front = shownTab(state.issues.places)
-  return (
-    front?.project === project &&
-    front.tab === null &&
-    conversation !== null &&
-    itemStanding(state, conversation) === "here"
   )
 }
 
@@ -179,13 +146,15 @@ function tabPlace(
   return {
     key: `tab:${JSON.stringify([project, id, issue ?? (atHome && paneItemKey(atHome))])}`,
     standing: (state) => {
-      if (conversation) return conversationStanding(state, project, id, conversation)
+      if (conversation) return drawnStanding(state, itemStanding(state, conversation))
       return projectStands(state, project) &&
         (isHeld(state, project, id) || listOpens(state, project, tab))
         ? "away"
         : "gone"
     },
-    beside: (state) => id === leadTab && besideAtHome(state, project, conversation),
+    ...(conversation && {
+      drawing: { item: conversation, split: atHome && `home:${project}` },
+    }),
     show: (dispatch) => {
       dispatch(showContent({ content: "panes" }))
       dispatch((_, getState) => {

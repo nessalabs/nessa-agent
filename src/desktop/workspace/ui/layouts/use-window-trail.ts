@@ -10,6 +10,7 @@ import type { DesktopState } from "../../../store"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
 import {
   samePlace,
+  sameStep,
   type PlaceInFront,
   type WindowPlace,
 } from "../../adapters/store/window-places"
@@ -32,9 +33,6 @@ export interface TrailControls {
 }
 
 type Place = WindowPlace | PageOpening
-
-const stillDrawn = (state: DesktopState, place: Place) =>
-  "beside" in place && place.beside?.(state) === true
 
 const step: Reducer<WindowTrail<Place>, TrailEvent<Place>> = (trail, event) =>
   nextTrail(trail, event)
@@ -65,13 +63,14 @@ export function useWindowTrail(
   useLayoutEffect(() => {
     const state = store.getState()
     const current = trail.steps[trail.at]
-    send({
-      type: "settled",
-      place: page ?? placeInFront(state),
-      beside:
-        current !== undefined &&
-        (standingIn(state)(current) === "here" || (!page && stillDrawn(state, current))),
-    })
+    const place = page ?? placeInFront(state)
+    const beside =
+      current !== undefined &&
+      !("event" in current) &&
+      place !== null &&
+      !("event" in place) &&
+      sameStep(state, current, place)
+    send({ type: "settled", place, beside })
   }, [store, trail, beneath, page, placeInFront, standingIn])
 
   const canGoBack = useWorkspaceSelector(

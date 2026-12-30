@@ -9,14 +9,19 @@ import {
   type ContentView,
 } from "../../application/workspace-state"
 import { parseQualifiedId } from "../../model/gateway-id"
-import { paneItemOf, type PaneItem } from "../../model/pane-item"
+import { paneItemKey, paneItemOf, type PaneItem } from "../../model/pane-item"
 import type { PlaceStanding, TrailPlace } from "../../model/window-trail"
 import { openAppView, openSession, openTerminal, showContent } from "./commands"
 import { selectInActiveWorkspace, selectInFront } from "./selectors"
 
+export interface Drawing {
+  readonly item: PaneItem
+  readonly split: string | null
+}
+
 export interface WindowPlace extends TrailPlace {
   readonly standing: (state: DesktopState) => PlaceStanding
-  readonly beside?: (state: DesktopState) => boolean
+  readonly drawing?: Drawing
   readonly show: (dispatch: DesktopDispatch) => void
 }
 
@@ -24,6 +29,20 @@ export type PlaceInFront = (state: DesktopState) => WindowPlace | null
 
 export const samePlace = (one: WindowPlace | null, other: WindowPlace | null) =>
   one?.key === other?.key
+
+export function sameStep(
+  state: DesktopState,
+  { drawing: was }: WindowPlace,
+  { drawing: now }: WindowPlace,
+): boolean {
+  if (!was || !now) return false
+  if (paneItemKey(was.item) === paneItemKey(now.item)) return true
+  return (
+    was.split !== null &&
+    was.split === now.split &&
+    itemStanding(state, was.item) === "here"
+  )
+}
 
 const nothingOpen: WindowPlace = {
   key: "nothing",
@@ -62,6 +81,7 @@ const contentPlace = (key: string, content: ContentView): WindowPlace => ({
 function itemPlace(key: string, item: PaneItem): WindowPlace {
   return {
     key: `pane:${key}`,
+    drawing: { item, split: "panes" },
     standing: (state) => itemStanding(state, item),
     show: (dispatch) => {
       const opening = openingOf(item)
