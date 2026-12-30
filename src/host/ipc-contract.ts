@@ -1,4 +1,8 @@
-import type { ShortcutsDocument } from "@nessa/client/internal"
+import type {
+  ScreenField,
+  ScreenRefusal,
+  ShortcutsDocument,
+} from "@nessa/client/internal"
 import type { ApiKeyAgent } from "../onboarding/application/ports"
 import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
@@ -257,6 +261,14 @@ export interface HostCommands {
   ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
   ask_taken: { args: { id: number }; result: void; role: "panel" }
+  screen_begin: { args: { ask: number; turn: string }; result: void; role: "panel" }
+  screen_over: { args: { turn: string }; result: void; role: "panel" }
+  screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }
+  screen_type: {
+    args: { turn: string; text: string; reading: number; replace?: string }
+    result: HostScreenAnswer
+    role: "panel"
+  }
   ask_panel_open: { args: undefined; result: boolean; role: "panel" }
   ask_not_sent: { args: undefined; result: void; role: "panel" }
   speech_model_read: { args: undefined; result: unknown; role: "both" }
@@ -323,10 +335,16 @@ export interface HostCommands {
   }
 }
 
+export type HostScreenAnswer =
+  | { readonly outcome: "read" | "typed"; readonly field: ScreenField }
+  | { readonly outcome: "refused"; readonly code: ScreenRefusal }
+  | { readonly outcome: "unsure" }
+
 export interface HostAsk {
   readonly id: number
   readonly words: string
   readonly seen: boolean
+  readonly screen: { readonly app: string } | null
 }
 
 export type HostCommandName = keyof HostCommands

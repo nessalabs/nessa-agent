@@ -141,6 +141,7 @@ fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
         files: Vec::new(),
         artifact: None,
         press: None,
+        screen: None,
     }
 }
 

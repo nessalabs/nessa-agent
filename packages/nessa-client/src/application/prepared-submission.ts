@@ -2,6 +2,7 @@ import { issueExecutionTarget, type ExecutionTarget } from "../domain/execution-
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   SessionArtifactReference,
+  SessionScreen,
   SessionViewPress,
   SessionExpectedSelection,
   SessionReceipt,
@@ -42,6 +43,7 @@ export type SubmissionInput = {
   readonly spoken?: boolean
   readonly artifact?: SessionArtifactReference
   readonly press?: SessionViewPress
+  readonly screen?: SessionScreen
 }
 declare const preparedSubmission: unique symbol
 export type PreparedSubmission = Omit<
@@ -151,6 +153,9 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     throw new TypeError("Invalid view press")
   if (press && (mode === "steering" || images.length + files.length + uploads.length > 0))
     throw new TypeError("A view press is a queued message with only its answer")
+  const screen = input.screen && Object.freeze({ ...input.screen })
+  if (screen && mode === "steering")
+    throw new TypeError("Only a queued message says where it was asked from")
   const prepared = Object.freeze({
     ...(ifAskId === undefined ? {} : { ifAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
@@ -168,6 +173,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     ...(input.spoken === true ? { spoken: true } : {}),
     ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
     ...(press ? { press } : {}),
+    ...(screen ? { screen } : {}),
     target: issueExecutionTarget(conversationId, executionId),
   }) as PreparedSubmission
   preparedValues.add(prepared)

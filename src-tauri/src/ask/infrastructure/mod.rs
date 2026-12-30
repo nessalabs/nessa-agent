@@ -1,6 +1,6 @@
 pub(crate) mod commands;
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod macos;
 
 use std::io;
 use std::sync::Arc;
@@ -13,6 +13,8 @@ use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
 use super::domain::{AskKeys, Modifiers};
 use crate::panel::{frame_on, opening_size, WorkArea, MAIN_WINDOW};
 use crate::settings::SettingsStore;
+use crate::typing::application::Fields;
+use crate::typing::infrastructure::{fields, finder};
 use crate::{host, host_log, platform};
 
 pub const ASK_WINDOW: &str = "ask";
@@ -23,6 +25,7 @@ const BAR_HEIGHT: f64 = 280.0;
 #[derive(Clone)]
 pub struct AskDeps {
     pub asks: Arc<Asks>,
+    pub fields: Arc<Fields>,
     settings: Arc<dyn SettingsStore>,
 }
 
@@ -143,9 +146,17 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         app: app.clone(),
         settings: settings.clone(),
     };
+    let fields = fields(app);
+    let asks = Asks::new(
+        Arc::new(screen),
+        camera(),
+        finder(fields.clone()),
+        AskKeys::Off,
+    );
     AskDeps {
         settings,
-        asks: Arc::new(Asks::new(Arc::new(screen), camera(), AskKeys::Off)),
+        fields,
+        asks: Arc::new(asks),
     }
 }
 

@@ -1,30 +1,48 @@
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, WindowControlError,
+    ConversationCaller, ConversationError, ConversationService, ScreenSlot, WindowControlError,
     WindowControlVia, WindowSlot, WindowTarget,
 };
+use nessa_conversation_stores::infrastructure::{DurableScreenUseAudit, DurableWindowControlAudit};
 use nessa_gateway_desk::{
     NotChanged, NotRead, OpenedPlace, PeoplesWindows, WhyNot, WindowChanged, WindowPlace,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Opened};
 use nessa_workspace_windows::{
-    PublishedWindow, WindowAction, WindowAnswer, WindowPublished, WorkspaceWindow,
+    PublishedWindow, ScreenAnswer, WindowAction, WindowAnswer, WindowPublished, WorkspaceWindow,
 };
+
+type Audits = (Arc<DurableWindowControlAudit>, Arc<DurableScreenUseAudit>);
+
+pub(super) fn audits(root: &Path, clock: &Arc<dyn Clock>) -> Result<Audits, ConversationError> {
+    let audit = root.join("audit");
+    let control = DurableWindowControlAudit::new(audit.join("window-control"), clock.clone())?;
+    let screen = DurableScreenUseAudit::new(audit.join("screen-use"), clock.clone())?;
+    Ok((Arc::new(control), Arc::new(screen)))
+}
 
 pub(super) struct ChatWindows(pub(super) Option<Arc<ConversationService>>);
 
-struct Slot(WindowSlot);
+struct Slot {
+    window: WindowSlot,
+    screen: ScreenSlot,
+}
 
 impl WindowPlace for Slot {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished {
-        self.0.publish(id, revision, window)
+        self.window.publish(id, revision, window)
     }
 
     fn answer(&self, window_id: &str, command: u64, answer: WindowAnswer) -> bool {
-        self.0.answer(window_id, command, answer)
+        self.window.answer(window_id, command, answer)
+    }
+
+    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool {
+        self.screen.answer(command, answer)
     }
 }
 
@@ -44,13 +62,18 @@ fn via(caller: &Caller) -> WindowControlVia {
 #[async_trait]
 impl PeoplesWindows for ChatWindows {
     fn open(&self, connection: &Opened) -> Option<OpenedPlace> {
-        let (slot, commands) = self.0.as_ref()?.workspace_windows().open(
+        let chats = self.0.as_ref()?;
+        let (window, commands) = chats.workspace_windows().open(
             connection.organization.clone(),
             connection.principal.clone(),
             connection.id.number(),
         );
-        let place = Box::new(Slot(slot));
-        Some(OpenedPlace { place, commands })
+        let (screen, told) = chats.screen_asks().open(connection.id.number());
+        Some(OpenedPlace {
+            place: Box::new(Slot { window, screen }),
+            commands,
+            screen: told,
+        })
     }
 
     async fn read(

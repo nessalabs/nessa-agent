@@ -2617,6 +2617,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                 }],
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

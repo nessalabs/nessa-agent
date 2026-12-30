@@ -2396,6 +2396,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
                 files: Vec::new(),
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

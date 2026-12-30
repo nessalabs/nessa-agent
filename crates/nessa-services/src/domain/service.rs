@@ -44,6 +44,7 @@ pub enum What {
 pub struct Entry {
     pub at: SystemTime,
     pub by: Actor,
+    pub service: Option<ServiceId>,
     pub chat: ConversationId,
     pub name: ServiceName,
     pub run: Option<u32>,

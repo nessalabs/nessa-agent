@@ -23,10 +23,17 @@ export interface AskPicture {
   resources(): AttachmentResource[]
 }
 
+export interface AskScreen {
+  readonly app: string
+  begin(turn: string): Promise<void>
+  over(turn: string): Promise<void>
+}
+
 export interface SendAskArg {
   readonly serverId: string | null
   readonly words: string
   readonly picture: AskPicture | null
+  readonly screen: AskScreen | null
   isPanelOpen(): Promise<boolean>
   isConnected(): boolean
   chose(serverId: string): void
@@ -153,6 +160,8 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const id = open()
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
+    const { screen } = ask
+    if (screen) await screen.begin(executionId)
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -161,11 +170,13 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         besideDraft: true,
         leavesAsks: true,
         executionId,
+        ...(screen ? { screen: { app: screen.app } } : {}),
         refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),
     )
     if (!sendDraft.rejected.match(finished)) return true
+    if (screen) await screen.over(executionId)
     if (finished.payload !== undefined) return keep()
     const turn = chat(id)?.turns.find(
       (turn) => turn.from === "user" && turn.turnId === executionId,

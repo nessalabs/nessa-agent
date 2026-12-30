@@ -751,6 +751,200 @@
       },
       "required": ["settled"]
     },
+    "ScreenActionKind": {
+      "type": "string",
+      "enum": ["read", "type"],
+      "description": "Read the field, or type in it."
+    },
+    "ScreenAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an agent asks of the field an ask was made from.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ScreenActionKind",
+          "description": "Which."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For type: the words."
+        },
+        "reading": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "For type: the number of the reading the request was made from."
+        },
+        "replace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected."
+        }
+      },
+      "required": ["kind"]
+    },
+    "ScreenAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId.",
+      "properties": {
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's id for this request, for the answer to name."
+        },
+        "executionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The turn."
+        },
+        "action": {
+          "$ref": "#/$defs/ScreenAction",
+          "description": "What is asked."
+        }
+      },
+      "required": ["commandId", "executionId", "action"]
+    },
+    "ScreenEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it.",
+      "properties": {
+        "executionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The turn."
+        }
+      },
+      "required": ["executionId"]
+    },
+    "ScreenLines": {
+      "type": "string",
+      "enum": ["one", "several", "terminal"],
+      "description": "Whether a field takes one line, several, or is a terminal, which takes no line break."
+    },
+    "ScreenField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A field as the connection read it.",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "The app's name."
+        },
+        "reading": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The reading's number. Only the latest can be typed from."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The text before the caret or the selection."
+        },
+        "selected": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The selected text. Empty for a caret."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192,
+          "description": "The text after it."
+        },
+        "isCut": {
+          "type": "boolean",
+          "description": "Whether the field holds more text than this."
+        },
+        "lines": {
+          "$ref": "#/$defs/ScreenLines",
+          "description": "What the field takes."
+        }
+      },
+      "required": ["app", "reading", "before", "selected", "after", "isCut", "lines"]
+    },
+    "ScreenOutcome": {
+      "type": "string",
+      "enum": ["read", "typed", "refused", "unsure"],
+      "description": "Read it; typed the words, which the field shows; did nothing; or cannot say whether the words landed."
+    },
+    "ScreenRefusal": {
+      "type": "string",
+      "enum": [
+        "not_allowed",
+        "no_field",
+        "other_field",
+        "changed",
+        "read_first",
+        "keys_held",
+        "private",
+        "line_break",
+        "control_characters",
+        "empty",
+        "already_there",
+        "not_found",
+        "found_twice",
+        "not_selected",
+        "app_stuck",
+        "app_silent",
+        "too_long",
+        "clipboard_not_allowed",
+        "clipboard_not_kept",
+        "busy",
+        "over"
+      ],
+      "description": "Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over."
+    },
+    "WindowAnswerScreenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither.",
+      "properties": {
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The request answered."
+        },
+        "outcome": {
+          "$ref": "#/$defs/ScreenOutcome",
+          "description": "What happened."
+        },
+        "field": {
+          "$ref": "#/$defs/ScreenField",
+          "description": "The field, for read and typed."
+        },
+        "code": {
+          "$ref": "#/$defs/ScreenRefusal",
+          "description": "Why, for refused."
+        }
+      },
+      "required": ["commandId", "outcome"]
+    },
+    "WindowAnswerScreenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.answerScreen: whether an agent was still waiting for it.",
+      "properties": {
+        "settled": {
+          "type": "boolean",
+          "description": "False when the request was not this connection's to answer, was answered already, or nobody waits for it now."
+        }
+      },
+      "required": ["settled"]
+    },
     "WorkspaceOpenWindow": {
       "type": "object",
       "additionalProperties": false,

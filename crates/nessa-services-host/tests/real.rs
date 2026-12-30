@@ -12,6 +12,8 @@ use std::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_conversation_core::ConversationId;
+use nessa_data::local::rusqlite::Connection;
+use nessa_local_storage::OpenMode;
 use nessa_services::{
     application::{Logs, Places, ServiceStore, Services, StartRequest, Started},
     domain::{Actor, Port, Service, ServiceCommand, ServiceId, ServiceName, State},
@@ -122,7 +124,8 @@ const CLEAN: State = State::Stopped { left_over: false };
 fn spec_services_001_outlives_the_turn() {
     let root = root();
     let port = free_port();
-    let serve = format!("python3 -u -m http.server {port} --bind 127.0.0.1");
+    let listen = format!("import socket; s = socket.create_server(('127.0.0.1', {port}))");
+    let serve = format!("python3 -c \"{listen}\nwhile True: s.accept()[0].close()\"");
     let mut id = None;
     within(async {
         let services = gateway(root.path()).await;
@@ -234,7 +237,7 @@ fn a_command_is_not_in_the_journal() {
         comes_to(&services, &web.id, State::Ended { left_over: false }).await;
     });
     let file = root.path().join("private/services.sqlite3");
-    let connection = nessa_data::local::rusqlite::Connection::open(file).unwrap();
+    let connection = Connection::open(file).unwrap();
     let told: String = connection
         .query_row("SELECT group_concat(what || by) FROM journal", [], |row| {
             row.get(0)
@@ -243,6 +246,70 @@ fn a_command_is_not_in_the_journal() {
     assert!(
         told.contains("startAsked") && !told.contains("hunter2"),
         "{told}"
+    );
+}
+
+fn journal(root: &Path) -> Vec<(Option<String>, String)> {
+    let file = root.join("private/services.sqlite3");
+    let connection = Connection::open(file).unwrap();
+    let mut read = connection
+        .prepare("SELECT service, json_extract(what, '$.kind') FROM journal ORDER BY number")
+        .unwrap();
+    let rows = read.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+#[test]
+fn spec_services_006_the_record_keeps_which_service_was_removed() {
+    let root = root();
+    let mut ids = Vec::new();
+    within(async {
+        let services = gateway(root.path()).await;
+        for _ in 0..2 {
+            let web = started(&services, asked(root.path(), "true", None)).await;
+            comes_to(&services, &web.id, State::Ended { left_over: false }).await;
+            services.remove(&web.id, agent()).await.unwrap();
+            ids.push(web.id.as_str().to_owned());
+        }
+    });
+    assert_ne!(ids[0], ids[1]);
+    let removed = journal(root.path()).into_iter();
+    let removed: Vec<_> = removed.filter(|(_, what)| what == "removed").collect();
+    let gone = |id: &String| (Some(id.clone()), "removed".to_owned());
+    assert_eq!(removed, [gone(&ids[0]), gone(&ids[1])]);
+    assert!(journal(root.path()).iter().all(|(id, _)| id.is_some()));
+}
+
+#[test]
+fn spec_services_006_an_earlier_record_names_only_what_is_known() {
+    let root = root();
+    let folder = root.path().join("private");
+    nessa_local_storage::create_directory(&folder).unwrap();
+    let file = folder.join("services.sqlite3");
+    drop(nessa_local_storage::open(&file, OpenMode::OpenOrCreate).unwrap());
+    let kept = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ];
+    let saved = Connection::open(&file).unwrap();
+    saved
+        .execute_batch(include_str!("saved/services_1.sql"))
+        .unwrap();
+    drop(saved);
+    within(async {
+        let store = SqlServices::open(&file, Duration::from_secs(1))
+            .await
+            .unwrap();
+        let all = store.all().await.unwrap();
+        let mut ids: Vec<_> = all.iter().map(|service| service.id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, kept);
+    });
+    let known: Vec<_> = journal(root.path()).into_iter().map(|(id, _)| id).collect();
+    let [one, other] = kept.map(|id| Some(id.to_owned()));
+    assert_eq!(
+        known,
+        [other, None, None, None, None, one.clone(), one, None]
     );
 }
 

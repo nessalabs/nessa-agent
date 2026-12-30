@@ -66,6 +66,11 @@
       "repeat": "once",
       "errors": []
     },
+    "window.answerScreen": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "window.arrange": {
       "changes": true,
       "repeat": "once",

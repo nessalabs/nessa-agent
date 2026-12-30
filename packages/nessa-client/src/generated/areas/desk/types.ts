@@ -361,6 +361,107 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
+/** Read the field, or type in it. */
+export const ScreenActionKind = { Read: "read", Type: "type" } as const
+export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
+/** What an agent asks of the field an ask was made from. */
+export interface ScreenAction {
+  /** Which. */
+  kind: ScreenActionKind
+  /** For type: the words. */
+  text?: string
+  /** For type: the number of the reading the request was made from. */
+  reading?: number
+  /** For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected. */
+  replace?: string
+}
+/** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
+export interface ScreenAsk {
+  /** The gateway's id for this request, for the answer to name. */
+  commandId: number
+  /** The turn. */
+  executionId: string
+  /** What is asked. */
+  action: ScreenAction
+}
+/** A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it. */
+export interface ScreenEnded {
+  /** The turn. */
+  executionId: string
+}
+/** Whether a field takes one line, several, or is a terminal, which takes no line break. */
+export const ScreenLines = {
+  One: "one",
+  Several: "several",
+  Terminal: "terminal",
+} as const
+export type ScreenLines = (typeof ScreenLines)[keyof typeof ScreenLines]
+/** A field as the connection read it. */
+export interface ScreenField {
+  /** The app's name. */
+  app: string
+  /** The reading's number. Only the latest can be typed from. */
+  reading: number
+  /** The text before the caret or the selection. */
+  before: string
+  /** The selected text. Empty for a caret. */
+  selected: string
+  /** The text after it. */
+  after: string
+  /** Whether the field holds more text than this. */
+  isCut: boolean
+  /** What the field takes. */
+  lines: ScreenLines
+}
+/** Read it; typed the words, which the field shows; did nothing; or cannot say whether the words landed. */
+export const ScreenOutcome = {
+  Read: "read",
+  Typed: "typed",
+  Refused: "refused",
+  Unsure: "unsure",
+} as const
+export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
+/** Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over. */
+export const ScreenRefusal = {
+  NotAllowed: "not_allowed",
+  NoField: "no_field",
+  OtherField: "other_field",
+  Changed: "changed",
+  ReadFirst: "read_first",
+  KeysHeld: "keys_held",
+  Private: "private",
+  LineBreak: "line_break",
+  ControlCharacters: "control_characters",
+  Empty: "empty",
+  AlreadyThere: "already_there",
+  NotFound: "not_found",
+  FoundTwice: "found_twice",
+  NotSelected: "not_selected",
+  AppStuck: "app_stuck",
+  AppSilent: "app_silent",
+  TooLong: "too_long",
+  ClipboardNotAllowed: "clipboard_not_allowed",
+  ClipboardNotKept: "clipboard_not_kept",
+  Busy: "busy",
+  Over: "over",
+} as const
+export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
+/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. */
+export interface WindowAnswerScreenParams {
+  /** The request answered. */
+  commandId: number
+  /** What happened. */
+  outcome: ScreenOutcome
+  /** The field, for read and typed. */
+  field?: ScreenField
+  /** Why, for refused. */
+  code?: ScreenRefusal
+}
+/** The answer to window.answerScreen: whether an agent was still waiting for it. */
+export interface WindowAnswerScreenResult {
+  /** False when the request was not this connection's to answer, was answered already, or nobody waits for it now. */
+  settled: boolean
+}
 /** One desktop window the person has open, as it last published itself. */
 export interface WorkspaceOpenWindow {
   /** The window's own id, which window.arrange and window.closePane take. */
