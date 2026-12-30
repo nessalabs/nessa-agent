@@ -1,5 +1,10 @@
-export { issuesReducer, issuesActions } from "./adapters/store/issues-store"
-export { selectOpenPages } from "./adapters/store/places-slice"
+export {
+  issuesReducer,
+  issuesActions,
+  issuesOpenedWith,
+} from "./adapters/store/issues-store"
+export { keptText } from "./model/kept-tabs"
+export { selectOpenPages, selectOpenTabs } from "./adapters/store/places-slice"
 export { withProjectTabs } from "./adapters/store/project-tabs-root"
 export type { IssuesSource } from "./application/ports"
 export { IssuesProvider } from "./ui/issues-context"

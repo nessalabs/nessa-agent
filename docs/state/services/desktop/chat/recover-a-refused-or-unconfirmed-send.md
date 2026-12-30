@@ -114,6 +114,11 @@ typing the next, which is the only way it is never put back.
 | 14 | An older refused message with an image, put back in the draft by Send again | the image fails to upload again | Send again is held until the upload is retried from its tile | unchanged |
 | 15 | A refused message put back in the draft | the person edits it down to spaces | Send again is held, as a send would be | unchanged |
 | 16 | An older refusal because no agent was set up, then a newer message sent | the older is offered again | Error sending for it, with its agent setup recovery | cleared |
+| 17 | An answer pressed on a question's card | refused because that question no longer waits, on the first send or on a Retry of an unknown one | the control failure, saying the question is gone; the answer leaves the chat, and never enters the draft | the question is gone |
+| 18 | An answer pressed on a question's card, refused for another reason | Send again | it is sent as the answer to the same question | as row 2 or 17 |
+
+Rows 17 and 18 are [DSET-011](../../../../../design/features/agents/decision-settlement.md), tested in
+`src/conversation/adapters/store/prepared-operations.test.ts`.
 
 Tests: rows 1 to 4 and 7 in `src/conversation/ui/notification.test.ts`; rows
 4 to 7 through the store in `src/conversation/adapters/store/unsent.test.ts`;

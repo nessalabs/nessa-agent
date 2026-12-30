@@ -198,6 +198,7 @@ import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import type { ConnectedFeed } from "./github-issues"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { issueGateway, type IssueClient } from "./issues/adapters/gateway/issue-gateway"
+import { keptTabsStorage } from "./issues/adapters/storage/kept-tabs"
 import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
 import { createToasts, type Toasts } from "./toasts"
 import {
@@ -341,6 +342,7 @@ export function createDesktopDependencies(
     paintedRoom?: WorkspaceDependencies["paintedRoom"]
     overviewFilter?: WorkspaceDependencies["overviewFilter"]
     outputPins?: WorkspaceDependencies["outputPins"]
+    openTabs?: WorkspaceDependencies["openTabs"]
     outputs?: WorkspaceDependencies["outputs"]
     sharing?: WorkspaceDependencies["sharing"]
     widgets?: readonly NativeWidgetPlugin[]
@@ -1130,6 +1132,7 @@ export function createDesktopDependencies(
     paintedRoom: options.paintedRoom ?? (options.measure ? undefined : paintedRoom),
     overviewFilter: options.overviewFilter ?? rememberedFilter(),
     outputPins: options.outputPins ?? rememberedPins(),
+    openTabs: options.openTabs ?? keptTabsStorage(),
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,

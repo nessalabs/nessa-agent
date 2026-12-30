@@ -27,9 +27,10 @@ export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,
   AccessRequestHost,
+  questionGone,
   isAccessRequest,
 } from "./ui/access-request-card"
-export type { RaiseOutcome } from "./model/access-approval"
+export type { AnswerOutcome, RaiseOutcome } from "./model/access-approval"
 export {
   AccessApprovalsProvider,
   createChatApprovals,
