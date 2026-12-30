@@ -1,6 +1,7 @@
 //! Which files a call names, wherever it names them.
 use nessa_agent_domain::agent_execution::tools::FileLocation;
 use serde_json::{Map, Value};
+use std::path::{Component, Path, PathBuf};
 
 /// The files a call names, as it wrote them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -30,15 +31,49 @@ const KEYS_THAT_NAME_NO_FILE: [&str; 14] = [
     "unified_diff",
 ];
 
-/// Every file a call names: in its arguments, in a patch, in the call a sparse
-/// Codex approval repeats, and in the locations the agent reported.
-pub(crate) fn files_named(arguments_json: &str, locations: Option<&[FileLocation]>) -> NamedFiles {
-    let parsed = serde_json::from_str::<Map<String, Value>>(arguments_json);
+/// What a request's metadata says that names no file.
+const METADATA_THAT_NAMES_NO_FILE: [&str; 2] = ["permission", "claudeCode"];
+const PARAMS_THAT_NAME_NO_FILE: [&str; 6] = [
+    "reason",
+    "itemId",
+    "threadId",
+    "turnId",
+    "approvalId",
+    "startedAtMs",
+];
+/// What a repeated call, its places and its content say beside a path.
+const REPEATED_THAT_NAMES_NO_FILE: [&str; 9] = [
+    "toolCallId",
+    "title",
+    "kind",
+    "status",
+    "line",
+    "type",
+    "oldText",
+    "newText",
+    "content",
+];
+
+/// Everywhere a request can name a file.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FilesAsked<'a> {
+    pub(crate) tool: &'a str,
+    pub(crate) arguments_json: &'a str,
+    pub(crate) locations: Option<&'a [FileLocation]>,
+    pub(crate) metadata: Option<&'a Value>,
+}
+
+/// Every file a request names: in its arguments, in a patch, in the call a
+/// sparse Codex approval repeats, in the folder a search pattern starts from,
+/// and in the locations the agent reported.
+pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
+    let parsed = serde_json::from_str::<Map<String, Value>>(asked.arguments_json);
     let mut named = NamedFiles {
         files: Vec::new(),
         all: parsed.is_ok(),
     };
-    for (key, value) in &parsed.unwrap_or_default() {
+    let arguments = parsed.unwrap_or_default();
+    for (key, value) in &arguments {
         match (key.as_str(), value) {
             ("changes", Value::Object(changes)) => {
                 for (file, change) in changes {
@@ -47,14 +82,42 @@ pub(crate) fn files_named(arguments_json: &str, locations: Option<&[FileLocation
                 }
             }
             ("toolCall", Value::Object(call)) => named.repeated(call),
-            ("metadata", _) => {}
+            ("metadata", value) => named.metadata(value),
             (key, value) => named.argument(key, value),
         }
     }
-    for location in locations.unwrap_or_default() {
+    if asked.tool.eq_ignore_ascii_case("glob") {
+        let pattern = arguments.get("pattern").and_then(Value::as_str);
+        if let Some(folder) = pattern.and_then(folder_of_pattern) {
+            named.file(&folder);
+        }
+    }
+    if let Some(metadata) = asked.metadata {
+        named.metadata(metadata);
+    }
+    for location in asked.locations.unwrap_or_default() {
         named.file(location.path().as_str());
     }
     named
+}
+
+/// The folder a pattern starts from, when it leaves the folder it is run in.
+fn folder_of_pattern(pattern: &str) -> Option<String> {
+    let path = Path::new(pattern);
+    let leaves = path.has_root()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir));
+    let folder: PathBuf = path
+        .components()
+        .take_while(|part| {
+            let part = part.as_os_str().to_string_lossy();
+            !part.contains(['*', '?', '[', '{'])
+        })
+        .collect();
+    leaves
+        .then(|| folder.to_str().map(str::to_owned))?
+        .filter(|folder| !folder.is_empty())
 }
 
 impl NamedFiles {
@@ -93,33 +156,58 @@ impl NamedFiles {
         }
     }
 
-    fn repeated(&mut self, call: &Map<String, Value>) {
-        let each = |key: &str| {
-            call.get(key)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+    fn metadata(&mut self, metadata: &Value) {
+        let Value::Object(metadata) = metadata else {
+            self.all &= metadata.is_null();
+            return;
         };
-        for part in each("locations").chain(each("content")) {
-            if let Some(file) = part.get("path").and_then(Value::as_str) {
-                self.file(file);
+        for (key, value) in metadata {
+            match (key.as_str(), value) {
+                ("params", Value::Object(params)) => {
+                    self.all &= params.iter().all(|(key, value)| {
+                        value.is_null() || PARAMS_THAT_NAME_NO_FILE.contains(&key.as_str())
+                    });
+                }
+                (key, value) => {
+                    self.all &= value.is_null() || METADATA_THAT_NAMES_NO_FILE.contains(&key);
+                }
             }
         }
+    }
+
+    fn repeated(&mut self, call: &Map<String, Value>) {
+        for (key, value) in call {
+            match (key.as_str(), value) {
+                ("locations" | "content", Value::Array(parts)) => {
+                    for part in parts {
+                        self.part(part);
+                    }
+                }
+                ("_meta", value) => self.metadata(value),
+                (key, value) => self.beside_a_path(key, value),
+            }
+        }
+    }
+
+    fn part(&mut self, part: &Value) {
+        let Value::Object(part) = part else {
+            self.all = false;
+            return;
+        };
+        self.all &= part.contains_key("path") || part.get("type") == Some(&"content".into());
+        for (key, value) in part {
+            match key.as_str() {
+                "path" => self.path(value),
+                key => self.beside_a_path(key, value),
+            }
+        }
+    }
+
+    fn beside_a_path(&mut self, key: &str, value: &Value) {
+        self.all &= value.is_null() || REPEATED_THAT_NAMES_NO_FILE.contains(&key);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use nessa_agent_domain::agent_execution::tools::FilePath;
-
-    #[test]
-    fn spec_lasting_002_reported_places_count_too() {
-        let reported = ["/x/b.md", "/x/a.md"]
-            .map(|file| FileLocation::new(FilePath::new(file).unwrap(), None));
-        let named = files_named(r#"{"file_path":"/x/a.md"}"#, Some(&reported));
-        assert_eq!(named.files, ["/x/a.md", "/x/b.md"]);
-        assert!(named.all);
-        assert!(!files_named("not json", Some(&reported)).all);
-    }
-}
+#[path = "../../tests/acp/permissions/named_files.rs"]
+mod tests;

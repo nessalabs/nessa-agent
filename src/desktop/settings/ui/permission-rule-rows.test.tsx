@@ -434,7 +434,7 @@ it("[LASTING-007|test|settings-says-what-a-rule-covers] names the command, folde
     "Always allow reading wiki.test",
     "Always allow opening pages on wiki.test",
     "Always allow clicking and typing on expenses.test",
-    "Never allow reading docs.test",
+    "Never allow fetching docs.test",
     "Always allow “npm test”",
     "Always allow “echo \\u202e hidden”",
     "…”",

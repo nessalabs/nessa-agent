@@ -356,16 +356,20 @@ fn covers(rule: &StoredPermissionRule) -> Value {
         contains(attr("resource", folders), value(folder))
     };
     match &rule.reach {
-        RuleReach::Tool if allows => and(named, kind("tool")),
+        RuleReach::Tool if allows => and(and(named, kind("tool")), attr("resource", "plain")),
         RuleReach::Tool => named,
         RuleReach::Command(command) if allows => {
             and(has("command", command), attr("resource", "plain"))
         }
         RuleReach::Command(command) => has("command", command),
         RuleReach::Reading(folder) if allows => and(kind("read"), below(folder)),
-        RuleReach::Reading(folder) => and(or(kind("read"), kind("search")), below(folder)),
-        RuleReach::Changes(folder) => and(kind("change"), below(folder)),
-        RuleReach::Site(site) => and(named, has("site", site)),
+        RuleReach::Reading(folder) => {
+            let reads = or(or(kind("read"), kind("search")), kind("files"));
+            and(reads, below(folder))
+        }
+        RuleReach::Changes(folder) if allows => and(kind("change"), below(folder)),
+        RuleReach::Changes(folder) => and(or(kind("change"), kind("files")), below(folder)),
+        RuleReach::Site(site) => and(named, has(if allows { "site" } else { "host" }, site)),
     }
 }
 
@@ -408,6 +412,7 @@ fn call_entity(call: &CallReach, source: &str) -> Result<Entity, PermissionRuleU
     ];
     attributes.extend(call.command().map(|command| ("command", text(command))));
     attributes.extend(call.site().map(|site| ("site", text(site))));
+    attributes.extend(call.host().map(|host| ("host", text(host))));
     entity(TOOL, &format!("{source}/{}", call.tool()), attributes)
 }
 

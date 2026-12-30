@@ -22,7 +22,7 @@ use crate::application::{
     MAX_WAITING_REVIEWS,
 };
 
-use crate::domain::RuleReach;
+use crate::domain::{CallReach, RuleReach};
 
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
@@ -61,7 +61,14 @@ struct LiveRules {
 }
 
 impl LiveRules {
-    fn has_room_for(&self, workspace: &str, source: &str, tool: &str, reach: &RuleReach) -> bool {
+    fn has_room_for(
+        &self,
+        workspace: &str,
+        source: &str,
+        asked: &CallReach,
+        reach: &RuleReach,
+    ) -> bool {
+        let tool = reach.saved_under(asked.tool());
         self.rows.len() < MAX_RULES
             || self.rows.iter().any(|rule| {
                 rule.workspace == workspace
@@ -278,7 +285,7 @@ impl PermissionRules for PermissionMemory {
         let Some(reach) = asked.narrowest() else {
             return LastingChoices::default();
         };
-        if !lock(&self.rules).has_room_for(workspace, source, asked.tool(), &reach) {
+        if !lock(&self.rules).has_room_for(workspace, source, &asked, &reach) {
             return LastingChoices::default();
         }
         let offered = |effect| {
@@ -402,7 +409,7 @@ impl PermissionRules for PermissionMemory {
             Err(_) => return Err(RememberError::Unavailable),
         }
         let mut rules = lock(&self.rules);
-        if !rules.has_room_for(request.workspace, request.source, asked.tool(), &reach) {
+        if !rules.has_room_for(request.workspace, request.source, &asked, &reach) {
             return Err(RememberError::Unavailable);
         }
         let id = format!("pr_{}", uuid::Uuid::new_v4().simple());
@@ -412,7 +419,7 @@ impl PermissionRules for PermissionMemory {
             .remember(RememberWrite {
                 workspace: request.workspace,
                 source: request.source,
-                tool: asked.tool(),
+                tool: reach.saved_under(asked.tool()),
                 reach: &reach,
                 effect: request.effect,
                 granted_by: request.granted_by,

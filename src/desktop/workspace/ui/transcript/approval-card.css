@@ -423,18 +423,9 @@
 
 .workspace-approval-refuse {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
-  min-width: 0;
-}
-
-.workspace-approval-actions .workspace-approval-others {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  background: transparent;
 }
 
 .workspace-approval-actions .workspace-approval-others:hover {
@@ -483,7 +474,8 @@
   flex-shrink: 0;
 }
 
-.workspace-approval-actions .workspace-approval-more {
+.workspace-approval-actions .workspace-approval-more,
+.workspace-approval-actions .workspace-approval-others {
   flex: none;
   display: inline-flex;
   align-items: center;

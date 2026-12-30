@@ -1,12 +1,14 @@
 use crate::domain::{
-    one_name, own_server, runs_on_its_own, server_and_tool, CallFacts, CallKind, CallReach, Site,
+    one_name, own_server, runs_on_its_own, said_by_one_name, server_and_tool, CallFacts, CallKind,
+    CallReach, Site,
 };
 use nessa_agent_domain::agent_execution::permissions::{RealPlaces, ReviewedCall, RuleSubject};
+use nessa_agent_domain::agent_execution::tools::ToolKind;
 use serde_json::{Map, Value};
 use std::path::Path;
 
 const COMMAND_KEYS: [&str; 4] = ["command", "cmd", "argv", "script"];
-const FOLDER_KEYS: [&str; 3] = ["cwd", "workdir", "working_directory"];
+pub(super) const FOLDER_KEYS: [&str; 3] = ["cwd", "workdir", "working_directory"];
 const KEYS_THAT_KEEP_THE_MEANING: [&str; 10] = [
     "description",
     "justification",
@@ -29,38 +31,39 @@ pub fn asked_about(about: RuleSubject<'_>, workspace: &str) -> Option<CallReach>
 }
 
 pub fn call_reach(call: &ReviewedCall, workspace: &str) -> CallReach {
-    let name = name_of(call);
+    let (server, tool) = marked_tool(call);
+    let name = one_name(server, tool);
     let arguments = given(call, &name);
     let kind = kind_of(&name, call, &arguments);
     let places = call.places.as_ref();
     let mut facts = CallFacts {
         kind,
-        names_a_tool: call.names_a_tool || call.mcp.is_some(),
         command: None,
         plain: false,
         places: None,
         site: None,
+        host: None,
     };
     match kind {
         CallKind::Command => {
             facts.command = command_of(&arguments);
             facts.plain = runs_on_its_own(&name) && plain(&arguments, workspace, places);
         }
-        CallKind::Read | CallKind::Change => facts.places = places.cloned(),
+        CallKind::Read | CallKind::Change | CallKind::Files => facts.places = places.cloned(),
         CallKind::Search => facts.places = places.cloned().map(|places| searched(call, places)),
-        CallKind::Page => facts.site = site_of(&arguments),
-        CallKind::Tool => {}
+        CallKind::Page => (facts.site, facts.host) = site_of(&arguments),
+        CallKind::Tool => {
+            let named = call.names_a_tool || call.mcp.is_some();
+            facts.plain = named && said_by_one_name(server, tool);
+        }
     }
     CallReach::of(name, facts)
 }
 
-fn name_of(call: &ReviewedCall) -> String {
+fn marked_tool(call: &ReviewedCall) -> (Option<&str>, &str) {
     match &call.mcp {
-        Some(mcp) => one_name(Some(mcp.server()), mcp.tool()),
-        None => {
-            let (server, tool) = server_and_tool(&call.name);
-            one_name(server, tool)
-        }
+        Some(mcp) => (Some(mcp.server()), mcp.tool()),
+        None => server_and_tool(&call.name),
     }
 }
 
@@ -95,7 +98,12 @@ fn kind_of(name: &str, call: &ReviewedCall, arguments: &Map<String, Value>) -> C
     } else if server.is_some() {
         CallKind::Tool
     } else if !call.files.is_empty() {
-        CallKind::Change
+        match call.kind {
+            Some(ToolKind::Read) => CallKind::Read,
+            Some(ToolKind::Search) => CallKind::Search,
+            Some(ToolKind::Edit | ToolKind::Delete | ToolKind::Move) => CallKind::Change,
+            _ => CallKind::Files,
+        }
     } else if has(&["url"]) {
         CallKind::Page
     } else {
@@ -138,16 +146,19 @@ fn plain(arguments: &Map<String, Value>, workspace: &str, places: Option<&RealPl
     })
 }
 
-fn site_of(arguments: &Map<String, Value>) -> Option<Site> {
-    let address = url::Url::parse(arguments.get("url")?.as_str()?).ok()?;
-    if !matches!(address.scheme(), "http" | "https")
-        || address.port().is_some()
-        || !address.username().is_empty()
-        || address.password().is_some()
-    {
-        return None;
-    }
-    Site::parse(address.host_str()?)
+fn site_of(arguments: &Map<String, Value>) -> (Option<Site>, Option<Site>) {
+    let address = arguments.get("url").and_then(Value::as_str);
+    let Some(address) = address.and_then(|address| url::Url::parse(address).ok()) else {
+        return (None, None);
+    };
+    let host = address.host_str().map(|host| host.trim_end_matches('.'));
+    let host = host.and_then(Site::parse);
+    let ordinary = matches!(address.scheme(), "http" | "https")
+        && address.port().is_none()
+        && address.username().is_empty()
+        && address.password().is_none()
+        && address.host_str() == host.as_ref().map(Site::as_str);
+    (host.clone().filter(|_| ordinary), host)
 }
 
 #[cfg(test)]

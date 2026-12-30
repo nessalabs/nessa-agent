@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{RuleReach, MAX_TARGET_BYTES};
+use crate::domain::{RuleReach, MAX_TARGET_BYTES, MAX_TOOL_BYTES};
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use std::path::PathBuf;
@@ -139,7 +139,7 @@ fn spec_lasting_002_every_file_of_a_call_counts() {
     );
     assert_eq!(reach(&["/work/a", "/home/kai/Notes/b"]), None);
     assert_eq!(reach(&[]), None);
-    let mut unread = on_files("Anything", "/work", &["/work/a"]);
+    let mut unread = on_files("Edit", "/work", &["/work/a"]);
     assert_eq!(call_reach(&unread, "/work").narrowest(), changes("/work"));
     unread.places = None;
     assert_eq!(call_reach(&unread, "/work").narrowest(), None);
@@ -147,19 +147,23 @@ fn spec_lasting_002_every_file_of_a_call_counts() {
 
 #[test]
 fn spec_lasting_003_what_a_page_call_is_about() {
-    for (url, expected) in [
-        ("https://Docs.Example.com/a", Some("docs.example.com")),
-        ("http://docs.example.com", Some("docs.example.com")),
-        ("https://localhost/a", None),
-        ("https://127.0.0.1/a", None),
-        ("file:///etc/passwd", None),
-        ("https://user@docs.example.com/", None),
-        ("https://docs.example.com:8443/", None),
-        ("docs.example.com", None),
+    let here = Some("docs.example.com");
+    for (url, site, host) in [
+        ("https://Docs.Example.com/a", here, here),
+        ("http://docs.example.com", here, here),
+        ("https://localhost/a", None, None),
+        ("https://127.0.0.1/a", None, None),
+        ("file:///etc/passwd", None, None),
+        ("https://user@docs.example.com/", None, here),
+        ("https://docs.example.com:8443/", None, here),
+        ("https://docs.example.com./", None, here),
+        ("docs.example.com", None, None),
     ] {
         let arguments = serde_json::json!({ "url": url }).to_string();
-        let expected = expected.map(|site| RuleReach::Site(site.to_owned()));
-        assert_eq!(reached("WebFetch", &arguments), expected, "{url}");
+        let reach = call_reach(&call("WebFetch", &arguments), "/work");
+        assert_eq!((reach.site(), reach.host()), (site, host), "{url}");
+        let saved = site.map(|site| RuleReach::Site(site.to_owned()));
+        assert_eq!(reach.narrowest(), saved, "{url}");
     }
 }
 
@@ -179,6 +183,47 @@ fn spec_lasting_004_a_push_in_any_dress() {
         assert_eq!(reach.pushes(), pushes, "{command}");
     }
     assert!(!RuleReach::Tool.pushes());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_lasting_002_an_unknown_tool_does_what_the_agent_said() {
+    let folder = || "/work".to_owned();
+    for (kind, reach, called) in [
+        (
+            Some(ToolKind::Read),
+            Some(RuleReach::Reading(folder())),
+            CallKind::Read,
+        ),
+        (
+            Some(ToolKind::Move),
+            Some(RuleReach::Changes(folder())),
+            CallKind::Change,
+        ),
+        (Some(ToolKind::Search), None, CallKind::Search),
+        (Some(ToolKind::Other), None, CallKind::Files),
+        (None, None, CallKind::Files),
+    ] {
+        let mut call = on_files("LSP", "/work", &["/work/a"]);
+        call.kind = kind;
+        let read = call_reach(&call, "/work");
+        assert_eq!((read.narrowest(), read.kind()), (reach, called), "{kind:?}");
+    }
+}
+
+#[test]
+fn spec_lasting_001_a_name_two_tools_could_share_is_not_offered() {
+    let long = "x".repeat(125);
+    let fits = "x".repeat(MAX_TOOL_BYTES - 125 - "mcp____".len());
+    for (server, tool, offered) in [
+        ("a", "b__c", true),
+        ("a__b", "c", false),
+        (&long, &fits, true),
+        (&long, &long, false),
+    ] {
+        let reach = call_reach(&marked(server, tool, "{}"), "/work").narrowest();
+        assert_eq!(reach.is_some(), offered, "{server} {tool}");
+    }
 }
 
 fn marked(server: &str, tool: &str, arguments: &str) -> ReviewedCall {
@@ -265,6 +310,10 @@ fn spec_lasting_007_the_words_name_what_is_covered() {
         (
             call("mcp__linear__create", "{}"),
             "Always allow create in linear",
+        ),
+        (
+            call("WebFetch", r#"{"url":"https://a.example.com"}"#),
+            "Always allow fetching this site",
         ),
         (
             on_files("Read", "/work", &["/work/a"]),

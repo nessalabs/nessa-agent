@@ -4,7 +4,7 @@ use nessa_agent_ports::agent_execution::mcp_servers::{attach_arguments, attach_f
 use super::super::{
     fields,
     permissions::{
-        named_files::files_named,
+        named_files::{files_named, FilesAsked},
         wire as permission_wire,
         workspace::{bounded_review, ReviewSubject},
     },
@@ -3294,7 +3294,12 @@ impl<P: AcpProfile> Worker<P> {
             .clone();
         let source = self.profile.native_hooks_launch().map(|(name, _)| name);
         let observed = execution.observation_after(&tool);
-        let named = files_named(&input.arguments_json, observed.locations().as_deref());
+        let named = files_named(&FilesAsked {
+            tool: &input.name,
+            arguments_json: &input.arguments_json,
+            locations: observed.locations().as_deref(),
+            metadata: params.get("_meta"),
+        });
         let files = named.files.clone();
         let reading = bounded_review(
             &*self.config.clock,
@@ -3310,6 +3315,7 @@ impl<P: AcpProfile> Worker<P> {
         .await;
         let call = ReviewedCall {
             names_a_tool: self.profile.permission_names_a_tool(&params),
+            kind: *observed.kind(),
             mcp: observed.mcp_tool().cloned(),
             session_servers_win: self.profile.session_servers_win(),
             files,

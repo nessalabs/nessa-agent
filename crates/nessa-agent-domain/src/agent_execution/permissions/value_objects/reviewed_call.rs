@@ -1,4 +1,4 @@
-use crate::agent_execution::tools::McpTool;
+use crate::agent_execution::tools::{McpTool, ToolKind};
 use std::path::PathBuf;
 
 /// Where the files of a call really are, once links are followed.
@@ -20,6 +20,8 @@ pub struct ReviewedCall {
     pub name: String,
     /// Whether that name is one tool's, rather than only a kind of tool.
     pub names_a_tool: bool,
+    /// The kind of work the agent said the call is.
+    pub kind: Option<ToolKind>,
     /// The arguments the review carries.
     pub arguments_json: String,
     /// The files the call names, as it wrote them.
@@ -39,6 +41,7 @@ impl ReviewedCall {
         Self {
             name: name.into(),
             names_a_tool: true,
+            kind: None,
             arguments_json: arguments_json.into(),
             files: Vec::new(),
             mcp: None,

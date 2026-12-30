@@ -45,10 +45,10 @@ command in the project. A saved rule now covers what the question named.
 | The question is about | A saved rule covers | It is not offered when |
 | --- | --- | --- |
 | a command | that command, letter for letter | the command pushes, is over 1,024 bytes, or the call carries an option Nessa doesn't know |
-| files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | a file's real place can't be read, a part of the call Nessa doesn't know could name another file, the folder is as wide as a home folder, or a hidden folder or file is in between |
+| files | the project folder for a file inside it, and otherwise the file's own folder, with what is below | a file's real place can't be read or depends on how `..` is read, a part of the call Nessa doesn't know could name another file, the folder is as wide as a home folder, or a hidden folder or file is in between |
 | a web page | that site | the address has no ordinary host name |
-| a connected app's tool, or searching the web | that tool | |
-| a search in files | nothing | always |
+| a connected app's tool, or searching the web | that tool | the name is over 256 bytes, or two tools could share it |
+| a search in files, or a file tool that doesn't say whether it reads or changes | nothing | always |
 | another built-in tool | that tool, for "never" only | the choice is "always" |
 | one of Nessa's own tools, except its shell | nothing | always |
 
@@ -60,7 +60,13 @@ holds whatever other options the call carries. It wins over any "always".
 An "always" on a folder needs every file of the call to be inside it. A "never" needs
 one, so a patch that also touches another folder is still refused. "Never" on reading
 covers a search in that folder or below it. A search that starts above the folder is
-asked about, not refused.
+asked about, not refused. A search pattern that starts in another folder counts as a
+search there. "Never" on either kind also covers a call that names a file in the folder
+without saying whether it reads or changes it. "Never" on a site holds with any port,
+user name or closing dot in the address.
+
+A rule on a command or a folder does not depend on the tool, so it is one rule whichever
+tool asked. A later answer replaces it, and taking it back leaves no twin.
 
 An agent program may offer its own "always", which it remembers by itself. Nessa leaves
 it out wherever the program also takes an answer for this once, because it can't say
@@ -89,6 +95,7 @@ stateDiagram-v2
 | What a call is about | `CallReach` in `nessa-conversation`, read from the call by `call_reach` | the entity Cedar decides on; the words of the choice |
 | Which files a call names, and where they really are | the ACP adapter, which reads the arguments and reported places, and follows links | `ReviewedCall::files`, and `ReviewedCall::places` with whether that is all of them |
 | What may be saved | `rules.cedar`, the `rule.grant` policies | a choice Cedar would refuse is not offered, and saving asks again |
+| Which answers are the same rule | `RuleReach::saved_under` | the store's key, and the room for one more |
 | What is saved | the permission rule store | `permissionRules.list` |
 
 ## Rules from before

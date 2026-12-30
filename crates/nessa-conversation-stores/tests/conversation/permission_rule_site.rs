@@ -4,7 +4,7 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
     LastingChoices, PermissionEffect, RealPlaces, ReviewedCall, RuleSubject, TurnStanding,
 };
-use nessa_agent_domain::agent_execution::tools::McpTool;
+use nessa_agent_domain::agent_execution::tools::{McpTool, ToolKind};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
@@ -554,6 +554,91 @@ fn spec_lasting_003_one_site_only() {
     }
 }
 
+#[test]
+fn spec_lasting_005_a_never_reaches_the_site_however_it_is_written() {
+    let (_directory, memory) = open();
+    let page = fetch("https://docs.example.com/a");
+    save(&memory, RuleSubject::Call(&page), PermissionEffect::Deny).unwrap();
+    for (url, refused) in [
+        ("https://docs.example.com/b", true),
+        ("https://docs.example.com:8443/b", true),
+        ("https://kai@docs.example.com/b", true),
+        ("https://docs.example.com./b", true),
+        ("https://docs.example.com@evil.test/a", false),
+        ("https://example.com/a", false),
+    ] {
+        let expected = refused.then_some(PermissionEffect::Deny);
+        assert_eq!(answer(&memory, &fetch(url)), expected, "{url}");
+    }
+}
+
+#[test]
+fn spec_lasting_005_a_never_meets_a_tool_that_does_not_say_what_it_does() {
+    for saved in ["Read", "Edit"] {
+        let (_directory, memory) = open();
+        let file = on_file(saved, "/home/kai/Private/a.md");
+        save(&memory, RuleSubject::Call(&file), PermissionEffect::Deny).unwrap();
+        let mut asked = on_file("LSP", "/home/kai/Private/b.md");
+        assert_eq!(answer(&memory, &asked), Some(PermissionEffect::Deny));
+        asked.kind = Some(ToolKind::Read);
+        let refused = (saved == "Read").then_some(PermissionEffect::Deny);
+        assert_eq!(answer(&memory, &asked), refused, "{saved}");
+    }
+}
+
+#[test]
+fn spec_lasting_005_two_tools_on_one_folder_share_one_rule() {
+    let (directory, memory) = open();
+    let edit = on_file("Edit", "/home/kai/Notes/a.md");
+    let write = on_file("Write", "/home/kai/Notes/b.md");
+    save(&memory, RuleSubject::Call(&edit), PermissionEffect::Deny).unwrap();
+    save(&memory, RuleSubject::Call(&write), PermissionEffect::Allow).unwrap();
+    assert_eq!(answer(&memory, &edit), Some(PermissionEffect::Allow));
+    let rules = memory.list(RulePrincipal::Owner).unwrap();
+    assert_eq!(rules.len(), 1);
+    drop(memory);
+    let memory = PermissionMemory::open(&path_of(&directory), clock()).unwrap();
+    assert_eq!(memory.list(RulePrincipal::Owner).unwrap(), rules);
+    assert_eq!(answer(&memory, &write), Some(PermissionEffect::Allow));
+    memory
+        .revoke(&rules[0].id, RulePrincipal::Owner, &actor())
+        .unwrap();
+    assert_eq!(answer(&memory, &edit), None);
+    assert_eq!(answer(&memory, &write), None);
+}
+
+#[test]
+fn spec_lasting_001_two_tools_with_one_name_share_no_always() {
+    let (_directory, memory) = open();
+    let marked = |server: &str, tool: &str| ReviewedCall {
+        mcp: Some(McpTool::new(server, tool).unwrap()),
+        ..ReviewedCall::named("execute", "{}")
+    };
+    let known = marked("a", "b__c");
+    save(&memory, RuleSubject::Call(&known), PermissionEffect::Allow).unwrap();
+    assert_eq!(answer(&memory, &known), Some(PermissionEffect::Allow));
+    assert_eq!(answer(&memory, &marked("a__b", "c")), None);
+}
+
+#[test]
+fn spec_lasting_007_every_saved_name_reads_back() {
+    let (directory, memory) = open();
+    let long = "x".repeat(128);
+    let call = ReviewedCall {
+        mcp: Some(McpTool::new(&long, &long).unwrap()),
+        ..ReviewedCall::named("execute", "{}")
+    };
+    let choices = memory.lasting_choices("/work", "codex", &call);
+    assert_eq!(choices, LastingChoices::default());
+    let about = RuleSubject::Call(&call);
+    assert_eq!(
+        save(&memory, about, PermissionEffect::Deny).unwrap_err(),
+        RememberError::Refused
+    );
+    drop(memory);
+    PermissionMemory::open(&path_of(&directory), clock()).unwrap();
+}
+
 fn never_always() -> Vec<ReviewedCall> {
     let own = |name: &str| ReviewedCall::named(name, "{}");
     let marked = |server: &str, tool: &str, arguments: &str| ReviewedCall {
@@ -747,8 +832,8 @@ fn spec_lasting_007_the_choice_says_what_it_covers() {
         ),
         (
             fetch("https://docs.example.com/a"),
-            Some("Always allow this site"),
-            Some("Never allow this site"),
+            Some("Always allow fetching this site"),
+            Some("Never allow fetching this site"),
         ),
         (
             ReviewedCall::named("mcp__linear__create", "{}"),

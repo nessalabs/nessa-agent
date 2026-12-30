@@ -5,7 +5,7 @@ use nessa_data::local::{rusqlite, OpenError, Schema, Upgrade};
 use std::path::Path;
 
 use crate::application::StoredPermissionRule;
-use crate::domain::RuleReach;
+use crate::domain::{RuleReach, MAX_TOOL_BYTES};
 
 const DEFINITION: &str = "
 PRAGMA user_version = 4;
@@ -230,7 +230,7 @@ impl RuleStore {
             "INSERT INTO permission_rule (
                 id, revision, workspace, source, tool, reach, target, effect,
                 granted_principal, granted_surface, granted_request
-             ) VALUES ('pr_not_a_rule', '1', '/work', 'claude', 'Bash', 'command', 'npm test', 'sometimes',
+             ) VALUES ('pr_not_a_rule', '1', '/work', 'claude', 'command', 'command', 'npm test', 'sometimes',
                        'owner', 'surface', 'request')",
             [],
         )?;
@@ -511,7 +511,7 @@ fn validate(raw: RawRule) -> Option<StoredPermissionRule> {
     if !kept(&raw.id, IDENTITY)
         || !kept(&raw.revision, IDENTITY)
         || !kept(&raw.workspace, WORKSPACE)
-        || !kept(&raw.tool, IDENTITY)
+        || !kept(&raw.tool, MAX_TOOL_BYTES)
         || crate::domain::ToolSource::named(&raw.source).is_none()
     {
         return None;

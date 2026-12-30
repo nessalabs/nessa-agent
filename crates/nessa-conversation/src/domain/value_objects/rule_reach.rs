@@ -6,6 +6,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 pub const MAX_TARGET_BYTES: usize = 1024;
+pub const MAX_TOOL_BYTES: usize = 256;
 const LEAST_FOLDER_DEPTH: usize = 3;
 
 const OWN_SHELL: (Option<&str>, &str) = (Some("nessa"), "shell");
@@ -40,6 +41,7 @@ pub enum CallKind {
     Read,
     Change,
     Search,
+    Files,
     Page,
     Tool,
 }
@@ -51,6 +53,7 @@ impl CallKind {
             Self::Read => "read",
             Self::Change => "change",
             Self::Search => "search",
+            Self::Files => "files",
             Self::Page => "page",
             Self::Tool => "tool",
         }
@@ -109,6 +112,13 @@ impl RuleReach {
         }
     }
 
+    pub fn saved_under<'a>(&self, tool: &'a str) -> &'a str {
+        match self {
+            Self::Tool | Self::Site(_) => tool,
+            Self::Command(_) | Self::Reading(_) | Self::Changes(_) => self.name(),
+        }
+    }
+
     pub fn stored(name: &str, target: &str) -> Option<Self> {
         if name == "tool" {
             return target.is_empty().then_some(Self::Tool);
@@ -138,24 +148,24 @@ impl RuleReach {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallFacts {
     pub kind: CallKind,
-    pub names_a_tool: bool,
     pub command: Option<String>,
     pub plain: bool,
     pub places: Option<RealPlaces>,
     pub site: Option<Site>,
+    pub host: Option<Site>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallReach {
     tool: String,
     kind: CallKind,
-    named: bool,
     command: Option<String>,
     plain: bool,
     folders: Vec<String>,
     under: Vec<String>,
     offered: Option<(String, String)>,
     site: Option<String>,
+    host: Option<String>,
 }
 
 impl CallReach {
@@ -163,13 +173,13 @@ impl CallReach {
         let mut reach = Self {
             tool,
             kind: call.kind,
-            named: call.names_a_tool,
             command: call.command,
             plain: call.plain,
             folders: Vec::new(),
             under: Vec::new(),
             offered: None,
             site: call.site.map(|site| site.as_str().to_owned()),
+            host: call.host.map(|host| host.as_str().to_owned()),
         };
         if let Some(places) = call.places {
             let itself = usize::from(call.kind != CallKind::Search);
@@ -189,13 +199,13 @@ impl CallReach {
         Self {
             tool: tool.to_owned(),
             kind: CallKind::Page,
-            named: true,
             command: None,
             plain: false,
             folders: Vec::new(),
             under: Vec::new(),
             offered: None,
             site: Some(site.as_str().to_owned()),
+            host: Some(site.as_str().to_owned()),
         }
     }
 
@@ -227,6 +237,10 @@ impl CallReach {
         self.site.as_deref()
     }
 
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
+    }
+
     pub fn narrowest(&self) -> Option<RuleReach> {
         let folder = || self.offered.as_ref().map(|(folder, _)| folder.clone());
         match self.kind {
@@ -239,8 +253,8 @@ impl CallReach {
             CallKind::Read => folder().map(RuleReach::Reading),
             CallKind::Change => folder().map(RuleReach::Changes),
             CallKind::Page => self.site.clone().map(RuleReach::Site),
-            CallKind::Search => None,
-            CallKind::Tool => self.named.then_some(RuleReach::Tool),
+            CallKind::Search | CallKind::Files => None,
+            CallKind::Tool => self.plain.then_some(RuleReach::Tool),
         }
     }
 
@@ -257,7 +271,7 @@ impl CallReach {
                 format!("{verb} {tool} in {server}")
             }
             RuleReach::Command(_) => format!("{verb} this command"),
-            RuleReach::Site(_) => format!("{verb} this site"),
+            RuleReach::Site(_) => format!("{verb} fetching this site"),
             RuleReach::Reading(_) => format!("{verb} reading in {}", folder?),
             RuleReach::Changes(_) => format!("{verb} changes in {}", folder?),
         })
@@ -286,6 +300,11 @@ pub fn one_name(server: Option<&str>, tool: &str) -> String {
         Some(server) => format!("mcp__{server}__{tool}"),
         None => tool.to_owned(),
     }
+}
+
+pub fn said_by_one_name(server: Option<&str>, tool: &str) -> bool {
+    let name = one_name(server, tool);
+    name.len() <= MAX_TOOL_BYTES && server_and_tool(&name) == (server, tool)
 }
 
 pub fn runs_on_its_own(name: &str) -> bool {

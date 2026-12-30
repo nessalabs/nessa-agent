@@ -12,7 +12,7 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_agent_ports::clock::{within, Clock};
 use std::{
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -101,22 +101,58 @@ fn unsure(file: &str) -> bool {
     file.is_empty() || file.trim() != file || file.starts_with('~')
 }
 
+/// `path` with each `..` taken away before any link is followed, which is how
+/// some agents read one. The disk takes it away after.
+fn by_its_text(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
+    }
+    plain
+}
+
+/// Where `file` is. Both places, when a `..` past a link leads to two.
+fn places_of(file: &str, workspace: &Path, paths: &dyn WorkspacePaths) -> (Vec<PathBuf>, bool) {
+    if unsure(file) {
+        return (Vec::new(), false);
+    }
+    let written = workspace.join(file);
+    let on_disk = paths.place(&written);
+    let climbs = written
+        .components()
+        .any(|part| matches!(part, Component::ParentDir));
+    let by_text = if climbs {
+        paths.place(&by_its_text(&written))
+    } else {
+        on_disk.clone()
+    };
+    let sure = on_disk.is_some() && on_disk == by_text;
+    let mut places: Vec<PathBuf> = on_disk.into_iter().chain(by_text).collect();
+    places.dedup();
+    (places, sure)
+}
+
 fn real_places(
     named: &NamedFiles,
     workspace: &Path,
     paths: &dyn WorkspacePaths,
 ) -> Option<RealPlaces> {
-    let place = |file: &String| {
-        (!unsure(file))
-            .then(|| paths.place(&workspace.join(file)))
-            .flatten()
-    };
-    let files: Vec<PathBuf> = named.files.iter().filter_map(place).collect();
-    Some(RealPlaces {
+    let mut real = RealPlaces {
         project: paths.resolve(workspace)?,
-        all: named.all && files.len() == named.files.len(),
-        files,
-    })
+        files: Vec::new(),
+        all: named.all,
+    };
+    for file in &named.files {
+        let (places, sure) = places_of(file, workspace, paths);
+        real.files.extend(places);
+        real.all &= sure;
+    }
+    Some(real)
 }
 
 /// Classify off the worker task through the injected `paths`. A filesystem
@@ -213,7 +249,7 @@ fn path_inside(
 
 #[cfg(test)]
 mod tests {
-    use super::super::named_files::files_named;
+    use super::super::named_files::{files_named, FilesAsked};
     use super::*;
     use nessa_agent_domain::agent_execution::tools::FilePath;
     use nessa_agent_ports::clock::RuntimeClock;
@@ -262,13 +298,19 @@ mod tests {
         link("project", "here");
         link("notes", "project/linked");
         link("nowhere", "project/broken");
+        fs::create_dir(real.join("project/sub")).unwrap();
+        fs::create_dir(real.join("notes/inner")).unwrap();
+        link("notes/inner", "project/deep");
         let read = |arguments: serde_json::Value| {
             let real = real.clone();
             async move {
                 let clock = RuntimeClock::new();
                 let budget = Arc::new(Semaphore::new(1));
                 let subject = ReviewSubject {
-                    named: files_named(&arguments.to_string(), None),
+                    named: files_named(&FilesAsked {
+                        arguments_json: &arguments.to_string(),
+                        ..FilesAsked::default()
+                    }),
                     ..ReviewSubject::default()
                 };
                 let paths = Arc::new(crate::workspace_paths::FilesystemPaths);
@@ -293,6 +335,13 @@ mod tests {
             (edit("a.md"), vec!["project/a.md"], true),
             (edit("linked/new.md"), vec!["notes/new.md"], true),
             (edit("broken"), vec![], false),
+            (edit("gone/../b.md"), vec!["project/b.md"], false),
+            (edit("sub/../b.md"), vec!["project/b.md"], true),
+            (
+                edit("deep/../new.md"),
+                vec!["notes/new.md", "project/new.md"],
+                false,
+            ),
             (edit("~/a.md"), vec![], false),
             (edit(" a.md"), vec![], false),
             (edit(""), vec![], false),

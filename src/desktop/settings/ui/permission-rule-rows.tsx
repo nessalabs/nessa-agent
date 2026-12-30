@@ -168,7 +168,7 @@ function covered({ reach, target, tool }: PermissionRule, whole = false): string
     case "changes":
       return `changes in ${shownName(target)}`
     case "site":
-      return `${Object.hasOwn(browserActions, tool) ? browserActions[tool] : "reading"} ${shownName(target)}`
+      return `${Object.hasOwn(browserActions, tool) ? browserActions[tool] : "fetching"} ${shownName(target)}`
     case "tool":
       return toolLine(tool)
   }

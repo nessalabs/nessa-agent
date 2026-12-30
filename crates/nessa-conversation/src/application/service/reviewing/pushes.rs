@@ -1,6 +1,7 @@
 use super::super::{
     ConversationCaller, ConversationError, ConversationFolder, ConversationService,
 };
+use crate::application::call_reach::FOLDER_KEYS;
 use crate::application::drive_tools::{command_argv, literal_argv};
 use crate::application::AccessAction;
 use nessa_changes::domain::{forces_push, Push, PushCommand};
@@ -16,8 +17,6 @@ use std::time::Duration;
 
 const PUSH_READ_LIMIT: Duration = Duration::from_secs(3);
 const SHELLS: [&str; 3] = ["bash", "sh", "zsh"];
-
-const FOLDER_ARGUMENTS: [&str; 3] = ["cwd", "workdir", "working_directory"];
 
 #[derive(Clone, Default)]
 struct Turn(Arc<tokio::sync::Mutex<()>>);
@@ -123,7 +122,7 @@ pub(super) fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {
     };
     let command = PushCommand::read(&argv)?;
     let forced = forces_push(&argv);
-    let named = FOLDER_ARGUMENTS
+    let named = FOLDER_KEYS
         .iter()
         .find_map(|name| arguments.get(name).filter(|folder| !folder.is_null()));
     let folder = match named {

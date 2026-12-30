@@ -56,6 +56,10 @@
             "site": {
               "type": "String",
               "required": false
+            },
+            "host": {
+              "type": "String",
+              "required": false
             }
           },
           "additionalAttributes": false
