@@ -115,6 +115,26 @@ it.each(["ends", "fails"])(
   },
 )
 
+it.each(["with an event", "without one"])(
+  "refuses a microphone that is lost %s while sound is set up",
+  async (how) => {
+    const capture = createCaptureArbiter()
+    let ready = () => {}
+    addModule = () => new Promise((resolve) => (ready = resolve))
+    const told = heard()
+    const opening = dictationMicrophone(capture).open(new AbortController().signal, told)
+    const refused = expect(opening).rejects.toMatchObject({ reason: "ended" })
+    await vi.waitFor(() => expect(contexts).toHaveLength(1))
+    track.readyState = "ended"
+    if (how === "with an event") track.dispatchEvent(new Event("ended"))
+    else ready()
+    await refused
+    expect(told.ended).not.toHaveBeenCalled()
+    expect(contexts[0]!.closed).toBe(true)
+    expect(capture.tryReserve().kind).toBe("reserved")
+  },
+)
+
 it.each([
   [
     "while it listens",

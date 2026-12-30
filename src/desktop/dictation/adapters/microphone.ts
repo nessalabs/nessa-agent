@@ -29,16 +29,27 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
         return captured.release()
       }
       signal.addEventListener("abort", close)
+      let whenLost = () => {}
+      const lost = new Promise<never>((_, reject) => {
+        whenLost = () => reject(new MicrophoneClosed("ended"))
+      })
+      lost.catch(() => {})
+      for (const track of captured.tracks)
+        track.addEventListener("ended", () => {
+          if (!closed) whenLost()
+        })
+      const isGone = () =>
+        signal.aborted || captured.tracks.some(({ readyState }) => readyState === "ended")
       try {
-        if (signal.aborted) throw new MicrophoneClosed("ended")
+        if (isGone()) throw new MicrophoneClosed("ended")
         context = new AudioContext({ sampleRate: SAMPLES_A_SECOND })
         if (context.sampleRate !== SAMPLES_A_SECOND)
           throw new Error("another sample rate")
-        await Promise.all([
-          context.resume(),
-          context.audioWorklet.addModule(soundWorklet),
+        await Promise.race([
+          lost,
+          Promise.all([context.resume(), context.audioWorklet.addModule(soundWorklet)]),
         ])
-        if (signal.aborted) throw new MicrophoneClosed("ended")
+        if (isGone()) throw new MicrophoneClosed("ended")
         const parts = new AudioWorkletNode(context, "nessa-sound-parts", {
           channelCount: 1,
           channelCountMode: "explicit",
@@ -54,10 +65,7 @@ export function dictationMicrophone(capture: CaptureArbiter): DictationMicrophon
         console.warn("Speech: the microphone could not be read", error)
         throw new MicrophoneClosed("setup")
       }
-      for (const track of captured.tracks)
-        track.addEventListener("ended", () => {
-          if (!closed) ended()
-        })
+      whenLost = ended
       return { close }
     },
   }
