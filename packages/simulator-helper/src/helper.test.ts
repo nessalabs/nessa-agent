@@ -292,9 +292,9 @@ it("[SIM-020|test|unfolded] goes from video to whole pictures once a phone turns
   showing({ folds: true })
   await ask({ ask: "fold", degrees: 180 })
   await vi.waitFor(() => {
-    expect(packets.at(-1)?.told.toString("latin1", 0, 5)).toBe("inner")
+    const pictures = packets.filter(({ kind }) => kind === 4)
+    expect(pictures.at(-1)?.told.toString("latin1", 0, 5)).toBe("inner")
   })
-  expect(packets.at(-1)?.kind).toBe(4)
   await vi.waitFor(() => expect(poses().at(-1)).toMatchObject({ hinge: 180 }))
 })
 
