@@ -3,6 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
+import { filmEnding } from "../model/film"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
@@ -14,6 +15,7 @@ import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
 import type { SimulatorsHere } from "./simulators-context"
 import "./simulator-view.css"
+import { useFilm } from "./use-film"
 import { useInputs } from "./use-inputs"
 import { useLivePhone } from "./use-live-phone"
 import type { LivePicture } from "./use-picture"
@@ -44,6 +46,7 @@ function PhoneOn({
   onWorked,
   onPicture,
   onPhoto,
+  onFilm,
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -53,6 +56,7 @@ function PhoneOn({
   onWorked: (isTouchOn: boolean) => void
   onPicture: (picture: ShownPicture | undefined) => void
   onPhoto: ((photo: Blob) => void) | undefined
+  onFilm: ((video: Blob | undefined) => void) | undefined
 }) {
   const { press, paste } = useInputs({
     source: here.source,
@@ -66,7 +70,8 @@ function PhoneOn({
     onEnded,
     onFold: (degrees) => press({ kind: "fold", degrees }),
   })
-  const { state, again, held, photo } = picture
+  const { state, again, held, photo, film } = picture
+  const filming = useFilm({ roll, begin: film, onFilm: (video) => onFilm?.(video) })
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
   return (
@@ -92,6 +97,7 @@ function PhoneOn({
         onPhoto={
           onPhoto && (() => void photo(roll).then((made) => made && onPhoto(made)))
         }
+        filming={onFilm && filming}
       />
     </>
   )
@@ -274,6 +280,19 @@ export function SimulatorView({
               ((photo) =>
                 setPhotoTold(
                   onPhoto(new File([photo], `${name}.png`, { type: photo.type })),
+                ))
+            }
+            onFilm={
+              onPhoto &&
+              ((video) =>
+                setPhotoTold(
+                  video
+                    ? onPhoto(
+                        new File([video], `${name}.${filmEnding(video.type)}`, {
+                          type: video.type,
+                        }),
+                      )
+                    : "Couldn’t record the phone",
                 ))
             }
           />

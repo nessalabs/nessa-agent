@@ -638,6 +638,26 @@
   color: var(--foreground);
 }
 
+.phone-record {
+  display: flex;
+  align-items: center;
+}
+
+.phone-record[data-recording] {
+  color: var(--destructive);
+}
+
+.phone-record[data-recording] .desktop-icon-button {
+  color: inherit;
+}
+
+.phone-record time {
+  min-width: 4ch;
+  padding-right: 8px;
+  font-size: var(--desktop-text-body);
+  font-variant-numeric: tabular-nums;
+}
+
 .phone-dock-line {
   width: 1px;
   height: 18px;

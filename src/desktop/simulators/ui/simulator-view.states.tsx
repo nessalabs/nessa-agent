@@ -109,6 +109,15 @@ export const Look: State = {
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
   },
 }
+const records = async ({ find }: PlayContext) => {
+  const button = await find(".phone-record button:enabled")
+  button.click()
+  await find(".phone-record time")
+}
+export const Recording: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: records,
+}
 export const TurningOff = showing(withPower("stopping"), {}, "17")
 export const Tablet = showing(
   { phones: samplePhones.map((phone) => ({ ...phone, power: "on" })) },
@@ -135,6 +144,10 @@ export const FoldSlid: State = {
     await find(".phone-fold-slider")
     canvas.querySelector<HTMLElement>("[aria-label='Closed']")?.click()
   },
+}
+export const FoldRecording: State = {
+  ...heldAs("duo", { hinge: 180 }),
+  play: records,
 }
 export const FoldAjar = heldAs("duo", { hinge: 32 })
 export const FoldHalf = heldAs("duo", { hinge: 92 })

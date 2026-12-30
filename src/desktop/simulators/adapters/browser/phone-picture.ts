@@ -1,5 +1,6 @@
 import type { DrawPictures, PictureSize } from "../../application/ports"
 import { codecOf, type PicturePacket } from "../../model/picture-packet"
+import { filmOf } from "./phone-film"
 
 const mostWaiting = 2
 
@@ -99,6 +100,7 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
   return {
     draw,
     photo: (turn) => photoOf(canvas, turn),
+    film: (turn, folds) => filmOf(canvas, turn, folds),
     close: () => {
       isClosed = true
       caughtUp()

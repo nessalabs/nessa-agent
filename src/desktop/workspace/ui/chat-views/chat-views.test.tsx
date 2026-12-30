@@ -393,6 +393,7 @@ it("[COMPANION-006|test|not-known-here] says so when this version can't show wha
 const drawNothing = () => ({
   draw: async () => {},
   photo: async () => undefined,
+  film: () => undefined,
   close: () => {},
 })
 

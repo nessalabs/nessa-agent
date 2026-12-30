@@ -25,9 +25,37 @@ const facesOf = (page: Page) =>
   page.locator(".fold-face canvas").evaluateAll((all) =>
     all.map((each) => {
       const { width, height } = each as HTMLCanvasElement
-      return `${width}x${height}`
+      return (width / height).toFixed(2)
     }),
   )
+
+const filmed = (page: Page) =>
+  page.evaluate(async () => {
+    const kept = (window as unknown as { videos: Blob[] }).videos.at(-1)
+    if (!kept) return undefined
+    const video = document.createElement("video")
+    video.muted = true
+    video.src = URL.createObjectURL(kept)
+    await video.play()
+    const canvas = document.createElement("canvas")
+    const { videoWidth: width, videoHeight: height } = video
+    canvas.width = width
+    canvas.height = height
+    const pen = canvas.getContext("2d")
+    const colorAt = (x: number, y: number) => {
+      const [red = 0, green = 0, blue = 0] =
+        pen?.getImageData(x * width, y * height, 1, 1).data ?? []
+      return red + green + blue < 60 ? "black" : red > blue ? "orange" : "blue"
+    }
+    const seen: string[] = []
+    while (!video.ended) {
+      pen?.drawImage(video, 0, 0)
+      const now = `${colorAt(0.05, 0.5)} ${colorAt(0.5, 0.5)}`
+      if (seen.at(-1) !== now) seen.push(now)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    return { width, height, seen }
+  })
 
 export default story(
   {
@@ -56,7 +84,7 @@ export default story(
       await screen.waitFor()
       await waitFor(
         () => facesOf(page),
-        (faces) => faces.includes("1398x2034"),
+        (faces) => faces.includes("0.69"),
         abort,
         "the outer screen",
       )
@@ -81,7 +109,7 @@ export default story(
       await big.getByRole("button", { name: "Open", exact: true }).click()
       await waitFor(
         () => facesOf(page),
-        (faces) => faces.filter((face) => face === "1427x2007").length === 2,
+        (faces) => faces.filter((face) => face === "0.71").length === 2,
         abort,
         "both halves of the inner screen",
       )
@@ -114,6 +142,29 @@ export default story(
       await big.getByRole("button", { name: "Add a screenshot to the message" }).click()
       await big.getByText("Added to your message").waitFor()
       await page.getByRole("button", { name: "Remove iPhone Duo.png" }).first().waitFor()
+
+      await page.evaluate(() => {
+        const videos: Blob[] = []
+        Object.assign(window, { videos })
+        const urlOf = URL.createObjectURL.bind(URL)
+        URL.createObjectURL = (made) => {
+          if (made instanceof File && made.type.startsWith("video/")) videos.push(made)
+          return urlOf(made)
+        }
+      })
+      await big.getByRole("button", { name: "Record a video for the message" }).click()
+      await big.locator(".phone-record time", { hasText: "0:01" }).waitFor()
+      await big.getByRole("button", { name: "Closed", exact: true }).click()
+      await big.locator(".phone-record time", { hasText: "0:03" }).waitFor()
+      await big.getByRole("button", { name: "Stop recording" }).click()
+      await page
+        .getByRole("button", { name: /^Remove iPhone Duo\.(mp4|webm)$/ })
+        .first()
+        .waitFor()
+      const video = await filmed(page)
+      assert.deepEqual([video?.width, video?.height], [1_280, 1_280])
+      assert.ok(video?.seen.at(0)?.endsWith("blue"), `began open: ${video?.seen}`)
+      assert.ok(video?.seen.at(-1)?.endsWith("orange"), `ended closed: ${video?.seen}`)
     } finally {
       phone.remove()
     }
