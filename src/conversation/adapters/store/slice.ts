@@ -91,6 +91,7 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
+  answersAsk?: string
   connected?: boolean
 }
 const detail = (error: unknown) =>
@@ -177,6 +178,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         text,
         attachments: images,
         files,
+        ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))
@@ -231,6 +233,8 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
           },
         }),
       )
+      if (commandFailure(error) === "question-changed")
+        return rejectWithValue({ kind: "question-changed" })
       throw error
     }
   },
@@ -244,7 +248,15 @@ export const retryFailedTurn = createAsyncThunk<
   dispatch(failedTurnRestored({ id, turnId }))
   const conv = getState().conversation.conversations.find((item) => item.id === id)
   if (!conv || conv.draft.length === 0 || !canSendAgain(conv, turnId)) return
-  await dispatch(sendDraft({ id, content: conv.draft, retryTurnId: turnId }))
+  const refused = conv.turns.find((turn) => turn.id === turnId)
+  await dispatch(
+    sendDraft({
+      id,
+      content: conv.draft,
+      retryTurnId: turnId,
+      answersAsk: refused?.from === "user" ? refused.answersAsk : undefined,
+    }),
+  )
 })
 
 export const takeUploadStep =
@@ -675,7 +687,19 @@ export const controlConversation = createAsyncThunk<
       }
       await dispatch(refollowConversation(id))
       dispatch(
-        showError({ id, message: controlDetail(error), failure: commandFailure(error) }),
+        control.kind === "retry" && commandFailure(error) === "question-changed"
+          ? submissionFailed({
+              id,
+              executionId: control.target.turnId,
+              message: refusalDetail(error),
+              outcome: sendOutcome(error, true),
+              failure: "question-changed",
+            })
+          : showError({
+              id,
+              message: controlDetail(error),
+              failure: commandFailure(error),
+            }),
       )
       throw error
     } finally {
@@ -850,6 +874,7 @@ const conversationSlice = createSlice({
           executionId: prepared.turnId,
           actionId: prepared.requestId,
           mode: prepared.mode,
+          answersAsk: prepared.ifAskId,
           retryTurnId: action.payload.retryTurnId,
           besideDraft: action.payload.besideDraft,
         },

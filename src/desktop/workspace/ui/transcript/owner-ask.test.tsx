@@ -16,6 +16,9 @@ import {
   type FakeSource,
 } from "../../testing"
 import { OwnerAsk } from "./owner-ask"
+import { useRetryMessage } from "../decisions/decision-answers"
+import { selectOutbox } from "../../adapters/store/selectors"
+import { WorkspaceSourceError } from "../../application/ports"
 import { AccessApprovalsProvider, createChatApprovals } from "../../../../conversation"
 
 let root: Root
@@ -130,7 +133,7 @@ it("sends Approve only once the session's conversation says it runs at the acces
   sayConversation(source, false, { mode: "full", modes: ["ask", "auto", "full"] })
   await act(async () => settle(10))
   expect(sends()).toHaveLength(1)
-  expect(sends()[0]?.[1]).toMatchObject({ text: "Approve" })
+  expect(sends()[0]?.[1]).toMatchObject({ text: "Approve", expectedAskId: ask.askId })
 })
 
 it("sends no Approve when the ask leaves before the access arrives", async () => {
@@ -205,4 +208,48 @@ it("[DHLP-002|test|screening-pill-is-not-a-button] draws a screening question as
   expect(drawn.cursor).not.toBe("pointer")
   expect(css).not.toMatch(/(^|[^n])\.decision-chat-pill-question:hover/)
   style.remove()
+})
+
+it("sends a refused access answer again while its question still waits", async () => {
+  const index = testIndex()
+  const source = fakeSource({
+    ...index,
+    sessions: index.sessions.map((session) =>
+      session.id === "c" ? summary("c", "desktop", 100, "needs-you", { ask }) : session,
+    ),
+  })
+  const sent: (string | undefined)[] = []
+  source.send = async (message) => {
+    sent.push(message.expectedAskId)
+    throw new WorkspaceSourceError(
+      "unavailable",
+      undefined,
+      { code: "agent_unavailable", message: "The agent is unavailable." },
+      false,
+    )
+  }
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  sayConversation(source, false)
+  await settle()
+  let again: (messageId: string) => Promise<void> = async () => {}
+  const Again = () => {
+    again = useRetryMessage("c")
+    return null
+  }
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <OwnerAsk sessionId="c" />
+        <Again />
+      </Provider>,
+    ),
+  )
+  await act(async () => button("Not now").click())
+  await act(async () => settle(10))
+  expect(sent).toEqual([ask.askId])
+  const [row] = selectOutbox(store.getState(), "c")
+  await act(async () => again(row?.id ?? ""))
+  expect(sent).toEqual([ask.askId, ask.askId])
 })
