@@ -1,6 +1,6 @@
 use super::{
     bump, lock_artifact, lock_scope, made_with, reachable,
-    rows::{self, corrupt, Head},
+    rows::{self, corrupt, folder_id, listed_folder, place, Head},
     Event,
 };
 use crate::application::{
@@ -17,50 +17,19 @@ use nessa_artifacts_core::{
     NameFacts, PlaceFacts,
 };
 use nessa_auth_ports::domain::Owner;
-use nessa_data::{params, Row, Tx};
+use nessa_data::{params, Tx};
 use std::collections::HashMap;
 
 const FOLDER: &str = "id, organization, owner_kind, owner, name, inside, project, change, seq";
 
 type Inside = HashMap<FolderId, Option<FolderId>>;
 
-pub(super) fn folder_id(text: &str) -> Result<FolderId, RecordsError> {
-    FolderId::parse(text).ok_or_else(|| corrupt("a folder id"))
-}
-
-pub(super) fn project(text: Option<String>) -> Result<Option<ProjectId>, RecordsError> {
-    text.map(|text| ProjectId::new(text).ok_or_else(|| corrupt("a project")))
-        .transpose()
-}
-
-pub(super) fn place(folder: Option<String>, top_of: Option<String>) -> Result<Place, RecordsError> {
-    match folder {
-        Some(folder) => Ok(Place::Folder(folder_id(&folder)?)),
-        None => Ok(Place::top_of(project(top_of)?)),
-    }
-}
-
-fn listed(row: &Row) -> Result<ListedFolder, RecordsError> {
-    let kept_in: Option<String> = row.get(6)?;
-    Ok(ListedFolder {
-        seq: row.get(8)?,
-        folder: Folder {
-            id: folder_id(&row.get::<String>(0)?)?,
-            owner: rows::owned_by(row, 1)?,
-            name: rows::name(row.get(4)?)?,
-            place: place(row.get(5)?, kept_in.clone())?,
-            project: project(kept_in)?,
-            change: row.get(7)?,
-        },
-    })
-}
-
 pub(super) fn folder(tx: &mut dyn Tx, id: &FolderId) -> Result<Option<Folder>, RecordsError> {
     tx.query_opt(
         &format!("SELECT {FOLDER} FROM folders WHERE id = ?"),
         params![id.to_string()],
     )?
-    .map(|row| listed(&row).map(|listed| listed.folder))
+    .map(|row| listed_folder(&row).map(|listed| listed.folder))
     .transpose()
 }
 
@@ -94,7 +63,7 @@ pub(super) fn walk(tx: &mut dyn Tx, walk: &FolderWalk) -> Result<Vec<ListedFolde
             params![after, limit],
         )?,
     };
-    found.iter().map(listed).collect()
+    found.iter().map(listed_folder).collect()
 }
 
 pub(super) fn audit(tx: &mut dyn Tx, id: &FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError> {
@@ -751,7 +720,7 @@ pub(super) fn leave_project(
         &format!("SELECT {FOLDER} FROM folders WHERE project = ? ORDER BY id"),
         params![project.as_str()],
     )? {
-        held.push(listed(&row)?.folder);
+        held.push(listed_folder(&row)?.folder);
     }
     let mut owners: Vec<&Owner> = held.iter().map(|folder| &folder.owner).collect();
     owners.sort_by_key(|owner| owner_text(owner));
@@ -804,7 +773,7 @@ pub(super) fn give_all(
             to.subject().id()
         ],
     )? {
-        let folder = listed(&row)?.folder;
+        let folder = listed_folder(&row)?.folder;
         let change = folder.change.saturating_add(1);
         tx.execute(
             "UPDATE folders SET organization = ?, owner_kind = ?, owner = ?, change = ? WHERE id = ?",
