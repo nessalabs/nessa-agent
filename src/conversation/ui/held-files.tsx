@@ -9,6 +9,8 @@ import type { HeldFile, HeldFileFailure } from "../model"
 
 type HeldFiles = { urls: HeldFileUrls; save: HeldFileSaver }
 
+export type { HeldFileShown }
+
 const HeldFilesContext = React.createContext<HeldFiles | null>(null)
 
 const readerKeys = new WeakMap<HeldFileReader, number>()
