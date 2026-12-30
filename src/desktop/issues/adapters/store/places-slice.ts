@@ -53,6 +53,7 @@ export interface PlacesState {
   readonly shown: IssuesShown
   readonly projects: Readonly<Record<string, ProjectTabs>>
   readonly opened: number
+  readonly moves: number
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
@@ -67,6 +68,7 @@ const initialState: PlacesState = {
   shown: { kind: "all" },
   projects: {},
   opened: 0,
+  moves: 0,
   creating: false,
   sorts: {},
   parking: noParking,

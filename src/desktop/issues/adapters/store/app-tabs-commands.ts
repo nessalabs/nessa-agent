@@ -9,6 +9,7 @@ import {
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import {
+  channelOf,
   chatHolding,
   outputsAt,
   type WorkspaceState,
@@ -23,7 +24,7 @@ import type {
   TabOutcome,
 } from "../../../installed-apps/model/app-tabs"
 import type { ArrivingTab } from "../../model/project-tabs"
-import { projectsEnded } from "../../model/app-places"
+import { projectsEnded, projectsUnread } from "../../model/app-places"
 import {
   appSpaceOf,
   placeOfProject,
@@ -71,9 +72,19 @@ const openingOf = {
   newSession: "chat",
 } as const satisfies Readonly<Record<TabKind, AppOpening>>
 
-const isListed = (state: WorkspaceState, tab: TabAsk | ReadyTab) =>
-  !("sessionId" in tab) ||
-  Object.hasOwn(state.sessions, chatHolding(state, tab.sessionId))
+const isListed = (
+  { workspace, issues }: Root,
+  { appId, tab }: Pick<AppTabAsked<TabAsk | ReadyTab>, "appId" | "tab">,
+) => {
+  if (tab.kind === "newSession") {
+    const project = projectOfPlace(appSpaceOf(appId), issues.places.appProjects)
+    return project === null || channelOf(workspace, project) !== undefined
+  }
+  return (
+    !("sessionId" in tab) ||
+    Object.hasOwn(workspace.sessions, chatHolding(workspace, tab.sessionId))
+  )
+}
 
 export function answerAppOpenings(
   appId: string,
@@ -89,9 +100,12 @@ type Root = Parameters<typeof splitStays>[0]
 
 export function listApps(apps: AppProjects): WorkspaceCommand {
   return (dispatch, getState) => {
-    const before = (getState() as unknown as Root).issues.places.appProjects
+    const { workspace, issues } = getState() as unknown as Root
+    const before = issues.places.appProjects
     dispatch(placesActions.appsListed({ apps }))
-    if (projectsEnded(before, apps)) void dispatch(loadWorkspace())
+    const unread =
+      workspace.status === "ready" && projectsUnread(apps, workspace.channels)
+    if (projectsEnded(before, apps) || unread) void dispatch(loadWorkspace())
   }
 }
 
@@ -183,7 +197,7 @@ export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boole
   return (dispatch, getState, { newId }) => {
     const root = getState() as unknown as Root
     const { appId } = asked
-    if (!isListed(root.workspace, asked.tab)) return false
+    if (!isListed(root, asked)) return false
     const tab =
       asked.tab.kind === "session"
         ? { ...asked.tab, sessionId: chatHolding(root.workspace, asked.tab.sessionId) }
@@ -195,7 +209,7 @@ export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boole
       const place = appSpaceOf(appId)
       if (!front) return true
       if (overPanes) dispatch(showProject(place))
-      dispatch(from ? newChatInNewTab(place, from) : newChatTab(place))
+      void dispatch(from ? newChatInNewTab(place, from) : newChatTab(place))
       return true
     }
     const lead = leadProject(root, tab)
@@ -321,7 +335,7 @@ export function openAppTabOnceReady(
       settled(opened ? { kind: "opened" } : notLoaded)
     }
   }
-  const listed = () => isListed(store.getState().workspace, tab)
+  const listed = () => isListed(store.getState() as unknown as Root, asked())
   const open = () => {
     unsubscribe()
     if (tab.kind === "artifact") void store.dispatch(readArtifact(tab)).then(settle)

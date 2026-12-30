@@ -2,7 +2,10 @@ import { useContext, useEffect, useLayoutEffect, useMemo } from "react"
 import { useStore } from "react-redux"
 import type { AppTabs } from "../../installed-apps/ui/app-tabs-context"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
-import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+} from "../../workspace/adapters/store/hooks"
 import {
   answerAppOpenings,
   isAppInFront,
@@ -24,9 +27,10 @@ export function useAppPlaces(drawn: boolean): AppTabs {
   const store = useStore() as unknown as AppTabStore
   const { listing } = useContext(InstalledAppsContext)
   const held = useIssuesSelector(selectHeldApps)
+  const ready = useWorkspaceSelector(({ workspace }) => workspace.status === "ready")
   useLayoutEffect(() => {
     if (listing.kind === "ready") dispatch(listApps(appProjectsOf(listing.apps)))
-  }, [dispatch, listing])
+  }, [dispatch, listing, ready])
   useEffect(() => {
     if (listing.kind !== "ready") return
     for (const appId of placesEnded(listing.apps, held))
