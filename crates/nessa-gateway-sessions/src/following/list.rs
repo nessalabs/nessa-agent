@@ -1,6 +1,6 @@
 use super::{
     list_place::{Places, Position, Reach},
-    not_admitted,
+    moved, not_admitted,
     parts::in_parts,
     trying::Patience,
     FollowDoor, FollowListScope,
@@ -29,7 +29,6 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    future::pending,
     sync::Arc,
     time::Duration,
 };
@@ -192,13 +191,6 @@ impl ConversationList {
             })
         };
         self.live = parts.into_iter().enumerate().map(part).collect();
-    }
-}
-
-async fn moved(count: &mut Option<watch::Receiver<u64>>) -> bool {
-    match count {
-        Some(count) => count.changed().await.is_ok(),
-        None => pending().await,
     }
 }
 
@@ -503,10 +495,7 @@ impl Reading<'_> {
 
     async fn live(&self) -> Result<Vec<SessionLive>, ConversationError> {
         let mut rings = self.service.timers_that_rang().await;
-        let mut open = self.service.open_conversations().await;
-        open.extend(rings.keys().filter_map(|id| ConversationId::new(id).ok()));
-        open.sort_by_key(ToString::to_string);
-        open.dedup();
+        let open = self.service.open_or_ringing(&rings).await;
         let (who, scope) = (self.who.clone(), self.scope());
         let listed = self.service.listed_rows(who, self.archived, &scope, &open);
         let wired = |entry| wire_live(entry, &mut rings);
