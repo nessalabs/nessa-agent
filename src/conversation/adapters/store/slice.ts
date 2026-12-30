@@ -981,8 +981,11 @@ const conversationSlice = createSlice({
       }
       if (current) current.readRequest = undefined
     },
-    failedTurnDiscarded(state, action: PayloadAction<{ id: string; turnId: string }>) {
-      return discardFailedTurn(state, action.payload.id, action.payload.turnId)
+    failedTurnDiscarded(
+      state,
+      { payload }: PayloadAction<{ id: string; turnId: string; withDraft?: boolean }>,
+    ) {
+      return discardFailedTurn(state, payload.id, payload.turnId, payload.withDraft)
     },
     failedTurnRestored(state, action: PayloadAction<{ id: string; turnId: string }>) {
       return restoreFailedTurn(state, action.payload.id, action.payload.turnId)

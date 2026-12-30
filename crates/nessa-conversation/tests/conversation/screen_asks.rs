@@ -56,7 +56,13 @@ async fn spec_onscreen_008_a_turn_is_forgotten_when_it_or_its_connection_ends() 
     assert!(waiting.await.is_err());
     asked(told.try_recv().unwrap());
     let execution = "one".to_owned();
-    assert_eq!(told.try_recv(), Ok(ScreenTold::Ended { execution }));
+    assert_eq!(
+        told.try_recv(),
+        Ok(ScreenTold::Ended {
+            execution,
+            ask: None
+        })
+    );
     assert!(matches!(
         asks.ask(&turn("one"), ScreenAction::Read),
         Err(NotAsked::Gone)
@@ -146,7 +152,36 @@ async fn spec_onscreen_008_a_panel_that_stopped_listening_still_hears_that_a_tur
     asks.over(&turn(&held[TOLD_ROOM - 2]));
     asks.over(&turn(last));
     for execution in held {
-        assert_eq!(told.recv().await, Some(ScreenTold::Ended { execution }));
+        assert_eq!(
+            told.recv().await,
+            Some(ScreenTold::Ended {
+                execution,
+                ask: None
+            })
+        );
     }
     assert!(asks.offer(&turn("next"), screen(1)));
+}
+
+#[test]
+fn spec_onscreen_012_a_turn_ends_with_the_question_it_asked() {
+    let asks = Arc::new(ScreenAsks::default());
+    let (_panel, mut told) = asks.open(1);
+    assert!(asks.offer(&turn("one"), screen(1)) && asks.offer(&turn("two"), screen(1)));
+    asks.asked_person(&turn("one"), "first");
+    asks.asked_person(&turn("one"), "second");
+    asks.asked_person(&turn("gone"), "third");
+    assert!(asks.offer(&turn("taken"), screen(1)));
+    asks.asked_person(&turn("taken"), "fourth");
+    for (execution, ask) in [("one", Some("second")), ("two", None), ("taken", None)] {
+        if execution == "taken" {
+            asks.let_go(&turn(execution).conversation);
+        }
+        asks.over(&turn(execution));
+        let ended = ScreenTold::Ended {
+            execution: execution.into(),
+            ask: ask.map(Into::into),
+        };
+        assert_eq!(told.try_recv(), Ok(ended));
+    }
 }

@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera, Takes, STUCK_TICKS};
 use super::domain::{AskKeys, Chord, Keys, Modifiers, NoPicture, Told, HOLD_TICKS};
 
+use crate::card::domain::Point;
 use crate::typing::application::FieldFinder;
 
 const BOTH: Modifiers = Modifiers {
@@ -91,7 +92,11 @@ impl ScreenCamera for Camera {
     fn may_take(&self) -> bool {
         self.0
     }
-    fn take(&self) -> Takes {
+    fn pointer(&self) -> Option<Point> {
+        Some(Point { x: 7.0, y: 9.0 })
+    }
+    fn take(&self, pointer: Option<Point>) -> Takes {
+        assert_eq!(pointer, self.pointer());
         Box::pin(async { Ok(Arc::from([1u8, 2].as_slice())) })
     }
 }
@@ -244,7 +249,9 @@ fn spec_holdask_005_without_the_permission_the_words_go_alone() {
     bench.hold();
     bench.asks.down(NONE, 0);
     bench.asks.said(1, "words");
-    assert!(!bench.asks.next().unwrap().seen);
+    let asked = bench.asks.next().unwrap();
+    assert!(!asked.seen);
+    assert_eq!(asked.near, Point { x: 7.0, y: 9.0 });
     assert_eq!(bench.picture(1), Err(NoPicture::NotAllowed));
 }
 
@@ -398,7 +405,10 @@ impl ScreenCamera for Meddler {
         }
         false
     }
-    fn take(&self) -> Takes {
+    fn pointer(&self) -> Option<Point> {
+        None
+    }
+    fn take(&self, _: Option<Point>) -> Takes {
         unreachable!("the screen may not be taken")
     }
 }

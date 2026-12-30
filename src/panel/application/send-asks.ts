@@ -1,7 +1,10 @@
+import type { Spot } from "../model/card"
+
 export interface Ask {
   readonly id: number
   readonly words: string
   readonly seen: boolean
+  readonly near: Spot
   readonly screen: { readonly app: string } | null
 }
 

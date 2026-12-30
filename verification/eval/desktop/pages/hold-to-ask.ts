@@ -16,6 +16,10 @@ type AskWindow = Window & {
   __fakeHostAsk: { barDone: number; notSent: number }
   __fakeHostScreen: (field: Screen | null) => void
   __fakeHostScreenNow: () => { text: string | null; turns: number }
+  __fakeHostCard: {
+    copied: string | null
+    drawn: ({ at: { x: number; y: number } | null } | null)[]
+  }
 }
 
 export const hold = (page: Page, phase: "held" | "let-go" | "cancelled") =>
@@ -29,6 +33,20 @@ export const showField = (panel: Page, field: Screen | null) =>
 
 export const fieldNow = (panel: Page) =>
   panel.evaluate(() => (window as unknown as AskWindow).__fakeHostScreenNow())
+
+export const cardPlace = (card: Page) =>
+  card.evaluate(() => {
+    const drawn = (window as unknown as AskWindow).__fakeHostCard.drawn.at(-1)
+    return drawn?.at ?? null
+  })
+
+export const cardLeaves = (card: Page) =>
+  card
+    .locator(".screen-card-in:not([data-in])")
+    .waitFor({ state: "attached", timeout: STEP_MS })
+
+export const copiedFrom = (card: Page) =>
+  card.evaluate(() => (window as unknown as AskWindow).__fakeHostCard.copied)
 
 export async function openPanelPage(options: {
   beside: Page

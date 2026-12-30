@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_contract_desk::shapes::{
-    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, WindowAsk,
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, ScreenSpot, WindowAsk,
 };
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
 use nessa_workspace_windows::{ScreenAction, ScreenTold, WindowCommand};
@@ -39,9 +39,12 @@ fn screen_event(told: ScreenTold) -> Event {
                 action: screen_action(action),
             }),
         ),
-        ScreenTold::Ended { execution } => (
+        ScreenTold::Ended { execution, ask } => (
             nessa_contract_desk::events::WINDOW_SCREEN_ENDED,
-            serde_json::to_value(ScreenEnded { turn_id: execution }),
+            serde_json::to_value(ScreenEnded {
+                turn_id: execution,
+                ask_id: ask,
+            }),
         ),
     };
     Event {
@@ -51,22 +54,34 @@ fn screen_event(told: ScreenTold) -> Event {
 }
 
 fn screen_action(action: ScreenAction) -> WireAction {
+    let bare = |kind| WireAction {
+        kind,
+        text: None,
+        reading: None,
+        replace: None,
+        at: None,
+        copy: None,
+    };
     match action {
-        ScreenAction::Read => WireAction {
-            kind: ScreenActionKind::Read,
-            text: None,
-            reading: None,
-            replace: None,
-        },
+        ScreenAction::Read => bare(ScreenActionKind::Read),
         ScreenAction::Type {
             text,
             reading,
             replace,
         } => WireAction {
-            kind: ScreenActionKind::Type,
             text: Some(text),
             reading: Some(reading),
             replace,
+            ..bare(ScreenActionKind::Type)
+        },
+        ScreenAction::Show { text, at, copy } => WireAction {
+            text: Some(text),
+            at: at.map(|at| ScreenSpot {
+                x: at.x.into(),
+                y: at.y.into(),
+            }),
+            copy,
+            ..bare(ScreenActionKind::Show)
         },
     }
 }

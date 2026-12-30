@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
+import type { HeldTurn } from "../model/card"
 import { askedPlace, type ScreenClient, type ScreenHost } from "./asked-place"
 
 const field: ScreenField = {
@@ -32,7 +33,8 @@ function fakeClient() {
         turnId,
         action,
       } as never),
-    end: (turnId: string) => handlers.get("window.screenEnded")?.({ turnId } as never),
+    end: (turnId: string, askId?: string) =>
+      handlers.get("window.screenEnded")?.({ turnId, askId } as never),
   }
 }
 
@@ -49,10 +51,19 @@ const session = {
 const host = () =>
   ({
     begin: vi.fn(async () => {}),
+    carry: vi.fn(async () => {}),
     over: vi.fn(async () => {}),
     read: vi.fn(async () => ({ outcome: "read" as const, field })),
     type: vi.fn(async () => ({ outcome: "typed" as const, field })),
   }) satisfies ScreenHost
+
+const held = { app: "Mail", near: { x: 4, y: 5 } }
+
+const card = () => ({
+  said: vi.fn(async () => {}),
+  ended: vi.fn(async (_from: HeldTurn, _askId?: string) => {}),
+  lost: vi.fn(),
+})
 
 beforeEach(() => {
   current = null
@@ -62,8 +73,8 @@ it("[ONSCREEN-008|test|asks-the-host] answers the agent with what the host found
   const gateway = fakeClient()
   current = gateway.client
   const mac = host()
-  const place = askedPlace(session, mac)
-  await place.begin(3, "turn")
+  const place = askedPlace(session, mac, card())
+  await place.begin(3, "turn", held)
   gateway.ask("turn", { kind: "read" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
   gateway.ask("turn", { kind: "type", text: "at six", reading: 1 })
@@ -79,9 +90,12 @@ it("[ONSCREEN-008|test|only-its-turns] touches nothing for a turn it did not beg
   const gateway = fakeClient()
   current = gateway.client
   const mac = host()
-  const place = askedPlace(session, mac)
-  await place.begin(3, "turn")
+  const shown = card()
+  const place = askedPlace(session, mac, shown)
+  await place.begin(3, "turn", held)
   gateway.end("turn")
+  expect(shown.ended).toHaveBeenCalledTimes(1)
+  await place.over("turn")
   gateway.ask("turn", { kind: "read" })
   gateway.ask("another", { kind: "read" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
@@ -98,8 +112,8 @@ it("[ONSCREEN-008|test|connection-ends] lets every field go when the connection 
   const after = fakeClient()
   current = before.client
   const mac = host()
-  const place = askedPlace(session, mac)
-  await place.begin(3, "turn")
+  const place = askedPlace(session, mac, card())
+  await place.begin(3, "turn", held)
   current = after.client
   listener()
   await vi.waitFor(() => expect(mac.over).toHaveBeenCalledExactlyOnceWith("turn"))
@@ -114,8 +128,8 @@ it("[ONSCREEN-003|test|lost-answer] is unsure when the host does not say whether
   const mac = host()
   mac.type.mockRejectedValue(new Error("gone"))
   mac.read.mockRejectedValue(new Error("gone"))
-  const place = askedPlace(session, mac)
-  await place.begin(3, "turn")
+  const place = askedPlace(session, mac, card())
+  await place.begin(3, "turn", held)
   gateway.ask("turn", { kind: "type", text: "at six", reading: 1 })
   gateway.ask("turn", { kind: "read" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
@@ -125,4 +139,51 @@ it("[ONSCREEN-003|test|lost-answer] is unsure when the host does not say whether
     outcome: "refused",
     code: "app_silent",
   })
+})
+
+it("[ONSCREEN-010|test|shows-a-line] shows what the agent said for its own turn, and says when it could not", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  const place = askedPlace(session, host(), shown)
+  await place.begin(3, "turn", held)
+  gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+  gateway.ask("another", { kind: "show", text: "Not mine" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers).toContainEqual({ commandId: 7, outcome: "shown" })
+  expect(gateway.answers).toContainEqual({
+    commandId: 7,
+    outcome: "refused",
+    code: "over",
+  })
+  const from = { turn: "turn", near: held.near }
+  expect(shown.said).toHaveBeenCalledExactlyOnceWith(from, {
+    text: "Here",
+    at: { x: 1, y: 2 },
+  })
+  shown.said.mockRejectedValue(new Error("no window"))
+  gateway.ask("turn", { kind: "show", text: "Again", copy: "Hi" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
+  expect(gateway.answers.at(-1)).toEqual({ commandId: 7, outcome: "unsure" })
+})
+
+it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it go under its new name", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const shown = card()
+  const place = askedPlace(session, mac, shown)
+  await place.begin(3, "turn", held)
+  gateway.end("turn", "question")
+  gateway.end("another", "question")
+  const from = { turn: "turn", near: held.near }
+  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(from, "question")
+  expect(mac.over).not.toHaveBeenCalled()
+  expect(await place.carry("turn", "answer")).toEqual({ app: "Mail" })
+  expect(await place.carry("turn", "answer")).toBeNull()
+  expect(mac.carry).toHaveBeenCalledExactlyOnceWith("turn", "answer")
+  await place.over("turn")
+  expect(mac.over).not.toHaveBeenCalled()
+  await place.over("answer")
+  expect(mac.over).toHaveBeenCalledExactlyOnceWith("answer")
 })

@@ -525,6 +525,7 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
             ScreenAnswer::Refused { code: "changed" },
         ),
         (json!({ "outcome": "unsure" }), ScreenAnswer::Unsure),
+        (json!({ "outcome": "shown" }), ScreenAnswer::Shown),
     ] {
         let settled = desk.answer("window.answerScreen", with(part)).await;
         assert_eq!(settled, json!({ "settled": true }));

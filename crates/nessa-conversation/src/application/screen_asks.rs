@@ -43,6 +43,7 @@ struct Desk {
 struct Offered {
     turn: ScreenTurn,
     screen: SubmittedScreen,
+    ask: Option<String>,
     ending: mpsc::OwnedPermit<ScreenTold>,
 }
 
@@ -57,6 +58,13 @@ impl Desk {
         turn.map(|each| &each.screen)
     }
 
+    fn take(&mut self, at: usize) {
+        if let Some(turn) = self.turns.get_mut(at) {
+            turn.ask = None;
+        }
+        self.end(at);
+    }
+
     fn end(&mut self, at: usize) {
         let Some(ended) = self.turns.remove(at) else {
             return;
@@ -64,8 +72,9 @@ impl Desk {
         if let Some(panel) = self.panels.get_mut(&ended.screen.connection) {
             panel.owed.retain(|_, (turn, _)| *turn != ended.turn);
         }
-        let execution = ended.turn.execution;
-        ended.ending.send(ScreenTold::Ended { execution });
+        let Offered { turn, ask, .. } = ended;
+        let execution = turn.execution;
+        ended.ending.send(ScreenTold::Ended { execution, ask });
     }
 }
 
@@ -100,12 +109,13 @@ impl ScreenAsks {
         let of_panel = |each: &Offered| each.screen.connection == screen.connection;
         if desk.turns.iter().filter(|each| of_panel(each)).count() >= MAX_SCREEN_TURNS {
             if let Some(oldest) = desk.turns.iter().position(of_panel) {
-                desk.end(oldest);
+                desk.take(oldest);
             }
         }
         desk.turns.push_back(Offered {
             turn: turn.clone(),
             screen,
+            ask: None,
             ending,
         });
         true
@@ -113,6 +123,13 @@ impl ScreenAsks {
 
     pub fn offered(&self, turn: &ScreenTurn) -> Option<SubmittedScreen> {
         self.desk().screen(turn).cloned()
+    }
+
+    pub fn asked_person(&self, asked: &ScreenTurn, ask: &str) {
+        let mut desk = self.desk();
+        if let Some(offered) = desk.turns.iter_mut().find(|each| each.turn == *asked) {
+            offered.ask = Some(ask.to_owned());
+        }
     }
 
     pub fn over(&self, ended: &ScreenTurn) {
@@ -126,7 +143,7 @@ impl ScreenAsks {
         let mut desk = self.desk();
         let of_chat = |each: &Offered| each.turn.conversation == *conversation;
         while let Some(at) = desk.turns.iter().position(of_chat) {
-            desk.end(at);
+            desk.take(at);
         }
     }
 

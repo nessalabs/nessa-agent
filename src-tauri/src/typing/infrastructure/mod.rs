@@ -81,6 +81,9 @@ mod elsewhere {
             0
         }
         fn put_back(&self, _: Copied) {}
+        fn copy_for_person(&self, _: &str) -> bool {
+            false
+        }
         fn paste(&self) -> bool {
             false
         }

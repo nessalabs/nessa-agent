@@ -84,8 +84,13 @@ export function discardFailedTurn(
   tabs: LocalTabs,
   conversationId: string,
   turnId: string,
+  withDraft = false,
 ): LocalTabs {
-  const conv = findConversation(tabs, conversationId)
+  const found = findConversation(tabs, conversationId)
+  const conv =
+    found && withDraft && found.draftTurn === turnId
+      ? { ...found, draft: [], draftReset: (found.draftReset ?? 0) + 1 }
+      : found
   const discarded = conv && refusedTurn(conv, turnId)
   if (!conv || !discarded) return tabs
   const turns = conv.turns.filter((turn) => turn.id !== turnId)

@@ -172,6 +172,7 @@ export default defineConfig({
         desktop: resolve("desktop.html"),
         call: resolve("call.html"),
         ask: resolve("ask.html"),
+        card: resolve("card.html"),
         grant: resolve("grant.html"),
         output: resolve("output.html"),
       },
