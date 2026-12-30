@@ -174,6 +174,33 @@ export const PictureStoppedInApp = showing(
   },
   "17",
 )
+export const TouchOff: State = {
+  ...showing(
+    withPower("on"),
+    { input: async () => ({ ok: false, why: "touchOff" }) },
+    "17",
+  ),
+  play: async ({ canvas }) => {
+    canvas.querySelector<HTMLElement>("[aria-label='Lock or wake']")?.click()
+  },
+}
+export const Repairing: State = {
+  ...showing(
+    withPower("on"),
+    { input: async () => ({ ok: false, why: "touchOff" }), repair: never },
+    "17",
+  ),
+  play: async ({ canvas, find }) => {
+    canvas.querySelector<HTMLElement>("[aria-label='Lock or wake']")?.click()
+    const repair = await find(".phone-notice button")
+    repair.click()
+  },
+}
+export const OnWithoutHelper = showing(
+  { ...withPower("on"), missing: "helper" },
+  { install: never },
+  "17",
+)
 const refusing = showing(
   {},
   {

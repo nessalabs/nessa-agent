@@ -243,8 +243,10 @@ impl TimeLimit {
             | "simulators.watch"
             | "simulators.tap"
             | "simulators.drag"
+            | "simulators.touch"
             | "simulators.type"
-            | "simulators.press" => Self::Always(Duration::from_millis(400000)),
+            | "simulators.press"
+            | "simulators.repair" => Self::Always(Duration::from_millis(400000)),
             "simulators.start" | "simulators.stop" => Self::Always(Duration::from_millis(500000)),
             "simulators.install" => Self::Always(Duration::from_millis(100000)),
             "simulators.cancelInstall" => Self::Always(Duration::from_millis(130000)),

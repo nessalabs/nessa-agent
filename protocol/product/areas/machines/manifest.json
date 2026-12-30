@@ -912,6 +912,13 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "simulators.touch": {
+      "params": "SimulatorTouchParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "simulators.type": {
       "params": "SimulatorTypeParams",
       "grant": "simulators.manage",
@@ -921,6 +928,13 @@
     },
     "simulators.press": {
       "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.repair": {
+      "params": "SimulatorPowerParams",
       "grant": "simulators.manage",
       "right": "simulators.change.everywhere",
       "lane": "requests",

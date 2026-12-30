@@ -6,10 +6,10 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react"
-import { useElapsed } from "../../../clock"
+import { useVisibilityPoll } from "../../../clock"
 import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
-import { inputOfTouch, type Finger } from "../model/touch"
+import { spotIn, stillTellMs, touchAfter, touchDown, type Touch } from "../model/touch"
 import type { AgentUse } from "../model/agent-touch"
 import { AgentArrow } from "./agent-arrow"
 import { PhoneBody } from "./phone-body"
@@ -40,9 +40,12 @@ export function LivePhone({
   onPicture: (picture: ShownPicture | undefined) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const elapsed = useElapsed()
-  const down = useRef<Finger | undefined>(undefined)
-  const [touch, setTouch] = useState<{ x: number; y: number; number: number }>()
+  const down = useRef<Touch | undefined>(undefined)
+  const [mark, setMark] = useState<{
+    at: Touch["at"]
+    number: number
+    isDown: boolean
+  }>()
   const { state, size, again } = usePicture({
     here,
     phoneId: phone.phoneId,
@@ -51,29 +54,37 @@ export function LivePhone({
   })
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
-  const finger = ({ clientX, clientY }: PointerEvent): Finger => ({
-    x: clientX,
-    y: clientY,
-    at: elapsed(),
-  })
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !event.isPrimary) return
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    down.current = finger(event)
-    const box = event.currentTarget.getBoundingClientRect()
-    setTouch((last) => ({
-      x: event.clientX - box.left,
-      y: event.clientY - box.top,
-      number: (last?.number ?? 0) + 1,
+  const spotOf = (event: PointerEvent<HTMLDivElement>) =>
+    spotIn(event.currentTarget.getBoundingClientRect(), {
+      x: event.clientX,
+      y: event.clientY,
+    })
+  const tell = (touch: Touch) => {
+    down.current = touch.isLifted ? undefined : touch
+    onInput(touch)
+    setMark((last) => ({
+      at: touch.at,
+      number: (last?.number ?? 0) + (touch.step === 0 ? 1 : 0),
+      isDown: !touch.isLifted,
     }))
   }
-  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    const began = down.current
-    down.current = undefined
-    if (!began || state.is !== "shown") return
-    const box = event.currentTarget.getBoundingClientRect()
-    onInput(inputOfTouch(box, began, finger(event), here.source.limits))
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !event.isPrimary || state.is !== "shown") return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    tell(touchDown(here.source.newTouchId(), spotOf(event)))
   }
+  const follow = (event: PointerEvent<HTMLDivElement>, isLifted: boolean) => {
+    if (down.current && event.isPrimary)
+      tell(touchAfter(down.current, spotOf(event), isLifted))
+  }
+  useVisibilityPoll({
+    enabled: mark?.isDown === true,
+    intervalMs: stillTellMs,
+    refreshOnVisible: false,
+    onPoll: () => {
+      if (down.current) tell(touchAfter(down.current, down.current.at))
+    },
+  })
   const onKeyDown = (event: KeyboardEvent) => {
     const input = inputOfKey({
       key: event.key,
@@ -103,19 +114,19 @@ export function LivePhone({
         data-picture={state.is}
         data-phone-focus=""
         onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          down.current = undefined
-        }}
+        onPointerMove={(event) => follow(event, false)}
+        onPointerUp={(event) => follow(event, true)}
+        onPointerCancel={(event) => follow(event, true)}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       >
         <canvas ref={canvas} className="phone-picture" aria-hidden="true" />
-        {touch ? (
+        {mark ? (
           <span
-            key={touch.number}
-            className="phone-touched"
-            style={{ left: touch.x, top: touch.y }}
+            key={mark.number}
+            className="phone-finger"
+            data-down={mark.isDown || undefined}
+            style={{ left: `${mark.at.x / 100}%`, top: `${mark.at.y / 100}%` }}
           />
         ) : null}
         <AgentArrow use={agentUse} limits={here.source.limits} />

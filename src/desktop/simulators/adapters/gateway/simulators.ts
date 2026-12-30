@@ -27,6 +27,8 @@ function whyOf(cause: unknown): SimulatorRefusal {
     case "simulator_stopped":
     case "simulator_off":
       return "stopped"
+    case "simulator_touch_off":
+      return "touchOff"
     case "simulator_failed":
     case "simulator_not_found":
     case "simulators_not_ready":
@@ -81,11 +83,9 @@ export function gatewaySimulators(
   const sent = (simulatorId: string, input: PhoneInput) =>
     change((simulators, once) => {
       switch (input.kind) {
-        case "tap":
-          return simulators.tap({ simulatorId, spot: input.at }, once)
-        case "drag": {
-          const { from, to, milliseconds } = input
-          return simulators.drag({ simulatorId, from, to, milliseconds }, once)
+        case "touch": {
+          const { touchId, step, at: spot, isLifted: lifted } = input
+          return simulators.touch({ simulatorId, touchId, step, spot, lifted }, once)
         }
         case "type":
           return simulators.type({ simulatorId, text: input.text, byKeys: true }, once)
@@ -97,11 +97,14 @@ export function gatewaySimulators(
     })
   return {
     limits: simulatorBounds,
+    newTouchId: newId,
     list: () => ask(async (simulators) => listedOf(await simulators.list({}))),
     start: (simulatorId) =>
       change((simulators, once) => simulators.start({ simulatorId }, once)),
     stop: (simulatorId) =>
       change((simulators, once) => simulators.stop({ simulatorId }, once)),
+    repair: (simulatorId) =>
+      change((simulators, once) => simulators.repair({ simulatorId }, once)),
     install: (part) => change((simulators, once) => simulators.install({ part }, once)),
     cancelInstall: () => change((simulators, once) => simulators.cancelInstall({}, once)),
     input: sent,

@@ -238,8 +238,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "simulators.stop",
     "simulators.tap",
     "simulators.drag",
+    "simulators.touch",
     "simulators.type",
     "simulators.press",
+    "simulators.repair",
     "simulators.install",
     "simulators.cancelInstall",
     "sessions.create",
@@ -795,8 +797,10 @@ pub enum ProductMethod {
     SimulatorsStop,
     SimulatorsTap,
     SimulatorsDrag,
+    SimulatorsTouch,
     SimulatorsType,
     SimulatorsPress,
+    SimulatorsRepair,
     SimulatorsInstall,
     SimulatorsCancelInstall,
     SessionsCreate,
@@ -1350,8 +1354,10 @@ impl ProductMethod {
         ProductMethod::SimulatorsStop,
         ProductMethod::SimulatorsTap,
         ProductMethod::SimulatorsDrag,
+        ProductMethod::SimulatorsTouch,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
+        ProductMethod::SimulatorsRepair,
         ProductMethod::SimulatorsInstall,
         ProductMethod::SimulatorsCancelInstall,
         ProductMethod::SessionsCreate,
@@ -1907,8 +1913,10 @@ impl ProductMethod {
             "simulators.stop" => Some(ProductMethod::SimulatorsStop),
             "simulators.tap" => Some(ProductMethod::SimulatorsTap),
             "simulators.drag" => Some(ProductMethod::SimulatorsDrag),
+            "simulators.touch" => Some(ProductMethod::SimulatorsTouch),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
+            "simulators.repair" => Some(ProductMethod::SimulatorsRepair),
             "simulators.install" => Some(ProductMethod::SimulatorsInstall),
             "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "sessions.create" => Some(ProductMethod::SessionsCreate),
@@ -2464,8 +2472,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => "simulators.stop",
             ProductMethod::SimulatorsTap => "simulators.tap",
             ProductMethod::SimulatorsDrag => "simulators.drag",
+            ProductMethod::SimulatorsTouch => "simulators.touch",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
+            ProductMethod::SimulatorsRepair => "simulators.repair",
             ProductMethod::SimulatorsInstall => "simulators.install",
             ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
             ProductMethod::SessionsCreate => "sessions.create",
@@ -3020,8 +3030,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => Some("simulators.manage"),
             ProductMethod::SimulatorsTap => Some("simulators.manage"),
             ProductMethod::SimulatorsDrag => Some("simulators.manage"),
+            ProductMethod::SimulatorsTouch => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
+            ProductMethod::SimulatorsRepair => Some("simulators.manage"),
             ProductMethod::SimulatorsInstall => Some("simulators.manage"),
             ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
             ProductMethod::SessionsCreate => Some("sessions.change"),
@@ -3794,12 +3806,22 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsTouch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::SimulatorsType => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::SimulatorsPress => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsRepair => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4774,8 +4796,10 @@ impl ProductMethod {
                 | Self::SimulatorsStop
                 | Self::SimulatorsTap
                 | Self::SimulatorsDrag
+                | Self::SimulatorsTouch
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
+                | Self::SimulatorsRepair
                 | Self::SimulatorsInstall
                 | Self::SimulatorsCancelInstall
                 | Self::SessionsCreate
@@ -5033,8 +5057,10 @@ impl ProductMethod {
                 | Self::SimulatorsStop
                 | Self::SimulatorsTap
                 | Self::SimulatorsDrag
+                | Self::SimulatorsTouch
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
+                | Self::SimulatorsRepair
                 | Self::SimulatorsInstall
                 | Self::SimulatorsCancelInstall
                 | Self::SessionsCreate
@@ -5382,8 +5408,10 @@ impl ProductMethod {
             ProductMethod::SimulatorsStop => ProductLane::Controls,
             ProductMethod::SimulatorsTap => ProductLane::Requests,
             ProductMethod::SimulatorsDrag => ProductLane::Requests,
+            ProductMethod::SimulatorsTouch => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
+            ProductMethod::SimulatorsRepair => ProductLane::Requests,
             ProductMethod::SimulatorsInstall => ProductLane::Requests,
             ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
             ProductMethod::SessionsCreate => ProductLane::Requests,
@@ -5870,11 +5898,17 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => {
                 within::<nessa_contract_machines::methods::SimulatorsDrag>()
             }
+            ProductMethod::SimulatorsTouch => {
+                within::<nessa_contract_machines::methods::SimulatorsTouch>()
+            }
             ProductMethod::SimulatorsType => {
                 within::<nessa_contract_machines::methods::SimulatorsType>()
             }
             ProductMethod::SimulatorsPress => {
                 within::<nessa_contract_machines::methods::SimulatorsPress>()
+            }
+            ProductMethod::SimulatorsRepair => {
+                within::<nessa_contract_machines::methods::SimulatorsRepair>()
             }
             ProductMethod::SimulatorsInstall => {
                 within::<nessa_contract_machines::methods::SimulatorsInstall>()
@@ -6830,11 +6864,17 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => {
                 decodes::<nessa_contract_machines::methods::SimulatorsDrag>(params)
             }
+            ProductMethod::SimulatorsTouch => {
+                decodes::<nessa_contract_machines::methods::SimulatorsTouch>(params)
+            }
             ProductMethod::SimulatorsType => {
                 decodes::<nessa_contract_machines::methods::SimulatorsType>(params)
             }
             ProductMethod::SimulatorsPress => {
                 decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
+            }
+            ProductMethod::SimulatorsRepair => {
+                decodes::<nessa_contract_machines::methods::SimulatorsRepair>(params)
             }
             ProductMethod::SimulatorsInstall => {
                 decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)

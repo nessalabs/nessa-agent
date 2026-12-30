@@ -17,6 +17,7 @@ import { createInterface } from "node:readline"
 import { afterEach, expect, it } from "vitest"
 
 import { NotDone } from "./asked"
+import { Finger, quietMs } from "./finger"
 import { Simulator, spotsAfter } from "./simulator"
 import { edgeOf, turnIsKnown, uprightSpot } from "./turned"
 
@@ -146,7 +147,7 @@ it("[SIM-006|test|unread-refused] touches nothing by name while the screen can't
   }
   showing({ blind: true })
   const tap = { ask: "tapElement", element: ok.elements[1]!.element }
-  expect(await ask(tap)).toMatchObject({ why: "notDone" })
+  expect(await ask(tap)).toMatchObject({ why: "refused" })
   expect(done()).toEqual([])
 })
 
@@ -178,24 +179,26 @@ it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is
     })
 })
 
-it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned is not known", async () => {
+it("[SIM-007|test|turned-elsewhere] taps no item by name when how the phone is turned is not known, and still touches a place", async () => {
   const { ask, done, showing } = await helper()
   const { ok } = (await ask({ ask: "describe" })) as {
     ok: { elements: { element: string }[] }
   }
   showing({ screen: { width: 800, height: 400 } })
-  const at = { x: 0.25, y: 0.5 }
-  for (const asked of [
-    { ask: "tapSpot", at },
-    { ask: "drag", from: at, to: at, milliseconds: 100 },
-    { ask: "tapElement", element: ok.elements[1]!.element },
-  ])
-    expect(await ask(asked)).toMatchObject({ why: "refused" })
+  const tap = { ask: "tapElement", element: ok.elements[1]!.element }
+  expect(await ask(tap)).toMatchObject({ why: "refused" })
   expect(done()).toEqual([])
+  expect(await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })).toMatchObject({ ok: {} })
   const upright = { width: 1206, height: 2622 }
   const wide = { width: 800, height: 400 }
   expect(turnIsKnown({ ...upright, hingeDegrees: 90 }, wide)).toBe(true)
   expect(turnIsKnown({ width: 2622, height: 1206 }, wide)).toBe(true)
+})
+
+it("[SIM-007|test|does-not-read-first] touches a place without asking what is on the screen, so a slow answer never holds it up", async () => {
+  const { ask, done } = await helper({ hangs: true })
+  await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })
+  expect(done().map(({ type }) => type)).toEqual(["begin", "end"])
 })
 
 it("[SIM-007|test|no-accessibility] still touches the phone when what is on its screen can't be read", async () => {
@@ -204,7 +207,7 @@ it("[SIM-007|test|no-accessibility] still touches the phone when what is on its 
     ok: { at: { x: 0.25, y: 0.5 } },
   })
   expect(await ask({ ask: "describe" })).toMatchObject({
-    why: "notDone",
+    why: "refused",
     words: "Accessibility unavailable on this simulator.",
   })
   expect(done().map(({ type }) => type)).toEqual(["begin", "end"])
@@ -277,6 +280,43 @@ it("[SIM-007|test|finger-lifted] lifts the finger where it was when a move fails
   ])
 })
 
+it("[SIM-007|test|finger-lifted] says touch went off halfway through a swipe, not only that it failed", async () => {
+  const swiping = (failsAt: string) => {
+    const sent: string[] = []
+    const simulator = new Simulator({
+      get: () => Promise.resolve({ status: 200, body: { width: 1206, height: 2622 } }),
+      post: () => Promise.reject(new Error("unused")),
+      pasteboard: () => Promise.reject(new Error("unused")),
+      input: {
+        send: (_, message) => {
+          const { type } = message as { type: string }
+          sent.push(type)
+          return type === failsAt
+            ? Promise.reject(new NotDone("touchOff", "off"))
+            : Promise.resolve()
+        },
+      },
+      wait: () => Promise.resolve(),
+      now: () => 0,
+      run: "r",
+    })
+    const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
+    const answer = simulator.answer({ id: 1, ask: "drag", ...drag })
+    return answer.then(
+      () => undefined,
+      (error: unknown) => ({ error, sent }),
+    )
+  }
+  expect(await swiping("begin")).toMatchObject({
+    error: { why: "touchOff", isBegun: false },
+    sent: ["begin"],
+  })
+  expect(await swiping("move")).toMatchObject({
+    error: { why: "touchOff", isBegun: true },
+    sent: ["begin", "move", "end"],
+  })
+})
+
 it("[SIM-007|test|drag] moves in even steps from the first place to the last", async () => {
   const { ask, done } = await helper()
   const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
@@ -289,6 +329,234 @@ it("[SIM-007|test|drag] moves in even steps from the first place to the last", a
     new Set(["move"]),
   ])
   expect(done().at(-1)).toMatchObject({ y: expect.closeTo(0.2, 5) as number })
+})
+
+const touching = (touch: string) => {
+  let step = 0
+  return (y: number, lifted = false) => ({
+    ask: "touch",
+    touch,
+    step: step++,
+    at: { x: 0.5, y },
+    lifted,
+  })
+}
+
+it("[SIM-018|test|follows,lifted,once] follows a finger step by step, and does a step it knows only once", async () => {
+  const { ask, done } = await helper()
+  const at = touching("a")
+  const down = at(0.8)
+  expect(await ask(down)).toEqual({ ok: {} })
+  expect(done().map(({ type }) => type)).toEqual(["begin"])
+  await ask(down)
+  await ask(at(0.8))
+  const moved = at(0.5)
+  await ask(moved)
+  await ask(moved)
+  const up = at(0.2, true)
+  await ask(up)
+  await ask(up)
+  await ask(down)
+  expect(done().map(({ type, y }) => [type, y])).toEqual([
+    ["begin", 0.8],
+    ["move", 0.5],
+    ["move", 0.2],
+    ["end", 0.2],
+  ])
+})
+
+it("[SIM-018|test|one-finger] lifts a finger before another goes down or anything else is done", async () => {
+  const { ask, done } = await helper()
+  const [first, second] = [touching("a"), touching("b")]
+  await ask(first(0.8))
+  await ask(second(0.4))
+  await ask(first(0.7))
+  await ask(touching("a")(0.8))
+  await ask({ ask: "press", button: "home" })
+  await ask(second(0.3, true))
+  expect(done().map(({ type, y, button }) => button ?? [type, y])).toEqual([
+    ["begin", 0.8],
+    ["end", 0.8],
+    ["begin", 0.4],
+    ["end", 0.4],
+    "home",
+  ])
+})
+
+it("[SIM-018|test|from-the-edge] tells a finger that moves up from the bottom edge as one, and a tap there as a tap", async () => {
+  const { ask, done } = await helper()
+  const swipe = touching("a")
+  await ask(swipe(0.98))
+  expect(done()).toEqual([])
+  await ask(swipe(0.6))
+  await ask(swipe(0.4, true))
+  const tap = touching("b")
+  await ask(tap(0.98))
+  await ask(tap(0.98, true))
+  expect(done().map(({ type, edge }) => [type, edge])).toEqual([
+    ["begin", 3],
+    ["move", 3],
+    ["move", 3],
+    ["end", 3],
+    ["begin", undefined],
+    ["end", undefined],
+  ])
+})
+
+it("[SIM-018|test|once] knows a finger that came before many others, and says when touch is switched off under one", async () => {
+  const sent: string[] = []
+  let isOff = false
+  const finger = new Finger({
+    screen: () => Promise.resolve({ width: 1206, height: 2622 }),
+    send: (touch) => {
+      if (isOff) return Promise.reject(new NotDone("touchOff", "off"))
+      sent.push((touch as { type: string }).type)
+      return Promise.resolve()
+    },
+    wait: () => new Promise<void>(() => {}),
+    now: () => 0,
+  })
+  const step = (touch: string, number: number, y = 0.5) =>
+    finger.step({ touch, step: number, at: { x: 0.5, y }, lifted: false })
+  for (const touch of ["a", "b", "c"]) await step(touch, 0)
+  const before = sent.length
+  await step("a", 0)
+  await step("b", 0)
+  expect(sent).toHaveLength(before)
+  await step("d", 0)
+  isOff = true
+  await expect(step("d", 1, 0.2)).rejects.toMatchObject({
+    why: "touchOff",
+    isBegun: true,
+  })
+})
+
+function byHand(
+  fails: (type: string, sent: readonly string[]) => Error | undefined,
+  answered: (sent: string) => Promise<void> = () => Promise.resolve(),
+) {
+  let time = 0
+  const waits: { until: number; go: () => void }[] = []
+  const sent: string[] = []
+  const finger = new Finger({
+    screen: () => Promise.resolve({ width: 1206, height: 2622 }),
+    send: (touch) => {
+      const { type, edge } = touch as { type: string; edge?: number }
+      const error = fails(type, sent)
+      const said = edge ? `${type} ${edge}` : type
+      sent.push(said)
+      return error ? Promise.reject(error) : answered(said)
+    },
+    wait: (ms) => new Promise((go) => waits.push({ until: time + ms, go })),
+    now: () => time,
+  })
+  const passed = async (ms: number) => {
+    time += ms
+    for (const wait of waits.filter(({ until }) => until <= time)) wait.go()
+    await new Promise((done) => setTimeout(done))
+  }
+  const step = (number: number, y: number) =>
+    finger.step({ touch: "a", step: number, at: { x: 0.5, y }, lifted: false })
+  return { finger, sent, passed, step }
+}
+
+it("[SIM-018|test|from-the-edge] holds a finger that rests at the bottom edge, and a move after it is still from the edge", async () => {
+  const { finger, sent, passed, step } = byHand(() => undefined)
+  await step(0, 0.98)
+  expect(sent).toEqual([])
+  await passed(300)
+  expect(sent).toEqual(["begin 3"])
+  await step(1, 0.5)
+  await finger.lift()
+  expect(sent).toEqual(["begin 3", "move 3", "end 3"])
+})
+
+it("[SIM-018|test|one-finger] puts no finger down until the one before is lifted, however late that is told", async () => {
+  let told = () => {}
+  const begun = new Promise<void>((done) => (told = done))
+  const { finger, sent, passed, step } = byHand(
+    () => undefined,
+    (type) => (type === "begin 3" ? begun : Promise.resolve()),
+  )
+  await step(0, 0.98)
+  await passed(300)
+  await passed(quietMs)
+  const next = finger.step({
+    touch: "b",
+    step: 0,
+    at: { x: 0.5, y: 0.5 },
+    lifted: false,
+  })
+  await passed(0)
+  expect(sent).toEqual(["begin 3"])
+  told()
+  await next
+  expect(sent).toEqual(["begin 3", "end 3", "begin"])
+})
+
+it("[SIM-018|test|one-finger] lifts the first of two fingers that come at once", async () => {
+  const { finger, sent } = byHand(() => undefined)
+  const down = (touch: string) =>
+    finger.step({ touch, step: 0, at: { x: 0.5, y: 0.5 }, lifted: false })
+  await Promise.all([down("a"), down("b")])
+  expect(sent).toEqual(["begin", "end", "begin"])
+})
+
+it("[SIM-018|test|lifted] lifts a finger that is perhaps down, and tries once more when lifting fails", async () => {
+  const perhaps = byHand((type) =>
+    type === "begin" ? new NotDone("perhapsDone", "cut off") : undefined,
+  )
+  await expect(perhaps.step(0, 0.5)).rejects.toMatchObject({ why: "perhapsDone" })
+  expect(perhaps.sent).toEqual(["begin", "end"])
+
+  const refused = byHand(() => new NotDone("refused", "no"))
+  await expect(refused.step(0, 0.5)).rejects.toMatchObject({ why: "refused" })
+  expect(refused.sent).toEqual(["begin"])
+
+  const stuck = byHand((type) =>
+    type === "end" ? new NotDone("notDone", "no") : undefined,
+  )
+  await stuck.step(0, 0.5)
+  await expect(stuck.finger.lift()).rejects.toMatchObject({ why: "notDone" })
+  await stuck.finger.lift()
+  await stuck.finger.lift()
+  expect(stuck.sent).toEqual(["begin", "end", "end"])
+})
+
+it("[SIM-018|test|left-down] lifts a finger nobody tells about any more, and one whose step fails", async () => {
+  let time = 0
+  const waits: { until: number; go: () => void }[] = []
+  const passed = async (ms: number) => {
+    time += ms
+    for (const wait of waits.filter(({ until }) => until <= time)) wait.go()
+    await new Promise((done) => setTimeout(done))
+  }
+  const sent: string[] = []
+  const refused: string[] = []
+  const finger = new Finger({
+    screen: () => Promise.resolve({ width: 1206, height: 2622 }),
+    send: (touch) => {
+      const { type } = touch as { type: string }
+      if (refused.includes(type)) return Promise.reject(new NotDone("refused", "no"))
+      sent.push(type)
+      return Promise.resolve()
+    },
+    wait: (ms) => new Promise((go) => waits.push({ until: time + ms, go })),
+    now: () => time,
+  })
+  const step = (touch: string, number: number, y: number) =>
+    finger.step({ touch, step: number, at: { x: 0.5, y }, lifted: false })
+  await step("a", 0, 0.5)
+  await passed(quietMs - 1)
+  await step("a", 1, 0.5)
+  await passed(1)
+  expect(sent).toEqual(["begin"])
+  await passed(quietMs)
+  expect(sent).toEqual(["begin", "end"])
+  await step("b", 0, 0.5)
+  refused.push("move")
+  await expect(step("b", 1, 0.4)).rejects.toMatchObject({ why: "perhapsDone" })
+  expect(sent).toEqual(["begin", "end", "begin", "end"])
 })
 
 it("[SIM-007|test|from-the-edge] a drag from the bottom edge is told as one, whichever way the phone is turned", async () => {
@@ -360,11 +628,15 @@ it("[SIM-007|test|buttons] presses the home and the side button", async () => {
 })
 
 it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later letter fails, and that nothing was done when the first does", async () => {
-  const typing = async (text: string, failsAt: number) => {
+  const typing = async (
+    text: string,
+    failsAt: number,
+    why: "refused" | "touchOff" = "refused",
+  ) => {
     let sent = 0
     const next = () =>
       ++sent === failsAt
-        ? Promise.reject(new NotDone("refused", "no"))
+        ? Promise.reject(new NotDone(why, "no"))
         : Promise.resolve({ status: 200, body: {} })
     const simulator = new Simulator({
       get: next,
@@ -382,6 +654,14 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
   expect(await typing("ab", 1)).toMatchObject({ why: "refused" })
   expect(await typing("ab", 3)).toMatchObject({ why: "perhapsDone" })
   expect(await typing("aé", 3)).toMatchObject({ why: "perhapsDone" })
+  expect(await typing("ab", 1, "touchOff")).toMatchObject({
+    why: "touchOff",
+    isBegun: false,
+  })
+  expect(await typing("ab", 3, "touchOff")).toMatchObject({
+    why: "touchOff",
+    isBegun: true,
+  })
 })
 
 it("[SIM-007|test|keys] presses the delete and the return key", async () => {
