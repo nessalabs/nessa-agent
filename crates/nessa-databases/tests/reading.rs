@@ -331,14 +331,18 @@ fn a_folder_may_have_any_sign_in_its_name() {
 }
 
 #[test]
-fn spec_database_006_an_address_without_a_name_says_no_user() {
+fn an_address_that_names_no_database_is_left_out() {
     let folder = tempfile::tempdir().expect("folder");
     put(
         folder.path(),
         ".env",
-        "DATABASE_URL=postgres://ada@localhost",
+        "A=postgres://ada@localhost\nB=postgres://bob@localhost\nC=postgres://bob@localhost/shop",
     );
-    assert_eq!(find(folder.path())[0].name, "localhost");
+    let names: Vec<_> = find(folder.path())
+        .into_iter()
+        .map(|one| one.name)
+        .collect();
+    assert_eq!(names, ["shop"]);
 }
 
 #[test]
@@ -403,6 +407,37 @@ fn nobody_there_is_said_without_the_address() {
             refusal: Refusal::Unreachable
         }
     );
+}
+
+#[test]
+fn one_that_hangs_up_did_not_refuse_the_sign_in() {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = server.local_addr().expect("a port").port();
+    std::thread::spawn(move || {
+        for caller in server.incoming().flatten() {
+            let _ = std::io::Read::read(&mut &caller, &mut [0; 256]);
+        }
+    });
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let url = format!("DATABASE_URL=postgres://ada@127.0.0.1:{port}/shop");
+    put(at, ".env", &url);
+    let told = answer(&Question::Tables {
+        folder: at.display().to_string(),
+        database: find(at).remove(0),
+    });
+    let refusal = Refusal::Unreachable;
+    assert_eq!(told, Answer::Refused { refusal });
+}
+
+#[test]
+fn a_large_blob_does_not_stop_a_filter() {
+    let place = Place::sqlite(
+        "CREATE TABLE t (a integer PRIMARY KEY, raw blob);
+         INSERT INTO t VALUES (1, zeroblob(40000000)), (2, x'41');",
+    );
+    let found = first(place.filtered("raw", Test::Is, Some("41")));
+    assert_eq!(found, ["2"]);
 }
 
 #[test]

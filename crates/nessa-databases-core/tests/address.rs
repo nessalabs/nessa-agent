@@ -68,7 +68,7 @@ fn spec_database_001_options_left_out() {
         let one = read(text);
         assert_eq!(one.user.as_deref(), Some("ada"), "{text}");
         assert_eq!(one.password.as_deref(), Some("s@cret"), "{text}");
-        assert_eq!((one.port, one.name()), (5433, "shop"), "{text}");
+        assert_eq!((one.port, one.name.as_str()), (5433, "shop"), "{text}");
     }
 }
 
@@ -92,9 +92,14 @@ fn what_is_no_address_is_none() {
 }
 
 #[test]
-fn the_name_is_the_user_when_there_is_none() {
-    assert_eq!(read("postgres://ada@localhost").name(), "ada");
-    assert_eq!(read("postgres://localhost").name(), "postgres");
+fn an_address_that_names_no_database_is_none() {
+    for text in [
+        "postgres://ada@localhost",
+        "postgres://localhost/",
+        "postgres://localhost/shop?dbname=",
+    ] {
+        assert_eq!(Address::read(text), None, "{text}");
+    }
 }
 
 #[test]
@@ -130,7 +135,7 @@ fn spec_database_001_env_files() {
     );
     let names: Vec<_> = found
         .iter()
-        .map(|(name, address)| (name.as_str(), address.name()))
+        .map(|(name, address)| (name.as_str(), address.name.as_str()))
         .collect();
     assert_eq!(
         names,

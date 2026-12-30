@@ -14,7 +14,7 @@ export function DatabaseSql({
   onRun: (sql: string) => void
   onClose: () => void
 }) {
-  const isEmpty = sql.trim() === ""
+  const isEmpty = /^[\s;]*$/.test(sql)
   const run = () => {
     if (!isEmpty) onRun(sql)
   }

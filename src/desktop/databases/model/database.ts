@@ -50,6 +50,8 @@ export type Query =
     }
   | { readonly by: "sql"; readonly sql: string }
 
+export type TableQuery = Extract<Query, { readonly by: "table" }>
+
 export interface Cell {
   readonly text?: string
   readonly isCut?: boolean

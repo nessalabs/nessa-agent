@@ -107,7 +107,7 @@ fn of_address(source: &str, address: &Address) -> Database {
     Database {
         source: source.into(),
         engine: Engine::Postgres,
-        name: address.name.clone().unwrap_or_else(|| address.place.host()),
+        name: address.name.clone(),
         host: Some(address.place.host()),
         port: Some(address.port),
         is_here: address.place.is_here(),

@@ -201,6 +201,44 @@ it("[DATABASE-009|test|each-state] adds a change to the one still being read", a
   })
 })
 
+it("[DATABASE-009|test|each-state] orders the table again while SQL is still running", async () => {
+  const asked: Question[] = []
+  const rest = sampleDatabases([sampleDatabase], [orders])
+  const source: DatabasesSource = {
+    ask: (chat, view, question) => {
+      asked.push(question)
+      return question.about === "rows" && question.query.by === "sql"
+        ? new Promise(() => {})
+        : rest.ask(chat, view, question)
+    },
+  }
+  await show(source)
+  await says("200 rows")
+  await press("SQL")
+  await type(field("SQL"), " ; ")
+  expect(button("Run").disabled).toBe(true)
+  await type(field("SQL"), "select 1")
+  await press("Run")
+  await press("total_cents")
+  expect(asked.at(-1)).toMatchObject({
+    query: { by: "table", order: { column: "total_cents", isDown: false } },
+  })
+})
+
+it("[DATABASE-009|test|each-state] says there is none when the only one went away", async () => {
+  let isThere = true
+  const source: DatabasesSource = {
+    ask: async (chat, view, question) => {
+      if (question.about !== "tables")
+        return sampleDatabases(isThere ? [sampleDatabase] : []).ask(chat, view, question)
+      isThere = false
+      return { told: "refused", why: "gone" }
+    },
+  }
+  await show(source)
+  await says("No database")
+})
+
 it("[DATABASE-009|test|by-keyboard] keeps typed SQL when it is refused", async () => {
   await show(sampleDatabases([sampleDatabase], [orders]))
   await says("200 rows")

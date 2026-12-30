@@ -119,7 +119,7 @@ export interface DatabasesListTablesParams {
   sessionId: string
   /** Names the view that asks, a UUID it picks. */
   viewId: string
-  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused. */
+  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes while it is being answered is refused. */
   number: number
   /** The database, as databases.list gave it. */
   database: Database
@@ -137,7 +137,7 @@ export interface DatabasesListRowsParams {
   sessionId: string
   /** Names the view that asks, a UUID it picks. */
   viewId: string
-  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes after it is refused. */
+  /** Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes while it is being answered is refused. */
   number: number
   /** The database, as databases.list gave it. */
   database: Database

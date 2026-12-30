@@ -61,7 +61,7 @@ pub struct Address {
     pub password: Option<String>,
     pub place: Place,
     pub port: u16,
-    pub name: Option<String>,
+    pub name: String,
 }
 
 impl fmt::Debug for Address {
@@ -98,7 +98,7 @@ impl Address {
             password,
             place: Place::Localhost,
             port: number(port)?,
-            name: filled(plain(name)?),
+            name: plain(name)?,
         };
         for (key, value) in options.split('&').filter_map(|pair| pair.split_once('=')) {
             let value = plain(value)?;
@@ -107,17 +107,12 @@ impl Address {
                 "port" => read.port = number(&value)?,
                 "user" => read.user = filled(value),
                 "password" => read.password = Some(value),
-                "dbname" => read.name = filled(value),
+                "dbname" => read.name = value,
                 _ => {}
             }
         }
         read.place = Place::of(&host)?;
-        Some(read)
-    }
-
-    pub fn name(&self) -> &str {
-        let user = self.user.as_deref();
-        self.name.as_deref().or(user).unwrap_or("postgres")
+        (!read.name.is_empty()).then_some(read)
     }
 }
 

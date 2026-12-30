@@ -26,7 +26,7 @@ import {
   rowsWords,
   tableLabel,
 } from "../model/database-words"
-import { newestQuery, type Did, type Page } from "../model/page"
+import { newestTable, type Did, type Page } from "../model/page"
 import { DatabaseColumns } from "./database-columns"
 import { DatabaseFilters } from "./database-filters"
 import { DatabaseRow } from "./database-row"
@@ -205,8 +205,8 @@ function Tables({
   const openRow = row && row.of === first && shown ? shown.items[row.at] : undefined
   const pick = (next: Table) => did({ did: "ask", query: wholeTable(next) })
   const ask = (change: { filters?: readonly Filter[]; order?: Order | undefined }) => {
-    const newest = newestQuery(page)
-    if (newest?.by !== "table") return
+    const newest = newestTable(page)
+    if (newest === undefined) return
     const { order: before, ...rest } = newest
     const order = "order" in change ? change.order : before
     did({
@@ -315,7 +315,9 @@ function Tables({
             columns={shown.columns}
             filters={filtersOf(says)}
             settled={failed || isReading ? undefined : says}
-            onChange={(change) => ask({ filters: change(filtersOf(newestQuery(page))) })}
+            onChange={(change) =>
+              ask({ filters: change(newestTable(page)?.filters ?? []) })
+            }
           />
         ) : null}
         {shown === undefined ? (
@@ -377,9 +379,7 @@ function Tables({
               </Button>
             ) : null}
             <span className="database-foot-place">
-              {open.engine === "postgres"
-                ? "Shared by all chats of this project"
-                : open.source}
+              {open.engine === "postgres" ? "Shared by the project's chats" : open.source}
             </span>
           </footer>
         ) : null}

@@ -87,7 +87,8 @@ Read in the code and in documents:
 - **The core reads the address itself**, into user, password, host, port and name, and
   leaves out all other options. The reader connects to those and to nothing else. An address
   with an `@` after its server is left out: its password has a sign that should have been written
-  as a code, and a part of it would be taken for the name.
+  as a code, and a part of it would be taken for the name. One that names no database is left out
+  too: the server would pick one by the user, which is never told, so two could look like one.
 - **The reader finds the address, and no one else gets it.** A database is known by where
   it was found: a file and a name in it, or a SQLite file. The gateway, the window, the
   agent and the record get that, its kind, host, port and name.
@@ -115,7 +116,7 @@ Read in the code and in documents:
   moment. A database with 200 tables would not fit in an answer otherwise.
 - **Filters compare what is seen.** "Is" and "contains" go by a cell's text. "More than" and
   "less than" go by the column's kind. In SQLite, where a column declared as text or a number keeps
-  its values that way, the declaration decides; in any other column each value is compared as it is kept.
+  its values that way, the declaration decides; in any other column each value is compared as it is kept, and bytes by their first 2,000.
 - **The SQL box shows the query, not what Nessa puts around it.** One `;` at the end is taken off.
 - **The newest question comes first.** A page has one question at a time and counts them. Asking another
   ends the reader of the one before, and Postgres then ends its query by itself. It also waits at
@@ -176,7 +177,7 @@ stateDiagram-v2
 ```
 
 Every question has a number, which goes along with it. Only the answer to the newest one counts,
-and the gateway refuses an older one that reaches it late.
+and the gateway refuses an older one that reaches it while the newest is being answered.
 
 "Try again" asks exactly what was refused, except when the database is another one now or gone:
 then it looks for databases again.

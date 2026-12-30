@@ -116,7 +116,7 @@ async fn connected_at(
     config
         .host(host)
         .port(address.port)
-        .dbname(address.name())
+        .dbname(&address.name)
         .application_name("Nessa")
         .ssl_mode(SslMode::Disable)
         .connect_timeout(WAITS_FOR_A_CONNECTION);
@@ -205,9 +205,10 @@ const COLUMNS: &str = "
     ORDER BY a.attnum";
 
 fn not_connected(error: &Error, address: &Address) -> Refusal {
-    let is_no_way_there = error
-        .source()
-        .is_some_and(|source| source.is::<std::io::Error>());
+    let is_no_way_there = error.is_closed()
+        || error
+            .source()
+            .is_some_and(|source| source.is::<std::io::Error>());
     match error.code() {
         Some(code)
             if [

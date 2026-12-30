@@ -183,7 +183,7 @@ fn test(kept: Kept, column: &str, filter: &Filter) -> Option<String> {
     let text = match kept {
         Kept::AsDeclared(_) => cast.clone(),
         Kept::InAnyWay => {
-            format!("CASE typeof({column}) WHEN 'blob' THEN hex({column}) ELSE {cast} END")
+            format!("CASE typeof({column}) WHEN 'blob' THEN hex(substr({column}, 1, {MAX_CELL_CHARS})) ELSE {cast} END")
         }
     };
     let (finds, differs) = match kept {

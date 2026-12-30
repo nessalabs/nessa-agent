@@ -8,6 +8,7 @@ import {
   type Query,
   type Rows,
   type Table,
+  type TableQuery,
 } from "./database"
 
 export type Question =
@@ -130,7 +131,7 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
       ) ?? databases.items.find(({ isHere }) => isHere)
     return next
       ? openOne({ ...now, databases }, next)
-      : { ...without(now, "open"), databases }
+      : { ...without(now, "open", "failed"), databases }
   }
   if (told.told === "tables" && asked.about === "tables") {
     const first = told.tables.items[0]
@@ -158,8 +159,10 @@ const again = (page: Page, failed: Failed | undefined): Page => {
   return page.says ? read(page, page.says, 0) : page
 }
 
-export const newestQuery = ({ waiting, says }: Page): Query | undefined =>
-  waiting?.about === "rows" ? waiting.query : says
+export const newestTable = ({ waiting, says }: Page): TableQuery | undefined => {
+  if (waiting?.about === "rows" && waiting.query.by === "table") return waiting.query
+  return says?.by === "table" ? says : undefined
+}
 
 export function databasePage(page: Page, event: PageEvent): Page {
   if ("told" in event)

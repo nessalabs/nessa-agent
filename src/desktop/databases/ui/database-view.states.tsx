@@ -25,7 +25,14 @@ function Page({ source }: { source: DatabasesSource }) {
 
 const from = (source: DatabasesSource): State => ({
   render: () => (
-    <div style={{ height: 720, display: "flex", flexDirection: "column" }}>
+    <div
+      style={{
+        height: 720,
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--card)",
+      }}
+    >
       <div className="artifact-toolbar" style={{ height: 56, flex: "none" }}>
         <span className="artifact-toolbar-title">Database</span>
       </div>
