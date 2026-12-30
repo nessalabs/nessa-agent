@@ -1174,6 +1174,18 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],
   })),
+  ...["held", "open", "sent"].map((state) => ({
+    name: `panel-quotes-${state}`,
+    page: `/tray-preview.html?quotes=${state}`,
+    ready: "[data-quotes]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/quotes-preview.tsx",
+      "src/panel/ui/quote-tile.tsx",
+      "src/panel/ui/quote-sheet.tsx",
+      "src/conversation/ui/message-content.tsx",
+    ],
+  })),
   ...["running", "done", "failed", "long"].map((state) => ({
     name: `panel-plan-${state}`,
     page: `/tray-preview.html?plan=${state}`,

@@ -129,6 +129,10 @@ function block(passage: QuotedPassage): string {
   return [OPEN, ...quoted, ...comment, CLOSE].join("\n")
 }
 
+export function opensLikeQuote(text: string): boolean {
+  return escapedOpen.test(text.trim().split("\n", 1)[0] ?? "")
+}
+
 function escapedBody(text: string): string {
   const [first = "", ...rest] = text.split("\n")
   return escapedOpen.test(first) ? [`\\${first}`, ...rest].join("\n") : text

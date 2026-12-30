@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { quotedPassageOf, type QuotedSelectionRefusal } from "../model"
-import { selectionPlace } from "./selection-place"
+import { selectionPlace, type SelectionPlace } from "./selection-place"
 
-const PILL = { roomAbove: 56, halfWidth: 150 }
+const ROOM_ABOVE = 56
+const HALF_WIDTH = { resting: 60, composing: 120 }
 const QUOTING = "nessa-quoted-words"
 const FIELDS = "input, textarea, select, [contenteditable=''], [contenteditable='true']"
 
 interface Place {
   readonly quote: string
   readonly range: Range
-  readonly left: number
-  readonly top: number
-  readonly below: boolean
+  readonly at: (halfWidth: number) => SelectionPlace
 }
 
 function placeOf(surface: HTMLElement): Place | undefined {
@@ -27,15 +26,14 @@ function placeOf(surface: HTMLElement): Place | undefined {
   if (within(anchorNode) || within(focusNode)) return undefined
   const quote = selection.toString()
   if (!quotedPassageOf(quote, "")) return undefined
+  const words = selection.getRangeAt(0).getBoundingClientRect()
+  const box = surface.getBoundingClientRect()
+  const { scrollTop } = surface
   return {
     quote,
     range: selection.getRangeAt(0).cloneRange(),
-    ...selectionPlace(
-      selection.getRangeAt(0).getBoundingClientRect(),
-      surface.getBoundingClientRect(),
-      surface.scrollTop,
-      PILL,
-    ),
+    at: (halfWidth) =>
+      selectionPlace(words, box, scrollTop, { roomAbove: ROOM_ABOVE, halfWidth }),
   }
 }
 
@@ -110,7 +108,7 @@ export function useQuotedWords(
   }, [marked])
   if (!place) return null
   return {
-    place: { left: place.left, top: place.top, below: place.below },
+    place: place.at(composing ? HALF_WIDTH.composing : HALF_WIDTH.resting),
     composing,
     onComposingChange: setComposing,
     comment,

@@ -1,9 +1,15 @@
-import { useRef } from "react"
-import { QuotePill, type QuotedWords } from "../../../../conversation"
+import { useRef, type ComponentType } from "react"
+import type { QuotedWords, QuotePillProps } from "../../../../conversation"
 import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
 
-export default function QuoteSelectionPill({ words }: { words: QuotedWords }) {
+export default function QuoteSelectionPill({
+  words,
+  Pill,
+}: {
+  words: QuotedWords
+  Pill: ComponentType<QuotePillProps>
+}) {
   const field = useRef<HTMLInputElement>(null)
   const spoken = useSpokenBox({
     name: "a comment",
@@ -13,7 +19,7 @@ export default function QuoteSelectionPill({ words }: { words: QuotedWords }) {
     isOpen: words.composing,
   })
   return (
-    <QuotePill
+    <Pill
       words={words}
       icon={<DesktopIcon name="comment" aria-hidden="true" />}
       spoken={spoken}
@@ -22,6 +28,6 @@ export default function QuoteSelectionPill({ words }: { words: QuotedWords }) {
       }}
     >
       <SpeakButton spoken={spoken} />
-    </QuotePill>
+    </Pill>
   )
 }

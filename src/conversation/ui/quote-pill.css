@@ -7,6 +7,7 @@
     0 8px 24px -12px rgb(0 0 0 / 45%);
   transform: translate(-50%, calc(-100% - 8px));
   transform-origin: bottom center;
+  transition: left var(--desktop-fast, var(--nessa-motion-duration-fast));
   animation: nessa-quote-pop var(--desktop-fast, var(--nessa-motion-duration-fast))
     cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -15,6 +16,10 @@
   transform: translate(-50%, 8px);
   transform-origin: top center;
   animation-name: nessa-quote-pop-below;
+}
+
+.nessa-quote-pill [data-slot="selection-tooltip-arrow"] {
+  margin-left: var(--quote-lean, 0);
 }
 
 @keyframes nessa-quote-pop {
@@ -33,6 +38,7 @@
 
 :root[data-motion="reduced"] .nessa-quote-pill {
   animation: none;
+  transition: none;
 }
 
 .nessa-quote-pill-note {
@@ -65,7 +71,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nessa-quote-pill {
+  :root:not([data-motion]) .nessa-quote-pill {
     animation: none;
+    transition: none;
   }
 }

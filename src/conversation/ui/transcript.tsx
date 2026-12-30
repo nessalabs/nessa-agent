@@ -61,7 +61,7 @@ type TranscriptProps = {
   statusLabel: string
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
-  onOpenQuote?: (passage: QuotedPassage) => void
+  onOpenQuote: (passage: QuotedPassage) => void
   onQuote?: (passage: QuotedPassage) => QuotedSelectionRefusal | null
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
@@ -424,7 +424,7 @@ const TurnRow = React.memo(function TurnRow({
   turn: Turn
   conversationId: string | undefined
   onOpenPaste: (text: string) => void
-  onOpenQuote?: (passage: QuotedPassage) => void
+  onOpenQuote: (passage: QuotedPassage) => void
   onSendAgain?: (words: string) => void
   streaming: boolean
   animateMount: boolean

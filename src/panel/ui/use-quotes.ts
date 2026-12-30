@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   contentQuotes,
+  quotedCommentFits,
   type QuotedPassage,
   type useConversation,
 } from "../../conversation"
@@ -51,7 +52,11 @@ export function useQuotes(
     close,
     remove,
     comment: quote
-      ? (words: string) => chat.commentOnQuote(active, quote.id, words)
+      ? (words: string) => {
+          if (!quotedCommentFits(quotes, quote.id, words)) return false
+          chat.commentOnQuote(active, quote.id, words)
+          return true
+        }
       : undefined,
     removeViewed: quote ? () => remove(quote.id) : undefined,
   }

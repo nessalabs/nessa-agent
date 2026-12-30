@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react"
+import type { CSSProperties, ReactNode, Ref } from "react"
 import {
   SelectionTooltip,
   SelectionTooltipCompose,
@@ -10,19 +10,21 @@ import { QUOTED_SELECTION_LIMITS } from "../model"
 import type { QuotedWords } from "./use-quoted-words"
 import "./quote-pill.css"
 
+export interface QuotePillProps {
+  words: QuotedWords
+  icon: ReactNode
+  spoken?: { readonly shown: string; readonly isLive: boolean; readonly done: () => void }
+  composeRef?: Ref<HTMLDivElement>
+  children?: ReactNode
+}
+
 export default function QuotePill({
   words,
   icon,
   spoken,
   composeRef,
   children,
-}: {
-  words: QuotedWords
-  icon: ReactNode
-  spoken?: { readonly shown: string; readonly isLive: boolean; readonly done: () => void }
-  composeRef?: Ref<HTMLDivElement>
-  children?: ReactNode
-}) {
+}: QuotePillProps) {
   const { place, composing, refused } = words
   const isLive = spoken?.isLive === true
   return (
@@ -31,7 +33,13 @@ export default function QuotePill({
       data-quote-selection=""
       data-below={place.below || undefined}
       side={place.below ? "bottom" : "top"}
-      style={{ left: place.left, top: place.top }}
+      style={
+        {
+          left: place.left,
+          top: place.top,
+          "--quote-lean": `${place.lean}px`,
+        } as CSSProperties
+      }
       aria-label="Selected words"
       composing={composing}
       onComposingChange={words.onComposingChange}

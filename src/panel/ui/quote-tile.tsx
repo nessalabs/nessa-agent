@@ -20,6 +20,7 @@ export function QuoteTile({
         aria-label={`Open quote: ${label}`}
         icon={<Quote />}
         onOpen={onOpen}
+        className="w-32"
       />
       <button
         type="button"

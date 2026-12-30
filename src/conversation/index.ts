@@ -189,7 +189,8 @@ export {
 } from "./application/queries/attachment-resources"
 
 export { selectionPlace } from "./ui/selection-place"
-export { QuotePill } from "./ui/quote-selection"
+export { loadQuotePill } from "./ui/quote-selection"
+export type { QuotePillProps } from "./ui/quote-pill"
 export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"

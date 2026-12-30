@@ -20,12 +20,13 @@ export function QuoteSheet({
   onReturnFocus,
 }: {
   passage: QuotedPassage
-  onComment?: (comment: string) => void
+  onComment?: (comment: string) => boolean
   onRemove?: () => void
   onClose: () => void
   onReturnFocus: () => void
 }) {
   const field = React.useRef<HTMLTextAreaElement>(null)
+  const [isFull, setIsFull] = React.useState(false)
   React.useEffect(() => {
     const typed = field.current
     typed?.focus({ preventScroll: true })
@@ -45,7 +46,7 @@ export function QuoteSheet({
         <SheetAction>Done</SheetAction>
       </SheetHeader>
       <SheetBody>
-        <blockquote className="m-0 border-l-2 border-border pl-3 select-text whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+        <blockquote className="nessa-text-3 m-0 border-l-2 border-border pl-3 select-text whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
           {passage.quote}
         </blockquote>
         {onComment ? (
@@ -55,16 +56,26 @@ export function QuoteSheet({
             placeholder="Add a comment…"
             rows={3}
             value={passage.comment}
-            onChange={(event) => onComment(event.target.value)}
-            className="mt-3 w-full resize-none rounded-xl border-0 bg-accent px-3 py-2 text-foreground outline-none placeholder:text-muted-foreground"
+            onChange={(event) => setIsFull(!onComment(event.target.value))}
+            className="nessa-text-3 w-full shrink-0 resize-none rounded-xl border-0 bg-accent px-3 py-2 text-foreground outline-none placeholder:text-muted-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ring"
           />
         ) : passage.comment ? (
-          <p className="mt-3 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <p className="nessa-text-3 m-0 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
             {passage.comment}
           </p>
         ) : null}
+        {isFull ? (
+          <p role="status" className="nessa-text-2 m-0 text-muted-foreground">
+            This message has no room for a longer comment.
+          </p>
+        ) : null}
         {onRemove ? (
-          <Button variant="ghost" size="sm" className="mt-2 -ml-2" onClick={onRemove}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2.5 self-start"
+            onClick={onRemove}
+          >
             <Trash2 aria-hidden="true" />
             Remove quote
           </Button>

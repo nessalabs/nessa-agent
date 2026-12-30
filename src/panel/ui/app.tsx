@@ -226,6 +226,10 @@ export function App({
     modelValue && { ...modelValue, approvalMode: "ask" },
   )
   const quotes = useQuotes(chat, focusComposer)
+  const closeSheets = () => {
+    closePaste()
+    quotes.close()
+  }
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
     moveMessages("leave")
@@ -263,7 +267,7 @@ export function App({
     refuse: attachments.refuse,
   })
   const showConversation = React.useEffectEvent((show: () => void) => {
-    closePaste()
+    closeSheets()
     update.setViewing(false)
     moveMessages("leave")
     show()
@@ -275,7 +279,7 @@ export function App({
     }),
   )
   const closeActiveTab = React.useEffectEvent(() => {
-    closePaste()
+    closeSheets()
     switch (tabClosed(update.viewing, messages)) {
       case "update":
         return update.close()
@@ -303,13 +307,13 @@ export function App({
   const showTab = React.useEffectEvent((id: string | undefined) => {
     if (id === undefined) return
     if (id === UPDATE_TAB_ID) {
-      closePaste()
+      closeSheets()
       moveMessages("leave")
       update.setViewing(true)
       return
     }
     if (id === MESSAGES_TAB_ID) {
-      closePaste()
+      closeSheets()
       update.setViewing(false)
       moveMessages("show")
       return
@@ -480,7 +484,7 @@ export function App({
               value={selectedId}
               onValueChange={(id) => showTab(id)}
               onClose={(id) => {
-                closePaste()
+                closeSheets()
                 if (id === UPDATE_TAB_ID) {
                   update.close()
                   return

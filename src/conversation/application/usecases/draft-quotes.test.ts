@@ -99,5 +99,10 @@ it("[QUOTE-005|test|written-once] a received message reads back and is sent as i
     ...textContent("check"),
   ] satisfies MessageContent)
   expect(contentMessage(read)).toBe(WRITTEN)
+  expect(contentMessage(textContent("<chat-quote>\nhello"))).toBe("\\<chat-quote>\nhello")
+  expect(contentMessage(writtenContent("\\<chat-quote>\nhello"))).toBe(
+    "\\<chat-quote>\nhello",
+  )
+  expect(contentMessage(textContent("  kept as typed "))).toBe("  kept as typed ")
   expect(writtenContent("plain")).toEqual(textContent("plain"))
 })

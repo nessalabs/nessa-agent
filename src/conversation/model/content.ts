@@ -8,6 +8,7 @@ import type {
   UploadedFileReferencePart,
 } from "./attachments"
 import {
+  opensLikeQuote,
   quotedMessageOf,
   quotedMessageText,
   type QuotedPassage,
@@ -40,7 +41,7 @@ export function contentQuotes(content: MessageContent): QuotePart[] {
 export function contentMessage(content: MessageContent): string {
   const text = contentText(content)
   const quotes = contentQuotes(content)
-  return quotes.length > 0 || quotedMessageOf(text) !== null
+  return quotes.length > 0 || opensLikeQuote(text)
     ? quotedMessageText(quotes, text)
     : text
 }

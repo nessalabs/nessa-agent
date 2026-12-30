@@ -51,8 +51,8 @@ panel chat as well i should see that option to comment or talk about it"
   Required scenarios: quote-comment-edit-send
 - **QUOTE-003**: In every interleaving of add, edit, remove, typing, Send pressed, the message taken, and a refused message let go, each quote is in the composer or in one message, never both and never lost; a press takes nothing when the composer changed after it; a let-go message's quotes come back before those held, none dropped.
   Required scenarios: composer-quote-states
-- **QUOTE-004**: The pill is offered only for words selected inside the chat (not in a field), sits inside the transcript and scrolls with it, flips below near the top, and goes on Escape, a press elsewhere, or once its quote is on the composer.
-  Required scenarios: pill-chip-card
+- **QUOTE-004**: The pill is offered only for words selected inside the chat (not in a field), sits inside the transcript and scrolls with it, flips below near the top, stays in view and points at the words when they reach past an edge, and goes on Escape, a press elsewhere, or once its quote is on the composer.
+  Required scenarios: pill-chip-card, pill-stays-in-view
 - **QUOTE-005**: Selecting words in the panel's chat offers the same Comment pill. A quote is held on the message being written until it is sent, removed, or moved to a new tab with it, whatever is typed meanwhile. The agent gets the text QUOTE-001 describes, a sent message shows its quotes and never the block, and a message sent again is not written a second time.
   Required scenarios: draft-keeps-quotes, sends-with-quotes, written-once, panel-quote-comment-edit-send
 
@@ -75,4 +75,4 @@ in the quotes held, since the bound is measured over the written text.
 | QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send (Chromium and WebKit: focus, card above its chip, the agent's echo); `src/desktop/ui/composer-quotes.test.tsx` (the card says when the store keeps the old comment, a same-length Unicode edit included) |
 | QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
 | QUOTE-005 | `src/conversation/application/usecases/draft-quotes.test.ts` draft-keeps-quotes, sends-with-quotes, written-once; `verification/eval/desktop/stories/panel-chat-quotes.ts` panel-quote-comment-edit-send (Chromium: pill inside the panel, edit in the sheet, the exact text the agent got, a quote taken to a new tab) |
-| QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window) |
+| QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window); `src/conversation/ui/selection-place.test.ts` pill-stays-in-view |

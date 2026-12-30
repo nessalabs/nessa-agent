@@ -1,13 +1,20 @@
 import { Suspense, type RefObject } from "react"
-import { useQuotedWords } from "../../../../conversation"
+import { loadQuotePill, useQuotedWords, type QuotedWords } from "../../../../conversation"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 
-export const quoteSelectionPillSurface = lazySurface(
-  "Quote selection",
-  () => import("./quote-selection-pill"),
-)
+export const quoteSelectionPillSurface = lazySurface("Quote selection", async () => {
+  const [{ default: Selection }, { default: Pill }] = await Promise.all([
+    import("./quote-selection-pill"),
+    loadQuotePill(),
+  ])
+  return {
+    default: ({ words }: { words: QuotedWords }) => (
+      <Selection words={words} Pill={Pill} />
+    ),
+  }
+})
 
 export function QuoteSelection({
   sessionId,

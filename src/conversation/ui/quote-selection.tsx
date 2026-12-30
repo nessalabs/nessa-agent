@@ -3,7 +3,9 @@ import { MessageSquare } from "lucide-react"
 import type { QuotedPassage, QuotedSelectionRefusal } from "../model"
 import { useQuotedWords } from "./use-quoted-words"
 
-export const QuotePill = lazy(() => import("./quote-pill"))
+export const loadQuotePill = () => import("./quote-pill")
+
+const QuotePill = lazy(loadQuotePill)
 
 export function QuoteSelection({
   surface,
