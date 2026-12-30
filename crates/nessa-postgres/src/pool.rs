@@ -412,12 +412,8 @@ impl Pool {
                     ));
                 }
                 let verify_certs = options.root_ca_pem.is_some()
-                    || matches!(url_ssl, Some(UrlSslMode::VerifyCa | UrlSslMode::VerifyFull));
-                if url_ssl == Some(UrlSslMode::Prefer) {
-                    config.ssl_mode(SslMode::Prefer);
-                } else {
-                    config.ssl_mode(SslMode::Require);
-                }
+                    || !matches!(url_ssl, Some(UrlSslMode::Prefer | UrlSslMode::Require));
+                config.ssl_mode(SslMode::Require);
                 Some(MakeRustlsConnect::new(
                     options.root_ca_pem.as_deref(),
                     verify_certs,
@@ -795,7 +791,7 @@ mod tests {
             PoolOptions::default(),
         )
         .expect("sslmode=prefer should construct");
-        assert_eq!(prefer.inner.config.get_ssl_mode(), SslMode::Prefer);
+        assert_eq!(prefer.inner.config.get_ssl_mode(), SslMode::Require);
         assert!(!prefer.inner.tls.as_ref().unwrap().verifies_cert());
 
         let require = Pool::new(
@@ -815,5 +811,24 @@ mod tests {
             assert_eq!(verified.inner.config.get_ssl_mode(), SslMode::Require);
             assert!(verified.inner.tls.as_ref().unwrap().verifies_cert());
         }
+    }
+
+    #[test]
+    fn default_tls_verifies_certs_and_prefer_does_not_downgrade_to_plaintext() {
+        let default_pool = Pool::new(
+            "postgres://user:pass@db.example.com:5432/db",
+            PoolOptions::default(),
+        )
+        .expect("default URL without sslmode should construct");
+        assert_eq!(default_pool.inner.config.get_ssl_mode(), SslMode::Require);
+        assert!(default_pool.inner.tls.as_ref().unwrap().verifies_cert());
+
+        let prefer_pool = Pool::new(
+            "postgres://user:pass@db.example.com:5432/db?sslmode=prefer",
+            PoolOptions::default(),
+        )
+        .expect("sslmode=prefer under TlsMode::Require should construct");
+        assert_eq!(prefer_pool.inner.config.get_ssl_mode(), SslMode::Require);
+        assert!(!prefer_pool.inner.tls.as_ref().unwrap().verifies_cert());
     }
 }
