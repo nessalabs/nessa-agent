@@ -184,6 +184,7 @@ function sampleParts(
           liveDocs: sampleDocs(docs, {
             after,
             textOf: ({ artifactId }) => artifacts.text(artifactId),
+            saveVersion: (key, text) => artifacts.publish(key, text, "person"),
           }),
         }
       : {}),

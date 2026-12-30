@@ -17,7 +17,7 @@ fn shown(source: ArtifactSource, comment: Option<ArtifactId>) -> serde_json::Val
         recorded_at_ms: 1_700_000_000_000,
         replaced: None,
         comment,
-        heading: None,
+        first_line: None,
     };
     let artifact = Artifact {
         id: ArtifactId::from_bytes([0; 16]),

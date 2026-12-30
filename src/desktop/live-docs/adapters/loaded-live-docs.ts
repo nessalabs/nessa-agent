@@ -36,6 +36,7 @@ function openWhenLoaded(
   return {
     change: (update) => connection?.change(update),
     presence: (at) => connection?.presence(at),
+    saveVersion: async () => connection?.saveVersion() ?? { refused: "away" },
     leave: () => {
       hasLeft = true
       connection?.leave()

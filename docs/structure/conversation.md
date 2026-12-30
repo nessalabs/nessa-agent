@@ -656,9 +656,9 @@ used once. `infrastructure/sql/` is the records on SQLite and Postgres through
 the `test-support` feature, `infrastructure/memory/` stands in for both and
 `infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
 absent or unsure of its outcome. `domain/comments.rs` is what a comment may be
-and how a page of them is cut. `domain/heading.rs` reads a document's
-first heading. `crates/nessa-artifacts-core/` decides what a write, a link and a
-chat's deletion do, and whether a heading or the name is the title, with no I/O
+and how a page of them is cut. `domain/first_line.rs` reads a document's
+first line with words. `crates/nessa-artifacts-core/` decides what a write, a link and a
+chat's deletion do, and whether that line or the name is the title, with no I/O
 and Kani proofs. The rules are in the [artifact store feature](../../design/features/gateway/artifact-store.md).
 
 A person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)) are

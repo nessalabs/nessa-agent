@@ -8,7 +8,12 @@ import {
 } from "@nessa/client/internal"
 import type { Aside, Batch, Lock, Outbox, Place } from "@nessalabs/nessa-sync-web"
 import type { Keeping } from "../../application/kept"
-import type { DocSession, DocSessionListener, Lost } from "../../application/ports"
+import type {
+  DocSession,
+  DocSessionListener,
+  Lost,
+  SavedVersion,
+} from "../../application/ports"
 import {
   deliveryStep,
   newCourier,
@@ -112,6 +117,8 @@ function connect(
   let caret: { at: Uint8Array | null; round: number } | undefined
   let showing = false
   const timers = new Map<string, () => void>()
+  const versionsAsked = new Set<(saved: SavedVersion) => void>()
+  let isSavingVersion = false
   const events: DeliveryEvent[] = []
   let stepping = false
 
@@ -130,6 +137,7 @@ function connect(
     } finally {
       stepping = false
     }
+    void saveVersionOnceSent()
   }
 
   const perform = (effect: DeliveryEffect) => {
@@ -445,6 +453,27 @@ function connect(
     }
   }
 
+  const saveVersionOnceSent = async () => {
+    if (versionsAsked.size === 0 || isSavingVersion) return
+    if (ended || quiet) return answerVersion({ refused: "away" })
+    const { phase } = state
+    if (phase.at !== "together" || docs === undefined || box === undefined) return
+    if (out !== undefined || box.view().unsent.length > 0) return
+    isSavingVersion = true
+    const asked = [...versionsAsked]
+    const saved = await docs.saveVersion(phase.liveId).then(
+      (version): SavedVersion => ({ version }),
+      (cause: unknown): SavedVersion => ({ refused: versionFailure(cause) }),
+    )
+    isSavingVersion = false
+    answerVersion(saved, asked)
+    void saveVersionOnceSent()
+  }
+
+  const answerVersion = (saved: SavedVersion, asked = [...versionsAsked]) => {
+    for (const answer of asked) answer(saved)
+  }
+
   const show = async () => {
     if (showing) return
     showing = true
@@ -500,6 +529,7 @@ function connect(
     timers.clear()
     copy?.close()
     copy = undefined
+    answerVersion({ refused: "away" })
     if (opening === undefined) done?.()
     void closeBox()
   }
@@ -515,9 +545,21 @@ function connect(
       caret = { at, round: state.round }
       void show()
     },
+    saveVersion: () =>
+      new Promise<SavedVersion>((resolve) => {
+        const answer = (saved: SavedVersion) => {
+          stopWaiting()
+          versionsAsked.delete(answer)
+          resolve(saved)
+        }
+        const stopWaiting = after(SAVE_VERSION_MS, () => answer({ refused: "away" }))
+        versionsAsked.add(answer)
+        void saveVersionOnceSent()
+      }),
     leave: () => {
       if (quiet) return
       quiet = true
+      answerVersion({ refused: "away" })
       first.closed()
       dispatch({ type: "left" })
     },
@@ -528,6 +570,7 @@ const OPENING_MS = 10_000
 const DISK_WAIT_MS = 1_000
 const DISK_WAIT_MOST_MS = 60_000
 const LEAVE_TRIES = 5
+const SAVE_VERSION_MS = 10_000
 const LEAVE_WAIT_MS = 1_000
 
 class AnotherPerson extends Error {}
@@ -613,6 +656,12 @@ function joinFailure(cause: unknown): JoinFailure {
 
 function reasonOf(reason: string): NotSaved {
   return notSavedReasons.find((one) => one === reason) ?? "rejected"
+}
+
+function versionFailure(cause: unknown) {
+  const refusal = docRefusal(cause)
+  if (refusal === DocErrorCode.ReadOnly) return "read_only"
+  return refusal === DocErrorCode.VersionLimitReached ? "full" : "away"
 }
 
 function saveFailure(cause: unknown): SaveFailure {

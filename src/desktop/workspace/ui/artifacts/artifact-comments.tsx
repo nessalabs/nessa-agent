@@ -24,6 +24,7 @@ export interface CommentDraft {
   readonly quote?: string
   readonly anchor?: ArtifactAnchor
   readonly version?: number
+  readonly unsaved?: boolean
   readonly ask?: boolean
   readonly thread?: string
 }
@@ -32,6 +33,7 @@ export interface CommentPost {
   readonly text: string
   readonly anchor?: ArtifactAnchor
   readonly version?: number
+  readonly unsaved?: boolean
   readonly quote?: string
   readonly ask: boolean
   readonly replyTo?: string
@@ -132,6 +134,7 @@ export function CommentsRail({
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
       ...(context?.version !== undefined && !replyTo ? { version: context.version } : {}),
+      ...(context?.unsaved && !replyTo ? { unsaved: true } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
     setSending(false)
@@ -401,6 +404,10 @@ export function refusalWords(refusal: ArtifactRefusal): string {
       return "This text has a character that can't be sent."
     case "version-cap":
       return "This document has as many versions as it can hold."
+    case "quote-changed":
+      return "The text you selected has changed. Select it again."
+    case "not-saved-yet":
+      return "This text isn't saved yet. Try again in a few minutes."
     case "unavailable":
       return "Not available here yet."
     default:

@@ -142,7 +142,7 @@ function scriptedGateway(count = 1) {
       author: { kind: "person", person: "you" },
       recordedAt: 7,
     } as const
-    return { version, change, edits: [], editable: false }
+    return { version, named: false, change, edits: [], editable: false }
   }
   const request = async (method: string, given: object) => {
     const params = given as Params

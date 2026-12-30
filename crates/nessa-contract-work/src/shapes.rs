@@ -165,6 +165,7 @@ pub struct ArtifactsListVersionsResult {
     pub artifact_id: ArtifactId,
     pub items: Vec<SessionArtifact>,
     pub more: bool,
+    pub named: bool,
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]

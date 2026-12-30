@@ -63,7 +63,7 @@ owns which crate may name which.
   Required scenarios: every-rule-on-every-method, a-lost-change, a-bad-request
 - **WORKAREA-023**: A caller who may not see the Library, or a gateway without chats, is refused before anything is asked.
   Required scenarios: a-closed-door, no-chats
-- **WORKAREA-024**: Reading an artifact's versions and comments, commenting on it and revising it are the area's, through the port `Contents`. A chat that is named is asked for first, through `ArtifactDoor`, and a share then opens it as its owner does. Only a person on their own gateway leaves the chat out, or names `null`. A comment is signed by whoever wrote it.
+- **WORKAREA-024**: Reading an artifact's versions and comments, commenting on it and revising it are the area's, through the port `Contents`. A chat that is named is asked for first, through `ArtifactDoor`, and a share then opens it as its owner does. A list of versions says whether someone gave the artifact its name (ARTSTORE-032). Only a person on their own gateway leaves the chat out, or names `null`. A comment is signed by whoever wrote it.
   Required scenarios: without-a-chat, in-a-chat, who-leaves-the-chat-out
 - **WORKAREA-025**: Each of these methods says why it was refused in its own codes. A change that failed before it began did not happen; one whose end the store didn't tell, or whose answer could not be read back, may have. What the code leaves out is in the log.
   Required scenarios: every-rule-on-every-method, a-lost-change, saved-but-not-read-back, a-bad-request

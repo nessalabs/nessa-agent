@@ -34,13 +34,19 @@ fn cursor<E>(value: &str) -> Result<u64, Refused<E>> {
         .ok_or_else(malformed)
 }
 
+struct Listed {
+    versions: Vec<SessionArtifact>,
+    revision: u64,
+    named: bool,
+}
+
 impl ContentsArea {
     async fn listed<M: Method<Error: Told>>(
         &self,
         caller: &Caller,
         chat: Option<&str>,
         (id, after): (&str, u64),
-    ) -> Result<(Vec<SessionArtifact>, u64), Refused<M::Error>> {
+    ) -> Result<Listed, Refused<M::Error>> {
         let contents = self.contents()?;
         let id = artifact(id)?;
         let way = self.reading::<M>(caller, chat).await?;
@@ -59,7 +65,11 @@ impl ContentsArea {
             .collect::<BTreeSet<_>>();
         let names = self.names(caller, people.into_iter().collect()).await;
         name_artifacts(&mut told, &names);
-        Ok((told, artifact.change))
+        Ok(Listed {
+            versions: told,
+            revision: artifact.change,
+            named: artifact.renamed,
+        })
     }
 }
 
@@ -70,7 +80,9 @@ impl Handle<ArtifactsGet> for ContentsArea {
         caller: &Caller,
         params: ArtifactsGetParams,
     ) -> Result<ArtifactsGetResult, Refused<ArtifactsGetError>> {
-        let (versions, revision) = self
+        let Listed {
+            versions, revision, ..
+        } = self
             .listed::<ArtifactsGet>(
                 caller,
                 params.session_id.as_deref(),
@@ -92,7 +104,11 @@ impl Handle<ArtifactsListVersions> for ContentsArea {
         caller: &Caller,
         params: ArtifactsListVersionsParams,
     ) -> Result<ArtifactsListVersionsResult, Refused<ArtifactsListVersionsError>> {
-        let (versions, revision) = self
+        let Listed {
+            versions,
+            revision,
+            named,
+        } = self
             .listed::<ArtifactsListVersions>(
                 caller,
                 params.session_id.as_deref(),
@@ -104,6 +120,7 @@ impl Handle<ArtifactsListVersions> for ContentsArea {
             artifact_id: params.artifact_id,
             items,
             more: !complete,
+            named,
             revision,
         })
     }

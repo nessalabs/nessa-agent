@@ -229,6 +229,7 @@ it("[LIBACT-009|test|copy-opens] opens the copy once it is read, unless the Libr
   let answer = pending<ArtifactVersion>()
   const newest = vi.fn(async () => ({
     version: await answer.promise,
+    named: false,
     edits: [],
     change: 1,
     editable: true,

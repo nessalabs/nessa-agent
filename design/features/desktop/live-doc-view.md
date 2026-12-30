@@ -72,6 +72,8 @@ try and don't start again when a new version is shown.
 | What is not saved, and why | the delivery behind `DocSession` |
 | Which gateway has the document | the session's qualified id, as for every other artifact read |
 | Which text and version is shown, and what is saved from it | `artifact-document.tsx`: one text and one file, which copying, both save buttons, comments and questions to the agent all use |
+| The title of the text shown | `src/desktop/workspace/model/first-line.ts`; the title of a saved version is the artifact store's (ARTSTORE-030) |
+| Which version a comment is about | `src/desktop/workspace/model/comment-place.ts` |
 | The words | `src/desktop/live-docs/ui/words.ts` |
 
 ## Requirements
@@ -88,8 +90,10 @@ try and don't start again when a new version is shown.
   Required scenarios: told-after-closing, a-refusal-that-passed
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
   Required scenarios: access-ends, access-ends-while-opening, deleted
-- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A copy that fails is told. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
-  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, a-copy-that-failed, the-same-passage, the-version-it-was-started-on
+- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A copy that fails is told. Selected text can be commented on, and the agent asked about it, while reading and while editing. A comment names a version that has its passage: the one it was started on when that has the passage, and otherwise one that is saved when the comment is sent. When none can be saved, or the passage changed before it was sent, the person is told and keeps the words they wrote. The same holds for a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
+  Required scenarios: outline-follows, comment-while-typing, comment-not-sent, comment-while-editing, copies-what-is-shown, a-copy-that-failed, the-same-passage, the-version-it-was-started-on
+- **LIVEUI-008**: A document's title is the first line on the screen as it is typed, in the view, its tab and its kept name, before any version is saved, unless someone gave the document a name. The Library and other windows show it once a version is saved.
+  Required scenarios: as-it-is-typed, a-given-name, title-while-typing
 
 ## Decisions
 
@@ -97,7 +101,13 @@ try and don't start again when a new version is shown.
   document can be live. Someone who presses Edit before the answer sees
   "Connecting…" and types a moment later.
 - **Done makes no version by itself.** The gateway makes one when the last
-  person who can write leaves, and every five minutes while they type.
+  person who can write leaves, every five minutes while they type, and when a
+  comment needs one (DOCWIRE-012).
+- **A comment saves a version when it is sent, not when text is selected,** so
+  a comment that is never sent leaves nothing behind.
+- **The window works out the title of the text it shows.** Waiting for the
+  gateway would show the old title until a version is saved. The gateway's
+  answer says whether the document was given a name, which the text can't tell.
 - **A document that is over shows no text,** also when it only stopped working,
   since the window can't tell what is still true of it. Opening it again joins
   again.
@@ -117,5 +127,7 @@ try and don't start again when a new version is shown.
   live document that the test speaks for.
 - `verification/eval/desktop/live-doc-window.ts` types in a real browser in the
   sample window: `?cloud=doc-live&liveDoc=<alone|together|reading|away|closed>`.
+- `verification/eval/desktop/stories/live-doc-comment-while-editing.ts` and
+  `live-doc-title-while-typing.ts` type in a real browser on a real gateway.
 - `verification/eval/desktop/stories/live-doc-two-people.ts` publishes a
   document from a chat and opens it in two windows on a real gateway.

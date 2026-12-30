@@ -35,6 +35,9 @@ const CROSS_BOUNDARY_TESTS = {
   "crates/nessa-simulators-apple/tests/stand-in/serve-sim/dist/middleware.js": [
     "packages/simulator-helper/src/helper.test.ts",
   ],
+  "crates/nessa-artifacts/tests/fixtures/first-lines.json": [
+    "src/desktop/workspace/model/first-line.test.ts",
+  ],
   "crates/nessa-conversation/tests/fixtures/artifact-kinds.json": [
     "src/desktop/workspace/model/artifact-kinds.test.ts",
   ],

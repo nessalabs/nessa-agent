@@ -195,6 +195,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
         artifactId: reportId,
         items: versions,
         revision: 7,
+        named: false,
         more: false,
       }),
     }).source
@@ -219,6 +220,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
         artifactId: reportId,
         items: every.slice(after, after + 2),
         revision: 7 + after,
+        named: after > 0,
         more: after + 2 < every.length,
       }),
     })
@@ -226,6 +228,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(answer.version.version).toBe(5)
     expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 1 }])
     expect(answer.change).toBe(11)
+    expect(answer.named).toBe(true)
   })
 
   it("[PLUGIN-010] reads an app's version as the person with the app beside them", async () => {

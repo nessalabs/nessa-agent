@@ -1,14 +1,14 @@
 use super::{FoldedName, ANCHORABLE_MEDIA_TYPE};
 use nessa_artifacts_core::{decide_title, TitleFacts, TitleFrom};
 use nessa_types::hidden_text::hidden_character;
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
 const READ_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Heading(String);
+pub struct FirstLine(String);
 
-impl Heading {
+impl FirstLine {
     pub const MAX_BYTES: usize = 255;
 
     pub fn new(text: &str) -> Option<Self> {
@@ -22,25 +22,42 @@ impl Heading {
         if !essence.eq_ignore_ascii_case(ANCHORABLE_MEDIA_TYPE) {
             return None;
         }
-        let mut words = String::new();
-        let mut inside = 0_usize;
-        let mut reading = false;
+        let mut line = String::new();
+        let mut unseen = 0_usize;
         for event in Parser::new_ext(opening.0.as_deref()?, grammar()) {
-            match event {
-                Event::Start(Tag::Heading { .. }) if inside == 0 => reading = true,
-                Event::End(TagEnd::Heading(_)) if reading => {
-                    if let Some(found) = Self::new(&words) {
-                        return Some(found);
-                    }
-                    words.clear();
-                    reading = false;
+            let ends = match &event {
+                Event::Start(tag) if draws_no_words(&tag.to_end()) => {
+                    unseen += 1;
+                    false
                 }
-                Event::Text(text) | Event::Code(text) if reading => words.push_str(&text),
-                Event::SoftBreak | Event::HardBreak if reading => words.push(' '),
-                Event::InlineHtml(tag) if reading && is_break(&tag) => words.push(' '),
-                Event::Start(_) if !reading => inside += 1,
-                Event::End(_) if !reading => inside -= 1,
-                _ => {}
+                Event::End(tag) if draws_no_words(tag) => {
+                    unseen -= 1;
+                    false
+                }
+                _ if unseen > 0 => false,
+                Event::Text(text) | Event::Code(text) => {
+                    let (first, more) = match text.split_once('\n') {
+                        Some((first, _)) => (first, true),
+                        None => (text.as_ref(), false),
+                    };
+                    line.push_str(first);
+                    more
+                }
+                Event::SoftBreak | Event::End(TagEnd::TableCell) => {
+                    line.push(' ');
+                    false
+                }
+                Event::HardBreak => true,
+                Event::InlineHtml(tag) => is_break(tag),
+                Event::Start(tag) => ends_a_line(&tag.to_end()),
+                Event::End(tag) => ends_a_line(tag),
+                _ => false,
+            };
+            if ends {
+                if let Some(found) = Self::new(&line) {
+                    return Some(found);
+                }
+                line.clear();
             }
         }
         None
@@ -64,16 +81,16 @@ impl Opening {
     }
 }
 
-pub fn shown_title(renamed: bool, heading: Option<&Heading>) -> Option<&Heading> {
-    heading.filter(|_| heading_shows(renamed))
+pub fn shown_title(renamed: bool, first_line: Option<&FirstLine>) -> Option<&FirstLine> {
+    first_line.filter(|_| first_line_shows(renamed))
 }
 
-pub fn heading_shows(renamed: bool) -> bool {
+pub fn first_line_shows(renamed: bool) -> bool {
     let facts = TitleFacts {
         renamed,
-        heading: true,
+        first_line: true,
     };
-    decide_title(facts) == TitleFrom::Heading
+    decide_title(facts) == TitleFrom::FirstLine
 }
 
 fn is_dropped(character: char) -> bool {
@@ -86,6 +103,21 @@ fn grammar() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_TASKLISTS
+}
+
+fn draws_no_words(tag: &TagEnd) -> bool {
+    matches!(tag, TagEnd::Image | TagEnd::FootnoteDefinition)
+}
+
+fn ends_a_line(tag: &TagEnd) -> bool {
+    !matches!(
+        tag,
+        TagEnd::Emphasis
+            | TagEnd::Strong
+            | TagEnd::Strikethrough
+            | TagEnd::Link
+            | TagEnd::TableCell
+    )
 }
 
 fn is_break(tag: &str) -> bool {
@@ -143,65 +175,14 @@ fn after_front_matter(text: &str, cut: bool) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Heading, Opening, READ_BYTES};
+    use super::{FirstLine, Opening, READ_BYTES};
 
     fn title(markdown: &str) -> Option<String> {
-        Heading::of("text/markdown", &Opening::of(markdown.as_bytes())).map(|found| found.0)
+        FirstLine::of("text/markdown", &Opening::of(markdown.as_bytes())).map(|found| found.0)
     }
 
     #[test]
-    fn a_document_is_named_by_its_first_heading_with_words() {
-        for (markdown, wanted) in [
-            ("# Release notes 0.9\n\ntext", Some("Release notes 0.9")),
-            (
-                "Some text first.\n\n## Second level\n# Later",
-                Some("Second level"),
-            ),
-            ("Underlined\n===\n", Some("Underlined")),
-            ("#\n\n# Words", Some("Words")),
-            (
-                "# The `plan` for **big** [links](https://a.example) ##",
-                Some("The plan for big links"),
-            ),
-            ("# ![Nessa](logo.png) guide", Some("Nessa guide")),
-            ("# <b>Bold</b>\ttab", Some("Bold tab")),
-            ("# a\u{202e}b\u{61c}c", Some("abc")),
-            ("# \u{3164}\u{200d}\u{2800}\n\n# Seen", Some("Seen")),
-            (
-                "# \u{1f469}\u{200d}\u{1f4bb} \u{2764}\u{fe0f}",
-                Some("\u{1f469}\u{200d}\u{1f4bb} \u{2764}\u{fe0f}"),
-            ),
-            ("# R&amp;D \\*now\\*", Some("R&D *now*")),
-            ("Two\nlines\n---\n", Some("Two lines")),
-            ("# a<br>b<BR/>c<b>d</b>", Some("a b cd")),
-            (
-                "Intro.\n\n---\n# Title\n\ntext\n\n---\n\n## Second",
-                Some("Title"),
-            ),
-            ("Intro\n\n+++\n## A\ntext\n+++\n## B", Some("A")),
-            (
-                "---\n\n# After a rule\n\n---\n# Second",
-                Some("After a rule"),
-            ),
-            ("---\r\na: b\r\n---\r\n# Shown\r\n", Some("Shown")),
-            ("\u{feff}# Marked", Some("Marked")),
-            ("\u{feff}---\na: b\n---\n# Shown", Some("Shown")),
-            ("# Setup\n\n1. Run\n   ```sh\n- then this\n", Some("Setup")),
-            ("1. ```\n- x\n\n# After", Some("After")),
-            ("---\ntitle: hidden\n---\n\n# Shown", Some("Shown")),
-            ("```sh\n# a comment\n```\n\n# Real", Some("Real")),
-            ("<!--\n# hidden\n-->\n\n# Shown", Some("Shown")),
-            ("> # quoted\n\n- # listed\n", None),
-            ("#no-space\n", None),
-            ("Only text.", None),
-            ("", None),
-        ] {
-            assert_eq!(title(markdown).as_deref(), wanted, "{markdown:?}");
-        }
-    }
-
-    #[test]
-    fn only_a_document_has_a_heading() {
+    fn spec_artstore_031_only_a_document_has_a_first_line() {
         for (media_type, found) in [
             ("text/markdown", true),
             ("text/markdown; charset=utf-8", true),
@@ -211,22 +192,25 @@ mod tests {
             ("application/octet-stream", false),
         ] {
             assert_eq!(
-                Heading::of(media_type, &Opening::of(b"# Words")).is_some(),
+                FirstLine::of(media_type, &Opening::of(b"# Words")).is_some(),
                 found,
                 "{media_type}"
             );
         }
-        assert_eq!(Heading::of("text/markdown", &Opening::of(b"# \xff")), None);
+        assert_eq!(
+            FirstLine::of("text/markdown", &Opening::of(b"# \xff")),
+            None
+        );
     }
 
     #[test]
-    fn a_long_heading_is_cut_at_a_whole_character() {
+    fn spec_artstore_031_a_long_first_line_is_cut_at_a_whole_character() {
         let found = title(&format!("# {}", "é".repeat(300))).unwrap();
-        assert_eq!(found, "é".repeat(Heading::MAX_BYTES / 2));
+        assert_eq!(found, "é".repeat(FirstLine::MAX_BYTES / 2));
     }
 
     #[test]
-    fn a_kept_heading_reads_back_as_itself() {
+    fn a_kept_first_line_reads_back_as_itself() {
         for joiner in ["\u{200c}", "\u{200d}", "\u{fe0f}"] {
             for joiners in [1, 84, 85, 86, 300] {
                 let run = joiner.repeat(joiners);
@@ -237,7 +221,10 @@ mod tests {
                     format!("{} {run}c", "é".repeat(100)),
                 ] {
                     let found = title(&format!("# {text}"));
-                    let kept = found.as_deref().and_then(Heading::new).map(|again| again.0);
+                    let kept = found
+                        .as_deref()
+                        .and_then(FirstLine::new)
+                        .map(|again| again.0);
                     assert_eq!(kept, found, "{joiners} {text:?}");
                 }
             }
@@ -246,8 +233,8 @@ mod tests {
     }
 
     #[test]
-    fn a_heading_is_read_only_near_the_start_and_only_whole() {
-        let filler = "word\n".repeat(READ_BYTES / 5 - 2);
+    fn spec_artstore_031_a_first_line_is_read_only_near_the_start_and_only_whole() {
+        let filler = "\n".repeat(READ_BYTES - 10);
         let near = format!("{filler}\n# Cut {}\n", "x".repeat(100));
         assert_eq!(title(&near), None);
         assert_eq!(title(&format!("# First\n{near}")).as_deref(), Some("First"));
