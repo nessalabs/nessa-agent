@@ -313,6 +313,7 @@
 
 .phone-fold[data-lit="inside"] .fold-face[data-part="outside"] .phone-picture,
 .phone-fold[data-lit="outside"] .fold-face:not([data-part="outside"]) .phone-picture {
+  transition: opacity var(--desktop-slow) ease-out;
   opacity: 0;
 }
 
