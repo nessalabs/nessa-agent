@@ -524,6 +524,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "gateway.setAutoContinue",
     "window.publish",
     "window.answer",
+    "window.answerScreen",
     "window.get",
     "window.arrange",
     "window.closePane",
@@ -1085,6 +1086,7 @@ pub enum ProductMethod {
     GatewaySetAutoContinue,
     WindowPublish,
     WindowAnswer,
+    WindowAnswerScreen,
     WindowGet,
     WindowArrange,
     WindowClosePane,
@@ -1643,6 +1645,7 @@ impl ProductMethod {
         ProductMethod::GatewaySetAutoContinue,
         ProductMethod::WindowPublish,
         ProductMethod::WindowAnswer,
+        ProductMethod::WindowAnswerScreen,
         ProductMethod::WindowGet,
         ProductMethod::WindowArrange,
         ProductMethod::WindowClosePane,
@@ -2203,6 +2206,7 @@ impl ProductMethod {
             "gateway.setAutoContinue" => Some(ProductMethod::GatewaySetAutoContinue),
             "window.publish" => Some(ProductMethod::WindowPublish),
             "window.answer" => Some(ProductMethod::WindowAnswer),
+            "window.answerScreen" => Some(ProductMethod::WindowAnswerScreen),
             "window.get" => Some(ProductMethod::WindowGet),
             "window.arrange" => Some(ProductMethod::WindowArrange),
             "window.closePane" => Some(ProductMethod::WindowClosePane),
@@ -2763,6 +2767,7 @@ impl ProductMethod {
             ProductMethod::GatewaySetAutoContinue => "gateway.setAutoContinue",
             ProductMethod::WindowPublish => "window.publish",
             ProductMethod::WindowAnswer => "window.answer",
+            ProductMethod::WindowAnswerScreen => "window.answerScreen",
             ProductMethod::WindowGet => "window.get",
             ProductMethod::WindowArrange => "window.arrange",
             ProductMethod::WindowClosePane => "window.closePane",
@@ -3322,6 +3327,7 @@ impl ProductMethod {
             ProductMethod::GatewaySetAutoContinue => Some("machines.manage"),
             ProductMethod::WindowPublish => Some("window.change"),
             ProductMethod::WindowAnswer => Some("window.change"),
+            ProductMethod::WindowAnswerScreen => Some("window.change"),
             ProductMethod::WindowGet => Some("window.read"),
             ProductMethod::WindowArrange => Some("window.change"),
             ProductMethod::WindowClosePane => Some("window.change"),
@@ -4531,6 +4537,7 @@ impl ProductMethod {
             ProductMethod::GatewaySetAutoContinue => None,
             ProductMethod::WindowPublish => None,
             ProductMethod::WindowAnswer => None,
+            ProductMethod::WindowAnswerScreen => None,
             ProductMethod::WindowGet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Window,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4974,6 +4981,7 @@ impl ProductMethod {
                 | Self::GatewaySetAutoContinue
                 | Self::WindowPublish
                 | Self::WindowAnswer
+                | Self::WindowAnswerScreen
                 | Self::WindowArrange
                 | Self::WindowClosePane
                 | Self::PreviewsOpen
@@ -5704,6 +5712,7 @@ impl ProductMethod {
             ProductMethod::GatewaySetAutoContinue => ProductLane::Requests,
             ProductMethod::WindowPublish => ProductLane::Requests,
             ProductMethod::WindowAnswer => ProductLane::Requests,
+            ProductMethod::WindowAnswerScreen => ProductLane::Requests,
             ProductMethod::WindowGet => ProductLane::Requests,
             ProductMethod::WindowArrange => ProductLane::Requests,
             ProductMethod::WindowClosePane => ProductLane::Requests,
@@ -7718,6 +7727,9 @@ impl ProductMethod {
             }
             ProductMethod::WindowAnswer => {
                 decodes::<nessa_contract_desk::methods::WindowAnswer>(params)
+            }
+            ProductMethod::WindowAnswerScreen => {
+                decodes::<nessa_contract_desk::methods::WindowAnswerScreen>(params)
             }
             ProductMethod::WindowGet => decodes::<nessa_contract_desk::methods::WindowGet>(params),
             ProductMethod::WindowArrange => {

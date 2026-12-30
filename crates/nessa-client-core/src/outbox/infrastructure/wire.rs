@@ -22,6 +22,7 @@ pub fn send_params(intent: &PhoneIntent) -> SessionSendParams {
         spoken: None,
         artifact: None,
         press: None,
+        screen: None,
         if_ask_id: None,
         returns_ask: None,
         follow_up_of: None,

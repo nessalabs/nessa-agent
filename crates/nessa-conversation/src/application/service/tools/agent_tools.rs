@@ -4,6 +4,7 @@ use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use super::project_messages::{messages_its_project, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 use crate::application::source_permits::SourcePermit;
+use crate::application::ScreenTurn;
 use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
@@ -29,8 +30,9 @@ pub use super::tool_names::{
     ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL, CLOSE_THREAD_TOOL, CREATE_THREAD_TOOL,
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
-    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
+    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL,
+    UPDATE_PLAN_TOOL,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -739,6 +741,16 @@ impl ConversationService {
                 self.decide_project_read(subject, facts)
             }
         });
+        let screen_offered = [READ_FIELD_TOOL, TYPE_TEXT_TOOL]
+            .contains(&tool.as_str())
+            .then(|| {
+                let asks = &self.inner.tools.screen_asks;
+                let turn = ScreenTurn {
+                    conversation: source.clone(),
+                    execution: execution.as_str().to_owned(),
+                };
+                asks.offered(&turn).is_some()
+            });
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -769,6 +781,7 @@ impl ConversationService {
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 SHOW_VIEW_TOOL => AccessAction::ViewShow,
+                READ_FIELD_TOOL | TYPE_TEXT_TOOL => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
@@ -785,6 +798,7 @@ impl ConversationService {
             request: RequestShape {
                 app_holds: app_holds.as_deref(),
                 app_needs,
+                screen_offered,
                 ..RequestShape::default()
             },
             target: None,

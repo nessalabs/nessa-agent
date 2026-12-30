@@ -16,6 +16,7 @@ export const areaProductGroups = {
     show: "window.show",
     publish: "window.publish",
     answer: "window.answer",
+    answerScreen: "window.answerScreen",
     get: "window.get",
     arrange: "window.arrange",
     closePane: "window.closePane",

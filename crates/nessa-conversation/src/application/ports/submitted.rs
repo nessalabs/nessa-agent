@@ -1,3 +1,4 @@
+use crate::application::SubmittedScreen;
 use nessa_agent_domain::agent_execution::prompts::ViewPress;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::AgentId;
@@ -22,6 +23,7 @@ pub struct SubmittedMessage {
     pub files: Vec<SubmittedFile>,
     pub artifact: Option<SubmittedArtifact>,
     pub press: Option<ViewPress>,
+    pub screen: Option<SubmittedScreen>,
     pub person_words: Vec<SubmittedPersonWords>,
     pub sent_from: Option<SentFrom>,
 }

@@ -2577,13 +2577,9 @@ async fn conversations(
         DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    let window_control_audit = Arc::new(
-        nessa_conversation_stores::infrastructure::DurableWindowControlAudit::new(
-            root.join("audit").join("window-control"),
-            clock.clone(),
-        )
-        .map_err(|error| RunError::Agent(error.to_string()))?,
-    );
+    let (window_control_audit, screen_use_audit) =
+        crate::composition::windows::audits(&root, &clock)
+            .map_err(|error| RunError::Agent(error.to_string()))?;
     let browser_audit = Arc::new(
         nessa_conversation_stores::infrastructure::DurableBrowserAudit::new(
             root.join("audit").join("browser"),
@@ -2858,6 +2854,7 @@ async fn conversations(
             view_timers: super::view_timers::open(&root),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
+            screen_use_audit: Some(screen_use_audit),
             browser_reads: Some(browser_reads),
             browser_acts: Some(crate::conversation::application::BrowserActsWiring {
                 policy: Arc::new(browser_policy),

@@ -6,7 +6,7 @@ use nessa_contract_sessions::shapes::{
 };
 use nessa_conversation::application::{
     Base, RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload,
+    SubmittedImage, SubmittedMessage, SubmittedScreen, SubmittedUpload,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_session_view::domain::ConversationModelId;
@@ -73,6 +73,7 @@ fn selection(
 pub(super) fn sent(
     params: SessionSendParams,
     client: Option<&str>,
+    connection: u64,
 ) -> Result<SubmittedMessage, Malformed> {
     Ok(SubmittedMessage {
         person_words: Vec::new(),
@@ -91,6 +92,10 @@ pub(super) fn sent(
         files: files(params.files),
         artifact: params.artifact.map(artifact),
         press: params.press.map(press).transpose()?,
+        screen: params.screen.map(|screen| SubmittedScreen {
+            app: screen.app,
+            connection,
+        }),
     })
 }
 
@@ -112,6 +117,7 @@ pub(super) fn looked_up(params: SessionsGetReceiptParams) -> Result<SubmittedMes
         files: files(params.files.unwrap_or_default()),
         artifact: params.artifact.map(artifact),
         press: params.press.map(press).transpose()?,
+        screen: None,
     })
 }
 

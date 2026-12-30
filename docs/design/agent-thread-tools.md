@@ -101,6 +101,17 @@ button's answer is `invalid_request`; neither saves a message. The audit's
 `queue_admitted` record names the pressed view, version and button beside the
 person who pressed. Showing a card sends nothing and allows nothing.
 
+`read_field {}` and `type_text {text, reading, replace}` use the text field the
+person was in when they held the keys to ask. The ask's own message says so on
+the wire, as `screen {app}` on `sessions.send`; it is saved nowhere.
+Cedar's `screen.use` admits only the owner's own turn started by such an ask, and
+any other call answers `not_asked_here`. The gateway asks the connection that
+sent the message (`window.screenAsked`, answered by `window.answerScreen`), and
+sends it `window.screenEnded` when the turn is over. A refusal carries `error` and
+`meaning`, which says what to do instead; `typing_unsure` means the words may be
+there. The use record holds the app, the length and the outcome, never the text
+([how typing keeps to that field](../state/services/host/type-where-asked.md)).
+
 `ask_owner {question, choices, recommended, reason}` asks the person who
 owns the conversation to make one decision. The question is one line of at
 most 20 words; there are two to four choices, each a short label and one line

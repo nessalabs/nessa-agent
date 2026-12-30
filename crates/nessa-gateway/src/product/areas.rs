@@ -209,6 +209,7 @@ answered_by_areas! {
     BookmarksChange
     WindowPublish
     WindowAnswer
+    WindowAnswerScreen
     WindowArrange
     WindowClosePane
     WindowGet

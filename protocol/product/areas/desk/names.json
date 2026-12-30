@@ -72,6 +72,12 @@
       "permission": "window.change",
       "right": null
     },
+    "window.answerScreen": {
+      "area": "desk",
+      "client": "window.answerScreen",
+      "permission": "window.change",
+      "right": null
+    },
     "window.arrange": {
       "area": "desk",
       "client": "window.arrange",
@@ -312,6 +318,12 @@
       "area": "desk"
     },
     "window.asked": {
+      "area": "desk"
+    },
+    "window.screenAsked": {
+      "area": "desk"
+    },
+    "window.screenEnded": {
       "area": "desk"
     },
     "terminals.outputAdded": {

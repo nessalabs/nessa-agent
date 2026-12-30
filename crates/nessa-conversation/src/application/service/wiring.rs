@@ -23,8 +23,8 @@ use crate::application::{
     AgentPages, AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator,
     BrowserReadBridge, ChangesAudit, ChatServices, CompanionViews, ConnectorUseAudit,
     DirectoryAccess, DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
-    NamedFileNudgeAudit, OrgLinkStore, ResourceShares, SettingsAudit, SetupSteps, ShareGrants,
-    UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
+    NamedFileNudgeAudit, OrgLinkStore, ResourceShares, ScreenUseAudit, SettingsAudit, SetupSteps,
+    ShareGrants, UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
 };
 use nessa_agent_engine::agent_execution::subagents::OwnershipCoordinator;
 use nessa_agent_ports::agent_execution::{
@@ -167,6 +167,7 @@ pub struct ConversationWiring {
     pub view_timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
     pub agent_tool_audit: Option<Arc<dyn AgentToolAudit>>,
     pub window_control_audit: Option<Arc<dyn WindowControlAudit>>,
+    pub screen_use_audit: Option<Arc<dyn ScreenUseAudit>>,
     pub browser_reads: Option<BrowserReadsWiring>,
     pub browser_acts: Option<BrowserActsWiring>,
     pub app_holdings: Option<Arc<dyn AppHoldings>>,

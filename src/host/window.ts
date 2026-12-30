@@ -29,7 +29,7 @@ import {
   type Permission,
 } from "./permission-grant"
 import { invokeHost, invokeHostBinary, listenHost } from "./ipc"
-import type { HostAsk, PreviewPaneAction } from "./ipc-contract"
+import type { HostAsk, HostScreenAnswer, PreviewPaneAction } from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -704,6 +704,25 @@ export function askPicture(id: number): Promise<ArrayBuffer> {
 
 export function askTaken(id: number): Promise<void> {
   return invokeHost("ask_taken", { id })
+}
+
+export function screenBegin(ask: number, turn: string): Promise<void> {
+  return invokeHost("screen_begin", { ask, turn })
+}
+
+export function screenOver(turn: string): Promise<void> {
+  return invokeHost("screen_over", { turn })
+}
+
+export function screenRead(turn: string): Promise<HostScreenAnswer> {
+  return invokeHost("screen_read", { turn })
+}
+
+export function screenType(
+  turn: string,
+  words: { text: string; reading: number; replace?: string },
+): Promise<HostScreenAnswer> {
+  return invokeHost("screen_type", { turn, ...words })
 }
 
 export function askPanelOpen(): Promise<boolean> {

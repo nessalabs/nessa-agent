@@ -18,8 +18,9 @@ use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workspace_windows::{
-    OpenPlace, PublishedWindow, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
-    WindowPublished, WindowSide, WindowView, WorkspaceWindow,
+    OpenPlace, PublishedWindow, ScreenAnswer, ScreenField, ScreenTold, WidgetRef, WindowAction,
+    WindowAnswer, WindowCannot, WindowCommand, WindowPublished, WindowSide, WindowView,
+    WorkspaceWindow,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -39,6 +40,8 @@ struct Kept {
     open_now: usize,
     read_for: Vec<(String, String)>,
     changes: Vec<(Option<String>, WindowAction)>,
+    screen: Vec<mpsc::Sender<ScreenTold>>,
+    screen_answered: Vec<ScreenAnswer>,
 }
 
 struct Windows {
@@ -65,6 +68,11 @@ impl WindowPlace for Place {
         kept.answered.push((window_id.into(), command, answer));
         command == 7
     }
+
+    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool {
+        self.0.lock().unwrap().screen_answered.push(answer);
+        command == 7
+    }
 }
 
 impl Drop for Place {
@@ -77,15 +85,18 @@ impl Drop for Place {
 impl PeoplesWindows for Windows {
     fn open(&self, connection: &Opened) -> Option<OpenedPlace> {
         let (send, commands) = mpsc::channel(1);
+        let (tell_screen, screen) = mpsc::channel(4);
         let mut kept = self.kept.lock().unwrap();
         let owner = connection.principal.as_str().to_owned();
         kept.opened.push((owner, connection.id.number()));
         self.chats_here.then(|| {
             kept.commands.push(send);
+            kept.screen.push(tell_screen);
             kept.open_now += 1;
             OpenedPlace {
                 place: Box::new(Place(self.kept.clone())),
                 commands,
+                screen,
             }
         })
     }
@@ -463,6 +474,63 @@ async fn a_change_reaches_its_window_and_only_a_whole_answer_settles_it() {
         desk.answer("window.answer", another).await,
         json!({ "settled": false })
     );
+}
+
+#[tokio::test]
+async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
+    let desk = desk(windows());
+    let field = json!({
+        "app": "Mail", "reading": 2, "before": "See you ", "selected": "", "after": "",
+        "isCut": false, "lines": "several",
+    });
+    let with = |part: Value| {
+        let mut answer = json!({ "commandId": 7 });
+        let part = part.as_object().unwrap().clone();
+        answer.as_object_mut().unwrap().extend(part);
+        answer
+    };
+    for part in [
+        json!({ "outcome": "read" }),
+        json!({ "outcome": "typed", "field": field, "code": "changed" }),
+        json!({ "outcome": "refused" }),
+        json!({ "outcome": "refused", "code": "made_up" }),
+        json!({ "outcome": "unsure", "field": field }),
+    ] {
+        let told = desk
+            .refusal("window.answerScreen", with(part.clone()))
+            .await;
+        assert_eq!(told, ("invalid_request".into(), Happened::No), "{part}");
+    }
+    assert_eq!(desk.kept.lock().unwrap().screen_answered, []);
+    let read = ScreenField {
+        app: "Mail".into(),
+        reading: 2,
+        before: "See you ".into(),
+        selected: String::new(),
+        after: String::new(),
+        is_cut: false,
+        lines: "several",
+    };
+    for (part, heard) in [
+        (
+            json!({ "outcome": "read", "field": field }),
+            ScreenAnswer::Read(read.clone()),
+        ),
+        (
+            json!({ "outcome": "typed", "field": field }),
+            ScreenAnswer::Typed(read),
+        ),
+        (
+            json!({ "outcome": "refused", "code": "changed" }),
+            ScreenAnswer::Refused { code: "changed" },
+        ),
+        (json!({ "outcome": "unsure" }), ScreenAnswer::Unsure),
+    ] {
+        let settled = desk.answer("window.answerScreen", with(part)).await;
+        assert_eq!(settled, json!({ "settled": true }));
+        let last = desk.kept.lock().unwrap().screen_answered.pop();
+        assert_eq!(last, Some(heard));
+    }
 }
 
 #[tokio::test]
