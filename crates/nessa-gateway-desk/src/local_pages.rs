@@ -77,6 +77,7 @@ impl Handle<LocalPagesRequest> for LocalPagesArea {
         let place = answers.while_open(answers.place()).await.flatten();
         let place = place.ok_or(Refused::Shared(SharedRefusal::Busy))?;
         let (port, method) = (request.port(), request.method().clone());
+        let left_out = request.left_out().to_vec();
         let asked = answers.while_open(self.pages.ask(request)).await;
         let answered = asked.unwrap_or(Err(NoAnswer::CallerLeft));
         tracing::info!(
@@ -102,6 +103,7 @@ impl Handle<LocalPagesRequest> for LocalPagesArea {
             truncated,
             body: STANDARD.encode(parts.first()),
             answer_id,
+            left_out,
         })
     }
 }

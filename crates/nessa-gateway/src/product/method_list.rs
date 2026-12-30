@@ -567,6 +567,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "databases.list",
     "databases.listTables",
     "databases.listRows",
+    "apiRequests.list",
+    "apiRequests.get",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -2715,6 +2717,8 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsList>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsGet>(None, false, false, false),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3285,6 +3289,8 @@ pub enum ProductMethod {
     DatabasesList,
     DatabasesListTables,
     DatabasesListRows,
+    ApiRequestsList,
+    ApiRequestsGet,
 }
 
 const _: () = assert!(META.len() == ProductMethod::ALL.len());
@@ -3857,6 +3863,8 @@ impl ProductMethod {
         ProductMethod::DatabasesList,
         ProductMethod::DatabasesListTables,
         ProductMethod::DatabasesListRows,
+        ProductMethod::ApiRequestsList,
+        ProductMethod::ApiRequestsGet,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -4429,6 +4437,8 @@ impl ProductMethod {
             "databases.list" => Some(ProductMethod::DatabasesList),
             "databases.listTables" => Some(ProductMethod::DatabasesListTables),
             "databases.listRows" => Some(ProductMethod::DatabasesListRows),
+            "apiRequests.list" => Some(ProductMethod::ApiRequestsList),
+            "apiRequests.get" => Some(ProductMethod::ApiRequestsGet),
             _ => None,
         }
     }

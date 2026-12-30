@@ -4,10 +4,11 @@ use nessa_databases_talk::{
     Asked, Column, Database, Engine, Field, Found, Refusal, Rows, TableName, MAX_NAME_CHARS,
     MAX_SOURCE_CHARS, MAX_SQL_BYTES, MOST_FOR_A_READ, ROWS_IN_A_PART,
 };
+use nessa_gateway_readers::Stop;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::reading::{About, Asking, NotRead, Reading, Stop, Until};
+use crate::reading::{About, Asking, NotRead, Reading, Until};
 
 const LIST: &str = "list_databases";
 const TABLES: &str = "list_tables";

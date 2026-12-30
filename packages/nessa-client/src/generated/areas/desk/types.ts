@@ -1016,7 +1016,7 @@ export interface LocalPageHeader {
   /** The header's value. Bytes outside ASCII are read as Latin-1. */
   value: string
 }
-/** Ask a page that runs on this computer (localPages.request), for a device that cannot reach it: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried. */
+/** Ask a page that runs on this computer (localPages.request), for a device that cannot reach it and for the window's API page: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried. */
 export interface LocalPagesRequestParams {
   /** Names this request in the gateway's log. A page is asked once for each call, a repeated id included. */
   requestId: string
@@ -1047,6 +1047,8 @@ export interface LocalPagesRequestResult {
   body: string
   /** Names the rest of the body. Present exactly when size is more than the first part. */
   answerId?: string
+  /** The names of the headers that were asked for and not sent as asked: the gateway sent its own, or none. */
+  leftOut: string[]
 }
 /** Read the next part of a page's body (localPages.read). Only the connection that asked for the page can. */
 export interface LocalPagesReadParams {

@@ -56,6 +56,8 @@ export const namedByClient = [
   "SessionQuestion",
   "SessionSelectionErrorDetails",
   "CopiesFindParams",
+  "LocalPageMethod",
+  "LocalPagesRequestParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
   "McpServersConfigTooLargeDetails",

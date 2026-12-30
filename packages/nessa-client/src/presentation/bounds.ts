@@ -89,6 +89,32 @@ export const viewBounds = {
   },
 }
 
+const localPage = () => productShape("LocalPagesRequestParams")?.properties ?? {}
+const localPageHeader = () => productShape("LocalPageHeader")?.properties ?? {}
+
+export const localPageBounds = {
+  get methods(): readonly string[] {
+    const { enum: methods } = productShape("LocalPageMethod") ?? {}
+    return (methods ?? []).filter((method) => typeof method === "string")
+  },
+  get pathCharacters() {
+    return published(localPage().path?.maxLength, "a page's path")
+  },
+  get headers() {
+    return published(localPage().headers?.maxItems, "a page's headers")
+  },
+  get headerNameCharacters() {
+    return published(localPageHeader().name?.maxLength, "a header's name")
+  },
+  get headerValueCharacters() {
+    return published(localPageHeader().value?.maxLength, "a header's value")
+  },
+  get bodyBytes() {
+    const letters = published(localPage().body?.maxLength, "a page's body")
+    return Math.floor(letters / 4) * 3 - 1
+  },
+}
+
 type PersonInviteFault = "email" | "displayName"
 const inviteFields: readonly PersonInviteFault[] = ["email", "displayName"]
 

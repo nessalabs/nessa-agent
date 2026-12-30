@@ -1,0 +1,117 @@
+import { localPageBounds } from "@nessa/client/internal"
+import { isLoopback } from "../../browser/browser-forwards"
+import type { Header, RequestText } from "./request"
+
+export interface Address {
+  readonly isSecure: boolean
+  readonly authority: string
+  readonly path: string
+}
+
+export interface Ready {
+  readonly method: string
+  readonly port: number
+  readonly path: string
+  readonly headers: readonly Header[]
+  readonly body: Uint8Array
+  readonly bracesInBody?: string
+}
+
+export type Hindrance =
+  | { readonly why: "no_address" | "bad_address" | "long_address" }
+  | { readonly why: "user_in_address" | "elsewhere" | "https" }
+  | { readonly why: "bad_method"; readonly method: string }
+  | { readonly why: "hidden_letter"; readonly in: "address" | "headers" }
+  | { readonly why: "to_fill_in"; readonly name: string }
+  | { readonly why: "bad_header"; readonly line: string }
+  | { readonly why: "many_headers" | "large_body" }
+  | { readonly why: "body_in_a_file"; readonly file: string }
+
+export type Checked<Value> = { readonly ready: Value } | { readonly not: Hindrance }
+
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u
+const BRACES = /\{\{([^{}]*)\}\}/
+const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+const NOT_IN_A_PATH = /[^A-Za-z0-9\-._~!$&'()*+,;=:@/?%[\]|]/gu
+const BEYOND_LATIN = /[^\t -~\u{a0}-\u{ff}]/u
+
+const not = (hindrance: Hindrance) => ({ not: hindrance })
+
+export function addressOf(written: string): Checked<Address> {
+  const text = written.trim()
+  if (text === "") return not({ why: "no_address" })
+  if (HIDDEN.test(text)) return not({ why: "hidden_letter", in: "address" })
+  const whole = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`
+  const parts = /^(https?):\/\/([^/?#]+)([^#]*)/i.exec(whole)
+  if (parts === null) return not({ why: "bad_address" })
+  const [, scheme = "", authority = "", rest = ""] = parts
+  if (authority.includes("@")) return not({ why: "user_in_address" })
+  if (!/^(?:[\p{L}\p{N}._-]+|\[[0-9a-f:.]+\])(?::\d+)?$/iu.test(authority))
+    return not({ why: "bad_address" })
+  if (!URL.canParse(`${scheme}://${authority}`)) return not({ why: "bad_address" })
+  const path = rest.startsWith("/") ? rest : `/${rest}`
+  return {
+    ready: {
+      isSecure: scheme.toLowerCase() === "https",
+      authority,
+      path: path.replace(NOT_IN_A_PATH, encodeURIComponent),
+    },
+  }
+}
+
+export function headersOf(written: string): Checked<readonly Header[]> {
+  const headers: Header[] = []
+  for (const line of written.split(/\r?\n/)) {
+    if (line.trim() === "") continue
+    const at = line.indexOf(":")
+    const name = line.slice(0, at).trim()
+    const value = line.slice(at + 1).trim()
+    if (HIDDEN.test(line.replaceAll("\t", " ")))
+      return not({ why: "hidden_letter", in: "headers" })
+    if (at < 0 || !TOKEN.test(name) || BEYOND_LATIN.test(value))
+      return not({ why: "bad_header", line: line.trim() })
+    headers.push({ name, value })
+  }
+  return { ready: headers }
+}
+
+const toFillIn = (text: string) => BRACES.exec(text)?.[1]?.trim()
+
+export function toSend(text: RequestText): Checked<Ready> {
+  const fillIn = toFillIn(text.address) ?? toFillIn(text.headers)
+  if (fillIn !== undefined) return not({ why: "to_fill_in", name: fillIn })
+  const address = addressOf(text.address)
+  if ("not" in address) return address
+  const { isSecure, authority, path } = address.ready
+  if (!isLoopback(`http://${authority}`)) return not({ why: "elsewhere" })
+  if (isSecure) return not({ why: "https" })
+  const port = Number(new URL(`http://${authority}`).port || 80)
+  if (port === 0) return not({ why: "bad_address" })
+  if (path.length > localPageBounds.pathCharacters) return not({ why: "long_address" })
+  const method = text.method.toUpperCase()
+  if (!localPageBounds.methods.includes(method)) return not({ why: "bad_method", method })
+  const headers = headersOf(text.headers)
+  if ("not" in headers) return headers
+  if (headers.ready.length > localPageBounds.headers) return not({ why: "many_headers" })
+  const long = headers.ready.find(
+    ({ name, value }) =>
+      name.length > localPageBounds.headerNameCharacters ||
+      value.length > localPageBounds.headerValueCharacters,
+  )
+  if (long) return not({ why: "bad_header", line: long.name })
+  if (text.bodyFile !== undefined && text.body === "")
+    return not({ why: "body_in_a_file", file: text.bodyFile })
+  const body = new TextEncoder().encode(text.body)
+  if (body.length > localPageBounds.bodyBytes) return not({ why: "large_body" })
+  const bracesInBody = toFillIn(text.body)
+  return {
+    ready: {
+      method,
+      port,
+      path,
+      headers: headers.ready,
+      body,
+      ...(bracesInBody === undefined ? {} : { bracesInBody }),
+    },
+  }
+}

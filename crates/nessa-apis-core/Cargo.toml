@@ -1,0 +1,13 @@
+[package]
+name = "nessa-apis-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "What the text of a project's .http file means, and the words and limits the gateway and the program that reads such files keep; no IO, no runtime"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

@@ -85,6 +85,7 @@ test("loads sharded repository protocol", () => {
     "cloud",
     "desk",
     "services",
+    "apis",
     "databases",
   ])
   const loaded = loadProductProtocol()

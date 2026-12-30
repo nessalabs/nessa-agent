@@ -171,7 +171,8 @@
       "cloud": ["cloud"],
       "desk": ["window", "connection"],
       "services": ["services"],
-      "databases": ["databases"]
+      "databases": ["databases"],
+      "apis": ["apis"]
     },
     "verbs": {
       "accept": "Agree to what changed.",

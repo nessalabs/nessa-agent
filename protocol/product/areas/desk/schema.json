@@ -2322,7 +2322,7 @@
     "LocalPagesRequestParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Ask a page that runs on this computer (localPages.request), for a device that cannot reach it: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried.",
+      "description": "Ask a page that runs on this computer (localPages.request), for a device that cannot reach it and for the window's API page: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -2413,9 +2413,18 @@
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Names the rest of the body. Present exactly when size is more than the first part."
+        },
+        "leftOut": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "description": "The names of the headers that were asked for and not sent as asked: the gateway sent its own, or none."
         }
       },
-      "required": ["status", "headers", "size", "truncated", "body"]
+      "required": ["status", "headers", "size", "truncated", "body", "leftOut"]
     },
     "LocalPagesReadParams": {
       "type": "object",
