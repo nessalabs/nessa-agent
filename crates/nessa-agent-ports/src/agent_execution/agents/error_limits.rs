@@ -114,6 +114,7 @@ impl AgentError {
                 | Self::UserImage(_)
                 | Self::ImageInputRefused(_)
                 | Self::UnknownApp(_)
+                | Self::ViewChanged
                 | Self::MessageTooLarge { .. }
                 | Self::Busy
                 | Self::SteeringUnconfirmed

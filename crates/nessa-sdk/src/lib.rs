@@ -223,7 +223,7 @@ pub mod prompts {
         ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
         PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
         PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, UploadedFileReference,
-        UserMessage,
+        UserMessage, ViewId, ViewPress, ViewVersion,
     };
 }
 
@@ -273,7 +273,8 @@ pub mod sessions {
     pub use nessa_agent_domain::agent_execution::sessions::{
         AttachmentCause, ExecutionFinish, ExecutionSession, ExecutionSessionId, ProviderContext,
         ProviderContextAdmissionError, ProviderContextEvidenceError, ProviderContextRecord,
-        SessionClosure, SessionClosureResult, SessionId,
+        SessionClosure, SessionClosureResult, SessionId, ViewBody, ViewIntent, ViewRecord,
+        ViewRefused, ViewStanding,
     };
     pub use nessa_agent_engine::agent_execution::sessions::{
         is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource,
@@ -296,7 +297,7 @@ pub mod sessions {
         SessionSnapshot, SessionStorage, SessionStorageLease, ShownArtifacts, SteeringFailure,
         StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
         SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError, TurnOutcomeRecord,
-        UnknownApp, UnreadablePart,
+        UnknownApp, UnreadablePart, ViewRecordError,
     };
 }
 

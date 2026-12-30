@@ -1544,6 +1544,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -1589,6 +1590,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -1908,6 +1910,7 @@ async fn permission_consumption_case(
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2055,6 +2058,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -2177,6 +2181,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2276,6 +2281,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2424,6 +2430,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2801,6 +2808,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2825,6 +2833,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -2855,6 +2864,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -3734,6 +3744,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                         images: Vec::new(),
                         files: Vec::new(),
                         artifact: None,
+                        press: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -4311,6 +4322,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -4536,6 +4548,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -4560,6 +4573,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Steer,
         )
@@ -4618,6 +4632,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -4646,6 +4661,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -4680,6 +4696,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -4793,6 +4810,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),
@@ -4883,6 +4901,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )
@@ -5678,6 +5697,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                     images: Vec::new(),
                     files: Vec::new(),
                     artifact: None,
+                    press: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -5706,6 +5726,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 images: Vec::new(),
                 files: Vec::new(),
                 artifact: None,
+                press: None,
             },
             SubmissionMode::Queue,
         )

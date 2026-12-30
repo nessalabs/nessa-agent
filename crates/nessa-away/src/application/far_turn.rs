@@ -303,6 +303,10 @@ impl Aways {
         hand.record.running = Some(turn.execution.clone());
         self.records.save(&hand.record)?;
         let mut trying = far_id(&turn.execution);
+        let before = self
+            .ask(hand, "sessions.get", read_params(&conversation))
+            .await?;
+        let mut heard = Heard::since(&read(before)?);
         self.ask(
             hand,
             "sessions.send",
@@ -318,7 +322,6 @@ impl Aways {
         .await?;
         hand.record.spoken_in = Some(conversation.clone());
         self.records.save(&hand.record)?;
-        let mut heard = Heard::default();
         let mut declined = HashSet::new();
         let mut stopped = None;
         loop {
@@ -336,6 +339,9 @@ impl Aways {
                 for update in heard.fresh(earlier, message, &view.tools) {
                     told.tell(update);
                 }
+                for update in heard.cards(&view) {
+                    told.tell(update);
+                }
                 if let (None, Some(outcome)) = (&next, ended(message)) {
                     hand.record.running = None;
                     self.records.save(&hand.record)?;
@@ -346,7 +352,7 @@ impl Aways {
                 told.tell(said(
                     "\n\nNessa on the other machine sent this turn to the agent again.\n\n".into(),
                 ));
-                heard = Heard::default();
+                heard = heard.next_try();
                 trying = next;
                 continue;
             }

@@ -1,0 +1,22 @@
+use super::prompt_content::json_string_bytes;
+use nessa_agent_domain::agent_execution::prompts::{UserMessage, ViewId, ViewPress};
+use serde_json::json;
+
+const PRESS_ENTRY_SYNTAX: &str = r#"{"viewId":"","revision":4294967295,"action":""}"#;
+
+pub(super) const PRESS_PREAMBLE: &str = "The person pressed this button of a view you showed with show_view; the message that follows is the answer you gave that button. Change the view, or end it once what it asked is settled:\n";
+
+pub(super) fn press_text(message: &UserMessage) -> Option<String> {
+    let press = message.press()?;
+    let entry = json!({
+        "viewId": press.view().to_string(),
+        "revision": press.version().revision(),
+        "action": press.action(),
+    });
+    Some(format!("{PRESS_PREAMBLE}{entry}"))
+}
+
+pub(super) const PRESS_TEXT_BYTES: u64 = (json_string_bytes(PRESS_PREAMBLE) - 2)
+    + (json_string_bytes(PRESS_ENTRY_SYNTAX) - 2)
+    + ViewId::TEXT_BYTES as u64
+    + ViewPress::MAX_ACTION_BYTES as u64;

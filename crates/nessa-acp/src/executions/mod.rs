@@ -47,6 +47,7 @@ mod authentication;
 pub(crate) mod event_queue;
 mod failure;
 mod gen_ai;
+mod press_text;
 pub(crate) mod prompt_content;
 pub(crate) mod steering;
 pub(crate) mod usage;

@@ -14,6 +14,7 @@ mod saved_checks;
 pub(super) mod scheduled_messages;
 pub(super) mod settled_turns;
 pub(super) mod sign_in;
+mod submission_fingerprint;
 pub(super) mod submission_settlement;
 pub(super) mod submit;
 pub(super) mod telling;
@@ -104,3 +105,4 @@ impl SendingState {
         }
     }
 }
+pub(super) mod views;
