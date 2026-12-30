@@ -56,6 +56,7 @@ export type AreaShapeName =
   | "PageChangeResult"
   | "PageDraft"
   | "PageFirst"
+  | "PageFollows"
   | "PageLive"
   | "PageLiveRelease"
   | "PageOptions"
@@ -187,8 +188,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"release":{"$ref":"CloudReleaseId"},"url":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^https?://[^\\\\s\\"\\\\\\\\<>\\\\u0000-\\\\u001f\\\\u007f]+$"},"artifactId":{"$ref":"ArtifactId"},"artifactVersion":{"$ref":"ArtifactVersion"},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"hasLive":{"type":["boolean"]}},"required":["release","url","atMs","hasLive"]}',
   PageFirst:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":30,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"access":{"$ref":"PageAccess"},"options":{"$ref":"PageOptions"},"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"}},"required":["access","options","together"]}',
+  PageFollows: '{"type":["string"],"enum":["following","waiting","stopped"]}',
   PageLive:
-    '{"type":["object"],"additionalProperties":false,"properties":{"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["together","revision"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"},"follows":{"$ref":"PageFollows"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["together","revision"]}',
   PageLiveRelease:
     '{"type":["object"],"additionalProperties":false,"properties":{"release":{"$ref":"CloudReleaseId"},"personId":{"$ref":"PagePersonId"},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["release"]}',
   PageOptions:

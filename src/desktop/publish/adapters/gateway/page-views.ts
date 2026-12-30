@@ -141,11 +141,16 @@ export function pageOf(gatewayId: string, page: Page, around: AroundPage): Publi
     ...lastSeen(around.lastLive),
   }
   const ready = readyOf(around.here, summary.liveVersion, around.standing)
-  const { together: on, anyone, revision: change } = page.live
+  const { together: on, anyone, follows, revision: change } = page.live
   return {
     ...summary,
     options: page.options,
-    together: { on, change, ...(anyone === undefined ? {} : { anyone }) },
+    together: {
+      on,
+      change,
+      ...(anyone === undefined ? {} : { anyone }),
+      ...(follows === undefined ? {} : { follows }),
+    },
     ...(ready ? { ready } : {}),
     ...(page.draft ? { draft: draftOf(gatewayId, page.draft) } : {}),
     ...(around.standing?.hasLive ? { hasLive: true } : {}),

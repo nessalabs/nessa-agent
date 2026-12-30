@@ -15,6 +15,7 @@ import { PretendVault } from "../../../vault/testing/pretend-vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
 import { ArtifactDraft } from "./artifact-draft"
 import { ArtifactSharing } from "./artifact-sharing"
+import { followNote } from "./live-page"
 import { ShareAction } from "./share-action"
 import { openShareBox, ShareBoxHost } from "./share-host"
 import {
@@ -33,6 +34,7 @@ const here = (artifactId: string) => ({ gatewayId: "local", artifactId })
 const trip = here(tripArtifacts.trip)
 const notes = here(tripArtifacts.notes)
 const tripPage = "page-trip-planner"
+const follow = "Show changes as you make them"
 
 let window_: ShareWindow
 afterEach(async () => {
@@ -138,6 +140,14 @@ describe("the Share box", () => {
       expect.objectContaining({ kind: "publish", to: { access: "private" } }),
     ])
     expect(said()).toContain("nessa.page/p/")
+  })
+
+  it("[PAGEUI-014|test|said-at-the-first-publish] says before the first publish that changes follow", async () => {
+    await opened("doc-first", notes, "Lisbon notes")
+    expect(named("button", "Publish")).toBeDefined()
+    expect(said()).toContain(
+      "People see your changes as you make them, until you turn that off.",
+    )
   })
 
   const settle = async () => {
@@ -641,6 +651,43 @@ describe("the Share box", () => {
     expect(changes()).toEqual([expect.objectContaining({ kind: "update", version: 4 })])
     expect(said()).toContain("Version 4 is live.")
     expect(said()).not.toContain("is ready")
+  })
+
+  it("[PAGEUI-014|test|edited-note] says nothing of a version while people see a note as it is typed", async () => {
+    await opened("doc-edited", notes, "Lisbon notes")
+    expect(named("switch", follow).getAttribute("aria-checked")).toBe("true")
+    expect(said()).toContain("The page stays up to date by itself.")
+    expect(said()).not.toContain("is ready")
+    expect(said()).not.toContain("People still see")
+    expect(maybe("button", "Update")).toBeUndefined()
+    expect(changes()).toEqual([])
+  })
+
+  it("[PAGEUI-014|test|turned-off] waits for Update once following is off, and leaves who can open it", async () => {
+    await opened("doc-edited", notes, "Lisbon notes")
+    await press("switch", follow)
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "set_together", on: false }),
+    ])
+    expect(said()).toContain("Version 2 is ready")
+    expect(said()).toContain("People still see version 1.")
+    expect(said()).toContain("Changes wait for Update.")
+    expect(said()).toContain("Only people you add open it.")
+    await press("switch", follow)
+    expect(said()).not.toContain("is ready")
+    expect(said()).toContain("Only people you add open it.")
+  })
+
+  it("[PAGEUI-014|test|says-when-it-does-not] says when changes are not reaching people", async () => {
+    await opened("doc-waiting", notes, "Lisbon notes")
+    expect(said()).toContain("Nessa is reconnecting.")
+    expect(maybe("button", "Update")).toBeUndefined()
+    await window_.close()
+    await opened("doc-cut", notes, "Lisbon notes")
+    expect(said()).toContain("Your changes aren’t reaching people right now.")
+    expect(maybe("button", "Update")).toBeDefined()
+    const unknown = { on: true, change: 1 }
+    expect(followNote({ state: "live", together: unknown })).toBeUndefined()
   })
 
   it("[PAGEUI-007|test|delete-other-artifact] makes room by deleting another page, then offers to publish", async () => {

@@ -167,6 +167,7 @@ export function pageGateway(
       together: page.together.on,
       revision: page.together.change,
       ...(page.together.anyone ? { anyone: page.together.anyone } : {}),
+      ...(page.together.follows ? { follows: page.together.follows } : {}),
     },
     badge: page.badge,
     ...(page.accessFixed ? { accessFixed: page.accessFixed } : {}),

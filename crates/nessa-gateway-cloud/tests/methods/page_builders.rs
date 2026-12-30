@@ -18,7 +18,10 @@ use serde_json::{json, Value};
 
 use super::front::{signed_in, Front};
 use crate::{PageBuilderRoutes, PageBuilding, PageViews};
-use nessa_publish::{application::Builders, domain::PageProblem};
+use nessa_publish::{
+    application::{Builders, By},
+    domain::PageProblem,
+};
 
 struct Views(Arc<StandInPages>);
 
@@ -52,6 +55,7 @@ impl PageViews for Views {
             live: PageLive {
                 together: false,
                 anyone: None,
+                follows: None,
                 revision: 1,
             },
             access_fixed: None,
@@ -154,7 +158,7 @@ impl Gateway {
             organization: "organization".into(),
             principal: "principal".into(),
             credential: "credential".into(),
-            agent: None,
+            by: By::Person,
         };
         let read = Pages::page(self.pages.as_ref(), page).await.unwrap();
         let gate = self.gate();

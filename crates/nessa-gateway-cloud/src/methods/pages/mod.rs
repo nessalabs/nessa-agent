@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_cloud::shapes::PageErrorCode;
-use nessa_publish::application::{Caller as PagesCaller, Pages};
+use nessa_publish::application::{By, Caller as PagesCaller, Pages};
 
 use self::builds::{check_out, close_draft, copy, publish_draft, restore_save, saves, standing};
 use self::changes::{
@@ -81,6 +81,6 @@ fn person(session: &AuthenticatedSession) -> PagesCaller {
         organization: context.organization_id().as_str().to_owned(),
         principal: context.principal_id().as_str().to_owned(),
         credential: context.credential_id().as_str().to_owned(),
-        agent: None,
+        by: By::Person,
     }
 }

@@ -30,6 +30,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-publish = { path = "../nessa-publish" }
+nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-telemetry = { path = "../nessa-telemetry" }
@@ -70,7 +71,6 @@ nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-sup
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
-nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
 nessa-data = { path = "../nessa-data" }

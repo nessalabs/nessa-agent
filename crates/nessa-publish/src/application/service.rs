@@ -300,6 +300,7 @@ impl Pages {
                 false => None,
             },
             badge: session.account.badge,
+            follows: self.world.shared.follows(&page.page),
             access_fixed: live
                 .as_ref()
                 .is_some_and(|live| self.world.shared.stays(&page, live)),
