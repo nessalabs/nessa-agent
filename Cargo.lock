@@ -4339,6 +4339,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "cairo-rs",
+ "flate2",
  "fs2",
  "futures-lite",
  "futures-util",
@@ -4384,6 +4385,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-utils",
  "tempfile",
+ "tinyasr",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -10738,6 +10740,10 @@ dependencies = [
  "num-conv",
  "time-core",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

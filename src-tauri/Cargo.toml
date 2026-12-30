@@ -40,6 +40,9 @@ serde_json = "1"
 # Already in the tree. A browser tab's picture crosses to the window as a data URL.
 base64 = "0.22"
 sha2 = "0.10"
+# Speech to text on this device, and unpacking the model it reads.
+tinyasr = { path = "../vendor/tinyasr" }
+flate2 = "1"
 libc = "0.2"
 # The operating system's random source, for the one-shot tickets the picker
 # mints. Already in the tree — `nessa-server` mints its upload tickets from the
