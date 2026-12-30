@@ -54,6 +54,18 @@ export function projectsEnded(before: AppProjects, now: AppProjects): boolean {
   return before.some(({ project }) => !listed.has(project))
 }
 
+export function projectsUnread(
+  before: AppProjects,
+  now: AppProjects,
+  projects: readonly { readonly id: string }[],
+): boolean {
+  const known = new Set([
+    ...before.map(({ project }) => project),
+    ...projects.map(({ id }) => id),
+  ])
+  return now.some(({ project }) => !known.has(project))
+}
+
 export function ownProjects<P extends { readonly id: string }>(
   projects: readonly P[],
   apps: AppProjects,

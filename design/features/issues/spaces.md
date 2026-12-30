@@ -82,6 +82,29 @@ Every step is one synchronous change of the store, so there is no wait inside
 the model. Whoever asks Cedar about an app owns that wait, and hands over only
 the latest answer.
 
+A new chat has one wait, for a project the window has not read
+(`startChatIn` in `src/desktop/issues/adapters/store/project-tabs-commands.ts`):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Started: the project is listed
+    [*] --> Reading: it is not
+    Reading --> Started: listed now, and the same tab is in view
+    Reading --> Left: another tab or view is in front
+    Reading --> Unlisted: still not listed, or the read failed
+    Started --> [*]
+    Left --> [*]
+    Unlisted --> [*]: the person is told
+```
+
+| Order | Result |
+| --- | --- |
+| Asked, project listed | the chat starts at once |
+| Asked, read lists the project | the chat starts in that project |
+| Asked, read fails or does not list it | nothing starts, and the person is told |
+| Asked, person goes elsewhere, read answers | nothing starts |
+| Asked twice, both reads answer | one chat, since the first one is then in view |
+
 ## Requirements
 
 - **SPACE-001** [property]: Every Space names exactly one home and, for every kind of tab, whether it may open there. A project, a set of loose tabs, the Library and an app never share an id, and an app's id reads back as that app.
@@ -91,8 +114,10 @@ the latest answer.
 - **SPACE-005** [property]: A chat started in a place that is not a project belongs to no project. It is filed among the conversations, whichever project was viewed before. The one exception is an app that keeps chats: a chat started in its place belongs to the project made for that app.
 - **SPACE-006** [property]: The project made for an app that keeps chats shows only as that app. Every way of asking for it opens the app's place, with the chat asked for in a tab there. Tabs opened or parked in it before the window knew move along once, and the shown one stays shown; the project's own home becomes the app's page, and its main chat is one more chat. In that place the person can open everything but tasks, whatever the app itself was allowed, unless the app shows its own New tab ([APPTAB-007](../desktop/app-tabs.md)), which offers what the app chose, and an app is still held to its own answer. A task of that project shows among all tasks. The app's page is always the first tab and has no close button. When the app is not pinned, the Projects page lists it, and its place stays while it is shown. The project of an app that keeps no chats is listed as a project only when it holds one.
   Required scenarios: an-app-and-its-chats-are-one-place
-- **SPACE-007**: An app that is no longer listed takes its project with it. The gateway removes the project on uninstall ([PLUGIN-011](../gateway/plugins.md)) and the window reads its projects again when a listed app's project is gone from the list of apps, so the project never stays behind as one of the person's own, on Projects or in the sidebar. Nothing is read again while every app is still there. If that read fails, the projects last read stay until the next one.
+- **SPACE-007**: An app that is no longer listed takes its project with it. The gateway removes the project on uninstall ([PLUGIN-011](../gateway/plugins.md)) and the window reads its projects again when a listed app's project is gone from the list of apps, so the project never stays behind as one of the person's own, on Projects or in the sidebar. Nothing is read again while every app is still there and none has a project the window lacks (SPACE-008). If that read fails, the projects last read stay until the next one.
   Required scenarios: an-uninstalled-app-takes-its-project
+- **SPACE-008** [property]: A new chat asked for in a place is made in that place's own project or not at all; it is never filed elsewhere because the window had not read that project yet. When an app is listed with a project the window has not read, the window reads its projects again, once for each time the app gains one. A new chat asked for before that project is read waits for a read of its own. When the read lists the project the chat starts, unless the person has gone somewhere else meanwhile. When it does not, nothing starts, what was typed stays, and the person is told. An app that asks for a new chat waits as it does for a chat not listed yet (APPTAB-004).
+  Required scenarios: new-chat-in-an-app-just-added, project-not-read-starts-nothing, left-while-reading, asked-twice
 
 Projects and loose tabs keep the behaviour they had. PROJ-001 to PROJ-019 in
 [project places](project-places.md) own it, and their checks did not change.
@@ -119,3 +144,7 @@ one of the lists changes.
 - SPACE-007: `src/desktop/issues/adapters/store/app-projects.test.ts`, and
   `verification/eval/desktop/stories/app-uninstalled-takes-project.ts` in the
   real window.
+- SPACE-008: `src/desktop/issues/adapters/store/app-new-chat.test.ts`, which
+  runs every order of asking, answering and leaving,
+  `src/desktop/issues/ui/project-chats.test.tsx`, and
+  `verification/eval/desktop/stories/app-new-chat.ts` in the real window.
