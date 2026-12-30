@@ -5117,6 +5117,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-contract-services"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-contract-sessions"
 version = "0.1.0"
 dependencies = [
@@ -5563,6 +5572,7 @@ dependencies = [
  "nessa-contract-desk",
  "nessa-contract-machines",
  "nessa-contract-people",
+ "nessa-contract-services",
  "nessa-contract-sessions",
  "nessa-contract-work",
  "nessa-conversation",
@@ -5993,6 +6003,25 @@ dependencies = [
  "nessa-protocol",
  "serde",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "nessa-gateway-services"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-ports",
+ "nessa-contract-services",
+ "nessa-conversation-core",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-services",
+ "nessa-services-host",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -6976,6 +7005,7 @@ dependencies = [
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-project-files",
+ "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
  "nessa-gateway-work",
@@ -7011,6 +7041,8 @@ dependencies = [
  "nessa-sdk",
  "nessa-secrets",
  "nessa-server-backup",
+ "nessa-services",
+ "nessa-services-host",
  "nessa-session-view",
  "nessa-shared-docs",
  "nessa-simulators",
@@ -7074,6 +7106,43 @@ dependencies = [
  "time",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nessa-services"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-conversation-core",
+ "nessa-services-core",
+ "nessa-timer",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nessa-services-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-services-host"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-ports",
+ "nessa-conversation-core",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-services",
+ "nessa-services-core",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "shepherd",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -9742,7 +9811,7 @@ dependencies = [
 [[package]]
 name = "shepherd"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=f3a1a65af2b89997e6ba7ba4ff5d398514590aa8#f3a1a65af2b89997e6ba7ba4ff5d398514590aa8"
 dependencies = [
  "shepherd-app",
  "shepherd-domain",
@@ -9754,7 +9823,7 @@ dependencies = [
 [[package]]
 name = "shepherd-app"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=f3a1a65af2b89997e6ba7ba4ff5d398514590aa8#f3a1a65af2b89997e6ba7ba4ff5d398514590aa8"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -9767,7 +9836,7 @@ dependencies = [
 [[package]]
 name = "shepherd-domain"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=f3a1a65af2b89997e6ba7ba4ff5d398514590aa8#f3a1a65af2b89997e6ba7ba4ff5d398514590aa8"
 dependencies = [
  "thiserror 2.0.20",
 ]
@@ -9775,7 +9844,7 @@ dependencies = [
 [[package]]
 name = "shepherd-infra"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=f3a1a65af2b89997e6ba7ba4ff5d398514590aa8#f3a1a65af2b89997e6ba7ba4ff5d398514590aa8"
 dependencies = [
  "async-trait",
  "libc",

@@ -23,14 +23,7 @@ use super::socket::{
 };
 use super::state::{note_limit, ProductRouteState};
 
-mod methods {
-    pub use nessa_contract_cloud::methods::*;
-    pub use nessa_contract_desk::methods::*;
-    pub use nessa_contract_machines::methods::*;
-    pub use nessa_contract_people::methods::*;
-    pub use nessa_contract_sessions::methods::*;
-    pub use nessa_contract_work::methods::*;
-}
+mod methods;
 
 macro_rules! answered_by_areas {
     ($($method:ident)*) => {
@@ -199,6 +192,11 @@ answered_by_areas! {
     PreviewsOpen
     LocalPagesRequest
     LocalPagesRead
+    ServicesList
+    ServicesStart
+    ServicesStop
+    ServicesRemove
+    ServicesGetLog
     WindowPublishBrowserPages
     BrowserPagesList
     GatewayGetHealth

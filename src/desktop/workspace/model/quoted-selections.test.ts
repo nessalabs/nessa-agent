@@ -5,6 +5,7 @@ import {
   quotedMessageLine,
   quotedMessageOf,
   quotedMessageText,
+  quotableEnd,
   quotedPassageOf,
   quotedSelectionRefusal,
   type QuotedPassage,
@@ -117,6 +118,14 @@ describe("a quoted passage", () => {
       comment: "w…",
     })
     expect(quotedPassageOf("😀😀😀", "", { ...limits, quoteBytes: 8 })!.quote).toBe("😀…")
+  })
+
+  it("keeps the last whole lines of a long text", () => {
+    const five = { ...limits, quoteBytes: 5 }
+    expect(quotableEnd("ab\ncd\nef\n\n", five)).toBe("cd\nef")
+    expect(quotableEnd("abc\nde", { ...limits, quoteBytes: 6 })).toBe("abc\nde")
+    expect(quotableEnd("a\nlonger than that", five)).toBe("longer than that")
+    expect(quotableEnd("a\né é", five)).toBe("é é")
   })
 
   it("[QUOTE-003|test|composer-quote-states] is refused past the most quotes or bytes a message carries", () => {

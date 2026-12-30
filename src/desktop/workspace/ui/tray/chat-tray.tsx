@@ -14,7 +14,7 @@ import {
   planStatus,
 } from "@nessa-ui/react/plan-steps"
 import { useRememberedTranscript } from "../../adapters/store/remembered-session"
-import type { AgentPlan } from "../../model/agent-plan"
+import type { AgentPlan } from "../../../../conversation"
 import { planPillAction } from "../../model/plan-sighting"
 import { usePlanSight } from "../transcript/plan-in-chat"
 import "./chat-tray.css"

@@ -99,5 +99,10 @@
   "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given.",
   "phoneAlerts.set": "A phone's own push token, which only that phone has.",
   "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
-  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
+  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream.",
+  "services.list": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.start": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.remove": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.getLog": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
 }

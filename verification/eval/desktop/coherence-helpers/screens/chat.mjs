@@ -23,6 +23,7 @@ import {
   terminalSources,
   openTerminal,
   companionScreens,
+  servicesScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -311,6 +312,7 @@ export const screens = [
   },
   ...handoverScreens,
   ...companionScreens,
+  ...servicesScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",
@@ -1080,6 +1082,17 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
+    ],
+  })),
+  ...["running", "done", "failed", "long"].map((state) => ({
+    name: `panel-plan-${state}`,
+    page: `/tray-preview.html?plan=${state}`,
+    ready: "[data-plan]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/plan-preview.tsx",
+      "src/conversation/ui/plan-card.",
+      "src/conversation/model/agent-plan.ts",
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

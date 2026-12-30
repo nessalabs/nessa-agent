@@ -31,9 +31,8 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
     ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
-    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, DeletionFailures,
-    ListedConversation, OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness,
-    StopFailure, StopFault, SubmittedMessage,
+    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, ListedConversation,
+    OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness, StopFault, SubmittedMessage,
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
@@ -903,6 +902,7 @@ struct Inner {
     directory: Option<Arc<super::DirectoryAccess>>,
     setup: Option<Arc<super::SetupSteps>>,
     companions: super::Companions,
+    chat_services: Option<Arc<dyn super::ChatServices>>,
     permission_rules: Option<Arc<dyn PermissionRules>>,
     creating: creating::CreatingState,
     sending: sending::SendingState,
@@ -1328,6 +1328,7 @@ impl ConversationService {
             permission_rules,
             companion_views,
             lent_tools,
+            chat_services,
             before_open,
             reply_styles,
             step_agents,
@@ -1439,6 +1440,7 @@ impl ConversationService {
                     directory,
                     setup: setup_steps,
                     companions: super::Companions::new(companion_views, lent_tools),
+                    chat_services,
                     permission_rules,
                     creating: creating::CreatingState::new(
                         message_commit_clock,
@@ -1771,14 +1773,6 @@ enum Submissions {
     Drained,
 }
 
-fn waiting_for(failures: &DeletionFailures) -> Option<Waiting> {
-    if failures.no_agent_slot {
-        return Some(Waiting::ForSlot);
-    }
-    let still_stopping = matches!(failures.stop, Some(StopFailure::OverBudget));
-    (still_stopping || failures.history_leased_elsewhere).then_some(Waiting::ForRelease)
-}
-
 fn deleter(record: &Conversation) -> McpAppInitiator {
     record
         .deletion()
@@ -1959,7 +1953,7 @@ fn carried(
         Waiting::ForRelease => claim.release_tries + 1,
         Waiting::ForSlot => claim.release_tries,
     };
-    match waiting_for(&failures) {
+    match Waiting::after(&failures) {
         Some(Waiting::ForSlot) => {
             return retries.requeue(claim, Waiting::ForSlot, claim.release_tries);
         }
