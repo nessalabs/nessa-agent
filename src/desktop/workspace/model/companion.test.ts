@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { companionLabel, companionNamed, type Companion } from "./companion"
+import { companionLabel, companionNamed, opensFrom, type Companion } from "./companion"
 
 const phone: Companion = { appId: "phones", view: "phone", title: "iPhone 17e" }
 
@@ -14,5 +14,13 @@ describe("what stands beside a chat", () => {
   it("is named by its title, and its status when it has one", () => {
     expect(companionLabel(phone)).toBe("iPhone 17e")
     expect(companionLabel({ ...phone, status: "Running" })).toBe("iPhone 17e, Running")
+  })
+
+  it("opens services of a chat on any gateway, and other views only here", () => {
+    const services: Companion = { appId: null, view: "services", title: "Services" }
+    const all = [phone, services]
+    expect(opensFrom(all, { services: true, isHere: true })).toEqual(all)
+    expect(opensFrom(all, { services: true, isHere: false })).toEqual([services])
+    expect(opensFrom(all, { services: false, isHere: true })).toEqual([phone])
   })
 })

@@ -1,3 +1,4 @@
+import type { AgentPlan } from "./agent-plan"
 import type { AgentView, ViewPress } from "./agent-view"
 import type { PermissionAsk } from "./permission-ask"
 import type { ImageReference } from "./attachments"
@@ -183,6 +184,7 @@ export type AssistantTurn = {
   usageLimit?: UsageLimitNotice
   parts: AgentPart[]
   views?: AgentView[]
+  plan?: AgentPlan
   turnId?: string
   id: string
   from: "assistant"

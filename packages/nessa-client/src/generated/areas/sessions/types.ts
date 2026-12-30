@@ -1136,7 +1136,7 @@ export interface SessionView {
   runtime?: SessionRuntime
   /** Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine. */
   setup?: SessionSetup[]
-  /** What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none. */
+  /** What stands beside this session now, the one put there first first, and its services last. Views that were put there are held in memory only, so they are gone after a restart. Absent while there is none. */
   companions?: SessionCompanion[]
   /** Views on turns before the first one listed that changed or were pressed since they were shown, the latest first, each as it is now. A reader that holds those turns replaces the view it holds. Only the latest are here; sessions.getEarlier gives every turn with its views as they are now, and a press on an older version answers view_changed. */
   changedViews?: SessionAgentView[]

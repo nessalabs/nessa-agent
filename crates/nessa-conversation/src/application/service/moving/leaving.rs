@@ -6,7 +6,7 @@ use super::super::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    PlaceRefused, RequestShape,
+    PlaceRefused, RequestShape, Still,
 };
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_auth_ports::domain::{AppNamespace, Owner};
@@ -20,6 +20,7 @@ pub enum NotLeft {
     OfAnApp,
     BesideAnother,
     ThreadsAtWork,
+    ServicesRun,
     Failed(ConversationError),
 }
 
@@ -39,6 +40,9 @@ impl fmt::Display for NotLeft {
             Self::ThreadsAtWork => f.write_str(
                 "threads of this chat are still at work. Wait until they are done, then move it",
             ),
+            Self::ServicesRun => {
+                f.write_str("a server of this chat still runs here. Stop it, then move the chat")
+            }
             Self::Failed(error) => error.fmt(f),
         }
     }
@@ -138,7 +142,17 @@ impl ConversationService {
         if self.holds_work(id).await.map_err(refused)? {
             return Err(NotLeft::AtWork);
         }
-        Ok(())
+        self.services_stay_still(id).await.map(drop)
+    }
+
+    async fn services_stay_still(&self, id: &ConversationId) -> Result<Option<Still>, NotLeft> {
+        match &self.inner.chat_services {
+            None => Ok(None),
+            Some(services) => {
+                let still = services.stays_still(id).await;
+                still.map(Some).ok_or(NotLeft::ServicesRun)
+            }
+        }
     }
 
     pub async fn is_at_work(&self, id: &ConversationId) -> Result<bool, ConversationError> {
@@ -180,6 +194,7 @@ impl ConversationService {
             return Err(NotLeft::AtWork);
         }
         let _leaves = Leaves::begin(&self.inner.records, id);
+        let _still = self.services_stay_still(id).await?;
         let open = self.inner.conversations.lock().await.get(id).cloned();
         if let Some(slot) = open {
             let held = SelectionHeld::of_guard(&submissions);
@@ -191,6 +206,21 @@ impl ConversationService {
     }
 
     pub async fn halt(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        let services = async {
+            match &self.inner.chat_services {
+                Some(services) => services.chat_left(id).await,
+                None => Ok(()),
+            }
+        };
+        let (work, services) = tokio::join!(self.halt_work(id, caller), services);
+        work.and(services)
+    }
+
+    async fn halt_work(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,

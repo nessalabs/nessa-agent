@@ -14,6 +14,7 @@ import type {
   UsageLimitNotice,
 } from "../model"
 import type { AgentPart } from "../model/types"
+import type { AgentPlan } from "../model/agent-plan"
 import type { AgentView } from "../model/agent-view"
 import type { OwnerAskView } from "../model/owner-ask"
 import type { PermissionAsk } from "../model/permission-ask"
@@ -46,6 +47,7 @@ export type ConversationView = {
     steeringOffset?: number
     parts: AgentPart[]
     views?: AgentView[]
+    plan?: AgentPlan
     userText: string
     agent?: AgentSource
     plugin?: string

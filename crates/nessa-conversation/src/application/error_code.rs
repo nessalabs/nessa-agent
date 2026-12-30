@@ -239,6 +239,7 @@ fn not_started(why: &StartFault) -> SessionErrorCode {
 fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
     let DeletionFailures {
         background_tasks,
+        services,
         stop,
         history,
         history_leased_elsewhere,
@@ -255,6 +256,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
         another_attempt,
     } = failures;
     let evidence_only = background_tasks.is_none()
+        && services.is_none()
         && stop.is_none()
         && history.is_none()
         && !history_leased_elsewhere
