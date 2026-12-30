@@ -11,7 +11,8 @@ import { parseQualifiedId } from "../../model/gateway-id"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
-import { imagesLine, type DraftImage } from "../../model/draft-images"
+import { isUnconfirmed } from "../../model/kept-draft"
+import { imagesLine, isFileLost, type DraftImage } from "../../model/draft-images"
 import {
   quotedMessageLine,
   quotedMessageOf,
@@ -114,6 +115,10 @@ export function messageSent(
     composerQuotes: quoted.length
       ? without(started.composerQuotes, sessionId)
       : started.composerQuotes,
+    composerMessages:
+      entry(started.composerMessages, sessionId)?.id === message.id
+        ? without(started.composerMessages, sessionId)
+        : started.composerMessages,
     outbox: {
       ...started.outbox,
       [sessionId]: [
@@ -247,7 +252,7 @@ export function messageDelivered(
   { sessionId, messageId }: { sessionId: string; messageId: string },
 ): WorkspaceState {
   return withSent(state, sessionId, messageId, (message) => {
-    if (message.delivery?.state !== "sending") return message
+    if (message.delivery?.state !== "sending" && !isUnconfirmed(message)) return message
     const { delivery: _delivered, ...delivered } = message
     return delivered
   })
@@ -349,7 +354,10 @@ export function messageResent(
             ? { selectionIntent: "retry" as const }
             : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
-          delivery: { state: "sending" },
+          delivery: {
+            state: "sending",
+            ...(message.delivery.model ? { model: message.delivery.model } : {}),
+          },
         }
       : message,
   )
@@ -369,16 +377,23 @@ function inputReturned(
 ): WorkspaceState {
   if (!message) return state
   const read = quotedMessageOf(messageText(message))
-  const images = entry(state.composerImages, sessionId)?.length
-    ? undefined
-    : message.localImages
+  const attached = entry(state.composerImages, sessionId) ?? []
+  const isLost = isFileLost(message.localImages)
+  const images =
+    isLost || attached.length === 0
+      ? [...(message.localImages ?? []), ...attached]
+      : undefined
   const passages = read?.passages
   if (!images?.length && !passages?.length) return state
   const typed = entry(state.composerText, sessionId)?.text ?? ""
   const words = read ? read.text : messageText(message)
+  const isEmpty = typed.trim() === ""
   const withWords =
-    typed.trim() === "" && words !== ""
-      ? composerTextChanged(state, { sessionId, text: words })
+    words !== "" && (isEmpty || isLost)
+      ? composerTextChanged(state, {
+          sessionId,
+          text: isEmpty ? words : `${words}\n${typed}`,
+        })
       : state
   return {
     ...withWords,

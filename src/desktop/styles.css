@@ -1164,6 +1164,11 @@ html:not(.dark) [data-surface] {
   display: inline-flex;
 }
 
+.desktop-composer-image[data-lost] > :first-child,
+.nessa-message-images > [data-lost] > :first-child {
+  opacity: 0.55;
+}
+
 .desktop-composer-image-remove {
   position: absolute;
   top: -6px;

@@ -1,6 +1,7 @@
 export {
   readCount,
   reachedGateways,
+  isReachedGatewayId,
   lastingGatewayId,
   reachedGatewayId,
   type ReachedGateways,

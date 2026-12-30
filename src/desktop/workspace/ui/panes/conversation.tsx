@@ -119,7 +119,7 @@ export const PaneHome = memo(function PaneHome({
   const voice = useComposerVoice(sessionId)
   const quotes = useComposerQuotes(sessionId)
   const sendHeld = useSendWaits(sessionId)
-  const unsendable = useUnsendable(draft, quotes.quotes, sessionId)
+  const unsendable = useUnsendable(draft, quotes.quotes, sessionId, images.images)
   const secrets = useSecretStep({
     sessionId,
     draft,
@@ -273,7 +273,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendHeld = useSendWaits(sessionId)
-  const unsendable = useUnsendable(draft, quotes.quotes, sessionId)
+  const unsendable = useUnsendable(draft, quotes.quotes, sessionId, images.images)
   const secrets = useSecretStep({
     sessionId,
     draft,

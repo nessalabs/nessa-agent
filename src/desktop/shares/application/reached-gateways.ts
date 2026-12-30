@@ -83,8 +83,11 @@ export function reachedGatewayId(gatewayKey: string, route: number): string {
   return `guest:${gatewayKey}.${route}`
 }
 
+export const isReachedGatewayId = (gatewayId: string): boolean =>
+  gatewayId.startsWith("guest:")
+
 export function lastingGatewayId(gatewayId: string): string {
-  return gatewayId.startsWith("guest:") ? gatewayId.replace(/\.\d+$/, "") : gatewayId
+  return isReachedGatewayId(gatewayId) ? gatewayId.replace(/\.\d+$/, "") : gatewayId
 }
 
 export function reachedGuests(
