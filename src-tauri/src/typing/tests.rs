@@ -18,13 +18,15 @@ enum Event {
     MovesAway,
     HoldsKeys,
     Copies,
+    CopiesFromCard,
     TurnEnds,
     AppHangs,
     AppHangsForLong,
     IgnoresSelecting,
 }
 
-const EVENTS: [Event; 10] = [
+const EVENTS: [Event; 11] = [
+    Event::CopiesFromCard,
     Event::Writes,
     Event::WritesUnseen,
     Event::Selects,
@@ -66,6 +68,7 @@ struct World {
     calls: usize,
     script: Vec<(usize, Event)>,
     ended: bool,
+    copies_card: bool,
     pastes: u32,
     taken: Vec<String>,
     wrong: Vec<&'static str>,
@@ -102,6 +105,7 @@ impl World {
             calls: 0,
             script: Vec::new(),
             ended: false,
+            copies_card: false,
             pastes: 0,
             taken: Vec::new(),
             wrong: Vec::new(),
@@ -138,6 +142,10 @@ impl World {
                 self.copies += 1;
             }
             Event::TurnEnds => self.ended = true,
+            Event::CopiesFromCard => {
+                self.newest_copy = "card".into();
+                self.copies_card = true;
+            }
             Event::AppHangs => self.hangs_until = self.ms + 1_000,
             Event::AppHangsForLong => self.hangs_until = self.ms + SHOW_MS + 3_000,
             Event::IgnoresSelecting => self.ignores_selecting = true,
@@ -199,7 +207,9 @@ impl Pretend {
     fn called(&self) -> MutexGuard<'_, World> {
         let mut world = self.world();
         world.call();
-        if std::mem::take(&mut world.ended) {
+        let (ended, copies) = (world.ended, world.copies_card);
+        (world.ended, world.copies_card) = (false, false);
+        if ended || copies {
             drop(world);
             let fields = self
                 .fields
@@ -208,7 +218,12 @@ impl Pretend {
                 .clone()
                 .and_then(|each| each.upgrade());
             if let Some(fields) = fields {
-                fields.over("turn");
+                if ended {
+                    fields.over("turn");
+                }
+                if copies {
+                    fields.person_copies("card");
+                }
             }
             world = self.world();
         }
@@ -405,7 +420,7 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
     assert!(
         pasted_in_time
             .iter()
-            .all(|taken| taken == WORDS || taken == "new"),
+            .all(|taken| [WORDS, "new", "card"].contains(&taken.as_str())),
         "{script:?}: the app took {pasted_in_time:?}"
     );
     match &said {

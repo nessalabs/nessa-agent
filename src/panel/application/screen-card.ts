@@ -11,7 +11,7 @@ import {
   type HeldTurn,
 } from "../model/card"
 
-export type AnswerSent = "sent" | "refused" | "unsure"
+export type AnswerSent = "sent" | "gone" | "refused" | "unsure"
 
 export type CardPress =
   | { readonly kind: "closed"; readonly number: number }
@@ -44,6 +44,7 @@ export function screenCard(ports: ScreenCardPorts) {
   let state = noCard
   let drawn = JSON.stringify(null)
   let timer: unknown
+  let cleared = 0
 
   async function answer({
     askId,
@@ -64,7 +65,7 @@ export function screenCard(ports: ScreenCardPorts) {
       return
     }
     step({ kind: "sent", askId })
-    if (sent === "unsure") await ports.letGo(turn)
+    if (sent === "unsure" || sent === "gone") await ports.letGo(turn)
   }
 
   function step(event: CardEvent): Promise<void> {
@@ -91,12 +92,20 @@ export function screenCard(ports: ScreenCardPorts) {
   return {
     said: (from: HeldTurn, line: CardLine) => step({ kind: "said", from, line }),
     async ended(from: HeldTurn, askId?: string): Promise<void> {
-      const canAnswer = askId !== undefined && (await ports.takesClicks())
+      const before = cleared
+      const canAnswer =
+        askId !== undefined && (await ports.takesClicks()) && cleared === before
       void step({ kind: "ended", from, ...(canAnswer ? { askId } : {}) })
     },
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),
     pressed: (press: CardPress) => void step(press),
-    newAsk: () => void step({ kind: "new-ask" }),
-    lost: () => void step({ kind: "lost" }),
+    newAsk() {
+      cleared += 1
+      void step({ kind: "new-ask" })
+    },
+    lost() {
+      cleared += 1
+      void step({ kind: "lost" })
+    },
   }
 }

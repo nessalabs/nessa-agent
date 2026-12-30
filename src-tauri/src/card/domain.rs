@@ -2,7 +2,7 @@ pub const REACH: f64 = 20.0;
 pub const AROUND: f64 = 44.0;
 const EDGE: f64 = 8.0;
 const CROSS: f64 = 10.0;
-const PARTS: f64 = 1_000.0;
+pub const PARTS: f64 = 1_000.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {

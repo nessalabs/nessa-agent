@@ -161,10 +161,11 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         finder(fields.clone()),
         AskKeys::Off,
     );
+    let cards = Arc::new(cards(app, fields.clone()));
     AskDeps {
         settings,
         fields,
-        cards: Arc::new(cards(app)),
+        cards,
         asks: Arc::new(asks),
     }
 }
@@ -194,14 +195,31 @@ fn held(_: AskKeys) -> HeldNow {
     }
 }
 
-fn watch_keys(asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<()> {
+fn tick_on_main(app: &AppHandle, cards: &Arc<Cards>, is_queued: &Arc<AtomicBool>) {
+    if !cards.needs_ticks() || is_queued.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (cards, queued) = (cards.clone(), is_queued.clone());
+    let sent = app.run_on_main_thread(move || {
+        queued.store(false, Ordering::SeqCst);
+        cards.tick();
+    });
+    if sent.is_err() {
+        is_queued.store(false, Ordering::SeqCst);
+    }
+}
+
+fn watch_keys(app: AppHandle, asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<()> {
     std::thread::Builder::new()
         .name("held-keys".into())
-        .spawn(move || loop {
-            let HeldNow { down, presses } = held(asks.keys());
-            asks.down(down, presses);
-            cards.tick();
-            nessa_timer::clock::os::sleep(TICK);
+        .spawn(move || {
+            let is_queued = Arc::new(AtomicBool::new(false));
+            loop {
+                let HeldNow { down, presses } = held(asks.keys());
+                asks.down(down, presses);
+                tick_on_main(&app, &cards, &is_queued);
+                nessa_timer::clock::os::sleep(TICK);
+            }
         })
         .map(drop)
 }
@@ -218,7 +236,7 @@ pub fn watch(app: &AppHandle, AskDeps { asks, cards, .. }: AskDeps) {
     }
     make_quiet(app, &cards);
     keys_may_have_changed(app);
-    if let Err(error) = watch_keys(asks, cards) {
+    if let Err(error) = watch_keys(app.clone(), asks, cards) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }
 }

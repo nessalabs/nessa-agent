@@ -91,6 +91,7 @@ it("[ONSCREEN-012|test|answer-not-taken] an answer that was not taken brings the
 it("[ONSCREEN-012|test|answer-unsure] an answer that may have been taken is not offered again", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   for (const sends of [
+    async () => "gone" as const,
     async () => "unsure" as const,
     async () => Promise.reject(new Error("gone")),
   ]) {
@@ -107,6 +108,18 @@ it("[ONSCREEN-013|test|no-clicks] a card that can't be clicked asks nothing", as
   await card.ended(from, "size")
   expect(drawn).toEqual([])
   expect(did).toEqual(["let go turn"])
+})
+
+it("[ONSCREEN-012|test|ended-late] a question whose turn ended before a new ask or a lost connection is not shown after it", async () => {
+  for (const clear of ["newAsk", "lost"] as const) {
+    const { card, drawn, did } = bench()
+    card.asks([ask])
+    const ended = card.ended(from, "size")
+    card[clear]()
+    await ended
+    expect(drawn).toEqual([])
+    expect(did).toEqual(["let go turn"])
+  }
 })
 
 it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async () => {

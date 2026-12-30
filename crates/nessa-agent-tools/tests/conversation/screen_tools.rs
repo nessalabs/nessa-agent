@@ -34,8 +34,12 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
     assert!(codes.len() > 15);
     let last = meaning("anything else");
     let typed = &shapes["$defs"]["ScreenAction"]["properties"];
-    for part in ["text", "replace"] {
+    for part in ["text", "replace", "copy"] {
         assert_eq!(typed[part]["maxLength"], MAX_TYPED_CHARS);
+    }
+    for part in ["x", "y"] {
+        let spot = &shapes["$defs"]["ScreenSpot"]["properties"][part];
+        assert_eq!(spot["maximum"], SPOTS);
     }
     for code in codes {
         let code = code.as_str().unwrap();
@@ -45,7 +49,7 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
 
 #[test]
 fn spec_onscreen_010_a_card_is_a_line_with_a_spot_and_words_to_copy() {
-    let shown = json!({"text": " Click here ", "at": {"x": 0, "y": 1000}, "copy": "Hi"});
+    let shown = json!({"text": " Click\n here ", "at": {"x": 0, "y": 1000}, "copy": "Hi"});
     let action = ScreenAction::Show {
         text: "Click here".into(),
         at: Some(ScreenSpot { x: 0, y: 1_000 }),

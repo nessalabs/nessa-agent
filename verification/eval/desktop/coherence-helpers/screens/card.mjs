@@ -32,7 +32,8 @@ const cardScreen = (name, face, { at = NEAR, after } = {}) => ({
 const line = (text, copy = null) => ({ kind: "line", text, copy })
 const question = (choices, more = {}) => ({
   kind: "question",
-  question: "Which size do you usually wear?",
+  question:
+    choices.length === 3 ? "How should I answer?" : "Which size do you usually wear?",
   choices,
   picked: null,
   isFailed: false,
@@ -40,6 +41,10 @@ const question = (choices, more = {}) => ({
 })
 
 const SIZES = ["S", "M", "L", "XL"].map((label) => ({ label, means: `Size ${label}.` }))
+const WORDS = ["Small", "Medium", "Large", "Huge"].map((label) => ({
+  label,
+  means: `Size ${label}.`,
+}))
 const REPLIES = [
   { label: "Say yes", means: "Accept and ask where to meet." },
   { label: "Say no", means: "Decline kindly, without a reason." },
@@ -58,7 +63,14 @@ export const screens = [
       after: over("Copy"),
     },
   ),
+  cardScreen("copied", line("Paste this into the terminal.", "git restore --staged ."), {
+    after: async (page) => {
+      await page.getByRole("button", { name: "Copy" }).click()
+      await page.getByRole("button", { name: "Copied" }).waitFor()
+    },
+  }),
   cardScreen("short", question(SIZES), { after: over("M") }),
+  cardScreen("words", question(WORDS), { after: over("Medium") }),
   cardScreen("picked", question(SIZES, { picked: "M" })),
   cardScreen("long", question(REPLIES), { after: over("Say no") }),
   cardScreen("failed", question(REPLIES, { isFailed: true })),

@@ -123,7 +123,7 @@ export function askedPlace(
       await host.carry(from, to).catch((error: unknown) => {
         console.warn("Ask: a turn did not get the field", error)
       })
-      return { app: held.app }
+      return turns.get(to) === held ? { app: held.app } : null
     },
     over,
     stop() {

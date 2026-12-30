@@ -171,7 +171,12 @@ fn spec_onscreen_012_a_turn_ends_with_the_question_it_asked() {
     asks.asked_person(&turn("one"), "first");
     asks.asked_person(&turn("one"), "second");
     asks.asked_person(&turn("gone"), "third");
-    for (execution, ask) in [("one", Some("second")), ("two", None)] {
+    assert!(asks.offer(&turn("taken"), screen(1)));
+    asks.asked_person(&turn("taken"), "fourth");
+    for (execution, ask) in [("one", Some("second")), ("two", None), ("taken", None)] {
+        if execution == "taken" {
+            asks.let_go(&turn(execution).conversation);
+        }
         asks.over(&turn(execution));
         let ended = ScreenTold::Ended {
             execution: execution.into(),

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::application::{Card, Cards, Choice, Face, Surface, Told, LEAVING_TICKS};
-use super::domain::{place, Place, Point, Rect, Screen, Size, REACH};
+use super::domain::{place, Place, Point, Rect, Screen, Size, PARTS, REACH};
 
 fn at(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -32,7 +32,7 @@ fn screens() -> Vec<Screen> {
     ]
 }
 
-const SIZES: [(f64, f64); 4] = [(90.0, 40.0), (262.0, 110.0), (340.0, 260.0), (340.0, 420.0)];
+const SIZES: [(f64, f64); 4] = [(90.0, 40.0), (262.0, 110.0), (340.0, 260.0), (340.0, 500.0)];
 
 #[test]
 fn spec_onscreen_013_the_card_stays_on_the_screen_and_off_the_spot() {
@@ -134,9 +134,8 @@ impl Surface for Fake {
     fn tell_panel(&self, told: Told) {
         self.told.lock().unwrap().push(told);
     }
-    fn copy(&self, words: &str) -> Result<(), String> {
+    fn copy(&self, words: &str) {
         self.wrote(format!("copy {words}"));
-        Ok(())
     }
 }
 
@@ -299,4 +298,19 @@ fn spec_onscreen_013_a_card_page_that_reloads_draws_the_same_card_again() {
     assert_eq!(cards.shown(), Some(line(1, None)));
     cards.sized(1, SIZE);
     assert_eq!(fake.did(), ["put", "show"]);
+    *fake.mouse.lock().unwrap() = Some(at(330.0, 330.0));
+    cards.tick();
+    cards.page_reloading();
+    let over = |is_over| Told::Mouse { number: 1, is_over };
+    assert_eq!(fake.told(), [over(true), over(false)]);
+}
+
+#[test]
+fn spec_onscreen_013_a_spot_means_the_same_on_the_wire_and_on_the_screen() {
+    let shapes = include_str!("../../../protocol/product/areas/desk/schema.json");
+    let shapes: serde_json::Value = serde_json::from_str(shapes).unwrap();
+    for part in ["x", "y"] {
+        let most = &shapes["$defs"]["ScreenSpot"]["properties"][part]["maximum"];
+        assert_eq!(most.as_f64(), Some(PARTS));
+    }
 }

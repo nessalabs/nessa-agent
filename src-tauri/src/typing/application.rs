@@ -20,6 +20,8 @@ pub struct Now {
 
 pub type Copied = Vec<Vec<(String, Vec<u8>)>>;
 
+const PLAIN_TEXT: &str = "public.utf8-plain-text";
+
 pub trait FieldFinder: Send + Sync {
     fn held(&self, ask: u64);
     fn let_go(&self);
@@ -475,6 +477,14 @@ impl Fields {
         let copies = self.mac.copy(words);
         *borrowed = Some(Borrowed { copied, copies });
         Ok(copies)
+    }
+
+    pub fn person_copies(&self, words: &str) {
+        let copied = vec![vec![(PLAIN_TEXT.to_owned(), words.as_bytes().to_vec())]];
+        match held(&self.borrowed).as_mut() {
+            Some(borrowed) if self.mac.copies() == borrowed.copies => borrowed.copied = copied,
+            _ => self.mac.put_back(copied),
+        }
     }
 
     pub fn give_back(&self) {

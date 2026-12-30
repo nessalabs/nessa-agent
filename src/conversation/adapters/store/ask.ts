@@ -190,6 +190,9 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
   },
 )
 
+export const isQuestionGone = (refused: unknown): boolean =>
+  (refused as { kind?: string } | undefined)?.kind === "question-changed"
+
 export interface AnswerAskArg {
   readonly serverId: string
   readonly askId: string
@@ -200,7 +203,7 @@ export interface AnswerAskArg {
 }
 
 export const answerAsk = createAsyncThunk<
-  "sent" | "refused" | "unsure",
+  "sent" | "gone" | "refused" | "unsure",
   AnswerAskArg,
   ThunkConfig
 >("conversation/answerAsk", async (answer, { dispatch, getState }) => {
@@ -230,6 +233,6 @@ export const answerAsk = createAsyncThunk<
   const turn = holding()?.turns.find(
     (turn) => turn.from === "user" && turn.turnId === executionId,
   )
-  if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id }))
-  return "refused"
+  if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id, withDraft: true }))
+  return isQuestionGone(finished.payload) ? "gone" : "refused"
 })

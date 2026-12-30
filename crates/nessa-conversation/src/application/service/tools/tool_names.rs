@@ -18,6 +18,7 @@ pub const SHOW_VIEW_TOOL: &str = nessa_session_view::agent_view::VIEW_TOOL;
 pub const READ_FIELD_TOOL: &str = "read_field";
 pub const TYPE_TEXT_TOOL: &str = "type_text";
 pub const SHOW_CARD_TOOL: &str = "show_card";
+pub const SCREEN_TOOLS: [&str; 3] = [READ_FIELD_TOOL, TYPE_TEXT_TOOL, SHOW_CARD_TOOL];
 pub const POST_MESSAGE_TOOL: &str = "post_message";
 pub const LIST_THREADS_TOOL: &str = "list_threads";
 pub const SEND_MESSAGE_TOOL: &str = "send_message";

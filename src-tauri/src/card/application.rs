@@ -61,7 +61,7 @@ pub trait Surface: Send + Sync {
     fn take_clicks(&self, takes: bool);
     fn mouse_at(&self, at: Option<Point>);
     fn tell_panel(&self, told: Told);
-    fn copy(&self, words: &str) -> Result<(), String>;
+    fn copy(&self, words: &str);
 }
 
 #[derive(Default)]
@@ -146,6 +146,10 @@ impl Cards {
 
     pub fn page_reloading(&self) {
         let mut desk = self.desk();
+        if let (Some(Card { number, .. }), true) = (&desk.card, desk.is_over) {
+            let (number, is_over) = (*number, false);
+            self.surface.tell_panel(Told::Mouse { number, is_over });
+        }
         self.off(&mut desk);
         desk.place = None;
         self.take_down(&mut desk);
@@ -170,7 +174,8 @@ impl Cards {
             }) if shown == number => words,
             _ => return Err("there is nothing to copy on this card".into()),
         };
-        self.surface.copy(&words)
+        self.surface.copy(&words);
+        Ok(())
     }
 
     fn off(&self, desk: &mut Desk) {
@@ -185,6 +190,11 @@ impl Cards {
         if std::mem::take(&mut desk.is_up) {
             self.surface.hide();
         }
+    }
+
+    pub fn needs_ticks(&self) -> bool {
+        let desk = self.desk();
+        desk.card.is_some() || desk.leaving > 0
     }
 
     pub fn tick(&self) {

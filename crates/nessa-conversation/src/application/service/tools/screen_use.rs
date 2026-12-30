@@ -13,6 +13,7 @@ pub enum ScreenUseError {
     Conversation(ConversationError),
     Refused(&'static str),
     Unsure,
+    NotSureShown,
 }
 
 impl ConversationService {
@@ -62,7 +63,7 @@ impl ConversationService {
         let lost = match &action {
             ScreenAction::Type { .. } => (Err(ScreenUseError::Unsure), "unsure"),
             ScreenAction::Read => (Err(ScreenUseError::Refused("app_silent")), "app_silent"),
-            ScreenAction::Show { .. } => (Err(ScreenUseError::Refused("not_shown")), "not_shown"),
+            ScreenAction::Show { .. } => (Err(ScreenUseError::NotSureShown), "not_shown"),
         };
         let (done, code) = match asks.ask(&turn, action) {
             Err(NotAsked::Gone) => (Err(ScreenUseError::Refused("over")), "over"),
@@ -79,7 +80,9 @@ impl ConversationService {
         };
         record.outcome = match &done {
             Ok(_) => ScreenUseOutcome::Done,
-            Err(ScreenUseError::Unsure) => ScreenUseOutcome::Unconfirmed { code: code.into() },
+            Err(ScreenUseError::Unsure | ScreenUseError::NotSureShown) => {
+                ScreenUseOutcome::Unconfirmed { code: code.into() }
+            }
             Err(_) => ScreenUseOutcome::Refused { code: code.into() },
         };
         match audit.record(record).await {

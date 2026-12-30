@@ -48,7 +48,8 @@ stateDiagram-v2
 The page, the host and the card are three places that hear of each other late. A
 press on a card names the number of the card it was on. A press on a card that
 has been replaced meanwhile does nothing. The host drops a size that comes back
-for an older card, and hides only the card it was told to hide. Where the mouse
+for an older card. The panel tells it about cards one after another, so it never
+hides a newer one. Where the mouse
 is belongs to a number too: a new card starts as not under the mouse, and the
 host looks again.
 
@@ -63,7 +64,8 @@ question itself is read from the list of chats, which may come before or after
 that event. So the panel remembers the last few questions that left the list,
 and keeps no field for one of them.
 
-An answer that was surely not taken brings the field back, and can be picked
+An answer to a question that no longer waits is given up: the card leaves, and
+the field is let go. Any other answer that was surely not taken brings the field back, and can be picked
 again. When that can't be told, the answer's turn may run, so the card leaves and
 the field is let go.
 

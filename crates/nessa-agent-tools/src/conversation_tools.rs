@@ -2476,22 +2476,12 @@ async fn run_ask_owner(
         Err(error) => return failed(&code(error)),
     };
     let id = ask.ask_id.clone();
-    match service
-        .ask_owner(source.conversation(), source.asked_of(), ask)
-        .await
-    {
-        Ok(()) => {
-            let turn = ScreenTurn {
-                conversation: source.conversation().clone(),
-                execution: source.execution().to_owned(),
-            };
-            service.screen_asks().asked_person(&turn, &id);
-            answer(json!({
-                "asked": true,
-                "askId": id,
-                "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
-            }))
-        }
+    match service.ask_owner_in(&source, ask).await {
+        Ok(()) => answer(json!({
+            "asked": true,
+            "askId": id,
+            "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
+        })),
         Err(ConversationError::StaleRuleBasis(refusal)) => {
             failed_value(format_stale_rule_basis(&refusal))
         }

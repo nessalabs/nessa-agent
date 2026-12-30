@@ -302,10 +302,10 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         at: None,
         copy: Some("Hi".into()),
     };
-    for (answer, refused) in [
-        (ScreenAnswer::Shown, None),
-        (ScreenAnswer::Unsure, Some("not_shown")),
-        (ScreenAnswer::Read(field(1)), Some("not_shown")),
+    for (answer, is_unsure) in [
+        (ScreenAnswer::Shown, false),
+        (ScreenAnswer::Unsure, true),
+        (ScreenAnswer::Read(field(1)), true),
     ] {
         let shows = admit(&service, &chat, "show", SHOW_CARD_TOOL)
             .await
@@ -314,13 +314,14 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
             let id = asked(told.recv().await);
             assert!(panel.answer(id, answer));
         });
-        match (done, refused) {
-            (Ok(None), None) => {}
-            (Err(ScreenUseError::Refused(code)), Some(refused)) => assert_eq!(code, refused),
+        match (done, is_unsure) {
+            (Ok(None), false) | (Err(ScreenUseError::NotSureShown), true) => {}
             (done, _) => panic!("{done:?}"),
         }
     }
     let kept = audit.kept.lock().unwrap();
+    let code = "not_shown".to_owned();
+    assert_eq!(kept[5].outcome, ScreenUseOutcome::Unconfirmed { code });
     assert!(kept
         .iter()
         .all(|use_| (use_.action, use_.letters) == ("show", 6)));

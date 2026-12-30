@@ -127,7 +127,7 @@ it("[ONSCREEN-012|test|answers-that-question] sends the choice to the chat that 
 
 it("[ONSCREEN-012|test|refused-or-unsure] tells an answer that was refused from one that may have been taken", async () => {
   for (const [error, outcome] of [
-    [new SubmissionRefusedError("question-changed"), "refused"],
+    [new SubmissionRefusedError("question-changed"), "gone"],
     [new SubmissionRefusedError("invalid-request"), "refused"],
     [new Error("the connection went away"), "unsure"],
   ] as const) {
@@ -139,5 +139,6 @@ it("[ONSCREEN-012|test|refused-or-unsure] tells an answer that was refused from 
     expect(await pick()).toBe(outcome)
     const turns = chat()?.turns.filter((turn) => turn.from === "user") ?? []
     expect(turns).toHaveLength(outcome === "unsure" ? 1 : 0)
+    expect(chat()?.draft).toEqual([])
   }
 })

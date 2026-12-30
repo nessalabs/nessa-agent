@@ -31,7 +31,7 @@ pub use super::tool_names::{
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
     READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-    REQUEST_ACCESS_TOOL, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL,
+    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL,
     TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 
@@ -286,7 +286,22 @@ impl ConversationService {
         initiator: &PrincipalId,
         ask: OwnerAsk,
     ) -> Result<(), ConversationError> {
-        self.keep_ask(conversation, initiator, ask, None)
+        self.keep_ask(conversation, initiator, ask, None, None)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn ask_owner_in(
+        &self,
+        turn: &AgentToolSource,
+        ask: OwnerAsk,
+    ) -> Result<(), ConversationError> {
+        let (conversation, asked_of) = (turn.conversation(), turn.asked_of());
+        let turn = ScreenTurn {
+            conversation: conversation.clone(),
+            execution: turn.execution().to_owned(),
+        };
+        self.keep_ask(conversation, asked_of, ask, None, Some(&turn))
             .await
             .map(|_| ())
     }
@@ -314,6 +329,7 @@ impl ConversationService {
         asked_of: &PrincipalId,
         mut ask: OwnerAsk,
         raising: Option<RaisedAccess>,
+        turn: Option<&ScreenTurn>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
         ask.asked_at_ms = self.inner.clock.unix_milliseconds();
         ask.shown_at_ms = Some(ask.asked_at_ms);
@@ -350,6 +366,9 @@ impl ConversationService {
             .summaries
             .record(conversation, next, &project_id, None)
             .await?;
+        if let Some(turn) = turn {
+            self.inner.tools.screen_asks.asked_person(turn, &ask.ask_id);
+        }
         self.inner.live_changes.publish(conversation);
         let settings = self
             .auto_pick_settings(record.organization(), asked_of, &project_id)
@@ -741,16 +760,14 @@ impl ConversationService {
                 self.decide_project_read(subject, facts)
             }
         });
-        let screen_offered = [READ_FIELD_TOOL, TYPE_TEXT_TOOL, SHOW_CARD_TOOL]
-            .contains(&tool.as_str())
-            .then(|| {
-                let asks = &self.inner.tools.screen_asks;
-                let turn = ScreenTurn {
-                    conversation: source.clone(),
-                    execution: execution.as_str().to_owned(),
-                };
-                asks.offered(&turn).is_some()
-            });
+        let screen_offered = SCREEN_TOOLS.contains(&tool.as_str()).then(|| {
+            let asks = &self.inner.tools.screen_asks;
+            let turn = ScreenTurn {
+                conversation: source.clone(),
+                execution: execution.as_str().to_owned(),
+            };
+            asks.offered(&turn).is_some()
+        });
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -781,7 +798,7 @@ impl ConversationService {
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 SHOW_VIEW_TOOL => AccessAction::ViewShow,
-                READ_FIELD_TOOL | TYPE_TEXT_TOOL | SHOW_CARD_TOOL => AccessAction::ScreenUse,
+                tool if SCREEN_TOOLS.contains(&tool) => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,

@@ -104,7 +104,9 @@ answer to say or type. The host puts the card on the screen. So spacing,
 buttons, closing and leaving are done once.
 
 - A line is up to 280 characters. It may point at a spot, and it may carry
-  words to copy, for when Nessa can't type.
+  words to copy, for when Nessa can't type. Its line breaks become spaces, so
+  that the card always fits the screen. For the same reason, what a choice means
+  is cut to two lines. The panel has all of it.
 - Choices short enough to stand side by side are one track. Longer ones are a
   list, with what each means under it.
 - A line stays for four seconds and 60 ms more for each character, at most
@@ -177,7 +179,9 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The person closes the card | the turn goes on | It stays closed until the agent shows something new |
 | The person closes the card | a newer one has just taken its place | The newer one stays |
 | The mouse is on the card | its time is up | It stays, and its time starts again when the mouse leaves |
+| Copy is pressed on a card | words are being typed | The words to copy are what comes back on the clipboard once the typing is over |
 | A choice is pressed | the answer is on its way | The other choices can't be pressed, and the card leaves once it is taken |
+| An answer comes to a question that no longer waits | | The card leaves, and the field is let go |
 | An answer can't be sent | | The card says so, and the choices can be pressed again |
 | A question is answered on the card | its turn is over | The answer's own turn gets the field, if the person is still in it |
 | A question is answered in the panel, closed on the card, left for a minute, or passed over by a new ask | | The field is let go |

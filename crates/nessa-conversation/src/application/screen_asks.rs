@@ -58,6 +58,13 @@ impl Desk {
         turn.map(|each| &each.screen)
     }
 
+    fn take(&mut self, at: usize) {
+        if let Some(turn) = self.turns.get_mut(at) {
+            turn.ask = None;
+        }
+        self.end(at);
+    }
+
     fn end(&mut self, at: usize) {
         let Some(ended) = self.turns.remove(at) else {
             return;
@@ -102,7 +109,7 @@ impl ScreenAsks {
         let of_panel = |each: &Offered| each.screen.connection == screen.connection;
         if desk.turns.iter().filter(|each| of_panel(each)).count() >= MAX_SCREEN_TURNS {
             if let Some(oldest) = desk.turns.iter().position(of_panel) {
-                desk.end(oldest);
+                desk.take(oldest);
             }
         }
         desk.turns.push_back(Offered {
@@ -136,7 +143,7 @@ impl ScreenAsks {
         let mut desk = self.desk();
         let of_chat = |each: &Offered| each.turn.conversation == *conversation;
         while let Some(at) = desk.turns.iter().position(of_chat) {
-            desk.end(at);
+            desk.take(at);
         }
     }
 

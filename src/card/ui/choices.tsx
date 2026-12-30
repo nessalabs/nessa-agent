@@ -2,15 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 
 import type { CardChoice } from "../application/card-page"
 
-const TRACK = 320
-const SHORTEST = 58
-const LETTER = 8.5
-const AROUND = 26
-
-export function fitsOneTrack(choices: readonly CardChoice[]): boolean {
-  const longest = Math.max(...choices.map(({ label }) => [...label].length))
-  return Math.max(SHORTEST, longest * LETTER + AROUND) * choices.length <= TRACK
-}
+const PADDING = 12
 
 export function CardChoices({
   question,
@@ -25,7 +17,7 @@ export function CardChoices({
   under: string | null
   onPick: (label: string) => void
 }) {
-  const isTrack = fitsOneTrack(choices)
+  const [isTrack, setIsTrack] = useState(true)
   const group = useRef<HTMLDivElement>(null)
   const [lit, setLit] = useState<{ box: [number, number, number, number] } | null>(null)
   const wanted = picked ?? under
@@ -44,7 +36,24 @@ export function CardChoices({
     const sizes = new ResizeObserver(measure)
     sizes.observe(button)
     return () => sizes.disconnect()
-  }, [wanted])
+  }, [wanted, isTrack])
+
+  useLayoutEffect(() => {
+    if (!isTrack) return
+    const labels = [...(group.current?.querySelectorAll("button > span") ?? [])]
+    const check = () => {
+      const isTight = labels.some(
+        (label) =>
+          (label as HTMLElement).offsetWidth + 2 * PADDING >
+          (label.parentElement?.offsetWidth ?? 0),
+      )
+      if (isTight) setIsTrack(false)
+    }
+    check()
+    const sizes = new ResizeObserver(check)
+    for (const label of labels) sizes.observe(label)
+    return () => sizes.disconnect()
+  }, [isTrack])
 
   const [x, y, width, height] = lit?.box ?? [0, 0, 0, 0]
   return (
@@ -54,12 +63,16 @@ export function CardChoices({
       aria-label={question}
       className="screen-card-choices"
       data-track={isTrack || undefined}
-      style={isTrack ? { gridTemplateColumns: `repeat(${choices.length}, 1fr)` } : {}}
+      style={
+        isTrack
+          ? { gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr))` }
+          : {}
+      }
     >
       <i
         aria-hidden="true"
         data-on={wanted === null ? undefined : picked === null ? "under" : "picked"}
-        style={{ transform: `translate(${x}px, ${y}px)`, width, height }}
+        style={{ translate: `${x}px ${y}px`, width, height }}
       />
       {choices.map(({ label, means }) => (
         <button

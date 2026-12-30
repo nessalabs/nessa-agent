@@ -1,7 +1,7 @@
 use super::owner_ask::parse;
 use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ScreenUseError, READ_FIELD_TOOL,
-    SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
+    SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::{ScreenAction, ScreenField, ScreenSpot};
@@ -11,10 +11,10 @@ use tokio::sync::watch;
 
 pub(super) const MAX_TYPED_CHARS: usize = 20_000;
 const MAX_LINE_CHARS: usize = 280;
-const SPOTS: u32 = 1_000;
+pub(super) const SPOTS: u32 = 1_000;
 
 pub(super) fn is_screen_tool(tool: &str) -> bool {
-    [READ_FIELD_TOOL, TYPE_TEXT_TOOL, SHOW_CARD_TOOL].contains(&tool)
+    SCREEN_TOOLS.contains(&tool)
 }
 
 pub(super) fn definitions() -> [Value; 3] {
@@ -103,6 +103,7 @@ fn fits(text: &str, most: usize) -> bool {
 
 fn card(arguments: Value) -> Result<ScreenAction, String> {
     let Shown { text, at, copy } = parse(arguments)?;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let is_spot = at.as_ref().is_none_or(|at| at.x <= SPOTS && at.y <= SPOTS);
     let copies = copy
         .as_deref()
@@ -111,7 +112,7 @@ fn card(arguments: Value) -> Result<ScreenAction, String> {
         return Err("invalid_request".into());
     }
     Ok(ScreenAction::Show {
-        text: text.trim().to_owned(),
+        text,
         at: at.map(|Spot { x, y }| ScreenSpot { x, y }),
         copy,
     })
@@ -227,6 +228,7 @@ async fn used(
             ScreenUseError::Conversation(error) => super::conversation_tools::code(error),
             ScreenUseError::Refused(code) => code.to_owned(),
             ScreenUseError::Unsure => "typing_unsure".to_owned(),
+            ScreenUseError::NotSureShown => "not_shown".to_owned(),
         })
 }
 

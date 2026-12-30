@@ -5,19 +5,20 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use self::wire::{CardWire, PointWire};
 use super::application::{Card, Cards, Surface, Told};
 use super::domain::{Point, Rect, Screen};
 
 use crate::panel::MAIN_WINDOW;
+use crate::typing::application::Fields;
 use crate::{host, host_log, platform};
 
 pub const CARD_WINDOW: &str = "card";
 
 struct NativeCard {
     app: AppHandle,
+    fields: Arc<Fields>,
 }
 
 impl NativeCard {
@@ -115,16 +116,14 @@ impl Surface for NativeCard {
         self.tell(MAIN_WINDOW, host::CARD_TOLD, told);
     }
 
-    fn copy(&self, words: &str) -> Result<(), String> {
-        self.app
-            .clipboard()
-            .write_text(words)
-            .map_err(|error| error.to_string())
+    fn copy(&self, words: &str) {
+        self.fields.person_copies(words);
     }
 }
 
-pub fn cards(app: &AppHandle) -> Cards {
-    Cards::new(Arc::new(NativeCard { app: app.clone() }))
+pub fn cards(app: &AppHandle, fields: Arc<Fields>) -> Cards {
+    let app = app.clone();
+    Cards::new(Arc::new(NativeCard { app, fields }))
 }
 
 pub fn make_quiet(app: &AppHandle, cards: &Cards) {
