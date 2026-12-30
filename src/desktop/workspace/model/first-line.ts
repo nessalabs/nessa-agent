@@ -65,6 +65,8 @@ function firstLineIn(markdown: string) {
       if (words === "") continue
       const isEnded =
         at + 1 < blocks.length ||
+        (block.type === "heading" &&
+          (block.position?.end.offset ?? markdown.length) < markdown.length) ||
         (endedByABlankLine.has(block.type) && markdown.endsWith("\n\n")) ||
         (words !== seen && !/[*_~`<]/.test(seen))
       return { words, isEnded, hasBracket: seen.includes("[") }
@@ -98,10 +100,10 @@ function linesOf(block: RootContent): string[] {
     if (unseen.has(node.type)) return
     if (node.type === "break") lines.push("")
     else if (node.type === "html") {
-      if (/^<br/i.test(node.value)) lines.push("")
+      if (/^<br[\s/>]/i.test(node.value)) lines.push("")
     } else if (node.type === "text") write(node.value.replace(/\r?\n|\r/g, " "))
     else if (node.type === "inlineCode") write(node.value)
-    else if (node.type === "code") lines.push(...node.value.split("\n"), "")
+    else if (node.type === "code") lines.push(...node.value.split(/\r\n|\r|\n/), "")
     else if ("children" in node) {
       if (!inline.has(node.type)) lines.push("")
       const children = isEmptyTask(node) ? node.children.slice(1) : node.children
