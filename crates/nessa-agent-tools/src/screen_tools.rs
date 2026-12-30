@@ -8,7 +8,7 @@ use nessa_conversation::application::{
     SCREEN_TOOLS, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{drawing as limits, CardReply, ScreenAction, ScreenField};
+use nessa_workspace_windows::{limits, CardReply, ScreenAction, ScreenField};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;

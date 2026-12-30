@@ -1,10 +1,11 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod action;
-pub mod drawing;
+mod drawing;
 mod exchange;
+pub mod limits;
 mod screen;
-pub mod trips;
+mod trips;
 mod window;
 mod words;
 

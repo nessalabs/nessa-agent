@@ -1,11 +1,7 @@
+use crate::limits::{
+    MAX_LINE_CHARS, MAX_ROWS, MAX_ROW_CHARS, MAX_SOURCE_CHARS, MAX_TIME_CHARS, MAX_TITLE_CHARS,
+};
 use crate::words::is_word;
-
-pub const MAX_ROWS: usize = 4;
-pub const MAX_LINE_CHARS: usize = 5;
-pub const MAX_TITLE_CHARS: usize = 40;
-pub const MAX_ROW_CHARS: usize = 32;
-pub const MAX_TIME_CHARS: usize = 8;
-pub const MAX_SOURCE_CHARS: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineLetters {

@@ -27,6 +27,7 @@ export const productOutputs = {
   rustValues: "crates/nessa-product-values/src/generated.rs",
   appRights: "crates/nessa-types/src/app_rights.rs",
   permissions: "crates/nessa-types/src/permissions.rs",
+  screenLimits: "crates/nessa-workspace-windows/src/limits.rs",
 }
 
 export const surfaceCatalogAreaOutput = (area) =>

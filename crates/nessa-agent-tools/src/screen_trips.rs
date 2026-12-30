@@ -1,5 +1,5 @@
 use super::screen_drawing::{list, names, one_line, word};
-use nessa_workspace_windows::{trips as limits, LineLetters, TripRow, Trips};
+use nessa_workspace_windows::{limits, LineLetters, TripRow, Trips};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

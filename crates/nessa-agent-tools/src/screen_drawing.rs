@@ -1,4 +1,4 @@
-use nessa_workspace_windows::{drawing as limits, ScreenSpot};
+use nessa_workspace_windows::{limits, ScreenSpot};
 use nessa_workspace_windows::{
     Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnHeight, DrawnKind, DrawnMove, DrawnPart,
     GuessWay, Mark, MarkKind,

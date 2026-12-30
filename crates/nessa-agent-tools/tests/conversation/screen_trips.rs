@@ -1,6 +1,6 @@
 use super::super::screen_tools::checked;
 use nessa_conversation::application::SHOW_CARD_TOOL;
-use nessa_workspace_windows::{trips as limits, LineLetters, ScreenAction};
+use nessa_workspace_windows::{LineLetters, ScreenAction};
 use serde_json::{json, Value};
 
 fn sign() -> Value {
@@ -82,20 +82,4 @@ fn spec_onscreen_025_a_refusal_names_the_row() {
         let said = format!("{:?}", checked(SHOW_CARD_TOOL, card));
         assert!(said.contains("Trips take no copy"), "{said}");
     }
-}
-
-#[test]
-fn spec_onscreen_025_the_schema_and_the_tool_have_the_same_limits() {
-    let shapes = include_str!("../../../../protocol/product/areas/desk/schema.json");
-    let shapes: Value = serde_json::from_str(shapes).unwrap();
-    let most =
-        |of: &str, field: &str| shapes["$defs"][of]["properties"][field]["maxLength"].clone();
-    assert_eq!(most("ScreenTrips", "title"), limits::MAX_TITLE_CHARS);
-    assert_eq!(most("ScreenTrips", "source"), limits::MAX_SOURCE_CHARS);
-    assert_eq!(most("TripRow", "line"), limits::MAX_LINE_CHARS);
-    assert_eq!(most("TripRow", "text"), limits::MAX_ROW_CHARS);
-    assert_eq!(most("TripRow", "time"), limits::MAX_TIME_CHARS);
-    assert_eq!(most("TripRow", "note"), limits::MAX_TIME_CHARS);
-    let rows = &shapes["$defs"]["ScreenTrips"]["properties"]["rows"];
-    assert_eq!(rows["maxItems"], limits::MAX_ROWS);
 }

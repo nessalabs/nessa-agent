@@ -151,48 +151,10 @@ fn spec_onscreen_021_a_guess_that_teaches_nothing_is_refused() {
 }
 
 #[test]
-fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_limits() {
-    use nessa_workspace_windows::drawing as limits;
+fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_names() {
     let shapes = include_str!("../../../../protocol/product/areas/desk/schema.json");
     let shapes: Value = serde_json::from_str(shapes).unwrap();
     let at = |path: &str| shapes.pointer(&format!("/$defs/{path}")).unwrap().clone();
-    let of = |shape: &str, part: &str| at(&format!("{shape}/properties/{part}"));
-    for (limit, most) in [
-        (of("ScreenAction", "marks/maxItems"), limits::MAX_MARKS),
-        (of("ScreenDrawing", "parts/maxItems"), limits::MAX_PARTS),
-        (of("ScreenDrawing", "steps/maxItems"), limits::MAX_STEPS),
-        (of("DrawnPart", "points/maxItems"), limits::MAX_POINTS),
-        (of("DrawnPart", "name/maxLength"), limits::MAX_WORD_CHARS),
-        (of("DrawnPart", "word/maxLength"), limits::MAX_WORD_CHARS),
-        (of("ScreenMark", "label/maxLength"), limits::MAX_WORD_CHARS),
-        (of("DrawingStep", "text/maxLength"), limits::MAX_STEP_CHARS),
-        (
-            of("DrawingStep", "hidden/items/maxLength"),
-            limits::MAX_WORD_CHARS,
-        ),
-        (
-            of("DrawnMove", "names/items/maxLength"),
-            limits::MAX_WORD_CHARS,
-        ),
-        (of("DrawnHeight", "name/maxLength"), limits::MAX_WORD_CHARS),
-        (of("DrawnMove", "x/maximum"), limits::WIDTH as usize),
-        (of("DrawnMove", "y/maximum"), limits::HEIGHT as usize),
-        (of("DrawnHeight", "height/maximum"), limits::HEIGHT as usize),
-        (
-            of("DrawnGuess", "within/maximum"),
-            limits::MAX_WITHIN as usize,
-        ),
-        (of("DrawnGuess", "answer/maximum"), limits::WIDTH as usize),
-        (of("DrawnGuess", "right/maxLength"), limits::MAX_STEP_CHARS),
-        (of("DrawnGuess", "low/maxLength"), limits::MAX_STEP_CHARS),
-        (of("DrawnGuess", "high/maxLength"), limits::MAX_STEP_CHARS),
-        (of("ScreenSpot", "x/maximum"), limits::SPOTS as usize),
-        (of("ScreenSpot", "y/maximum"), limits::SPOTS as usize),
-        (of("DrawnSpot", "x/maximum"), limits::WIDTH as usize),
-        (of("DrawnSpot", "y/maximum"), limits::HEIGHT as usize),
-    ] {
-        assert_eq!(limit, most);
-    }
     for (shape, names) in [
         (
             "ScreenMarkKind",
