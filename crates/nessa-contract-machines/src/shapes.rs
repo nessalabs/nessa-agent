@@ -4318,6 +4318,12 @@ pub struct PhoneAlertsRemoveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeSettingsChange {
+    pub request_id: String,
+    pub share_disk_space: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeSettings {
     pub share_disk_space: bool,
 }
