@@ -1214,7 +1214,10 @@ async fn spec_onscreen_007_a_message_sent_again_inside_the_gateway_keeps_its_fie
     let execution = "ask".to_owned();
     assert_eq!(
         ended,
-        Some(nessa_workspace_windows::ScreenTold::Ended { execution })
+        Some(nessa_workspace_windows::ScreenTold::Ended {
+            execution,
+            ask: None
+        })
     );
     drop(panel);
 }

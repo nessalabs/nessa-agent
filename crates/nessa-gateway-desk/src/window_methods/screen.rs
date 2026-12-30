@@ -17,6 +17,7 @@ pub(super) fn screen_answered(params: WindowAnswerScreenParams) -> Option<Screen
     match (params.outcome, params.field, params.code) {
         (ScreenOutcome::Read, Some(read), None) => Some(ScreenAnswer::Read(field(read))),
         (ScreenOutcome::Typed, Some(read), None) => Some(ScreenAnswer::Typed(field(read))),
+        (ScreenOutcome::Shown, None, None) => Some(ScreenAnswer::Shown),
         (ScreenOutcome::Refused, None, Some(code)) => Some(ScreenAnswer::Refused {
             code: code.as_str(),
         }),

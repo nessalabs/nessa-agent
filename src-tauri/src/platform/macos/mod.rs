@@ -3,6 +3,7 @@ mod install;
 mod live_resize;
 mod overlay;
 mod provider_login;
+mod quiet_panel;
 mod trackpad_tap;
 mod traffic_lights;
 mod vibrancy;
@@ -96,6 +97,10 @@ impl Host for Macos {
         native.setCollectionBehavior(
             native.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
+    }
+
+    fn take_clicks_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
+        quiet_panel::take_clicks_quietly(window)
     }
 
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {

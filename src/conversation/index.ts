@@ -48,7 +48,7 @@ export {
   createChatApprovals,
   type ChatApprovals,
 } from "./ui/access-approvals"
-export { waitsOnPerson } from "./adapters/store/asks"
+export { followOwnerAsks, waitsOnPerson } from "./adapters/store/asks"
 export { useOwnerAsks } from "./ui/use-owner-asks"
 export type { OwnerAskAccessView, OwnerAskView } from "./model/owner-ask"
 export { isScreeningAsk, screeningLabel, undoLabels } from "./model/owner-ask"
@@ -147,7 +147,7 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations } from "./adapters/store/slice"
-export { sendAsk, type AskPicture } from "./adapters/store/ask"
+export { answerAsk, sendAsk, type AskPicture } from "./adapters/store/ask"
 export {
   conversationTabSnapshot,
   parseConversationTabSnapshot,

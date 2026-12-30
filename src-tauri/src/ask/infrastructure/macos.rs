@@ -23,6 +23,7 @@ use tokio::sync::oneshot;
 use super::HeldNow;
 use crate::ask::application::{Picture, ScreenCamera, Takes};
 use crate::ask::domain::{AskKeys, Modifiers, NoPicture};
+use crate::card::domain::Point;
 use crate::host_log;
 
 const LONGEST_SIDE: f64 = 2_048.0;
@@ -50,7 +51,7 @@ pub(crate) fn presses() -> u32 {
     )
 }
 
-pub fn held(keys: AskKeys) -> HeldNow {
+pub(super) fn held(keys: AskKeys) -> HeldNow {
     autoreleasepool(|_| {
         let down = down();
         let is_taken = down.control && down.option && voice_over_owns(keys);
@@ -80,8 +81,9 @@ fn holds(frame: CGRect, at: CGPoint) -> bool {
         && at.y < frame.origin.y + frame.size.height
 }
 
-fn pointer() -> Option<CGPoint> {
-    CGEvent::new(None).map(|event| CGEvent::location(Some(&event)))
+pub(crate) fn pointer() -> Option<Point> {
+    let CGPoint { x, y } = CGEvent::new(None).map(|event| CGEvent::location(Some(&event)))?;
+    Some(Point { x, y })
 }
 
 fn display_at(
@@ -158,8 +160,12 @@ impl ScreenCamera for ScreenCaptureKit {
         CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
     }
 
-    fn take(&self) -> Takes {
-        let pointer = pointer();
+    fn pointer(&self) -> Option<Point> {
+        pointer()
+    }
+
+    fn take(&self, pointer: Option<Point>) -> Takes {
+        let pointer = pointer.map(|Point { x, y }| CGPoint { x, y });
         let (answer, answered) = oneshot::channel();
         let answer = Cell::new(Some(answer));
         let found = RcBlock::new(

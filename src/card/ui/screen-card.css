@@ -1,0 +1,262 @@
+html:has(.screen-card-page),
+html:has(.screen-card-page) body {
+  overflow: hidden;
+  background: transparent;
+}
+
+.screen-card-page {
+  --screen-card-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --screen-card-mark: #ef5562;
+  position: fixed;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen-card {
+  position: absolute;
+  width: max-content;
+  max-width: 340px;
+  gap: 11px;
+  padding: 13px 16px;
+  border-radius: 22px;
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 1px 2px #00000033,
+    0 14px 36px #00000040;
+}
+
+.screen-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.screen-card .screen-card-quiet {
+  color: var(--muted-foreground);
+}
+
+.screen-card,
+.screen-card-pointer {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.screen-card {
+  transform: scale(0.96);
+}
+
+.screen-card-in[data-in] .screen-card,
+.screen-card-in[data-in] .screen-card-pointer {
+  opacity: 1;
+  transition:
+    opacity 180ms var(--screen-card-ease),
+    transform 180ms var(--screen-card-ease);
+}
+
+.screen-card-in[data-in] .screen-card {
+  transform: none;
+}
+
+.screen-card-pointer {
+  position: absolute;
+  z-index: 1;
+  margin: -4px 0 0 -4px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px #00000044);
+  transform-origin: 4px 4px;
+  pointer-events: none;
+}
+
+.screen-card-pointer-edge {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 7.5;
+}
+
+.screen-card-pointer-fill {
+  fill: var(--screen-card-mark);
+  stroke: var(--screen-card-mark);
+  stroke-width: 4;
+}
+
+.screen-card-choices {
+  position: relative;
+  display: grid;
+}
+
+.screen-card-choices button {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  align-content: center;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  transition: transform 160ms var(--screen-card-ease);
+}
+
+.screen-card-choices .screen-card-quiet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.screen-card-choices button > span:first-child {
+  font-weight: 500;
+}
+
+.screen-card-choices:not([data-track]) {
+  width: 328px;
+  margin: 0 -10px -5px;
+}
+
+.screen-card-choices[data-track] {
+  margin: 0 -4px -1px;
+  padding: 3px;
+  border-radius: 15px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.screen-card-choices[data-track] button {
+  min-width: 58px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  justify-items: center;
+  white-space: nowrap;
+}
+
+.screen-card-choices:has(button:active:not(:disabled)) {
+  --screen-card-press: 0.97;
+}
+
+.screen-card-choices i {
+  position: absolute;
+  transform: scale(var(--screen-card-press, 1));
+  top: 0;
+  left: 0;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  opacity: 0;
+  transition:
+    translate 180ms var(--screen-card-ease),
+    transform 160ms var(--screen-card-ease),
+    opacity 140ms ease,
+    background-color 140ms ease;
+}
+
+.screen-card-choices[data-track] i {
+  border-radius: 12px;
+}
+
+.screen-card-choices i[data-on] {
+  opacity: 1;
+}
+
+.screen-card-choices i[data-on="picked"] {
+  background: var(--foreground);
+}
+
+.screen-card-choices button[data-picked],
+.screen-card-choices button[data-picked] .screen-card-quiet {
+  color: var(--background);
+  transition:
+    color 140ms ease,
+    transform 160ms var(--screen-card-ease);
+}
+
+.screen-card-choices button:disabled:not([data-picked]) {
+  opacity: 0.45;
+}
+
+.screen-card-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.screen-card-copy p {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}
+
+.screen-card-copy button {
+  min-width: 100px;
+}
+
+.screen-card-choices + .screen-card-quiet {
+  margin-top: 5px;
+}
+
+.screen-card-close {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--foreground) 22%, var(--card));
+  color: var(--foreground);
+  box-shadow: 0 1px 4px #00000055;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 140ms ease,
+    transform 140ms var(--screen-card-ease);
+}
+
+.screen-card-close[data-left] {
+  right: auto;
+  left: -9px;
+}
+
+.screen-card-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.screen-card[data-over] .screen-card-close,
+.screen-card-close:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.screen-card[data-over] .screen-card-close:active,
+.screen-card-choices button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.screen-card button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-card,
+  .screen-card[data-over] .screen-card-close:active,
+  .screen-card-close,
+  .screen-card-choices button:active:not(:disabled),
+  .screen-card-choices i {
+    transform: none;
+  }
+
+  .screen-card-choices i {
+    transition: opacity 140ms ease;
+  }
+}
