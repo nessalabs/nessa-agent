@@ -1,7 +1,7 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
@@ -10,13 +10,16 @@ use crate::voice::application::{
 };
 
 pub struct DurableVoiceAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableVoiceAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 }
 
@@ -160,21 +163,14 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
 impl VoiceAudit for DurableVoiceAudit {
     fn record(&self, record: &VoiceRecord) -> Result<(), AuditUnavailable> {
         let (phase, mut value) = stored(record);
-        create_directory(&self.directory).map_err(|_| AuditUnavailable)?;
         let id = format!("voice-{}-{phase}", record.operation_id);
         if let Value::Object(fields) = &mut value {
             fields.insert("recordId".into(), json!(id));
             fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
         }
-        let mut file = PrivateTempFile::new_in(&self.directory).map_err(|_| AuditUnavailable)?;
-        serde_json::to_writer(file.as_file_mut(), &value).map_err(|_| AuditUnavailable)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .and_then(|_| file.as_file().sync_all())
+        self.audit
+            .publish_json(&id, &value)
             .map_err(|_| AuditUnavailable)?;
-        file.publish(&self.directory.join(format!("{id}.json")))
-            .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
         Run::here().raise(fact(record));
         Ok(())
     }

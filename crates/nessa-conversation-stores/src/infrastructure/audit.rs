@@ -8,7 +8,8 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{
-    create_directory, open, physical_operation::Worker, sync_directory, OpenMode, PrivateTempFile,
+    create_directory, open, physical_operation::Worker, publish_private_bytes_unsynced,
+    sync_directory, OpenMode, PrivateTempFile, PublishOutcome,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -76,20 +77,16 @@ impl ExecutionAuditFileWriter for PrivateExecutionAuditFileWriter {
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(_) => return Err(AgentError::AuditFailure),
         }
-        let mut file = PrivateTempFile::new_in(directory).map_err(|_| AgentError::AuditFailure)?;
-        file.as_file_mut()
-            .write_all(bytes)
-            .map_err(|_| AgentError::AuditFailure)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .map_err(|_| AgentError::AuditFailure)?;
-        file.as_file()
-            .sync_all()
-            .map_err(|_| AgentError::AuditFailure)?;
-        match file.publish(path) {
-            Ok(()) => sync_directory(directory).map_err(|_| AgentError::AuditFailure),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => acknowledge(),
-            Err(_) => Err(AgentError::AuditFailure),
+        let mut payload = Vec::with_capacity(bytes.len() + 1);
+        payload.extend_from_slice(bytes);
+        payload.push(b'\n');
+        match publish_private_bytes_unsynced(directory, path, &payload)
+            .map_err(|_| AgentError::AuditFailure)?
+        {
+            PublishOutcome::Published => {
+                sync_directory(directory).map_err(|_| AgentError::AuditFailure)
+            }
+            PublishOutcome::AlreadyExists => acknowledge(),
         }
     }
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), AgentError> {

@@ -22,6 +22,7 @@ owns the #324 ordering table and platform evidence boundaries.
 | Path | Responsibility |
 | --- | --- |
 | `src/lib.rs` | Crate documentation, module declarations, path-based private-storage API, and the exact reservation-name syntax classifier. |
+| `src/audit_log.rs` | Shared durable private-file audit writer (`PrivateAuditDir`, `AuditWriteMode`, `PublishOutcome`, path-based and beneath-root atomic JSON/byte staging, `sync_all`, exclusive publish or replace, directory sync, and destination/record-ID validation); bounded contexts keep their own audit ports, schemas, clocks, and retention policies. |
 | `src/physical_operation.rs` | Default-off `physical-operation` capability: one-slot Worker admission, synchronous Admission submission and private Job captured cleanup; adapter-owned typed mappings remain with consumers. |
 | `src/physical_operation/tests.rs` | Central admission, executor, cancellation and ordinary call/capture fault contracts. |
 | `tests/support/physical_operation.rs` | Source-included cfg(test)-only actual adapter capture observations and OS watchdog fixtures; no execution/admission policy. |

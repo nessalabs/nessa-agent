@@ -1,8 +1,8 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_publish::application::{
     AuditRecord, AuditUnavailable, By, CardAnswer, Found, Outcome, PageAct, PagesAudit,
 };
@@ -11,17 +11,19 @@ use serde_json::{json, Value};
 
 #[derive(Clone)]
 pub struct DurablePagesAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
 impl DurablePagesAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 
     fn write(&self, record: &AuditRecord) -> std::io::Result<()> {
-        create_directory(&self.directory)?;
         let id = format!("page-{}", uuid::Uuid::new_v4().simple());
         let body = json!({
             "recordId": id,
@@ -48,12 +50,8 @@ impl DurablePagesAudit {
             "act": act(&record.act),
             "outcome": outcome(&record.outcome),
         });
-        let mut file = PrivateTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(file.as_file_mut(), &body)?;
-        file.as_file_mut().write_all(b"\n")?;
-        file.as_file().sync_all()?;
-        file.publish(&self.directory.join(format!("{id}.json")))?;
-        sync_directory(&self.directory)
+        self.audit.publish_json(&id, &body)?;
+        Ok(())
     }
 }
 

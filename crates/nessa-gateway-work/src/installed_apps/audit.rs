@@ -1,7 +1,7 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::{PrivateAuditDir, PublishOutcome};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
@@ -12,13 +12,16 @@ use nessa_installed_apps::application::{
 };
 
 pub struct DurableAppsAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableAppsAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 }
 
@@ -339,27 +342,22 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
 impl AppsAudit for DurableAppsAudit {
     fn record(&self, record: &AppsRecord) -> Result<(), AuditUnavailable> {
         let (phase, mut value) = stored(record);
-        create_directory(&self.directory).map_err(|_| AuditUnavailable)?;
         let id = format!("app-{}-{phase}", record.operation_id);
         if let Value::Object(fields) = &mut value {
             fields.insert("recordId".into(), json!(id));
             fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
         }
-        let mut file = PrivateTempFile::new_in(&self.directory).map_err(|_| AuditUnavailable)?;
-        serde_json::to_writer(file.as_file_mut(), &value).map_err(|_| AuditUnavailable)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .and_then(|_| file.as_file().sync_all())
-            .map_err(|_| AuditUnavailable)?;
-        let path = self.directory.join(format!("{id}.json"));
-        match file.publish(&path) {
-            Ok(()) => {}
-            Err(error)
-                if error.kind() == std::io::ErrorKind::AlreadyExists
-                    && same_record(&path, phase, &value) => {}
-            Err(_) => return Err(AuditUnavailable),
+        let path = self.audit.record_path(&id).map_err(|_| AuditUnavailable)?;
+        match self
+            .audit
+            .publish_json_unsynced(&id, &value)
+            .map_err(|_| AuditUnavailable)?
+        {
+            PublishOutcome::Published => {}
+            PublishOutcome::AlreadyExists if same_record(&path, phase, &value) => {}
+            PublishOutcome::AlreadyExists => return Err(AuditUnavailable),
         }
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
+        self.audit.sync().map_err(|_| AuditUnavailable)?;
         Run::here().raise(fact(record));
         Ok(())
     }

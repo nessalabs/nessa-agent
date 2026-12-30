@@ -6,17 +6,17 @@ use crate::{
     domain::{Attachment, Caller, Hold, HoldState, UploadTicket},
 };
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 pub struct DurableAttachmentAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
     write: Arc<Semaphore>,
     #[cfg(test)]
@@ -26,9 +26,9 @@ pub struct DurableAttachmentAudit {
 }
 impl DurableAttachmentAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, AuditUnavailable> {
-        create_directory(&directory).map_err(|_| AuditUnavailable)?;
+        let audit = PrivateAuditDir::open(directory).map_err(|_| AuditUnavailable)?;
         Ok(Self {
-            directory,
+            audit,
             clock,
             write: Arc::new(Semaphore::new(1)),
             #[cfg(test)]
@@ -75,7 +75,7 @@ impl AttachmentAudit for DurableAttachmentAudit {
         let fact = fact(&record);
         value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
-        let directory = self.directory.clone();
+        let audit = self.audit.clone();
         let write = Arc::clone(&self.write);
         #[cfg(test)]
         let writes_started = Arc::clone(&self.writes_started);
@@ -98,12 +98,7 @@ impl AttachmentAudit for DurableAttachmentAudit {
                             .unwrap_or_else(|poisoned| poisoned.into_inner());
                     }
                 }
-                let mut file = PrivateTempFile::new_in(&directory)?;
-                serde_json::to_writer(file.as_file_mut(), &value)?;
-                file.as_file_mut().write_all(b"\n")?;
-                file.as_file().sync_all()?;
-                file.persist(&directory.join(format!("{id}.json")))?;
-                sync_directory(&directory)?;
+                audit.replace_json(&id, &value)?;
                 Run::here().raise(fact);
                 Ok::<_, std::io::Error>(())
             })

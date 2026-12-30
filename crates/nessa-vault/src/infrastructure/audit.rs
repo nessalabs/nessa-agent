@@ -3,10 +3,12 @@ use crate::{
     contract,
     domain::Failure,
 };
-use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_local_storage::{
+    create_directory, open, sync_directory, write_private_bytes, AuditWriteMode, OpenMode,
+};
 use serde::{Deserialize, Serialize};
 use std::{
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -107,11 +109,8 @@ impl Audit for FileAudit {
         if bytes.len() > 2_097_152 {
             return Err(Failure::AuditUnavailable);
         }
-        let mut temp = PrivateTempFile::new_in(&self.directory).map_err(problem)?;
-        temp.as_file_mut().write_all(&bytes).map_err(problem)?;
-        temp.as_file().sync_all().map_err(problem)?;
-        temp.persist(&path).map_err(problem)?;
-        sync_directory(&self.directory).map_err(problem)
+        write_private_bytes(&self.directory, &path, &bytes, AuditWriteMode::Replace)
+            .map_err(problem)
     }
 }
 fn undamaged(bytes: &[u8]) -> Option<Vec<Stored>> {
