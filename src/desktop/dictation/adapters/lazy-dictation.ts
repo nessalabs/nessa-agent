@@ -2,10 +2,10 @@ import type {
   DictationController,
   DictationSnapshot,
 } from "../../../dictation/application/dictation-controller"
-import { nothingHeard } from "../../../dictation/model/dictation"
+import { nothingHeard, type SpeechModelState } from "../../../dictation/model/dictation"
 import type { WindowDictation } from "../ui/dictation-context"
 
-const idleSnapshot: DictationSnapshot = {
+const initialSnapshot: DictationSnapshot = {
   phase: "idle",
   sessionId: null,
   heard: nothingHeard,
@@ -20,11 +20,14 @@ type LoadedController = Pick<
 
 export function lazyDictation({
   load,
+  readModel,
   tell,
 }: {
   load: () => Promise<LoadedController>
+  readModel?: () => Promise<SpeechModelState | null>
   tell?: (notice: { readonly title: string; readonly body: string }) => void
 }): WindowDictation["controller"] {
+  let idleSnapshot: DictationSnapshot = initialSnapshot
   let real: LoadedController | null = null
   let loading: Promise<LoadedController> | null = null
   let pending: { readonly sessionId: string; readonly at: number } | null = null
@@ -33,6 +36,17 @@ export function lazyDictation({
 
   const notify = () => {
     for (const listener of [...listeners]) listener()
+  }
+
+  if (readModel) {
+    void readModel().then(
+      (model) => {
+        if (real || !model) return
+        idleSnapshot = { ...idleSnapshot, model }
+        notify()
+      },
+      () => {},
+    )
   }
 
   const attach = (controller: LoadedController) => {
@@ -108,6 +122,16 @@ export function lazyDictation({
       return () => {
         if (!shown.delete(entry)) return
         entry.release?.()
+        if (pending?.sessionId === sessionId) {
+          let stillShown = false
+          for (const other of shown) {
+            if (other.sessionId === sessionId) {
+              stillShown = true
+              break
+            }
+          }
+          if (!stillShown) pending = null
+        }
       }
     },
     leave: (sessionId) => {

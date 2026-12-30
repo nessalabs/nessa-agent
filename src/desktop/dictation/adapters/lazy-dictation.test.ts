@@ -123,4 +123,62 @@ describe("lazyDictation", () => {
       errorSpy.mockRestore()
     }
   })
+
+  it("cancels a queued press when its last visible composer unmounts while loading, but keeps it when another stays mounted", async () => {
+    const fake = fakeController()
+    let resolveLoad!: (controller: typeof fake.controller) => void
+    const load = vi.fn(
+      () =>
+        new Promise<typeof fake.controller>((resolve) => {
+          resolveLoad = resolve
+        }),
+    )
+    const dictation = lazyDictation({ load })
+
+    const first = dictation.show("chat-1")
+    const second = dictation.show("chat-1")
+    dictation.press("chat-1", 2)
+    first()
+    second()
+    resolveLoad(fake.controller)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(fake.controller.press).not.toHaveBeenCalled()
+  })
+
+  it("keeps a queued press when one of two composers for the same session unmounts while loading", async () => {
+    const fake = fakeController()
+    let resolveLoad!: (controller: typeof fake.controller) => void
+    const load = vi.fn(
+      () =>
+        new Promise<typeof fake.controller>((resolve) => {
+          resolveLoad = resolve
+        }),
+    )
+    const dictation = lazyDictation({ load })
+
+    const first = dictation.show("chat-1")
+    const second = dictation.show("chat-1")
+    dictation.press("chat-1", 2)
+    first()
+    resolveLoad(fake.controller)
+    await vi.waitFor(() => expect(fake.presses).toEqual([{ sessionId: "chat-1", at: 2 }]))
+    second()
+  })
+
+  it("exposes pre-press model readiness via readModel without loading the controller", async () => {
+    const fake = fakeController()
+    const load = vi.fn(async () => fake.controller)
+    const listener = vi.fn()
+    const dictation = lazyDictation({
+      load,
+      readModel: async () => ({ kind: "ready" }),
+    })
+    dictation.subscribe(listener)
+
+    await vi.waitFor(() => expect(dictation.snapshot().model).toEqual({ kind: "ready" }))
+    expect(load).not.toHaveBeenCalled()
+    expect(listener).toHaveBeenCalled()
+  })
 })

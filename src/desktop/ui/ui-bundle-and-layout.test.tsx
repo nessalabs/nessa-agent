@@ -8,11 +8,10 @@ import { afterEach, expect, it, vi } from "vitest"
 import { issuesReducer } from "../issues"
 import type { ProjectTab } from "../issues/model/project-tabs"
 import { TabStrip } from "../issues/ui/tab-strip"
-import type { ComposerModel } from "../model/composer-options"
 import { workspaceReducer } from "../workspace"
 import { fakeSource, testStore } from "../workspace/testing"
 import { WorkspacePanel } from "../workspace/ui/chrome/right-panel"
-import { ComposerModelPicker } from "./catalogue-model-picker"
+import { LazyModelLevelPicker } from "./catalogue-model-picker"
 
 const mounted: { root: Root; host: HTMLElement }[] = []
 
@@ -52,19 +51,31 @@ it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightw
   expect(source).not.toMatch(/import\s*\{[^}]*\bModelLevelPicker\b[^}]*\}\s*from/)
   expect(source).toContain('import("@nessa-ui/react/model-level-picker")')
 
-  const models: ComposerModel[] = [
-    {
-      provider: "anthropic",
-      modelId: "claude-sonnet",
-      displayName: "Claude Sonnet",
-      fastMode: true,
-      maxContextWindowTokens: 200_000,
-      reasoning: {
-        effortLevels: ["low", "high"],
-        startLevels: ["low", "high"],
-      },
+  type PickerModule = typeof import("@nessa-ui/react/model-level-picker")
+  const realModule = await import("@nessa-ui/react/model-level-picker")
+  let loadedModule: PickerModule | undefined
+  let resolveLoad!: (mod: PickerModule) => void
+  const listeners = new Set<() => void>()
+  const request = vi.fn(
+    () =>
+      new Promise<PickerModule>((resolve) => {
+        resolveLoad = (mod) => {
+          loadedModule = mod
+          for (const listener of [...listeners]) listener()
+          resolve(mod)
+        }
+      }),
+  )
+  const code = {
+    request,
+    loaded: () => loadedModule,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
-  ]
+  }
 
   const host = document.createElement("div")
   document.body.appendChild(host)
@@ -73,12 +84,28 @@ it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightw
 
   await act(async () => {
     root.render(
-      <ComposerModelPicker
-        models={models}
-        value={{ provider: "anthropic", modelId: "claude-sonnet" }}
-        thinking="high"
-        onThinkingChange={() => {}}
-        fast={{ pressed: true, onPressedChange: () => {} }}
+      <LazyModelLevelPicker
+        code={code}
+        groups={[
+          {
+            id: "anthropic",
+            label: "Anthropic",
+            models: [
+              {
+                id: "claude-sonnet",
+                label: "Claude Sonnet",
+                shortLabel: "Sonnet",
+                levels: [
+                  { value: "low", label: "Low" },
+                  { value: "high", label: "High" },
+                ],
+              },
+            ],
+          },
+        ]}
+        value={{ providerId: "anthropic", modelId: "claude-sonnet" }}
+        levelFor={() => "high"}
+        fast={{ available: true, pressed: true, onPressedChange: () => {} }}
         className="test-picker"
         side="top"
         align="end"
@@ -95,10 +122,28 @@ it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightw
   expect(
     trigger?.querySelector('[data-slot="model-level-picker-trigger-fast"]'),
   ).not.toBeNull()
+  expect(request).not.toHaveBeenCalled()
   expect(document.querySelector('[data-slot="model-level-picker"]')).toBeNull()
 
   await act(async () => {
-    trigger?.click()
+    trigger?.focus()
+  })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(trigger)
+
+  await act(async () => {
+    resolveLoad(realModule)
+  })
+  const currentTrigger = host.querySelector<HTMLButtonElement>(
+    '[data-slot="model-level-picker-trigger"]',
+  )
+  expect(currentTrigger).not.toBeNull()
+  expect(currentTrigger).not.toBe(trigger)
+  expect(document.activeElement).toBe(currentTrigger)
+  expect(document.querySelector('[data-slot="model-level-picker"]')).toBeNull()
+
+  await act(async () => {
+    currentTrigger?.click()
   })
   await vi.waitFor(() => {
     expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()

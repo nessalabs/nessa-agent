@@ -1,5 +1,8 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -103,18 +106,31 @@ function levelPickerGroups(
   })
 }
 
+type PickerModule = typeof import("@nessa-ui/react/model-level-picker")
+
 const pickerCode = lazyCode(
   "Model picker",
   () => import("@nessa-ui/react/model-level-picker"),
 )
 
-function LazyModelLevelPicker(props: ModelLevelPickerProps) {
+export function LazyModelLevelPicker({
+  code = pickerCode,
+  ...props
+}: ModelLevelPickerProps & {
+  code?: Pick<
+    ReturnType<typeof lazyCode<PickerModule>>,
+    "request" | "loaded" | "subscribe"
+  >
+}) {
   const Loaded = useSyncExternalStore(
-    pickerCode.subscribe,
-    () => pickerCode.loaded()?.ModelLevelPicker,
+    code.subscribe,
+    () => code.loaded()?.ModelLevelPicker,
   )
   const [wantedOpen, setWantedOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const restoreFocus = useRef(false)
   const {
+    ref: forwardedRef,
     groups,
     value,
     levelFor,
@@ -128,14 +144,31 @@ function LazyModelLevelPicker(props: ModelLevelPickerProps) {
     className,
   } = props
 
+  const setTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerRef.current = node
+      if (typeof forwardedRef === "function") forwardedRef(node)
+      else if (forwardedRef) forwardedRef.current = node
+    },
+    [forwardedRef],
+  )
+
   useEffect(() => {
-    if (open === true || defaultOpen === true) void pickerCode.request().catch(() => {})
-  }, [open, defaultOpen])
+    if (open === true || defaultOpen === true) void code.request().catch(() => {})
+  }, [code, open, defaultOpen])
+
+  useLayoutEffect(() => {
+    if (!Loaded || !restoreFocus.current) return
+    restoreFocus.current = false
+    if (wantedOpen || open === true || defaultOpen === true) return
+    triggerRef.current?.focus({ preventScroll: true })
+  }, [Loaded, wantedOpen, open, defaultOpen])
 
   if (Loaded) {
     return (
       <Loaded
         {...props}
+        ref={setTriggerRef}
         defaultOpen={open === undefined ? wantedOpen || defaultOpen : defaultOpen}
         onOpenChange={(next) => {
           if (!next) setWantedOpen(false)
@@ -163,7 +196,7 @@ function LazyModelLevelPicker(props: ModelLevelPickerProps) {
 
   return (
     <button
-      ref={props.ref}
+      ref={setTriggerRef}
       type="button"
       data-slot="model-level-picker-trigger"
       data-state="closed"
@@ -178,16 +211,21 @@ function LazyModelLevelPicker(props: ModelLevelPickerProps) {
       }
       className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
       onPointerEnter={() => {
-        if (!disabled) void pickerCode.request().catch(() => {})
+        if (!disabled) void code.request().catch(() => {})
       }}
       onFocus={() => {
-        if (!disabled) void pickerCode.request().catch(() => {})
+        restoreFocus.current = true
+        if (!disabled) void code.request().catch(() => {})
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget !== null) restoreFocus.current = false
       }}
       onClick={() => {
         if (disabled) return
+        restoreFocus.current = false
         if (open === undefined) setWantedOpen(true)
         else onOpenChange?.(true)
-        void pickerCode.request().catch(() => {
+        void code.request().catch(() => {
           if (open === undefined) setWantedOpen(false)
           else onOpenChange?.(false)
         })

@@ -50,6 +50,7 @@ import {
   onCallPillPress,
   setCallPill,
   hearsSpeech,
+  readSpeechModel,
   onReviewNoticeOpened,
   reviewNoticeAccess,
   syncReviewNotices,
@@ -426,6 +427,18 @@ function startWindow(
   const dictation =
     speechAvailable || dependencies.sampleHearing
       ? lazyDictation({
+          readModel: speechAvailable
+            ? async () => {
+                const value = await readSpeechModel()
+                return value &&
+                  typeof value === "object" &&
+                  "kind" in value &&
+                  value.kind === "ready"
+                  ? { kind: "ready" as const }
+                  : null
+              }
+            : async () =>
+                (await dependencies.sampleHearing?.speech.readModel())?.state ?? null,
           load: () =>
             import("./dictation/adapters/load-dictation").then((module) =>
               module.createDesktopDictation({
