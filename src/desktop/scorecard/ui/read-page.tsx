@@ -23,11 +23,9 @@ export function ReadPage<T>({
           title="Can’t show the scorecard"
           description={refusalWords[refused]}
           action={
-            refused === "unanswered" ? (
-              <Button type="button" variant="tinted" size="sm" onClick={again}>
-                Try again
-              </Button>
-            ) : undefined
+            <Button type="button" variant="tinted" size="sm" onClick={again}>
+              Try again
+            </Button>
           }
         />
       </div>

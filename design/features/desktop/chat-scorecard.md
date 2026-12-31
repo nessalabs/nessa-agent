@@ -39,11 +39,16 @@ Nothing in the app shows these components yet, so nobody sees example data as if
 
 ## Decisions
 
-- **One interface, seven questions.** The view asks a `ScorecardSource` and draws the answer.
+- **One interface.** The view asks a `ScorecardSource` and draws the answer.
   Rejected: handing all data in as properties, which would put a whole long chat into the
   window and leave late answers to every user of the components.
 - **The backend groups, counts and searches.** Calls with the same kind and the same command or
-  file are one group. The window shows 5 groups of each kind first, then 20 more at a time.
+  file are one group. The window says how many it wants: 5 groups of each kind first, then 20 more at a time.
+- **An answer stays with its question.** "Show more" asks about the list that is shown, never about
+  a search that is still out. When a list has changed so much that its next part can't be found,
+  the backend says `moved` and the window reads it again from the top.
+- **A send has a request ID.** An answer can get lost after the chat has started. Sending the same
+  steers with the same text again uses the same ID, so that it starts one chat.
 - **"Passed later" is decided in the window** from the runs it shows. Runs come newest first, so
   every newer run is already there.
 - **The overview is read again when the chat changes. A list is not**: it would move under the
@@ -76,6 +81,10 @@ stateDiagram-v2
 | The same question is refused when asked again | The old rows stay, marked as out of date |
 | A steer that was picked leaves the list by a filter | It is no longer picked, and is not sent |
 | Sending is refused | The text and the picked steers stay |
+| The answer to a send is lost and the person tries again | The same request goes out again |
+| Cancel, Escape or another pick while a send is out | Nothing changes until its answer |
+| The next part of a list can't be found any more | The list is read again from the top |
+| Another chat is opened | Nothing of the first chat stays |
 
 ## Requirements
 
@@ -93,6 +102,8 @@ stateDiagram-v2
   Required scenarios: filter-pick-send, filtered-out-not-sent, send-refused
 - **CHATSCORE-008**: Each tab says when it is looking, when it can't be read, and when it is empty, and can try again. Escape clears a search and leaves the sending form before it closes the view.
   Required scenarios: each-state, escape-in-steps
+- **CHATSCORE-009** [property]: However sends, lost answers, refusals and cancels fall together, one send is out at most, it can't be left while it is out, and the same steers and text are always sent as the same request until it is answered.
+  Required scenarios: lost-answer, held-while-sending
 
 ## Who owns what
 
@@ -106,7 +117,7 @@ stateDiagram-v2
 
 ## Plan
 
-- [x] `state` The two pure models, explored in full.
+- [x] `state` The three pure models, explored in full.
 - [x] `ui` The components, with example data and a Lightbox page.
 - [ ] `backend` The source that reads a real chat.
 - [ ] `wire` The row in chat details and the view opened from it.
@@ -121,26 +132,57 @@ its grouping and searching show what the answers have to be.
 | Call | Gives |
 |---|---|
 | `overview(sessionId)` | How the chat stands, and the numbers. `null` for what isn't known |
-| `tools(sessionId, ask)` | The sections in the order they are shown, each with its first part |
-| `moreTools(sessionId, ask, section, cursor)` | The next 20 groups of a section |
-| `runs(sessionId, groupKey, cursor?)` | The runs of a group, newest first |
+| `tools(sessionId, ask, limit)` | The sections in the order they are shown, each with its first `limit` groups |
+| `moreTools(sessionId, ask, section, after)` | The next groups of a section |
+| `runs(sessionId, groupKey, limit)`, `moreRuns` | The runs of a group, newest first |
 | `rules(sessionId)` | The rules the chat was told, those corrected first |
-| `steers(sessionId, ask, cursor?)` | The steers that match, newest first |
+| `steers(sessionId, ask, limit)`, `moreSteers` | The steers that match, newest first |
 | `send(sessionId, send)` | Starts a chat with these steers and gives its ID |
 
-What an answer has to hold to:
+Parts of a list:
 
-- `more` is `null` when nothing is left. Its cursor names a place by key, not by a number of rows,
-  so that a new run can't shift the parts.
+- `more` is `null` when nothing is left. `left` counts items of the list, so groups and not runs.
+- `cursor` is yours: the window only hands it back. The next part must go on where the last one
+  ended, with nothing twice and nothing left out, also when a run arrives in between. Groups are
+  sorted by their number of runs, which changes, so either keep the order you first answered with,
+  or answer `moved`. The sample answers `moved` when the item isn't there any more.
+
+Tool calls:
+
+- A group is one kind and one target: the command as it was run, or the file, or the search words.
+  From the kind an agent reports: `execute` is `command`; `edit`, `delete` and `move` are `edit`;
+  `read` is `read`; `search` is `search`; everything else is `other`.
+- `isFailing` is true for a command whose newest finished run failed. A run that is still going
+  doesn't change it.
+- With `everything`, failing commands stand in the section `failing` and not in `command`. With the
+  filter `command` they stand in `command`. The filter `failed` gives the one section `failed`: each
+  group that failed at least once, those failing first.
+- `count` is the number of groups in `failing` and `failed`, and the number of runs in the others.
+- `waiting` and `running` calls count in `toolCalls` and in a group's runs. A call the person refused
+  is `not_run`, and never counts as a failure.
+- `turn` is what the person reads, so the first turn is 1.
+
+Rules, and what is missing for them:
+
+- One row for each rule, with the newest revision the chat was told.
+- **Nothing reports today that an agent followed a rule.** The gateway knows which rules it told a
+  chat. Until agents report the rest, answer `told` for each rule and `null` for `rules` in the
+  overview. Don't answer `not_used` for a rule the agent said nothing about.
+
+The rest:
+
 - Times on the person are the time a permission or a question stood open. The time the
   Decision Helper read a question first is not in it. `waitedOnYouMs` is part of `totalMs`.
-- `waiting` and `running` calls count in `toolCalls` and in a group's runs. A call the person refused is
-  `not_run`, and never counts as a failure.
-- Section `failing` holds commands whose newest finished run failed. They stand only there, not
-  also under `command`.
-- `send` marks the steers as sent only when the chat has started.
+- `days` is `null` for this chat: its steers have no limit in time.
+- `send` with a `requestId` you have seen gives the chat it started the first time. It marks the
+  steers as sent only when the chat has started.
 
 To put it into the app: provide the source at composition; put `ScorecardRow` above the Decisions
 row in `workspace/ui/chrome/chat-context.tsx`; add a `scorecard` view to
 `workspace/model/chat-details.ts`; and draw it with `ScorecardFocus` beside
 `workspace/ui/chat-views/chat-decisions.tsx`. Then write the story above.
+
+`ScorecardFocus` needs from its place: `source`, the same object on every draw; `at`, any text that
+changes when the chat's record changes, which reads the overview again; and `container`, the
+element the other views beside the chat are given. `ScorecardRow` takes the `standing` of the same
+`overview` answer.

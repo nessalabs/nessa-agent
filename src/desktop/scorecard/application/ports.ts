@@ -1,9 +1,10 @@
 import type {
+  After,
   Part,
   ScorecardOverview,
   ScorecardRule,
+  Steer,
   SteerAsk,
-  SteerList,
   SteerSend,
   ToolAsk,
   ToolGroup,
@@ -13,25 +14,29 @@ import type {
 } from "../model/scorecard"
 import type { Refusal } from "../model/latest"
 
-export type Answer<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: Refusal }
+export type Answer<T, Why = Refusal> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: Why }
+
+export type NextPart<T> = Answer<Part<T>, Refusal | "moved">
 
 export interface ScorecardSource {
   overview(sessionId: string): Promise<Answer<ScorecardOverview>>
-  tools(sessionId: string, ask: ToolAsk): Promise<Answer<readonly ToolSection[]>>
+  tools(
+    sessionId: string,
+    ask: ToolAsk,
+    limit: number,
+  ): Promise<Answer<readonly ToolSection[]>>
   moreTools(
     sessionId: string,
     ask: ToolAsk,
     section: ToolSectionId,
-    cursor: string,
-  ): Promise<Answer<Part<ToolGroup>>>
-  runs(
-    sessionId: string,
-    groupKey: string,
-    cursor?: string,
-  ): Promise<Answer<Part<ToolRun>>>
+    after: After,
+  ): Promise<NextPart<ToolGroup>>
+  runs(sessionId: string, groupKey: string, limit: number): Promise<Answer<Part<ToolRun>>>
+  moreRuns(sessionId: string, groupKey: string, after: After): Promise<NextPart<ToolRun>>
   rules(sessionId: string): Promise<Answer<readonly ScorecardRule[]>>
-  steers(sessionId: string, ask: SteerAsk, cursor?: string): Promise<Answer<SteerList>>
+  steers(sessionId: string, ask: SteerAsk, limit: number): Promise<Answer<Part<Steer>>>
+  moreSteers(sessionId: string, ask: SteerAsk, after: After): Promise<NextPart<Steer>>
   send(
     sessionId: string,
     send: SteerSend,

@@ -10,17 +10,17 @@ import type {
   SteerAsk,
   SteerDays,
   SteerKind,
-  SteerList,
   SteerPlace,
 } from "../model/scorecard"
-import { chatSteers } from "../model/scorecard"
+import { chatSteers, moreAtOnce, type Part } from "../model/scorecard"
 import { placeNames, steerNames } from "../model/words"
 import { PartedList } from "./parted-list"
 import { ReadPage } from "./read-page"
-import { SendSteers } from "./send-steers"
+import { SendSteers, type LeaveForm } from "./send-steers"
 import { SteerRow } from "./steer-row"
-import { useLatest } from "./use-latest"
+import { askedWith, useLatest } from "./use-latest"
 import { useParts } from "./use-parts"
+import { useSend } from "./use-send"
 
 const kinds: readonly ChoiceOption<SteerKind | "any">[] = [
   { id: "any", label: "Any kind" },
@@ -44,13 +44,22 @@ export interface SteersProps {
 
 export function SteersTab({
   projectName,
+  ask,
+  onAsk,
   ...props
-}: SteersProps & { projectName: string }) {
+}: SteersProps & {
+  projectName: string
+  ask: SteerAsk
+  onAsk: (ask: SteerAsk) => void
+  leaveForm: LeaveForm
+}) {
   const { source, sessionId } = props
-  const [ask, setAsk] = useState<SteerAsk>(chatSteers)
   const read = useLatest(
     JSON.stringify(ask),
-    useCallback(() => source.steers(sessionId, ask), [source, sessionId, ask]),
+    useCallback(
+      async () => askedWith(ask, await source.steers(sessionId, ask, moreAtOnce)),
+      [source, sessionId, ask],
+    ),
   )
   const names = placeNames(projectName)
   const filters = (
@@ -63,7 +72,9 @@ export function SteersTab({
           id,
           label: names[id],
         }))}
-        onChange={(place) => setAsk(place === "chat" ? chatSteers : { ...ask, place })}
+        onChange={(place) =>
+          onAsk(place === "chat" ? chatSteers : { ...ask, place, days: ask.days ?? 30 })
+        }
       />
       {ask.place === "chat" ? null : (
         <>
@@ -72,21 +83,22 @@ export function SteersTab({
             align="start"
             value={ask.kind}
             options={kinds}
-            onChange={(kind) => setAsk({ ...ask, kind })}
+            onChange={(kind) => onAsk({ ...ask, kind })}
           />
           <ChoiceMenu
             label="From"
             align="start"
             value={ask.days === 7 ? "7" : "30"}
             options={days}
-            onChange={(next) => setAsk({ ...ask, days: next === "7" ? 7 : 30 })}
+            onChange={(next) => onAsk({ ...ask, days: next === "7" ? 7 : 30 })}
           />
           <Button
             type="button"
             variant={ask.isUnsentOnly ? "secondary" : "ghost"}
             size="sm"
+            className="scorecard-unsent"
             aria-pressed={ask.isUnsentOnly}
-            onClick={() => setAsk({ ...ask, isUnsentOnly: !ask.isUnsentOnly })}
+            onClick={() => onAsk({ ...ask, isUnsentOnly: !ask.isUnsentOnly })}
           >
             Not sent yet
           </Button>
@@ -104,8 +116,9 @@ export function SteersTab({
   return (
     <Steers
       {...props}
-      ask={ask}
-      list={read.value}
+      ask={read.value.ask}
+      first={read.value.answer}
+      onMoved={read.again}
       isWaiting={read.isWaiting}
       stale={read.refused === null ? null : <ReadPage read={read}>{() => null}</ReadPage>}
       filters={filters}
@@ -120,33 +133,37 @@ function Steers({
   steersCommand,
   onOpenChat,
   ask,
-  list,
+  first,
+  onMoved,
+  leaveForm,
   isWaiting,
   stale,
   filters,
 }: SteersProps & {
   ask: SteerAsk
-  list: SteerList
+  first: Part<Steer>
+  onMoved: () => void
+  leaveForm: LeaveForm
   isWaiting: boolean
   stale: React.ReactNode
   filters: React.ReactNode
 }) {
   const now = useNow(60_000)
   const parts = useParts<Steer>(
-    list.steers,
+    first,
     useCallback(
-      async (cursor) => {
-        const answer = await source.steers(sessionId, ask, cursor)
-        return answer.ok ? { ok: true, value: answer.value.steers } : answer
-      },
+      (after) => source.moreSteers(sessionId, ask, after),
       [source, sessionId, ask],
     ),
+    onMoved,
   )
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [open, setOpen] = useState<string>()
+  const sender = useSend((send) => source.send(sessionId, send), onOpenChat)
+  const isSending = sender.state === "sending"
   const { items } = parts
   const listed = new Set(items.map(({ id }) => id))
-  if ([...picked].some((id) => !listed.has(id)))
+  if (!isSending && [...picked].some((id) => !listed.has(id)))
     setPicked(new Set([...picked].filter((id) => listed.has(id))))
   const chosen = items.filter(({ id }) => picked.has(id))
   const isAll = items.length > 0 && chosen.length === items.length
@@ -159,6 +176,7 @@ function Steers({
               className="scorecard-check"
               aria-label="Select all"
               checked={isAll}
+              disabled={isSending}
               indeterminate={chosen.length > 0 && !isAll}
               onChange={() => setPicked(isAll ? new Set() : listed)}
             />
@@ -168,9 +186,7 @@ function Steers({
         {stale}
         {items.length === 0 ? (
           <p className="scorecard-note" role="status">
-            {ask.isUnsentOnly
-              ? "Nothing new. An agent already has these."
-              : "No steers here."}
+            {ask.isUnsentOnly ? "Nothing here that you haven’t sent." : "No steers here."}
           </p>
         ) : (
           <div aria-busy={isWaiting || undefined}>
@@ -184,6 +200,7 @@ function Steers({
                   steer={steer}
                   now={now}
                   isPicked={picked.has(steer.id)}
+                  isHeld={isSending}
                   isOpen={open === steer.id}
                   onPick={(isPicked) => {
                     const next = new Set(picked)
@@ -198,16 +215,15 @@ function Steers({
           </div>
         )}
       </div>
-      {chosen.length > 0 ? (
+      {chosen.length > 0 || isSending ? (
         <SendSteers
           steerIds={chosen.map(({ id }) => id)}
           place={ask.place}
-          sentBefore={list.sentBefore}
           isWaiting={isWaiting}
           agents={agents}
           steersCommand={steersCommand}
-          onSend={(send) => source.send(sessionId, send)}
-          onOpenChat={onOpenChat}
+          sender={sender}
+          leaveForm={leaveForm}
         />
       ) : null}
     </>

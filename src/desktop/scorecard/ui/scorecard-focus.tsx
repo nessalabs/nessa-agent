@@ -1,12 +1,18 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { FocusView } from "@nessa-ui/react/focus-view"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import {
+  SegmentedControl,
+  SegmentedControlOption,
+} from "@nessa-ui/react/segmented-control"
+import {
+  chatSteers,
   everyTool,
   type ChatSpot,
   type ScorecardTab,
+  type SteerAsk,
   type ToolAsk,
 } from "../model/scorecard"
+import { placeNames } from "../model/words"
 import { OverviewTab } from "./overview-tab"
 import { ReadPage } from "./read-page"
 import { RulesTab } from "./rules-tab"
@@ -36,7 +42,11 @@ export interface ScorecardFocusProps extends SteersProps {
   readonly onOpenRules: () => void
 }
 
-export function ScorecardFocus({
+export function ScorecardFocus(props: ScorecardFocusProps) {
+  return <ScorecardOf key={props.sessionId} {...props} />
+}
+
+function ScorecardOf({
   chatTitle,
   projectName,
   at,
@@ -52,66 +62,79 @@ export function ScorecardFocus({
   const { source, sessionId } = steers
   const [tab, setTab] = useState(openOn)
   const [ask, setAsk] = useState<ToolAsk>(everyTool)
+  const [steerAsk, setSteerAsk] = useState<SteerAsk>(chatSteers)
+  const leaveForm = useRef<(() => void) | null>(null)
+  const about =
+    tab === "steers" ? placeNames(projectName, chatTitle)[steerAsk.place] : chatTitle
   const goTo = (next: ScorecardTab, find = "") => {
     setAsk({ ...everyTool, find })
     setTab(next)
   }
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => {
-        const next = tabs.find((each) => each === value)
-        if (next) goTo(next)
+    <FocusView
+      container={container}
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose()
       }}
-    >
-      <FocusView
-        container={container}
-        open
-        onOpenChange={(next) => {
-          if (!next) onClose()
-        }}
-        onEscapeKeyDown={(event) => {
-          const target = event.target
-          if (
-            target instanceof Element &&
-            target.closest("[data-escape-cancels], [data-clearable]")
-          )
-            event.preventDefault()
-        }}
-        title="Scorecard"
-        description={chatTitle}
-        className="scorecard-view"
-        toolbar={
-          <>
-            <TabsList variant="pill" aria-label="Scorecard" className="scorecard-tabs">
-              {tabs.map((each) => (
-                <TabsTrigger key={each} value={each}>
-                  {tabNames[each]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <span className="scorecard-chat scorecard-cut">{chatTitle}</span>
-          </>
+      onEscapeKeyDown={(event) => {
+        const { target } = event
+        if (target instanceof Element && target.closest("[data-clearable]"))
+          event.preventDefault()
+        else if (leaveForm.current) {
+          event.preventDefault()
+          leaveForm.current()
         }
-      >
-        <TabsContent value="overview" className="scorecard-page">
-          <Overview
-            {...{ source, sessionId, at, onOpenChanges, onBackToChat }}
-            onTab={goTo}
-            onFindCalls={(command) => goTo("tools", command)}
-          />
-        </TabsContent>
-        <TabsContent value="tools" className="scorecard-page">
-          <ToolsTab {...{ source, sessionId, ask, onShowInChat }} onAsk={setAsk} />
-        </TabsContent>
-        <TabsContent value="rules" className="scorecard-page">
-          <Rules {...{ source, sessionId, projectName, onOpenRules, onShowInChat }} />
-        </TabsContent>
-        <TabsContent value="steers" className="scorecard-steers">
-          <SteersTab {...steers} projectName={projectName} />
-        </TabsContent>
-      </FocusView>
-    </Tabs>
+      }}
+      title="Scorecard"
+      description={chatTitle}
+      className="scorecard-view"
+      toolbar={
+        <>
+          <SegmentedControl
+            aria-label="Scorecard"
+            variant="glass"
+            className="scorecard-tabs"
+            value={tab}
+            onValueChange={(value) => {
+              const next = tabs.find((each) => each === value)
+              if (next) goTo(next)
+            }}
+          >
+            {tabs.map((each) => (
+              <SegmentedControlOption key={each} value={each}>
+                {tabNames[each]}
+              </SegmentedControlOption>
+            ))}
+          </SegmentedControl>
+          <span className="scorecard-chat scorecard-cut">{about}</span>
+        </>
+      }
+    >
+      {tab === "steers" ? (
+        <SteersTab
+          {...steers}
+          projectName={projectName}
+          ask={steerAsk}
+          onAsk={setSteerAsk}
+          leaveForm={leaveForm}
+        />
+      ) : (
+        <div key={tab} className="scorecard-page">
+          {tab === "overview" ? (
+            <Overview
+              {...{ source, sessionId, at, onOpenChanges, onBackToChat }}
+              onTab={goTo}
+              onFindCalls={(command) => goTo("tools", command)}
+            />
+          ) : tab === "tools" ? (
+            <ToolsTab {...{ source, sessionId, ask, onShowInChat }} onAsk={setAsk} />
+          ) : (
+            <Rules {...{ source, sessionId, projectName, onOpenRules, onShowInChat }} />
+          )}
+        </div>
+      )}
+    </FocusView>
   )
 }
 

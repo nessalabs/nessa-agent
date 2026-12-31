@@ -43,6 +43,11 @@ export interface Part<T> {
   readonly more: { readonly left: number; readonly cursor: string } | null
 }
 
+export interface After {
+  readonly cursor: string
+  readonly limit: number
+}
+
 export type ToolGroupKind = "command" | "edit" | "read" | "search" | "other"
 
 export type ToolFailure =
@@ -68,6 +73,7 @@ export interface ToolGroup {
   readonly target: string
   readonly runs: number
   readonly failures: number
+  readonly isFailing: boolean
   readonly latest: ToolRun
 }
 
@@ -86,7 +92,7 @@ export interface ToolAsk {
   readonly show: ToolShow
 }
 
-export type RuleState = "corrected" | "followed" | "not_used"
+export type RuleState = "corrected" | "followed" | "not_used" | "told"
 
 export interface RuleUse {
   readonly id: string
@@ -124,16 +130,12 @@ export type SteerDays = 7 | 30
 export interface SteerAsk {
   readonly place: SteerPlace
   readonly kind: SteerKind | "any"
-  readonly days: SteerDays
+  readonly days: SteerDays | null
   readonly isUnsentOnly: boolean
 }
 
-export interface SteerList {
-  readonly steers: Part<Steer>
-  readonly sentBefore: number
-}
-
 export interface SteerSend {
+  readonly requestId: string
   readonly steerIds: readonly string[]
   readonly prompt: string
   readonly agentId: string
@@ -150,7 +152,7 @@ export const everyTool: ToolAsk = { find: "", show: "everything" }
 export const chatSteers: SteerAsk = {
   place: "chat",
   kind: "any",
-  days: 30,
+  days: null,
   isUnsentOnly: false,
 }
 

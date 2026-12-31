@@ -1,15 +1,18 @@
 import { useCallback, useId } from "react"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import type { ScorecardSource } from "../application/ports"
+import { wholeLabel as count } from "../../model/counts"
+import type { NextPart, ScorecardSource } from "../application/ports"
 import {
+  firstRuns,
   passedLater,
+  type After,
   type ChatSpot,
   type Part,
   type ToolGroup,
   type ToolGroupKind,
   type ToolRun,
 } from "../model/scorecard"
-import { count, endWords, runsWords } from "../model/words"
+import { endWords, runsWords } from "../model/words"
 import { PartedList } from "./parted-list"
 import { ReadPage } from "./read-page"
 import { useLatest } from "./use-latest"
@@ -22,9 +25,6 @@ const groupIcons: Readonly<Record<ToolGroupKind, DesktopIconRole>> = {
   search: "search",
   other: "toolCalls",
 }
-
-const isFailing = ({ kind, latest }: ToolGroup) =>
-  kind === "command" && latest.end.state === "failed"
 
 export function ToolGroupRow({
   source,
@@ -63,12 +63,12 @@ export function ToolGroupRow({
         <code title={target}>{target}</code>
         <span className="scorecard-end">
           {isOne ? (
-            <span data-bad={isFailing(group) || undefined}>
+            <span data-bad={group.isFailing || undefined}>
               {endWords(latest.end, false)}
             </span>
           ) : (
             <>
-              {isFailing(group) && !isStillFailing ? (
+              {group.isFailing && !isStillFailing ? (
                 <>
                   <span data-bad="">Failing</span> ·{" "}
                 </>
@@ -111,20 +111,21 @@ function Runs({
   onShowInChat: (spot: ChatSpot) => void
 }) {
   const { key } = group
-  const readRuns = useCallback(
-    (cursor?: string) => source.runs(sessionId, key, cursor),
-    [source, sessionId, key],
-  )
   const read = useLatest(
     key,
-    useCallback(() => readRuns(), [readRuns]),
+    useCallback(() => source.runs(sessionId, key, firstRuns), [source, sessionId, key]),
+  )
+  const readMore = useCallback(
+    (after: After) => source.moreRuns(sessionId, key, after),
+    [source, sessionId, key],
   )
   return (
     <ReadPage read={read}>
       {(first) => (
         <RunList
           first={first}
-          readMore={readRuns}
+          readMore={readMore}
+          onMoved={read.again}
           isCommand={group.kind === "command"}
           label={group.target}
           onShowInChat={onShowInChat}
@@ -137,17 +138,19 @@ function Runs({
 function RunList({
   first,
   readMore,
+  onMoved,
   isCommand,
   label,
   onShowInChat,
 }: {
   first: Part<ToolRun>
-  readMore: Parameters<typeof useParts<ToolRun>>[1]
+  readMore: (after: After) => Promise<NextPart<ToolRun>>
+  onMoved: () => void
   isCommand: boolean
   label: string
   onShowInChat: (spot: ChatSpot) => void
 }) {
-  const parts = useParts(first, readMore)
+  const parts = useParts(first, readMore, onMoved)
   return (
     <PartedList
       parts={parts}

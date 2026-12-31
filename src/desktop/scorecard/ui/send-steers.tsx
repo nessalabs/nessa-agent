@@ -1,41 +1,50 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { wholeLabel as count } from "../../model/counts"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { useCopy } from "../../ui/use-copy"
-import { unanswered, type Answer } from "../application/ports"
-import type { ScorecardAgent, SteerPlace, SteerSend } from "../model/scorecard"
-import { count, sendPrompt } from "../model/words"
+import type { ScorecardAgent, SteerPlace } from "../model/scorecard"
+import { sendPrompt, sendRefusalWords } from "../model/words"
+import type { Sender } from "./use-send"
+
+export type LeaveForm = RefObject<(() => void) | null>
 
 export function SendSteers({
   steerIds,
   place,
-  sentBefore,
   isWaiting,
   agents,
   steersCommand,
-  onSend,
-  onOpenChat,
+  sender,
+  leaveForm,
 }: {
   steerIds: readonly string[]
   place: SteerPlace
-  sentBefore: number
   isWaiting: boolean
   agents: readonly ScorecardAgent[]
   steersCommand: ((steerIds: readonly string[]) => string) | undefined
-  onSend: (send: SteerSend) => Promise<Answer<{ readonly sessionId: string }>>
-  onOpenChat: (sessionId: string) => void
+  sender: Sender
+  leaveForm: LeaveForm
 }) {
-  const [isWriting, setIsWriting] = useState(false)
+  const { state, refused, open, cancel, send } = sender
   const [text, setText] = useState(sendPrompt)
-  const [agentId, setAgentId] = useState(agents[0]?.id)
-  const [state, setState] = useState<"idle" | "sending" | "refused">("idle")
+  const [chosen, setChosen] = useState<string>()
+  const agentId = agents.some(({ id }) => id === chosen) ? chosen : agents[0]?.id
   const start = useRef<HTMLButtonElement>(null)
-  const cancel = () => {
-    setIsWriting(false)
-    setState("idle")
-    requestAnimationFrame(() => start.current?.focus())
-  }
-  if (!isWriting)
+  const wasOpen = useRef(false)
+  const isOpen = state !== "closed"
+  useEffect(() => {
+    if (!isOpen) return
+    leaveForm.current = cancel
+    return () => {
+      leaveForm.current = null
+    }
+  }, [cancel, isOpen, leaveForm])
+  useEffect(() => {
+    if (wasOpen.current && !isOpen) start.current?.focus()
+    wasOpen.current = isOpen
+  }, [isOpen])
+  if (!isOpen)
     return (
       <footer className="scorecard-foot">
         <span className="scorecard-foot-words" role="status">
@@ -47,35 +56,20 @@ export function SendSteers({
           type="button"
           size="sm"
           disabled={isWaiting || agents.length === 0}
-          onClick={() => setIsWriting(true)}
+          onClick={open}
         >
           Send to an agent
         </Button>
       </footer>
     )
   const isSending = state === "sending"
-  const send = async () => {
-    if (agentId === undefined || isSending || isWaiting || !text.trim()) return
-    setState("sending")
-    const answer = await onSend({ steerIds, prompt: text.trim(), agentId, place }).catch(
-      () => unanswered,
-    )
-    if (answer.ok) onOpenChat(answer.value.sessionId)
-    else setState("refused")
-  }
+  const cannotSend = isSending || isWaiting || !text.trim() || agentId === undefined
   return (
     <form
       className="scorecard-foot scorecard-send"
-      data-escape-cancels=""
-      onKeyDown={(event) => {
-        const isHere = event.currentTarget.contains(event.target as Node)
-        if (event.key !== "Escape" || !isHere || event.nativeEvent.isComposing) return
-        event.stopPropagation()
-        cancel()
-      }}
       onSubmit={(event) => {
         event.preventDefault()
-        void send()
+        if (!cannotSend) send({ steerIds, prompt: text.trim(), agentId, place })
       }}
     >
       <textarea
@@ -86,14 +80,10 @@ export function SendSteers({
         readOnly={isSending}
         onChange={(event) => setText(event.target.value)}
       />
-      <p role={state === "refused" ? "alert" : undefined}>
-        {state === "refused"
-          ? "That did not send. Try again."
-          : `${count(steerIds.length)} ${steerIds.length === 1 ? "steer" : "steers"}, each with what happened before and after.${
-              place !== "chat" && sentBefore > 0
-                ? ` The ${count(sentBefore)} you sent before go along, so it can spot repeats.`
-                : ""
-            }`}
+      <p role={refused === null ? undefined : "alert"}>
+        {refused === null
+          ? `${count(steerIds.length)} ${steerIds.length === 1 ? "steer" : "steers"}, each with what happened before and after.`
+          : sendRefusalWords[refused]}
       </p>
       <div className="scorecard-send-acts">
         <ChoiceMenu
@@ -101,14 +91,20 @@ export function SendSteers({
           align="start"
           value={agentId}
           options={agents.map(({ id, name }) => ({ id, label: name }))}
-          onChange={setAgentId}
+          onChange={setChosen}
           busy={isSending}
         />
         <span />
-        <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={isSending}
+          onClick={cancel}
+        >
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={isSending || isWaiting || !text.trim()}>
+        <Button type="submit" size="sm" disabled={cannotSend}>
           {isSending ? "Starting" : "Start chat"}
         </Button>
       </div>

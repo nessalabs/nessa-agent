@@ -1,3 +1,5 @@
+import { wholeLabel as count } from "../../model/counts"
+import { durationWords as span } from "../../model/duration"
 import type { Refusal } from "./latest"
 import {
   moreAtOnce,
@@ -13,21 +15,6 @@ import {
   type ToolSectionId,
   type ToolShow,
 } from "./scorecard"
-
-const whole = new Intl.NumberFormat("en")
-
-export const count = (value: number): string => whole.format(value)
-
-export function span(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes >= 60) {
-    const rest = minutes % 60
-    return `${Math.floor(minutes / 60)}h${rest ? ` ${rest}m` : ""}`
-  }
-  return `${minutes}m${seconds % 60 ? ` ${seconds % 60}s` : ""}`
-}
 
 export interface StandingWords {
   readonly short: string
@@ -86,10 +73,11 @@ export function standingWords(standing: Standing): StandingWords {
 export const isOnYou = ({ state }: Standing): boolean =>
   state === "needs_ok" || state === "needs_answer" || state === "stuck"
 
-export const testsWords = (tests: TestsStand): string =>
-  tests.state === "not_run"
-    ? "Not run yet"
-    : `${tests.command} ${tests.state === "passed" ? "passed" : "failing"}`
+export const testsWords: Readonly<Record<TestsStand["state"], string>> = {
+  passed: "passed",
+  failing: "failing",
+  not_run: "Not run yet",
+}
 
 export const timeWords = ({ totalMs, waitedOnYouMs }: TimeSpent): string =>
   waitedOnYouMs > 0 ? `${span(totalMs)}, ${span(waitedOnYouMs)} on you` : span(totalMs)
@@ -162,6 +150,7 @@ export const ruleWords: Readonly<Record<RuleState, string>> = {
   corrected: "Broken, then corrected by you",
   followed: "Followed, as the agent reports it",
   not_used: "Did not come up",
+  told: "Told to the agent, which hasn’t said if it used it",
 }
 
 export const steerNames: Readonly<Record<SteerKind, string>> = {
@@ -173,8 +162,11 @@ export const steerNames: Readonly<Record<SteerKind, string>> = {
   undone: "Undid an edit",
 }
 
-export const placeNames = (project: string): Readonly<Record<SteerPlace, string>> => ({
-  chat: "This chat",
+export const placeNames = (
+  project: string,
+  chat = "This chat",
+): Readonly<Record<SteerPlace, string>> => ({
+  chat,
   project,
   everywhere: "All projects",
 })
@@ -183,6 +175,12 @@ export const refusalWords: Readonly<Record<Refusal, string>> = {
   unanswered: "Nessa didn’t get an answer.",
   denied: "You need permission to see this chat’s record.",
   not_offered: "This computer’s Nessa doesn’t keep a scorecard.",
+}
+
+export const sendRefusalWords: Readonly<Record<Refusal, string>> = {
+  unanswered: "Nessa didn’t get an answer. Try again: it won’t start twice.",
+  denied: "You need permission to start a chat with these.",
+  not_offered: "This computer’s Nessa can’t send steers.",
 }
 
 export const sendPrompt =

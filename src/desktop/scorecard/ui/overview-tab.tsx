@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { DiffCounts } from "@nessa-ui/react/diff-file"
 import { ProportionBar } from "@nessa-ui/react/proportion-bar"
+import { wholeLabel as count } from "../../model/counts"
+import { durationWords as span } from "../../model/duration"
 import { dollars } from "../../usage/model/cost"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import { tooltip } from "../../ui/tooltip"
@@ -13,8 +15,6 @@ import type {
 } from "../model/scorecard"
 import {
   correctedWords,
-  count,
-  span,
   standingWords,
   testsWords,
   timeWords,
@@ -128,8 +128,16 @@ export function OverviewTab({
               ? {}
               : { onOpen: () => onFindCalls(tests.command) })}
           >
-            <span data-bad={tests.state === "failing" || undefined}>
-              {testsWords(tests)}
+            <span
+              className="scorecard-tests"
+              data-bad={tests.state === "failing" || undefined}
+            >
+              {tests.state === "not_run" ? null : (
+                <span className="scorecard-cut" title={tests.command}>
+                  {tests.command}
+                </span>
+              )}{" "}
+              <span>{testsWords[tests.state]}</span>
             </span>
           </Line>
         ) : null}

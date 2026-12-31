@@ -84,7 +84,7 @@ const press = (at: HTMLElement | undefined) => {
 }
 const picked = () => all<HTMLInputElement>("li .scorecard-check input")
 const tab = () =>
-  document.querySelector('[role="tab"][aria-selected="true"]')?.textContent
+  document.querySelector('.scorecard-tabs [aria-pressed="true"]')?.textContent
 const groups = (section: string) =>
   all(`[data-section="${section}"] [data-group]`).map((each) => each.dataset.group)
 const write = (field: HTMLInputElement | HTMLTextAreaElement, words: string) =>
@@ -265,9 +265,9 @@ it("drops the answer to an older search", async () => {
   await show(
     {
       ...well,
-      tools: async (chat, ask) => {
+      tools: async (chat, ask, limit) => {
         if (ask.find) await new Promise<void>((go) => waits.set(ask.find, go))
-        return well.tools(chat, ask)
+        return well.tools(chat, ask, limit)
       },
     },
     { openOn: "tools" },
@@ -315,15 +315,15 @@ it("[CHATSCORE-007|test|filter-pick-send] sends what was picked in one go", asyn
   await press(all('[aria-label="Select all"]')[0])
   expect(document.body.textContent).toContain("4 selected")
   await press(button("Send to an agent"))
-  expect(document.body.textContent).toContain("The 1 you sent before go along")
   await press(button("Start chat"))
   expect(send).toHaveBeenCalledExactlyOnceWith("chat", {
+    requestId: expect.any(String),
     steerIds: ["not-yet", "token", "slide", "undid"],
     prompt: expect.stringContaining("Read these steers"),
     agentId: "claude",
     place: "project",
   })
-  expect(onOpenChat).toHaveBeenCalledExactlyOnceWith("steers-chat")
+  expect(onOpenChat).toHaveBeenCalledExactlyOnceWith("steers-chat-1")
 })
 
 it("[CHATSCORE-007|test|filtered-out-not-sent] forgets a pick that a filter takes away", async () => {
@@ -348,7 +348,7 @@ it("[CHATSCORE-007|test|send-refused] keeps the text and the picks when sending 
   if (!field) throw new Error("no text")
   await write(field, "What do I repeat?")
   await press(button("Start chat"))
-  expect(document.body.textContent).toContain("That did not send. Try again.")
+  expect(document.body.textContent).toContain("Nessa didn’t get an answer.")
   expect(document.querySelector("textarea")?.value).toBe("What do I repeat?")
   expect(picked().map((each) => each.checked)).toEqual([true, false])
   expect(onOpenChat).not.toHaveBeenCalled()
@@ -360,8 +360,8 @@ it("[CHATSCORE-008|test|each-state] says that it can’t be read, and tries agai
   await show(
     {
       ...well,
-      tools: async (chat, ask) =>
-        isDown ? { ok: false, why: "unanswered" } : well.tools(chat, ask),
+      tools: async (chat, ask, limit) =>
+        isDown ? { ok: false, why: "unanswered" } : well.tools(chat, ask, limit),
     },
     { openOn: "tools" },
   )
@@ -380,7 +380,7 @@ it("[CHATSCORE-008|test|each-state] says when it looks and when there is nothing
   expect(document.body.textContent).toContain("Looking")
   for (const [openOn, words] of [
     ["tools", "No tool calls yet."],
-    ["rules", "This project has no rules."],
+    ["rules", "This chat was told no rules."],
     ["steers", "No steers here."],
   ] as const) {
     await act(async () => root.render(null))
@@ -397,7 +397,162 @@ it("[CHATSCORE-008|test|escape-in-steps] leaves the search and the sending form 
   expect(document.querySelector("textarea")).toBeNull()
   expect(document.body.textContent).toContain("1 selected")
   expect(onClose).not.toHaveBeenCalled()
-  await press(button("Tests") ?? all('[role="tab"]')[0])
+  await press(all(".scorecard-tabs button")[0])
   await escape(document.querySelector('[role="dialog"]'))
   expect(onClose).toHaveBeenCalledOnce()
+})
+
+it("[CHATSCORE-008|test|escape-in-steps] clears a search before it closes the view", async () => {
+  vi.useFakeTimers()
+  const { onClose } = await show(sampleScorecard(), { openOn: "tools" })
+  const field = document.querySelector<HTMLInputElement>('[type="search"]')
+  if (!field) throw new Error("no search")
+  await write(field, "pane")
+  await escape(field)
+  expect(field.value).toBe("")
+  expect(onClose).not.toHaveBeenCalled()
+  await escape(field)
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it("[CHATSCORE-008|test|escape-in-steps] keeps the text when Escape comes from the list", async () => {
+  const { onClose } = await show(sampleScorecard(), { openOn: "steers" })
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  picked()[1]?.focus()
+  await escape(picked()[1])
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("[CHATSCORE-009|test|lost-answer] tries a lost send again as the same request", async () => {
+  const send = vi.fn<ScorecardSource["send"]>(async () => ({
+    ok: false,
+    why: "unanswered",
+  }))
+  await show({ ...sampleScorecard(), send }, { openOn: "steers" })
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  await press(button("Cancel"))
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  const ids = send.mock.calls.map(([, { requestId }]) => requestId)
+  expect(ids).toHaveLength(2)
+  expect(new Set(ids).size).toBe(1)
+})
+
+it("[CHATSCORE-009|test|held-while-sending] can’t be left or changed while it sends", async () => {
+  let answer: () => void = () => {}
+  const well = sampleScorecard()
+  const { onOpenChat, onClose } = await show(
+    {
+      ...well,
+      send: async (...sent) => {
+        await new Promise<void>((go) => (answer = go))
+        return well.send(...sent)
+      },
+    },
+    { openOn: "steers" },
+  )
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  expect(button("Cancel")?.disabled).toBe(true)
+  expect(picked().every((each) => each.disabled)).toBe(true)
+  await escape(document.querySelector("textarea"))
+  expect(button("Starting")).toBeDefined()
+  expect(onClose).not.toHaveBeenCalled()
+  await act(async () => answer())
+  expect(onOpenChat).toHaveBeenCalledOnce()
+})
+
+it("gets more of the list it shows, not of a search still out", async () => {
+  vi.useFakeTimers()
+  const well = long()
+  const moreTools = vi.fn(well.moreTools)
+  await show(
+    {
+      ...well,
+      moreTools,
+      tools: (chat, ask, limit) =>
+        ask.find ? new Promise(() => {}) : well.tools(chat, ask, limit),
+    },
+    { openOn: "tools" },
+  )
+  const field = document.querySelector<HTMLInputElement>('[type="search"]')
+  if (!field) throw new Error("no search")
+  await write(field, "tsx")
+  await act(async () => vi.advanceTimersByTimeAsync(200))
+  await press(all('[data-section="look"] .scorecard-more')[0])
+  expect(moreTools.mock.calls[0]?.[1]).toEqual({ find: "", show: "everything" })
+})
+
+it("reads the list again when its next part has moved", async () => {
+  const well = long()
+  const tools = vi.fn(well.tools)
+  await show(
+    { ...well, tools, moreTools: async () => ({ ok: false, why: "moved" }) },
+    { openOn: "tools" },
+  )
+  expect(tools).toHaveBeenCalledOnce()
+  await press(all('[data-section="look"] .scorecard-more')[0])
+  expect(tools).toHaveBeenCalledTimes(2)
+  expect(button("Couldn’t get more")).toBeUndefined()
+})
+
+it("leaves the focus in the search when more rows come late", async () => {
+  const well = long()
+  let answer: () => void = () => {}
+  await show(
+    {
+      ...well,
+      moreTools: async (...ask) => {
+        await new Promise<void>((go) => (answer = go))
+        return well.moreTools(...ask)
+      },
+    },
+    { openOn: "tools" },
+  )
+  await press(all('[data-section="look"] .scorecard-more')[0])
+  const field = document.querySelector<HTMLInputElement>('[type="search"]')
+  field?.focus()
+  await act(async () => answer())
+  expect(groups("look")).toHaveLength(25)
+  expect(document.activeElement).toBe(field)
+})
+
+it("never leaves one chat’s rows under another", async () => {
+  const well = sampleScorecard()
+  const source: ScorecardSource = {
+    ...well,
+    tools: async (chat, ...ask) =>
+      chat === "chat" ? well.tools(chat, ...ask) : { ok: false, why: "denied" },
+  }
+  await show(source, { openOn: "tools" })
+  expect(all("[data-group]").length).toBeGreaterThan(0)
+  await show(source, { openOn: "tools", sessionId: "other" })
+  expect(all("[data-group]")).toHaveLength(0)
+  expect(document.body.textContent).toContain("Can’t show the scorecard")
+})
+
+it("sends to an agent that was listed after the view opened", async () => {
+  const source = sampleScorecard()
+  const send = vi.spyOn(source, "send")
+  await show(source, { openOn: "steers", agents: [] })
+  await press(picked()[0])
+  expect(button("Send to an agent")?.disabled).toBe(true)
+  await show(source, { openOn: "steers" })
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  expect(send.mock.calls[0]?.[1].agentId).toBe("claude")
+})
+
+it("shows this chat’s steers however old they are", async () => {
+  const [first] = sampleSteers
+  if (!first) throw new Error("no steers")
+  await show(sampleScorecard({ steers: [{ ...first, isThisChat: true, atMs: 0 }] }), {
+    openOn: "steers",
+  })
+  expect(picked()).toHaveLength(1)
 })

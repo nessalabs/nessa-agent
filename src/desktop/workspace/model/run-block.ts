@@ -1,3 +1,4 @@
+import { durationWords } from "../../model/duration"
 import type { TerminalEntry } from "./terminal"
 
 const shellWords: ReadonlySet<string> = new Set(["bash", "sh", "shell", "zsh", "console"])
@@ -46,14 +47,6 @@ export function latestRun(
 
 export function runRequestId(base: string, attempt: string): string {
   return `${base} #${attempt}`
-}
-
-export function durationWords(ms: number): string {
-  const seconds = Math.max(0, ms) / 1000
-  if (seconds < 10) return `${seconds.toFixed(1)}s`
-  if (seconds < 60) return `${Math.round(seconds)}s`
-  const minutes = Math.floor(seconds / 60)
-  return `${minutes}m ${Math.round(seconds - minutes * 60)}s`
 }
 
 export function runEndWords(terminal: TerminalEntry): string | undefined {

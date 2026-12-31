@@ -1,4 +1,5 @@
 .scorecard-view.scorecard-view {
+  container-type: inline-size;
   max-width: 760px;
   height: min(580px, 100%);
   margin: auto;
@@ -16,18 +17,13 @@
   flex: none;
 }
 
-.scorecard-tabs > [role="tab"] {
-  flex: none;
-}
-
 .scorecard-chat {
   margin-inline-start: var(--desktop-gutter);
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
 }
 
-.scorecard-page,
-.scorecard-steers {
+.scorecard-page {
   min-height: 0;
   flex: 1;
   outline: none;
@@ -37,16 +33,6 @@
   overflow-y: auto;
   padding: 8px 16px 20px;
   scrollbar-width: thin;
-}
-
-.scorecard-steers {
-  display: flex;
-  flex-direction: column;
-}
-
-.scorecard-page[hidden],
-.scorecard-steers[hidden] {
-  display: none;
 }
 
 .scorecard-cut {
@@ -156,6 +142,16 @@
 
 [data-bad]:is(.scorecard-end, .scorecard-end *, .scorecard-value *) {
   color: var(--destructive);
+}
+
+.scorecard-tests {
+  display: flex;
+  justify-content: end;
+  gap: 0.5ch;
+}
+
+.scorecard-unsent.scorecard-unsent {
+  font-size: var(--desktop-text-body);
 }
 
 .scorecard-bar {
@@ -444,7 +440,7 @@
   }
 }
 
-@media (max-width: 720px) {
+@container (max-width: 560px) {
   .scorecard-chat {
     display: none;
   }

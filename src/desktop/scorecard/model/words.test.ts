@@ -1,14 +1,6 @@
 import { expect, it } from "vitest"
 import { passedLater, type Standing, type ToolRun, type ToolRunEnd } from "./scorecard"
-import { endWords, moreWords, span, standingWords, timeWords } from "./words"
-
-it.each([
-  [400, "0s"],
-  [59_600, "1m"],
-  [88_000, "1m 28s"],
-  [3_600_000, "1h"],
-  [19_440_000, "5h 24m"],
-])("says a span of %i ms as %s", (ms, words) => expect(span(ms)).toBe(words))
+import { endWords, moreWords, standingWords, timeWords } from "./words"
 
 it.each<[Standing, string]>([
   [{ state: "working" }, "Working"],

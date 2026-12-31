@@ -1,7 +1,7 @@
 import { useCallback, useReducer } from "react"
-import { unanswered, type Answer } from "../application/ports"
+import { unanswered, type NextPart } from "../application/ports"
 import { beginParts, stepParts, type Parts, type PartsEvent } from "../model/parts"
-import type { Part } from "../model/scorecard"
+import { moreAtOnce, type After, type Part } from "../model/scorecard"
 
 export interface ShownParts<T> {
   readonly items: readonly T[]
@@ -12,7 +12,8 @@ export interface ShownParts<T> {
 
 export function useParts<T>(
   first: Part<T>,
-  readMore: (cursor: string) => Promise<Answer<Part<T>>>,
+  readMore: (after: After) => Promise<NextPart<T>>,
+  onMoved: () => void,
 ): ShownParts<T> {
   const [state, dispatch] = useReducer(
     (now: Parts<T>, event: PartsEvent<T>) => stepParts(now, event),
@@ -25,15 +26,16 @@ export function useParts<T>(
   const onMore = useCallback(() => {
     if (cursor === undefined || isWaiting) return
     dispatch({ kind: "asked" })
-    void readMore(cursor)
+    void readMore({ cursor, limit: moreAtOnce })
       .catch(() => unanswered)
-      .then((answer) =>
+      .then((answer) => {
         dispatch(
           answer.ok
             ? { kind: "answered", first, cursor, part: answer.value }
             : { kind: "refused", first, cursor },
-        ),
-      )
-  }, [cursor, first, isWaiting, readMore])
+        )
+        if (!answer.ok && answer.why === "moved") onMoved()
+      })
+  }, [cursor, first, isWaiting, onMoved, readMore])
   return { items: state.items, left: state.more?.left ?? 0, state: state.state, onMore }
 }

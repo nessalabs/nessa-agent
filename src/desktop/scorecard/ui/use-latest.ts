@@ -2,12 +2,20 @@ import { useCallback, useEffect, useReducer, useRef } from "react"
 import { unanswered, type Answer } from "../application/ports"
 import { nothingAsked, stepLatest, type Latest, type LatestEvent } from "../model/latest"
 
+export interface Asked<Q, T> {
+  readonly ask: Q
+  readonly answer: T
+}
+
 export interface Read<T> {
   readonly value: T | undefined
   readonly refused: Latest<T>["refused"]
   readonly isWaiting: boolean
   readonly again: () => void
 }
+
+export const askedWith = <Q, T>(ask: Q, answer: Answer<T>): Answer<Asked<Q, T>> =>
+  answer.ok ? { ok: true, value: { ask, answer: answer.value } } : answer
 
 export function useLatest<T>(
   question: string,

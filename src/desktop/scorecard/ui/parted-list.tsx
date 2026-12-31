@@ -15,15 +15,19 @@ export function PartedList<T>({
 }) {
   const { items, left, state, onMore } = parts
   const list = useRef<HTMLUListElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
   const pressedAt = useRef<number>(undefined)
   useEffect(() => {
     const at = pressedAt.current
-    if (at === undefined || items.length <= at) return
+    if (at === undefined || state === "waiting") return
     pressedAt.current = undefined
+    const focused = document.activeElement
+    const isHere = focused === more.current || focused?.contains(list.current)
+    if (items.length <= at || !isHere) return
     list.current?.children[at]
       ?.querySelector<HTMLElement>("button, input")
       ?.focus({ preventScroll: true })
-  }, [items.length])
+  }, [items.length, state])
   return (
     <>
       <ul ref={list} className={className} aria-label={label}>
@@ -31,6 +35,7 @@ export function PartedList<T>({
       </ul>
       {left > 0 ? (
         <button
+          ref={more}
           type="button"
           className="scorecard-more"
           aria-disabled={state === "waiting" || undefined}

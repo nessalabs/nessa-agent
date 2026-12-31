@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
+import { useTyped } from "../../ui/use-typed"
+import { wholeLabel as count } from "../../model/counts"
 import type { ScorecardSource } from "../application/ports"
-import type {
-  ChatSpot,
-  ToolAsk,
-  ToolGroup,
-  ToolSection,
-  ToolShow,
+import {
+  firstGroups,
+  type ChatSpot,
+  type ToolAsk,
+  type ToolGroup,
+  type ToolSection,
+  type ToolShow,
 } from "../model/scorecard"
-import { count, sectionNames, showNames } from "../model/words"
+import { sectionNames, showNames } from "../model/words"
 import { PartedList } from "./parted-list"
 import { ReadPage } from "./read-page"
 import { ToolGroupRow } from "./tool-group-row"
-import { useLatest } from "./use-latest"
+import { askedWith, useLatest } from "./use-latest"
 import { useParts } from "./use-parts"
-
-const typingMs = 120
 
 const shows = (Object.keys(showNames) as ToolShow[]).map(
   (id): ChoiceOption<ToolShow> => ({ id, label: showNames[id] }),
@@ -35,16 +36,17 @@ export function ToolsTab({
   onAsk: (ask: ToolAsk) => void
   onShowInChat: (spot: ChatSpot) => void
 }) {
-  const [typed, setTyped] = useState(ask.find)
+  const [typed, setTyped] = useTyped(
+    ask.find,
+    useCallback((find) => onAsk({ ...ask, find }), [ask, onAsk]),
+  )
   const [open, setOpen] = useState<string>()
-  useEffect(() => {
-    if (typed === ask.find) return
-    const wait = setTimeout(() => onAsk({ ...ask, find: typed }), typingMs)
-    return () => clearTimeout(wait)
-  }, [ask, onAsk, typed])
   const read = useLatest(
     JSON.stringify(ask),
-    useCallback(() => source.tools(sessionId, ask), [source, sessionId, ask]),
+    useCallback(
+      async () => askedWith(ask, await source.tools(sessionId, ask, firstGroups(ask))),
+      [source, sessionId, ask],
+    ),
   )
   return (
     <>
@@ -65,7 +67,7 @@ export function ToolsTab({
         />
       </div>
       <ReadPage read={read}>
-        {(sections) =>
+        {({ ask: shown, answer: sections }) =>
           sections.some(({ groups }) => groups.items.length > 0) ? (
             <div aria-busy={read.isWaiting || undefined}>
               {sections
@@ -75,7 +77,8 @@ export function ToolsTab({
                     key={section.id}
                     source={source}
                     sessionId={sessionId}
-                    ask={ask}
+                    ask={shown}
+                    onMoved={read.again}
                     section={section}
                     open={open}
                     onOpen={setOpen}
@@ -85,9 +88,9 @@ export function ToolsTab({
             </div>
           ) : (
             <p className="scorecard-note" role="status">
-              {ask.find.trim()
+              {shown.find.trim()
                 ? "Nothing matches."
-                : ask.show === "failed"
+                : shown.show === "failed"
                   ? "Nothing failed."
                   : "No tool calls yet."}
             </p>
@@ -102,6 +105,7 @@ function Section({
   source,
   sessionId,
   ask,
+  onMoved,
   section,
   open,
   onOpen,
@@ -110,6 +114,7 @@ function Section({
   source: ScorecardSource
   sessionId: string
   ask: ToolAsk
+  onMoved: () => void
   section: ToolSection
   open: string | undefined
   onOpen: (key: string | undefined) => void
@@ -119,9 +124,10 @@ function Section({
   const parts = useParts<ToolGroup>(
     section.groups,
     useCallback(
-      (cursor) => source.moreTools(sessionId, ask, id, cursor),
+      (after) => source.moreTools(sessionId, ask, id, after),
       [source, sessionId, ask, id],
     ),
+    onMoved,
   )
   return (
     <section

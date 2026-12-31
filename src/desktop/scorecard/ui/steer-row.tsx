@@ -11,6 +11,7 @@ export function SteerRow({
   steer,
   now,
   isPicked,
+  isHeld,
   isOpen,
   onPick,
   onOpen,
@@ -18,6 +19,7 @@ export function SteerRow({
   steer: Steer
   now: number
   isPicked: boolean
+  isHeld: boolean
   isOpen: boolean
   onPick: (isPicked: boolean) => void
   onOpen: (isOpen: boolean) => void
@@ -31,6 +33,7 @@ export function SteerRow({
           className="scorecard-check"
           aria-label={`Select ${line}`}
           checked={isPicked}
+          disabled={isHeld}
           onChange={(event) => onPick(event.currentTarget.checked)}
         />
         <button

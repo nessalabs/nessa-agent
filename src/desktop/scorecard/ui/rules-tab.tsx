@@ -1,13 +1,15 @@
 import { useId, useState } from "react"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import { tooltip } from "../../ui/tooltip"
+import { wholeLabel as count } from "../../model/counts"
 import type { ChatSpot, RuleState, ScorecardRule } from "../model/scorecard"
-import { count, ruleWords } from "../model/words"
+import { ruleWords } from "../model/words"
 
 const ruleIcons: Readonly<Record<RuleState, DesktopIconRole>> = {
   corrected: "steer",
   followed: "passed",
   not_used: "notUsed",
+  told: "steps",
 }
 
 export function RulesTab({
@@ -26,7 +28,7 @@ export function RulesTab({
     <>
       {rules.length === 0 ? (
         <p className="scorecard-note" role="status">
-          This project has no rules.
+          This chat was told no rules.
         </p>
       ) : (
         <ul className="scorecard-list" aria-label="Rules">
