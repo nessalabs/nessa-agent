@@ -1,3 +1,5 @@
+use crate::flight::{flight, Flight};
+use crate::weather::{weather, Weather};
 use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -7,6 +9,7 @@ pub const VIEW_TOOL: &str = "show_view";
 pub const TIMER_TOOL: &str = "set_timer";
 pub const FIGURE_TOOL: &str = "show_number";
 pub const MAX_VIEW_LINE_CHARS: usize = 120;
+pub const MAX_VIEW_PLACE_CHARS: usize = 40;
 pub const MAX_VIEW_TEXT_CHARS: usize = 4_000;
 pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
 pub const MAX_VIEW_FALLBACK_CHARS: usize = 400;
@@ -33,7 +36,7 @@ pub fn page_title(title: &str) -> Option<String> {
     line(title, MAX_TIMER_LABEL_CHARS)
 }
 
-fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
@@ -188,16 +191,20 @@ pub enum ViewKind {
     Page,
     Checks,
     Figure,
+    Weather,
+    Flight,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Message,
         Self::Timer,
         Self::Key,
         Self::Page,
         Self::Checks,
         Self::Figure,
+        Self::Weather,
+        Self::Flight,
     ];
 
     pub fn name(self) -> &'static str {
@@ -208,6 +215,8 @@ impl ViewKind {
             Self::Page => "page",
             Self::Checks => "checks",
             Self::Figure => "figure",
+            Self::Weather => "weather",
+            Self::Flight => "flight",
         }
     }
 }
@@ -252,6 +261,18 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub figure: Option<FigureFacts>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub weather: Option<Weather>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub flight: Option<Flight>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -320,7 +341,7 @@ impl ViewRefusal {
     }
 }
 
-fn line(text: &str, most: usize) -> Option<String> {
+pub(crate) fn line(text: &str, most: usize) -> Option<String> {
     let text = text.trim();
     (!text.is_empty() && text.chars().count() <= most && !text.chars().any(char::is_control))
         .then(|| text.to_owned())
@@ -407,6 +428,8 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         page: None,
         checks: None,
         figure: None,
+        weather: None,
+        flight: None,
         actions: vec![
             button(
                 KEY_READY,
@@ -447,6 +470,8 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         ViewKind::Page => content.page.is_some(),
         ViewKind::Checks => content.checks.is_some(),
         ViewKind::Figure => content.figure.is_some(),
+        ViewKind::Weather => content.weather.is_some(),
+        ViewKind::Flight => content.flight.is_some(),
     };
     let given = [
         content.message.is_some(),
@@ -455,6 +480,8 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         content.page.is_some(),
         content.checks.is_some(),
         content.figure.is_some(),
+        content.weather.is_some(),
+        content.flight.is_some(),
     ];
     if !named || given.into_iter().filter(|given| *given).count() != 1 {
         return Err(ViewRefusal::InvalidRequest);
@@ -465,7 +492,13 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let page = said(content.page, page_ask)?;
     let checks = said(content.checks, pull_ask)?;
     let figure = said(content.figure, figure)?;
-    if (timer.is_some() || checks.is_some() || figure.is_some()) && !content.actions.is_empty() {
+    let weather = said(content.weather, weather)?;
+    let flight = said(content.flight, flight)?;
+    let has_buttons = matches!(
+        content.kind,
+        ViewKind::Message | ViewKind::Key | ViewKind::Page
+    );
+    if !has_buttons && !content.actions.is_empty() {
         return Err(ViewRefusal::Action);
     }
     if content.actions.len() > MAX_VIEW_ACTIONS {
@@ -493,6 +526,8 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         page,
         checks,
         figure,
+        weather,
+        flight,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

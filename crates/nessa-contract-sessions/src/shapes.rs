@@ -3184,6 +3184,10 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure: Option<SessionFigureFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<SessionWeather>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flight: Option<SessionFlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
 }
@@ -3202,6 +3206,40 @@ pub struct SessionFigureFacts {
     pub period: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWeather {
+    pub place: String,
+    pub unit: String,
+    pub hours: Vec<SessionWeatherHour>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWeatherHour {
+    pub at: String,
+    pub temperature: i64,
+    pub sky: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFlight {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    pub number: String,
+    pub from: SessionAirport,
+    pub to: SessionAirport,
+    pub departs: String,
+    pub lands: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<String>,
+    pub status: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAirport {
+    pub code: String,
+    pub city: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

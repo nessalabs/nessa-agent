@@ -9,6 +9,7 @@ description = "What a conversation is to whoever reads it: the view, the summary
 
 [dependencies]
 async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-sync = { workspace = true }
