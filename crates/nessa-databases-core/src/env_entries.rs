@@ -4,6 +4,7 @@ use std::ops::Range;
 pub(crate) const UNKNOWN: char = '\0';
 
 const MOST_VALUES: usize = 8;
+const DEEPEST: usize = 8;
 const MOST_NAMES: usize = 32;
 const MOST_READINGS: usize = 64;
 const MOST_LETTERS: usize = 64 * 1024;
@@ -156,7 +157,7 @@ impl Known {
         let mut names: BTreeMap<&str, bool> = BTreeMap::new();
         for (at, _) in text.match_indices('$') {
             if let Some(named) = name_in(&text[at + 1..]) {
-                *names.entry(named.name).or_default() |= named.has_another;
+                *names.entry(named.name).or_default() |= named.another.is_some();
             }
         }
         if text.contains("~/") {
@@ -212,6 +213,7 @@ fn in_letters(text: &str, picked: &Picked<'_>) -> Option<String> {
 pub(crate) struct Letter {
     pub(crate) is: char,
     pub(crate) written: Range<usize>,
+    pub(crate) within: Option<Range<usize>>,
 }
 
 pub(crate) fn is_before_a_path(letter: char) -> bool {
@@ -236,45 +238,75 @@ pub(crate) fn is_before_a_path(letter: char) -> bool {
 }
 
 pub(crate) fn spelled_out(text: &str, picked: &Picked<'_>) -> Option<Vec<Letter>> {
+    let mut letters = Vec::with_capacity(text.len());
+    spell_out(text, (0, 0), None, picked, &mut letters).then_some(letters)
+}
+
+fn spell_out(
+    text: &str,
+    (from, depth): (usize, usize),
+    within: Option<&Range<usize>>,
+    picked: &Picked<'_>,
+    letters: &mut Vec<Letter>,
+) -> bool {
+    if depth > DEEPEST {
+        return false;
+    }
     let value = |name: &str| picked.get(name).copied().flatten();
-    let mut letters: Vec<Letter> = Vec::with_capacity(text.len());
     let mut at = 0;
     while let Some(is) = text[at..].chars().next() {
         let rest = &text[at..];
         let is_before = |last: &Letter| is_before_a_path(last.is);
-        let named = match is {
-            '$' => name_in(&rest[1..]).and_then(|named| {
-                let value = value(named.name);
-                let is_told = value.is_some() || !named.has_another;
-                is_told.then_some((value, 1 + named.length))
-            }),
-            '~' if rest[1..].starts_with('/') && letters.last().is_none_or(is_before) => {
-                value("HOME").map(|home| (Some(home), 1))
+        let named = if is == '$' { name_in(&rest[1..]) } else { None };
+        if let Some(Named {
+            name,
+            length,
+            another: Some(another),
+        }) = &named
+        {
+            if value(name).is_none() {
+                let whole = from + at..from + at + 1 + length;
+                let within = within.unwrap_or(&whole);
+                let begins = from + at + 1 + another.start;
+                let another = &rest[1..][another.clone()];
+                if !spell_out(another, (begins, depth + 1), Some(within), picked, letters) {
+                    return false;
+                }
+                at += 1 + length;
+                continue;
             }
-            _ => None,
+        }
+        let named = match named {
+            Some(named) => Some((value(named.name), 1 + named.length)),
+            None if is == '~' && rest[1..].starts_with('/') => {
+                let home = value("HOME").filter(|_| letters.last().is_none_or(is_before));
+                home.map(|home| (Some(home), 1))
+            }
+            None => None,
         };
         let (value, length) = match named {
             Some((Some(value), length)) => (value, length),
             Some((None, length)) => ("\0", length),
             None => (&rest[..is.len_utf8()], is.len_utf8()),
         };
-        let written = at..at + length;
+        let written = from + at..from + at + length;
         letters.extend(value.chars().map(|is| Letter {
             is,
             written: written.clone(),
+            within: within.cloned(),
         }));
         at += length;
         if letters.len() > MOST_LETTERS {
-            return None;
+            return false;
         }
     }
-    Some(letters)
+    true
 }
 
 pub(crate) struct Named<'a> {
     pub(crate) name: &'a str,
     length: usize,
-    has_another: bool,
+    another: Option<Range<usize>>,
 }
 
 pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
@@ -282,15 +314,36 @@ pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
     let inside = if is_braced { &rest[1..] } else { rest };
     let ends = inside.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
     let (name, after) = inside.split_at(ends.unwrap_or(inside.len()));
-    let (length, has_another) = match is_braced {
-        false => (name.len(), false),
-        true if after.starts_with('}') => (name.len() + 2, false),
-        true if after.starts_with([':', '-']) => (name.len() + after.find('}')? + 2, true),
-        true => return None,
+    if !is_name(name) {
+        return None;
+    }
+    let (length, another) = if !is_braced {
+        (name.len(), None)
+    } else if after.starts_with('}') {
+        (name.len() + 2, None)
+    } else {
+        let sign = after.strip_prefix(':').unwrap_or(after);
+        sign.strip_prefix(['-', '=', '+'])?;
+        let begins = 1 + name.len() + after.len() - sign.len() + 1;
+        let ends = begins + closes(&rest[begins..])?;
+        (ends + 1, Some(begins..ends))
     };
-    is_name(name).then_some(Named {
+    Some(Named {
         name,
         length,
-        has_another,
+        another,
+    })
+}
+
+fn closes(text: &str) -> Option<usize> {
+    let mut open = 0;
+    text.char_indices().find_map(|(at, letter)| {
+        match letter {
+            '}' if open == 0 => return Some(at),
+            '}' => open -= 1,
+            '{' if text[..at].ends_with('$') => open += 1,
+            _ => {}
+        }
+        None
     })
 }

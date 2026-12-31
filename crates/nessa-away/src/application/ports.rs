@@ -288,9 +288,9 @@ pub trait FillsDatabases: Send + Sync {
         lands: &Path,
         paths: &[String],
     ) -> Result<Vec<FoundDatabase>, AwayError>;
-    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, WhyMissing>;
+    async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing>;
     async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing>;
-    async fn clear_beside(&self, folder: &Path) -> Result<(), AwayError>;
+    async fn clears_room(&self, room: &Path) -> Result<(), AwayError>;
 }
 
 #[async_trait]

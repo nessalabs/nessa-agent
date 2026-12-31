@@ -609,3 +609,15 @@ async fn spec_owndata_003_why_a_search_found_nothing() {
     let found = vec![missing("dev.db", WhyMissing::Failed)];
     assert_eq!(setting.databases().found, found);
 }
+
+#[tokio::test]
+async fn spec_owndata_001_a_folder_of_the_project_with_the_same_name_stays() {
+    let setting = Setting::with(&["dev.db"]);
+    setting.has(".nessa-copying/theirs.txt", "theirs");
+    git(&setting.world.project, &["add", "-A"]);
+    git(&setting.world.project, &["commit", "-qm", "Theirs"]);
+    let folder = setting.starts().await;
+    assert_eq!(text(&folder, ".nessa-copying/theirs.txt"), "theirs");
+    assert_eq!(text(&folder, "dev.db"), "dev.db");
+    assert!(is_clean(&folder));
+}

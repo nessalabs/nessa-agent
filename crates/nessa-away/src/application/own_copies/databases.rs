@@ -49,10 +49,16 @@ impl OwnCopies {
         };
         let there: Vec<_> = there.into_iter().filter(is_within).collect();
         let is_all = files.is_all && can_come <= MOST_DATABASES_COPIED;
+        let room = match can_come {
+            0 => None,
+            _ => Some(trees.makes_room(folder).await),
+        };
+        let place = &room;
         let there = there.into_iter().enumerate();
         let copied = there.map(|(at, FoundDatabase { path, stays_away })| async move {
             let copies = || async {
-                let aside = trees.beside(folder, at).await?;
+                let place = place.as_ref().ok_or(WhyMissing::Failed)?;
+                let aside = place.as_ref().map_err(|why| *why)?.join(at.to_string());
                 databases.copy(project, &path, &aside, left()).await?;
                 trees.put_database(&aside, folder, &path).await
             };
@@ -67,7 +73,9 @@ impl OwnCopies {
             .buffered(AT_ONCE)
             .collect()
             .await;
-        trees.clear_beside(folder).await?;
+        if let Some(Ok(room)) = &room {
+            trees.clears_room(room).await?;
+        }
         for database in &found {
             self.note_database(copy, database, why)?;
         }

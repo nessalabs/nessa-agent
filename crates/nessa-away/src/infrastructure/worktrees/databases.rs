@@ -6,11 +6,10 @@ use crate::{
 use async_trait::async_trait;
 use std::{
     fs,
-    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
-const BESIDE: &str = ".nessa-copying";
+const BESIDE: &str = ".nessa-copying-";
 
 #[async_trait]
 impl FillsDatabases for GitWorktrees {
@@ -64,15 +63,13 @@ impl FillsDatabases for GitWorktrees {
         Ok(found)
     }
 
-    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, WhyMissing> {
-        let beside = folder.join(BESIDE);
-        match fs::create_dir(&beside) {
-            Err(error) if error.kind() != ErrorKind::AlreadyExists => {
-                tracing::warn!(%error, "a worktree has no place to make copies in");
-                Err(WhyMissing::Failed)
-            }
-            _ => Ok(beside.join(at.to_string())),
-        }
+    async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {
+        let mut room = tempfile::Builder::new();
+        let room = room.prefix(BESIDE).tempdir_in(folder);
+        room.map(tempfile::TempDir::keep).map_err(|error| {
+            tracing::warn!(%error, "a worktree has no place to make copies in");
+            WhyMissing::Failed
+        })
     }
 
     async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing> {
@@ -84,11 +81,8 @@ impl FillsDatabases for GitWorktrees {
         })
     }
 
-    async fn clear_beside(&self, folder: &Path) -> Result<(), AwayError> {
-        match fs::remove_dir_all(folder.join(BESIDE)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(git_failed(error)),
-            _ => Ok(()),
-        }
+    async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {
+        fs::remove_dir_all(room).map_err(git_failed)
     }
 }
 

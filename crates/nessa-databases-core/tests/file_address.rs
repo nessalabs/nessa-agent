@@ -63,6 +63,14 @@ fn spec_owndata_002_an_absolute_address() {
             "DB=\"${DB:-/copies/one two/a.db}\";",
         ),
         (
+            "ROOT=\nDB=\"file:${ROOT:-/home/sam/my app}/dev.db\"",
+            "ROOT=\nDB=\"file:${ROOT:-/copies/one two}/dev.db\"",
+        ),
+        (
+            "DB=\"${A-file:/home/sam}/my app/${B:-${C:-dev}}.db\"",
+            "DB=\"file:/copies/one two/${B:-${C:-dev}}.db\"",
+        ),
+        (
             "ALL='a.db;/home/sam/my app/b.db'",
             "ALL='a.db;/copies/one two/b.db'",
         ),
@@ -184,6 +192,8 @@ fn spec_owndata_002_a_file_that_grows_too_large_is_refused() {
     let long = "a".repeat(4096);
     let text = format!("A={long}\nB={}\n", "$A".repeat(30_000));
     assert_eq!(from_project("/home/sam/my app", &text, home()), None);
+    let deep = format!("A={}{}\n", "${B:-".repeat(9_000), "}".repeat(9_000));
+    assert_eq!(from_project("/home/sam/my app", &deep, home()), None);
     let many = format!("A=/{}\n", ",a".repeat(30_000));
     assert_eq!(from_project("/home/sam/my app", &many, home()), Some(many));
 }

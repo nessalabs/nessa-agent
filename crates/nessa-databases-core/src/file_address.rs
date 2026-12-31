@@ -150,7 +150,21 @@ fn replaced(letters: &[Letter], path: Range<usize>, now: &str) -> Found {
     let stays = (0..=same_ending.count()).rev().find(stays).unwrap_or(0);
     let path = path.start..path.end - stays;
     let changes = now.chars().count() - stays;
-    let now: String = now.chars().take(changes).collect();
+    let start_of_now: String = now.chars().take(changes).collect();
+    let within = &letters[path.start].within;
+    let crosses = letters[path.clone()]
+        .iter()
+        .any(|letter| letter.within != *within);
+    if crosses {
+        let whole = |letter: &Letter| Letter {
+            is: letter.is,
+            written: letter.within.as_ref().unwrap_or(&letter.written).clone(),
+            within: None,
+        };
+        let letters: Vec<_> = letters.iter().map(whole).collect();
+        return replaced(&letters, path.start..path.end + stays, now);
+    }
+    let now = start_of_now;
 
     let (first, last) = (&letters[path.start].written, &letters[path.end - 1].written);
     let of = |part: &[Letter], written: &Range<usize>| -> String {
