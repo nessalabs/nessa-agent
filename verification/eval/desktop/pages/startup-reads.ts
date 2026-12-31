@@ -6,6 +6,8 @@ const STARTUP_ANSWERS: ReadonlyMap<string, object> = new Map<string, object>([
   ["budgets.list", { revision: 0, items: [] }],
   ["window.publishBrowserPages", {}],
   ["machines.getOverview", {}],
+  ["reminders.follow", {}],
+  ["window.followAgentTabs", {}],
   ["secrets.list", { items: [], vaultLocked: false }],
   [
     "enterprise.get",

@@ -214,7 +214,7 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
     document.documentElement.setAttribute("data-watching-split", "")
     while (Math.abs(read().sidebarRight - rest.sidebarRight) < 4) await nextFrame()
     find('[aria-controls="workspace-sidebar"]').click()
-    const frames = [read()]
+    const frames: ReturnType<typeof read>[] = []
     const away = () => Math.abs(read().sidebarRight - rest.sidebarRight) > 1
     do {
       await nextFrame()
@@ -242,6 +242,8 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
   )
 }
 
+const FILLED_IN_MS = 400
+
 async function atRest(page: Page, abort: AbortSignal, what: string): Promise<void> {
   await waitFor(
     () =>
@@ -254,6 +256,22 @@ async function atRest(page: Page, abort: AbortSignal, what: string): Promise<voi
     (changing) => !changing,
     abort,
     `${what}, its panes drawn`,
+  )
+  let drawn = ""
+  let since = performance.now()
+  await waitFor(
+    async () => {
+      const now = await page.evaluate(() => {
+        const all = document.querySelectorAll("body *").length
+        return `${all} elements, ${document.body.innerText.length} letters`
+      })
+      if (now !== drawn) since = performance.now()
+      drawn = now
+      return performance.now() - since
+    },
+    (unchangedMs) => unchangedMs >= FILLED_IN_MS,
+    abort,
+    `${what}, nothing more to be filled in`,
   )
   await motionSettled(page, abort, what)
 }

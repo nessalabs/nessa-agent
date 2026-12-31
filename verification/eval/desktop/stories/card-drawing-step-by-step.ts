@@ -91,7 +91,8 @@ export default story(
       assert.ok(await back.isDisabled(), "there is nothing before the first step")
       const cornerOf = async (button: typeof next) => {
         const box = await button.boundingBox()
-        return box && [box.x, box.y, box.width, box.height].map(Math.round)
+        assert.ok(box)
+        return [box.x, box.y, box.width, box.height]
       }
       const place = await cornerOf(next)
       const boat = () =>
@@ -108,7 +109,11 @@ export default story(
       const water = view.locator('g[data-color="blue"] rect').nth(1)
       assert.match(await water.evaluate((box) => box.style.transform), /scaleY\(2\.15/)
       const again = view.getByRole("button", { name: "See it again" })
-      assert.deepEqual(await cornerOf(again), place, "the button stays under the mouse")
+      const after = await cornerOf(again)
+      assert.ok(
+        after.every((edge, at) => Math.abs(edge - place[at]!) <= 1),
+        `the button stays under the mouse (${after}, was ${place})`,
+      )
       await back.click()
       await step(3)
       assert.equal(await boat(), steps[2], "going back shows the same step")

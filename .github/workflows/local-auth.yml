@@ -514,17 +514,17 @@ jobs:
         env:
           NESSA_EVAL_LIVE: required
         run: node --test verification/eval/src/live.test.ts
-  # The evaluation suite's pr tier, in four parts that each get a runner. In
+  # The evaluation suite's pr tier, in five parts that each get a runner. In
   # one job it ran out of its time budget: 95 of the 113 failures of run
   # 50966122957 were checks it had no time left for.
   evals:
-    name: Evaluation suite (${{ matrix.shard }} of 4)
+    name: Evaluation suite (${{ matrix.shard }} of 5)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     # 45 minutes for a slow browser mirror, a cold gateway build, and the 67
     # that bound the checks.
@@ -571,7 +571,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
           fi
-          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/4" --out "$STRESS_EVIDENCE/eval-pr"
+          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/5" --out "$STRESS_EVIDENCE/eval-pr"
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
