@@ -148,3 +148,29 @@ fn a_file_sqlite_keeps_beside_a_database() {
     assert_eq!(database_it_is_beside("a/song-wal"), None);
     assert_eq!(database_it_is_beside("a/dev.db"), None);
 }
+
+#[test]
+fn spec_owndata_002_the_files_own_value_comes_first() {
+    let dev =
+        "BASE=/srv\nAPP=my app\nDB_PATH=/home/sam/my app/dev.db\nURL=file:${DB_PATH}\nN=dev\n";
+    let test = "DB_PATH=/home/sam/my app/test.db\nURL='file:${DB_PATH}'\nN=test\nBY='~/my app/$N.db'\nN=next\nBY='~/my app/$N.db'\n";
+    let local = "BASE=/home/sam\nAPP=other\n";
+    let both = "DB='${BASE}/${APP}/all.db'\n";
+    let mut known = home();
+    known.learn(&[dev, test, local].map(str::to_owned));
+    let now = from_project("/home/sam/my app", test, known.clone()).unwrap();
+    let to = "/copies/one two";
+    let expected = format!("DB_PATH=\"{to}/test.db\"\nURL='file:{to}/test.db'\nN=test\nBY='{to}/test.db'\nN=next\nBY='{to}/next.db'\n");
+    assert_eq!(now, expected);
+    let now = from_project("/home/sam/my app", both, known).unwrap();
+    assert_eq!(now, format!("DB='{to}/all.db'\n"));
+}
+
+#[test]
+fn spec_owndata_002_a_file_that_grows_too_large_is_refused() {
+    let long = "a".repeat(4096);
+    let text = format!("A={long}\nB={}\n", "$A".repeat(30_000));
+    assert_eq!(from_project("/home/sam/my app", &text, home()), None);
+    let many = format!("A=/{}\n", ",a".repeat(30_000));
+    assert_eq!(from_project("/home/sam/my app", &many, home()), Some(many));
+}

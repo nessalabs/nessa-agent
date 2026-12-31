@@ -32,7 +32,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
   Required scenarios: at-the-same-place, one-moment-while-written, into-a-folder-by-another-name, before-the-setup, what-git-follows-stays, again-when-a-worktree-comes-back, what-sqlite-keeps-beside-a-database-is-nobodys-work, what-sqlite-left-does-not-keep-the-worktree, what-sqlite-left-and-an-agent-staged-is-not-kept-either
 - **OWNDATA-002**: An address in the ignored `.env` files a worktree gets, that names a SQLite file in the project's folder, names the same place in the worktree instead. That is so also when there is no copy of that file, so nothing in the worktree opens the project's. Only the path itself changes in the file. A file where that can't be done is left out, and the agent is told. The project's own `.env` files stay as they are.
   Model rules: gateway-worktree-databases#NeverTheirDatabase
-  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay, what-can-not-be-written-is-refused, what-can-not-name-the-worktree-is-left-out
+  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay, the-files-own-value-comes-first, what-can-not-be-written-is-refused, a-file-that-grows-too-large-is-refused, what-can-not-name-the-worktree-is-left-out
 - **OWNDATA-003**: A copy that fails, takes too long or would be too large isn't there at all, and holds up neither the other copies nor the chat. The chat's agent is told which databases are its own, and which are missing and why, before it works. That holds too for one an address names in a place where Nessa doesn't look for databases, and for one in another repository inside the project. A worktree that can't get a word on its databases kept isn't used.
   Model rules: gateway-worktree-databases#SaidWhatIsMissing, gateway-worktree-databases#NoFileWithoutAWord
   Required scenarios: in-use, too-large, too-slow, the-others-are-there, a-place-without-a-look, a-left-out-file-is-told-whatever-else-is-not, why-a-search-found-nothing, the-agent-is-told, nessa-stopped-meanwhile
@@ -57,7 +57,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **An address is changed in place.** Nessa looks for paths in the text, with variables, `~` and percent codes
   spelled out, and replaces only those letters. Reading a line and writing it anew lost comments and unknown variables.
 - **A variable has every value that some `.env` file beside it gives.** Each tool reads those files in its own
-  order. So an address that names the project's data with any of the values names the worktree.
+  order. So an address that names the project's data with any of the values names the worktree. The value
+  the file itself gave last is tried first, so a test address keeps its own database.
 - **What the chat did to its copy isn't kept when the worktree goes.** It is a copy. Migrations are files in Git.
 
 ## Limits

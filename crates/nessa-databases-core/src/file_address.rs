@@ -5,6 +5,7 @@ use std::ops::Range;
 pub const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
 pub const BESIDE_SQLITE: [&str; 3] = ["-wal", "-shm", "-journal"];
+const MOST_BYTES_OF_A_PATH: usize = 4096;
 const MOST_IN_A_VALUE: usize = 64;
 const ENDS_A_VALUE: [char; 5] = ['"', '\'', '`', '$', '\\'];
 
@@ -24,16 +25,13 @@ pub fn with_files_elsewhere(
     known: &Known,
     elsewhere: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
+    let mut known = known.clone();
     let mut out = String::with_capacity(text.len());
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
         let mut quote = entry.quote;
         let mut left = MOST_IN_A_VALUE;
-        let found = |value: &str| {
-            let mut each = 0..known.most();
-            each.find_map(|one| found_in(&spelled_out(value, known, one), &elsewhere))
-        };
-        while let Some(Found { written, now }) = found(&value) {
+        while let Some(Found { written, now }) = found(&value, &known, &elsewhere)? {
             let needs_quotes = |letter: char| letter.is_whitespace() || letter == '#';
             if now.contains(ENDS_A_VALUE) {
                 return None;
@@ -44,6 +42,7 @@ pub fn with_files_elsewhere(
             value.replace_range(written, &now);
             left = left.checked_sub(1)?;
         }
+        known.goes_by(&entry);
         let new = quote.filter(|_| entry.quote.is_none()).map(String::from);
         if new.is_some() && value.contains('"') {
             return None;
@@ -52,6 +51,20 @@ pub fn with_files_elsewhere(
         out.extend([entry.before, &new, &value, &new, entry.after]);
     }
     Some(out)
+}
+
+fn found(
+    value: &str,
+    known: &Known,
+    elsewhere: &impl Fn(&str) -> Option<String>,
+) -> Option<Option<Found>> {
+    for picked in known.readings(value) {
+        let found = found_in(&spelled_out(value, &picked)?, elsewhere);
+        if found.is_some() {
+            return Some(found);
+        }
+    }
+    Some(None)
 }
 
 struct Found {
@@ -87,6 +100,9 @@ fn found_in(letters: &[Letter], elsewhere: &impl Fn(&str) -> Option<String>) -> 
                 return None;
             }
             path.push(letter);
+            if path.len() > MOST_BYTES_OF_A_PATH {
+                return None;
+            }
             let goes_on = letters.get(at + 1).is_some_and(|next| {
                 next.is.is_alphanumeric() || matches!(next.is, '_' | '.' | '/' | '-')
             });
