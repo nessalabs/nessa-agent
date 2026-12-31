@@ -59,6 +59,7 @@ export {
   onPermissionGuideView,
   openPermissionGrant,
   permissionGrantStatus,
+  revealPanel,
 } from "./window"
 export {
   dragCallPill,

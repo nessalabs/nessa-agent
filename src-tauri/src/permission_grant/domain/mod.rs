@@ -5,7 +5,8 @@ mod view;
 #[cfg(test)]
 pub(crate) use guide::samples;
 pub(crate) use guide::{
-    Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Probe, SettingsWindow,
+    AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Probe, SettingsWindow,
+    TakesEffect,
 };
 #[cfg(target_os = "macos")]
 pub(crate) use placement::{display_holding, Display};

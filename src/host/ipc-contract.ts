@@ -230,20 +230,21 @@ export interface HostCommands {
   permission_grant_status: {
     args: { permission: Permission }
     result: unknown
-    role: "nessa"
+    role: "both"
   }
   permission_grant_open: {
     args: { permission: Permission }
     result: unknown
-    role: "nessa"
+    role: "both"
   }
-  permission_grant_close: { args: undefined; result: void; role: "nessa" }
+  permission_grant_close: { args: undefined; result: void; role: "both" }
   permission_guide_drag: {
     args: { picture: GuideDragPicture | null }
     result: void
-    role: "nessa"
+    role: "both"
   }
-  permission_guide_view: { args: undefined; result: unknown; role: "nessa" }
+  permission_guide_view: { args: undefined; result: unknown; role: "both" }
+  reveal_panel: { args: undefined; result: void; role: "panel" }
   review_notice_access: { args: undefined; result: unknown; role: "nessa" }
   review_notice_ask: { args: undefined; result: unknown; role: "nessa" }
   review_notice_sync: {

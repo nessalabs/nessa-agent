@@ -8,7 +8,9 @@ privacy list and puts a small card under the Settings window. The card holds a
 Nessa pill in a recessed holder and one plain sentence. The person drags the
 pill into the list, and a "Drop here" target lights up over the list while they
 drag. macOS does the grant itself, including its own Quit & Reopen prompt.
-Nessa never changes the permission on its own.
+Nessa never gives itself a permission. The one thing it changes is its own
+entry that macOS no longer honours, which it clears when the person presses
+Allow (PERMGRANT-008).
 
 Saurav (2026-12-19):
 
@@ -18,6 +20,8 @@ Saurav (2026-12-19):
 - Tests never change real macOS permissions. Everything the guide opens or
   reads (System Settings, the probes, the drag, the windows, the Settings rows'
   access port) sits behind a port, and tests and previews use fakes.
+- The floating panel shows what it lacks before chatting and opens this guide
+  (Saurav, 2026-12-31): [Mac access in the panel](../desktop/panel-access.md).
 - macOS only for now (Saurav, 2026-12-19): it has not been tried on Windows or
   Linux, so the Settings rows and the guide exist only on macOS.
 - Look: a dark card with a centred near-white chat-bubble pill (the round Nessa
@@ -30,6 +34,10 @@ Saurav (2026-12-19):
   `AXIsProcessTrusted` is live.
 - macOS takes a drop of the `.app` file URL on these lists. The drag is an
   `NSDraggingSession` started from a synthesized `LeftMouseDragged` event.
+- macOS ties an entry to the app's signature. An app installed under another
+  signature is refused while its old entry still shows as on, and dropping the
+  app on the list again leaves that entry as it is.
+- The microphone's list takes no dropped apps; an app gets in it by asking, once.
 - The Settings window's frame is read from `CGWindowListCopyWindowInfo` every
   `WATCH_EVERY` while the guide is open, and a window missing for fewer than
   `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager moving it) does
@@ -54,8 +62,14 @@ Saurav (2026-12-19):
   Checked by the `spec_permgrant_005_*` tests and `permission-grant.test.ts`.
 - **PERMGRANT-006**: The feature is macOS only. Off macOS the window wires no access port, so the Settings rows render nothing even in a guide trial build, and the host's open command does nothing.
   Checked by `spec_permgrant_006_off_macos_opening_does_nothing`, `permissions.test.ts` ("offers nothing off macOS") and `permission-grant-rows.test.tsx` ("shows nothing where the host wires no grants").
-- **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, its name and its granted sentence. The host reads the id, list and check; the page reads the id, timing and words. Adding a permission is one entry, plus one native check only when no existing check fits. The host refuses a duplicate id, a pane that is not a `Privacy_` list or an unknown check; the page refuses an entry without its timing or words.
+- **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, how it is allowed, its name and its granted sentence. The host reads the id, list, check, timing and way of allowing; the page reads the id, timing and words. Adding a permission is one entry, plus one native check only when no existing check fits. The host refuses a duplicate id, a pane that is not a `Privacy_` list an unknown check, timing or way of allowing; the page refuses an entry without its timing or words.
   Checked by the `spec_permgrant_007_*` tests and the catalog tests in `permission-grant.test.ts`.
+- **PERMGRANT-008**: When the person presses Allow and macOS says no, Nessa first clears its own entry for that permission, so one left by an earlier install cannot stand in the way. It does so once per permission in each run of the app, and never for a permission macOS says is allowed. Screen Recording switched on by hand reads as refused until the app reopens, so pressing Allow for the first time after that clears it, and the guide asks for the drag. When clearing fails the guide opens all the same, and the failure is logged. Only the asking app's own entry, for that one permission, is touched.
+  Checked by the `spec_permgrant_008_*` tests.
+- **PERMGRANT-009**: The catalog says how a permission is allowed. One allowed by a prompt closes any open guide and asks through macOS's own prompt; when macOS will not ask again, its list in System Settings opens instead.
+  Checked by the `spec_permgrant_009_*` tests.
+- **PERMGRANT-010**: A permission that counts only after a relaunch, once dropped onto the list in this run, reads as `after-reopening` until macOS allows it. The host alone keeps this; the pages only read it.
+  Checked by `spec_permgrant_010_what_counts_after_reopening_says_so_once_added`.
 
 ## Verification
 

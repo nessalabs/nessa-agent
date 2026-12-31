@@ -1,6 +1,6 @@
 use crate::permission_grant::application::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe,
-    SettingsFailure, SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe, Prompted,
+    SettingsFailure, SystemRecords, SystemSettings,
 };
 use crate::permission_grant::domain::{Permission, Rect, SettingsWindow};
 
@@ -25,6 +25,16 @@ impl SystemSettings for NoSettings {
 
     fn home_screen(&self) -> Rect {
         Rect::new(0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+pub(crate) struct NoRecords;
+
+impl SystemRecords for NoRecords {
+    fn forget(&self, _: Permission) {}
+
+    fn prompt(&self, _: Permission) -> Prompted {
+        Prompted::NotAsked
     }
 }
 

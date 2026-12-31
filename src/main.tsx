@@ -35,6 +35,7 @@ import {
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
 import { reportWithComponents } from "./startup/ui/render-error"
+import { hostPanelAccess } from "./panel/adapters/panel-access"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
 
 import { environmentFromVite } from "./env/vite"
@@ -72,6 +73,11 @@ const panel = (
         <HeldFilesProvider read={dependencies.conversation.readHeldFile} save={saveFile}>
           <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
             <App
+              access={
+                hasNativeHost() && windowSurface() === "panel"
+                  ? hostPanelAccess
+                  : undefined
+              }
               onProviderSignIn={terminalSignIn.signIn}
               canSignInToProvider={terminalSignIn.available}
               attachmentResources={dependencies.attachments}

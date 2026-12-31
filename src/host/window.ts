@@ -1740,6 +1740,11 @@ export async function openPermissionGrant(permission: Permission): Promise<Grant
   return parseGrantStatus(await invokeHost("permission_grant_open", { permission }))
 }
 
+export async function revealPanel(): Promise<void> {
+  if (!inTauri) return
+  await invokeHost("reveal_panel")
+}
+
 export async function closePermissionGrant(): Promise<void> {
   if (!inTauri) return
   await invokeHost("permission_grant_close")

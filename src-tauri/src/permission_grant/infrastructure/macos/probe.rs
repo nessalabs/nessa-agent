@@ -1,3 +1,4 @@
+use super::records::may_hear;
 use crate::permission_grant::application::{GrantStatus, PermissionProbe};
 use crate::permission_grant::domain::{Permission, Probe};
 
@@ -22,6 +23,7 @@ impl PermissionProbe for SystemProbe {
         let granted = match permission.probe() {
             Probe::ScreenCapture => unsafe { CGPreflightScreenCaptureAccess() },
             Probe::Accessibility => may_use_accessibility(),
+            Probe::Microphone => may_hear(),
         };
         if granted {
             GrantStatus::Granted

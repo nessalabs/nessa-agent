@@ -4,6 +4,19 @@ use super::placement::{card_frame, target_area, Point, Rect};
 pub(crate) enum Probe {
     ScreenCapture,
     Accessibility,
+    Microphone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum AllowedBy {
+    Dragging,
+    Prompt,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum TakesEffect {
+    Immediately,
+    AfterRelaunch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -11,14 +24,24 @@ pub(crate) struct Permission {
     id: &'static str,
     settings_pane: &'static str,
     probe: Probe,
+    allowed_by: AllowedBy,
+    takes_effect: TakesEffect,
 }
 
 impl Permission {
-    pub(crate) const fn new(id: &'static str, settings_pane: &'static str, probe: Probe) -> Self {
+    pub(crate) const fn new(
+        id: &'static str,
+        settings_pane: &'static str,
+        probe: Probe,
+        allowed_by: AllowedBy,
+        takes_effect: TakesEffect,
+    ) -> Self {
         Self {
             id,
             settings_pane,
             probe,
+            allowed_by,
+            takes_effect,
         }
     }
 
@@ -33,22 +56,42 @@ impl Permission {
     pub(crate) fn probe(self) -> Probe {
         self.probe
     }
+
+    pub(crate) fn allowed_by(self) -> AllowedBy {
+        self.allowed_by
+    }
+
+    pub(crate) fn takes_effect(self) -> TakesEffect {
+        self.takes_effect
+    }
 }
 
 #[cfg(test)]
 pub(crate) mod samples {
-    use super::{Permission, Probe};
+    use super::{AllowedBy, Permission, Probe, TakesEffect};
 
     pub(crate) const SCREEN_RECORDING: Permission = Permission::new(
         "screen-recording",
         "Privacy_ScreenCapture",
         Probe::ScreenCapture,
+        AllowedBy::Dragging,
+        TakesEffect::AfterRelaunch,
     );
 
     pub(crate) const ACCESSIBILITY: Permission = Permission::new(
         "accessibility",
         "Privacy_Accessibility",
         Probe::Accessibility,
+        AllowedBy::Dragging,
+        TakesEffect::Immediately,
+    );
+
+    pub(crate) const MICROPHONE: Permission = Permission::new(
+        "microphone",
+        "Privacy_Microphone",
+        Probe::Microphone,
+        AllowedBy::Prompt,
+        TakesEffect::Immediately,
     );
 
     pub(crate) const ALL: [Permission; 2] = [SCREEN_RECORDING, ACCESSIBILITY];

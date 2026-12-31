@@ -19,7 +19,11 @@ function surfaceOf(search: string): Surface {
   return new URLSearchParams(search).get("surface") === "target" ? "target" : "guide"
 }
 
-function GrantPage({ surface }: { surface: Surface }) {
+function appOf(search: string): string {
+  return new URLSearchParams(search).get("app") || "Nessa"
+}
+
+function GrantPage({ app, surface }: { app: string; surface: Surface }) {
   useMotionInEffect()
   const [view, setView] = useState<GuideView | null>(null)
   useEffect(() => {
@@ -41,6 +45,7 @@ function GrantPage({ surface }: { surface: Surface }) {
         <DropTarget view={view} />
       ) : (
         <GuideCard
+          app={app}
           view={view}
           onDrag={(grab) =>
             void dragPermissionGuide(dragPicture(grab)).then((failure) => {
@@ -59,6 +64,9 @@ if (!container) throw new Error("missing #root")
 
 createRoot(container).render(
   <React.StrictMode>
-    <GrantPage surface={surfaceOf(window.location.search)} />
+    <GrantPage
+      app={appOf(window.location.search)}
+      surface={surfaceOf(window.location.search)}
+    />
   </React.StrictMode>,
 )

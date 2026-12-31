@@ -12,6 +12,7 @@ export function gatewayHost({
   starting = null,
   setup = false,
   panel = false,
+  access = {},
   zoomSteps = null,
   startup = { revision: 1, state: "ready" },
 }) {
@@ -100,6 +101,55 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  const ACCESS_KEPT = "nessa-fake-host-access"
+  const accessNow = () => ({
+    ...access,
+    ...JSON.parse(sessionStorage.getItem(ACCESS_KEPT) ?? "{}"),
+  })
+  let guideRevision = 0
+  let guideShown = null
+  window.__fakeHostAccess = { asked: [], restarts: 0, reveals: 0 }
+  window.__fakeHostAccessIs = (permission, status) =>
+    sessionStorage.setItem(
+      ACCESS_KEPT,
+      JSON.stringify({ ...accessNow(), [permission]: status }),
+    )
+  window.__fakeHostGuide = (permission, stage) => {
+    if (stage === "dropped" && permission === "screen-recording")
+      window.__fakeHostAccessIs(permission, "after-reopening")
+    guideShown = permission && {
+      attempt: window.__fakeHostAccess.asked.length,
+      permission,
+      stage,
+      target: "hidden",
+      card: null,
+      targetArea: null,
+    }
+    window.__fakeHostEmit("nessa://permission-grant-view", {
+      revision: ++guideRevision,
+      view: guideShown,
+    })
+  }
+  const accessCommand = (command, args) => {
+    switch (command) {
+      case "permission_grant_status":
+        return accessNow()[args.permission] ?? "not-applicable"
+      case "permission_grant_open":
+        window.__fakeHostAccess.asked.push(args.permission)
+        window.__fakeHostGuide(args.permission, "waiting")
+        return accessNow()[args.permission] ?? "not-applicable"
+      case "permission_guide_view":
+        return { revision: guideRevision, view: guideShown }
+      case "restart_nessa":
+        window.__fakeHostAccess.restarts++
+        return null
+      case "reveal_panel":
+        window.__fakeHostAccess.reveals++
+        return null
+      default:
+        return undefined
+    }
+  }
   const ASK_HOLD = "nessa://ask-hold"
   const ASKED = "nessa://asked"
   const askWire = new BroadcastChannel("nessa-fake-host-ask")
@@ -777,6 +827,8 @@ export function gatewayHost({
         if (at >= 0) listening.splice(at, 1)
         return Promise.resolve(null)
       }
+      const accessed = panel ? accessCommand(command, args) : undefined
+      if (accessed !== undefined) return Promise.resolve(accessed)
       if (panel && command === "panel_size")
         return Promise.resolve({ width: innerWidth, height: innerHeight })
       if (panel && command === "chosen_agent") return Promise.resolve(null)

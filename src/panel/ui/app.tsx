@@ -44,6 +44,11 @@ import {
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
+import { AccessView } from "./access-view"
+import { useAccessFocus } from "./use-access-focus"
+import { usePanelAccess } from "./use-panel-access"
+import type { PanelAccessPort } from "../adapters/panel-access"
+import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
@@ -105,6 +110,7 @@ function panelClass(surface: Surface, compositor: CompositorKind): string {
 }
 
 export function App({
+  access: accessPort,
   attachmentResources,
   canChoosePaths,
   digest,
@@ -115,6 +121,7 @@ export function App({
   onProviderSignIn,
   canSignInToProvider,
 }: {
+  access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
   canChoosePaths: boolean
   digest: (bytes: Blob) => Promise<string>
@@ -196,7 +203,20 @@ export function App({
   const update = useUpdate()
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
   const link = usePanelLinkNotice()
-  const drawn = !composerHidden(update.viewing, messages)
+  const ownerAsk = chat.active.serverConversationId
+    ? asks.get(chat.active.serverConversationId)?.ask
+    : undefined
+  const access = usePanelAccess(
+    PANEL_ACCESS,
+    accessPort,
+    chat.active.phase !== "idle" ||
+      chat.active.remote?.running === true ||
+      ownerAsk !== undefined ||
+      sessionError !== undefined ||
+      startup.status?.state === "failed",
+  )
+  const asksAccess = access.shown && !composerHidden(update.viewing, messages)
+  const drawn = !access.shown && !composerHidden(update.viewing, messages)
   const permissions = usePermissionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn,
@@ -225,6 +245,12 @@ export function App({
     attachments.draftSent,
     modelValue && { ...modelValue, approvalMode: "ask" },
   )
+  const { listRef, askForAccess } = useAccessFocus({
+    ask: access.ask,
+    isListDrawn: asksAccess,
+    isComposerDrawn: drawn,
+    focusComposer,
+  })
   const quotes = useQuotes(chat, focusComposer)
   const closeSheets = () => {
     closePaste()
@@ -357,9 +383,6 @@ export function App({
   )
 
   const generating = chat.active.phase !== "idle"
-  const ownerAsk = chat.active.serverConversationId
-    ? asks.get(chat.active.serverConversationId)?.ask
-    : undefined
   const asking = permissions.total > 0 || ownerAsk?.access !== undefined
   const agent = modelValue ? agentMark(modelValue.agent).name : "the agent"
 
@@ -521,6 +544,8 @@ export function App({
                 onSelect={(target) => showConversation(() => chat.openRow(target))}
                 onNew={() => openTab()}
               />
+            ) : asksAccess ? (
+              <AccessView ref={listRef} access={access} />
             ) : (
               <>
                 <OpenNessa value={onOpenNessa}>
@@ -759,6 +784,7 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
+                  onAllowAccess={access.missing ? askForAccess : undefined}
                   onOpenNessa={onOpenNessa}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel

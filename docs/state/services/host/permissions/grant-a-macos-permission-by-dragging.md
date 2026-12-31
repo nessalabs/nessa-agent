@@ -14,9 +14,12 @@ sources:
   - src-tauri/src/permission_grant/infrastructure/macos/drag.rs
   - src-tauri/src/permission_grant/infrastructure/macos/settings.rs
   - src-tauri/src/permission_grant/infrastructure/macos/probe.rs
+  - src-tauri/src/permission_grant/infrastructure/macos/records.rs
   - src-tauri/src/permission_grant/infrastructure/surface.rs
   - src/desktop/permissions/ui/grant-guide.tsx
   - src/desktop/permissions/ui/permission-grant-rows.tsx
+  - src/panel/model/access.ts
+  - src/panel/ui/use-panel-access.ts
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
@@ -63,14 +66,23 @@ When a feature needs one, **Allow…** in Settings › Privacy and permissions �
 Access opens the right list and floats a small card beside it with a draggable
 Nessa badge. While the badge is in flight a **Drop here** area covers the list.
 macOS makes the grant and, for Screen Recording, asks the person to Quit &
-Reopen. Nessa never calls a grant API and never changes a permission itself.
+Reopen. Nessa never calls a grant API. The one thing it changes is its own
+entry that macOS no longer honours, cleared before the list opens.
 
 The feature is macOS only for now: it has not been tried on Windows or Linux.
 Off macOS the window wires no access port, so Settings shows no rows even in a
 guide trial build, and the host's open command does nothing.
 
-No feature needs either permission today, so setup asks for neither and the
-Settings rows stay hidden (`NEEDED_PERMISSIONS` is empty).
+Nessa Panel, an app of its own, needs both and the microphone. It lists what is
+missing [before the first message](../../../../../design/features/desktop/panel-access.md),
+and its **Allow** opens this same guide. The main window needs neither today, so
+setup asks for neither and the Settings rows stay hidden (`NEEDED_PERMISSIONS`
+is empty).
+
+The microphone has no list to drop an app on. Its catalog entry says it is
+allowed by a prompt: **Allow** asks through macOS, and opens the microphone list
+in System Settings when macOS will not ask again. The machine below is not used
+for it.
 
 Each guided permission is one entry in
 [`protocol/defaults/macos-permissions.json`](../../../../../protocol/defaults/macos-permissions.json):
@@ -118,6 +130,17 @@ draws at once while one from the watch thread is queued. So the windows and
 the page each keep the last revision they drew and drop any older one, and the
 page's first read of the view goes through the same check. That drop rule is
 checked by the Rust and page tests named in PERMGRANT-002, not by the model.
+
+## An entry left by an earlier install
+
+macOS ties an entry to the app's signature. After an install under another
+signature it refuses the app while the old switch still shows on, and dropping
+the app on the list again changes nothing. So when **Allow** finds the permission
+refused, the session clears the app's own entry for it (`tccutil reset`) before
+it opens the list, once per permission in each run. A dropped Screen Recording
+entry reads as `after-reopening` until the app reopens, and the panel then offers
+Reopen instead of Allow. A failed clear is logged and the guide
+opens all the same.
 
 ## Where the card and the target go
 

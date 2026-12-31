@@ -1,0 +1,171 @@
+.panel-access {
+  --access-raised: color-mix(in oklab, var(--foreground) 10%, var(--card));
+  --access-quiet: color-mix(in oklab, var(--foreground) 66%, var(--card));
+  --access-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  display: flex;
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  flex-direction: column;
+  margin: auto 12px;
+  padding: 16px 16px 10px;
+  overflow-y: auto;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--foreground);
+  transition:
+    opacity 200ms var(--access-ease),
+    transform 200ms var(--access-ease);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.panel-access h2 {
+  margin: 0 4px 8px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 23px;
+}
+
+.panel-access ul {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-access li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 7px 4px;
+}
+
+.panel-access-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--access-raised);
+}
+
+.panel-access-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.panel-access-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.panel-access-words span:last-child {
+  color: var(--access-quiet);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.panel-access-done {
+  display: grid;
+  width: 72px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  color: var(--access-quiet);
+}
+
+.panel-access-done svg {
+  width: 18px;
+  height: 18px;
+}
+
+.panel-access button {
+  border: 0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    transform 140ms var(--access-ease),
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.panel-access button:active:not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+.panel-access button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.panel-access button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.panel-access-allow {
+  width: 72px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border-radius: 17px;
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.panel-access .panel-access-later {
+  align-self: center;
+  height: 34px;
+  flex: none;
+  margin-top: 6px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: none;
+  color: var(--access-quiet);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .panel-access-allow:hover:not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--foreground) 90%, var(--background));
+  }
+
+  .panel-access .panel-access-later:hover {
+    color: var(--foreground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-access {
+    transition: opacity 160ms ease;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .panel-access button:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+.nessa-panel[data-compositor="layout"] :is(.panel-access, .panel-access button) {
+  transform: none;
+  transition: none;
+}
