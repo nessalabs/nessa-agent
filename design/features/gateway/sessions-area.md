@@ -386,7 +386,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-025, 027 | `tests/decision_book_contract.rs`, `tests/decisions.rs` |
 | SESSAREA-026 | `tests/decisions.rs`, `tests/project_rules.rs`, `crates/nessa-conversation/tests/conversation/project_rules.rs` |
 | SESSAREA-028 | `tests/project_rules_contract.rs`, `tests/project_rules.rs` |
-| SESSAREA-029 | `src/decisions/fit_tests.rs`, `src/project_rules/fit_tests.rs` |
+| SESSAREA-029 | `src/decisions/fit_tests.rs`, `tests/fit/project_rules.rs` |
 | SESSAREA-030 | `verification/eval/turns/stories/sessarea-decisions-from-waiting-to-the-log.ts` |
 | SESSAREA-031 | `tests/running_contract.rs` |
 | SESSAREA-032, 033, 035 | `tests/running.rs` |

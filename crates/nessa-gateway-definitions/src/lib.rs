@@ -7,18 +7,21 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
     DefinitionsConvert, DefinitionsConvertError, DefinitionsGet, DefinitionsGetError,
-    DefinitionsList, DefinitionsListError, DefinitionsListVersions, DefinitionsListVersionsError,
-    DefinitionsSave, DefinitionsSaveError, DefinitionsSetArchived, DefinitionsSetArchivedError,
-    DefinitionsSetInUse, DefinitionsSetInUseError,
+    DefinitionsList, DefinitionsListError, DefinitionsListNumbers, DefinitionsListNumbersError,
+    DefinitionsListTurns, DefinitionsListTurnsError, DefinitionsListVersions,
+    DefinitionsListVersionsError, DefinitionsSave, DefinitionsSaveError, DefinitionsSetArchived,
+    DefinitionsSetArchivedError, DefinitionsSetInUse, DefinitionsSetInUseError,
 };
 use nessa_contract_work::shapes::{
     DefinitionChanged, DefinitionsConvertParams, DefinitionsConvertResult, DefinitionsGetParams,
-    DefinitionsGetResult, DefinitionsListParams, DefinitionsListResult,
-    DefinitionsListVersionsParams, DefinitionsListVersionsResult, DefinitionsSaveParams,
-    DefinitionsSetArchivedParams, DefinitionsSetInUseParams,
+    DefinitionsGetResult, DefinitionsListNumbersParams, DefinitionsListNumbersResult,
+    DefinitionsListParams, DefinitionsListResult, DefinitionsListTurnsParams,
+    DefinitionsListTurnsResult, DefinitionsListVersionsParams, DefinitionsListVersionsResult,
+    DefinitionsSaveParams, DefinitionsSetArchivedParams, DefinitionsSetInUseParams,
 };
 use nessa_definitions::application::{
-    Admission, Asker, By, Definitions, Save, StoreProblem, MAX_NOTE_CHARACTERS,
+    Admission, Asker, By, ChangeProblem, Definitions, Save, StoreProblem, TurnsAsked,
+    MAX_NOTE_CHARACTERS,
 };
 use nessa_definitions::domain::{convert, Name, Owner};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
@@ -38,10 +41,16 @@ impl DefinitionsArea {
             .on::<DefinitionsList, _>(self)
             .on::<DefinitionsGet, _>(self)
             .on::<DefinitionsListVersions, _>(self)
+            .on::<DefinitionsListNumbers, _>(self)
+            .on::<DefinitionsListTurns, _>(self)
             .on::<DefinitionsConvert, _>(self)
             .on::<DefinitionsSave, _>(self)
             .on::<DefinitionsSetInUse, _>(self)
             .on::<DefinitionsSetArchived, _>(self)
+    }
+
+    pub async fn may_use(&self, caller: &Caller, call: &'static str) -> Result<(), SharedRefusal> {
+        self.open(caller, call).await.map(drop)
     }
 
     async fn open(
@@ -154,6 +163,52 @@ impl Handle<DefinitionsListVersions> for DefinitionsArea {
         let before = before.map_err(Refused::Shared)?;
         let page = definitions.versions(&owner, &id, before, wire::VERSIONS_PAGE);
         page.await.map(wire::versions).map_err(wire::refused)
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsListNumbers> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: DefinitionsListNumbersParams,
+    ) -> Result<DefinitionsListNumbersResult, Refused<DefinitionsListNumbersError>> {
+        let (definitions, owner) = self
+            .open(caller, DefinitionsListNumbers::NAME)
+            .await
+            .map_err(Refused::Shared)?;
+        let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
+        let before = params.before.map(wire::version).transpose();
+        let before = before.map_err(Refused::Shared)?;
+        let page = definitions.numbers(&owner, &id, before, wire::PAGE).await;
+        let page = page.map_err(|why| Refused::Shared(unavailable(&why)))?;
+        let page = page.ok_or_else(|| wire::refused(ChangeProblem::NotFound))?;
+        Ok(wire::numbers(page))
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsListTurns> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: DefinitionsListTurnsParams,
+    ) -> Result<DefinitionsListTurnsResult, Refused<DefinitionsListTurnsError>> {
+        let (definitions, owner) = self
+            .open(caller, DefinitionsListTurns::NAME)
+            .await
+            .map_err(Refused::Shared)?;
+        let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
+        let version = params.version.map(wire::version).transpose();
+        let asked = TurnsAsked {
+            version: version.map_err(Refused::Shared)?,
+            before: params.before,
+            most: wire::TURNS_PAGE,
+        };
+        let page = definitions.turns(&owner, &id, asked).await;
+        let page = page.map_err(|why| Refused::Shared(unavailable(&why)))?;
+        let page = page.ok_or_else(|| wire::refused(ChangeProblem::NotFound))?;
+        Ok(wire::turns(page))
     }
 }
 

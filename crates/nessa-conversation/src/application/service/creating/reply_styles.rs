@@ -1,6 +1,7 @@
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    ConversationFuture, SettingsAuditRecord, SettingsChange, SettingsOutcome,
+    ConversationFuture, SavedStart, SavedStartProblem, SettingsAuditRecord, SettingsChange,
+    SettingsOutcome,
 };
 use crate::domain::{
     Channel, ChannelId, ReplyStyle, ReplyStyleSettings, RoleStyles, SettingsScope, StyleRole,
@@ -35,6 +36,7 @@ pub struct PinnedStart {
     pub job: Option<String>,
     pub steps: Option<String>,
     pub effort: Option<EffortLevel>,
+    pub saved: Option<SavedStart>,
 }
 
 #[derive(Default)]
@@ -168,9 +170,15 @@ impl ConversationService {
         caller: &ConversationCaller,
         channel: Option<&Channel>,
         effort: Option<EffortLevel>,
+        saved: Option<SavedStart>,
     ) -> Result<(), ConversationError> {
         let Some(store) = self.reply_style_store() else {
-            return Ok(());
+            return match saved {
+                Some(_) => Err(ConversationError::SavedStart(
+                    SavedStartProblem::Unavailable,
+                )),
+                None => Ok(()),
+            };
         };
         let role = match channel {
             Some(channel) if *id == channel.coordinator_id() => StyleRole::Coordinator,
@@ -195,6 +203,7 @@ impl ConversationService {
             job,
             steps,
             effort,
+            saved,
         };
         store.pin(id, start).await
     }

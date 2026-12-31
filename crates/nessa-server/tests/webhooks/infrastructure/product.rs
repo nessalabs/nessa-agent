@@ -444,7 +444,7 @@ impl Harness {
         );
         let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
         let (sessions, follows) =
-            super::sessions_area::sessions(&state, None, Some(runtime.clone()));
+            super::sessions_area::sessions(&state, None, Some(runtime.clone()), None);
         let state = state
             .with_areas(
                 credential_routes

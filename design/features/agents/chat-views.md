@@ -84,6 +84,10 @@ Sources:
 - **CHATVIEW-023**: An agent knows from its first message how to ask the person a question, show a card, set a timer and mark a spot on the screen. It does not have to look those tools up first.
   Required scenarios: timer-without-looking-it-up
   Tier: merge
+- **CHATVIEW-024** [test]: An agent cannot show a message card without a button, and the answer to its call names the buttons the card has, so it never speaks of one that is not there.
+- **CHATVIEW-025**: Timer and message cards stay compact in the panel, also in one narrower than a person can make it: no wider than 336 pixels, a timer on one line of at most 64 pixels at the panel's narrowest and on two below that, every button inside the card, none over another, and nothing cut off.
+  Required scenarios: cards-stay-compact, cards-stay-compact-webkit
+  Tier: merge
 
 ## Plan
 

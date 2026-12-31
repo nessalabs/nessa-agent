@@ -3486,9 +3486,50 @@
         "base": {
           "$ref": "#/$defs/SessionBase",
           "description": "Where the session works, from a branch or as the gateway decides. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists."
+        },
+        "startsWith": {
+          "$ref": "#/$defs/SessionStart",
+          "description": "The caller's own saved agent and skills the session runs on for its whole life. Ignored when the session already exists."
         }
       },
       "required": ["sessionId", "requestId"]
+    },
+    "SessionStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A saved agent, saved skills, or both, from definitions.list. The gateway settles each on one exact version when it creates the session, and the session keeps those whatever is saved or used later. The agent's coding agent, model and effort are taken where the request names none. A skill named here replaces the agent's own skill of that name. Works on Claude and Codex, where the session then loads no skills but these. A person's own requests only: not_allowed for an app, a grant or a share. definition_not_found when one is not saved, has no such version or is put away. definition_not_usable when the coding agent can't be told a saved agent, or the instructions and the list of skills are together over 98304 bytes.",
+      "properties": {
+        "agent": { "$ref": "#/$defs/SavedVersion", "description": "The saved agent." },
+        "skills": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/SavedVersion" },
+          "description": "Saved skills, each name once. With the agent's own at most 32."
+        }
+      },
+      "required": []
+    },
+    "SavedVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One saved agent or skill.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Its name among the caller's own."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Exactly this version. Omitted takes the one in use now."
+        }
+      },
+      "required": ["name"]
     },
     "SessionBase": {
       "type": "object",
@@ -5984,6 +6025,10 @@
         "base": {
           "$ref": "#/$defs/SessionBase",
           "description": "Creation hint: the base the create named."
+        },
+        "startsWith": {
+          "$ref": "#/$defs/SessionStart",
+          "description": "Creation hint: what the create started the session with."
         },
         "sessionId": {
           "type": "string",

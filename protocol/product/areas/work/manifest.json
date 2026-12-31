@@ -786,6 +786,18 @@
       "lane": "requests",
       "result": "DefinitionsListVersionsResult"
     },
+    "definitions.listNumbers": {
+      "params": "DefinitionsListNumbersParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsListNumbersResult"
+    },
+    "definitions.listTurns": {
+      "params": "DefinitionsListTurnsParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsListTurnsResult"
+    },
     "definitions.convert": {
       "params": "DefinitionsConvertParams",
       "grant": "agents.read",

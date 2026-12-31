@@ -51,6 +51,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> SessionsGetReceiptParams {
         environment: None,
         base: None,
         project_id: None,
+        starts_with: None,
         artifact: None,
         press: None,
     }

@@ -126,6 +126,8 @@ export const areaProductGroups = {
     list: "definitions.list",
     get: "definitions.get",
     listVersions: "definitions.listVersions",
+    listNumbers: "definitions.listNumbers",
+    listTurns: "definitions.listTurns",
     convert: "definitions.convert",
     save: "definitions.save",
     setInUse: "definitions.setInUse",

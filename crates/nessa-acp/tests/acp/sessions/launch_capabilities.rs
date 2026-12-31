@@ -234,6 +234,7 @@ fn a_start_that_fails_before_its_process_exists_keeps_the_previous_hooks_choice(
 fn with_provider_settings() -> AcpConfig {
     let mut config = config();
     config.provider_settings = crate::sessions::ProviderSettings {
+        hides_own_skills: false,
         environment: BTreeMap::from([
             ("AWS_BEARER_TOKEN_BEDROCK".into(), "secret".into()),
             ("ANTHROPIC_MODEL".into(), "claude-opus-5".into()),
@@ -299,6 +300,20 @@ fn the_output_budget_is_the_smaller_of_the_ceiling_and_the_settings() {
     assert_eq!(output_budget(&with_provider_settings(), 100), 64);
     assert_eq!(output_budget(&with_provider_settings(), 32), 32);
     assert_eq!(output_budget(&config(), 100), 100);
+}
+
+#[test]
+fn spec_defs_015_such_a_chat_hides_the_programs_own_skills() {
+    use crate::vendors::claude::sessions::profile::ClaudeProfile;
+    let mode = nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask;
+    let profile = ClaudeProfile::new(None, mode, None);
+    for (hides, sent) in [(false, None), (true, Some(serde_json::json!([])))] {
+        let mut config = config();
+        config.provider_settings.hides_own_skills = hides;
+        let params = profile.new_session_params(&config, &capabilities());
+        let options = &params["_meta"]["claudeCode"]["options"];
+        assert_eq!(options.get("skills"), sent.as_ref());
+    }
 }
 
 #[test]

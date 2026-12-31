@@ -2,6 +2,7 @@ use super::super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConversationFuture, HomeAt, RequestShape, SettingsAuditRecord, SettingsChange, SettingsOutcome,
+    ToldStart,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
@@ -232,6 +233,7 @@ pub struct AgentBrief {
     pub steps: Option<String>,
     pub style: Option<String>,
     pub effort: Option<EffortLevel>,
+    pub saved: Option<ToldStart>,
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
     pub initiator: Option<ActionContext>,
     pub conversation: Option<ConversationId>,
@@ -241,7 +243,11 @@ pub struct AgentBrief {
 
 impl AgentBrief {
     pub fn tells_nothing(&self) -> bool {
-        self.job.is_none() && self.steps.is_none() && self.style.is_none() && self.effort.is_none()
+        self.job.is_none()
+            && self.steps.is_none()
+            && self.style.is_none()
+            && self.effort.is_none()
+            && self.saved.is_none()
     }
     pub fn by(mut self, caller: &ConversationCaller) -> Self {
         self.initiator = caller.actor().ok();
@@ -1278,35 +1284,26 @@ impl ConversationService {
                 job: Some(
                     super::super::reviewing::decision_helper::HELPER_SYSTEM_INSTRUCTIONS.to_owned(),
                 ),
-                style: None,
-                account: None,
-                initiator: None,
                 conversation: Some(id.clone()),
                 is_decision_helper: true,
                 team,
-                steps: None,
-                effort: None,
+                ..AgentBrief::default()
             });
         }
-        let (job, steps, style, effort) = match self.pinned_start(id).await? {
-            Some(start) => {
-                let style = start.style.instructions(start.role);
-                (start.job, start.steps, style, start.effort)
-            }
-            None => (None, None, None, None),
-        };
-        Ok(AgentBrief {
-            place: self.agent_place(id).await?,
-            job,
-            steps,
-            style,
-            effort,
-            account: None,
-            initiator: None,
+        let mut brief = AgentBrief {
             conversation: Some(id.clone()),
-            is_decision_helper: false,
             team,
-        })
+            ..AgentBrief::default()
+        };
+        if let Some(start) = self.pinned_start(id).await? {
+            brief.style = start.style.instructions(start.role);
+            brief.job = start.job;
+            brief.steps = start.steps;
+            brief.effort = start.effort;
+            brief.saved = self.told(start.saved).await?;
+        }
+        brief.place = self.agent_place(id).await?;
+        Ok(brief)
     }
 
     async fn helper_agent_place(

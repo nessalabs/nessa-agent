@@ -2,19 +2,20 @@ use std::sync::Arc;
 
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_work::methods::{
-    DefinitionsConvert, DefinitionsGet, DefinitionsList, DefinitionsListVersions, DefinitionsSave,
-    DefinitionsSetArchived, DefinitionsSetInUse,
+    DefinitionsConvert, DefinitionsGet, DefinitionsList, DefinitionsListTurns,
+    DefinitionsListVersions, DefinitionsSave, DefinitionsSetArchived, DefinitionsSetInUse,
 };
 use nessa_data::local::rusqlite::Connection;
 use nessa_definitions::application::{
-    Admission, Decision, DefinitionPolicyEvaluator, Definitions, PolicyUnavailable,
+    Admission, Decision, DefinitionPolicyEvaluator, Definitions, Outcome, PolicyUnavailable, Turn,
+    Used,
 };
-use nessa_definitions::domain::Owner;
+use nessa_definitions::domain::{Exact, Name, Owner};
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::testing::{admitted, ask, owner, person, Said};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle};
-use nessa_product_values::Method;
+use nessa_product_values::{Method, SharedRefusal};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
@@ -25,6 +26,7 @@ const FRAME_BYTES: usize = MAX_PAYLOAD_BYTES as usize;
 struct Desk {
     folder: TempDir,
     area: Arc<DefinitionsArea>,
+    definitions: Arc<Definitions>,
 }
 
 fn desk() -> Desk {
@@ -36,9 +38,10 @@ fn desk_under(policy: Arc<dyn DefinitionPolicyEvaluator>) -> Desk {
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = SqlDefinitions::open(&private.join("definitions.sqlite3")).unwrap();
-    let definitions = Definitions::new(Arc::new(store), policy);
+    let definitions = Definitions::new(Arc::new(store.clone()), Arc::new(store), policy);
     Desk {
-        area: DefinitionsArea::new(Some(definitions)),
+        area: DefinitionsArea::new(Some(definitions.clone())),
+        definitions,
         folder,
     }
 }
@@ -257,6 +260,8 @@ async fn spec_defs_009_only_the_person_themselves_is_answered() {
         for told in told {
             assert_eq!(told.unwrap_err().1, "not_allowed");
         }
+        let starts = area.may_use(&caller, "sessions.create").await;
+        assert_eq!(starts, Err(SharedRefusal::NotAllowed));
     }
     for _ in 0..2 {
         let listed = desk
@@ -265,7 +270,7 @@ async fn spec_defs_009_only_the_person_themselves_is_answered() {
         assert_eq!(listed.unwrap(), json!({ "items": [], "more": false }));
     }
     let kept = desk.decisions();
-    assert_eq!(kept.len(), 4 * 7 + 1, "one row for each different answer");
+    assert_eq!(kept.len(), 4 * 8 + 1, "one row for each different answer");
     let of = |admission: &str, call: &str| {
         let mut rows = kept.iter();
         rows.find(|row| row.0 == admission && row.2 == call)
@@ -377,6 +382,63 @@ async fn spec_defs_011_versions_with_long_notes_come_in_pages_that_fit() {
         asked = json!({ "kind": "skill", "name": "noted", "before": read.last() });
     }
     assert_eq!(read, (1..=20).rev().collect::<Vec<u64>>());
+}
+
+#[tokio::test]
+async fn spec_defs_017_turns_with_long_words_come_in_pages_that_fit() {
+    let desk = desk();
+    let files = skill("review", "d", "b");
+    let saved = desk.ask::<DefinitionsSave>(save("review", 0, &files)).await;
+    saved.unwrap();
+    let owner = Owner {
+        organization: "acme".into(),
+        person: "dana".into(),
+    };
+    let long = "\u{1}".repeat(400);
+    for n in 0..60 {
+        let used = Used {
+            agent: None,
+            skills: vec![Exact {
+                name: Name::new("review").unwrap(),
+                version: 1,
+            }],
+        };
+        let turn = Turn {
+            chat: "chat".into(),
+            turn: format!("turn-{n}"),
+            ended_at_ms: 1,
+            duration_ms: 1,
+            outcome: Outcome::Failed,
+            error: Some(long.clone()),
+            model: Some(long.clone()),
+            input_tokens: None,
+            output_tokens: None,
+            tool_calls: 0,
+            tool_failures: 0,
+            tool_denials: 0,
+        };
+        let ended = desk.definitions.ended(&owner, used, turn).await;
+        ended.unwrap();
+    }
+    let mut read = Vec::new();
+    let mut asked = json!({ "kind": "skill", "name": "review" });
+    loop {
+        let page = desk.ask::<DefinitionsListTurns>(asked).await.unwrap();
+        assert!(page.to_string().len() < FRAME_BYTES - 1_024);
+        let items = page["items"].as_array().unwrap();
+        let ids = items.iter().map(|item| item["turnId"].to_string());
+        read.extend(ids);
+        if page["more"] == json!(false) {
+            break;
+        }
+        asked = json!({
+            "kind": "skill",
+            "name": "review",
+            "before": items.last().unwrap()["number"],
+        });
+    }
+    read.dedup();
+    assert_eq!(read.len(), 60);
 }
 
 #[tokio::test]
