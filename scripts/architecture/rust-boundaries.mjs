@@ -276,6 +276,8 @@ function loadDomainCrates() {
 const DOMAIN_CRATES = loadDomainCrates()
 const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
 const DOMAIN_SERDE_EXEMPTIONS = new Set([
+  "nessa-apis-talk",
+  "nessa-contract-apis",
   "nessa-contract-cloud",
   "nessa-contract-databases",
   "nessa-contract-desk",

@@ -13,7 +13,6 @@ import {
   MessageScrollerButton,
 } from "@nessa-ui/react/message-scroller"
 import { ConversationControls } from "./conversation-controls"
-import { ConversationQuestions } from "./conversation-questions"
 import { ConversationViews } from "./conversation-views"
 import { PlanCard } from "./plan-card"
 import { QuoteSelection } from "./quote-selection"
@@ -48,8 +47,9 @@ import {
   type Turn,
   type UserTurn,
 } from "../model"
+import { waitsForAnswer } from "../application/queries/waits-for-answer"
 import { EmptyState } from "./empty-state"
-import { Starting, Thinking } from "./thinking"
+import { Starting, Thinking, WaitingForAnswer } from "./thinking"
 import { selectedWork } from "./work-selection"
 
 type TranscriptProps = {
@@ -134,6 +134,7 @@ export const Transcript = React.memo(function Transcript({
     conversationId: string
     key: string
   } | null>(null)
+  const waits = waitsForAnswer(conversation)
   const sheetId = React.useId()
   const viewport = React.useRef<HTMLDivElement>(null)
   const normalized = React.useMemo(
@@ -253,7 +254,7 @@ export const Transcript = React.memo(function Transcript({
                       {part.work && (
                         <WorkActivity
                           work={part.work}
-                          running={part.running ?? false}
+                          running={!waits && (part.running ?? false)}
                           seed={conversation.id}
                           expanded={
                             workFor?.conversationId === conversation.id &&
@@ -361,7 +362,9 @@ export const Transcript = React.memo(function Transcript({
               </React.Fragment>
             ))}
             {conversation.remote?.unreadableTruncated ? <UnreadableOverflowLine /> : null}
-            {conversation.phase === "thinking" &&
+            {waits ? <WaitingForAnswer /> : null}
+            {!waits &&
+            conversation.phase === "thinking" &&
             (rows.length === 0 || rows.at(-1)?.status === "running") &&
             !conversation.readError &&
             !conversation.error ? (
@@ -372,10 +375,6 @@ export const Transcript = React.memo(function Transcript({
             !conversation.error ? (
               <Starting />
             ) : null}
-            <ConversationQuestions
-              conversation={conversation}
-              gatewayAvailable={gatewayAvailable}
-            />
             <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
           {onQuote ? <QuoteSelection surface={viewport} onQuote={onQuote} /> : null}
@@ -385,7 +384,7 @@ export const Transcript = React.memo(function Transcript({
       {openWork?.work && (
         <WorkDetails
           work={openWork.work}
-          running={openWork.running ?? false}
+          running={!waits && (openWork.running ?? false)}
           sheetId={sheetId}
           onClose={() => setWorkFor(null)}
         />

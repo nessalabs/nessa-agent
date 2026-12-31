@@ -5,7 +5,7 @@ import { allowedTogether, askChoices, lastingLabel } from "../model/permission-c
 import { askWords } from "../model/permission-words"
 import { askKey } from "../model/panel-asks"
 import { shownCommand } from "../model/said"
-import { QuestionDock, type DockChoice } from "./question-dock"
+import { LoadingDock, QuestionDock, type DockChoice } from "./question-dock"
 import { Saying } from "./saying"
 import type { PermissionAsks } from "./use-permission-asks"
 
@@ -29,28 +29,15 @@ export function PermissionQuestion({
   const { front, desk } = asks
   if (!front)
     return asks.loading ? (
-      <div className="question-dock" role="group" aria-label="Permission question">
-        <div className="question-dock-head">
-          <p className="question-dock-title" role="status">
-            {asks.failed ? "Couldn’t load this question" : "Loading this question"}
-          </p>
-        </div>
-        <div className="question-dock-row">
-          {asks.failed ? (
-            <button
-              type="button"
-              className="question-dock-deny"
-              disabled={!gatewayAvailable}
-              onClick={() => {
-                asks.tryAgain()
-                onEnd?.()
-              }}
-            >
-              Try again
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <LoadingDock
+        label="Permission question"
+        failed={asks.failed}
+        gatewayAvailable={gatewayAvailable}
+        onTryAgain={() => {
+          asks.tryAgain()
+          onEnd?.()
+        }}
+      />
     ) : null
 
   const words = askWords(front, agent)

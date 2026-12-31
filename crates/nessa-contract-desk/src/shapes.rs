@@ -1552,6 +1552,7 @@ pub struct LocalPagesRequestResult {
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_id: Option<String>,
+    pub left_out: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

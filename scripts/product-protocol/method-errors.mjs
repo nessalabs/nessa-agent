@@ -316,6 +316,7 @@ export const methodErrorEnums = {
   LocalPageErrorCode: ["localPages."],
   ServiceErrorCode: ["services."],
   DatabaseErrorCode: ["databases."],
+  ApiRequestErrorCode: ["apiRequests."],
   BookmarkErrorCode: ["bookmarks.change"],
   BrowserPageErrorCode: ["browserPages."],
   PreviewErrorCode: ["previews."],

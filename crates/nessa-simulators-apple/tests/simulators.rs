@@ -595,7 +595,9 @@ async fn spec_sim_006_an_element_is_tapped_by_name_and_one_that_is_gone_is_refus
     world.shows(json!({ "nodes": [] }));
     let gone = world.all.act(new(), phone.clone(), tap.clone()).await;
     assert_eq!(gone, Err(SimulatorError::ElementGone));
-    assert_eq!(world.done(ON)[1..], [json!({ "tapped": "@e2" })]);
+    let touches = world.done(ON)[1..].to_vec();
+    assert_eq!(touches.len(), 2);
+    assert_eq!(touches[0]["y"], json!(0.275));
     assert_eq!(world.helpers(ON).len(), 1);
 }
 
@@ -612,7 +614,7 @@ async fn spec_sim_006_a_name_from_before_the_helper_was_replaced_is_gone() {
     assert_ne!(now[1].element, told[1].element);
     let gone = world.all.act(new(), phone, tap).await;
     assert_eq!(gone, Err(SimulatorError::ElementGone));
-    assert!(!world.done(ON).contains(&json!({ "tapped": "@e2" })));
+    assert!(world.done(ON).iter().all(|line| line["input"].is_null()));
 }
 
 #[tokio::test]

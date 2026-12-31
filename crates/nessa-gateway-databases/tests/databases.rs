@@ -14,12 +14,11 @@ use nessa_databases_talk::{
 };
 use nessa_gateway_databases::agent_tools::{AgentAsk, AgentTurn};
 use nessa_gateway_databases::infrastructure::RecordFiles;
-use nessa_gateway_databases::reading::{
-    Asking, Entry, NoAnswer, NotKept, Reader, Reading, Record, Stop, Who, MOST_READERS,
-};
-use nessa_gateway_databases::{DatabasesArea, FoldersOfChats, NoFolder};
+use nessa_gateway_databases::reading::{Asking, Entry, NotKept, Reading, Record, Who};
+use nessa_gateway_databases::DatabasesArea;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
+use nessa_gateway_readers::{FoldersOfChats, NoAnswer, NoFolder, Reader, Stop, MOST_READERS};
 use nessa_product_values::Method;
 use serde_json::{json, Value};
 use tokio::sync::{watch, Notify};
@@ -65,7 +64,7 @@ struct InThisProgram {
 }
 
 #[async_trait]
-impl Reader for InThisProgram {
+impl Reader<Question, Answer> for InThisProgram {
     async fn read(&self, question: &Question, mut stop: Stop) -> Result<Answer, NoAnswer> {
         if *stop.borrow() {
             return Err(NoAnswer::Stopped);

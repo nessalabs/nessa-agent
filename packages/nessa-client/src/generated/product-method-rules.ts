@@ -9,6 +9,7 @@ import { areaMethodRules as cloudMethodRules } from "./areas/cloud/method-rules.
 import { areaMethodRules as deskMethodRules } from "./areas/desk/method-rules.js"
 import { areaMethodRules as servicesMethodRules } from "./areas/services/method-rules.js"
 import { areaMethodRules as databasesMethodRules } from "./areas/databases/method-rules.js"
+import { areaMethodRules as apisMethodRules } from "./areas/apis/method-rules.js"
 
 export {
   productTimeLimits,
@@ -26,4 +27,5 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   ...deskMethodRules,
   ...servicesMethodRules,
   ...databasesMethodRules,
+  ...apisMethodRules,
 }
