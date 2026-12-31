@@ -56,6 +56,8 @@ owns the chart and the model.
   Required scenarios: nothing-runs-while-it-waits
 - **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with presses and Enter, and the agent gets all three at once.
   Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
+- **PANELASK-016**: A question that was answered or turned down stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. Everyone who may read the chat sees it, as they see the person's messages; a chat that shows only what its agent posts keeps it too. However large the question and the answer were, the card fits one view: every question, every option and every pick stays, and only written words are cut short, ending in an ellipsis. A question that ended without an answer leaves nothing.
+  Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, card-in-the-chat, card-in-the-window, a-chat-of-posts-keeps-the-answer, the-largest-answer-still-fits-a-view, any-question-id-gets-a-decimal-notice
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
@@ -67,7 +69,7 @@ owns the chart and the model.
 - [x] `access` Ask for more access in the same place.
 - [x] `missed` The line for a question nobody answered, and Ask again.
 - [x] `question-card` The agent's own question on the message box (`#3388`).
-- [ ] `question-record` What was answered stays in the chat (`#3388`).
+- [x] `question-record` What was answered stays in the chat (`#3388`).
 - [x] `eval` The panel against a local gateway in Chromium and WebKit.
 
 What follows in its own change: lasting choices that name a command, a

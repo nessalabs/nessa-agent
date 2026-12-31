@@ -46,6 +46,7 @@ pub(super) const fn answered_by_an_area(method: ProductMethod) -> bool {
             | ProductMethod::GrantsFollow
             | ProductMethod::IssuesFollow
             | ProductMethod::ArtifactsFollow
+            | ProductMethod::KeptPagesFollow
             | ProductMethod::RecordsFollow
             | ProductMethod::BookmarksFollow
             | ProductMethod::RemindersFollow

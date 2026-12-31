@@ -16,11 +16,11 @@ use nessa_agent_domain::agent_execution::{
         PermissionEffect, PermissionId, PermissionOptions, PermissionRequest,
         PermissionReviewDeadline,
     },
-    questions::{AgentQuestion, QuestionId},
+    questions::{AgentQuestion, QuestionChoice, QuestionId},
     tools::{ToolCall, ToolCallId, ToolCallUpdate, ToolObservation},
 };
 
-use std::mem::size_of;
+use std::mem::{size_of, size_of_val};
 
 /// An immutable observation correlated to one execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,6 +103,18 @@ impl ExecutionEvent {
             ExecutionUpdate::ReviewDeclined(_) => Ok(()),
             ExecutionUpdate::DeadlineAnswered { id, .. } => validate_observation_id(id.as_str()),
             ExecutionUpdate::QuestionClosed { id } => validate_observation_id(id.as_str()),
+            ExecutionUpdate::QuestionAnswered { id, choices } => {
+                validate_observation_id(id.as_str())?;
+                ExecutionController::validate_tool_payload(
+                    choices
+                        .iter()
+                        .flatten()
+                        .map(QuestionChoice::payload_bytes)
+                        .fold(0usize, usize::saturating_add)
+                        .saturating_add(self.execution_id.as_str().len())
+                        .saturating_add(id.as_str().len()),
+                )
+            }
             ExecutionUpdate::QuestionAsked { id, question } => {
                 validate_observation_id(id.as_str())?;
                 ExecutionController::validate_tool_payload(
@@ -185,6 +197,16 @@ impl ExecutionEvent {
                 .len()
                 .saturating_add(question.allocation_bytes()),
             ExecutionUpdate::QuestionClosed { id } => id.as_str().len(),
+            ExecutionUpdate::QuestionAnswered { id, choices } => {
+                id.as_str()
+                    .len()
+                    .saturating_add(choices.as_deref().map_or(0, |choices| {
+                        choices
+                            .iter()
+                            .map(QuestionChoice::allocation_bytes)
+                            .fold(size_of_val(choices), usize::saturating_add)
+                    }))
+            }
             ExecutionUpdate::DeadlineAnswered { id, reason, .. } => {
                 id.as_str().len().saturating_add(reason.as_str().len())
             }
@@ -334,11 +356,25 @@ pub enum ExecutionUpdate {
         /// What was asked and what will be accepted as an answer.
         question: AgentQuestion,
     },
-    /// An ask that is no longer waiting, because it was answered or withdrawn.
+    /// An ask that is no longer waiting, because a person answered or declined it.
     ///
     /// Carried as an observation rather than left to whoever answered, so a
     /// surface that was not the one answering — or one reading the session back
-    /// afterwards — sees the question stop being open.
+    /// afterwards — sees the question stop being open, and what was chosen.
+    /// It says what the person decided, not that the provider received it: the
+    /// answer's delivery is the audit record's.
+    QuestionAnswered {
+        /// The ask that is no longer waiting.
+        id: QuestionId,
+        /// What was chosen, already checked against the ask by the adapter that
+        /// took the answer; `None` when the person declined to answer.
+        choices: Option<Vec<QuestionChoice>>,
+    },
+    /// An ask that is no longer waiting, though nobody answered it.
+    ///
+    /// The provider withdrew it, its turn ended, or the session went away. A
+    /// session saved before [`QuestionAnswered`](Self::QuestionAnswered)
+    /// existed also holds this for an ask that was answered.
     QuestionClosed {
         /// The ask that is no longer waiting.
         id: QuestionId,

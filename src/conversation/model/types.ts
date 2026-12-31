@@ -6,6 +6,7 @@ import type { AgentSource } from "./authorship"
 import type { MessageContent } from "./content"
 import type { PublishedFile } from "./held-files"
 import type { Note } from "./notes"
+import type { AnsweredAsk } from "./answered-ask"
 import type { SkippedAsk } from "./skipped-ask"
 import type { UsageLimitNotice } from "./usage-limit"
 
@@ -174,8 +175,9 @@ export type AgentPart = {
   text: string
   toolId: string
   noticeId: string
-  noticeKind?: "review" | "hook" | "deadline"
+  noticeKind?: "review" | "hook" | "deadline" | "question"
   skipped?: SkippedAsk
+  answered?: AnsweredAsk
 }
 
 export type AssistantTurn = {

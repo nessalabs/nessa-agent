@@ -9,6 +9,7 @@ mod artifact_readers;
 mod artifact_reads;
 pub mod artifact_wire;
 mod artifacts;
+mod kept_pages;
 mod library_places;
 pub mod library_wire;
 mod live_documents;
@@ -30,6 +31,7 @@ pub use artifacts::{
     artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
     ChatAgentSource, EditArtifactError, MAX_APP_ARTIFACT_BYTES,
 };
+pub use kept_pages::MAX_KEPT_PAGES;
 pub use library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
 pub use nessa_chat_ports::{
     artifact_kind, media_type_for, ArtifactKind, ChatCaller, ChatFacts, ChatParts, ChatPortError,

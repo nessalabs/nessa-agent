@@ -245,7 +245,8 @@ impl TurnEvent {
             ExecutionUpdate::DeadlineAnswered { id, .. } => {
                 Self::ReviewClosed(ReviewId::of_permission(&run, &id))
             }
-            ExecutionUpdate::QuestionClosed { id } => {
+            ExecutionUpdate::QuestionClosed { id }
+            | ExecutionUpdate::QuestionAnswered { id, .. } => {
                 Self::ReviewClosed(ReviewId::of_question(&run, &id))
             }
             ExecutionUpdate::Plan(progress) => Self::Plan(progress),

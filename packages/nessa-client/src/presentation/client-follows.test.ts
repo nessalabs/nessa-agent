@@ -326,3 +326,24 @@ it("[REMINDERS-006|test|followed-from-the-client] follows the reminders, and thr
   connection.say("changed", { followId: "f1", change: { items } })
   await expect(next).rejects.toThrow()
 })
+
+it("follows the kept pages, and throws what it cannot read (CHATVIEW-027)", async () => {
+  const { connection, follower } = followed()
+  const kept = clientFollows(follower).artifacts.followKeptPages()
+  const first = kept.next()
+  expect(connection.sends).toMatchObject([
+    { method: "keptPages.follow", params: { followId: "f1" } },
+  ])
+  const page = {
+    artifactId: "0123456789abcdef0123456789abcdef",
+    version: 2,
+    title: "Tempo",
+    digest: `sha256:${"a".repeat(64)}`,
+    size: 40,
+  }
+  connection.say("changed", { followId: "f1", change: { pages: [page] } })
+  expect((await first).value).toMatchObject({ changes: [{ pages: [page] }] })
+  const next = kept.next()
+  connection.say("changed", { followId: "f1", change: { pages: [{ title: "Tempo" }] } })
+  await expect(next).rejects.toThrow()
+})

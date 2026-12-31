@@ -6,6 +6,7 @@ import {
   AgentPagesProvider,
   type AgentPages,
   conversationTabSnapshot,
+  createKeptPages,
   HeldFilesProvider,
   restoreConversations,
 } from "../conversation"
@@ -80,6 +81,7 @@ function createScope(
   return {
     dependencies,
     store,
+    kept: createKeptPages(dependencies.keptPages),
     dispose: () => {
       unsubscribe()
       dependencies.session.get()?.close()
@@ -103,7 +105,12 @@ function BrowserSession({
   onTerminalFailure: (error: unknown) => void
 }) {
   const scoped = useMemo(
-    () => pages && { ...pages, read: pageReads(scope.dependencies.conversation) },
+    () =>
+      pages && {
+        ...pages,
+        read: pageReads(scope.dependencies.conversation),
+        kept: scope.kept,
+      },
     [pages, scope],
   )
   return (

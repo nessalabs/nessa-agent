@@ -46,7 +46,8 @@ export function pageReader(
   read: HeldFileReader,
   { runsOn }: Pick<ChatIds, "runsOn">,
 ): PageReader {
-  return ({ sessionId, artifactId }, file, signal) => {
+  return async ({ sessionId, artifactId }, file, signal) => {
+    if (sessionId === undefined) throw new Error("a page here is read through its chat")
     const { gatewayId } = runsOn(sessionId)
     return read(artifactHolder({ gatewayId, artifactId, sessionId }), file, signal)
   }

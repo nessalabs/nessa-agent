@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::sessions::{
 };
 use nessa_agent_ports::agent_execution::sessions::{SessionSnapshot, ViewRecordError};
 use nessa_session_view::agent_view::{
-    self, PageAsk, PageFile, ViewContent, MAX_PAGE_BYTES, PAGE_MEDIA_TYPE,
+    self, is_page, PageAsk, PageFile, ViewContent, MAX_PAGE_BYTES,
 };
 
 #[derive(Debug)]
@@ -181,8 +181,7 @@ impl ConversationService {
             .into_iter()
             .find(|artifact| artifact.id == asked)
             .ok_or(ViewWriteError::PageUnknown)?;
-        let kind = artifact.media_type.split(';').next().unwrap_or_default();
-        if artifact.size == 0 || !kind.trim().eq_ignore_ascii_case(PAGE_MEDIA_TYPE) {
+        if artifact.size == 0 || !is_page(&artifact.media_type) {
             return Err(ViewWriteError::PageKind);
         }
         if artifact.size > MAX_PAGE_BYTES {

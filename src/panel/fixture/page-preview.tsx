@@ -1,13 +1,16 @@
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import {
   AgentPagesProvider,
+  createKeptPages,
   createLivePage,
   type AgentPages,
+  type KeptPage,
   type PageLeft,
 } from "../../conversation"
 import { ChatPreview } from "./chat-preview"
 
 const viewId = "0123456789abcdef0123456789abcdef"
+const artifactId = "0123456789abcdef0123456789abcdef"
 const digest = "sha256:page"
 const isDark = () => document.documentElement.classList.contains("dark")
 const onTheme = (changed: () => void) => {
@@ -38,17 +41,36 @@ const leaves = (why: PageLeft): AgentPages["Frame"] =>
     return <button ref={() => onLeft(why)} />
   }
 
-const pagesFor = (state: string): AgentPages => ({
-  live: createLivePage(undefined, state === "stopped" ? [`${viewId}:${digest}`] : []),
+export const keptPage: KeptPage = {
+  artifactId,
+  version: 1,
+  title: "Tempo tapper",
+  digest,
+  size: 200,
+}
+
+export const pagesFor = (state: string, kept: readonly KeptPage[] = []): AgentPages => ({
+  live: createLivePage(undefined, state === "stopped" ? [`${artifactId}:${digest}`] : []),
   Frame: state === "took-keys" ? leaves("took-keys") : Still,
   read: () =>
     state === "refused"
       ? Promise.reject(new Error("not held"))
       : Promise.resolve(new Blob([page])),
+  kept: createKeptPages({
+    follow: (show) => {
+      queueMicrotask(() => show(kept))
+      return () => undefined
+    },
+    add: () => Promise.resolve("full"),
+    remove: () => Promise.resolve("failed"),
+  }),
 })
 
 export function PagePreview({ name }: { name: string }) {
-  const [pages] = useState(() => pagesFor(name))
+  const [pages] = useState(() => pagesFor(name, name === "kept" ? [keptPage] : []))
+  useEffect(() => {
+    if (name === "full") pages.kept?.keep(keptPage)
+  }, [name, pages])
   return (
     <AgentPagesProvider value={pages}>
       <ChatPreview
@@ -61,19 +83,19 @@ export function PagePreview({ name }: { name: string }) {
               viewId,
               version: "1.0",
               state: name === "answered" ? "answered" : "open",
-              ...(name === "answered" ? { pressed: "keep" } : {}),
+              ...(name === "answered" ? { pressed: "use" } : {}),
               kind: "page",
               page: {
-                artifactId: "0123456789abcdef0123456789abcdef",
+                artifactId,
                 title: "Tempo tapper",
                 height: "short",
                 file: { name: "tempo.html", version: 1, digest, size: 200 },
               },
               actions: [
                 {
-                  id: "keep",
-                  label: name === "long" ? "Keep it at this tempo" : "Keep it",
-                  answer: "Keep it.",
+                  id: "use",
+                  label: name === "long" ? "Practise at this tempo" : "Use it",
+                  answer: "Use it.",
                 },
                 {
                   id: "change",

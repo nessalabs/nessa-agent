@@ -96,8 +96,8 @@ stateDiagram-v2
     Reply --> [*]
 ```
 
-A turn's posts always show, as do what the person wrote, why a turn failed and
-Nessa's notice of why it stopped one. Only another agent's message starts a
+A turn's posts always show, as do what the person wrote, a question that was
+answered, why a turn failed and Nessa's notice of why it stopped one. Only another agent's message starts a
 turn the person need not hear of: a thread's report, or what another chat's
 agent sent. Every other turn answers for itself, also one an app, a plugin, an
 event or a finished background task started. A turn sent again answers for the
@@ -109,6 +109,7 @@ what it did since shows, after what it said before if it had not posted.
 | --- | --- |
 | They write, the agent posts | the post |
 | They write, the agent only replies | the reply |
+| The agent asks, they answer, the agent posts | the answered question, then the post |
 | The agent posts, they write into the same turn, it only replies | the post, then the reply |
 | The agent posts, they write into the same turn, it only calls tools | the post, then the calls |
 | A report wakes the agent, it posts | the post |

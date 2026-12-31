@@ -538,6 +538,8 @@
     "unexpectedRights": {
       "visitors.listOffers": "A window asks it only to visit those organizations, as visitors.attest does.",
       "artifacts.markOpened": "It keeps when the person last looked, and changes no artifact.",
+      "keptPages.add": "It arranges the person's own panel, and changes no artifact.",
+      "keptPages.remove": "It arranges the person's own panel, and changes no artifact.",
       "agentAccounts.getSignInCommand": "The command signs an account in.",
       "mcpApps.getResource": "It runs the MCP server, as a call to a tool does.",
       "voice.callTool": "It runs only the tools that read.",
@@ -610,6 +612,7 @@
       "WindowPublishBrowserPagesParams.revision": "The number of the state it reports.",
       "WindowAnswerParams.revision": "The number of the state that shows the change.",
       "ArtifactsAddCommentParams.version": "The version the comment is on.",
+      "KeptPagesAddParams.version": "The version to keep.",
       "ChangesReadFileParams.version": "The listing the file is in.",
       "PagesPublishParams.version": "The version to publish.",
       "PagesPublishDraftParams.version": "The version to try.",

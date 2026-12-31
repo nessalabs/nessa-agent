@@ -219,6 +219,7 @@ function Panel() {
   const tabs = stripOrder(
     messages,
     conversations.map((item) => item.id),
+    [],
     null,
   ).flatMap((id) => {
     const tab = id === MESSAGES ? messagesTab : byId.get(id)

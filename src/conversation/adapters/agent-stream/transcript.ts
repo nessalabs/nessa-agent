@@ -228,7 +228,9 @@ export function agentTranscript(
           const noticeId = part.noticeId
           if (!noticeId) throw new Error("Local notice has no identity")
           const noticeKind =
-            part.noticeKind === "hook" || part.noticeKind === "deadline"
+            part.noticeKind === "hook" ||
+            part.noticeKind === "deadline" ||
+            part.noticeKind === "question"
               ? part.noticeKind
               : "review"
           push(

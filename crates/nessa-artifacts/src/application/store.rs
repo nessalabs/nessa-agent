@@ -1,9 +1,9 @@
 use super::{
     ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryPage, LibraryWalk, Linked,
-    LinkedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    RequestScope, UnlinkBy, WriteRequest, Written,
+    Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage, LibraryFacet, LibraryPage,
+    LibraryWalk, Linked, LinkedArtifact, ListedFolder, Marked, OpenedMark, PageKeep, Released,
+    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, ListedBlob, RecordsError, StoredFile};
 use crate::domain::{
@@ -584,6 +584,26 @@ impl ArtifactStore {
 
     pub async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, ArtifactStoreError> {
         Ok(self.records.mark_opened(mark).await?)
+    }
+
+    pub async fn keep_page(&self, keep: PageKeep) -> Result<Keeping, ArtifactStoreError> {
+        self.change(move |store| async move { Ok(store.records.keep_page(keep).await?) })
+            .await
+    }
+
+    pub async fn drop_page(
+        &self,
+        person: String,
+        artifact: ArtifactId,
+    ) -> Result<(), ArtifactStoreError> {
+        self.change(
+            move |store| async move { Ok(store.records.drop_page(person, artifact).await?) },
+        )
+        .await
+    }
+
+    pub async fn kept_pages(&self, person: String) -> Result<Vec<KeptPage>, ArtifactStoreError> {
+        Ok(self.records.kept_pages(person).await?)
     }
 
     pub async fn read(

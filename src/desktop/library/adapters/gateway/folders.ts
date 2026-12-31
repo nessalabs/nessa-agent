@@ -221,6 +221,7 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
     limit: "artifact_storage",
   },
   [LibraryErrorCode.LinkLimitReached]: { kind: "limit_reached", limit: "library" },
+  [LibraryErrorCode.KeptPageLimitReached]: { kind: "limit_reached", limit: "library" },
   [LibraryErrorCode.RequestReused]: { kind: "not_allowed" },
   [LibraryErrorCode.Unavailable]: { kind: "unavailable" },
 }

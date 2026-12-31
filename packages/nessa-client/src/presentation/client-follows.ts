@@ -13,6 +13,7 @@ import {
   type SessionViewFollowed,
   type IssuesFollowed,
   type IssuesFollowParams,
+  type KeptPagesFollowed,
   type PluginRecord,
   type RemindersFollowed,
   type TurnFollowed,
@@ -59,6 +60,7 @@ export type ClientFollows = {
       artifactId: string,
       options?: PictureOptions & { readonly sessionId?: string },
     ): Following<ArtifactsFollowed>
+    followKeptPages(options?: PictureOptions): Following<KeptPagesFollowed>
   }
   readonly issues: {
     follow(what?: IssuesToFollow, options?: FollowOptions): Following<IssuesFollowed>
@@ -109,8 +111,8 @@ export type PluginFollows = {
 }
 
 export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) => {
-  const { window: _window, ...open } = clientFollows(follower)
-  return open
+  const { window: _window, artifacts, ...open } = clientFollows(follower)
+  return { ...open, artifacts: { follow: artifacts.follow } }
 }
 
 const followTurnView = (
@@ -147,6 +149,16 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           params: { artifactId, ...(sessionId !== undefined && { sessionId }) },
           read: (change) =>
             checkedChange("artifacts.follow", change) as ArtifactsFollowed,
+        },
+        options,
+      ),
+    followKeptPages: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.KeptPagesFollow,
+          params: {},
+          read: (change) =>
+            checkedChange("keptPages.follow", change) as KeptPagesFollowed,
         },
         options,
       ),

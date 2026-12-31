@@ -1,9 +1,9 @@
 use super::{
     ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk, Linked, LinkedArtifact,
-    ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    RequestScope, UnlinkBy, WriteRequest, Written,
+    Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage, LibraryFacet, LibraryWalk, Linked,
+    LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark, PageKeep, Released,
+    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{
     BlobName, CommentId, CommentRefusal, FirstLine, FoldedName, FolderId, ProjectId, Refusal,
@@ -182,6 +182,9 @@ pub trait ArtifactRecords: Send + Sync {
     ) -> Result<Option<Vec<LibraryFacet>>, RecordsError>;
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError>;
+    async fn keep_page(&self, keep: PageKeep) -> Result<Keeping, RecordsError>;
+    async fn drop_page(&self, person: String, artifact: ArtifactId) -> Result<(), RecordsError>;
+    async fn kept_pages(&self, person: String) -> Result<Vec<KeptPage>, RecordsError>;
 
     async fn published(
         &self,

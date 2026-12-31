@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_agent_ports::agent_execution::{
     executions::{ExecutionUpdate, SubmissionMode},
-    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
+    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage, StorageError},
 };
 use nessa_session_records::TranscriptFold;
 use nessa_session_store::RecordStorage;
@@ -93,5 +93,8 @@ async fn spec_saved_005_a_chat_saved_at_version_5_opens_shows_and_goes_on() {
     drop(lease);
     storage.shutdown().await.unwrap();
     assert_eq!(records(&database)[..7], saved);
-    assert_eq!(versions(&database), [5, 5, 5, 5, 5, 6]);
+    assert_eq!(
+        versions(&database),
+        [5, 5, 5, 5, 5, StorageError::SCHEMA_VERSION]
+    );
 }
