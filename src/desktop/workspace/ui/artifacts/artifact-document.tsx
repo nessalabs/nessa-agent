@@ -375,6 +375,7 @@ export function ArtifactDocument({
     shownText === text ? undefined : shownText,
   )
   const loadedText = useRef<string | undefined>(undefined)
+  const loadedBaseRef = useRef<ArtifactBase | undefined>(undefined)
 
   const mounted = useRef(true)
   useEffect(() => {
@@ -383,12 +384,30 @@ export function ArtifactDocument({
       mounted.current = false
     }
   }, [])
-  const rememberLoaded = useCallback((loaded: string) => {
+  const rememberLoaded = useCallback((loaded: string, base: ArtifactBase | undefined) => {
     loadedText.current = loaded
+    loadedBaseRef.current = base
   }, [])
+  const edit = useCallback(
+    (next: string, base: ArtifactBase | undefined) => {
+      if (live) {
+        setLiveText(next)
+        return
+      }
+      loadedText.current = next
+      if (!drafts || !base || !editing) return
+      drafts.edit(key, base, next)
+    },
+    [drafts, editing, key, live],
+  )
   const commit = useCallback(
     async function commitOnce(cause: "done" | "close", again = false): Promise<void> {
       if (!drafts) return
+      if (!again && !live && editing && editor.current) {
+        const latest = editor.current.getMarkdown()
+        if (latest !== loadedText.current)
+          edit(latest, loadedBaseRef.current ?? shownBase)
+      }
       const outcome = await drafts.commit(key, cause)
       if (!mounted.current) return
       if (outcome.kind === "committed") {
@@ -408,29 +427,17 @@ export function ArtifactDocument({
         await commitOnce(cause, true)
       } else setRefusal(undefined)
     },
-    [drafts, key, onChoices, reread],
+    [drafts, edit, editing, key, live, onChoices, reread, shownBase],
   )
   const committing = useRef(commit)
   committing.current = commit
-  useEffect(() => () => void committing.current("close"), [])
-
-  const edit = useCallback(
-    (next: string, base: ArtifactBase | undefined) => {
-      if (live) {
-        setLiveText(next)
-        return
-      }
-      loadedText.current = next
-      if (!drafts || !base || !editing) return
-      drafts.edit(key, base, next)
-    },
-    [drafts, editing, key, live],
-  )
+  useEffect(() => () => queueMicrotask(() => void committing.current("close")), [])
 
   useEffect(() => {
     if (!editing || !draft || draft.phase === "conflict") return
     if (loadedText.current === undefined || loadedText.current === draft.text) return
     loadedText.current = draft.text
+    loadedBaseRef.current = draftBase(draft)
     editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
 
@@ -639,7 +646,8 @@ export function ArtifactDocument({
       if (!span) return []
       const range = editor.current?.getSourceDomRange(span)
       if (range) return [range]
-      const content = document.querySelector(".artifact-markdown .nessa-document-content")
+      const content =
+        pane.current?.querySelector(".artifact-markdown .nessa-document-content") ?? null
       const seen = content ? findText(content, comment.anchor.quote) : []
       return seen.length === 1 ? seen : []
     },
@@ -972,7 +980,7 @@ interface Heading {
   readonly text: string
 }
 
-function headingsOf(text: string | undefined): readonly Heading[] {
+export function headingsOf(text: string | undefined): readonly Heading[] {
   if (!text) return []
   const headings: Heading[] = []
   let fence: { readonly char: string; readonly len: number } | undefined
@@ -997,9 +1005,21 @@ function headingsOf(text: string | undefined): readonly Heading[] {
     const matched = /^(#{1,3})\s+(.+)$/.exec(line)
     if (!matched) continue
     const [, marks = "", heading = ""] = matched
-    headings.push({ level: marks.length, text: heading.trim() })
+    const plain = plainHeadingText(heading)
+    if (plain) headings.push({ level: marks.length, text: plain })
   }
   return headings
+}
+
+function plainHeadingText(raw: string): string {
+  let out = raw.trim().replace(/\s+#+\s*$/, "")
+  out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+  out = out.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+  out = out.replace(/`+([^`]+)`+/g, "$1")
+  out = out.replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
+  out = out.replace(/(^|[^\w\\])([*_])([^\s*_](?:.*?[^\s*_])?)\2(?=[^\w]|$)/g, "$1$3")
+  out = out.replace(/\\([\\`*_{}[\]()#+\-.!~])/g, "$1")
+  return out.trim()
 }
 
 function heldBase(
@@ -1044,7 +1064,7 @@ function MarkdownArtifact({
   editor: RefObject<Editor | null>
   onOpenLink: (url: string) => void
   onChange: (text: string, base: ArtifactBase | undefined) => void
-  onLoaded: (text: string) => void
+  onLoaded: (text: string, base: ArtifactBase | undefined) => void
   onComment: (draft: CommentDraft) => void
   asksOffered: boolean
   commentsOffered: boolean
@@ -1063,8 +1083,8 @@ function MarkdownArtifact({
   const [initial] = useState(text)
   const [loadedBase] = useState(base)
   useEffect(() => {
-    onLoaded(initial)
-  }, [initial, onLoaded])
+    onLoaded(initial, loadedBase)
+  }, [initial, loadedBase, onLoaded])
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useScrolledEdge(scroller)

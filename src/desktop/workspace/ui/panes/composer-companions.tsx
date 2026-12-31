@@ -20,11 +20,13 @@ import {
   companionLabel,
   isDatabase,
   isKeys,
+  isRequests,
   isServices,
   opensFrom,
   type Companion,
 } from "../../model/companion"
 import { useDatabaseBeside } from "./use-database-beside"
+import { useRequestsBeside } from "./use-requests-beside"
 import { useKeysBeside } from "./use-keys-beside"
 import { sharedHere } from "../share-people"
 
@@ -33,6 +35,7 @@ function CompanionFace({ companion }: { companion: Companion }) {
   if (appId !== null) return <AppIcon appId={appId} name={appName(appId)} size={14} />
   if (isKeys(companion)) return <DesktopIcon name="key" />
   if (isDatabase(companion)) return <DesktopIcon name="database" />
+  if (isRequests(companion)) return <DesktopIcon name="api" />
   return <DesktopIcon name={isServices(companion) ? "server" : "phone"} />
 }
 
@@ -46,6 +49,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   )
   const keys = useKeysBeside(sessionId)
   const database = useDatabaseBeside(sessionId)
+  const requests = useRequestsBeside(sessionId)
   const [first, ...others] = [
     ...opensFrom(all ?? [], {
       services,
@@ -53,6 +57,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
     }),
     ...(keys ? [keys] : []),
     ...(database ? [database] : []),
+    ...(requests ? [requests] : []),
   ]
   if (!first) return null
   const open = ({ appId, view }: Companion) =>

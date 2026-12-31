@@ -1,3 +1,4 @@
+import { shellWord } from "../../model/shell-word"
 import type { GatewayConnectionState } from "./gateway-id"
 
 export type SshHostAction = "add" | "update" | "remove"
@@ -174,12 +175,6 @@ const stateWords: Record<Exclude<SshHostState, "busy">, string> = {
   needsAuth: "Needs sign-in",
   unreachable: "Unreachable",
   refused: "Needs adding again",
-}
-
-export function shellWord(word: string): string {
-  return /^[A-Za-z0-9._@%+=:,/-]+$/.test(word)
-    ? word
-    : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
 function sshCommand(name: string): string {

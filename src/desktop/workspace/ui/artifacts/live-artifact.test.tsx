@@ -25,6 +25,7 @@ import { ArtifactDocument } from "./artifact-document"
 
 const editors = vi.hoisted(() => ({
   write: (_: string) => {},
+  plainWrite: (_: string) => {},
   selected: undefined as { start: number; end: number } | undefined,
 }))
 
@@ -90,8 +91,10 @@ vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
     toolbarEnd?: React.ReactNode
     ref: React.Ref<object>
   }) {
+    const [text, setText] = useState(defaultMarkdown)
+    editors.plainWrite = setText
     useImperativeHandle(ref, () => ({
-      getMarkdown: () => defaultMarkdown,
+      getMarkdown: () => text,
       getSelectionSource: () => editors.selected,
       getSourceDomRange: () => undefined,
     }))
@@ -137,11 +140,13 @@ async function shown({
   mode = "viewing",
   chat = key.sessionId,
   isAway = false,
+  live = true,
 }: {
   draft?: DraftState
   mode?: ArtifactChoices["mode"]
   chat?: string | null
   isAway?: boolean
+  live?: boolean
 } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
@@ -183,6 +188,10 @@ async function shown({
       kind: held.draft ? "unknown" : "unchanged",
     }),
   }
+  const edited: {
+    readonly base: { readonly version: number; readonly text: string }
+    readonly text: string
+  }[] = []
   const followers = new Set<() => void>()
   const drafts: ArtifactDrafts = {
     current: () => held.draft,
@@ -191,7 +200,9 @@ async function shown({
       followers.add(listener)
       return () => followers.delete(listener)
     },
-    edit: () => {},
+    edit: (_key, base, text) => {
+      edited.push({ base: { version: base.version, text: base.text }, text })
+    },
     settle: () => {},
     commit: async () => held.commit(),
     discard: async () => {},
@@ -220,7 +231,7 @@ async function shown({
     artifacts,
     artifactChanges: artifacts,
     artifactDrafts: drafts,
-    liveDocs,
+    ...(live ? { liveDocs } : {}),
   })
   await store.dispatch(loadWorkspace())
   store.dispatch(followWorkspace())
@@ -292,6 +303,7 @@ async function shown({
     remove,
     gateway,
     held,
+    edited,
     followers,
     kept,
     toasts,
@@ -873,3 +885,57 @@ it.each([
     expect(host.querySelectorAll(".artifact-ask-chip")).toHaveLength(asks)
   },
 )
+
+it("[ARTIFACT-006|test|flush-keeps-frozen-base] commits against the editor's frozen v1 base when an agent publishes v2 before debounce flushes", async () => {
+  const { artifacts, edited, press } = await shown({ live: false, mode: "editing" })
+  await act(async () => void artifacts.publish(key, "# One, agent\n\nTwo\n", "agent"))
+  await act(async () => {})
+  await act(async () => editors.plainWrite("# One\n\nTwo mine\n"))
+  await press("edit")
+  expect(edited).toEqual([
+    {
+      base: { version: 1, text: words },
+      text: "# One\n\nTwo mine\n",
+    },
+  ])
+})
+
+it("[ARTIFACT-006|test|merge-retry-does-not-overwrite] does not overwrite a merged draft with stale editor text during the post-merge retry", async () => {
+  const { artifacts, held, followers, edited, press } = await shown({
+    live: false,
+    mode: "editing",
+  })
+  await act(async () => void artifacts.publish(key, "# One, agent\n\nTwo\n", "agent"))
+  await act(async () => {})
+  await act(async () => editors.plainWrite("# One\n\nTwo mine\n"))
+  let commits = 0
+  held.commit = () => {
+    commits += 1
+    if (commits === 1) {
+      held.draft = {
+        key,
+        mimeType: file.mediaType,
+        baseVersion: 2,
+        baseText: "# One, agent\n\nTwo\n",
+        text: "# One, agent\n\nTwo mine\n",
+        kept: [],
+        merge: undefined,
+        phase: "editing",
+        sent: undefined,
+        refusal: undefined,
+        unsaved: false,
+      }
+      followers.forEach((listener) => listener())
+      return { kind: "merged" }
+    }
+    return { kind: "committed", version: 3 }
+  }
+  await press("edit")
+  expect(commits).toBe(2)
+  expect(edited).toEqual([
+    {
+      base: { version: 1, text: words },
+      text: "# One\n\nTwo mine\n",
+    },
+  ])
+})

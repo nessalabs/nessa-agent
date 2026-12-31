@@ -1,4 +1,4 @@
-use crate::application::{ArtifactBytes, BytesError};
+use crate::application::{ArtifactBytes, BytesError, ListedBlob};
 use crate::domain::BlobName;
 use async_trait::async_trait;
 use nessa_local_storage::{
@@ -181,7 +181,7 @@ impl ArtifactBytes for ArtifactFiles {
         .await
     }
 
-    async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
+    async fn list(&self) -> Result<Vec<ListedBlob>, BytesError> {
         self.run(|root, _| {
             let mut blobs = Vec::new();
             for entry in std::fs::read_dir(root.join(BLOBS))? {
@@ -203,8 +203,15 @@ impl ArtifactBytes for ArtifactFiles {
                         continue;
                     }
                     for leaf in std::fs::read_dir(sub.path())? {
-                        if let Some(blob) = leaf?.file_name().to_str().and_then(BlobName::parse) {
-                            blobs.push(blob);
+                        let leaf = leaf?;
+                        if let Some(blob) = leaf.file_name().to_str().and_then(BlobName::parse) {
+                            let modified_ms = leaf
+                                .metadata()
+                                .ok()
+                                .and_then(|meta| meta.modified().ok())
+                                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                                .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok());
+                            blobs.push(ListedBlob { blob, modified_ms });
                         }
                     }
                 }
@@ -243,7 +250,9 @@ mod tests {
         assert!(root.join(sharded_relative(sharded)).is_file());
         assert_eq!(files.read(sharded, 0, 64).await.unwrap(), b"sharded-bytes");
 
-        let mut listed = files.list().await.unwrap();
+        let entries = files.list().await.unwrap();
+        assert!(entries.iter().all(|entry| entry.modified_ms.is_some()));
+        let mut listed: Vec<BlobName> = entries.into_iter().map(|entry| entry.blob).collect();
         listed.sort();
         let mut expected = vec![sharded, legacy];
         expected.sort();

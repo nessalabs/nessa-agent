@@ -1395,6 +1395,29 @@ it("[PANELASK-006|test|settled-elsewhere] reports a review that no longer waits 
   expect(error).toMatchObject({ reason: undefined, outcome: "settled" })
 })
 
+it("[PANELASK-013|test|question-answered-elsewhere] reports a question that no longer waits as settled", async () => {
+  const [target] = questionTargets({
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    questions: [
+      {
+        questionSetId: "0".repeat(32),
+        turnId: "run",
+        questionId: "1",
+        message: "Which?",
+        questions: [],
+      },
+    ],
+  })
+  const error = await settling(
+    effectsAnswering({
+      "questions.answer": () => {
+        throw refusing("stale_permission", { applied: "no" })
+      },
+    }).answerQuestion(target!, null),
+  )
+  expect(error).toMatchObject({ outcome: "settled" })
+})
+
 it("reports a review the gateway consumed as applied, not as an untrustworthy answer", async () => {
   const error = await answeredWith(answerRefused("audit_unavailable", "consumed"))
   expect(error).toMatchObject({ reason: undefined, outcome: "applied" })

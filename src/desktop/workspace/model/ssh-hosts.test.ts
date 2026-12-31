@@ -1,3 +1,4 @@
+import { shellWord } from "../../model/shell-word"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
@@ -8,7 +9,6 @@ import {
   failureNote,
   refusalOf,
   refusalWords,
-  shellWord,
   sshHostRows,
   type SshForwardView,
   type SshHostRowsInput,

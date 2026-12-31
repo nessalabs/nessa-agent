@@ -4344,6 +4344,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-apis"
+version = "0.1.0"
+dependencies = [
+ "nessa-apis-core",
+ "nessa-apis-talk",
+ "nessa-folder-reader",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "nessa-apis-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-apis-talk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "nessa-app"
 version = "0.2.3"
 dependencies = [
@@ -5110,6 +5132,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-contract-apis"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-contract-cloud"
 version = "0.1.0"
 dependencies = [
@@ -5406,6 +5437,7 @@ dependencies = [
  "futures-util",
  "nessa-databases-core",
  "nessa-databases-talk",
+ "nessa-folder-reader",
  "nessa-timer",
  "rusqlite",
  "serde_json",
@@ -5640,6 +5672,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-folder-reader"
+version = "0.1.0"
+dependencies = [
+ "nessa-local-storage",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "nessa-gateway"
 version = "0.1.0"
 dependencies = [
@@ -5672,6 +5715,7 @@ dependencies = [
  "nessa-chat-ports",
  "nessa-client-core",
  "nessa-cloud-box-core",
+ "nessa-contract-apis",
  "nessa-contract-cloud",
  "nessa-contract-databases",
  "nessa-contract-desk",
@@ -5735,6 +5779,24 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-gateway-apis"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-apis",
+ "nessa-apis-talk",
+ "nessa-contract-apis",
+ "nessa-conversation-core",
+ "nessa-gateway-frame",
+ "nessa-gateway-readers",
+ "nessa-product-values",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5832,6 +5894,7 @@ dependencies = [
  "nessa-databases",
  "nessa-databases-talk",
  "nessa-gateway-frame",
+ "nessa-gateway-readers",
  "nessa-local-storage",
  "nessa-mcp-servers",
  "nessa-product-values",
@@ -5839,7 +5902,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "shepherd",
  "tempfile",
  "tokio",
  "tracing",
@@ -6178,6 +6240,19 @@ dependencies = [
  "nessa-protocol",
  "serde",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "nessa-gateway-readers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-conversation-core",
+ "nessa-gateway-frame",
+ "serde",
+ "serde_json",
+ "shepherd",
  "tokio",
 ]
 
@@ -7184,6 +7259,8 @@ dependencies = [
  "nessa-agent-credentials",
  "nessa-agent-launch",
  "nessa-agent-tools",
+ "nessa-apis",
+ "nessa-apis-talk",
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",
@@ -7235,6 +7312,7 @@ dependencies = [
  "nessa-enterprise",
  "nessa-eval-control",
  "nessa-gateway",
+ "nessa-gateway-apis",
  "nessa-gateway-chat-work",
  "nessa-gateway-cloud",
  "nessa-gateway-databases",
@@ -7248,6 +7326,7 @@ dependencies = [
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-project-files",
+ "nessa-gateway-readers",
  "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",

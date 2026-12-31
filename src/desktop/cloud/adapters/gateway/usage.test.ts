@@ -71,6 +71,7 @@ describe("usage read through the gateway", () => {
     ["vault_locked", "locked"],
     ["cloud_not_connected", "signed_out"],
     ["cloud_not_set_up", "not_available"],
+    ["not_supported", "not_available"],
     ["cloud_unreachable", "unavailable"],
     ["invalid_request", "malformed"],
     ["busy", "unavailable"],

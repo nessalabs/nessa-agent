@@ -26,5 +26,5 @@ pub use library::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPage, LibraryPlace, LibraryWalk,
     ListedArtifact, Marked, OpenedMark,
 };
-pub use ports::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
+pub use ports::{ArtifactBytes, ArtifactRecords, BytesError, ListedBlob, RecordsError, StoredFile};
 pub use store::{ArtifactStore, ArtifactStoreError, Placed, Removal};

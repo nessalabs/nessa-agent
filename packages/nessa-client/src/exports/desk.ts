@@ -54,3 +54,4 @@ export {
   type WorkspaceWidget,
   type WorkspaceWindow,
 } from "../generated/areas/desk/types.js"
+export { LocalPageMethod } from "../generated/areas/desk/types.js"

@@ -1,0 +1,23 @@
+[package]
+name = "nessa-apis"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The program that finds the HTTP requests in a folder's .http files: one question, one answer, and it ends"
+
+[[bin]]
+name = "nessa-read-apis"
+path = "src/main.rs"
+
+[dependencies]
+nessa-apis-core = { path = "../nessa-apis-core" }
+nessa-apis-talk = { path = "../nessa-apis-talk" }
+nessa-folder-reader = { path = "../nessa-folder-reader" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

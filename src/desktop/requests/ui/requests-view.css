@@ -1,0 +1,458 @@
+.requests-page,
+.requests-method {
+  --requests-good: light-dark(#18703e, #6cc994);
+  --requests-moved: light-dark(#1f63b5, #7db4f5);
+  --requests-wrong: light-dark(#8f5a00, #e8b75a);
+  --requests-failed: light-dark(#b3372a, #f08a7c);
+}
+
+.requests-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  container: requests / inline-size;
+}
+
+.requests-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.requests-none {
+  display: flex;
+  min-height: 160px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.requests-looking {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  animation: requests-looking var(--desktop-base) var(--desktop-out) 400ms backwards;
+}
+
+@keyframes requests-looking {
+  from {
+    opacity: 0;
+  }
+}
+
+.requests-method {
+  --method: var(--desktop-muted);
+  color: var(--method);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.requests-method[data-method="GET"] {
+  --method: var(--requests-good);
+}
+
+.requests-method[data-method="POST"] {
+  --method: var(--requests-wrong);
+}
+
+.requests-method[data-method="PUT"] {
+  --method: var(--requests-moved);
+}
+
+.requests-method[data-method="PATCH"] {
+  --method: light-dark(#7a46b8, #c3a0f2);
+}
+
+.requests-method[data-method="DELETE"] {
+  --method: var(--requests-failed);
+}
+
+.choice-menu-list .requests-face .requests-method {
+  width: 46px;
+  flex: none;
+}
+
+.requests-list {
+  display: flex;
+  width: 220px;
+  flex: none;
+  flex-direction: column;
+  padding: 1px 8px 12px;
+  border-inline-end: 1px solid var(--desktop-rim);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.requests-list > section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  padding-block-end: 12px;
+}
+
+.requests-list h3 {
+  overflow: hidden;
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.requests-list button {
+  display: flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  text-align: start;
+}
+
+.requests-list .requests-method {
+  width: 50px;
+  flex: none;
+  overflow: hidden;
+}
+
+.requests-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.requests-list button[data-gone] .requests-label {
+  text-decoration: line-through;
+}
+
+.requests-list button[aria-current] {
+  background: var(--desktop-selected);
+  color: var(--foreground);
+}
+
+.requests-changed {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 99px;
+  background: var(--desktop-muted);
+}
+
+.requests-new svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .requests-list button:not([aria-current]):hover {
+    background: var(--desktop-hover);
+    color: var(--foreground);
+  }
+}
+
+.requests-list button:focus-visible,
+.requests-told > button:focus-visible,
+.requests-plain:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.requests-bar {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 8px 16px;
+}
+
+.requests-gap {
+  flex: 1;
+}
+
+.requests-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--desktop-text-callout);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.requests-bar .requests-choice {
+  display: none;
+  min-width: 48px;
+  flex: 0 1 auto;
+  color: var(--foreground);
+}
+
+.requests-face {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.requests-form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.requests-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.requests-line .requests-method-choice {
+  min-width: 0;
+  height: 32px;
+  flex: none;
+}
+
+.requests-line .requests-address {
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.requests-line .requests-send {
+  min-width: 76px;
+  height: 32px;
+  flex: none;
+}
+
+.requests-target,
+.requests-note {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.requests-target bdi {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.requests-target[data-hindered] {
+  color: var(--desktop-needs);
+}
+
+.requests-list .requests-note {
+  margin: 0 8px 12px;
+}
+
+.requests-parts {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.requests-form > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  outline: none;
+  background: var(--desktop-hover);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+  resize: none;
+}
+
+.requests-form > textarea:focus-visible {
+  box-shadow: 0 0 0 1px var(--desktop-rim);
+}
+
+.requests-form > textarea::placeholder {
+  color: var(--desktop-faint);
+}
+
+.requests-told {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin: 0 16px 12px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 18px;
+}
+
+.requests-told > span {
+  text-wrap: pretty;
+}
+
+.requests-told > button {
+  flex: none;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.requests-answer {
+  display: flex;
+  min-height: 200px;
+  flex: 1;
+  flex-direction: column;
+  border-top: 1px solid var(--desktop-rim);
+}
+
+.requests-answer > .requests-note {
+  flex: none;
+  padding: 0 16px 8px;
+}
+
+.requests-status {
+  display: flex;
+  min-height: 48px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.requests-status > b {
+  --kind: var(--requests-good);
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--kind) 14%, transparent);
+  color: var(--kind);
+  font-weight: 500;
+}
+
+.requests-facts {
+  display: flex;
+  min-width: 0;
+  height: 1lh;
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  overflow: hidden;
+}
+
+.requests-status > [data-slot="segmented-control"] {
+  flex: none;
+}
+
+.requests-status > b[data-kind="moved"] {
+  --kind: var(--requests-moved);
+}
+
+.requests-status > b[data-kind="wrong"] {
+  --kind: var(--requests-wrong);
+}
+
+.requests-status > b[data-kind="failed"] {
+  --kind: var(--requests-failed);
+}
+
+.requests-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0 16px 16px;
+}
+
+.requests-body [data-slot="code-block"] {
+  border-width: 0;
+  border-radius: 10px;
+  background: var(--desktop-hover);
+}
+
+.requests-body [data-slot="code-block"] diffs-container {
+  --diffs-bg: transparent;
+  --diffs-font-family: var(--font-mono);
+  --diffs-font-size: 12.5px;
+  --diffs-line-height: 19px;
+}
+
+.requests-plain {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.requests-heads {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+}
+
+.requests-heads > dl {
+  margin: 0 0 12px;
+}
+
+.requests-heads > dl > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) 1fr;
+  gap: 12px;
+  padding-block: 6px;
+  border-top: 1px solid var(--desktop-rim);
+  font-size: var(--desktop-text-body);
+}
+
+.requests-heads dt {
+  color: var(--desktop-muted);
+  overflow-wrap: anywhere;
+}
+
+.requests-heads dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container requests (max-width: 720px) {
+  .requests-list,
+  .requests-name {
+    display: none;
+  }
+
+  .requests-bar .requests-choice {
+    display: inline-flex;
+  }
+}

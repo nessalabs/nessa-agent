@@ -11,11 +11,6 @@ export interface Screen {
   readonly duoViewOrientation?: string
 }
 
-export interface Shown {
-  readonly width: number
-  readonly height: number
-}
-
 export type Turn = 0 | 90 | 180 | 270
 
 export interface Pose {
@@ -24,7 +19,7 @@ export interface Pose {
   readonly hinge?: number
 }
 
-const turns: ReadonlyMap<string, Turn> = new Map<Orientation, Turn>([
+export const turns: ReadonlyMap<string, Turn> = new Map<Orientation, Turn>([
   ["portrait", 0],
   ["landscape_left", 90],
   ["portrait_upside_down", 180],
@@ -57,13 +52,6 @@ export function poseOf(screen: Screen): Pose | undefined {
   }
 }
 
-export function turnIsKnown(screen: Screen, shown: Shown): boolean {
-  const { width, height, orientation, hingeDegrees } = screen
-  if (hingeDegrees !== undefined) return true
-  const sideways = width > height || (orientation ?? "").startsWith("landscape")
-  return sideways === shown.width > shown.height
-}
-
 const homeBarFrom = 0.93
 const edges = { left: 1, top: 2, bottom: 3, right: 4 } as const
 
@@ -75,8 +63,14 @@ export function edgeOf(screen: Screen, { y }: Spot): number | undefined {
   return low.y === 0 ? edges.top : edges.bottom
 }
 
-export function uprightSpot(screen: Screen, { x, y }: Spot): Spot {
-  switch (turnOf(screen)) {
+export const uprightSpot = (screen: Screen, spot: Spot): Spot =>
+  turned(turnOf(screen), spot)
+
+export const turnedBack = (turn: Turn, spot: Spot): Spot =>
+  turned(((360 - turn) % 360) as Turn, spot)
+
+export function turned(turn: Turn, { x, y }: Spot): Spot {
+  switch (turn) {
     case 0:
       return { x, y }
     case 90:

@@ -28,6 +28,7 @@ pub struct PageRequest {
     method: Method,
     path: PathAndQuery,
     headers: HeaderMap,
+    left_out: Vec<String>,
     body: Vec<u8>,
 }
 
@@ -44,11 +45,19 @@ impl PageRequest {
         if body.len() > LONGEST_SENT {
             return None;
         }
+        let headers = asked_headers(asked.headers)?;
+        let sent = sent(&headers, port)?;
+        let left_out = headers
+            .keys()
+            .filter(|name| headers.get_all(*name) != sent.get_all(*name))
+            .map(|name| name.as_str().to_owned())
+            .collect();
         Some(Self {
             port,
             method,
             path,
-            headers: sent(asked.headers, port)?,
+            headers: sent,
+            left_out,
             body,
         })
     }
@@ -69,12 +78,16 @@ impl PageRequest {
         &self.headers
     }
 
+    pub fn left_out(&self) -> &[String] {
+        &self.left_out
+    }
+
     pub fn into_body(self) -> Vec<u8> {
         self.body
     }
 }
 
-fn sent(asked: Vec<LocalPageHeader>, port: NonZeroU16) -> Option<HeaderMap> {
+fn asked_headers(asked: Vec<LocalPageHeader>) -> Option<HeaderMap> {
     if asked.len() > MOST_HEADERS {
         return None;
     }
@@ -83,6 +96,11 @@ fn sent(asked: Vec<LocalPageHeader>, port: NonZeroU16) -> Option<HeaderMap> {
         let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
         headers.append(name, value_of(&value)?);
     }
+    Some(headers)
+}
+
+fn sent(asked: &HeaderMap, port: NonZeroU16) -> Option<HeaderMap> {
+    let mut headers = asked.clone();
     without_the_connections_own(&mut headers);
     for name in [CONTENT_LENGTH, EXPECT] {
         headers.remove(name);

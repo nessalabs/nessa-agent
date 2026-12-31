@@ -13,6 +13,12 @@ import {
   teamsPreview,
 } from "./selectors.mjs"
 
+const chooseShownTheme = (page) =>
+  page.evaluate(() => {
+    const dark = document.documentElement.classList.contains("dark")
+    localStorage.setItem("nessa.desktop.color-scheme", dark ? "dark" : "light")
+  })
+
 async function openProviderReview(page) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -190,13 +196,7 @@ const pullRequestCode = (name, width, open) => ({
     "nessa-ui-revision",
   ],
   open: async (page) => {
-    const dark = await page.evaluate(() =>
-      document.documentElement.classList.contains("dark"),
-    )
-    await page.evaluate(
-      (scheme) => localStorage.setItem("nessa.desktop.color-scheme", scheme),
-      dark ? "dark" : "light",
-    )
+    await chooseShownTheme(page)
     await page.reload()
     await page.getByLabel("Show places").first().click()
     await page
@@ -619,10 +619,15 @@ async function companionInAdvanced(page) {
   await page.waitForTimeout(400)
 }
 
+async function fromCompanionMenu(page, companion) {
+  await page.locator("[data-companions]").first().click()
+  await page.locator(`[role=menu] [data-companion="${companion}"]`).click()
+}
+
 async function servicesBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
-  await page.locator('[data-companion="/services"]').click()
+  await fromCompanionMenu(page, "/services")
   await page.locator("[data-companion-view] [data-service]").first().waitFor()
   await page.waitForTimeout(400)
 }
@@ -702,7 +707,7 @@ const keysScreens = [
 async function databaseBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
-  await page.locator('[data-companion="/database"]').click()
+  await fromCompanionMenu(page, "/database")
   const big = page.locator('[data-companion-view="database"]')
   await big.locator("tbody tr").first().waitFor()
   await page.waitForTimeout(400)
@@ -737,6 +742,54 @@ const databaseScreens = [
   sources: [
     "src/desktop/databases/",
     "src/desktop/workspace/ui/chat-views/chat-database.",
+  ],
+}))
+
+async function requestsBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/requests"]').click()
+  const big = page.locator('[data-companion-view="requests"]')
+  await big.getByLabel("Address").waitFor()
+  await page.waitForTimeout(400)
+  return big
+}
+
+async function requestsAnswer(page) {
+  await chooseShownTheme(page)
+  const big = await requestsBig(page)
+  await big
+    .getByRole("form", { name: "Request" })
+    .getByRole("button", { name: "Send" })
+    .click()
+  await big.getByText("200 OK").waitFor()
+  await big.getByText("total_cents").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function requestsChoice(page) {
+  const big = await requestsBig(page)
+  await big.getByRole("button", { name: /^Request:/ }).click()
+  await page.getByRole("menuitemradio", { name: /Place an order/ }).waitFor()
+  await page.waitForTimeout(400)
+}
+
+const requestsScreens = [
+  appChats("requests", "few&beside=api", requestsBig),
+  appChats("requests-answer", "few&beside=api", requestsAnswer),
+  {
+    ...appChats("requests-narrow", "few&beside=api", requestsAnswer),
+    size: { width: 850, height: 760 },
+  },
+  {
+    ...appChats("requests-choice", "few&beside=api", requestsChoice),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/requests/",
+    "src/desktop/workspace/ui/chat-views/chat-requests.",
   ],
 }))
 
@@ -1298,6 +1351,7 @@ export {
   servicesScreens,
   keysScreens,
   databaseScreens,
+  requestsScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

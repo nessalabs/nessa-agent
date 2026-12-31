@@ -25,6 +25,7 @@ export function simulatorsWhenUsed(
     look: (phoneId) => source().then((from) => from.look(phoneId), refused),
     setLook: (phoneId, look) =>
       source().then((from) => from.setLook(phoneId, look), refused),
+    things: (phoneId) => source().then((from) => from.things(phoneId), refused),
     input: (phoneId, input) =>
       source().then((from) => from.input(phoneId, input), refused),
     watch: (phoneId, reader) => {
