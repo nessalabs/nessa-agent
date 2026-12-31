@@ -117,7 +117,7 @@ private cache scheduling hook and production output mapping; the public
 composition API carries no test hook. Protocol schemas, storage representations,
 phase budgets and wire versions are unchanged by the crate extraction.
 
-Build the example with `cargo build -p nessa-client-core --example read_only_sync`.
+Build the example with `cargo build -p nessa-sync-client --example read_only_sync`.
 See [the example design](../../docs/design/read-only-sync-example.md) for its
 commands and separate captured-check/durable-progress contract.
 

@@ -12,8 +12,8 @@ sources:
   - crates/nessa-device-client/swift/NativeProductWorker.swift
   - crates/nessa-device-client/swift/NativeWorkerError.swift
   - crates/nessa-device-client/src/native_product.rs
-  - crates/nessa-client-core/src/product/session.rs
-  - crates/nessa-client-core/src/product/worker.rs
+  - crates/nessa-sync-client/src/product/session.rs
+  - crates/nessa-sync-client/src/product/worker.rs
   - crates/nessa-device-client/tests/swift/check-submit-lane.swift
   - crates/nessa-device-client/tests/swift/check-product-request.swift
   - verification/eval/desktop/stories/native-device-swift.ts

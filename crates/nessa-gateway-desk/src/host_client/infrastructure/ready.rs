@@ -1,6 +1,6 @@
 use crate::host_client::application::{GatewayCheck, ReadyFailure};
-use nessa_client_core::local_product::{LocalProduct, LocalProductError, ProductCaller};
 use nessa_host_core::client::GatewayId;
+use nessa_sync_client::local_product::{LocalProduct, LocalProductError, ProductCaller};
 use std::net::SocketAddr;
 
 pub struct ProductReady;

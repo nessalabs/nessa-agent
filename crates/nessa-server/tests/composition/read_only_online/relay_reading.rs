@@ -13,13 +13,6 @@ use nessa_auth_pairing::{
     application::pairing::ClientPendingStore,
     domain::pairing::PublicIntent,
 };
-use nessa_client_core::{
-    pairing::current_owner_phone,
-    retained::{
-        ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
-        RetainedEnrollmentClient, RetainedTranscript,
-    },
-};
 use nessa_device_pairing::infrastructure::RELAY_CAPACITY;
 use nessa_protocol::{
     clock::Clock as MonotonicClock,
@@ -27,6 +20,13 @@ use nessa_protocol::{
     relay::{RelayAddress, RelayFrame},
 };
 use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::{
+    pairing::current_owner_phone,
+    retained::{
+        ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
+        RetainedEnrollmentClient, RetainedTranscript,
+    },
+};
 use serde_json::Value;
 use std::{
     io::{Read, Write},

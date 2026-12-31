@@ -1282,7 +1282,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
     let key = DeviceKey::new([7; 32]);
     let records = commands.records();
     drop(
-        nessa_client_core::retained::RetainedCache::open(
+        nessa_sync_client::retained::RetainedCache::open(
             &records.cache_path(&key),
             Arc::new(Ticks(AtomicU64::new(1))),
             clock,

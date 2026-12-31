@@ -5,14 +5,6 @@ use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, GatewayTrust, NativeTransport},
     domain::pairing::TerminalCause,
 };
-use nessa_client_core::{
-    pairing::NativeClientError,
-    retained::{
-        dial_pinned, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
-        ReadStop, ReaderAccess, ReaderRole, RecordPilotEndpoint, RetainedCache,
-        RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
-    },
-};
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
     shapes::SessionsGetRecordsHeadParams,
@@ -38,6 +30,14 @@ use nessa_sync::replication::{
     infrastructure::session::{
         CapabilityRecordSession, InterruptibleSessionIo, RecordSessionError, SessionInterrupt,
         SessionLimits, TcpSessionIo,
+    },
+};
+use nessa_sync_client::{
+    pairing::NativeClientError,
+    retained::{
+        dial_pinned, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
+        ReadStop, ReaderAccess, ReaderRole, RecordPilotEndpoint, RetainedCache,
+        RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
     },
 };
 use std::{
@@ -635,7 +635,7 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
                 assert!(completion.initial().purge().is_none());
                 match completion.record() {
                     JoinedRecordDisposition::Page(Ok(progress)) => JoinedRecordDisposition::Page(
-                        Ok(nessa_client_core::retained::JoinedRecordProgress {
+                        Ok(nessa_sync_client::retained::JoinedRecordProgress {
                             downloaded: progress.downloaded,
                             pages: progress.pages,
                         }),

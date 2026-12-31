@@ -968,7 +968,7 @@ features. Implemented native TLS enrollment is described below. Existing design 
 Owns domain identities/memberships/credential metadata, boundary DTO validation,
 and injected session authentication contracts. Embedded Cedar evaluates product policies through the application port. The local credential backend and guarded `/connection` gateway are implemented.
 The auth pairing producer owns exact consent/grant staging, invitation transitions and durable private-state acknowledgement through its injected ports. Its OPAQUE/TLS adapters expose raw cryptographic transport, with application framing left to consumers. The server `device_pairing` consumer implements native enrollment on top of it: the
-gateway runtime and listener. The device client is owned by `nessa-client-core`.
+gateway runtime and listener. The device client is owned by `nessa-sync-client`.
 Both consume the JSON codec, framing and enrollment deadline socket in
 `crates/nessa-protocol` —
 owner create, PAKE claim over TLS, exact-key approval and pinned status recovery.
@@ -1026,7 +1026,7 @@ DTOs/socket, read-only sync application ports and the gateway's conversation ser
 MCP app audit records) consume them. The product schema owns their vocabulary; they
 contain no routing or IO and are separate from generic protocol frames.
 
-**Device client core** (`crates/nessa-client-core`) — reusable Rust library and
+**Device client core** (`crates/nessa-sync-client`) — reusable Rust library and
 standalone retained-sync example. Owns device enrollment, private profile/cache,
 finite retained reads, a bounded follow over record subscriptions, and an independent protected
 product child. The child reuses the canonical pinned OpenProduct handshake and
@@ -1038,7 +1038,7 @@ process tests consume its public entry point through a dev-dependency. Shared
 schemas and framing remain in `nessa-protocol`, the read model in
 `nessa-session-view`; the
 client graph cannot reach the gateway runtime. See the
-[module map](../crates/nessa-client-core/README.md).
+[module map](../crates/nessa-sync-client/README.md).
 
 ## Gateway authorization
 
@@ -1255,7 +1255,7 @@ switch each request may send. The rules are in
 `nessa-vault` owns encrypted named entries and the connection-scoped unlock lifetime.
 The gateway composes it before agents and GitHub, so onboarding can create it independently.
 The native host retains one `nessa vault session` child over anonymous pipes across
-window reloads. The child uses `nessa-client-core::local_product`; the host keeps
+window reloads. The child uses `nessa-sync-client::local_product`; the host keeps
 its existing Rust toolchain floor. Pipe EOF closes the authenticated socket, whose
 unique guard seals the vault even if request work still holds cloned state.
 The passphrase never enters command arguments, environment variables or settings.

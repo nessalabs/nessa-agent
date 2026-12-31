@@ -3,11 +3,11 @@ use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
 use nessa_browser_sessions::domain::value_objects::browser_actions;
-use nessa_client_core::local_product::{
-    ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
-};
 use nessa_contract_machines::shapes::VaultErrorCode;
 use nessa_contract_people::shapes::ProductCredentialMetadata;
+use nessa_sync_client::local_product::{
+    ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
