@@ -1318,5 +1318,5 @@ pub fn site_host(url: &PageUrl) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "browser_act_tests.rs"]
+#[path = "../../../../tests/conversation/browser_act.rs"]
 mod tests;
