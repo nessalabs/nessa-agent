@@ -66,7 +66,11 @@ setting on or off later changes only new threads.
 
 Whether the chat may start a thread now is asked before its worktree is made and again after.
 When the answer has turned to no meanwhile, because its turn was stopped or it has too many
-threads, the thread isn't there and its new worktree is cleared.
+threads, the thread isn't there and its new worktree is cleared. Once the thread is saved it
+counts as open here, also when its agent can't start. Its worktree then stays with its chat.
+
+A project that stands for one on another computer always has the setting off. A chat moves
+between computers with one folder, so the work of its threads has to be in it.
 
 ## Rules
 

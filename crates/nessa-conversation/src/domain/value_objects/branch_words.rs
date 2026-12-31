@@ -1,15 +1,17 @@
 const MOST_WORDS: usize = 5;
 const LONGEST_WORD: usize = 12;
 const MOST_LOOKED_AT: usize = 200;
-const SAYS_A_SECRET: [&str; 7] = [
-    "password",
-    "passwords",
+const SECRET_STEMS: [&str; 8] = [
+    "passw",
     "passphrase",
     "passcode",
+    "pwd",
     "secret",
     "credential",
-    "credentials",
+    "apikey",
+    "privatekey",
 ];
+const SECRET_WORDS: [&str; 5] = ["pass", "pin", "token", "tokens", "key"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchWords(String);
@@ -18,25 +20,27 @@ fn is_plain(word: &str) -> bool {
     (1..=LONGEST_WORD).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
 }
 
+fn says_a_secret(word: &str) -> bool {
+    let joined: String = word.chars().filter(char::is_ascii_alphabetic).collect();
+    SECRET_STEMS.iter().any(|stem| joined.contains(stem))
+        || word
+            .split(|each: char| !each.is_ascii_alphabetic())
+            .any(|part| SECRET_WORDS.contains(&part))
+}
+
 impl BranchWords {
     pub fn of(text: &str) -> Option<Self> {
-        let trims = |word: &str| {
-            word.trim_matches(|each: char| ".,;:!?()\"'".contains(each))
-                .to_ascii_lowercase()
-        };
         let said: Vec<_> = text
             .split_whitespace()
             .take(MOST_LOOKED_AT)
-            .map(trims)
+            .map(str::to_ascii_lowercase)
             .collect();
-        if said
-            .iter()
-            .any(|word| SAYS_A_SECRET.contains(&word.as_str()))
-        {
+        if said.iter().any(|word| says_a_secret(word)) {
             return None;
         }
         let words: Vec<_> = said
-            .into_iter()
+            .iter()
+            .map(|word| word.trim_matches(|each: char| ".,;:!?()\"'*_`".contains(each)))
             .filter(|word| is_plain(word))
             .take(MOST_WORDS)
             .collect();

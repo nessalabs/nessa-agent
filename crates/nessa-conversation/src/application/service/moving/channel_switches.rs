@@ -27,6 +27,9 @@ impl ConversationService {
             Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
             Err(error) => return Err(error.into()),
         };
+        if switch == ChannelSwitch::OwnBranches && !current.may_have_own_branches() {
+            return Err(ChannelError::Forbidden);
+        }
         let before = current.switched(switch);
         if before == on {
             return Ok(current);

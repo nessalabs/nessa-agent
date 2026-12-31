@@ -1,5 +1,8 @@
 use super::{in_time, AskForStart, NotStarted, OwnCopies};
-use crate::{application::Project, domain::AwayError};
+use crate::{
+    application::Project,
+    domain::{AwayError, OwnCopy},
+};
 use nessa_timer::clock;
 use std::time::Duration;
 
@@ -32,10 +35,10 @@ impl OwnCopies {
             in_time(ends(), makes_way).await?;
         }
         let fits = match looked {
-            Ok(project) => in_time(until, self.leaves_nothing_out(project)).await,
+            Ok(project) => in_time(until, self.fits(&ask, project)).await,
             Err(error) => Err(error),
         };
-        let (project, branch, tip) = match fits {
+        let (copy, tip) = match fits {
             Ok(Some(fits)) => fits,
             Ok(None) => return Ok(()),
             Err(AwayError::NoProject | AwayError::NotGit | AwayError::NoCommit) => return Ok(()),
@@ -44,7 +47,6 @@ impl OwnCopies {
                 return Ok(());
             }
         };
-        let copy = self.copy_for(&ask, project, branch).await?;
         match self.make(copy, &tip, Some(self.longest_by_itself)).await {
             Err(NotStarted::Failed(error)) => {
                 tracing::warn!(%error, chat, "a chat works in the project's folder: its own copy can't be made");
@@ -52,6 +54,17 @@ impl OwnCopies {
             }
             made => made,
         }
+    }
+
+    async fn fits(
+        &self,
+        ask: &AskForStart,
+        project: Project,
+    ) -> Result<Option<(OwnCopy, String)>, AwayError> {
+        let Some((project, branch, tip)) = self.leaves_nothing_out(project).await? else {
+            return Ok(None);
+        };
+        Ok(Some((self.copy_for(ask, project, branch).await?, tip)))
     }
 
     async fn leaves_nothing_out(

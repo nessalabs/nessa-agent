@@ -10,16 +10,16 @@ each other, and nobody can tell their changes apart.
 
 - **THREADBRANCH-001**: A thread that a chat starts on this computer, in a project, gets a worktree and a branch of its own, from the last commit in the folder of the chat that started it. It gets one in the cases in which a chat gets its own place by itself (CHATBASE-010), looked at in that chat's folder. Otherwise it works in that chat's folder. A thread is never refused for it, except where CHATBASE-010 refuses a message.
   Model rules: gateway-thread-places#NothingLeftOut, gateway-thread-places#AlwaysStarts
-  Required scenarios: a-thread-of-the-coordinator, a-thread-of-a-thread, open-work-keeps-the-folder, a-refused-thread-keeps-no-worktree, a-chat-in-no-project, from-the-starters-last-commit, two-threads-at-once
+  Required scenarios: a-thread-of-the-coordinator, a-thread-of-a-thread, open-work-keeps-the-folder, a-refused-thread-keeps-no-worktree, an-agent-that-does-not-start, an-unreadable-record-keeps-the-folder, a-chat-in-no-project, from-the-starters-last-commit, two-threads-at-once
 - **THREADBRANCH-002**: A chat's folder is its own worktree, else that of the nearest chat above it that has one, else the project's. What Nessa shows or changes for a chat's work goes by that: the branch it is compared with, adding to the project, undoing and setup. A chat's work can be added while threads in other worktrees are running.
   Model rules: gateway-thread-places#FoundWhereItWorks, gateway-thread-places#ItsFolderIsThere, gateway-thread-places#NoWorkIsCleared
   Required scenarios: the-nearest-worktree, a-running-thread-elsewhere, the-project-of-a-thread-of-a-thread
-- **THREADBRANCH-003**: Each project has the setting "New branch for each task", on at first. Off, new threads work in the folder of the chat that starts them. Threads that are there stay where they are. A change is written down with who made it.
+- **THREADBRANCH-003**: Each project has the setting "New branch for each task", on at first. Off, new threads work in the folder of the chat that starts them. Threads that are there stay where they are. A change is written down with who made it. A project that stands for one on another computer has it off and can't turn it on: a chat's work travels between computers as one folder, so its threads work in that folder.
   Model rules: gateway-thread-places#OnlyWhenWanted
-  Required scenarios: turned-off, kept-with-the-project, the-change-is-written-down, over-the-gateway
+  Required scenarios: turned-off, kept-with-the-project, the-change-is-written-down, a-project-for-another-computer, over-the-gateway
 - **THREADBRANCH-004**: A thread with its own worktree is told its folder and that it has a branch of its own, to commit there and to name the branch when it reports. A chat in a project with the setting on is told that its threads may work on branches of their own, and to merge the ones it wants.
   Required scenarios: what-the-agents-are-told
-- **THREADBRANCH-005**: A new branch of Nessa's is named after the first words of what was asked, at most five, followed by eight characters of the chat's id: `nessa/fix-the-login-button-1a2b3c4d`. Only words of Latin letters count, at most twelve letters long. Anything else, such as a number, a path or a key, is left out. When the words speak of a password, a secret or credentials, none are used. With no such word it is `nessa/chat-` and the id.
+- **THREADBRANCH-005**: A new branch of Nessa's is named after the first words of what was asked, at most five, followed by eight characters of the chat's id: `nessa/fix-the-login-button-1a2b3c4d`. Only words of Latin letters count, at most twelve letters long. Anything else, such as a number, a path or a key, is left out. When the words speak of a password, a secret, a key, a token, a pin or credentials, however they are written, none are used. With no such word it is `nessa/chat-` and the id.
   Required scenarios: a-name-from-the-first-words, the-first-words-of-a-new-chat, nothing-that-could-be-a-secret, no-words-to-use
 - **THREADBRANCH-006**: The project's settings have the switch in Advanced mode only.
   Required scenarios: the-switch, simple-mode-has-none, in-the-window
@@ -30,7 +30,9 @@ each other, and nobody can tell their changes apart.
 with the folder of the chat that starts it. Who decides stays `OwnCopies`. The thread's
 creation is kept without this choice, so asking again for the same thread is no conflict, and
 a worktree an earlier try made is used as it is. Where the thread works is decided once, before
-it is made. When it is refused after that, its worktree goes again.
+it is made. When it is refused after that, its worktree goes again. Once the thread is saved it
+is there, also when its agent can't start: its chat and worktree stay, and opening the chat
+again uses them. The Worktrees list in Settings shows them like any other.
 
 A worktree of a thread of a thread belongs to the same project as the one above it. Nessa also
 keeps the folder it began in, since that is where work added to its branch shows.

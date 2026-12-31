@@ -45,11 +45,9 @@ impl ConversationService {
         &self,
         starter: &ConversationId,
         channel: Option<&Channel>,
-        place: Option<&str>,
     ) -> Result<Option<Base>, ConversationError> {
         let is_wanted = channel.is_some_and(Channel::own_branches);
-        let is_here = place.is_none_or(|place| place == "here");
-        let is_by_itself = is_wanted && is_here && !self.works_elsewhere(starter)?;
+        let is_by_itself = is_wanted && !self.works_elsewhere(starter)?;
         Ok(is_by_itself.then_some(Base::ByItself))
     }
 
@@ -71,7 +69,7 @@ impl ConversationService {
         let Some(place) = place.filter(|place| *place != "here") else {
             let _creation = self.inner.records.creation().lock(id).await;
             let is_there = load_conversation(self.inner.metadata.as_ref(), id).await?;
-            let base = self.place_of_thread(parent, channel.as_ref(), None)?;
+            let base = self.place_of_thread(parent, channel.as_ref())?;
             if is_there.is_some() || base.is_none() {
                 return Ok(());
             }

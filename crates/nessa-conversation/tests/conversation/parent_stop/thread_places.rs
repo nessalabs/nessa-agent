@@ -286,6 +286,28 @@ async fn spec_threadbranch_001_a_refused_thread_keeps_no_worktree() {
 }
 
 #[tokio::test]
+async fn spec_threadbranch_001_an_agent_that_does_not_start() {
+    let project = Project::new().await;
+    let starter = &project.coordinator;
+    let work = hold_turn(&project.service, &project.provider, starter, "turn").await;
+    *project.provider.open_failure.lock().unwrap() = Some(AgentError::Closed);
+    let thread = id();
+    let from = source(starter, "turn", "start");
+    let requested = RequestedConversation::default();
+    let asked = project
+        .service
+        .create_owned_thread(from, thread.clone(), requested);
+    let _ = asked.await;
+    assert_eq!(project.asked_last().chat, thread);
+    assert_eq!(project.asked_last().base, Some(Base::ByItself));
+    let kept = load_conversation(project.metadata.as_ref(), &thread).await;
+    assert!(kept.unwrap().is_some());
+    assert_eq!(project.works_in(&thread).await, project.own(&thread));
+    work.send(()).unwrap();
+    project.end().await;
+}
+
+#[tokio::test]
 async fn spec_threadbranch_001_a_chat_in_no_project() {
     let project = Project::new().await;
     let chat = id();

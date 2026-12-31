@@ -320,6 +320,29 @@ async fn spec_threadbranch_001_from_the_starters_last_commit() {
 }
 
 #[tokio::test]
+async fn spec_threadbranch_001_an_unreadable_record_keeps_the_folder() {
+    let project = Project::new();
+    let first = project.starts().await.unwrap();
+    let records = project.world.dir.path().join("own/records");
+    let of_first = std::fs::read_dir(&records)
+        .unwrap()
+        .map(|each| each.unwrap().path())
+        .find(|path| path.to_str().unwrap().contains(CHAT))
+        .unwrap();
+    std::fs::write(of_first, "{").unwrap();
+    let chat = "99999999-2222-4333-8444-777777777777";
+    let ask = AskForStart {
+        chat: chat.into(),
+        folder: Some(first),
+        base: Some(StartsFrom::ByItself),
+        about: None,
+        who: "owner".into(),
+    };
+    project.own.start(ask).await.unwrap();
+    assert_eq!(project.own.folder(chat).unwrap(), None);
+}
+
+#[tokio::test]
 async fn spec_threadbranch_005_a_name_from_the_first_words() {
     let project = Project::new();
     let about = Some("Fix the login button, please and thanks");
@@ -340,7 +363,16 @@ fn spec_threadbranch_005_nothing_that_could_be_a_secret() {
         ("use sk-abc123 here", Some("use-here")),
         ("open /home/sam/keys now", Some("open-now")),
         ("mail sam@example.com", Some("mail")),
-        ("token abcdefghijklmnop", Some("token")),
+        ("token abcdefghijklmnop", None),
+        ("Set db-password to letmein", None),
+        ("**password** letmein", None),
+        ("`DB_PASSWORD` letmein", None),
+        ("the pwd is letmein", None),
+        ("dbPassword=x is letmein", None),
+        ("my pin is hunter", None),
+        ("the api-key is hunter", None),
+        ("**Fix** the `login`", Some("fix-the-login")),
+        ("open the keyboard", Some("open-the-keyboard")),
         ("rm --force ../x", Some("rm")),
         ("a.b c/d 7", None),
         ("the password: is swordfish", None),

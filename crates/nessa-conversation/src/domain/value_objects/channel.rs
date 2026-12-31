@@ -300,7 +300,10 @@ impl Channel {
         }
     }
     pub fn own_branches(&self) -> bool {
-        self.own_branches && !self.id.is_default()
+        self.own_branches && self.may_have_own_branches()
+    }
+    pub fn may_have_own_branches(&self) -> bool {
+        !self.id.is_default() && self.twin_of.is_none()
     }
     #[must_use]
     pub fn with_own_branches(&self, on: bool) -> Self {

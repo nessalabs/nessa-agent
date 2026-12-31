@@ -1,5 +1,26 @@
 use super::*;
 use crate::application::{ChannelError, SettingsChange, SettingsOutcome};
+use crate::domain::TwinOf;
+
+#[tokio::test]
+async fn spec_threadbranch_003_a_project_for_another_computer() {
+    let fixture = Fixture::new();
+    let root = TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap();
+    let mut asked = request(None);
+    asked.twin_of = Some(root);
+    let by = caller("person", "twin");
+    let made = fixture
+        .service
+        .create_channel(by.clone(), by.owner(), "twin".into(), asked);
+    let made = made.await.unwrap();
+    assert!(!made.own_branches());
+    let switch = crate::domain::ChannelSwitch::OwnBranches;
+    let set = fixture
+        .service
+        .set_channel_switch(&by, made.id(), switch, true);
+    assert_eq!(set.await, Err(ChannelError::Forbidden));
+    assert!(fixture.settings.records.lock().unwrap().is_empty());
+}
 
 #[tokio::test]
 async fn spec_threadbranch_003_the_change_is_written_down() {
