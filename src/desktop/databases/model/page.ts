@@ -1,6 +1,8 @@
 import {
   goesOn,
   lackingIn,
+  copyOf,
+  isSaidMissing,
   sameTable,
   wholeTable,
   type Database,
@@ -129,7 +131,9 @@ const finds = (page: Page, databases: FoundHere): Page => {
   const { failed } = page
   const refusedCopy = failed?.asked.about === "set_back" ? failed.asked.copy : undefined
   const looksFor = refusedCopy ?? page.lacks ?? page.open
-  const here = databases.items.filter(({ isHere }) => isHere)
+  const here = databases.items.filter(
+    (one) => one.isHere && !isSaidMissing(databases, one),
+  )
   const missing = lackingIn(databases)
   const isIt = (one: DatabaseCopy) =>
     looksFor !== undefined &&
@@ -153,7 +157,13 @@ const refused = (page: Page, asked: Question, failed: Failed): Page => {
   const now: Page = { ...without(page, "waiting"), failed }
   if (asked.about === "find" || !isFirst) return now
   if (asked.about === "set_back") return find(now)
-  if (failed.why === "gone") return find(without(now, "open"))
+  if (failed.why === "gone") {
+    const copy = now.databases && copyOf(now.databases, asked.database)
+    return find({
+      ...without(now, "open"),
+      ...(copy?.missing === undefined ? {} : { lacks: copy }),
+    })
+  }
   if (failed.why === "another_now") return find(now)
   if (failed.why === "no_table" && asked.about === "rows")
     return openOne(now, asked.database)

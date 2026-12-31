@@ -1,3 +1,4 @@
+import { copyOf } from "./database"
 import type {
   Cell,
   Column,
@@ -5,6 +6,7 @@ import type {
   DatabaseCopy,
   DatabaseRefusal,
   Filter,
+  FoundHere,
   Query,
   Rows,
   Table,
@@ -18,9 +20,14 @@ export const addressOf = ({ engine, source, host, port }: Database): string =>
     ? source
     : [host ?? "localhost", ...(port === undefined ? [] : [port])].join(":")
 
-export function databaseLabel(database: Database, all: readonly Database[]): string {
-  const { name } = database
-  const twins = all.filter((other) => other.name === name)
+export const nameIn = (found: FoundHere, database: Database): string => {
+  const copy = database.engine === "postgres" ? copyOf(found, database) : undefined
+  return copy ? copyName(copy) : database.name
+}
+
+export function databaseLabel(database: Database, found: FoundHere): string {
+  const name = nameIn(found, database)
+  const twins = found.items.filter((other) => nameIn(found, other) === name)
   if (twins.length < 2) return name
   const where = addressOf(database)
   const isPlain = twins.filter((other) => addressOf(other) === where).length === 1
@@ -62,6 +69,11 @@ const whyMissing: Readonly<Record<WhyMissing, string>> = {
   not_looked_for: "It is in a place where Nessa doesn’t look.",
   address: "An address in it names the project’s own data, and Nessa can’t change it.",
   failed: "It couldn’t be read.",
+  server_off: "Its server didn’t answer.",
+  not_allowed: "The project’s user can’t sign in, or may not make databases.",
+  no_program:
+    "Other programs are using it, and pg_dump for its version isn’t on this computer.",
+  shared: "It isn’t on this computer. Everyone who uses it shares it.",
 }
 
 export const missingWords = ({ missing }: DatabaseCopy): string =>

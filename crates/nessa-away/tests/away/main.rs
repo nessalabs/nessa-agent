@@ -13,6 +13,7 @@ mod own_copies;
 mod provider;
 mod removed_copies;
 mod rules;
+mod server_databases;
 mod setup_runner;
 mod setups;
 mod share_disk;

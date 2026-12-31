@@ -1,15 +1,24 @@
 use super::{place_in, words, GitWorktrees};
-use crate::domain::{AwayError, WhyMissing};
-use nessa_databases_core::{
-    database_it_is_beside, is_env, is_named_as_sqlite, with_files_elsewhere, Known, BESIDE_SQLITE,
-    SQLITE_START,
+use crate::{
+    application::FoundServer,
+    domain::{AwayError, ServerCopy, WhyMissing},
 };
+use nessa_databases_core::{
+    database_it_is_beside, ending_of, is_env, is_named_as_sqlite, server_databases,
+    with_files_elsewhere, with_own_server_databases, Known, ServerDatabase, BESIDE_SQLITE,
+    LETTERS_OF_A_WORKTREE, SQLITE_START,
+};
+use nessa_databases_talk::Secret;
+use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
     ffi::OsString,
     fs::{self, File, OpenOptions, Permissions},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{OpenOptionsExt, PermissionsExt},
+    },
     path::{Component, Path, PathBuf},
 };
 
@@ -76,6 +85,16 @@ impl GitWorktrees {
         let mut all = self.nobodys_work(folder, there.split('\0')).await?;
         all.extend(self.staged_and_nobodys(folder, None).await?);
         Ok(all)
+    }
+
+    pub(super) async fn committed_env_files(
+        &self,
+        folder: &Path,
+    ) -> Result<Vec<String>, AwayError> {
+        let listed = words(["ls-files", "-z", "--", ":(top,glob)**/.env*"]);
+        let listed = self.run(folder, None, listed).await?;
+        let named = listed.split('\0').filter(|path| is_env_file(path));
+        Ok(named.map(str::to_owned).collect())
     }
 
     pub(super) async fn has_open(&self, folder: &Path) -> Result<bool, AwayError> {
@@ -171,7 +190,7 @@ fn put_env(
 
 fn naming_own_places(
     text: Vec<u8>,
-    known: &Known,
+    known: &Beside,
     project: &Path,
     lands: &Path,
 ) -> Option<Vec<u8>> {
@@ -185,7 +204,8 @@ fn naming_own_places(
         lands.join(within).to_str().map(str::to_owned)
     };
     let read = String::from_utf8_lossy(&text);
-    let now = with_files_elsewhere(&read, known, own)?;
+    let now = with_files_elsewhere(&read, &known.for_files, own)?;
+    let (now, _) = with_own_server_databases(&now, &known.for_servers, &ending_for(lands)?)?;
     let is_as_it_was = now == read;
     let is_text = matches!(read, std::borrow::Cow::Borrowed(_));
     match (is_as_it_was, is_text) {
@@ -193,6 +213,66 @@ fn naming_own_places(
         (false, true) => Some(now.into_bytes()),
         (false, false) => None,
     }
+}
+
+fn ending_for(lands: &Path) -> Option<String> {
+    let whole = Sha256::digest(lands.as_os_str().as_bytes());
+    let letters: String = whole.iter().map(|byte| format!("{byte:02x}")).collect();
+    ending_of(&letters[..LETTERS_OF_A_WORKTREE])
+}
+
+pub(super) fn servers_named(
+    project: &Path,
+    folder: &Path,
+    lands: &Path,
+    (path, secrets): (&str, &[String]),
+) -> Vec<FoundServer> {
+    let known = known_beside(project, folder, (path, secrets));
+    let named = env_text(&project.join(path))
+        .ok()
+        .flatten()
+        .and_then(|text| {
+            let ending = ending_for(lands)?;
+            let text = String::from_utf8_lossy(&text);
+            let (_, named) = with_own_server_databases(&text, &known.for_servers, &ending)?;
+            Some((named, ending))
+        });
+    let (named, ending) = named.unwrap_or_default();
+    let found = named.into_iter().map(|one| FoundServer {
+        source: format!("{path}#{}", one.variable),
+        copy: one.is_here.then(|| format!("{}{ending}", one.name)),
+        host: one.host,
+        port: one.port,
+        name: one.name,
+        address: one.address.map(Secret),
+    });
+    found.collect()
+}
+
+pub(super) fn names_a_server_here(
+    project: &Path,
+    folder: &Path,
+    (path, secrets): (&str, &[String]),
+) -> bool {
+    let Ok(Some(text)) = env_text(&folder.join(path)) else {
+        return false;
+    };
+    let known = known_beside(project, folder, (path, secrets));
+    let named = server_databases(&String::from_utf8_lossy(&text), &known.for_servers);
+    named.is_none_or(|named| named.iter().any(|one| one.is_here))
+}
+
+pub(super) fn address_of_server(copy: &ServerCopy) -> Option<Secret> {
+    let (path, variable) = copy.source.rsplit_once('#')?;
+    let known = known_beside(&copy.project, &copy.project, (path, &[]));
+    let text = env_text(&copy.project.join(path)).ok()??;
+    let all = server_databases(&String::from_utf8_lossy(&text), &known.for_servers)?;
+    let is_there = |one: &ServerDatabase| {
+        one.is_here && one.address.is_some() && (&one.host, &one.port) == (&copy.host, &copy.port)
+    };
+    let mut all: Vec<_> = all.into_iter().filter(is_there).collect();
+    all.sort_by_key(|one| one.variable != variable);
+    all.into_iter().next()?.address.map(Secret)
 }
 
 pub(super) fn databases_named(
@@ -208,7 +288,7 @@ pub(super) fn databases_named(
     let own = [lands.to_owned()];
     let _ = with_files_elsewhere(
         &String::from_utf8_lossy(&text),
-        &known_beside(project, folder, (path, secrets)),
+        &known_beside(project, folder, (path, secrets)).for_files,
         |path| {
             let within = within(Path::new(path), &own)?;
             let theirs = project.join(&within);
@@ -223,7 +303,12 @@ pub(super) fn databases_named(
     named.into_inner()
 }
 
-fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String])) -> Known {
+struct Beside {
+    for_files: Known,
+    for_servers: Known,
+}
+
+fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String])) -> Beside {
     let home = std::env::home_dir();
     let mut known = Known::home(home.as_deref().and_then(Path::to_str));
     let within = Path::new(path).parent().unwrap_or(Path::new(""));
@@ -255,8 +340,13 @@ fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String]
         .collect();
     known.learn_fixed(&there);
     all.extend(there);
+    let mut for_servers = known.clone().with_servers();
+    for_servers.learn(&all);
     known.learn(&all);
-    known
+    Beside {
+        for_files: known,
+        for_servers,
+    }
 }
 
 pub(super) fn why_left_out(

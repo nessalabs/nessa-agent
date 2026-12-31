@@ -37,10 +37,15 @@ export type WhyMissing =
   | "not_looked_for"
   | "address"
   | "failed"
+  | "server_off"
+  | "not_allowed"
+  | "no_program"
+  | "shared"
 
 export interface DatabaseCopy {
   readonly path: string
   readonly source?: string
+  readonly name?: string
   readonly missing?: WhyMissing
   readonly canSetBack: boolean
 }
@@ -108,13 +113,34 @@ export type DatabaseRefusal =
   | "no_room"
   | "not_ignored"
 
-export const copyOf = (
-  { copies }: FoundHere,
-  open: Database,
-): DatabaseCopy | undefined =>
-  open.engine === "sqlite"
-    ? copies?.items.find(({ source }) => source === open.source)
-    : undefined
+const USUAL_PORT = 5432
+
+const serverIn = (path: string) => {
+  const [, host, port] = /^(.*):(\d+)\/[^/]*$/.exec(path) ?? []
+  return { host, port: Number(port) }
+}
+
+export function copyOf({ copies }: FoundHere, open: Database): DatabaseCopy | undefined {
+  const all = copies?.items ?? []
+  if (open.engine === "sqlite") return all.find(({ source }) => source === open.source)
+  const port = open.port ?? USUAL_PORT
+  const named = all.filter(
+    ({ name, path }) => name === open.name && serverIn(path).port === port,
+  )
+  return (
+    named.find(({ path }) => serverIn(path).host === (open.host ?? "localhost")) ??
+    named.find(({ missing }) => missing === undefined) ??
+    named[0]
+  )
+}
+
+export const isSaidMissing = (found: FoundHere, database: Database) =>
+  database.engine === "postgres" && copyOf(found, database)?.missing !== undefined
+
+export const thereFor = (found: FoundHere, copy: DatabaseCopy): Database | undefined =>
+  found.items.find(
+    (one) => one.engine === "postgres" && copyOf(found, one)?.path === copy.path,
+  )
 
 export const lackingIn = ({
   items,
@@ -123,6 +149,7 @@ export const lackingIn = ({
 }: FoundHere): readonly DatabaseCopy[] =>
   (copies?.items ?? []).filter(
     ({ missing, source }) =>
+      missing !== "shared" &&
       !items.some((one) => one.source === source) &&
       (missing !== undefined || (source !== undefined && !hasMore)),
   )

@@ -2,7 +2,19 @@ import { describe, expect, it, vi } from "vitest"
 import type { MessageEntry, MessagesAccess, MessagesListParams } from "@nessa/client"
 
 import { openDesk } from "./app/desk"
-import { briefly, missingWords, reactionIn, saidIn, unreadWords, when } from "./app/words"
+import { openFaces } from "./app/faces"
+import { linesOf } from "./app/thread"
+import {
+  briefly,
+  emojiOf,
+  glimpse,
+  initials,
+  missingWords,
+  reactionIn,
+  saidIn,
+  unreadWords,
+  when,
+} from "./app/words"
 
 const said = (messageId: string, rest: Partial<MessageEntry> = {}): MessageEntry => ({
   messageId,
@@ -124,6 +136,9 @@ describe("the iMessage page", () => {
     mac.arrived = [said("just now")]
     await desk.load()
     expect(texts(desk)).toEqual(["old", "new from mia", "just now"])
+    mac.arrived = []
+    await desk.load()
+    expect(texts(desk)).toEqual(["old", "new from mia"])
     mac.arrived = [said("much later")]
     mac.quiet = true
     await desk.load()
@@ -187,16 +202,20 @@ describe("the iMessage page", () => {
   })
 
   it("tells times, reactions and files in words", () => {
-    const latest = "Thu 2026-12-31 08:00"
-    expect(when("Wed 2026-12-30 09:15", latest)).toBe("Dec 30, 09:15")
-    expect(when("Wed 2025-12-31 09:15", latest)).toBe("Dec 31, 2025, 09:15")
+    const latest = new Date(2026, 11, 31, 8)
+    expect(when("Thu 2026-12-31 07:15", latest)).toBe("Today 07:15")
+    expect(when("Wed 2026-12-30 09:15", latest)).toBe("Yesterday 09:15")
+    expect(when("Wed 2025-12-31 09:15", latest)).toBe("Dec 31, 2025 09:15")
+    expect(when("no time", latest)).toBe("no time")
     expect(reactionIn(said("", { reaction: { kind: "loved", to: "1" } }))).toBe(
       "Loved a message",
     )
     expect(
       reactionIn(said("", { reaction: { kind: "other", emoji: "🎉", to: "1" } })),
     ).toBe("Reacted 🎉")
-    expect(briefly("Wed 2026-12-30 09:15", latest)).toBe("Dec 30, 09:15")
+    expect(briefly("Thu 2026-12-31 07:15", latest)).toBe("07:15")
+    expect(briefly("Fri 2026-12-25 09:15", latest)).toBe("Friday")
+    expect(briefly("Thu 2026-12-24 09:15", latest)).toBe("Dec 24")
     expect(briefly("Wed 2025-12-31 09:15", latest)).toBe("Dec 31, 2025")
     expect(saidIn(said(""))).toBeUndefined()
     expect(saidIn(said("Look", { files: [{ name: "lake.heic" }] }))).toBe(
@@ -211,5 +230,71 @@ describe("the iMessage page", () => {
         unread: 2,
       }),
     ).toBe("2 unread")
+    expect(["Mia Chen", "E\u0301lodie", "किरण", "+1 604 555 0142"].map(initials)).toEqual(
+      ["MC", "E\u0301", "कि", undefined],
+    )
+    const mia = { talkId: "a", name: "a", group: false, people: [], unread: 0 }
+    expect(glimpse(mia)).toBeUndefined()
+    expect(glimpse({ ...mia, newest: said("See you") })).toBe("See you")
+    expect(emojiOf(said("", { reaction: { kind: "liked", to: "1" } }))).toBe("👍")
+  })
+
+  it("[MESSAGES-016|test|laid-out-like-messages] puts a reaction on its message, and the time where a pause was", () => {
+    const at = (unixMs: number) => ({ at: { unixMs, here: "" } })
+    const hour = 60 * 60 * 1000
+    const sam = { address: "+16045550117" }
+    const loved = { reaction: { kind: "loved", to: "1" } as const, fromMe: true }
+    const lines = linesOf([
+      said("1", { ...at(hour), from: sam }),
+      said("2", { ...at(hour + 1), from: sam }),
+      said("3", { ...at(hour + 2), ...loved }),
+      said("4", { ...at(hour + 3), ...loved, reaction: { kind: "liked", to: "1" } }),
+      said("5", { ...at(hour + 4), reaction: { kind: "liked", to: "gone" }, from: sam }),
+      said("6", { ...at(3 * hour), from: sam }),
+    ])
+    expect(
+      lines.map(({ entry, reactions, afterPause, starts, ends }) => [
+        entry.messageId,
+        reactions.map(({ messageId }) => messageId),
+        afterPause,
+        starts,
+        ends,
+      ]),
+    ).toEqual([
+      ["1", ["4"], true, true, false],
+      ["2", [], false, false, false],
+      ["5", [], false, false, true],
+      ["6", [], true, true, true],
+    ])
+  })
+
+  it("[MESSAGES-016|test|photos-a-few-at-a-time] asks for each photo once, three at a time", async () => {
+    const waiting: (() => void)[] = []
+    const asked: string[] = []
+    const arrived: string[] = []
+    const faces = openFaces(
+      async ({ address }) => {
+        asked.push(address)
+        await new Promise<void>((done) => waiting.push(done))
+        if (address === "b") throw new Error("busy")
+        return { names: [], complete: true, picture: { kind: "png", data: address } }
+      },
+      (address) => arrived.push(address),
+    )
+    for (const address of ["a", "b", "c", "d", "a"]) faces.ask(address)
+    expect(asked).toEqual(["a", "b", "c"])
+    waiting.splice(0).forEach((done) => done())
+    await vi.waitFor(() => expect(asked).toEqual(["a", "b", "c", "d"]))
+    expect(faces.of("a")).toBe("data:image/png;base64,a")
+    expect(faces.of("b")).toBeUndefined()
+    faces.ask("b")
+    expect(asked).toHaveLength(4)
+    faces.again()
+    faces.ask("b")
+    expect(asked.slice(4)).toEqual(["b"])
+    faces.forget()
+    waiting.splice(0).forEach((done) => done())
+    await new Promise((done) => setTimeout(done))
+    expect(arrived).toEqual(["a", "c"])
   })
 })

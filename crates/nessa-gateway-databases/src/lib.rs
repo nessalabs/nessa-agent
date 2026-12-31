@@ -124,7 +124,9 @@ macro_rules! not_read {
                     | Refusal::Interrupted
                     | Refusal::InUse
                     | Refusal::TooLarge
-                    | Refusal::NoRoom => Refused::Because($error::DatabaseUnreachable),
+                    | Refusal::NoRoom
+                    | Refusal::NotAllowed
+                    | Refusal::NoProgram => Refused::Because($error::DatabaseUnreachable),
                     Refusal::SignIn => Refused::Because($error::DatabaseSignInRefused),
                     Refusal::NotUnderstood => Refused::Shared(SharedRefusal::InvalidRequest),
                 }

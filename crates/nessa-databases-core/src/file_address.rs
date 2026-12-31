@@ -1,6 +1,6 @@
 use crate::env_entries::{
-    entries, is_before_a_path, is_of_a_server, name_in, spelled_out, Known, Letter, Work, UNKNOWN,
-    WORK_OF_A_LETTER,
+    entries, is_before_a_path, is_of_a_server, name_in, spelled_out, Known, Letter, Unset, Work,
+    UNKNOWN, WORK_OF_A_LETTER,
 };
 use std::cell::Cell;
 use std::iter::once;
@@ -79,7 +79,7 @@ fn found(
             let named = value[written.clone()].strip_prefix('$').and_then(name_in);
             named.is_some_and(|named| !known.is_fixed(named.name))
         };
-        let letters = spelled_out(value, &picked)?;
+        let letters = spelled_out(value, &picked, Unset::Unknown)?;
         work.takes(letters.len() * WORK_OF_A_LETTER)?;
         let looks = Cell::new(0);
         let elsewhere = |path: &str| {

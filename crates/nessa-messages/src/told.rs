@@ -91,6 +91,7 @@ pub struct Chat {
     pub people: Vec<(String, Option<String>)>,
     pub unread: u64,
     pub last: Option<Moment>,
+    pub newest: Option<Message>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]

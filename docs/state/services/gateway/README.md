@@ -106,6 +106,7 @@ models link back to the source that owns those decisions.
 - [Let a chat's agent combine its work](chat-work-combine.md)
 - [A worktree's own databases](worktree-databases.md)
 - [Setting a worktree's database back](set-back-database.md)
+- [A worktree's own Postgres databases](worktree-server-databases.md)
 - [Move one chat to a box and back](chat-move.md)
 - [Use a folder on this computer from a chat on a box](linked-folder.md)
 - [The key of a thread's machine](thread-key.md)

@@ -1,5 +1,6 @@
 import type { NessaPage } from "@nessa/client"
 
+import { monotonicWallClock } from "../../../../../src/conversation/adapters/browser/wall-clock"
 import "./styles.css"
 import { openDesk } from "./desk"
 import { showPage } from "./page"
@@ -9,10 +10,13 @@ const main = document.querySelector("main")
 
 if (main && nessa) {
   const desk = openDesk(nessa)
-  showPage({ main, desk, nessa })
+  let clock = monotonicWallClock()
+  showPage({ main, desk, nessa, clock: () => clock() })
   void desk.load()
   const look = () => {
-    if (document.visibilityState === "visible") void desk.load()
+    if (document.visibilityState !== "visible") return
+    clock = monotonicWallClock()
+    void desk.load()
   }
   window.addEventListener("focus", look)
   document.addEventListener("visibilitychange", look)
