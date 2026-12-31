@@ -148,6 +148,17 @@ async fn spec_reminders_003_every_chat_of_one_deletion_loses_its_reminder() {
 }
 
 #[tokio::test]
+async fn spec_reminders_003_one_set_after_the_clearing_goes_when_it_is_cleared_again() {
+    let desk = desk();
+    for request in ["before", "late"] {
+        desk.ask(request, "a", set(None)).await.unwrap();
+        let deleted = desk.reminders.forget("a", "dana", "d");
+        deleted.await.unwrap();
+        assert_eq!(desk.of("dana").await, []);
+    }
+}
+
+#[tokio::test]
 async fn spec_reminders_004_a_repeat_is_answered_and_not_made_again() {
     let desk = desk();
     assert_eq!(desk.ask("1", "a", set(Some(100))).await, Ok(1));

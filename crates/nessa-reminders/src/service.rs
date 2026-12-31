@@ -89,12 +89,13 @@ impl PeoplesReminders {
     }
 
     pub async fn forget(&self, chat: &str, who: &str, request: &str) -> Result<(), ChangeProblem> {
-        let by = By {
-            who: who.into(),
-            request: format!("{request}:{chat}"),
-            cause: Cause::Deleted,
-        };
         for owner in self.store.whose(chat).await? {
+            let there = self.store.read(&owner).await?.revision;
+            let by = By {
+                who: who.into(),
+                request: format!("{request}:{chat}:{there}"),
+                cause: Cause::Deleted,
+            };
             self.change(&owner, chat, &by, Ask::Clear).await?;
         }
         Ok(())

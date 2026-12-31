@@ -162,4 +162,18 @@ describe("reminders asked for in the window", () => {
     expect(await set).toBe(false)
     expect(store.view().has("a")).toBe(false)
   })
+
+  it("[CHATREMIND-003|test|a-newer-one-from-elsewhere-is-left] leaves a newer reminder that another window set where the chat has moved", async () => {
+    const { store, sent, told, move } = desk()
+    told("home", 0)
+    told("box", 0)
+    const older = store.set("a", 10)
+    move("box")
+    told("box", 1, [["a", 20]])
+    told("home", 2)
+    sent[0]?.answer({ kind: "changed", revision: 1 })
+    expect(await older).toBe(false)
+    expect(sent).toHaveLength(1)
+    expect(store.view().get("a")).toBe(20)
+  })
 })

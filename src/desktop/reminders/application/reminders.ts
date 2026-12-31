@@ -153,9 +153,10 @@ export function createReminders(options: RemindersOptions): RemindersStore {
       const isTaken = await ask(gatewayId, rawId, { kind: "set", until })
       if (newest.get(sessionId) !== change) return false
       newest.delete(sessionId)
-      if (!isTaken) return false
+      const stands = view.has(sessionId) && view.get(sessionId) === until
+      if (!isTaken || !stands) return false
       clearWhereKept(sessionId, gatewayId)
-      return view.has(sessionId) && view.get(sessionId) === until
+      return true
     },
     clear(sessionId) {
       newest.delete(sessionId)
