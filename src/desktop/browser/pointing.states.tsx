@@ -1,7 +1,7 @@
 import type { Feature, PlayContext, State } from "@nessalabs/lightbox"
 import { useState } from "react"
 import { DictationProvider } from "../dictation"
-import { sampleDictation } from "../../dictation/fixture/sample-dictation"
+import { sampleDictation } from "../../dictation/testing"
 import QuoteCard from "../ui/quote-card"
 import { elementPassage } from "./model/page-element"
 import "./browser-view.css"
