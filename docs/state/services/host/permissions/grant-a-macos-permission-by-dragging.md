@@ -23,7 +23,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "33f89e9dc1730356ddc85827d16744743e098ad7"
+sourceRevision: "27e3c1363f567a67e89e123414cb27a06cca14a1"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -140,7 +140,8 @@ refused, the session clears the app's own entry for it (`tccutil reset`) before
 it opens the list, once per permission in each run. A dropped Screen Recording
 entry reads as `after-reopening` until the app reopens, and the panel then offers
 Reopen instead of Allow. A failed clear is logged and the guide
-opens all the same.
+opens all the same. A newer **Allow** or a
+close ends a request still clearing, and a repeated one waits for that clearing.
 
 ## Where the card and the target go
 
