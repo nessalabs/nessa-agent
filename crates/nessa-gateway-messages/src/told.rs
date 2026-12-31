@@ -21,20 +21,22 @@ const LONGEST_TEXT: usize = 16_384;
 const TEXT_ROOM: usize = 32_768;
 const ROOM_OF_LIST: usize = 16_384;
 const _: () = assert!(TEXT_ROOM + ROOM_OF_LIST + 8_192 < LISTED_ROOM_BYTES);
+const PICTURE_ROOM: usize = LISTED_ROOM_BYTES - MOST_NAMES * (LONGEST_NAME * 6 + 8) - 128;
 
 pub(super) fn contact(Behind { names, picture }: Behind) -> MessageContact {
     let complete = names.len() <= MOST_NAMES;
     let names = names.into_iter().take(MOST_NAMES);
+    let picture = picture.map(|Picture { kind, bytes }| MessagePicture {
+        kind: match kind {
+            PictureKind::Jpeg => MessagePictureKind::Jpeg,
+            PictureKind::Png => MessagePictureKind::Png,
+        },
+        data: STANDARD.encode(bytes),
+    });
     MessageContact {
         complete,
         names: names.map(|name| cut(name, LONGEST_NAME)).collect(),
-        picture: picture.map(|Picture { kind, bytes }| MessagePicture {
-            kind: match kind {
-                PictureKind::Jpeg => MessagePictureKind::Jpeg,
-                PictureKind::Png => MessagePictureKind::Png,
-            },
-            data: STANDARD.encode(bytes),
-        }),
+        picture: picture.filter(|picture| picture.data.len() <= PICTURE_ROOM),
     }
 }
 

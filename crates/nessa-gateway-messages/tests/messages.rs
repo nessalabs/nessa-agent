@@ -10,12 +10,14 @@ use nessa_messages::{
     Address, Behind, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Picture,
     PictureKind, Reaction, ReactionKind, Refused, Which,
 };
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
 
 const NUMBER: &str = "+16045550142";
 
 #[derive(Default)]
 struct Pretend {
+    photo: usize,
     missing: Option<Missing>,
     fails: Option<Refused>,
     long: bool,
@@ -84,10 +86,11 @@ impl Library for Pretend {
         assert_eq!(address, NUMBER);
         let picture = Picture {
             kind: PictureKind::Png,
-            bytes: b"cat".to_vec(),
+            bytes: b"cat".repeat(self.photo.max(1)),
         };
+        let name = self.heavy.map(|letter| letter.to_string().repeat(300));
         Ok(Behind {
-            names: vec!["Mia Chen".to_owned(); self.many()],
+            names: vec![name.unwrap_or("Mia Chen".to_owned()); self.many()],
             picture: Some(picture),
         })
     }
@@ -330,6 +333,23 @@ async fn spec_messages_018_a_number_is_told_with_its_name_and_picture() {
     let person = ask::<MessagesGetPerson>(&unread, &me(), json!({ "address": NUMBER })).await;
     let failed = refused("messages_failed", Some(json!({ "reason": "Contacts" })));
     assert_eq!(person, failed);
+}
+
+#[tokio::test]
+async fn spec_messages_018_a_picture_too_large_for_the_answer_never_takes_the_names_with_it() {
+    for (photo, told) in [(13_900, true), (14_000, false), (80_000, false)] {
+        let (area, _) = area(Pretend {
+            photo,
+            heavy: Some('\u{1}'),
+            long: true,
+            ..Pretend::default()
+        });
+        let asked = json!({ "address": NUMBER });
+        let person = ask::<MessagesGetPerson>(&area, &me(), asked).await.unwrap();
+        assert_eq!(person["names"].as_array().unwrap().len(), 5);
+        assert_eq!(person.get("picture").is_some(), told);
+        assert!(person.to_string().len() <= LISTED_ROOM_BYTES);
+    }
 }
 
 #[tokio::test]
