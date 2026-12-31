@@ -3038,8 +3038,8 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; figure carries figure. */
-  kind: "message" | "timer" | "key" | "page" | "figure"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure. */
+  kind: "message" | "timer" | "key" | "page" | "checks" | "figure"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
@@ -3050,12 +3050,21 @@ export interface SessionAgentView {
   key?: SessionKeyAsk
   /** For kind page. */
   page?: SessionPageAsk
+  /** For kind checks. */
+  checks?: SessionPullAsk
   /** For kind figure. */
   figure?: SessionFigureFacts
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
   fallback: string
+}
+/** The pull request a card is about. It names it only: a window reads its title and checks with github.getPull. */
+export interface SessionPullAsk {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
 }
 /** One number that answers the person, in the agent's words. */
 export interface SessionFigureFacts {

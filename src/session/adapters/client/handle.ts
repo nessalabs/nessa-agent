@@ -8,6 +8,8 @@ export type PanelSession = Pick<
   | "connection"
   | "chat"
   | "files"
+  | "issues"
+  | "productSession"
   | "window"
   | "on"
   | "connectionState"

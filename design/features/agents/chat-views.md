@@ -105,6 +105,12 @@ Sources:
 - **CHATVIEW-033**: In the panel against a real gateway, a plan's card turns into the number its agent showed, and it stays compact in every state: no wider than 336 pixels, with nothing cut off or outside the card.
   Required scenarios: plan-turns-into-the-number
   Tier: merge
+- **CHATVIEW-034** [model]: A card of a pull request asks for its checks only while it is on screen in a window that shows, one read at a time. Once it learns of another GitHub sign-in it shows nothing the former one read, and until the pull request is merged a card on screen always reads again.
+  Model rules: desktop-chat-pull-checks-card#StartsOnlyWhileSeen, desktop-chat-pull-checks-card#OneReadAtATime, desktop-chat-pull-checks-card#NeverGoesBack, desktop-chat-pull-checks-card#ShownIsOfThisSignIn, desktop-chat-pull-checks-card#NeverLeftWaiting
+- **CHATVIEW-035** [test]: An agent only names the pull request a card is about. Its title and its checks come from GitHub, so a card never says that checks passed because an agent wrote so, also once the agent ended it. It gives a number only when every check was told. What cannot be read says why, and a person who may not read it sees its name and a way to open it.
+- **CHATVIEW-036**: A card of a pull request counts its checks while one runs and is a small card once none does, in both windows. Pressing it opens the pull request.
+  Required scenarios: pull-checks-in-a-card
+  Tier: merge
 
 ## Plan
 
@@ -120,8 +126,9 @@ request that builds it.
 - [x] `draft` Editing the message before it is sent.
 - [x] `own-pages` The agent's own pages in both windows, and a panel that [comes back](../desktop/panel-page-watch.md) when one hangs.
 - [x] `keep` [Keep](../../../docs/state/services/gateway/kept-pages.md), which gives a page its own dot in the panel.
+- [x] `pull-checks` The [checks of a pull request](../../../docs/state/services/desktop/chat/watch-a-pull-requests-checks-in-its-card.md).
 - [x] `number` One number as a card, and the plan card that turns into it.
-- [ ] `more-views` PR checks, weather and flight, with shaders.
+- [ ] `more-views` Weather and flight, with shaders.
 
 ## Adversarial review
 
