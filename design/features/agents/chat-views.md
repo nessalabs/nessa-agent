@@ -95,6 +95,11 @@ Sources:
 - **CHATVIEW-028**: Keep on a page's card in the panel gives the page its own dot. The dot opens it at full height, starting afresh each time, with no buttons for the agent and no composer. Closing the dot removes the page from the panel, and the card offers Keep again. The shortcut that closes a tab only goes back to the chat.
   Required scenarios: keep-a-page-in-the-panel
   Tier: merge
+- **CHATVIEW-029** [test]: While the panel's chat has a card that waits for the person and is out of view, one pill above the message box stands for it: a rung timer first, then the timer that ends next, then the rest in the chat's order. The others, and messages that wait to be sent, are behind one "+N" beside it. With no such card, waiting messages have the pill. An agent's page gets none, since only one page is live at a time. A card the person already answered gets none, also when the agent leaves it open. Pressing a pill opens the card itself above the message box, where it works as in the chat; Escape, a press elsewhere, or the card coming into view closes it. Once answered it leaves after a moment, and a cancelled timer after six seconds, so Undo is at hand; in the chat Undo stays longer. A pill stays as it is while its card is only partly in view.
+  Required scenarios: what-waits, most-urgent-first, no-flicker, not-measured-yet, only-out-of-view, opens-the-card, the-rest-behind-one-pill, closes, settled-card-leaves, waiting-messages
+- **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
+  Required scenarios: act-on-a-card-out-of-view
+  Tier: merge
 
 ## Plan
 

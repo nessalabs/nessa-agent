@@ -12,7 +12,7 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
-export { ConversationQueue } from "./ui/conversation-queue"
+export { OpenCards } from "./ui/open-cards"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"

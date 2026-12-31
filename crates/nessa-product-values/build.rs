@@ -44,6 +44,8 @@ fn main() {
     let mut defs = Map::new();
     let mut methods = Map::new();
     let mut events = Map::new();
+    let mut offered = Vec::new();
+    let mut excluded = Vec::new();
 
     for area in &area_names {
         let dir = areas_dir.join(area);
@@ -63,6 +65,16 @@ fn main() {
             .as_object()
             .unwrap_or_else(|| panic!("{area}/manifest.json must define events object"));
         merge_object(&mut events, area_events, "manifest.events", area);
+
+        if area != "shared" {
+            let catalog = read_json(&dir.join("surface-catalog.generated.json"));
+            for (section, all) in [("methods", &mut offered), ("excluded", &mut excluded)] {
+                let listed = catalog[section].as_array().unwrap_or_else(|| {
+                    panic!("{area}/surface-catalog.generated.json must list {section}")
+                });
+                all.extend(listed.iter().cloned());
+            }
+        }
     }
 
     let mut schema = meta["schema"]
@@ -89,4 +101,12 @@ fn main() {
         serde_json::to_string(&Value::Object(manifest)).expect("serialize manifest.json"),
     )
     .expect("write manifest.json");
+    let mut catalog = Map::new();
+    catalog.insert("methods".to_string(), Value::Array(offered));
+    catalog.insert("excluded".to_string(), Value::Array(excluded));
+    fs::write(
+        out_dir.join("surface-catalog.json"),
+        serde_json::to_string(&Value::Object(catalog)).expect("serialize surface-catalog.json"),
+    )
+    .expect("write surface-catalog.json");
 }

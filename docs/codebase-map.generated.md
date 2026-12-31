@@ -12,87 +12,87 @@ hand-edit this file in feature PRs; architectural prose remains in
 | Crate | Src LOC | Transitive Dependents | Rebuild Cost (LOC) | Notes |
 |---|---:|---:|---:|---|
 | `nessa-account-sign-in-core` | 151 | 5 | 71,620 |  |
-| `nessa-agent-core` | 916 | 46 | 592,736 |  |
+| `nessa-agent-core` | 916 | 46 | 592,725 |  |
 | `nessa-agent-credentials` | 233 | 3 | 171,974 |  |
-| `nessa-agent-domain` | 18,545 | 54 | 630,668 |  |
+| `nessa-agent-domain` | 18,545 | 54 | 630,657 |  |
 | `nessa-apis-core` | 323 | 2 | 44,198 |  |
 | `nessa-apis-talk` | 75 | 3 | 44,171 |  |
-| `nessa-apps-core` | 1,452 | 8 | 218,998 |  |
-| `nessa-artifacts-core` | 762 | 27 | 381,713 |  |
-| `nessa-auth-core` | 1,432 | 68 | 737,248 |  |
+| `nessa-apps-core` | 1,452 | 8 | 218,987 |  |
+| `nessa-artifacts-core` | 762 | 27 | 381,702 |  |
+| `nessa-auth-core` | 1,432 | 68 | 737,237 |  |
 | `nessa-away-core` | 664 | 2 | 59,316 |  |
 | `nessa-bookmarks-core` | 276 | 5 | 70,634 |  |
 | `nessa-browser-policy-core` | 1,863 | 2 | 93,236 |  |
 | `nessa-builders-core` | 253 | 3 | 66,230 |  |
 | `nessa-catalog-core` | 1,208 | 3 | 88,340 |  |
 | `nessa-cloud-box-core` | 416 | 2 | 84,452 |  |
-| `nessa-cloud-client-core` | 438 | 19 | 263,580 |  |
-| `nessa-cloud-contract` | 59 | 21 | 278,711 |  |
-| `nessa-cloud-sealing` | 556 | 20 | 278,652 |  |
-| `nessa-contract-apis` | 151 | 5 | 103,279 |  |
-| `nessa-contract-cloud` | 4,770 | 5 | 125,463 |  |
-| `nessa-contract-databases` | 368 | 5 | 104,490 |  |
-| `nessa-contract-desk` | 2,952 | 15 | 246,677 |  |
-| `nessa-contract-machines` | 9,736 | 18 | 286,833 |  |
-| `nessa-contract-people` | 5,030 | 14 | 253,647 |  |
-| `nessa-contract-services` | 301 | 5 | 104,063 |  |
-| `nessa-contract-sessions` | 10,055 | 32 | 456,112 |  |
-| `nessa-contract-work` | 8,908 | 18 | 271,412 |  |
-| `nessa-conversation-core` | 2,966 | 47 | 584,068 |  |
+| `nessa-cloud-client-core` | 438 | 19 | 263,569 |  |
+| `nessa-cloud-contract` | 59 | 21 | 278,700 |  |
+| `nessa-cloud-sealing` | 556 | 20 | 278,641 |  |
+| `nessa-contract-apis` | 151 | 5 | 103,268 |  |
+| `nessa-contract-cloud` | 4,770 | 5 | 125,452 |  |
+| `nessa-contract-databases` | 368 | 5 | 104,479 |  |
+| `nessa-contract-desk` | 2,952 | 15 | 246,666 |  |
+| `nessa-contract-machines` | 9,736 | 18 | 286,822 |  |
+| `nessa-contract-people` | 5,030 | 14 | 253,636 |  |
+| `nessa-contract-services` | 301 | 5 | 104,052 |  |
+| `nessa-contract-sessions` | 10,055 | 32 | 456,101 |  |
+| `nessa-contract-work` | 8,908 | 18 | 271,401 |  |
+| `nessa-conversation-core` | 2,966 | 47 | 584,057 |  |
 | `nessa-copies-core` | 86 | 3 | 66,087 |  |
 | `nessa-databases-core` | 443 | 4 | 46,480 |  |
 | `nessa-databases-talk` | 320 | 3 | 46,037 |  |
 | `nessa-definitions-core` | 188 | 5 | 47,937 |  |
-| `nessa-deployment-core` | 1,888 | 69 | 735,047 |  |
-| `nessa-docs-core` | 1,138 | 11 | 159,637 |  |
+| `nessa-deployment-core` | 1,888 | 69 | 735,036 |  |
+| `nessa-docs-core` | 1,138 | 11 | 159,626 |  |
 | `nessa-egress-core` | 1,793 | 5 | 101,804 |  |
-| `nessa-enterprise-core` | 1,482 | 7 | 135,625 |  |
-| `nessa-gateway-frame-core` | 119 | 23 | 257,890 |  |
+| `nessa-enterprise-core` | 1,482 | 7 | 135,614 |  |
+| `nessa-gateway-frame-core` | 119 | 23 | 257,879 |  |
 | `nessa-handover-core` | 317 | 2 | 58,969 |  |
-| `nessa-host-core` | 1,684 | 7 | 139,830 |  |
+| `nessa-host-core` | 1,684 | 7 | 139,819 |  |
 | `nessa-host-pattern` | 558 | 3 | 98,068 |  |
 | `nessa-host-release` | 167 | 4 | 109,863 |  |
-| `nessa-issues-core` | 1,609 | 10 | 196,090 |  |
-| `nessa-mcp-auth-core` | 2,948 | 25 | 373,792 |  |
-| `nessa-mcp-protocol` | 276 | 28 | 381,896 |  |
+| `nessa-issues-core` | 1,609 | 10 | 196,079 |  |
+| `nessa-mcp-auth-core` | 2,948 | 25 | 373,781 |  |
+| `nessa-mcp-protocol` | 276 | 28 | 381,885 |  |
 | `nessa-panel-watch-core` | 289 | 1 | 87,994 |  |
 | `nessa-permission-grant-core` | 702 | 1 | 88,407 |  |
-| `nessa-product-values` | 2,094 | 57 | 532,282 |  |
-| `nessa-projection-core` | 2,179 | 33 | 451,246 |  |
+| `nessa-product-values` | 2,096 | 57 | 532,273 |  |
+| `nessa-projection-core` | 2,179 | 33 | 451,235 |  |
 | `nessa-publish-core` | 367 | 4 | 74,416 |  |
 | `nessa-reminders-core` | 118 | 5 | 70,183 |  |
-| `nessa-routing-core` | 1,522 | 15 | 250,795 |  |
-| `nessa-sandbox-core` | 1,957 | 5 | 83,628 |  |
+| `nessa-routing-core` | 1,522 | 15 | 250,784 |  |
+| `nessa-sandbox-core` | 1,957 | 5 | 83,617 |  |
 | `nessa-services-core` | 351 | 4 | 46,702 |  |
-| `nessa-session-view` | 3,683 | 35 | 546,809 |  |
+| `nessa-session-view` | 3,683 | 35 | 546,798 |  |
 | `nessa-shared-docs-core` | 107 | 3 | 65,077 |  |
 | `nessa-terminal-core` | 3,227 | 3 | 72,585 |  |
-| `nessa-types` | 3,689 | 94 | 917,983 |  |
+| `nessa-types` | 3,689 | 94 | 917,972 |  |
 | `nessa-vault-core` | 314 | 8 | 147,331 |  |
 | `nessa-workflows-core` | 737 | 4 | 65,552 |  |
-| `nessa-workspace-windows` | 1,440 | 24 | 384,444 |  |
+| `nessa-workspace-windows` | 1,440 | 24 | 384,433 |  |
 
 ### Layer: `ports` (9 crates)
 
 | Crate | Src LOC | Transitive Dependents | Rebuild Cost (LOC) | Notes |
 |---|---:|---:|---:|---|
-| `nessa-agent-launch` | 841 | 42 | 510,904 |  |
-| `nessa-agent-ports` | 33,118 | 45 | 591,820 |  |
-| `nessa-auth-ports` | 6,235 | 59 | 619,788 |  |
-| `nessa-chat-ports` | 1,017 | 23 | 362,645 |  |
-| `nessa-deployment` | 2,641 | 66 | 725,492 |  |
-| `nessa-github` | 1,330 | 11 | 181,521 |  |
-| `nessa-placement` | 1,530 | 65 | 697,480 |  |
-| `nessa-session-records` | 16,271 | 16 | 306,370 |  |
-| `nessa-timer` | 1,112 | 113 | 917,006 |  |
+| `nessa-agent-launch` | 841 | 42 | 510,893 |  |
+| `nessa-agent-ports` | 33,118 | 45 | 591,809 |  |
+| `nessa-auth-ports` | 6,235 | 59 | 619,777 |  |
+| `nessa-chat-ports` | 1,017 | 23 | 362,634 |  |
+| `nessa-deployment` | 2,641 | 66 | 725,481 |  |
+| `nessa-github` | 1,330 | 11 | 181,510 |  |
+| `nessa-placement` | 1,530 | 65 | 697,469 |  |
+| `nessa-session-records` | 16,271 | 16 | 306,359 |  |
+| `nessa-timer` | 1,112 | 113 | 916,995 |  |
 
 ### Layer: `helpers` (4 crates)
 
 | Crate | Src LOC | Transitive Dependents | Rebuild Cost (LOC) | Notes |
 |---|---:|---:|---:|---|
-| `nessa-cedar` | 408 | 22 | 403,313 |  |
+| `nessa-cedar` | 408 | 22 | 403,302 |  |
 | `nessa-hpke` | 108 | 8 | 147,125 |  |
-| `nessa-images` | 1,205 | 26 | 463,791 |  |
+| `nessa-images` | 1,205 | 26 | 463,780 |  |
 | `nessa-policy-table` | 1,137 | 0 | 1,137 |  |
 
 ### Layer: `use cases` (48 crates)
@@ -100,51 +100,51 @@ hand-edit this file in feature PRs; architectural prose remains in
 | Crate | Src LOC | Transitive Dependents | Rebuild Cost (LOC) | Notes |
 |---|---:|---:|---:|---|
 | `nessa-account-sign-in` | 823 | 4 | 71,469 | legacy `whole` |
-| `nessa-agent-engine` | 25,435 | 23 | 383,705 |  |
-| `nessa-app-package` | 6,005 | 7 | 217,546 | legacy `whole` |
-| `nessa-artifacts` | 10,174 | 26 | 380,951 | legacy `whole` |
-| `nessa-attachments` | 4,723 | 22 | 362,067 | legacy `whole` |
-| `nessa-auth` | 5,259 | 12 | 236,951 |  |
-| `nessa-auth-pairing` | 9,572 | 38 | 524,086 | legacy `whole` |
+| `nessa-agent-engine` | 25,435 | 23 | 383,694 |  |
+| `nessa-app-package` | 6,005 | 7 | 217,535 | legacy `whole` |
+| `nessa-artifacts` | 10,174 | 26 | 380,940 | legacy `whole` |
+| `nessa-attachments` | 4,723 | 22 | 362,056 | legacy `whole` |
+| `nessa-auth` | 5,259 | 12 | 236,940 |  |
+| `nessa-auth-pairing` | 9,572 | 38 | 524,075 | legacy `whole` |
 | `nessa-aws-setup` | 10,698 | 2 | 94,734 | legacy `whole` |
 | `nessa-backup` | 15,116 | 2 | 63,989 | legacy `whole` |
 | `nessa-bookmarks` | 572 | 4 | 70,358 |  |
-| `nessa-browser-contracts` | 9,146 | 24 | 457,863 |  |
+| `nessa-browser-contracts` | 9,146 | 24 | 457,852 |  |
 | `nessa-browser-policy` | 3,668 | 1 | 91,373 |  |
-| `nessa-browser-sessions` | 836 | 8 | 128,019 |  |
+| `nessa-browser-sessions` | 836 | 8 | 128,008 |  |
 | `nessa-builders` | 4,493 | 2 | 65,977 | legacy `whole` |
 | `nessa-catalog` | 3,096 | 2 | 87,132 | legacy `whole` |
-| `nessa-changes` | 2,226 | 23 | 361,457 |  |
-| `nessa-chat-artifacts` | 4,284 | 7 | 149,350 |  |
-| `nessa-conversation` | 77,111 | 21 | 357,344 |  |
+| `nessa-changes` | 2,226 | 23 | 361,446 |  |
+| `nessa-chat-artifacts` | 4,284 | 7 | 149,339 |  |
+| `nessa-conversation` | 77,111 | 21 | 357,333 |  |
 | `nessa-copies` | 4,517 | 2 | 66,001 | legacy `whole` |
 | `nessa-definitions` | 1,867 | 4 | 47,749 |  |
-| `nessa-device-pairing` | 8,298 | 7 | 170,954 | legacy `whole` |
-| `nessa-docs` | 5,381 | 10 | 158,499 | legacy `whole` |
-| `nessa-enterprise` | 21,233 | 6 | 134,143 | legacy `whole` |
-| `nessa-gateway-follows` | 955 | 23 | 258,726 |  |
-| `nessa-gateway-frame` | 3,185 | 22 | 257,771 |  |
-| `nessa-github-access` | 2,927 | 8 | 176,096 |  |
-| `nessa-installed-apps` | 3,445 | 5 | 123,836 |  |
-| `nessa-issues` | 10,676 | 9 | 194,481 | legacy `whole` |
-| `nessa-issues-wire` | 659 | 5 | 121,050 |  |
-| `nessa-mcp-authorization` | 8,649 | 24 | 370,844 | legacy `whole` |
-| `nessa-mcp-servers` | 1,924 | 22 | 359,268 |  |
+| `nessa-device-pairing` | 8,298 | 7 | 170,943 | legacy `whole` |
+| `nessa-docs` | 5,381 | 10 | 158,488 | legacy `whole` |
+| `nessa-enterprise` | 21,233 | 6 | 134,132 | legacy `whole` |
+| `nessa-gateway-follows` | 955 | 23 | 258,715 |  |
+| `nessa-gateway-frame` | 3,185 | 22 | 257,760 |  |
+| `nessa-github-access` | 2,927 | 8 | 176,085 |  |
+| `nessa-installed-apps` | 3,445 | 5 | 123,825 |  |
+| `nessa-issues` | 10,676 | 9 | 194,470 | legacy `whole` |
+| `nessa-issues-wire` | 659 | 5 | 121,039 |  |
+| `nessa-mcp-authorization` | 8,649 | 24 | 370,833 | legacy `whole` |
+| `nessa-mcp-servers` | 1,924 | 22 | 359,257 |  |
 | `nessa-model-egress` | 8,817 | 4 | 100,011 | legacy `whole` |
-| `nessa-peer-gateways` | 7,011 | 8 | 177,965 | legacy `whole` |
-| `nessa-product-codecs` | 1,103 | 15 | 261,238 |  |
-| `nessa-projection` | 4,118 | 30 | 444,954 |  |
-| `nessa-protocol` | 6,163 | 35 | 466,380 |  |
+| `nessa-peer-gateways` | 7,011 | 8 | 177,954 | legacy `whole` |
+| `nessa-product-codecs` | 1,103 | 15 | 261,227 |  |
+| `nessa-projection` | 4,118 | 30 | 444,943 |  |
+| `nessa-protocol` | 6,163 | 35 | 466,369 |  |
 | `nessa-publish` | 5,676 | 2 | 67,160 | legacy `whole` |
 | `nessa-reminders` | 226 | 4 | 70,065 |  |
-| `nessa-sandbox` | 13,839 | 4 | 81,671 | legacy `whole` |
-| `nessa-secrets` | 2,161 | 8 | 137,017 | legacy `whole` |
+| `nessa-sandbox` | 13,839 | 4 | 81,660 | legacy `whole` |
+| `nessa-secrets` | 2,161 | 8 | 137,006 | legacy `whole` |
 | `nessa-services` | 1,069 | 3 | 46,351 |  |
 | `nessa-shared-docs` | 3,486 | 2 | 64,970 | legacy `whole` |
 | `nessa-simulators` | 2,281 | 3 | 48,640 |  |
-| `nessa-sync-client` | 30,371 | 12 | 240,239 | legacy `whole` |
+| `nessa-sync-client` | 30,371 | 12 | 240,228 | legacy `whole` |
 | `nessa-vault` | 2,796 | 7 | 147,017 | legacy `whole` |
-| `nessa-view-timers` | 884 | 23 | 358,808 |  |
+| `nessa-view-timers` | 884 | 23 | 358,797 |  |
 | `nessa-webhooks` | 6,622 | 2 | 52,732 | legacy `whole` |
 | `nessa-workflows` | 1,452 | 3 | 64,815 |  |
 
@@ -153,22 +153,22 @@ hand-edit this file in feature PRs; architectural prose remains in
 | Crate | Src LOC | Transitive Dependents | Rebuild Cost (LOC) | Notes |
 |---|---:|---:|---:|---|
 | `nessa-alarms` | 81 | 3 | 46,540 |  |
-| `nessa-aws` | 2,203 | 10 | 137,731 |  |
-| `nessa-cloud-client` | 3,908 | 18 | 263,142 |  |
-| `nessa-data` | 2,193 | 63 | 692,363 |  |
+| `nessa-aws` | 2,203 | 10 | 137,720 |  |
+| `nessa-cloud-client` | 3,908 | 18 | 263,131 |  |
+| `nessa-data` | 2,193 | 63 | 692,352 |  |
 | `nessa-eval-control` | 610 | 5 | 100,621 |  |
 | `nessa-folder-reader` | 102 | 3 | 44,781 |  |
-| `nessa-gateway-endpoint` | 804 | 5 | 191,416 |  |
+| `nessa-gateway-endpoint` | 804 | 5 | 191,405 |  |
 | `nessa-gateway-readers` | 166 | 3 | 45,300 |  |
-| `nessa-https-archives` | 260 | 32 | 484,370 |  |
+| `nessa-https-archives` | 260 | 32 | 484,359 |  |
 | `nessa-lambda-client` | 625 | 3 | 87,806 |  |
 | `nessa-local-pages` | 1,074 | 3 | 70,432 |  |
-| `nessa-local-storage` | 8,854 | 85 | 784,922 |  |
+| `nessa-local-storage` | 8,854 | 85 | 784,911 |  |
 | `nessa-login-shell` | 735 | 5 | 198,136 |  |
-| `nessa-postgres` | 3,587 | 64 | 695,950 |  |
+| `nessa-postgres` | 3,587 | 64 | 695,939 |  |
 | `nessa-processes` | 732 | 8 | 153,925 |  |
-| `nessa-ssh-forward` | 1,954 | 8 | 222,572 |  |
-| `nessa-telemetry` | 3,034 | 52 | 518,228 |  |
+| `nessa-ssh-forward` | 1,954 | 8 | 222,561 |  |
+| `nessa-telemetry` | 3,034 | 52 | 518,217 |  |
 
 ### Layer: `adapters` (48 crates)
 
@@ -191,7 +191,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-databases` | 804 | 1 | 44,502 |  |
 | `nessa-definitions-store` | 1,081 | 1 | 44,779 |  |
 | `nessa-desktop-notices` | 1,040 | 1 | 88,745 |  |
-| `nessa-gateway` | 39,137 | 3 | 102,907 |  |
+| `nessa-gateway` | 39,137 | 3 | 102,896 |  |
 | `nessa-gateway-apis` | 221 | 1 | 43,919 |  |
 | `nessa-gateway-chat-work` | 434 | 1 | 44,132 |  |
 | `nessa-gateway-cloud` | 17,786 | 1 | 61,484 |  |
@@ -235,7 +235,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 |---|---:|---:|---:|---|
 | `nessa-app` | 87,705 | 0 | 87,705 |  |
 | `nessa-device-client` | 6,243 | 0 | 6,243 |  |
-| `nessa-gateway-host` | 14,897 | 2 | 63,770 |  |
+| `nessa-gateway-host` | 14,886 | 2 | 63,759 |  |
 | `nessa-mcp` | 896 | 0 | 896 |  |
 | `nessa-sandbox-runner` | 6,137 | 0 | 6,137 |  |
 | `nessa-server` | 43,698 | 0 | 43,698 |  |
