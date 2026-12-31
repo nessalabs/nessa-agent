@@ -231,7 +231,6 @@ pub(super) struct LocalProduct {
     pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
     pub(super) documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
-    pub(super) grant_policy: Arc<dyn nessa_auth::application::ports::GrantPolicyEvaluator>,
     pub(super) auth_revisions:
         Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
 }
@@ -1893,7 +1892,6 @@ pub(super) async fn product_state(
         github_live,
         workflows,
         documents: doc_hub,
-        grant_policy: policy,
         auth_revisions: store,
     })
 }

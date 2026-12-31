@@ -23,7 +23,7 @@ pub(super) fn open(
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
     let clock = Arc::new(SystemWallClock);
-    let sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
+    let mut sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
     if let Some(settings) = cell_worker {
         match WorkerId::new(settings.worker_id.clone()) {
             Ok(id) => {

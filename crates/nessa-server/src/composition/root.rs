@@ -324,7 +324,6 @@ impl CompositionRoot {
             github_live,
             workflows,
             documents,
-            grant_policy,
             auth_revisions,
         } = composed;
         let conversations = product.conversation.service.clone();
@@ -516,7 +515,7 @@ impl CompositionRoot {
         });
         let shutdown_product = product.clone();
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
-        let binary_ws_auth = super::live_docs_ws::ws_auth(&product);
+        let binary_ws_auth = super::live_docs_ws::ws_auth(&product, auth_revisions);
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(hub) = documents {

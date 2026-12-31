@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
 use nessa_gateway_cloud::live_docs::{BinaryLibraryDoor, BinaryWsAuth};
@@ -14,7 +15,10 @@ impl BinaryLibraryDoor for BinaryLibrary {
     }
 }
 
-pub(super) fn ws_auth(product: &ProductRouteState) -> BinaryWsAuth {
+pub(super) fn ws_auth(
+    product: &ProductRouteState,
+    revisions: Arc<dyn AuthRevisionSource>,
+) -> BinaryWsAuth {
     BinaryWsAuth {
         verifier: product.verifier.clone(),
         access: product.access.clone(),
@@ -23,7 +27,7 @@ pub(super) fn ws_auth(product: &ProductRouteState) -> BinaryWsAuth {
         audience: product.audience.clone(),
         gateway: product.gateway.clone(),
         library: Arc::new(BinaryLibrary(WhoseLibrary::new(product.clone()))),
-        revisions: None,
+        revisions: Some(revisions),
         closing: Some(product.closing.subscribe()),
         recheck_interval: product.settings.current_state_interval(),
     }
