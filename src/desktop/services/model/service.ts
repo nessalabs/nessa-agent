@@ -16,6 +16,7 @@ export interface Service {
   readonly run: number
   readonly state: ServiceState
   readonly leftOver: boolean
+  readonly startedAtMs: number
 }
 
 export interface ServiceLog {

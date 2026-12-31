@@ -166,8 +166,8 @@ list when a person or its agent removes it, or with its chat. The model is on th
 
 ## Requirements
 
-- **SERVICES-001**: Starting a service runs its command through Shepherd in the chat's folder and answers at once. It outlives the command, the turn and a restart of the gateway, and one gateway at a time has them. A chat has one of each name and at most 8 that run.
-  Required scenarios: outlives-the-turn, one-gateway-at-a-time, taken-back-after-a-restart, ended-while-away, never-two-with-one-name, another-command-refused, a-ninth-refused, cloud-chat-refused
+- **SERVICES-001**: Starting a service runs its command through Shepherd in the chat's folder and answers at once. It outlives the command, the turn and a restart of the gateway, and one gateway at a time has them. A chat has one of each name and at most 8 that run. It says when it was last started.
+  Required scenarios: outlives-the-turn, one-gateway-at-a-time, taken-back-after-a-restart, ended-while-away, never-two-with-one-name, another-command-refused, a-ninth-refused, cloud-chat-refused, when-it-was-last-started
 - **SERVICES-002**: A start is refused when its port answers already. After it, the service says whether its port answers. One that ends or can't start says so with the end of its log, and is not started again by itself.
   Required scenarios: port-already-taken, port-answers, no-port-named, slow-to-answer, ends-by-itself, cannot-start
 - **SERVICES-003**: A stop answers stopped only when the program is gone, and says when something it started may be left. One that did not end in time says that it still runs, and can be asked again. A stop asked while a gateway takes its programs back is carried out.

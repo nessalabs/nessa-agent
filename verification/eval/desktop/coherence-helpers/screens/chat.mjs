@@ -77,6 +77,8 @@ async function openTimers(page) {
 }
 
 const workCardSources = [
+  "src/desktop/workspace/ui/transcript/run-app.",
+  "src/desktop/services/model/run-app.",
   "src/desktop/workspace/ui/transcript/work-card.",
   "src/desktop/workspace/ui/transcript/work-words.",
   "src/desktop/workspace/adapters/in-memory/sample-work.",
@@ -364,6 +366,19 @@ export const screens = [
       scope: ".workspace-pane",
       size: { width, height: 800 },
       open: (page) => openWorkCard(page, "Tint the window from a picture"),
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-app-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: async (page) => {
+        await advancedMode(page)
+        await openWorkCard(page, "Tint the window from a picture")
+        await page.locator('[data-run-app="open"]').waitFor()
+      },
       sources: workCardSources,
     },
     {

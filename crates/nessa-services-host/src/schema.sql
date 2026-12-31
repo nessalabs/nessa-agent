@@ -1,4 +1,4 @@
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE services (
     id TEXT NOT NULL PRIMARY KEY,
@@ -10,6 +10,7 @@ CREATE TABLE services (
     run INTEGER NOT NULL CHECK (run > 0),
     state TEXT NOT NULL,
     left_over INTEGER NOT NULL CHECK (left_over IN (0, 1)),
+    started_at_ms INTEGER NOT NULL DEFAULT 0 CHECK (started_at_ms >= 0),
     UNIQUE (chat, name)
 ) STRICT;
 

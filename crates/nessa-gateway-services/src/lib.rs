@@ -7,7 +7,7 @@ mod conversation_service;
 pub use beside_chats::{keep_told, BesideChats};
 pub use conversation_service::ServiceTools;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::UNIX_EPOCH};
 
 use async_trait::async_trait;
 use nessa_contract_services::methods::{
@@ -124,6 +124,7 @@ fn shown(service: Service) -> Shown {
         State::Ended { left_over } => (ServiceState::Ended, left_over),
         State::Failed => (ServiceState::Failed, false),
     };
+    let since_epoch = service.started_at.duration_since(UNIX_EPOCH);
     Shown {
         service_id: service.id.as_str().into(),
         name: service.name.as_str().into(),
@@ -132,6 +133,7 @@ fn shown(service: Service) -> Shown {
         run: service.run.number().into(),
         state,
         left_over,
+        started_at_ms: since_epoch.map_or(0, |since| since.as_millis() as u64),
     }
 }
 

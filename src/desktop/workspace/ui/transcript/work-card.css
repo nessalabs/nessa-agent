@@ -68,6 +68,12 @@ button.work-card-standing:focus-visible {
   color: var(--desktop-muted);
 }
 
+.work-card-app {
+  margin: 0;
+  padding-block: 4px;
+  color: var(--desktop-muted);
+}
+
 .work-card-refused > p {
   margin: 0;
 }

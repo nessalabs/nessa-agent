@@ -2,9 +2,12 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
+import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
+import type { ServicesSource } from "../../../services/application/ports"
+import { ServicesContext } from "../../../services/ui/services-context"
 import type { ChangesSource, WorkSource } from "../../application/ports"
 import { chatGateway } from "../../application/workspace-state"
 import type { ChangeListing } from "../../model/changes"
@@ -60,7 +63,11 @@ afterEach(async () => {
   host.remove()
 })
 
-async function shown(work: ChatWork | null, files = 3) {
+async function shown(
+  work: ChatWork | null,
+  files = 3,
+  services?: ServicesSource,
+) {
   const git = {
     work,
     files,
@@ -114,7 +121,9 @@ async function shown(work: ChatWork | null, files = 3) {
       <Provider store={store}>
         <ChangesProvider source={changes}>
           <WorkProvider source={workSource}>
-            <WorkCard sessionId={sessionId} />
+            <ServicesContext.Provider value={services}>
+              <WorkCard sessionId={sessionId} />
+            </ServicesContext.Provider>
           </WorkProvider>
         </ChangesProvider>
       </Provider>,
@@ -318,4 +327,36 @@ it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-
   host.querySelector<HTMLButtonElement>("[data-chat-work-files]")?.focus()
   await press("Undo")
   expect(document.activeElement).not.toBe(button("Add to project"))
+})
+
+it("[RUNAPP-002|test|stays-where-it-is] keeps the focus while it says what it waits for", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  onTestFinished(() => changeFeatures({ kind: "mode", mode: "simple" }))
+  await shown(notAdded, 3, {
+    list: async () => ({
+      ok: true,
+      value: [
+        {
+          serviceId: "shop",
+          name: "Shop",
+          command: "pnpm dev",
+          port: 3000,
+          run: 1,
+          state: "starting",
+          leftOver: false,
+          startedAtMs: 1,
+        },
+      ],
+    }),
+    log: async () => ({ ok: false, why: "gone" }),
+    act: async () => ({ ok: true, value: undefined }),
+  })
+  const run = button("Run app")
+  run?.focus()
+  await press("Run app")
+  expect(run?.textContent).toBe("Starting…")
+  expect(run?.getAttribute("aria-disabled")).toBe("true")
+  expect(document.activeElement).toBe(run)
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Starting the app")
+  expect(button("Add to project")?.disabled).toBe(false)
 })

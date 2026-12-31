@@ -10,6 +10,7 @@ export const sampleServicesList: readonly Service[] = [
     run: 1,
     state: "answering",
     leftOver: false,
+    startedAtMs: 1,
   },
   {
     serviceId: "shop",
@@ -19,6 +20,7 @@ export const sampleServicesList: readonly Service[] = [
     run: 2,
     state: "answering",
     leftOver: false,
+    startedAtMs: 1,
   },
   {
     serviceId: "worker",
@@ -27,6 +29,7 @@ export const sampleServicesList: readonly Service[] = [
     run: 1,
     state: "running",
     leftOver: false,
+    startedAtMs: 1,
   },
 ]
 

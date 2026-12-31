@@ -155,11 +155,14 @@ async fn spec_services_005_person_in_a_project() {
     let list = desk
         .ask::<ServicesList>("ada", json!({ "sessionId": HERS }))
         .await;
+    let list = list.unwrap();
+    let began = &list["items"][0]["startedAtMs"];
+    assert!(began.as_u64().unwrap() > 0);
     let shown = json!({
         "serviceId": web, "name": "web", "command": "echo up; exec sleep 60",
-        "run": 1, "state": "running", "leftOver": false,
+        "run": 1, "state": "running", "leftOver": false, "startedAtMs": began,
     });
-    assert_eq!(list.unwrap(), json!({ "items": [shown] }));
+    assert_eq!(list, json!({ "items": [shown] }));
     let running = desk.ask::<ServicesRemove>("ada", one(HERS, &web)).await;
     assert_eq!(refusal(running).1, "service_still_runs");
     let stopped = desk.ask::<ServicesStop>("ada", one(HERS, &web)).await;

@@ -9,7 +9,7 @@ export type AreaShapeName =
   | "ServicesStopResult"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Service:
-    '{"type":["object"],"additionalProperties":false,"properties":{"serviceId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"name":{"type":["string"],"minLength":1,"maxLength":40},"command":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192},"port":{"type":["integer"],"minimum":1,"maximum":65535},"run":{"type":["integer"],"minimum":1,"maximum":4294967295},"state":{"$ref":"ServiceState"},"leftOver":{"type":["boolean"]}},"required":["serviceId","name","command","run","state","leftOver"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"serviceId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"name":{"type":["string"],"minLength":1,"maxLength":40},"command":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192},"port":{"type":["integer"],"minimum":1,"maximum":65535},"run":{"type":["integer"],"minimum":1,"maximum":4294967295},"state":{"$ref":"ServiceState"},"leftOver":{"type":["boolean"]},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["serviceId","name","command","run","state","leftOver","startedAtMs"]}',
   ServiceState:
     '{"type":["string"],"enum":["starting","running","answering","stopping","still_running","stopped","ended","failed"]}',
   ServicesGetLogResult:

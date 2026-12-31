@@ -40,6 +40,8 @@ export interface Service {
   state: ServiceState
   /** It is over, and something it started may still run. */
   leftOver: boolean
+  /** When its last run was asked for. 0 when nothing says so. */
+  startedAtMs: number
 }
 /** List the services of a session (services.list). Admitted as opening a terminal in its project is. */
 export interface ServicesListParams {
