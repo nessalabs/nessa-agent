@@ -40,6 +40,16 @@ address in one still opens the project's own file. A SQLite file that Git ignore
   Required scenarios: on-record
 - **OWNDATA-005** [eval]: Two chats each change a row of the project's database, and neither sees the other's change. The project's stays as it was.
   Required scenarios: two-chats-side-by-side
+- **OWNDATA-006**: A person can set a chat's own copy back to what the project has at that moment, or try again for one that is missing. It is done whole in one transaction, or the file stays as it was, also when another program has it open. It is refused while a turn of a chat in that worktree works or its setup runs, and for a file that isn't one of the chat's copies. Each try is on record with who asked and how it ended.
+  Model rules: gateway-set-back-database#NotWhileItWorks, gateway-set-back-database#NeverHalf, gateway-set-back-database#DoneIsDone
+  Required scenarios: while-another-program-has-it-open, as-it-was-when-refused, with-pages-of-another-size, the-projects-data-of-now, a-missing-one-is-tried-again, only-a-copy-of-the-chat, not-while-a-turn-works, each-refusal-has-its-name
+- **OWNDATA-007**: The agent is told of each time its data was replaced before it works again, also when Nessa stopped in between and nobody can tell whether it was done.
+  Model rules: gateway-set-back-database#TheAgentKnows, gateway-set-back-database#WordOfAFile
+  Required scenarios: each-time-has-its-own-words, told-when-nobody-can-tell
+- **OWNDATA-008**: The Database page says that a database is the chat's own copy and sets it back after the person agreed to lose the chat's changes. It lists each database that has no copy, says why, and tries again where that can help. A page that waits for a database to be set back asks nothing else until it is answered.
+  Required scenarios: what-has-no-copy-is-listed, asked-before-it-goes-back, not-while-the-chat-works, what-has-no-copy, every-order
+- **OWNDATA-009** [eval]: Two chats change their copies, and one is set back. It has what the project has by then, the other chat's copy and the project's stay, and its agent works on in it.
+  Required scenarios: set-back-through-the-gateway
 
 ## Decisions
 
@@ -68,6 +78,9 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **Only the part that names the project's folder changes.** `${ROOT}/${NAME}.db` keeps `${NAME}`, so a test file that
   sets it still gets its own database. An address that is one variable stays as it is, and the files that set the
   variable change. When Git follows one of those files, it doesn't change, so the address is written out.
+- **Setting back asks first.** What the chat did to its copy is lost, and no copy of it is kept. The question says so.
+- **What is there is written into, not replaced.** A server the agent started may have the file open. A new file in
+  its place would leave that server on the old one, so SQLite's own backup writes into the file in one transaction.
 - **What the chat did to its copy isn't kept when the worktree goes.** It is a copy. Migrations are files in Git.
 
 ## Limits
@@ -82,7 +95,6 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 
 ## Later
 
-- On the Database page: what has no copy and why, and "Set back" to what the project has now.
 - Offering the chat's new tables to the person's own database when the work is added.
 - Postgres on this computer.
 
@@ -94,6 +106,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 | A copy of one file, at one moment | the reader, by SQLite's own backup |
 | Which copies a worktree has, and which are missing | the worktree's own record, through `OwnCopies` in `nessa-away` |
 | What an address in a `.env` file names | `nessa-databases-core`, without I/O |
+| The time a copy was set back | the worktree's own record, kept before the file changes |
 | What an agent is told | its chat's notes, as for setup |
 
-The states are in [A worktree's own databases](../../../docs/state/services/gateway/worktree-databases.md).
+The states are in [A worktree's own databases](../../../docs/state/services/gateway/worktree-databases.md) and
+[Setting a worktree's database back](../../../docs/state/services/gateway/set-back-database.md).

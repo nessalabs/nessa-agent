@@ -28,6 +28,27 @@ export interface Listed<One> {
   readonly hasMore: boolean
 }
 
+export type WhyMissing =
+  | "in_use"
+  | "too_large"
+  | "too_slow"
+  | "no_room"
+  | "not_ignored"
+  | "not_looked_for"
+  | "address"
+  | "failed"
+
+export interface DatabaseCopy {
+  readonly path: string
+  readonly source?: string
+  readonly missing?: WhyMissing
+  readonly canSetBack: boolean
+}
+
+export interface FoundHere extends Listed<Database> {
+  readonly copies?: Listed<DatabaseCopy>
+}
+
 export type Test = "is" | "is_not" | "contains" | "more" | "less" | "null" | "not_null"
 
 export interface Filter {
@@ -79,6 +100,26 @@ export type DatabaseRefusal =
   | "too_much"
   | "not_allowed"
   | "unavailable"
+  | "chat_works"
+  | "no_copy"
+  | "in_use"
+  | "too_large"
+  | "no_room"
+  | "not_ignored"
+
+export const copyOf = (
+  { copies }: FoundHere,
+  open: Database,
+): DatabaseCopy | undefined =>
+  open.engine === "sqlite"
+    ? copies?.items.find(({ source }) => source === open.source)
+    : undefined
+
+export const lackingIn = ({ items, copies }: FoundHere): readonly DatabaseCopy[] =>
+  (copies?.items ?? []).filter(
+    ({ missing, source }) =>
+      missing !== undefined && !items.some((one) => one.source === source),
+  )
 
 export const isTable = (a: Table, b: Table) => a.name === b.name && a.schema === b.schema
 

@@ -41,7 +41,7 @@ afterEach(async () => {
 
 function Page({ source, isWorking }: { source: DatabasesSource; isWorking: boolean }) {
   const { page, did } = useDatabasePage({ source, sessionId: "chat", isWorking })
-  return <DatabaseView page={page} did={did} />
+  return <DatabaseView page={page} did={did} isWorking={isWorking} />
 }
 
 const show = (source: DatabasesSource, isWorking = false) =>
@@ -265,4 +265,86 @@ it("[DATABASE-009|test|made-during-the-chat] looks again when the agent’s turn
   isMade = true
   await show(source, false)
   await says("Maya Chen")
+})
+
+const file = { source: "dev.db", engine: "sqlite", name: "dev.db", isHere: true } as const
+const own = { path: "dev.db", source: "dev.db", canSetBack: true } as const
+const used = {
+  path: "app/dev.db",
+  source: "app/dev.db",
+  missing: "in_use",
+  canSetBack: true,
+} as const
+const big = {
+  path: "data/big.db",
+  source: "data/big.db",
+  missing: "too_large",
+  canSetBack: false,
+} as const
+const inDialog = (words: string) =>
+  act(async () => {
+    const all = [...document.querySelectorAll<HTMLElement>("[role=dialog] button")]
+    all.find((each) => each.textContent === words)?.click()
+  })
+const recorded = (source: DatabasesSource) => {
+  const asked: Question[] = []
+  const ask: DatabasesSource["ask"] = (chat, view, question) => {
+    asked.push(question)
+    return source.ask(chat, view, question)
+  }
+  const back = () => asked.filter(({ about }) => about === "set_back")
+  return { source: { ask }, back }
+}
+
+it("[OWNDATA-008|test|asked-before-it-goes-back] sets the chat’s copy back once the person agrees", async () => {
+  const { source, back } = recorded(sampleDatabases([file], [orders], [own]))
+  await show(source)
+  await says("This chat’s own copy")
+  await press("Set back…")
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("is lost")
+  await inDialog("Cancel")
+  expect(back()).toHaveLength(0)
+  await press("Set back…")
+  await inDialog("Set back")
+  expect(back()).toMatchObject([{ copy: { path: "dev.db" } }])
+  await says("200 rows")
+})
+
+it("[OWNDATA-008|test|not-while-the-chat-works] waits for the turn, and says why it was refused", async () => {
+  const locked = { told: "refused", why: "in_use" } as const
+  const rest = sampleDatabases([file], [orders], [own])
+  const source: DatabasesSource = {
+    ask: async (chat, view, question) =>
+      question.about === "set_back" ? locked : rest.ask(chat, view, question),
+  }
+  await show(source, true)
+  await says("200 rows")
+  expect(button("Set back…").disabled).toBe(true)
+  await show(source, false)
+  await press("Set back…")
+  await inDialog("Set back")
+  await says("Another program is using it.")
+  expect(rows()).toHaveLength(200)
+})
+
+it("[OWNDATA-008|test|what-has-no-copy] says what has no copy and why, and tries again", async () => {
+  await show(sampleDatabases([], [orders], [used]))
+  await says("No copy of dev.db")
+  await says("Another program was using it.")
+  await press("Try again")
+  await says("200 rows")
+  await act(async () => root.unmount())
+  root = createRoot(place)
+
+  await show(sampleDatabases([file], [orders], [own, big]))
+  await says("200 rows")
+  button("Database: dev.db").focus()
+  await key("Enter")
+  await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull())
+  const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
+  const missing = items.find((each) => each.textContent?.includes("data/big.db"))
+  await key("Enter", missing ?? null)
+  await says("No copy of big.db")
+  await says("It is larger than 1 GB.")
+  expect(button("Look again")).toBeTruthy()
 })

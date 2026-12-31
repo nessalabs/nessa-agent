@@ -20,7 +20,7 @@ export default {
 
 function Page({ source }: { source: DatabasesSource }) {
   const { page, did } = useDatabasePage({ source, sessionId: "chat", isWorking: false })
-  return <DatabaseView page={page} did={did} />
+  return <DatabaseView page={page} did={did} isWorking={false} />
 }
 
 const from = (source: DatabasesSource): State => ({
@@ -133,4 +133,17 @@ const slowMore = from({
       ? { told: "refused", why: "too_slow" }
       : sampleDatabases([sampleDatabase], [orders, ...rest]).ask(chat, view, question),
 })
+const own = { path: file.source, source: file.source, canSetBack: true } as const
+const big = { path: "data/history.db", missing: "too_large", canSetBack: false } as const
+const used = { path: "data/dev.db", missing: "in_use", canSetBack: true } as const
+export const OwnCopy = from(sampleDatabases([file], [orders, ...rest], [own, big]))
+export const SetBackAsked = pressing(OwnCopy, ".database-set-back")
+export const NoCopy = from(sampleDatabases([], sampleTables, [used]))
+export const NoCopyOfOne = from(sampleDatabases([], sampleTables, [big, used]))
+const locked: Told = { told: "refused", why: "in_use" }
+export const SetBackRefused = pressing(
+  but("set_back", locked, sampleDatabases([file], [orders, ...rest], [own])),
+  ".database-set-back",
+  "[data-database-action=confirm]",
+)
 export const MoreRefused = pressing(slowMore, ".database-foot button")

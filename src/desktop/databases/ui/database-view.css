@@ -389,6 +389,11 @@
   white-space: nowrap;
 }
 
+.database-set-back {
+  flex: none;
+  margin-inline-end: -8px;
+}
+
 .database-row {
   display: flex;
   width: 280px;
@@ -487,5 +492,9 @@
 @container database-rows (max-width: 460px) {
   .database-foot-place {
     display: none;
+  }
+
+  .database-set-back {
+    margin-inline-start: auto;
   }
 }

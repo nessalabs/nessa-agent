@@ -4,7 +4,15 @@ import {
   type CheckReachableResult,
   type Invariant,
 } from "../../model/check-reachable"
-import { wholeTable, type Database, type Query, type Rows, type Table } from "./database"
+import {
+  wholeTable,
+  type Database,
+  type DatabaseCopy,
+  type FoundHere,
+  type Query,
+  type Rows,
+  type Table,
+} from "./database"
 import {
   databasePage,
   newPage,
@@ -35,6 +43,14 @@ const away: Database = {
   host: "db.example.com",
   isHere: false,
 }
+const mine: DatabaseCopy = { path: "dev.db", source: "dev.db", canSetBack: true }
+const lost: DatabaseCopy = {
+  path: "lost.db",
+  source: "lost.db",
+  missing: "in_use",
+  canSetBack: true,
+}
+const found: Database = { ...file, source: "lost.db", name: "lost.db" }
 
 const orders: Table = { schema: "public", name: "orders" }
 const items: Table = { schema: "public", name: "items" }
@@ -67,6 +83,12 @@ interface World {
 type Step = { readonly do: Did } | { readonly to: Question; readonly told: Told }
 type Rule = typeof databasePage
 
+interface Asked {
+  readonly dids: readonly Did[]
+  readonly found: readonly FoundHere[]
+  readonly refusals: readonly Told[]
+}
+
 const dids: readonly Did[] = [
   { did: "look" },
   { did: "turn_ended" },
@@ -83,15 +105,41 @@ const refusals = (["another_now", "gone", "no_table", "query"] as const).map(
   (why): Told => ({ told: "refused", why }),
 )
 
-const answers = (question: Question): readonly Told[] => {
+const whole: Asked = {
+  dids,
+  found: [[shop, file, away], [moved, file], [away], []].map((one) => all(...one)),
+  refusals,
+}
+const withCopies: Asked = {
+  dids: [
+    { did: "look" },
+    { did: "turn_ended" },
+    { did: "again" },
+    { did: "type", sql: "select 1" },
+    { did: "pick_database", database: file },
+    { did: "ask", query: paid },
+    { did: "pick_missing", copy: lost },
+    { did: "set_back", copy: mine },
+    { did: "set_back", copy: lost },
+  ],
+  found: [[file], [file, found], []].map((one) => ({
+    ...all(...one),
+    copies: all(mine, lost),
+  })),
+  refusals: refusals.slice(1, 2),
+}
+
+const answers = (
+  question: Question,
+  { found, refusals }: Asked = whole,
+): readonly Told[] => {
   if (question.about === "find")
     return [
-      ...[[shop, file, away], [moved, file], [away], []].map((databases): Told => ({
-        told: "found",
-        databases: all(...databases),
-      })),
+      ...found.map((databases): Told => ({ told: "found", databases })),
       { told: "refused", why: "unanswered" },
     ]
+  if (question.about === "set_back")
+    return [{ told: "set_back" }, { told: "refused", why: "in_use" }]
   if (question.about === "tables")
     return [
       { told: "tables", tables: all(orders, items) },
@@ -107,6 +155,7 @@ const answers = (question: Question): readonly Told[] => {
 
 const wellAnswered = (question: Question, now: readonly Database[]): Told => {
   if (question.about === "find") return { told: "found", databases: all(...now) }
+  if (question.about === "set_back") return { told: "set_back" }
   const { source, port } = question.database
   const isNow = now.some((one) => one.source === source && one.port === port)
   if (!isNow) return { told: "refused", why: "another_now" }
@@ -141,18 +190,20 @@ const same = (a: Question | undefined, b: Question) =>
 const never = (): never => {
   throw new Error("nothing is asked")
 }
-const steps = ({ page, late }: World): readonly Step[] => [
-  ...dids.map((did): Step => ({ do: did })),
-  ...(page.waiting ? answers(page.waiting) : []).map((told): Step => ({
-    to: page.waiting ?? never(),
-    told,
-  })),
-  ...late.flatMap((to) =>
-    answers(to)
-      .filter(({ told }, at, all) => all.findIndex((one) => one.told === told) === at)
-      .map((told): Step => ({ to, told })),
-  ),
-]
+const steps =
+  (asked: Asked) =>
+  ({ page, late }: World): readonly Step[] => [
+    ...asked.dids.map((did): Step => ({ do: did })),
+    ...(page.waiting ? answers(page.waiting, asked) : []).map((told): Step => ({
+      to: page.waiting ?? never(),
+      told,
+    })),
+    ...late.flatMap((to) =>
+      answers(to, asked)
+        .filter(({ told }, at, all) => all.findIndex((one) => one.told === told) === at)
+        .map((told): Step => ({ to, told })),
+    ),
+  ]
 
 const played =
   (rule: Rule) =>
@@ -204,7 +255,17 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
       open?.host !== away.host &&
       (waiting === undefined ||
         waiting.about === "find" ||
+        waiting.about === "set_back" ||
         waiting.database.host !== away.host),
+  },
+  {
+    name: "shows-one-or-says-it-is-missing",
+    check: ({ page: { open, shown, lacks } }) =>
+      lacks === undefined || (open === undefined && shown === undefined),
+  },
+  {
+    name: "waits-for-what-sets-back",
+    check: ({ late }) => late.every(({ about }) => about !== "set_back"),
   },
   {
     name: "can-go-on",
@@ -222,10 +283,10 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
   },
 ]
 
-const explore = (rule: Rule): CheckReachableResult<World, Step> =>
+const explore = (rule: Rule, asked: Asked = whole): CheckReachableResult<World, Step> =>
   checkReachable<World, Step>({
     initial: { page: newPage, late: [], lost: false },
-    actions: steps,
+    actions: steps(asked),
     step: played(rule),
     key: keyOf,
     invariants: invariants(rule),
@@ -285,3 +346,23 @@ it("[DATABASE-008|test|every-order] stops by itself, whatever is answered", () =
         )
   expect(longest(newPage)).toBeLessThanOrEqual(6)
 })
+
+it("[OWNDATA-008|test|every-order] shows a copy or says it is missing, and waits until it is set back", () => {
+  const seen = explore(databasePage, withCopies)
+  expect(seen.violation).toBeUndefined()
+  expect(seen.truncated).toBe(false)
+  const broken: Readonly<Record<string, Rule>> = {
+    "shows-one-or-says-it-is-missing": (page, event) => {
+      const next = databasePage(page, event)
+      const isPicked = "did" in event && event.did === "pick_missing"
+      return isPicked && page.open ? { ...next, open: page.open } : next
+    },
+    "waits-for-what-sets-back": (page, event) => {
+      const { waiting, ...rest } = page
+      const isLook = "did" in event && event.did === "look"
+      return databasePage(isLook && waiting?.about === "set_back" ? rest : page, event)
+    },
+  }
+  for (const [name, rule] of Object.entries(broken))
+    expect(explore(rule, withCopies).violation?.invariant, name).toBe(name)
+}, 60_000)

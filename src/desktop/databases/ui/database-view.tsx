@@ -6,11 +6,15 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { ChoiceMenu } from "../../ui/choice-menu"
+import { Question } from "../../ui/question"
 import {
+  copyOf,
   goesOn,
   isTable,
+  lackingIn,
   wholeTable,
   type Database,
+  type DatabaseCopy,
   type Filter,
   type Order,
   type Table,
@@ -18,9 +22,11 @@ import {
 import {
   addressOf,
   canTryAgain,
+  copyName,
   databaseLabel,
   filtersOf,
   filterWords,
+  missingWords,
   refusalWords,
   rowTitle,
   rowsWords,
@@ -34,20 +40,64 @@ import { DatabaseRows } from "./database-rows"
 import { DatabaseSql } from "./database-sql"
 import "./database-view.css"
 
-export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => void }) {
-  const { databases, open, tables, waiting, failed } = page
+export function DatabaseView({
+  page,
+  did,
+  isWorking,
+}: {
+  page: Page
+  did: (event: Did) => void
+  isWorking: boolean
+}) {
+  const { databases, open, lacks, tables, waiting, failed } = page
+  const lacking = databases ? lackingIn(databases) : []
+  const own = databases && open ? copyOf(databases, open) : undefined
+  const setBack = own?.canSetBack ? (
+    <SetBack
+      key={own.path}
+      copy={own}
+      isBusy={waiting?.about === "set_back"}
+      isWorking={isWorking}
+      disabled={isWorking || waiting !== undefined}
+      onSetBack={() => did({ did: "set_back", copy: own })}
+    />
+  ) : null
   const again = { label: "Try again", press: () => did({ did: "again" }) }
   const choose =
-    databases && (databases.items.length > 1 || (open && databases.hasMore)) ? (
+    databases &&
+    (databases.items.length + lacking.length > 1 || (open && databases.hasMore)) ? (
       <DatabaseChoice
         all={databases.items}
+        lacking={lacking}
         hasMore={databases.hasMore}
         open={open}
+        lacks={lacks}
         onPick={(database) => did({ did: "pick_database", database })}
+        onPickMissing={(copy) => did({ did: "pick_missing", copy })}
       />
     ) : null
   if (tables === undefined || open === undefined) {
-    if (waiting) return <Says busy top={choose} />
+    if (waiting)
+      return (
+        <Says busy={waiting.about === "set_back" ? "Copying" : "Looking"} top={choose} />
+      )
+    if (lacks)
+      return (
+        <Says
+          top={choose}
+          title={`No copy of ${copyName(lacks)}`}
+          words={failed ? refusalWords(failed) : missingWords(lacks)}
+          act={
+            lacks.canSetBack
+              ? {
+                  label: "Try again",
+                  press: () => did({ did: "set_back", copy: lacks }),
+                  disabled: isWorking,
+                }
+              : { label: "Look again", press: again.press }
+          }
+        />
+      )
     if (failed)
       return (
         <Says
@@ -68,7 +118,7 @@ export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => v
       <Says
         title="No database"
         words={
-          databases?.hasMore
+          databases?.hasMore || databases?.copies?.hasMore
             ? "The folder has more files than Nessa looks through."
             : "Nessa looks for Postgres addresses in .env files, and for SQLite files."
         }
@@ -81,8 +131,9 @@ export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => v
       <Says
         top={choose}
         title="No tables"
-        words={`${open.name} is empty.`}
+        words={failed ? refusalWords(failed) : `${open.name} is empty.`}
         act={{ label: "Read again", press: again.press }}
+        foot={setBack}
       />
     )
   return (
@@ -92,6 +143,7 @@ export function DatabaseView({ page, did }: { page: Page; did: (event: Did) => v
       tables={tables.items}
       hasMoreTables={tables.hasMore}
       did={did}
+      setBack={setBack}
     >
       {choose ?? (
         <span className="database-name" title={addressOf(open)}>
@@ -107,28 +159,40 @@ function Says({
   title,
   words,
   act,
-  busy = false,
+  foot,
+  busy,
 }: {
   top?: ReactNode
   title?: string
   words?: string
-  act?: { readonly label: string; readonly press: () => void }
-  busy?: boolean
+  act?: {
+    readonly label: string
+    readonly press: () => void
+    readonly disabled?: boolean
+  }
+  foot?: ReactNode
+  busy?: string
 }) {
   return (
     <div className="database-page">
-      <div className="database-main" aria-busy={busy || undefined}>
+      <div className="database-main" aria-busy={busy ? true : undefined}>
         {top ? <div className="database-bar">{top}</div> : null}
         <div className="database-none" role="status">
           {title === undefined ? (
-            <p className="database-looking">Looking</p>
+            <p className="database-looking">{busy}</p>
           ) : (
             <EmptyState
               title={title}
               description={words}
               action={
                 act ? (
-                  <Button type="button" variant="tinted" size="sm" onClick={act.press}>
+                  <Button
+                    type="button"
+                    variant="tinted"
+                    size="sm"
+                    disabled={act.disabled}
+                    onClick={act.press}
+                  >
                     {act.label}
                   </Button>
                 ) : undefined
@@ -136,21 +200,76 @@ function Says({
             />
           )}
         </div>
+        {foot ? <footer className="database-foot">{foot}</footer> : null}
       </div>
     </div>
   )
 }
 
+function SetBack({
+  copy,
+  isBusy,
+  isWorking,
+  disabled,
+  onSetBack,
+}: {
+  copy: DatabaseCopy
+  isBusy: boolean
+  isWorking: boolean
+  disabled: boolean
+  onSetBack: () => void
+}) {
+  const [asks, setAsks] = useState(false)
+  return (
+    <>
+      <span className="database-foot-place">This chat’s own copy</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="28"
+        className="database-set-back"
+        disabled={disabled}
+        title={isWorking ? "The chat is at work" : undefined}
+        onClick={() => setAsks(true)}
+      >
+        {isBusy ? "Setting back" : "Set back…"}
+      </Button>
+      {asks ? (
+        <Question
+          name="database"
+          title={`Set ${copyName(copy)} back?`}
+          says="It gets the data the project has now. What this chat changed in it is lost."
+          keep="Cancel"
+          confirm="Set back"
+          onKeep={() => setAsks(false)}
+          onConfirm={() => {
+            setAsks(false)
+            onSetBack()
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
+const missingId = ({ path }: DatabaseCopy) => `missing:${path}`
+
 function DatabaseChoice({
   all,
+  lacking,
   hasMore,
   open,
+  lacks,
   onPick,
+  onPickMissing,
 }: {
   all: readonly Database[]
+  lacking: readonly DatabaseCopy[]
   hasMore: boolean
   open: Database | undefined
+  lacks: DatabaseCopy | undefined
   onPick: (database: Database) => void
+  onPickMissing: (copy: DatabaseCopy) => void
 }) {
   const here = all.filter(({ isHere }) => isHere)
   const sorted = [...here, ...all.filter(({ isHere }) => !isHere)]
@@ -159,7 +278,7 @@ function DatabaseChoice({
       label="Database"
       tone="quiet"
       className="database-choice"
-      value={open?.source}
+      value={lacks ? missingId(lacks) : open?.source}
       options={[
         ...sorted.map((database) => ({
           id: database.source,
@@ -167,13 +286,20 @@ function DatabaseChoice({
           disabled: !database.isHere,
           section: database.isHere ? "On this computer" : "On another computer",
         })),
+        ...lacking.map((copy) => ({
+          id: missingId(copy),
+          label: copy.path,
+          section: "No copy",
+        })),
         ...(hasMore
           ? [{ id: "", label: "There are more", disabled: true, section: "Not listed" }]
           : []),
       ]}
-      onChange={(source) => {
-        const next = all.find((database) => database.source === source)
-        if (next) onPick(next)
+      onChange={(id) => {
+        const missing = lacking.find((copy) => missingId(copy) === id)
+        const next = all.find((database) => database.source === id)
+        if (missing) onPickMissing(missing)
+        else if (next) onPick(next)
       }}
     />
   )
@@ -185,6 +311,7 @@ function Tables({
   tables,
   hasMoreTables,
   did,
+  setBack,
   children,
 }: {
   page: Page
@@ -192,6 +319,7 @@ function Tables({
   tables: readonly Table[]
   hasMoreTables: boolean
   did: (event: Did) => void
+  setBack: ReactNode
   children: ReactNode
 }) {
   const { says, shown, typed, failed, waiting } = page
@@ -224,6 +352,7 @@ function Tables({
       query: { by: "table", table: to, filters: [{ column, test: "is", value }] },
     })
   const isReading = waiting !== undefined
+  const hasRows = shown !== undefined && shows === "rows" && shown.items.length > 0
   const keyOf = (each: Table) => tables.findIndex((one) => isTable(one, each))
   return (
     <div className="database-page">
@@ -364,10 +493,10 @@ function Tables({
             onFollow={follow}
           />
         )}
-        {shown && shows === "rows" && shown.items.length > 0 ? (
+        {hasRows || (shown && setBack) ? (
           <footer className="database-foot">
-            <span role="status">{rowsWords(shown)}</span>
-            {goesOn(shown) ? (
+            {hasRows ? <span role="status">{rowsWords(shown)}</span> : null}
+            {hasRows && goesOn(shown) ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -378,9 +507,13 @@ function Tables({
                 Show more
               </Button>
             ) : null}
-            <span className="database-foot-place">
-              {open.engine === "postgres" ? "Shared by the project’s chats" : open.source}
-            </span>
+            {setBack ?? (
+              <span className="database-foot-place">
+                {open.engine === "postgres"
+                  ? "Shared by the project’s chats"
+                  : open.source}
+              </span>
+            )}
           </footer>
         ) : null}
       </div>

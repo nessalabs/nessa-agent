@@ -2,12 +2,14 @@ import type {
   Cell,
   Column,
   Database,
+  DatabaseCopy,
   DatabaseRefusal,
   Filter,
   Query,
   Rows,
   Table,
   Test,
+  WhyMissing,
 } from "./database"
 import type { Failed } from "./page"
 
@@ -42,7 +44,30 @@ const why: Readonly<Record<DatabaseRefusal, string>> = {
   too_much: "This is too much to ask at once. Use shorter SQL, or fewer filters.",
   not_allowed: "You need permission to use terminals in this project.",
   unavailable: "Databases can’t be read in this chat.",
+  chat_works: "The chat is at work. Try again when it’s done.",
+  no_copy: "This chat has no copy of it.",
+  in_use: "Another program is using it.",
+  too_large: "It is larger than 1 GB.",
+  no_room: "The disk is full.",
+  not_ignored: "Git doesn’t ignore it, so a copy would be added with this chat’s work.",
 }
+
+const whyMissing: Readonly<Record<WhyMissing, string>> = {
+  in_use: "Another program was using it.",
+  too_large: why.too_large,
+  too_slow: "Copying it took too long.",
+  no_room: "The disk was full.",
+  not_ignored: why.not_ignored,
+  not_looked_for: "It is in a place where Nessa doesn’t look.",
+  address: "An address in it names the project’s own data, and Nessa can’t change it.",
+  failed: "It couldn’t be read.",
+}
+
+export const missingWords = ({ missing }: DatabaseCopy): string =>
+  whyMissing[missing ?? "failed"]
+
+export const copyName = ({ path }: DatabaseCopy): string =>
+  path.slice(path.lastIndexOf("/") + 1)
 
 export const refusalWords = ({ why: code, message }: Failed): string =>
   code === "query" && message ? message : why[code]
