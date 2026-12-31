@@ -136,23 +136,27 @@ const slowMore = from({
 const own = { path: file.source, source: file.source, canSetBack: true } as const
 const big = { path: "data/history.db", missing: "too_large", canSetBack: false } as const
 const used = { path: "data/dev.db", missing: "in_use", canSetBack: true } as const
+const SET_BACK = ".database-set-back:not(:disabled)"
 export const OwnCopy = from(sampleDatabases([file], [orders, ...rest], [own, big]))
-export const SetBackAsked = pressing(OwnCopy, ".database-set-back")
+export const SetBackAsked = pressing(OwnCopy, SET_BACK)
 export const NoCopy = from(sampleDatabases([], sampleTables, [used]))
 export const NoCopyOfOne = from(sampleDatabases([], sampleTables, [big, used]))
 const locked: Told = { told: "refused", why: "in_use" }
 const setBackLocked = pressing(
   but("set_back", locked, sampleDatabases([file], [orders, ...rest], [own])),
-  ".database-set-back",
+  SET_BACK,
 )
 export const SetBackRefused: State = {
   ...setBackLocked,
   play: async (context: PlayContext) => {
     await setBackLocked.play?.(context)
-    const confirm = "[data-database-action=confirm]"
-    for (let tries = 0; tries < 50 && !document.querySelector(confirm); tries++)
+    const confirm = () =>
+      document.querySelector<HTMLElement>("[data-database-action=confirm]")
+    for (let tries = 0; tries < 50 && !confirm(); tries++)
       await new Promise((resolve) => setTimeout(resolve, 20))
-    document.querySelector<HTMLElement>(confirm)?.click()
+    const button = confirm()
+    if (!button) throw new Error("the question never came")
+    button.click()
   },
 }
 export const MoreRefused = pressing(slowMore, ".database-foot button")
