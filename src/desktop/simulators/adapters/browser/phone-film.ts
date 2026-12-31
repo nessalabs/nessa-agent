@@ -1,11 +1,32 @@
 import type { Film } from "../../application/ports"
-import { filmBits, filmFrame, filmTypes, placeInFrame } from "../../model/film"
+import {
+  filmBits,
+  filmFrame,
+  filmPieceMs,
+  filmTypes,
+  mostFilmBytes,
+  placeInFrame,
+} from "../../model/film"
 import { isLying } from "../../model/held"
+
+function started(stream: MediaStream, mimeType: string): MediaRecorder | undefined {
+  try {
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: filmBits,
+    })
+    recorder.start(filmPieceMs)
+    return recorder
+  } catch {
+    return undefined
+  }
+}
 
 export function filmOf(
   from: HTMLCanvasElement,
   turn: number,
   folds: boolean,
+  onFull: () => void,
 ): Film | undefined {
   if (typeof MediaRecorder === "undefined") return undefined
   const type = filmTypes.find((each) => MediaRecorder.isTypeSupported(each))
@@ -33,20 +54,30 @@ export function filmOf(
     pen.restore()
   }
   const stream = canvas.captureStream()
-  const recorder = new MediaRecorder(stream, {
-    mimeType: type,
-    videoBitsPerSecond: filmBits,
-  })
+  const stop = () => {
+    for (const track of stream.getTracks()) track.stop()
+  }
+  const recorder = started(stream, type)
+  if (!recorder) {
+    stop()
+    return undefined
+  }
   const parts: Blob[] = []
-  recorder.ondataavailable = ({ data }) => void (data.size > 0 && parts.push(data))
+  let bytes = 0
+  recorder.ondataavailable = ({ data }) => {
+    if (data.size === 0) return
+    parts.push(data)
+    const isFull = bytes < mostFilmBytes && bytes + data.size >= mostFilmBytes
+    bytes += data.size
+    if (isFull && recorder.state !== "inactive") onFull()
+  }
   const ended = new Promise<Blob | undefined>((done) => {
     recorder.onstop = () => {
-      for (const track of stream.getTracks()) track.stop()
+      stop()
       const [plain] = type.split(";")
       done(parts.length > 0 ? new Blob(parts, { type: plain }) : undefined)
     }
   })
-  recorder.start()
   draw(turn)
   return {
     draw,

@@ -100,7 +100,7 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
   return {
     draw,
     photo: (turn) => photoOf(canvas, turn),
-    film: (turn, folds) => filmOf(canvas, turn, folds),
+    film: (turn, folds, onFull) => filmOf(canvas, turn, folds, onFull),
     close: () => {
       isClosed = true
       caughtUp()

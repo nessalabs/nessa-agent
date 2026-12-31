@@ -33,7 +33,7 @@ export interface LivePicture {
   readonly held: Held
   readonly again: () => void
   readonly photo: (turn: number) => Promise<Blob | undefined>
-  readonly film: (turn: number) => Film | undefined
+  readonly film: (turn: number, onFull: () => void) => Film | undefined
 }
 
 export function usePicture({
@@ -109,7 +109,8 @@ export function usePicture({
   const again = useCallback(() => tell({ type: "again" }), [])
   const photo = useCallback(async (turn: number) => drawn.current?.photo(turn), [])
   const film = useCallback(
-    (turn: number) => drawn.current?.film(turn, latest.current.model?.folds === true),
+    (turn: number, onFull: () => void) =>
+      drawn.current?.film(turn, latest.current.model?.folds === true, onFull),
     [],
   )
   return { canvas, faces, painter, state, size, held, again, photo, film }

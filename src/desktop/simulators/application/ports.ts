@@ -47,7 +47,7 @@ export interface Film {
 export interface PhonePicture {
   draw(packet: PicturePacket): Promise<void>
   photo(turn: number): Promise<Blob | undefined>
-  film(turn: number, folds: boolean): Film | undefined
+  film(turn: number, folds: boolean, onFull: () => void): Film | undefined
   close(): void
 }
 

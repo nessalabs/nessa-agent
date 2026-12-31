@@ -6,6 +6,8 @@ export interface Box {
 export const filmFrameMs = 33
 export const mostFilmMs = 180_000
 export const filmBits = 2_500_000
+export const mostFilmBytes = 56 * 1024 * 1024
+export const filmPieceMs = 1_000
 const longest = 1_280
 const rounding = 3
 

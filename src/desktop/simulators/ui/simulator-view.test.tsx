@@ -20,7 +20,7 @@ let root: Root
 let host: HTMLDivElement
 let now = 0
 let drawing: Parameters<DrawPictures>[1] | undefined
-const films: { turns: number[]; isEnded: boolean }[] = []
+const films: { turns: number[]; isEnded: boolean; onFull: () => void }[] = []
 let canFilm = true
 
 beforeEach(() => {
@@ -97,9 +97,9 @@ async function show(
                 return {
                   draw: async () => {},
                   photo: async () => new Blob(["png"], { type: "image/png" }),
-                  film: (turn) => {
+                  film: (turn, _, onFull) => {
                     if (!canFilm) return undefined
-                    const film = { turns: [turn], isEnded: false }
+                    const film = { turns: [turn], isEnded: false, onFull }
                     films.push(film)
                     return {
                       draw: (next) => void film.turns.push(next),
@@ -905,6 +905,18 @@ it("[SIMVIEW-022|test|ends-by-itself] ends after three minutes, also while the w
   await pass(0)
   expect(films[1]?.isEnded).toBe(true)
   expect(onPhoto).toHaveBeenCalledTimes(2)
+})
+
+it("[SIMVIEW-022|test|fits-a-message] ends sooner when the video is as large as a message can carry", async () => {
+  const { source, readers } = phones(on("17"))
+  const onPhoto = vi.fn((_: File) => "Added to your message")
+  await show(source, "17", true, onPhoto)
+  await act(async () => readers[0]?.reader.draw(still))
+  await press("Record a video for the message")
+  await act(async () => films[0]?.onFull())
+  expect(films[0]?.isEnded).toBe(true)
+  expect(onPhoto).toHaveBeenCalledTimes(1)
+  expect(the("Record a video for the message")).toBeDefined()
 })
 
 it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {

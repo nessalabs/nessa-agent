@@ -19,7 +19,7 @@ export function useFilm({
   onFilm,
 }: {
   roll: number
-  begin: (turn: number) => Film | undefined
+  begin: (turn: number, onFull: () => void) => Film | undefined
   onFilm: (video: Blob | undefined) => void
 }): Filming {
   const elapsed = useElapsed()
@@ -52,7 +52,7 @@ export function useFilm({
   })
   const toggle = () => {
     if (rolling.current) return end()
-    const film = begin(roll)
+    const film = begin(roll, end)
     if (!film) return onFilm(undefined)
     rolling.current = { film, since: elapsed() }
     setMs(0)

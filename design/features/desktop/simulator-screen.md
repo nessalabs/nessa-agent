@@ -117,7 +117,7 @@ what the person is doing.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
   Required scenarios: added, refused
-- **SIMVIEW-022** [test]: Record films the phone until it is pressed again and puts the video into the chat's message box, as Screenshot does with a picture. The time runs in the top row, so the button stays where it was pressed. The phone stays whole in one frame when it turns or folds, with black around it. It ends by itself after 3 minutes, also while the window is hidden, so the video fits a message, and what it has is kept when the view closes or the phone goes off. When it can't record, it says so. It has no sound, and shows neither the finger nor the agent's arrow.
+- **SIMVIEW-022** [test]: Record films the phone until it is pressed again and puts the video into the chat's message box, as Screenshot does with a picture. The time runs in the top row, so the button stays where it was pressed. The phone stays whole in one frame when it turns or folds, with black around it. It ends by itself after 3 minutes, also while the window is hidden, and sooner when the video is as large as a message can carry, and what it has is kept when the view closes or the phone goes off. When it can't record, it says so. It has no sound, and shows neither the finger nor the agent's arrow.
   Required scenarios: added, refused, whole-phone, ends-by-itself, fits-a-message
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone

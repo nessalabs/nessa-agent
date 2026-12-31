@@ -1,6 +1,13 @@
 import { MAX_UPLOAD_BYTES } from "@nessa/client/internal"
 import { expect, it } from "vitest"
-import { filmBits, filmEnding, filmFrame, mostFilmMs, placeInFrame } from "./film"
+import {
+  filmBits,
+  filmEnding,
+  filmFrame,
+  mostFilmBytes,
+  mostFilmMs,
+  placeInFrame,
+} from "./film"
 
 it("[SIMVIEW-022|test|whole-phone] keeps the phone whole in one frame, however it turns or opens", () => {
   const upright = { width: 1_206, height: 2_622 }
@@ -21,6 +28,7 @@ it("[SIMVIEW-022|test|whole-phone] keeps the phone whole in one frame, however i
 })
 
 it("[SIMVIEW-022|test|fits-a-message] never grows past what a message can carry", () => {
-  expect((filmBits / 8) * (mostFilmMs / 1_000)).toBeLessThan(MAX_UPLOAD_BYTES * 0.9)
+  expect((filmBits / 8) * (mostFilmMs / 1_000)).toBeLessThan(mostFilmBytes)
+  expect(mostFilmBytes).toBeLessThan(MAX_UPLOAD_BYTES * 0.9)
   expect(["video/mp4", "video/webm"].map(filmEnding)).toEqual(["mp4", "webm"])
 })
