@@ -1,4 +1,4 @@
-import type { Conversation } from "../../model"
+import type { Conversation, MessagePart } from "../../model"
 import type { LocalTabs } from "../local-tabs"
 
 export function takeConversationId(tabs: LocalTabs): {
@@ -40,6 +40,11 @@ export function findConversation(tabs: LocalTabs, id: string): Conversation | un
   return tabs.conversations.find((item) => item.id === id)
 }
 
+export function placedIds(part: MessagePart): string[] {
+  if (part.type === "quote") return [part.id]
+  return part.type === "file" ? [part.placementId] : []
+}
+
 export function takePlacementId(tabs: LocalTabs): { tabs: LocalTabs; id: string } {
   const taken = new Set(
     tabs.conversations.flatMap((conversation) =>
@@ -48,7 +53,7 @@ export function takePlacementId(tabs: LocalTabs): { tabs: LocalTabs; id: string 
         ...conversation.turns.flatMap((turn) =>
           turn.from === "user" ? turn.content : [],
         ),
-      ].flatMap((part) => (part.type === "file" ? [part.placementId] : [])),
+      ].flatMap(placedIds),
     ),
   )
   let next = tabs.nextPlacementId

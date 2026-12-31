@@ -4,7 +4,7 @@ import {
   quotedCommentFits,
   type QuotedPassage,
   type QuotedSelection,
-} from "../workspace/model/quoted-selections"
+} from "../../conversation"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./composer-quotes.css"

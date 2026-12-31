@@ -7,7 +7,7 @@ import {
 } from "../../model/chat-details"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
-import type { QuotedSelection } from "../../model/quoted-selections"
+import type { QuotedSelection } from "../../../../conversation"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"

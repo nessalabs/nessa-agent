@@ -242,6 +242,7 @@ function Panel({ label, conversation }: { label: string; conversation: Conversat
           statusLabel=""
           gatewayAvailable
           onOpenPaste={() => {}}
+          onOpenQuote={() => {}}
         />
       </div>
     </div>

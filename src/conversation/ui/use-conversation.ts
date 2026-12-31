@@ -32,6 +32,9 @@ import {
   stopGenerating,
   sendAside,
   sendReadyAside,
+  quoteWords,
+  quoteCommented,
+  quoteRemoved,
 } from "../adapters/store/slice"
 import { isQuestionGone } from "../adapters/store/ask"
 import { commandErrorCleared } from "../adapters/store/history"
@@ -163,6 +166,11 @@ export function useConversation() {
       void dispatch(closeTab(id))
     },
     setDraft: (draft: MessageContent) => dispatch(setDraft({ draft })),
+    quoteWords: (id: string, passage: { quote: string; comment: string }) =>
+      dispatch(quoteWords({ id, ...passage })),
+    commentOnQuote: (id: string, quoteId: string, comment: string) =>
+      dispatch(quoteCommented({ id, quoteId, comment })),
+    removeQuote: (id: string, quoteId: string) => dispatch(quoteRemoved({ id, quoteId })),
     stopGenerating: () => dispatch(stopGenerating()),
   }
 }

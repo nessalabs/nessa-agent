@@ -659,3 +659,7 @@
 .workspace-conversation .workspace-code {
   box-shadow: none;
 }
+
+.workspace-transcript-frame:has(.nessa-quote-pill) .workspace-jump {
+  visibility: hidden;
+}

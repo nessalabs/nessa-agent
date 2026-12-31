@@ -3,6 +3,9 @@ import type { LocalTabs } from "../local-tabs"
 import { findConversation, replaceConversation, withDraft } from "../internal"
 import { changesAside } from "./send-aside"
 
+const beside = (part: MessageContent[number]) =>
+  part.type === "file" || part.type === "quote"
+
 export function setDraft(
   tabs: LocalTabs,
   input: { draft: MessageContent; id?: string },
@@ -11,7 +14,7 @@ export function setDraft(
   if (!current) return tabs
   const draft = [
     ...input.draft.filter((part) => part.type === "text" || part.type === "pasted-text"),
-    ...current.draft.filter((part) => part.type === "file"),
+    ...current.draft.filter(beside),
   ]
   if (!validDraftAttachments(draft)) return tabs
   const next = withDraft(current, draft)
@@ -34,9 +37,9 @@ export function addWordsToDraft(
   return replaceConversation(tabs, {
     ...current,
     draft: [
-      ...(pasted.length > 0 ? current.draft.filter((part) => part.type !== "file") : []),
+      ...(pasted.length > 0 ? current.draft.filter((part) => !beside(part)) : []),
       { type: "text", text },
-      ...current.draft.filter((part) => part.type === "file"),
+      ...current.draft.filter(beside),
     ],
     draftReset: (current.draftReset ?? 0) + 1,
   })

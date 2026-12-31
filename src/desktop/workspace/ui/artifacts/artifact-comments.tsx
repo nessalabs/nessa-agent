@@ -3,7 +3,7 @@ import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client/internal"
 import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { ResizeEdge } from "../../../ui/resize-edge"
-import { selectionPlace } from "../../../ui/selection-place"
+import { selectionPlace } from "../../../../conversation"
 import { WorkingWords } from "../chrome/working-words"
 import { artifactWriterName } from "../../model/artifact-writer"
 import {
