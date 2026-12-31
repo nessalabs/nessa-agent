@@ -232,7 +232,13 @@ export function environmentsFixture(
             kept.map((each) => (each.folder === setup.folder ? setup : each)),
           )
         },
-        worktrees: async () => ({ all: worktreesOf.get(id) ?? [], areMore: false }),
+        worktrees: async () => {
+          const isClearing = worktrees.kept(id)?.clearOldWorktrees
+          const all = (worktreesOf.get(id) ?? []).map(({ goesAtMs, ...each }) =>
+            isClearing && goesAtMs !== undefined ? { ...each, goesAtMs } : each,
+          )
+          return { all, areMore: false }
+        },
         contents: async (chat) => contentsOf[chat] ?? {},
         async remove(chat) {
           stand(id, chat, "removed")

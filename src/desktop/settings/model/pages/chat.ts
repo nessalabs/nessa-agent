@@ -51,9 +51,8 @@ export const chatPage = {
         },
         {
           id: "clear-old-worktrees",
-          label: "Clear up old ones",
-          detail:
-            "A week after its chat was deleted, if nothing in it changed. Its work is saved first, but not files Git ignores.",
+          label: "Clear up old worktrees",
+          detail: "A week after their chat is deleted, if nothing changed.",
           keywords: "remove delete automatic old worktree disk space clean up",
         },
         {
@@ -65,7 +64,8 @@ export const chatPage = {
         {
           id: "worktree-list",
           label: "Worktrees on disk",
-          detail: "Removing one saves its work first, but not files Git ignores.",
+          detail:
+            "Removing one saves its work first, but not files Git ignores or its database copies.",
           keywords: "worktree list size space clean up remove restore bring back deleted",
         },
       ],

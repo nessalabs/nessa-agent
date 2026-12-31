@@ -38,13 +38,13 @@ modelCheck:
 # Removing a kept worktree and bringing it back
 
 A worktree whose chat was deleted while it had work is [kept](own-copies.md). A person can
-remove it. Nessa saves what is in it first, so it can come back.
+remove it, and Nessa does [after a week](old-worktrees.md). It saves what is in it first, so it can come back.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Kept
     Kept --> Aside: moved to Nessa's own place, and Git is told
-    Aside --> Kept: it can't be saved whole, or Nessa stopped
+    Aside --> Kept: it can't be saved whole, it changed while Nessa removed it by itself, or Nessa stopped
     Aside --> Saved: a folder built from what was saved is the same
     Saved --> Kept: Nessa stopped
     Saved --> Clears: the kept record goes
