@@ -143,7 +143,10 @@ export function screenCard(ports: ScreenCardPorts) {
     const wanted = JSON.stringify(card)
     if (wanted === drawn) return Promise.resolve("shown")
     drawn = wanted
-    const done = ports.draw(card)
+    const done = ports.draw(card).then((how) => {
+      if (card && how !== "shown") void step({ kind: "movedOn", number: card.number })
+      return how
+    })
     done.catch((error: unknown) => console.warn("Ask: the card was not drawn", error))
     return done
   }

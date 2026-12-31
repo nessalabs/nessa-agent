@@ -164,6 +164,21 @@ it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async (
   await expect(failing.said(from, { text: "Here" })).rejects.toThrow("no window")
 })
 
+it("[ONSCREEN-039|test|never-shown] marks the host left out are forgotten, and not told of or drawn again", async () => {
+  const { card, drawn } = bench(undefined, true, true, true)
+  const at = { x: 8, y: 9 }
+  await card.said(from, {
+    text: "Here",
+    at,
+    marks: [{ kind: "box", from: at, to: near }],
+  })
+  expect(drawn[0]).toMatchObject({ at, marks: [expect.anything()] })
+  expect(card.shown()).toEqual({ near, text: "Here" })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(drawn).toHaveLength(2)
+  expect(drawn[1]).toEqual({ ...drawn[0], at: undefined, marks: undefined })
+})
+
 it("[ONSCREEN-022|test|reply-gets-the-field] a reply goes to the chat of its turn, by a turn that has the field", async () => {
   const { reply, did, drawn } = bench()
   await reply()
