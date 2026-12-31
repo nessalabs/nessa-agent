@@ -367,3 +367,20 @@ it("[CHATREMIND-006|test|a-split-out-of-sight-stays] leaves a split in a tab tha
   expect(store.getState().workspace.tabLayouts).toEqual(kept)
   await opened.end()
 })
+
+it("[CHATREMIND-007|test|opened-in-a-split-is-seen] takes the card away when its chat is opened beside another", async () => {
+  const opened = await windowWithAChat()
+  const { chat, store, reminders, toasts } = opened
+  await act(async () => {
+    await store.dispatch(openSession({ sessionId: "a" }))
+    await reminders.set(chat.id, 1)
+    await settle()
+  })
+  expect(toasts.state().toasts.map(({ title }) => title)).toEqual(["Reminder"])
+  await act(async () => {
+    store.dispatch(openBeside({ sessionId: chat.id }))
+    await new Promise((drawn) => requestAnimationFrame(drawn))
+  })
+  expect(toasts.state().toasts).toEqual([])
+  await opened.end()
+})

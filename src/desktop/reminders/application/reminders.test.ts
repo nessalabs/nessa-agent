@@ -152,4 +152,14 @@ describe("reminders asked for in the window", () => {
     ])
     expect(store.view().get("a")).toBe(20)
   })
+
+  it("[CHATREMIND-006|test|cleared-elsewhere-first-is-not-set] does not say a reminder is set when another window cleared it before the answer came", async () => {
+    const { store, sent, told } = desk()
+    told("home", 0)
+    const set = store.set("a", 10)
+    told("home", 2)
+    sent[0]?.answer({ kind: "changed", revision: 1 })
+    expect(await set).toBe(false)
+    expect(store.view().has("a")).toBe(false)
+  })
 })

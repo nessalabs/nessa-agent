@@ -32,7 +32,10 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import { selectSession } from "../../workspace/adapters/store/selectors"
+import {
+  selectFocusedSessionId,
+  selectSession,
+} from "../../workspace/adapters/store/selectors"
 import { knownReset } from "../../workspace/model/known-reset"
 import { agentOf } from "../../workspace/model/workspace-index"
 import { drawnConversation, leadOf } from "../adapters/store/project-tabs-root"
@@ -194,10 +197,9 @@ function DueNotices() {
   const resolve = useResolveFailure()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const channels = useWorkspaceSelector((root) => root.workspace.channels)
-  const inFront = useWorkspaceSelector((root) => {
-    const drawn = drawnConversation(root.issues.places)
-    return drawn?.kind === "chat" ? drawn.sessionId : null
-  })
+  const inFront = useWorkspaceSelector((root) =>
+    drawnConversation(root.issues.places) === null ? null : selectFocusedSessionId(root),
+  )
   const now = useNow(5_000)
   const told = useRef(new Map<string, number | null>())
   useEffect(() => {
