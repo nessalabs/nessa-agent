@@ -145,6 +145,7 @@ mod thread_machine_tools;
 mod previews;
 mod provisioning;
 mod references;
+mod reminders;
 
 #[cfg(unix)]
 mod warm_up;

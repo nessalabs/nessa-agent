@@ -1,0 +1,33 @@
+{
+  "NessaReminders": {
+    "entityTypes": {
+      "Person": {
+        "shape": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+      },
+      "Reminders": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner": { "type": "Entity", "name": "Person", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Reminders"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "admittedAs": { "type": "String", "required": true }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

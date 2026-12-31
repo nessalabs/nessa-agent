@@ -28,6 +28,40 @@ const restOnChat = async (page, row, shows = "pull") => {
   await page.locator(`[data-chat-card-row="${shows}"]`).waitFor()
 }
 
+const setAsideSources = [
+  "src/desktop/reminders/",
+  "src/desktop/issues/ui/set-aside.tsx",
+  "src/desktop/issues/ui/project-chats.tsx",
+  "src/desktop/issues/ui/project-chats.css",
+]
+
+const openChatsPage = async (page) => {
+  await advancedMode(page)
+  await issuesLayout(page)
+  await page.locator(".issues-side").getByText("gateway", { exact: true }).first().click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page
+    .getByRole("button", { name: /^Chats/ })
+    .first()
+    .click()
+  await page.locator(".project-chats-item").first().waitFor()
+}
+
+const remindOf = async (page) => {
+  const row = page
+    .locator('.project-chats-group:not([data-group="aside"], [data-group="due"])')
+    .locator(".project-chats-item", { has: page.locator(".project-chats-remind") })
+    .first()
+  await row.hover()
+  await row.getByRole("button", { name: "Remind me" }).click()
+  await page.getByRole("menuitem", { name: "Pick a time…" }).waitFor()
+}
+
+const setAside = async (page, choice) => {
+  await remindOf(page)
+  await page.getByRole("menuitem", { name: choice }).click()
+}
+
 export const screens = [
   {
     name: "chat-card-sidebar",
@@ -61,26 +95,55 @@ export const screens = [
     ],
   },
   {
-    name: "chat-card-chats-page",
+    name: "set-aside-menu",
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1280, height: 800 },
     open: async (page) => {
-      await advancedMode(page)
-      await issuesLayout(page)
-      await page
-        .locator(".issues-side")
-        .getByText("gateway", { exact: true })
-        .first()
-        .click()
-      await page.getByRole("button", { name: "Add", exact: true }).click()
-      await page
-        .getByRole("button", { name: /^Chats/ })
-        .first()
-        .click()
-      await restOnChat(page, '.project-chats-row[data-chat-card="reconnect-storm"]')
+      await openChatsPage(page)
+      await setAside(page, "In an hour")
+      await remindOf(page)
     },
-    sources: [...chatCardSources, "src/desktop/issues/ui/project-chats.tsx"],
+    sources: setAsideSources,
+  },
+  {
+    name: "set-aside-due",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.clock.install()
+      await openChatsPage(page)
+      await setAside(page, "In an hour")
+      await setAside(page, "Tomorrow")
+      await page.clock.fastForward("02:00:00")
+      await page.locator('.project-chats-group[data-group="due"]').waitFor()
+    },
+    sources: setAsideSources,
+  },
+  {
+    name: "set-aside-pick-a-time",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openChatsPage(page)
+      await setAside(page, "Pick a time…")
+      await page.getByRole("dialog", { name: "Remind me" }).waitFor()
+    },
+    sources: setAsideSources,
+  },
+  {
+    name: "set-aside-presets",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openChatsPage(page)
+      await setAside(page, "Edit presets…")
+      await page.getByRole("dialog", { name: "Reminder presets" }).waitFor()
+    },
+    sources: setAsideSources,
   },
   {
     name: "project-app-pane",

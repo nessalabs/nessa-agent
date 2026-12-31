@@ -26,6 +26,7 @@ use crate::reading::{ChatHistory, ChatViews, ReadingArea};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
 use crate::running::RunningArea;
 use crate::sending::{NewChats, Notes, ReplyTimes, SavedStartDoor, SendingArea, Turns};
+use crate::set_aside::SetAside;
 use crate::standings::Standings;
 use crate::step_agents::{StepAgentArea, StepAgentChoices};
 use crate::upkeep::{ChatUpkeep, UpkeepArea};
@@ -48,6 +49,7 @@ pub struct SessionsArea {
     pub attachments: Option<AttachmentService>,
     pub access: Arc<dyn AccessReader>,
     pub clock: Arc<dyn Clock>,
+    pub set_aside: Arc<dyn SetAside>,
 }
 
 impl SessionsArea {
@@ -130,6 +132,7 @@ impl SessionsArea {
             chats,
             turns,
             notes,
+            set_aside: self.set_aside.clone(),
             saved: self.saved.clone(),
         }
     }

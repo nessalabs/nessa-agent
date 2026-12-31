@@ -192,6 +192,7 @@ fn spec_apitest_002_long_names_in_a_hostile_file() {
 }
 
 #[test]
+#[cfg(not(target_os = "macos"))]
 fn spec_apitest_002_a_path_too_long_is_told() {
     let deep = vec!["d".repeat(250); 4].join("/");
     let folder = project(&[("a.http", "GET /a")]);

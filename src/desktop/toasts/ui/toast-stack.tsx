@@ -10,7 +10,7 @@ import "./toast-stack.css"
 
 export interface ToastView {
   readonly id: string
-  readonly mark?: "device"
+  readonly mark?: "device" | "timer"
   readonly title: string
   readonly body?: string
   readonly details?: string

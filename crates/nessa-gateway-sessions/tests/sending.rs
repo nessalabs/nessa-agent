@@ -19,7 +19,8 @@ use nessa_gateway_frame::testing::{
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptSending, StandInDoor, StandInTimes};
 use nessa_gateway_sessions::{
-    Beside, NoConversations, NotRun, ReplyTimes, SavedStartDoor, SendingArea, Shut, Standings,
+    Beside, NoConversations, NotRun, NothingSetAside, ReplyTimes, SavedStartDoor, SendingArea,
+    Shut, Standings,
 };
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::{Applied, SharedRefusal};
@@ -65,6 +66,7 @@ fn setup(door: StandInDoor, standings: Standings) -> Setup {
     let (kept, times) = (Arc::new(KeptSending::default()), StandInTimes::default());
     Setup {
         area: SendingArea {
+            set_aside: Arc::new(NothingSetAside),
             door: door.clone(),
             standings,
             teams: None,
@@ -663,6 +665,7 @@ async fn spec_sessarea_088_an_agent_that_exited_says_how() {
 async fn spec_sessarea_012_no_sending() {
     let none = Arc::new(NoConversations);
     let area = SendingArea {
+        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         standings: standings(Ok(MembershipRole::Admin)),
         teams: None,
