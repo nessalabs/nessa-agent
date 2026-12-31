@@ -51,13 +51,13 @@ function useContents(here: ListHere<Worktrees>, list: Worktrees) {
   useEffect(() => {
     let isOver = false
     const readAll = async () => {
-      for (const { chat, stands } of list.all) {
+      for (const { sessionId, stands } of list.all) {
         if (stands === "removed") continue
         const next = await gateway.current.worktreeSettings
-          .contents(chat)
+          .contents(sessionId)
           .catch(() => "unread" as const)
         if (isOver) return
-        setContents((held) => new Map(held).set(chat, next))
+        setContents((held) => new Map(held).set(sessionId, next))
       }
     }
     void readAll()
@@ -132,24 +132,24 @@ function ReadyRows({
       ) : null}
       {kept.map((one) => (
         <KeptRow
-          key={one.chat}
+          key={one.sessionId}
           here={here}
           list={list}
-          isMoved={movedChat === one.chat}
-          onMove={() => setMovedChat(one.chat)}
+          isMoved={movedChat === one.sessionId}
+          onMove={() => setMovedChat(one.sessionId)}
           worktree={one}
           name={nameOf(one)}
           place={place}
-          contents={contents.get(one.chat)}
+          contents={contents.get(one.sessionId)}
         />
       ))}
       {removed.map((one) => (
         <RemovedRow
-          key={one.chat}
+          key={one.sessionId}
           here={here}
           list={list}
-          isMoved={movedChat === one.chat}
-          onMove={() => setMovedChat(one.chat)}
+          isMoved={movedChat === one.sessionId}
+          onMove={() => setMovedChat(one.sessionId)}
           worktree={one}
           name={nameOf(one)}
           place={place}
@@ -223,7 +223,7 @@ function KeptRow({
   const remove = () => {
     onMove()
     return act(async () => {
-      const outcome = await here.gateways.worktreeSettings.remove(worktree.chat)
+      const outcome = await here.gateways.worktreeSettings.remove(worktree.sessionId)
       return removalWords(outcome)
     })
   }
@@ -231,7 +231,7 @@ function KeptRow({
     <ItemRow
       label={name}
       detail={said ?? [place, keptWords(contents)].filter(Boolean).join(" · ")}
-      data-worktree-kept={worktree.chat}
+      data-worktree-kept={worktree.sessionId}
       control={
         <span
           ref={controls}
@@ -291,7 +291,7 @@ function RemovedRow({
   const restore = () => {
     onMove()
     return act(async () => {
-      const outcome = await here.gateways.worktreeSettings.restore(worktree.chat)
+      const outcome = await here.gateways.worktreeSettings.restore(worktree.sessionId)
       return restoralWords(outcome)
     })
   }
@@ -301,7 +301,7 @@ function RemovedRow({
       detail={
         said ?? [place, removedWords(worktree.removedAtMs)].filter(Boolean).join(" · ")
       }
-      data-worktree-removed={worktree.chat}
+      data-worktree-removed={worktree.sessionId}
       control={
         <span ref={controls} className="settings-worktree-setup-controls">
           <RowAction

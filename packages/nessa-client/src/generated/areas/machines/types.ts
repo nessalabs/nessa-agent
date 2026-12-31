@@ -3308,7 +3308,7 @@ export interface WorktreesListSetupsResult {
 /** A folder Nessa made for one chat. */
 export interface Worktree {
   /** The chat the worktree was made for. */
-  chat: string
+  sessionId: string
   /** The project's folder on this computer. */
   project: string
   /** The branch made for it. */
@@ -3329,7 +3329,7 @@ export interface WorktreesListResult {
 /** Look into the folder of one worktree. */
 export interface WorktreesGetContentsParams {
   /** The chat the worktree was made for. */
-  chat: string
+  sessionId: string
 }
 /** What is in the folder of one worktree. */
 export interface WorktreeContents {
@@ -3342,7 +3342,7 @@ export interface WorktreesRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat the worktree was made for. */
-  chat: string
+  sessionId: string
 }
 /** What became of it. */
 export interface WorktreesRemoveResult {
@@ -3353,7 +3353,7 @@ export interface WorktreesRestoreParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat the worktree was made for. */
-  chat: string
+  sessionId: string
 }
 /** What became of it. */
 export interface WorktreesRestoreResult {

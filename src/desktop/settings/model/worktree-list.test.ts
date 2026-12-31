@@ -15,7 +15,7 @@ import {
 } from "./worktree-list"
 
 const one = (chat: string, stands: Worktree["stands"], removedAtMs?: number) => ({
-  chat,
+  sessionId: chat,
   project: "/code/web",
   folder: `/own/${chat}`,
   stands,
@@ -29,9 +29,9 @@ it("[WTLIST-005|unit|the-newest-removed] shows the ones removed last, and says t
   )
   const all = [one("a", "used"), one("b", "kept"), ...removed]
   const groups = grouped({ all, areMore: false })
-  expect(groups.used.map(({ chat }) => chat)).toEqual(["a"])
-  expect(groups.kept.map(({ chat }) => chat)).toEqual(["b"])
-  expect(groups.removed[0]?.chat).toBe(`gone${MOST_REMOVED_SHOWN}`)
+  expect(groups.used.map(({ sessionId }) => sessionId)).toEqual(["a"])
+  expect(groups.kept.map(({ sessionId }) => sessionId)).toEqual(["b"])
+  expect(groups.removed[0]?.sessionId).toBe(`gone${MOST_REMOVED_SHOWN}`)
   expect(groups.removed).toHaveLength(MOST_REMOVED_SHOWN)
   expect(groups.areMoreRemoved).toBe(true)
   const shown = grouped({ all, areMore: false }, true)

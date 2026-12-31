@@ -169,7 +169,7 @@ export function environmentsFixture(
     project: string,
     stands: Worktree["stands"],
   ): Worktree => ({
-    chat,
+    sessionId: chat,
     project: `/Users/sam/code/${project}`,
     folder: `/Users/sam/.nessa/own-copies/folders/${chat}`,
     stands,
@@ -201,7 +201,7 @@ export function environmentsFixture(
     worktreesOf.set(
       id,
       now.map((each) =>
-        each.chat === chat
+        each.sessionId === chat
           ? { ...each, stands, removedAtMs: Date.UTC(2026, 11, 30, 12) }
           : each,
       ),

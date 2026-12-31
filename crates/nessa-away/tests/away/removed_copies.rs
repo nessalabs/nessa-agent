@@ -617,7 +617,7 @@ async fn spec_wtlist_005_over_the_gateway() {
     let ada = owner(person("ada", "org"));
     let one = |stands: &str| {
         json!({
-            "chat": CHAT,
+            "sessionId": CHAT,
             "project": kept.world.project.canonicalize().unwrap(),
             "branch": BRANCH,
             "folder": kept.folder,
@@ -629,10 +629,10 @@ async fn spec_wtlist_005_over_the_gateway() {
         listed,
         json!({ "items": [one("kept")], "truncated": false })
     );
-    let chat = json!({ "chat": CHAT });
+    let chat = json!({ "sessionId": CHAT });
     let contents = ask::<WorktreesGetContents>(&area, &ada, chat.clone());
     assert!(contents.await.unwrap()["freesBytes"].as_u64().unwrap() > 100_000);
-    let asks = json!({ "requestId": "one", "chat": CHAT });
+    let asks = json!({ "requestId": "one", "sessionId": CHAT });
     let outcome = |outcome: &str| Ok(json!({ "outcome": outcome }));
     let removes = || ask::<WorktreesRemove>(&area, &ada, asks.clone());
     let restores = || ask::<WorktreesRestore>(&area, &ada, asks.clone());
@@ -649,7 +649,7 @@ async fn spec_wtlist_005_over_the_gateway() {
     assert_eq!(listed["items"], json!([one("removed")]));
     assert_eq!(restores().await, outcome("done"));
     assert_eq!(restores().await, outcome("not_removed"));
-    let odd = json!({ "requestId": "one", "chat": "../elsewhere" });
+    let odd = json!({ "requestId": "one", "sessionId": "../elsewhere" });
     let refused = ask::<WorktreesRemove>(&area, &ada, odd).await.unwrap_err();
     assert_eq!(refused.1, "invalid_request");
     assert_eq!(

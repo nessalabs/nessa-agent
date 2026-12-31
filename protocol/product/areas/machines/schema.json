@@ -8212,10 +8212,9 @@
       "additionalProperties": false,
       "description": "A folder Nessa made for one chat.",
       "properties": {
-        "chat": {
+        "sessionId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The chat the worktree was made for."
         },
         "project": {
@@ -8246,7 +8245,7 @@
           "description": "Unix epoch timestamp in milliseconds when it was removed. Only for a removed one."
         }
       },
-      "required": ["chat", "project", "branch", "folder", "stands"]
+      "required": ["sessionId", "project", "branch", "folder", "stands"]
     },
     "WorktreesListResult": {
       "type": "object",
@@ -8275,14 +8274,13 @@
       "additionalProperties": false,
       "description": "Look into the folder of one worktree.",
       "properties": {
-        "chat": {
+        "sessionId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The chat the worktree was made for."
         }
       },
-      "required": ["chat"]
+      "required": ["sessionId"]
     },
     "WorktreeContents": {
       "type": "object",
@@ -8313,14 +8311,13 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "chat": {
+        "sessionId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The chat the worktree was made for."
         }
       },
-      "required": ["requestId", "chat"]
+      "required": ["requestId", "sessionId"]
     },
     "WorktreesRemoveResult": {
       "type": "object",
@@ -8345,14 +8342,13 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "chat": {
+        "sessionId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The chat the worktree was made for."
         }
       },
-      "required": ["requestId", "chat"]
+      "required": ["requestId", "sessionId"]
     },
     "WorktreesRestoreResult": {
       "type": "object",

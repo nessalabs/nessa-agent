@@ -29,8 +29,9 @@ export default story(
     const stands = (chat: string, wanted: string | undefined) =>
       waitFor(
         async () =>
-          (await client.machines.listWorktrees()).items.find((each) => each.chat === chat)
-            ?.stands,
+          (await client.machines.listWorktrees()).items.find(
+            (each) => each.sessionId === chat,
+          )?.stands,
         (now) => now === wanted,
         abort,
         `the worktree to be ${wanted}`,

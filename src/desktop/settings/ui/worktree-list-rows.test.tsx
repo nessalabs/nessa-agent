@@ -15,7 +15,7 @@ import { WorktreeListRows } from "./worktree-list-rows"
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const one = (chat: string, project: string, stands: Worktree["stands"]): Worktree => ({
-  chat,
+  sessionId: chat,
   project,
   folder: `/own/${chat}`,
   stands,
@@ -59,7 +59,7 @@ const stand = (id: string, chat: string, stands: Worktree["stands"]) =>
   kept.set(
     id,
     (kept.get(id) ?? []).map((each) =>
-      each.chat === chat ? one(chat, each.project, stands) : each,
+      each.sessionId === chat ? one(chat, each.project, stands) : each,
     ),
   )
 

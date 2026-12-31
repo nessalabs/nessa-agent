@@ -6,7 +6,7 @@ export type Removal = "done" | "not_kept" | HeldBy
 export type Restoral = "done" | "not_removed" | "no_project" | "folder_taken"
 
 export interface Worktree {
-  readonly chat: string
+  readonly sessionId: string
   readonly project: string
   readonly folder: string
   readonly stands: "used" | "kept" | "removed"
@@ -69,8 +69,8 @@ export function usedWords(
 ): string {
   const many = used.length === 1 ? "1 worktree" : `${used.length} worktrees`
   let total = 0
-  for (const { chat } of used) {
-    const known = contents.get(chat)
+  for (const { sessionId } of used) {
+    const known = contents.get(sessionId)
     if (known === undefined || known === "unread") return many
     total += known.freesBytes ?? 0
   }

@@ -4351,7 +4351,7 @@ pub struct WorktreesListSetupsResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Worktree {
-    pub chat: String,
+    pub session_id: String,
     pub project: String,
     pub branch: String,
     pub folder: String,
@@ -4368,7 +4368,7 @@ pub struct WorktreesListResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreesGetContentsParams {
-    pub chat: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4382,7 +4382,7 @@ pub struct WorktreeContents {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreesRemoveParams {
     pub request_id: String,
-    pub chat: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4393,7 +4393,7 @@ pub struct WorktreesRemoveResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreesRestoreParams {
     pub request_id: String,
-    pub chat: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

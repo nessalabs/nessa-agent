@@ -592,7 +592,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
   Worktree:
-    '{"type":["object"],"additionalProperties":false,"properties":{"chat":{"type":["string"],"minLength":1,"maxLength":128},"project":{"type":["string"],"minLength":1,"maxLength":4096},"branch":{"type":["string"],"minLength":1,"maxLength":1024},"folder":{"type":["string"],"minLength":1,"maxLength":4096},"stands":{"$ref":"WorktreeStands"},"removedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["chat","project","branch","folder","stands"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"project":{"type":["string"],"minLength":1,"maxLength":4096},"branch":{"type":["string"],"minLength":1,"maxLength":1024},"folder":{"type":["string"],"minLength":1,"maxLength":4096},"stands":{"$ref":"WorktreeStands"},"removedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["sessionId","project","branch","folder","stands"]}',
   WorktreeContents:
     '{"type":["object"],"additionalProperties":false,"properties":{"freesBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"heldBy":{"$ref":"WorktreeHeldBy"}},"required":[]}',
   WorktreeHeldBy:

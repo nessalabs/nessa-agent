@@ -13,9 +13,9 @@ export interface WorktreeSettingsGateway {
   setups(): Promise<RepositorySetups>
   setSetup(setup: RepositorySetup): Promise<void>
   worktrees(): Promise<Worktrees>
-  contents(chat: string): Promise<WorktreeContents>
-  remove(chat: string): Promise<Removal>
-  restore(chat: string): Promise<Restoral>
+  contents(sessionId: string): Promise<WorktreeContents>
+  remove(sessionId: string): Promise<Removal>
+  restore(sessionId: string): Promise<Restoral>
 }
 
 export function worktreeSettingsGateway(
@@ -40,14 +40,15 @@ export function worktreeSettingsGateway(
       const { items, truncated } = await (await connected()).machines.listWorktrees()
       return { all: items, areMore: truncated }
     },
-    contents: async (chat) => (await connected()).machines.getWorktreeContents({ chat }),
-    async remove(chat) {
+    contents: async (sessionId) =>
+      (await connected()).machines.getWorktreeContents({ sessionId }),
+    async remove(sessionId) {
       const { machines } = await connected()
-      return (await machines.removeWorktree({ chat })).outcome
+      return (await machines.removeWorktree({ sessionId })).outcome
     },
-    async restore(chat) {
+    async restore(sessionId) {
       const { machines } = await connected()
-      return (await machines.restoreWorktree({ chat })).outcome
+      return (await machines.restoreWorktree({ sessionId })).outcome
     },
   }
 }

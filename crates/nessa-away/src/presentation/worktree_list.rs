@@ -65,7 +65,7 @@ fn listed(CopyListed { copy, stands }: CopyListed) -> Worktree {
         CopyStands::Removed { at_ms } => (WorktreeStands::Removed, Some(at_ms)),
     };
     Worktree {
-        chat: copy.chat,
+        session_id: copy.chat,
         project: copy.project.to_string_lossy().into_owned(),
         branch: copy.branch,
         folder: copy.folder.to_string_lossy().into_owned(),
@@ -99,7 +99,7 @@ impl Handle<WorktreesGetContents> for WorktreeListArea {
         _: &Caller,
         params: WorktreesGetContentsParams,
     ) -> Result<WorktreeContents, Refused<WorktreesGetContentsError>> {
-        let chat = chat_of("look", &params.chat)?;
+        let chat = chat_of("look", &params.session_id)?;
         match self.copies.look_into(&chat).await {
             Ok(Some(look)) => Ok(WorktreeContents {
                 frees_bytes: Some(look.frees_bytes),
@@ -121,7 +121,7 @@ impl Handle<WorktreesRemove> for WorktreeListArea {
         caller: &Caller,
         params: WorktreesRemoveParams,
     ) -> Result<WorktreesRemoveResult, Refused<WorktreesRemoveError>> {
-        let chat = chat_of(&params.request_id, &params.chat)?;
+        let chat = chat_of(&params.request_id, &params.session_id)?;
         let who = caller.principal().as_str();
         let outcome = match self.copies.clear_kept(&chat, who).await {
             Ok(()) => WorktreeRemoval::Done,
@@ -147,7 +147,7 @@ impl Handle<WorktreesRestore> for WorktreeListArea {
         caller: &Caller,
         params: WorktreesRestoreParams,
     ) -> Result<WorktreesRestoreResult, Refused<WorktreesRestoreError>> {
-        let chat = chat_of(&params.request_id, &params.chat)?;
+        let chat = chat_of(&params.request_id, &params.session_id)?;
         let who = caller.principal().as_str();
         let outcome = match self.copies.bring_back(&chat, who).await {
             Ok(()) => WorktreeRestoral::Done,
