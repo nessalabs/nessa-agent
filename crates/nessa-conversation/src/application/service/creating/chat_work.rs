@@ -18,7 +18,7 @@ impl ConversationService {
     ) -> Result<Option<WorkStanding>, ConversationError> {
         self.owner_asks(id, caller).await?;
         match self.inner.environment.working_copies() {
-            Some(copies) if !self.works_elsewhere(id)? => copies.work(self.thread_family(id)).await,
+            Some(copies) if !self.works_elsewhere(id)? => copies.work(self.copy_holder(id)?).await,
             _ => Ok(None),
         }
     }
@@ -48,11 +48,11 @@ impl ConversationService {
         let _threads = self.thread_admission(id).await;
         let _admission = self.admit().await?;
         self.owner_asks(id, caller).await?;
-        let family = self.thread_family(id);
-        let chats = self.all_in(&family, id)?;
+        let holder = self.copy_holder(id)?;
+        let chats = self.all_in(&holder, id)?;
         let _held = self.nothing_starts_in(&chats).await?;
         self.owner_asks(id, caller).await?;
-        self.still_stands(&family).await?;
+        self.still_stands(&holder).await?;
         let copies = match self.inner.environment.working_copies() {
             Some(copies) if !self.works_elsewhere(id)? => copies,
             _ => return Ok(WorkOutcome::NoWorktree),
@@ -64,7 +64,7 @@ impl ConversationService {
         }
         copies
             .change_work(AskForWork {
-                chat: family,
+                chat: holder,
                 change,
                 initiator: caller.principal_id.as_str().to_owned(),
             })
@@ -94,8 +94,8 @@ impl ConversationService {
         let Some(machines) = self.inner.environment.other_machines() else {
             return Ok(false);
         };
-        let family = self.thread_family(id);
-        Ok(machines.own_folder(id)?.is_some() || machines.own_folder(&family)?.is_some())
+        let holder = self.copy_holder(id)?;
+        Ok(machines.own_folder(id)?.is_some() || machines.own_folder(&holder)?.is_some())
     }
 
     async fn nothing_starts_in(
@@ -116,16 +116,16 @@ impl ConversationService {
 
     fn all_in(
         &self,
-        family: &ConversationId,
+        holder: &ConversationId,
         id: &ConversationId,
     ) -> Result<Vec<ConversationId>, ConversationError> {
-        let mut chats = vec![family.clone(), id.clone()];
+        let mut chats = vec![holder.clone(), id.clone()];
         let threads = self
             .inner
             .ownership
             .as_ref()
             .map(|owned| &owned.coordinator);
-        let session = conversation_session(family);
+        let session = conversation_session(holder);
         let first = threads.and_then(|threads| threads.active_lifetime_for_session(&session));
         let mut waiting: Vec<_> = first.into_iter().collect();
         while let (Some(threads), Some(parent)) = (threads, waiting.pop()) {
@@ -136,7 +136,10 @@ impl ConversationService {
                     .map_err(|_| ConversationError::Unavailable)?;
                 for child in page.children {
                     let id = ConversationId::new(child.session.as_str());
-                    chats.push(id.map_err(|_| ConversationError::Unavailable)?);
+                    let id = id.map_err(|_| ConversationError::Unavailable)?;
+                    if self.copy_holder(&id)? == *holder {
+                        chats.push(id);
+                    }
                     waiting.push(child.lifetime);
                 }
                 match page.next {

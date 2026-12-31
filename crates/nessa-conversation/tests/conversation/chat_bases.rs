@@ -283,6 +283,7 @@ async fn spec_chatbase_006_a_copy_left_from_a_chat_that_was_not_made() {
             chat: chat.clone(),
             folder: None,
             base: from("main", true).base,
+            about: None,
             initiator: "person".into(),
         };
         gateway.copies.start(left).await.unwrap();

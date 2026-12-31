@@ -4,7 +4,7 @@ use crate::{
     domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
 };
 use nessa_timer::clock;
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 use tokio::sync::OwnedMutexGuard;
 
 const MOST_TRIES: usize = 3;
@@ -401,6 +401,18 @@ impl OwnCopies {
         tree_of(self.worktrees.combine(&copy.project, merge).await?)
     }
 
+    async fn where_it_goes<'a>(&self, copy: &'a OwnCopy) -> Result<&'a Path, AwayError> {
+        let trees = &self.worktrees;
+        if let Some(folder) = &copy.begun_in {
+            if trees.is_there(folder).await?
+                && trees.branch_there(folder).await?.as_ref() == Some(&copy.from)
+            {
+                return Ok(folder);
+            }
+        }
+        Ok(&copy.project)
+    }
+
     async fn land(
         &self,
         copy: &mut OwnCopy,
@@ -410,10 +422,9 @@ impl OwnCopies {
         who: &str,
     ) -> Result<bool, NotDone> {
         let known = self.writes_down(copy, kind, (tip, after), who)?;
-        let moved = self
-            .worktrees
-            .move_branch(&copy.project, &copy.from, tip, after)
-            .await?;
+        let there = self.where_it_goes(copy).await?;
+        let trees = &self.worktrees;
+        let moved = trees.move_branch(there, &copy.from, tip, after).await?;
         if moved == Moved::There {
             self.notes_down(copy, after).map_err(NotDone::Unrecorded)?;
             return Ok(true);

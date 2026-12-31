@@ -19,8 +19,8 @@ use nessa_conversation::application::{
     SubmittedMessage, VoiceRead, VoiceReadAnswer,
 };
 use nessa_conversation::domain::{
-    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
-    ReplyStyleSettings, StyleRole,
+    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelSwitch, ChannelTwin, ProfileId,
+    ReplyStyle, ReplyStyleSettings, StyleRole,
 };
 use nessa_product_values::shapes::{ProjectErrorCode, SessionErrorCode};
 use nessa_product_values::Applied;
@@ -377,10 +377,11 @@ impl KeptProjects for NoConversations {
         Err(NOT_DONE)
     }
 
-    async fn set_coordinator(
+    async fn set_switch(
         &self,
         _: &ConversationCaller,
         _: &ChannelId,
+        _: ChannelSwitch,
         _: bool,
     ) -> Result<PlacedChannel, NotDone> {
         Err(NOT_DONE)

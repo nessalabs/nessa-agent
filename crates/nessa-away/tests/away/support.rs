@@ -117,7 +117,7 @@ impl Far {
                     "name": params["name"], "folder": params["folder"], "folderMade": false,
                     "agent": params["agent"], "model": params["model"],
                     "approvalMode": params["approvalMode"], "notes": "", "createdAtMs": 1,
-                    "coordinatorSessionId": null, "coordinatorOn": false,
+                    "coordinatorSessionId": null, "coordinatorOn": false, "ownBranches": true,
                     "place": {"revision": 1, "homeBox": null, "twins": []}, "twinOf": null,
                 }})
             }

@@ -62,6 +62,7 @@ pub mod names {
     pub const PROJECTS_CREATE: &str = "projects.create";
     pub const PROJECTS_LIST: &str = "projects.list";
     pub const PROJECTS_SET_COORDINATOR: &str = "projects.setCoordinator";
+    pub const PROJECTS_SET_OWN_BRANCHES: &str = "projects.setOwnBranches";
     pub const PROJECTS_SET_DEFAULTS: &str = "projects.setDefaults";
     pub const PROJECTS_SET_HOME: &str = "projects.setHome";
     pub const PROJECTS_PACK_FOLDER: &str = "projects.packFolder";
@@ -165,6 +166,7 @@ pub mod names {
         PROJECTS_CREATE,
         PROJECTS_LIST,
         PROJECTS_SET_COORDINATOR,
+        PROJECTS_SET_OWN_BRANCHES,
         PROJECTS_SET_DEFAULTS,
         PROJECTS_SET_HOME,
         PROJECTS_PACK_FOLDER,
@@ -2581,6 +2583,26 @@ impl ReadBack for ProjectsSetCoordinatorError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectsSetOwnBranchesError {
+    OwnerRequired,
+}
+impl ErrorCode for ProjectsSetOwnBranchesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OwnerRequired => "owner_required",
+        }
+    }
+}
+impl ReadBack for ProjectsSetOwnBranchesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "owner_required" => Some(Self::OwnerRequired),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectsSetDefaultsError {
     OwnerRequired,
 }
@@ -4986,6 +5008,17 @@ impl Method for ProjectsSetCoordinator {
     type Params = shapes::ProjectsSetCoordinatorParams;
     type Answer = shapes::ProjectsSetCoordinatorResult;
     type Error = ProjectsSetCoordinatorError;
+}
+pub struct ProjectsSetOwnBranches;
+impl Method for ProjectsSetOwnBranches {
+    const NAME: &'static str = names::PROJECTS_SET_OWN_BRANCHES;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectsSetOwnBranchesParams;
+    type Answer = shapes::ProjectsSetOwnBranchesResult;
+    type Error = ProjectsSetOwnBranchesError;
 }
 pub struct ProjectsSetDefaults;
 impl Method for ProjectsSetDefaults {

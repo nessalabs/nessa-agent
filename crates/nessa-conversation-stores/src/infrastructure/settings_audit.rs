@@ -56,6 +56,15 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
             json!({ "server": server }),
             json!({ "before": "always_allowed", "requested": "ask" }),
         ),
+        SettingsChange::OwnBranches {
+            channel,
+            before,
+            after,
+        } => (
+            "own_branches",
+            json!({ "channelId": channel.as_str() }),
+            json!({ "before": { "on": before }, "requested": { "on": after } }),
+        ),
         SettingsChange::ChannelCoordinator {
             channel,
             before,
@@ -179,6 +188,7 @@ fn fact(record: &SettingsAuditRecord) -> Fact {
     };
     let (setting, channel) = match &record.change {
         SettingsChange::AppUntrust { .. } => ("app_untrust", None),
+        SettingsChange::OwnBranches { channel, .. } => ("own_branches", Some(channel)),
         SettingsChange::ChannelCoordinator { channel, .. } => {
             ("channel_coordinator", Some(channel))
         }

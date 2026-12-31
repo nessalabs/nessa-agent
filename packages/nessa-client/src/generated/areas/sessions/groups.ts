@@ -80,6 +80,7 @@ export const areaProductGroups = {
     create: "projects.create",
     list: "projects.list",
     setCoordinator: "projects.setCoordinator",
+    setOwnBranches: "projects.setOwnBranches",
     setDefaults: "projects.setDefaults",
     setHome: "projects.setHome",
     packFolder: "projects.packFolder",

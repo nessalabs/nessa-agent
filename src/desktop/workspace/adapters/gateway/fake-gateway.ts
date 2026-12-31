@@ -698,6 +698,7 @@ export function fakeGateway(
         notes: params.notes ?? "",
         coordinatorSessionId: null,
         coordinatorOn: params.coordinator ?? true,
+        ownBranches: true,
         place: { revision: 0, homeBox: null, twins: [] },
         twinOf: null,
         createdAtMs: channels.length + 1,

@@ -44,9 +44,10 @@ impl ChannelStore for ChannelLookup {
     fn remove(&self, _: &ChannelId) -> ConversationFuture<'_, bool> {
         panic!("lookup fixture cannot delete")
     }
-    fn set_coordinator_on(
+    fn set_switch(
         &self,
         _: &ChannelId,
+        _: crate::domain::ChannelSwitch,
         _: bool,
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot write")

@@ -94,6 +94,7 @@ export const methodErrorEnums = {
     "projects.packFolder",
     "projects.readFolderPack",
     "projects.setCoordinator",
+    "projects.setOwnBranches",
     "projects.setDefaults",
     "projects.setHome",
     "projects.writeFolderPack",

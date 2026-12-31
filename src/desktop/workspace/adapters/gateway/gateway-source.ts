@@ -56,6 +56,7 @@ import {
   type DescribedStamp,
 } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
+import { aboutOf } from "../../model/chat-base"
 import { usableSelection } from "../../model/model-choice"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
@@ -1670,7 +1671,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               model: model.modelId,
               ...(access ? { approvalMode: access } : {}),
               ...(channelId ? { projectId: channelId } : {}),
-              ...(base ? { base } : {}),
+              ...(base ? { base: { ...base, ...aboutOf(text) } } : {}),
             })
           })
           notCreated.delete(sessionId)

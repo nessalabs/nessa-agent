@@ -189,6 +189,7 @@ pub struct Channel {
     created_at_ms: u64,
     twin_of: Option<TwinOf>,
     coordinator_on: bool,
+    own_branches: bool,
     made_for: Option<PrincipalId>,
 }
 
@@ -239,6 +240,7 @@ impl Channel {
             created_at_ms,
             twin_of: None,
             coordinator_on: true,
+            own_branches: true,
             made_for: None,
         })
     }
@@ -288,6 +290,22 @@ impl Channel {
     pub fn with_coordinator_on(&self, on: bool) -> Self {
         Self {
             coordinator_on: on,
+            ..self.clone()
+        }
+    }
+    pub fn switched(&self, switch: ChannelSwitch) -> bool {
+        match switch {
+            ChannelSwitch::Coordinator => self.coordinator_on(),
+            ChannelSwitch::OwnBranches => self.own_branches(),
+        }
+    }
+    pub fn own_branches(&self) -> bool {
+        self.own_branches && !self.id.is_default()
+    }
+    #[must_use]
+    pub fn with_own_branches(&self, on: bool) -> Self {
+        Self {
+            own_branches: on,
             ..self.clone()
         }
     }
@@ -363,6 +381,12 @@ impl Channel {
         }
         text
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelSwitch {
+    Coordinator,
+    OwnBranches,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

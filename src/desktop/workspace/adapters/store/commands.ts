@@ -176,6 +176,7 @@ export {
   readStepAgents,
   removeChannelResource,
   setChannelDefaults,
+  setOwnBranches,
   setStepAgents,
   transferChannelOwner,
   watchChannelDrops,

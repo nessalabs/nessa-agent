@@ -4321,12 +4321,13 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
         self.inner.set_defaults(channel, agent, model)
     }
 
-    fn set_coordinator_on(
+    fn set_switch(
         &self,
         channel: &nessa_conversation::domain::ChannelId,
+        switch: nessa_conversation::domain::ChannelSwitch,
         on: bool,
     ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
-        self.inner.set_coordinator_on(channel, on)
+        self.inner.set_switch(channel, switch, on)
     }
 
     fn channel_place(

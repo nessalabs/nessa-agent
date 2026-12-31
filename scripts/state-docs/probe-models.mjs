@@ -94,6 +94,7 @@ import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as threadPlaces } from "./probes/thread-places.mjs"
 import { probes as removedCopies } from "./probes/removed-copies.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
@@ -321,6 +322,7 @@ const probes = [
   ...awayPlace,
   ...ownCopies,
   ...placeByItself,
+  ...threadPlaces,
   ...removedCopies,
   ...sharedFiles,
   ...worktreeSetup,

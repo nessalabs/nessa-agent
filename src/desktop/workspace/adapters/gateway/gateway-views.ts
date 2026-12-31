@@ -202,6 +202,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
       ? { coordinatorConversationId: wire.coordinatorSessionId }
       : {}),
     coordinatorOn: wire.coordinatorOn,
+    ownBranches: wire.ownBranches,
   }
   const place = {
     place: {

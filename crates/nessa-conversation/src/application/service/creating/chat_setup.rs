@@ -28,7 +28,7 @@ impl ConversationService {
 
     fn setup_now(&self, id: &ConversationId) -> Result<Option<ChatSetup>, ConversationError> {
         match self.setups_of(id)? {
-            Some(setups) => setups.stands(&self.thread_family(id)),
+            Some(setups) => setups.stands(&self.copy_holder(id)?),
             None => Ok(None),
         }
     }
@@ -54,7 +54,7 @@ impl ConversationService {
             let Some(setups) = service.setups_of(&id)? else {
                 return Ok(SetupOutcome::NothingToAsk);
             };
-            let chat = service.thread_family(&id);
+            let chat = service.copy_holder(&id)?;
             let initiator = caller.principal_id.as_str().to_owned();
             match step {
                 SetupChange::Answer { commands, allows } => {
@@ -79,7 +79,7 @@ impl ConversationService {
         longest: Duration,
     ) -> Result<Option<ChatSetup>, ConversationError> {
         match self.setups_of(id)? {
-            Some(setups) => setups.wait(self.thread_family(id), longest).await,
+            Some(setups) => setups.wait(self.copy_holder(id)?, longest).await,
             None => Ok(None),
         }
     }

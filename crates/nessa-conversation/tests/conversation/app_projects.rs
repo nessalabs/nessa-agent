@@ -195,7 +195,12 @@ impl Chats {
     async fn switches(&self, project: &Channel) -> bool {
         self.fixture
             .service
-            .set_channel_coordinator(&caller(APP, "switch"), project.id(), true)
+            .set_channel_switch(
+                &caller(APP, "switch"),
+                project.id(),
+                crate::domain::ChannelSwitch::Coordinator,
+                true,
+            )
             .await
             .is_ok()
     }

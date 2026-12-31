@@ -861,6 +861,12 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: ["owner_required"],
   },
+  "projects.setOwnBranches": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["owner_required"],
+  },
   "projects.setDefaults": {
     changes: true,
     repeat: "once",

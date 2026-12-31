@@ -20,4 +20,5 @@ mod home_and_sharing;
 mod lifecycle;
 #[cfg(unix)]
 mod linked_folders;
+mod own_branches;
 mod saved_starts;

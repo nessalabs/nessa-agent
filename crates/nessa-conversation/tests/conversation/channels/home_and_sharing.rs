@@ -155,7 +155,12 @@ async fn spec_noproject_002_no_project_has_no_settings_and_is_not_listed() {
     assert_eq!(
         fixture
             .service
-            .set_channel_coordinator(&who, &none, false)
+            .set_channel_switch(
+                &who,
+                &none,
+                crate::domain::ChannelSwitch::Coordinator,
+                false
+            )
             .await,
         Err(ChannelError::Forbidden)
     );

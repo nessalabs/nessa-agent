@@ -9,7 +9,9 @@ use nessa_conversation::application::{
     PlacedChannel, SeedChunk, SeedState,
 };
 
-use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin};
+use nessa_conversation::domain::{
+    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelSwitch, ChannelTwin,
+};
 use nessa_issues::application::{IssueSources, SourceKind, SourceRefused, SourceView};
 use nessa_issues::domain::{GithubRepo, ProjectId};
 use nessa_session_view::domain::ConversationModelId;
@@ -85,15 +87,19 @@ impl KeptProjects for ServiceProjects {
             .map_err(not_done(names::PROJECTS_GET_ICON))
     }
 
-    async fn set_coordinator(
+    async fn set_switch(
         &self,
         by: &ConversationCaller,
         project: &ChannelId,
+        switch: ChannelSwitch,
         on: bool,
     ) -> Result<PlacedChannel, NotDone> {
-        const METHOD: &str = names::PROJECTS_SET_COORDINATOR;
-        let set = self.0.set_channel_coordinator(by, project, on).await;
-        self.placed(METHOD, set.map_err(not_done(METHOD))?).await
+        let method = match switch {
+            ChannelSwitch::Coordinator => names::PROJECTS_SET_COORDINATOR,
+            ChannelSwitch::OwnBranches => names::PROJECTS_SET_OWN_BRANCHES,
+        };
+        let set = self.0.set_channel_switch(by, project, switch, on).await;
+        self.placed(method, set.map_err(not_done(method))?).await
     }
 
     async fn set_defaults(
