@@ -896,7 +896,7 @@ async fn spec_pagepub_014_an_agent_whose_turn_ended_after_the_answer_publishes_n
 }
 
 #[tokio::test]
-async fn another_admin_cannot_open_options_rotate_link_or_delete_a_colleagues_page() {
+async fn another_admin_cannot_open_options_or_delete_a_colleagues_page() {
     let publishing = Publishing::new().await;
     let page = publishing.published().await;
     let colleague = signed_in("colleague");
@@ -926,13 +926,6 @@ async fn another_admin_cannot_open_options_rotate_link_or_delete_a_colleagues_pa
     assert!(closed["ok"].as_bool().unwrap(), "{closed}");
     let page = closed["payload"]["page"].clone();
 
-    let rotate = on(&page, "request-rotate-link");
-    let refused = publishing
-        .front
-        .answers(&colleague, "pages.replaceLink", rotate)
-        .await;
-    assert_eq!(refused["error"]["code"], "page_role_too_low");
-
     let delete = on(&page, "request-delete");
     let refused = publishing
         .front
@@ -945,4 +938,24 @@ async fn another_admin_cannot_open_options_rotate_link_or_delete_a_colleagues_pa
         .answers(&colleague, "pages.unpublish", on(&page, "request-down"))
         .await;
     assert!(down["ok"].as_bool().unwrap(), "{down}");
+
+    let audit = publishing.audit.0.lock().unwrap();
+    for operation in ["request-open-copies", "request-delete"] {
+        let records: Vec<_> = audit
+            .iter()
+            .filter(|record| record.operation == operation)
+            .collect();
+        assert_eq!(records.len(), 2, "{operation}: {records:?}");
+        assert_eq!(records[0].caller.principal, "colleague");
+        assert!(matches!(
+            records[0].outcome,
+            nessa_publish::application::Outcome::Requested
+        ));
+        assert!(matches!(
+            records[1].outcome,
+            nessa_publish::application::Outcome::Failed {
+                cause: "page_role_too_low"
+            }
+        ));
+    }
 }

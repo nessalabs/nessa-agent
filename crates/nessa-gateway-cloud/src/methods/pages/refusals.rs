@@ -14,8 +14,8 @@ pub(super) fn own(code: PageErrorCode) -> Refusal {
     Refusal::own(code.as_str())
 }
 
-pub(super) fn refused_before(problem: PageProblem) -> Refusal {
-    match &problem {
+pub(super) fn refused(problem: PageProblem) -> Refusal {
+    let refusal = match &problem {
         PageProblem::InvalidRequest => Refusal::INVALID,
         PageProblem::TurnEnded => Refusal::shared(SharedRefusal::Unavailable),
         PageProblem::LimitReached(limit) => limit_reached(*limit),
@@ -24,11 +24,8 @@ pub(super) fn refused_before(problem: PageProblem) -> Refusal {
             Refusal::own(problem.cause()).with(Some(elsewhere(now)))
         }
         _ => Refusal::own(problem.cause()),
-    }
-}
-
-pub(super) fn refused(problem: PageProblem) -> Refusal {
-    refused_before(problem).perhaps_done()
+    };
+    refusal.perhaps_done()
 }
 
 pub(super) fn not_built(problem: BuildersProblem) -> Refusal {
