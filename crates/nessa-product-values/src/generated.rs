@@ -97,6 +97,8 @@ impl ProductLane {
             | "artifacts.delete"
             | "artifacts.linkSession"
             | "artifacts.unlinkSession"
+            | "keptPages.add"
+            | "keptPages.remove"
             | "folders.create"
             | "folders.rename"
             | "folders.move"

@@ -13,6 +13,13 @@
       "client": "artifacts",
       "permission": "artifacts"
     },
+    "keptPages": {
+      "one": "keptPage",
+      "many": "keptPages",
+      "area": "work",
+      "client": "artifacts",
+      "permission": "artifacts"
+    },
     "issues": {
       "one": "issue",
       "many": "issues",
@@ -119,6 +126,24 @@
       "client": "artifacts.follow",
       "permission": "artifacts.read",
       "right": "artifacts.read"
+    },
+    "keptPages.add": {
+      "area": "work",
+      "client": "artifacts.addKeptPage",
+      "permission": "artifacts.read",
+      "right": null
+    },
+    "keptPages.remove": {
+      "area": "work",
+      "client": "artifacts.removeKeptPage",
+      "permission": "artifacts.read",
+      "right": null
+    },
+    "keptPages.follow": {
+      "area": "work",
+      "client": "artifacts.followKeptPages",
+      "permission": "artifacts.read",
+      "right": null
     },
     "artifacts.get": {
       "area": "work",

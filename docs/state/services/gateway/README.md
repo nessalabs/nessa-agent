@@ -143,6 +143,7 @@ models link back to the source that owns those decisions.
 - [Read, ask and send one change](follow-batch.md) (proposed)
 - [Repeat deletions after a restore](artifact-restore.md) (proposed)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
+- [Keep an agent's page in the panel](kept-pages.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 - [Find each agent's program on this computer](agent-runtimes/host-agent-runtimes.md) (proposed, #2109)

@@ -53,6 +53,8 @@ async function openMessageCards(page) {
 
 const pageCardSources = [
   "src/conversation/ui/page-card.",
+  "src/conversation/ui/use-live-page.",
+  "src/conversation/ui/use-kept-pages.",
   "src/conversation/ui/view-actions.",
   "src/desktop/widgets/app/ui/agent-page",
 ]
@@ -1357,17 +1359,35 @@ export const screens = [
       "src/conversation/model/view-timer.ts",
     ],
   })),
-  ...["shown", "long", "stopped", "refused", "took-keys", "answered"].map((state) => ({
-    name: `panel-page-${state}`,
-    page: `/tray-preview.html?page=${state}`,
-    ready: "[data-view]",
-    size: { width: 420, height: 520 },
+  ...["shown", "stopped", "refused", "long", "not-closed", "resting"].map((state) => ({
+    name: `panel-kept-page-${state}`,
+    page: `/tray-preview.html?kept=${state}`,
+    ready:
+      state === "resting"
+        ? "[data-kept-page] [role=tab]"
+        : "[data-kept-page] [data-page]",
+    size: { width: 420, height: 760 },
     sources: [
+      "src/panel/fixture/kept-page-preview.tsx",
       "src/panel/fixture/page-preview.tsx",
-      "src/panel/fixture/chat-preview.tsx",
+      "src/panel/ui/kept-page-tab.",
+      "src/conversation/ui/kept-page.",
       ...pageCardSources,
     ],
   })),
+  ...["shown", "long", "kept", "full", "stopped", "refused", "took-keys", "answered"].map(
+    (state) => ({
+      name: `panel-page-${state}`,
+      page: `/tray-preview.html?page=${state}`,
+      ready: "[data-view]",
+      size: { width: 420, height: 520 },
+      sources: [
+        "src/panel/fixture/page-preview.tsx",
+        "src/panel/fixture/chat-preview.tsx",
+        ...pageCardSources,
+      ],
+    }),
+  ),
   ...["waiting", "screening"].map((state) => ({
     name: `panel-ask-${state}`,
     page: `/tray-preview.html?ask=${state}`,

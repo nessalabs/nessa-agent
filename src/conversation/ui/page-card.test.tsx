@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createLivePage, type LivePage } from "../application/live-page"
 import type { AgentView } from "../model/agent-view"
 import { AgentViewCard } from "./agent-view"
-import { AgentPagesProvider, type PageFrame } from "./page-card"
+import { AgentPagesProvider, type PageFrame } from "./use-live-page"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -118,7 +118,7 @@ it("opens again after its card left the screen and came back (CHATVIEW-022)", as
 
 it("offers Try again for a page that stopped, and draws nothing until then (PANELWATCH-003)", async () => {
   const view = pageView("Tempo")
-  const live = createLivePage(undefined, [`${view.viewId}:${view.page?.file?.digest}`])
+  const live = createLivePage(undefined, [`art-1:${view.page?.file?.digest}`])
   await show(live, view)
   expect(frames()).toEqual([])
   expect(card("Tempo")?.textContent).toContain("This page stopped responding")
@@ -208,9 +208,7 @@ it("closes a page that keeps taking the keyboard, says why, and opens it again o
   await show(live, pageView("Tempo"))
   await act(async () => host.querySelector<HTMLElement>("[data-frame]")?.click())
   expect(frames()).toEqual([])
-  expect(card("Tempo")?.textContent).toContain(
-    "Closed because it kept taking the keyboard",
-  )
+  expect(card("Tempo")?.textContent).toContain("It kept taking the keyboard")
   await press("Tempo", "Open")
   expect(frames()).toEqual(["Tempo"])
   expect(card("Tempo")?.textContent).not.toContain("Closed because")

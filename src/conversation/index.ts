@@ -186,7 +186,15 @@ export {
   type PageFrame,
   type PageLeft,
   type PageReader,
-} from "./ui/page-card"
+} from "./ui/use-live-page"
+export { KeptPageView } from "./ui/kept-page"
+export { useKeptPages } from "./ui/use-kept-pages"
+export {
+  createKeptPages,
+  type KeptPage,
+  type KeptPages,
+  type KeptPagesSource,
+} from "./application/kept-pages"
 export {
   createLivePage,
   type DrawAnswer,

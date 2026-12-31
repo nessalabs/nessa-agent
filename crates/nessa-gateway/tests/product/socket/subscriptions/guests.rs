@@ -605,6 +605,45 @@ async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
 }
 
 #[tokio::test]
+async fn spec_chatview_027_a_guest_keeps_and_follows_no_pages() {
+    let (_store, chat_parts, built_artifacts) =
+        crate::conversation_test_support::memory_chat_artifacts_wiring();
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked_with_wiring(|_, _, wiring| {
+        wiring.chat_parts = Some(chat_parts);
+    })
+    .await;
+    let state = state.with_artifacts(built_artifacts.get());
+    let state = crate::product::library_door::tests::with_library_areas(state);
+    let state = crate::product::library_door::tests::with_work_follows(state, None);
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let statement = org.session(&key, state.clock.unix_milliseconds(), 1);
+    assert_eq!(guest.authenticate(&statement).await["ok"], true);
+    let artifact = "0123456789abcdef0123456789abcdef";
+    for (method, ask) in [
+        (
+            "keptPages.add",
+            json!({"requestId": "kept", "artifactId": artifact, "version": 1, "title": "Tempo"}),
+        ),
+        ("keptPages.remove", json!({"requestId": "kept", "artifactId": artifact})),
+    ] {
+        let answer = guest.call(method, ask).await.unwrap();
+        assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
+    }
+    let told = guest
+        .first_told("keptPages.follow", json!({"followId": "kept"}))
+        .await;
+    assert_eq!(refusal(&told), "not_allowed");
+}
+
+#[tokio::test]
 async fn spec_follow_033_a_quiet_view_ends_within_a_minute_of_its_share() {
     let Linked {
         fixture,

@@ -13,6 +13,7 @@ import { ClockProvider, monotonicElapsed } from "./clock"
 import {
   AgentPagesProvider,
   ClipboardProvider,
+  createKeptPages,
   createLivePage,
   createMessageEdits,
   HeldFilesProvider,
@@ -130,6 +131,7 @@ const pagesWith = (live: LivePage): AgentPages | undefined =>
     live,
     Frame: agentPageFrame(sandbox),
     read: pageReads(dependencies.conversation),
+    kept: createKeptPages(dependencies.keptPages),
   }
 
 async function pagesOf(): Promise<AgentPages | undefined> {
