@@ -43,11 +43,21 @@ spec:
                   fieldPath: metadata.name
             - name: NESSA_DISABLE_SHARED_DOCS_MIRRORING
               value: "yes"
-            - name: NESSA_DATABASE_URL
+            - name: NESSA_DEPLOYMENT_DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: cell-postgres-secret
                   key: database-url
+            - name: NESSA_DEPLOYMENT_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NESSA_REPLICA_SLOT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NESSA_WORKLOAD_IDENTITY_DIR
+              value: "/var/lib/nessa/workload"
             - name: NESSA_ARTIFACT_BUCKET
               valueFrom:
                 configMapKeyRef:
@@ -63,6 +73,10 @@ spec:
                 configMapKeyRef:
                   name: cell-storage-config
                   key: artifact-prefix
+          volumeMounts:
+            - name: workload-identity
+              mountPath: /var/lib/nessa/workload
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /health
@@ -88,3 +102,8 @@ spec:
             limits:
               cpu: "2000m"
               memory: "4Gi"
+      volumes:
+        - name: workload-identity
+          secret:
+            secretName: cell-workload-identity
+            defaultMode: 0400

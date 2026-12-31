@@ -1118,8 +1118,8 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
         )
         .await;
     assert_eq!(structured(&edited)["version"], 2);
-    for blob in bytes.list().await.unwrap() {
-        bytes.remove(blob).await.unwrap();
+    for entry in bytes.list().await.unwrap() {
+        bytes.remove(entry.blob).await.unwrap();
     }
     let lost = say(
         "reply",
