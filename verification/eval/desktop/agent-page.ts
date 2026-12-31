@@ -37,6 +37,9 @@ grab.onclick = () => setTimeout(() =>
   setInterval(() => { field.focus(); window.focus() }, 50), 500)
 </script>`
 
+const refusedToLeave =
+  "The frame attempting navigation of the top-level window is sandboxed"
+
 const isDarkInk = (color: string) => {
   const [lightness = 0] = (color.match(/[\d.]+/g) ?? []).map(Number)
   return color.startsWith("rgb") ? lightness < 128 : lightness < 0.5
@@ -164,7 +167,10 @@ export async function pageShowsAndCannotAct(
     )
     assert.equal(done.turn.press?.action, "done")
     assert.match(replyText(done.turn), /I am done counting\./)
-    assert.deepEqual(errors, [])
+    assert.deepEqual(
+      errors.filter((error) => !error.includes(refusedToLeave)),
+      [],
+    )
   } finally {
     outside.close()
     await chat.close()
