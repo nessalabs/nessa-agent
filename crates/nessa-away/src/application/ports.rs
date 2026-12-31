@@ -245,6 +245,7 @@ pub struct Filling {
 #[async_trait]
 pub trait KeepsRemoved: Send + Sync {
     async fn frees(&self, folder: &Path) -> Result<u64, AwayError>;
+    async fn last_change_ms(&self, folder: &Path) -> Result<u64, AwayError>;
     async fn cannot_be_saved(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
     async fn save_whole(
         &self,
@@ -374,7 +375,7 @@ pub trait CopyRecords: Send + Sync {
     fn remove_removed(&self, chat: &str) -> Result<(), AwayError>;
 }
 
-pub trait SharingChoice: Send + Sync {
+pub trait SavedChoice: Send + Sync {
     fn read(&self) -> Result<Option<bool>, AwayError>;
     fn save(&self, is_on: bool) -> Result<(), AwayError>;
 }

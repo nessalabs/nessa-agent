@@ -11,6 +11,7 @@ export interface Worktree {
   readonly folder: string
   readonly stands: "used" | "kept" | "removed"
   readonly removedAtMs?: number
+  readonly goesAtMs?: number
 }
 
 export interface WorktreeContents {
@@ -56,11 +57,20 @@ export function grouped({ all }: Worktrees, areAllShown = false) {
 
 const keptWhy = "Its chat was deleted"
 
-export function keptWords(contents: WorktreeContents | "unread" | undefined): string {
+const dayWords = (atMs: number, language?: string): string =>
+  new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }).format(atMs)
+
+export function keptWords(
+  contents: WorktreeContents | "unread" | undefined,
+  goesAtMs?: number,
+  language?: string,
+): string {
   if (contents === undefined || contents === "unread") return keptWhy
   const why = contents.heldBy ? heldWords[contents.heldBy] : keptWhy
   const size = contents.freesBytes === undefined ? undefined : bytes(contents.freesBytes)
-  return [why, size].filter(Boolean).join(" · ")
+  const isGoing = goesAtMs !== undefined && !contents.heldBy
+  const when = isGoing ? `goes ${dayWords(goesAtMs, language)}` : undefined
+  return [why, size, when].filter(Boolean).join(" · ")
 }
 
 export function usedWords(
@@ -79,6 +89,5 @@ export function usedWords(
 
 export function removedWords(atMs: number | undefined, language?: string): string {
   if (atMs === undefined) return "Removed"
-  const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" })
-  return `Removed ${day.format(atMs)}`
+  return `Removed ${dayWords(atMs, language)}`
 }

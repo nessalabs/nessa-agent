@@ -646,7 +646,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
   Worktree:
-    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"project":{"type":["string"],"minLength":1,"maxLength":4096},"branch":{"type":["string"],"minLength":1,"maxLength":1024},"folder":{"type":["string"],"minLength":1,"maxLength":4096},"stands":{"$ref":"WorktreeStands"},"removedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["sessionId","project","branch","folder","stands"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"project":{"type":["string"],"minLength":1,"maxLength":4096},"branch":{"type":["string"],"minLength":1,"maxLength":1024},"folder":{"type":["string"],"minLength":1,"maxLength":4096},"stands":{"$ref":"WorktreeStands"},"removedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"goesAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["sessionId","project","branch","folder","stands"]}',
   WorktreeContents:
     '{"type":["object"],"additionalProperties":false,"properties":{"freesBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"heldBy":{"$ref":"WorktreeHeldBy"}},"required":[]}',
   WorktreeHeldBy:
@@ -656,7 +656,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   WorktreeRestoral:
     '{"type":["string"],"enum":["done","not_removed","no_project","folder_taken"]}',
   WorktreeSettings:
-    '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]},"clearOldWorktrees":{"type":["boolean"]}},"required":["shareDiskSpace","clearOldWorktrees"]}',
   WorktreeSetup:
     '{"type":["object"],"additionalProperties":false,"properties":{"folder":{"type":["string"],"minLength":1,"maxLength":4096},"commands":{"type":["array"],"minItems":1,"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":1000,"x-utf8MaxBytes":1000}},"isOn":{"type":["boolean"]}},"required":["folder","commands","isOn"]}',
   WorktreeStands: '{"type":["string"],"enum":["used","kept","removed"]}',

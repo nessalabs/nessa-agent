@@ -1,6 +1,8 @@
 use super::saved_files::SavedFiles;
 use crate::{
-    application::{AwayAudit, CopyRecords, ServerCopies, ServerCopyList, SharingChoice},
+    application::{
+        AwayAudit, CopyRecords, GatewayChoice, SavedChoice, ServerCopies, ServerCopyList,
+    },
     domain::{
         AwayError, OwnCopy, OwnDatabase, OwnDatabases, RemovedCopy, RemovedStep, SavedWork,
         ServerCopy, SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
@@ -32,6 +34,8 @@ struct Stored {
     taken_in: Option<StoredTakenIn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     databases: Option<StoredDatabases>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quiet_since_ms: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -299,6 +303,7 @@ impl From<OwnCopy> for Stored {
             steps,
             taken_in,
             databases,
+            quiet_since_ms,
         } = copy;
         Self {
             chat,
@@ -313,6 +318,7 @@ impl From<OwnCopy> for Stored {
             steps: steps.into_iter().map(Into::into).collect(),
             taken_in: taken_in.map(Into::into),
             databases: databases.map(Into::into),
+            quiet_since_ms,
         }
     }
 }
@@ -332,6 +338,7 @@ impl From<Stored> for OwnCopy {
             steps: stored.steps.into_iter().map(Into::into).collect(),
             taken_in: stored.taken_in.map(Into::into),
             databases: stored.databases.map(Into::into),
+            quiet_since_ms: stored.quiet_since_ms,
         }
     }
 }
@@ -453,33 +460,54 @@ impl CopyRecords for FileCopyRecords {
 }
 
 const DISK_SHARING: &str = "disk-sharing";
+const CLEARING_UP: &str = "clearing-up";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StoredSharing {
+struct StoredChoice {
     is_on: bool,
 }
 
-pub struct FileSharingChoice {
+pub struct FileChoice {
+    name: &'static str,
     settings: SavedFiles,
 }
 
-impl FileSharingChoice {
-    pub fn new(root: PathBuf) -> Self {
+impl FileChoice {
+    fn new(name: &'static str, root: &Path) -> Self {
         Self {
-            settings: SavedFiles::new(root),
+            name,
+            settings: SavedFiles::new(root.to_owned()),
         }
+    }
+
+    pub fn shares_disk_space(root: &Path) -> Self {
+        Self::new(DISK_SHARING, root)
+    }
+
+    pub fn clears_up(root: &Path) -> Self {
+        Self::new(CLEARING_UP, root)
     }
 }
 
-impl SharingChoice for FileSharingChoice {
+pub fn shares_disk_space(root: &Path, audit: Arc<dyn AwayAudit>) -> Arc<GatewayChoice> {
+    let saved = Arc::new(FileChoice::shares_disk_space(root));
+    Arc::new(GatewayChoice::shares_disk_space(saved, audit))
+}
+
+pub fn clears_up(root: &Path, audit: Arc<dyn AwayAudit>) -> Arc<GatewayChoice> {
+    let saved = Arc::new(FileChoice::clears_up(root));
+    Arc::new(GatewayChoice::clears_up(saved, audit))
+}
+
+impl SavedChoice for FileChoice {
     fn read(&self) -> Result<Option<bool>, AwayError> {
-        let kept: Option<StoredSharing> = self.settings.read(DISK_SHARING)?;
+        let kept: Option<StoredChoice> = self.settings.read(self.name)?;
         Ok(kept.map(|kept| kept.is_on))
     }
 
     fn save(&self, is_on: bool) -> Result<(), AwayError> {
-        self.settings.save(DISK_SHARING, &StoredSharing { is_on })
+        self.settings.save(self.name, &StoredChoice { is_on })
     }
 }
 

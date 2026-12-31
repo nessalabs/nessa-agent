@@ -4,12 +4,38 @@ import { useWorktreeValues } from "./environment-context"
 import { EnvironmentUnread, readingStatus } from "./environment-notes"
 import { FoundSetting, Group, ItemRow, Toggle } from "./settings-controls"
 
-export function WorktreeSettingsRows() {
+const choices = {
+  "share-disk-space": "shareDiskSpace",
+  "clear-old-worktrees": "clearOldWorktrees",
+} as const
+
+type Values = ReturnType<typeof useWorktreeValues>
+
+export function WorktreeSettingsRows({ onChanged }: { onChanged?: () => void }) {
   const values = useWorktreeValues()
-  const found = useContext(FoundSetting) === "share-disk-space"
   if (values && !values.isHere) return null
-  const row = setting("share-disk-space")
-  const field = values?.field("shareDiskSpace")
+  return (
+    <Group title="Worktrees">
+      <ChoiceRow id="share-disk-space" values={values} />
+      <ChoiceRow id="clear-old-worktrees" values={values} onChanged={onChanged} />
+      <EnvironmentUnread values={values} />
+    </Group>
+  )
+}
+
+function ChoiceRow({
+  id,
+  values,
+  onChanged,
+}: {
+  id: keyof typeof choices
+  values: Values
+  onChanged?: (() => void) | undefined
+}) {
+  const found = useContext(FoundSetting) === id
+  const row = setting(id)
+  const key = choices[id]
+  const field = values?.field(key)
   const status = field && readingStatus(field)
   const reading = field?.reading
   const checked =
@@ -18,25 +44,26 @@ export function WorktreeSettingsRows() {
       : reading?.kind === "different"
         ? "mixed"
         : undefined
+  const change = async (isOn: boolean) => {
+    await values?.change({ [key]: isOn })
+    onChanged?.()
+  }
   return (
-    <Group title="Worktrees">
-      <ItemRow
-        label={row.label}
-        detail={status ?? [row.detail, field?.note].filter(Boolean).join(" ")}
-        setting="share-disk-space"
-        found={found}
-        unavailable={checked === undefined}
-        control={
-          checked === undefined ? undefined : (
-            <Toggle
-              menuLabel={row.label}
-              checked={checked}
-              onChange={(shareDiskSpace) => void values?.change({ shareDiskSpace })}
-            />
-          )
-        }
-      />
-      <EnvironmentUnread values={values} />
-    </Group>
+    <ItemRow
+      label={row.label}
+      detail={status ?? [row.detail, field?.note].filter(Boolean).join(" ")}
+      setting={id}
+      found={found}
+      unavailable={checked === undefined}
+      control={
+        checked === undefined ? undefined : (
+          <Toggle
+            menuLabel={row.label}
+            checked={checked}
+            onChange={(isOn) => void change(isOn)}
+          />
+        )
+      }
+    />
   )
 }

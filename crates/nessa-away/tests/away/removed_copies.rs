@@ -19,21 +19,23 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const CHAT: &str = "99999999-2222-4333-8444-555555555555";
+pub const CHAT: &str = "99999999-2222-4333-8444-555555555555";
 const BRANCH: &str = "nessa/chat-99999999-2222-4333-8444-555555555555";
 const REF: &str = "refs/nessa/removed/99999999-2222-4333-8444-555555555555";
 
-struct Kept {
-    world: World,
-    root: PathBuf,
-    folder: PathBuf,
-    notes: Arc<Notes>,
+const KEPT: CopyStands = CopyStands::Kept { goes_at_ms: None };
+
+pub struct Kept {
+    pub world: World,
+    pub root: PathBuf,
+    pub folder: PathBuf,
+    pub notes: Arc<Notes>,
     chat: Arc<Standing>,
-    own: Arc<OwnCopies>,
+    pub own: Arc<OwnCopies>,
 }
 
 impl Kept {
-    async fn with(work: impl Fn(&Path)) -> Self {
+    pub async fn with(work: impl Fn(&Path)) -> Self {
         let world = World::new();
         let root = world.dir.path().canonicalize().unwrap().join("own");
         let notes = Arc::new(Notes::default());
@@ -55,7 +57,7 @@ impl Kept {
         work(&folder);
         *chat.0.lock().unwrap() = ThreadStands::Deleted;
         own.look().await;
-        assert_eq!(own.list().await.unwrap()[0].stands, CopyStands::Kept);
+        assert_eq!(own.list().await.unwrap()[0].stands, KEPT);
         Self {
             world,
             root,
@@ -66,16 +68,16 @@ impl Kept {
         }
     }
 
-    fn records(&self) -> FileCopyRecords {
+    pub fn records(&self) -> FileCopyRecords {
         FileCopyRecords::new(self.root.join("records"))
     }
 
-    async fn stands(&self) -> Vec<CopyStands> {
+    pub async fn stands(&self) -> Vec<CopyStands> {
         let listed = self.own.list().await.unwrap();
         listed.into_iter().map(|one| one.stands).collect()
     }
 
-    async fn is_removed(&self) -> bool {
+    pub async fn is_removed(&self) -> bool {
         matches!(self.stands().await[..], [CopyStands::Removed { .. }]) && !self.folder.exists()
     }
 
@@ -89,11 +91,11 @@ impl Kept {
         moved.await.unwrap();
     }
 
-    fn last_note(&self) -> AwayEvent {
+    pub fn last_note(&self) -> AwayEvent {
         self.notes.0.lock().unwrap().last().unwrap().clone()
     }
 
-    fn reads(&self, name: &str) -> String {
+    pub fn reads(&self, name: &str) -> String {
         std::fs::read_to_string(self.folder.join(name)).unwrap()
     }
 
@@ -147,7 +149,7 @@ async fn spec_wtlist_002_what_was_there_comes_back() {
     kept.own.look().await;
     assert!(kept.is_removed().await);
     kept.own.bring_back(CHAT, "ada").await.unwrap();
-    assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    assert_eq!(kept.stands().await, [KEPT]);
     let folder = &kept.folder;
     assert_eq!(git(folder, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(folder, &["branch", "--show-current"]), BRANCH);
@@ -269,7 +271,7 @@ async fn spec_wtlist_004_another_worktree_is_broken() {
     kept.own.clear_kept(CHAT, "ada").await.unwrap();
     assert!(kept.is_removed().await);
     kept.own.bring_back(CHAT, "ada").await.unwrap();
-    assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    assert_eq!(kept.stands().await, [KEPT]);
     git(project, &["worktree", "prune", "--expire=now"]);
     assert!(status(&kept.folder).contains("new.txt"));
 }
@@ -325,7 +327,7 @@ async fn spec_wtlist_003_what_can_not_be_saved_whole_stays() {
         let kept = Kept::with(work).await;
         let refused = kept.own.clear_kept(CHAT, "ada").await;
         assert_eq!(refused, Err(NotCleared::Held(HeldWork::NotWhole)));
-        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+        assert_eq!(kept.stands().await, [KEPT]);
         assert!(!kept.aside().exists() && !kept.root.join("trying").join(CHAT).exists());
         assert!(status(&kept.folder).contains(".gitattributes"));
         let project = &kept.world.project;
@@ -346,7 +348,7 @@ async fn spec_wtlist_003_what_can_not_be_saved_whole_stays() {
         assert_eq!(look.held_by, Some(held));
         let refused = kept.own.clear_kept(CHAT, "ada").await;
         assert_eq!(refused, Err(NotCleared::Held(held)));
-        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+        assert_eq!(kept.stands().await, [KEPT]);
         assert!(kept.folder.exists());
         assert_eq!(kept.records().read_removed(CHAT), Ok(None));
     }
@@ -427,7 +429,7 @@ async fn spec_wtlist_004_nessa_stopped_before_the_folder_went() {
     let kept = Kept::with(edits).await;
     kept.moves(&kept.folder, &kept.aside()).await;
     kept.own.look().await;
-    assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    assert_eq!(kept.stands().await, [KEPT]);
     assert_eq!(kept.reads("app/a.txt"), "work\n");
     assert!(status(&kept.folder).contains("new.txt"));
 
@@ -444,7 +446,7 @@ async fn spec_wtlist_004_nessa_stopped_before_the_folder_went() {
     std::fs::write(kept.folder.join("app/a.txt"), "later\n").unwrap();
     kept.moves(&kept.folder, &kept.aside()).await;
     kept.own.look().await;
-    assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    assert_eq!(kept.stands().await, [KEPT]);
     assert_eq!(kept.reads("app/a.txt"), "later\n");
     assert!(!kept.aside().exists());
     assert_eq!(kept.records().read_removed(CHAT), Ok(None));
@@ -505,7 +507,7 @@ async fn spec_wtlist_004_what_was_made_to_compare_goes_before_it_is_home() {
     for _ in 0..2 {
         kept.own.look().await;
         assert!(aside.exists() && !kept.folder.exists() && !tried.exists());
-        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+        assert_eq!(kept.stands().await, [KEPT]);
     }
     std::fs::remove_file(&in_the_way).unwrap();
     kept.own.look().await;
@@ -566,7 +568,7 @@ async fn spec_wtlist_004_what_can_not_be_written_down_is_not_done() {
         Err(NotCleared::Failed(AwayError::Unrecorded(_)))
     ));
     assert!(kept.folder.join("new.txt").exists());
-    assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    assert_eq!(kept.stands().await, [KEPT]);
     *kept.notes.1.lock().unwrap() = Some("copy_brought_back");
     kept.own.clear_kept(CHAT, "ada").await.unwrap();
     let refused = kept.own.bring_back(CHAT, "ada").await;
@@ -742,7 +744,7 @@ async fn spec_wtlist_004_one_that_went_back_is_written_down_later() {
     made.await.unwrap();
     for _ in 0..2 {
         kept.own.look().await;
-        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+        assert_eq!(kept.stands().await, [KEPT]);
         assert_eq!(kept.last_note().action, "copy_removed");
         assert_eq!(kept.records().read_removed(CHAT), Ok(Some(removed.clone())));
     }

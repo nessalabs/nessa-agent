@@ -23,8 +23,8 @@ const readWorktrees = (gateways: EnvironmentGateways) =>
 
 type Contents = ReadonlyMap<string, WorktreeContents | "unread">
 
-export function WorktreeListRows() {
-  const { lists, areSeveral } = useEnvironmentLists(readWorktrees)
+export function WorktreeListRows({ asOf }: { asOf?: number }) {
+  const { lists, areSeveral } = useEnvironmentLists(readWorktrees, asOf)
   if (lists.length === 0) return null
   const areNone = lists.every(
     ({ state }) => state.kind === "ready" && state.list.all.length === 0,
@@ -230,7 +230,10 @@ function KeptRow({
   return (
     <ItemRow
       label={name}
-      detail={said ?? [place, keptWords(contents)].filter(Boolean).join(" · ")}
+      detail={
+        said ??
+        [place, keptWords(contents, worktree.goesAtMs)].filter(Boolean).join(" · ")
+      }
       data-worktree-kept={worktree.sessionId}
       control={
         <span

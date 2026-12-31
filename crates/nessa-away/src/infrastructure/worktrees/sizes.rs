@@ -1,4 +1,4 @@
-use std::{collections::HashMap, os::unix::fs::MetadataExt, path::Path};
+use std::{collections::HashMap, os::unix::fs::MetadataExt, path::Path, time::UNIX_EPOCH};
 
 const BLOCK: u64 = 512;
 
@@ -23,4 +23,23 @@ pub(super) fn bytes_that_go_with(folder: &Path) -> std::io::Result<u64> {
         }
     }
     Ok(bytes)
+}
+
+pub(super) fn last_change_ms(folder: &Path) -> std::io::Result<u64> {
+    let mut newest = UNIX_EPOCH;
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(place) = waiting.pop() {
+        newest = newest.max(place.symlink_metadata()?.modified()?);
+        for entry in std::fs::read_dir(&place)? {
+            let entry = entry?;
+            let facts = entry.metadata()?;
+            if facts.is_dir() {
+                waiting.push(entry.path());
+            } else {
+                newest = newest.max(facts.modified()?);
+            }
+        }
+    }
+    let since = newest.duration_since(UNIX_EPOCH).unwrap_or_default();
+    Ok(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }

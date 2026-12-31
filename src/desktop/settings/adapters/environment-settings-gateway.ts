@@ -76,10 +76,7 @@ export function worktreeEnvironments(
 ): EnvironmentSettings<WorktreeSettings> {
   return {
     read: async (id) => gatewayOf(id).read(),
-    async change(id, patch) {
-      const gateway = gatewayOf(id)
-      return gateway.set({ ...(await gateway.read()), ...patch })
-    },
+    change: async (id, patch) => gatewayOf(id).set(patch),
   }
 }
 

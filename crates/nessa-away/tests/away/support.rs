@@ -6,14 +6,13 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, DiskSharing,
-        FarMachine, Files, Machines, MoveFailure, Opened, Place, Setups, SignIn, SignIns,
-        ThreadStands, Threads, Told, Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, FarMachine, Files,
+        GatewayChoice, Machines, MoveFailure, Opened, Place, Setups, SignIn, SignIns, ThreadStands,
+        Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
     infrastructure::{
-        Carrier, FileAwayRecords, FileSetupRecords, FileSharingChoice, GitWorktrees,
-        LocalSetupFiles,
+        Carrier, FileAwayRecords, FileChoice, FileSetupRecords, GitWorktrees, LocalSetupFiles,
     },
 };
 use nessa_away_core::{Stands, Work};
@@ -797,9 +796,17 @@ pub fn git_that(dir: &Path, when: &str, does: &str) -> nessa_away::infrastructur
     nessa_away::infrastructure::GitWorktrees::running(program)
 }
 
-pub fn sharing_in(root: &Path) -> Arc<DiskSharing> {
-    let choice = FileSharingChoice::new(root.to_owned());
-    Arc::new(DiskSharing::new(
+pub fn sharing_in(root: &Path) -> Arc<GatewayChoice> {
+    let choice = FileChoice::shares_disk_space(root);
+    Arc::new(GatewayChoice::shares_disk_space(
+        Arc::new(choice),
+        Arc::new(Notes::default()),
+    ))
+}
+
+pub fn clearing_in(root: &Path) -> Arc<GatewayChoice> {
+    let choice = FileChoice::clears_up(root);
+    Arc::new(GatewayChoice::clears_up(
         Arc::new(choice),
         Arc::new(Notes::default()),
     ))

@@ -838,6 +838,7 @@ async fn spec_wtsetup_008_the_list_over_the_gateway() {
     setting.answers(&first, &[PNPM], true).await;
     let area = WorktreeSettingsArea {
         sharing: sharing_in(&setting.root),
+        clearing: clearing_in(&setting.root),
         setups: setting.setups.clone(),
     };
     let ada = owner(person("ada", "org"));

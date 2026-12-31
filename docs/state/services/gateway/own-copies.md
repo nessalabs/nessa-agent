@@ -69,9 +69,10 @@ A folder holds work when one of these is true:
 A commit that was replaced, by an amend for example, or that was left behind by going
 back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
-Nessa never ends `Kept` by itself. A person can go on working in the folder, so it doesn't go
-when they commit. The record goes once the folder has, or when a person removes it in
-Settings. [Removed worktrees](removed-copies.md) says how that saves the work first. A folder Nessa can't look at,
+A person can go on working in the folder of a `Kept` one, so it doesn't go when they commit. The
+record goes once the folder has, when a person removes it in Settings, or when nothing in it
+[changed for a week](old-worktrees.md). [Removed worktrees](removed-copies.md) says how that saves
+the work first. A folder Nessa can't look at,
 such as one without permission, counts as still there.
 
 The branch stays when the chat was deleted. When Nessa doesn't know the chat, the

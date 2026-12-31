@@ -97,6 +97,7 @@ import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
 import { probes as threadPlaces } from "./probes/thread-places.mjs"
 import { probes as removedCopies } from "./probes/removed-copies.mjs"
+import { probes as oldWorktrees } from "./probes/old-worktrees.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
@@ -333,6 +334,7 @@ const probes = [
   ...placeByItself,
   ...threadPlaces,
   ...removedCopies,
+  ...oldWorktrees,
   ...sharedFiles,
   ...worktreeSetup,
   ...chatWork,

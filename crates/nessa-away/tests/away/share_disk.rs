@@ -1,11 +1,11 @@
 use crate::support::*;
 use nessa_away::{
     application::{
-        AskForStart, DiskSharing, Filling, OwnCopies, SharingChoice, StartsFrom, ThreadStands,
+        AskForStart, Filling, GatewayChoice, OwnCopies, SavedChoice, StartsFrom, ThreadStands,
         Worktrees,
     },
     domain::AwayError,
-    infrastructure::{FileCopyRecords, FileSharingChoice, GitWorktrees, ShareFile},
+    infrastructure::{FileChoice, FileCopyRecords, GitWorktrees, ShareFile},
     presentation::WorktreeSettingsArea,
 };
 use nessa_contract_machines::methods::{WorktreesGetSettings, WorktreesSetSettings};
@@ -320,7 +320,7 @@ struct Keeps {
     fails: bool,
 }
 
-impl SharingChoice for Keeps {
+impl SavedChoice for Keeps {
     fn read(&self) -> Result<Option<bool>, AwayError> {
         self.kept.lock().unwrap().clone()
     }
@@ -340,8 +340,8 @@ impl SharingChoice for Keeps {
 async fn spec_sharedisk_005_each_change_is_written_down() {
     let dir = tempfile::tempdir().unwrap();
     let notes = Arc::new(Notes::default());
-    let kept = || Arc::new(FileSharingChoice::new(dir.path().join("own")));
-    let sharing = DiskSharing::new(kept(), notes.clone());
+    let kept = || Arc::new(FileChoice::shares_disk_space(&dir.path().join("own")));
+    let sharing = GatewayChoice::shares_disk_space(kept(), notes.clone());
     sharing.change(true, "Ada").unwrap();
     assert!(notes.0.lock().unwrap().is_empty());
     sharing.change(false, "Ada").unwrap();
@@ -368,7 +368,7 @@ async fn spec_sharedisk_005_each_change_is_written_down() {
             keeps,
             fails: true,
         };
-        let sharing = DiskSharing::new(Arc::new(full), notes.clone());
+        let sharing = GatewayChoice::shares_disk_space(Arc::new(full), notes.clone());
         assert!(sharing.change(false, "Ada").is_err());
         assert_eq!(sharing.is_on(), Ok(!keeps));
         let noted = notes.0.lock().unwrap().last().cloned().unwrap();
@@ -389,7 +389,10 @@ async fn spec_sharedisk_005_a_choice_that_can_not_be_read() {
         keeps: true,
         fails: false,
     });
-    let sharing = Arc::new(DiskSharing::new(choice, Arc::new(Notes::default())));
+    let sharing = Arc::new(GatewayChoice::shares_disk_space(
+        choice,
+        Arc::new(Notes::default()),
+    ));
     let own = OwnCopies::new(
         root.join("folders"),
         Arc::new(GitWorktrees::default().sharing_by(marks)),
@@ -426,10 +429,11 @@ async fn spec_sharedisk_005_a_choice_that_can_not_be_read() {
 async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     let dir = tempfile::tempdir().unwrap();
     let notes = Arc::new(Notes::default());
-    let choice = Arc::new(FileSharingChoice::new(dir.path().join("own")));
-    let sharing = Arc::new(DiskSharing::new(choice, notes.clone()));
+    let choice = Arc::new(FileChoice::shares_disk_space(&dir.path().join("own")));
+    let sharing = Arc::new(GatewayChoice::shares_disk_space(choice, notes.clone()));
     let area = WorktreeSettingsArea {
         sharing: sharing.clone(),
+        clearing: clearing_in(dir.path()),
         setups: setups_in(dir.path(), notes.clone()),
     };
     let ada = owner(person("ada", "org"));
@@ -443,27 +447,32 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     };
     let sets =
         |to: &serde_json::Value| ask::<WorktreesSetSettings>(&area, &ada, change("change-1", to));
-    assert_eq!(reads().await, Ok(on.clone()));
-    assert_eq!(sets(&off).await, Ok(off.clone()));
-    assert_eq!(reads().await, Ok(off.clone()));
+    let says = |to: &serde_json::Value| {
+        let mut settings = to.clone();
+        settings["clearOldWorktrees"] = json!(true);
+        settings
+    };
+    assert_eq!(reads().await, Ok(says(&on)));
+    assert_eq!(sets(&off).await, Ok(says(&off)));
+    assert_eq!(reads().await, Ok(says(&off)));
     assert_eq!(notes.0.lock().unwrap()[0].initiator, "ada");
     for odd in ["", &"r".repeat(257)] {
         let refused = ask::<WorktreesSetSettings>(&area, &ada, change(odd, &on)).await;
         assert_eq!(refused.unwrap_err().1, "invalid_request");
-        assert_eq!(reads().await, Ok(off.clone()));
+        assert_eq!(reads().await, Ok(says(&off)));
     }
 
     *notes.1.lock().unwrap() = Some("disk_sharing_changed");
     let refused = sets(&on).await.unwrap_err();
     assert_eq!((refused.0, refused.1), (Happened::Nothing, "unavailable"));
-    assert_eq!(reads().await, Ok(off));
+    assert_eq!(reads().await, Ok(says(&off)));
 
     let unread = Arc::new(Keeps {
         kept: Mutex::new(Err(AwayError::Record("torn".into()))),
         keeps: true,
         fails: false,
     });
-    let unwritten = DiskSharing::new(unread.clone(), notes.clone());
+    let unwritten = GatewayChoice::shares_disk_space(unread.clone(), notes.clone());
     assert!(unwritten.change(true, "ada").is_err());
     assert!(unread.read().is_err());
 
@@ -474,7 +483,11 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     };
     *notes.1.lock().unwrap() = None;
     let area = WorktreeSettingsArea {
-        sharing: Arc::new(DiskSharing::new(Arc::new(torn), notes.clone())),
+        sharing: Arc::new(GatewayChoice::shares_disk_space(
+            Arc::new(torn),
+            notes.clone(),
+        )),
+        clearing: clearing_in(dir.path()),
         setups: setups_in(dir.path(), notes),
     };
     let unread = ask::<WorktreesGetSettings>(&area, &ada, json!({})).await;

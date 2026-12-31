@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Group } from "./settings-controls"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { NessaReplyStyle } from "./nessa-reply-style"
@@ -20,6 +21,17 @@ function RepliesSection() {
   )
 }
 
+function WorktreesSection() {
+  const [changes, setChanges] = useState(0)
+  return (
+    <>
+      <WorktreeSettingsRows onChanged={() => setChanges((count) => count + 1)} />
+      <WorktreeSetupRows />
+      <WorktreeListRows asOf={changes} />
+    </>
+  )
+}
+
 export function ChatTab() {
   const decisions = useDecisionValues()
   const replies = useReplyStyleGateway()
@@ -33,9 +45,7 @@ export function ChatTab() {
         <RepliesSection />
       </Section>
       <Section id="worktrees">
-        <WorktreeSettingsRows />
-        <WorktreeSetupRows />
-        <WorktreeListRows />
+        <WorktreesSection />
       </Section>
     </>
   )

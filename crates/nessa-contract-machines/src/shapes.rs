@@ -4320,12 +4320,16 @@ pub struct PhoneAlertsRemoveParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeSettingsChange {
     pub request_id: String,
-    pub share_disk_space: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_disk_space: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_old_worktrees: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeSettings {
     pub share_disk_space: bool,
+    pub clear_old_worktrees: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4358,6 +4362,8 @@ pub struct Worktree {
     pub stands: WorktreeStands,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goes_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

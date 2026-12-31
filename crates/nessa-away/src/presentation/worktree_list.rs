@@ -59,10 +59,10 @@ fn held_by(work: HeldWork) -> WorktreeHeldBy {
 }
 
 fn listed(CopyListed { copy, stands }: CopyListed) -> Worktree {
-    let (stands, removed_at_ms) = match stands {
-        CopyStands::Used => (WorktreeStands::Used, None),
-        CopyStands::Kept => (WorktreeStands::Kept, None),
-        CopyStands::Removed { at_ms } => (WorktreeStands::Removed, Some(at_ms)),
+    let (stands, removed_at_ms, goes_at_ms) = match stands {
+        CopyStands::Used => (WorktreeStands::Used, None, None),
+        CopyStands::Kept { goes_at_ms } => (WorktreeStands::Kept, None, goes_at_ms),
+        CopyStands::Removed { at_ms } => (WorktreeStands::Removed, Some(at_ms), None),
     };
     Worktree {
         session_id: copy.chat,
@@ -71,6 +71,7 @@ fn listed(CopyListed { copy, stands }: CopyListed) -> Worktree {
         folder: copy.folder.to_string_lossy().into_owned(),
         stands,
         removed_at_ms,
+        goes_at_ms,
     }
 }
 

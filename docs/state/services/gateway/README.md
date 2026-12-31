@@ -100,6 +100,7 @@ models link back to the source that owns those decisions.
 - [Where a chat works when nobody says](place-by-itself.md)
 - [Where a chat's threads work](thread-places.md)
 - [Removing a kept worktree and bringing it back](removed-copies.md)
+- [Clearing up worktrees that no chat has](old-worktrees.md)
 - [A worktree that shares disk space](shared-files.md)
 - [Get a chat's worktree ready](worktree-setup.md)
 - [Add a chat's work to its project](chat-work.md)

@@ -143,8 +143,8 @@ export function environmentsFixture(
     },
   })
   const worktrees = inMemoryEnvironmentSettings<WorktreeSettings>({
-    local: { shareDiskSpace: true },
-    box: { shareDiskSpace: true },
+    local: { shareDiskSpace: true, clearOldWorktrees: true },
+    box: { shareDiskSpace: true, clearOldWorktrees: true },
   })
   const setups = new Map<string, readonly RepositorySetup[]>([
     [
@@ -174,6 +174,7 @@ export function environmentsFixture(
     folder: `/Users/sam/.nessa/own-copies/folders/${chat}`,
     stands,
     ...(stands === "removed" ? { removedAtMs: Date.UTC(2026, 11, 28, 12) } : {}),
+    ...(stands === "kept" ? { goesAtMs: Date.UTC(2100, 0, 7, 12) } : {}),
   })
   const worktreesOf = new Map<string, readonly Worktree[]>([
     [

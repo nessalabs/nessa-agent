@@ -4,6 +4,7 @@ mod by_itself;
 mod chat_work;
 mod chat_work_combine;
 mod chats;
+mod clear_up;
 mod databases;
 mod folders;
 mod handed;

@@ -50,6 +50,13 @@ export const chatPage = {
           keywords: "copy on write clone size storage git worktree",
         },
         {
+          id: "clear-old-worktrees",
+          label: "Clear up old ones",
+          detail:
+            "A week after its chat was deleted, if nothing in it changed. Its work is saved first.",
+          keywords: "remove delete automatic old worktree disk space clean up",
+        },
+        {
           id: "worktree-setup",
           label: "Get projects ready",
           detail: "These run once in each new worktree.",

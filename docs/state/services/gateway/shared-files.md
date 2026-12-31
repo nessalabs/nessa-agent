@@ -9,7 +9,7 @@ summary: A new worktree shares the files it has in common with the project's
 sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/worktrees/shared_files.rs
-  - crates/nessa-away/src/application/disk_sharing.rs
+  - crates/nessa-away/src/application/gateway_choice.rs
   - design/features/gateway/share-disk-space.md
 sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
 diagramLinks: {}
