@@ -52,5 +52,8 @@ it("[DICTATE-005|test|closed-panel-stops-listening] listening again clears what 
   expect(notices.current()).toBeNull()
   notices.keep(notice)
   listens()
+  notices.tell({ title: "Busy", body: "Try again." })
   expect(notices.current()).toBe(notice)
+  notices.dismiss()
+  expect(notices.current()).toBeNull()
 })

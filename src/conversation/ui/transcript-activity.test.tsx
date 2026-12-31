@@ -827,10 +827,28 @@ it.each([
         : turn,
     )
     for (const error of [undefined, "Message is too long"]) {
-      await render({ ...chat, turns, error } as Conversation)
+      await render({
+        ...chat,
+        turns,
+        error,
+        remote: { ...chat.remote, running: true },
+      } as Conversation)
       expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(
         dots,
       )
     }
+  },
+)
+
+it.each([
+  ["idle", "a message that was not sent"],
+  ["starting", "an agent that starts"],
+] as const)(
+  "[PANELSEND-006|ui|dots-say-it-works] no dots while %s, for %s",
+  async (phase, _) => {
+    const chat = workingConversation("first")
+    const unanswered = chat.turns.filter((turn) => turn.from === "user")
+    await render({ ...chat, phase, turns: unanswered } as Conversation)
+    expect(container.querySelector('[aria-label="Nessa is typing"]')).toBeNull()
   },
 )

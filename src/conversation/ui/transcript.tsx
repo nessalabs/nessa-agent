@@ -152,9 +152,13 @@ export const Transcript = React.memo(function Transcript({
   const lastRow = rows.at(-1)
   const lastTurn = conversation.turns.filter((turn) => turn.from === "assistant").at(-1)
   const isWriting = lastTurn?.parts?.at(-1)?.kind === "text"
-  const isWorking = lastRow
-    ? lastRow.status === "running" && (conversation.phase === "thinking" || !isWriting)
-    : conversation.phase === "thinking" && !conversation.error
+  const isBusy =
+    conversation.phase === "thinking" ||
+    (conversation.phase === "streaming" && !isWriting)
+  const isWorking =
+    isBusy &&
+    (!lastRow || lastRow.status === "running") &&
+    (!conversation.error || conversation.remote?.running === true)
   const segments = rows.flatMap((row) => row.content)
   const missedLast = (rows.at(-1)?.content ?? []).filter(
     (part) => part.skipped !== undefined,

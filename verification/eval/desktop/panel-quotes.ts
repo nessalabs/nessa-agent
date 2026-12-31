@@ -153,6 +153,30 @@ export async function repliesToSelectedWords(
     await pill.waitFor({ state: "detached", timeout: STEP_MS })
     await answered(written("What about restarts?"))
     await keptDraft()
+    await answers(
+      Array.from({ length: 30 }, (_, index) => `Entry ${index} expires.`).join("\n\n"),
+    )
+    await selectWordsIn(reply, PASSAGE)
+    await field.fill("List them")
+    await field.press("Enter")
+    await answered(written("List them"))
+    const transcript = panel.locator("[data-slot=message-scroller-viewport]")
+    const entry = panel.locator("p").filter({ hasText: "Entry 20 expires." })
+    await entry.evaluate((element) => element.scrollIntoView({ block: "end" }))
+    await selectWordsIn(entry, "Entry 20")
+    await field.fill("Why so soon?")
+    await panel.setViewportSize({ ...size, height: 560 })
+    await waitFor(
+      async () => {
+        const box = await pill.boundingBox()
+        const shown = await transcript.boundingBox()
+        return !!box && !!shown && box.y + box.height <= shown.y + shown.height
+      },
+      (inSight) => inSight,
+      abort,
+      "the reply to stay in sight in a long chat when the panel gets shorter",
+    )
+    await panel.setViewportSize(size)
     assert.deepEqual(errors, [])
   } finally {
     await panel.close()

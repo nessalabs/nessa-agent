@@ -12,7 +12,9 @@ export class SpeechNotices {
     return () => void this.listeners.delete(listener)
   }
 
-  readonly tell = (notice: DictationNotice) => this.put(notice)
+  readonly tell = (notice: DictationNotice) => {
+    if (!this.isKept) this.put(notice)
+  }
 
   readonly keep = (notice: DictationNotice) => this.put(notice, true)
 

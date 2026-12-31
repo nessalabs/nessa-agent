@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import {
   quotedPassageOf,
   type QuotedPassage,
@@ -7,6 +14,8 @@ import {
 import { selectionPlace, type SelectionPlace } from "./selection-place"
 
 const ROOM_ABOVE = 56
+const EDGE = 8
+const PILL = "[data-quote-selection]"
 const QUOTING = "nessa-quoted-words"
 const FIELDS = "input, textarea, select, [contenteditable=''], [contenteditable='true']"
 
@@ -107,18 +116,33 @@ export function useQuotedWords(
       document.removeEventListener("selectionchange", changed)
     }
   }, [surface, dismiss])
+  const wasInSight = useRef(false)
   const isOpen = place !== undefined
   useEffect(() => {
     const root = surface.current
     if (!isOpen || !root || typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() =>
+    let height = root.clientHeight
+    const watch = new ResizeObserver(() => {
+      const pill = root.querySelector(PILL)?.getBoundingClientRect()
+      const { top } = root.getBoundingClientRect()
+      wasInSight.current = !!pill && pill.top >= top && pill.bottom <= top + height
+      height = root.clientHeight
       setPlace((was) =>
         was && !was.range.collapsed ? { ...was, at: beside(was.range, root) } : was,
-      ),
-    )
+      )
+    })
     watch.observe(root)
     return () => watch.disconnect()
   }, [isOpen, surface])
+  useLayoutEffect(() => {
+    const root = surface.current
+    const pill = root?.querySelector(PILL)
+    if (!wasInSight.current || !root || !pill) return
+    wasInSight.current = false
+    const below =
+      pill.getBoundingClientRect().bottom + EDGE - root.getBoundingClientRect().bottom
+    if (below > 0) root.scrollTop += below
+  }, [place, surface])
   const marked = composing ? place?.range : undefined
   useEffect(() => {
     if (!marked || typeof CSS === "undefined" || !("highlights" in CSS)) return
