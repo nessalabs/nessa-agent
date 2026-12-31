@@ -39,9 +39,15 @@ export interface PictureSize {
   readonly height: number
 }
 
+export interface Film {
+  draw(turn: number): void
+  end(): Promise<Blob | undefined>
+}
+
 export interface PhonePicture {
   draw(packet: PicturePacket): Promise<void>
   photo(turn: number): Promise<Blob | undefined>
+  film(turn: number, folds: boolean, onFull: () => void): Film | undefined
   close(): void
 }
 
