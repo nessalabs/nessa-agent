@@ -361,6 +361,7 @@ export const takeBackWork = createAsyncThunk<void, HeldWork, ThunkConfig>(
         const { serverConversationId: sessionId } = chat
         if (turn.from !== "user" || turn.receipt !== "unknown") continue
         if (!sessionId || !turn.turnId || !turn.actionId) continue
+        if (extra.preparedOperations.get(chat.id, turn.turnId)) continue
         const prepared = prepareSubmission({
           sessionId,
           turnId: turn.turnId,

@@ -220,3 +220,52 @@ it("still gives the words back when the host answers late, beside those typed si
   expect(drafts).toEqual([textContent("half a thought"), textContent("typed since")])
   expect(host.isBack).toHaveBeenCalledWith(2)
 })
+
+it("a late answer leaves a message sent and stopped since as it is (PANELWATCH-002)", async () => {
+  const old = panel()
+  const live = await startPanelPages(old.store, old.edits)
+  live.open("a")
+  await soon()
+  const copy = host.draw.mock.calls[0]?.[0].copy
+  let answer: (given: unknown) => void = () => {}
+  host.begin = () => new Promise((resolve) => (answer = resolve))
+  const next = panel()
+  next.submit.mockRejectedValueOnce(new Error("the line dropped"))
+  vi.useFakeTimers()
+  const started = expect(startPanelPages(next.store, next.edits)).rejects.toThrow()
+  await vi.advanceTimersByTimeAsync(2_000)
+  await started
+  vi.useRealTimers()
+  next.store.dispatch(bindConversation({ id: "c0", serverId: chat }))
+  await next.store.dispatch(
+    sendDraft({ id: "c0", content: textContent("sent since"), connected: true }),
+  )
+  const waiting = () => {
+    const [turn] = next.store
+      .getState()
+      .conversation.conversations.flatMap(({ id, turns }) =>
+        turns.flatMap((each) => (each.from === "user" ? [{ ...each, chat: id }] : [])),
+      )
+    if (!turn?.turnId) throw new Error("nothing is waiting")
+    return turn
+  }
+  expect(waiting().receipt).toBe("unknown")
+  const [target] = executionTargets({
+    sessionId: chat,
+    messages: [{ turnId: waiting().turnId ?? "" }],
+    pending: [],
+  })
+  if (!target) throw new Error("no target")
+  await next.store.dispatch(
+    controlConversation({ id: "c0", control: { kind: "stop", target } }),
+  )
+  answer({ window: 2, copy, stopped: [] })
+  await soon()
+  expect(host.isBack).toHaveBeenCalledWith(2)
+  next.stop.mockClear()
+  await next.store.dispatch(
+    controlConversation({ id: waiting().chat, control: { kind: "retry", target } }),
+  )
+  expect(next.submit).toHaveBeenCalledTimes(2)
+  expect(next.stop).toHaveBeenCalledTimes(1)
+})
