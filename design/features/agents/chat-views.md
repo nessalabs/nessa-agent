@@ -118,7 +118,7 @@ Sources:
 - **CHATVIEW-041**: In the panel and in the main window against a real gateway, an agent's weather card answers a press on an hour, and its flight card becomes small when the agent says that it landed.
   Required scenarios: weather-and-flight, weather-and-flight-webkit
   Tier: merge
-- **CHATVIEW-042** [test]: A message card always shows the number or address the agent gave for the person. The name and the picture beside it come from the person's own Contacts, never from the agent. It says when that number is not in their Contacts, and names those who share it: up to five, then "or others". Every card that is shown asks Contacts again, and shows what they last said until they answer. When they never answered, and when they can't be read, the card shows what the agent wrote.
+- **CHATVIEW-042** [test]: A message card always shows the number or address the agent gave for the person, also once it is answered or closed. The name and the picture beside it come from the person's own Contacts, never from the agent. It says when that number is not in their Contacts, and names those who share it: up to five, then "or others". Every card that is shown asks Contacts again, and shows what they last said until they answer. A card shown while the window is not connected asks once it is. When they never answered, and when they can't be read, the card shows what the agent wrote. A picture that can't be drawn becomes the first letter of the name.
 - **CHATVIEW-043**: In the panel and in the main window against a real gateway, a message card shows the picture, the name and the number of the person it goes to, and says when a number is in nobody's card.
   Required scenarios: person-on-a-message-card
   Tier: merge

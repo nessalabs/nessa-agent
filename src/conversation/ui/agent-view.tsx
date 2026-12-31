@@ -5,7 +5,7 @@ import {
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
 import { Undo2 } from "lucide-react"
-import { useId, useRef, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import {
   pressedLabel,
   type AgentView,
@@ -45,6 +45,8 @@ function MessageCard({
   onPress,
 }: MessageCardProps & { draft: MessageDraft }) {
   const { name, address, note, picture } = useRecipient(draft)
+  const [broken, setBroken] = useState<string>()
+  const whose = note === undefined ? address : `${address} · ${note}`
   const { message, type, putBack, press } = useMessageEdit(view)
   const field = useRef<HTMLTextAreaElement>(null)
   const problemId = useId()
@@ -57,11 +59,20 @@ function MessageCard({
   const tile = (
     <span className="agent-view-face">
       <MiniViewTile tone="blue" className="agent-view-tile">
-        {picture === undefined ? initial(name) : <img src={picture} alt="" />}
+        {picture === undefined || picture === broken ? (
+          initial(name)
+        ) : (
+          <img src={picture} alt="" onError={() => setBroken(picture)} />
+        )}
       </MiniViewTile>
     </span>
   )
   const chosen = pressedLabel(view)
+  const words = view.words ?? draft.text
+  const ended =
+    chosen === undefined
+      ? words
+      : `You chose ${chosen}` + (view.words === undefined ? "" : `: “${words}”`)
   if (view.state !== "open")
     return (
       <MiniViewNote
@@ -73,15 +84,16 @@ function MessageCard({
           <span className="agent-view-title" title={name}>{`Message to ${name}`}</span>
         }
         detail={
-          chosen === undefined ? (
-            (view.words ?? draft.text)
-          ) : view.words === undefined ? (
-            `You chose ${chosen}`
-          ) : (
-            <span className="agent-view-sent" title={view.words}>
-              {`You chose ${chosen}: “${view.words}”`}
+          <>
+            {whose === undefined ? null : (
+              <span className="agent-view-title" title={whose}>
+                {whose}
+              </span>
+            )}
+            <span className="agent-view-sent" title={ended}>
+              {ended}
             </span>
-          )
+          </>
         }
       />
     )
@@ -105,10 +117,8 @@ function MessageCard({
           <span className="agent-view-person" title={name}>
             {name}
           </span>
-          {address === undefined ? null : (
-            <span className="agent-view-subject">
-              {note === undefined ? address : `${address} · ${note}`}
-            </span>
+          {whose === undefined ? null : (
+            <span className="agent-view-subject">{whose}</span>
           )}
           {draft.subject === undefined ? null : (
             <span className="agent-view-subject">{draft.subject}</span>

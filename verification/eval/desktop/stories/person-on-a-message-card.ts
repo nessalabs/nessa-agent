@@ -32,7 +32,13 @@ export default story(
   {
     rule: "CHATVIEW-043",
     scenario: "person-on-a-message-card",
-    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
+    needs: [
+      "world.local",
+      "agent.mock",
+      "world.window.chromium",
+      "world.window.webkit",
+      "world.window.host",
+    ],
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
@@ -53,6 +59,9 @@ export default story(
       const hostWindow = await people.owner.window("chromium", { host: "desktop" })
       const window = hostWindow.page
       await openChat(window, conversationId)
+      const otherWindow = await people.owner.window("webkit", { host: "desktop" })
+      const other = otherWindow.page
+      await openChat(other, conversationId)
       const { panel, errors } = await openPanel(window, world.gateway, title)
       try {
         const ask = async (text: string, to: string, address: string) => {
@@ -67,7 +76,7 @@ export default story(
           card(page).getByText(line, { exact: true }).waitFor({ timeout: STEP_MS })
 
         await ask("tell my friend I am late", "M.", MIA.number)
-        for (const page of [panel, window]) {
+        for (const page of [panel, window, other]) {
           await reads(page, "Mia Chen")
           await reads(page, "+1 (604) 555-0142")
           await waitFor(
@@ -82,14 +91,22 @@ export default story(
         }
 
         await ask("tell Sam too", "Sam", "+16045550199")
-        for (const page of [panel, window]) {
+        for (const page of [panel, window, other]) {
           await reads(page, "Sam")
           await reads(page, "+1 (604) 555-0199 · Not in your Contacts")
           assert.equal(await card(page).locator("img").count(), 0)
         }
+
+        await kiro.queueTurn({ steps: [{ do: "wait-cancel" }] })
+        await card(window).getByRole("button", { name: "Send" }).click()
+        for (const page of [panel, window, other]) {
+          await reads(page, "You chose Send")
+          await reads(page, "+1 (604) 555-0199 · Not in your Contacts")
+        }
         assert.deepEqual(errors, [])
       } finally {
         await panel.close()
+        await otherWindow.close()
         await hostWindow.close()
       }
     } finally {

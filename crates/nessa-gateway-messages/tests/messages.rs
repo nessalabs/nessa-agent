@@ -213,6 +213,8 @@ async fn spec_messages_001_every_other_call_says_what_is_missing() {
     let chats = ask::<MessagesListTalks>(&area, &me(), json!({})).await;
     assert_eq!(chats, missing);
     assert_eq!(ask::<MessagesList>(&area, &me(), json!({})).await, missing);
+    let person = ask::<MessagesGetPerson>(&area, &me(), json!({ "address": NUMBER })).await;
+    assert_eq!(person, missing);
 }
 
 #[tokio::test]
@@ -317,6 +319,17 @@ async fn spec_messages_018_a_number_is_told_with_its_name_and_picture() {
             json!({ "names": names, "complete": !long, "picture": picture })
         );
     }
+    let (blank, library) = area(Pretend::default());
+    let odd = ask::<MessagesGetPerson>(&blank, &me(), json!({ "address": "  " })).await;
+    assert_eq!(odd, refused("invalid_request", None));
+    assert!(library.asked.lock().unwrap().is_empty());
+    let (unread, _) = area(Pretend {
+        fails: Some(Refused::Failed("Contacts".into())),
+        ..Pretend::default()
+    });
+    let person = ask::<MessagesGetPerson>(&unread, &me(), json!({ "address": NUMBER })).await;
+    let failed = refused("messages_failed", Some(json!({ "reason": "Contacts" })));
+    assert_eq!(person, failed);
 }
 
 #[tokio::test]

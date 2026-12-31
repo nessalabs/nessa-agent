@@ -12,6 +12,8 @@ vi.mock("../adapters/store/slice", () => ({ sendDraft: (input: unknown) => input
 const { ConversationViews } = await import("./conversation-views")
 const { MessageEditsProvider } = await import("./message-edits")
 const { createMessageEdits } = await import("../application/message-edits")
+const { PeopleProvider } = await import("./use-recipient")
+const { createPeople } = await import("../application/people")
 const { OpenNessa } = await import("./open-nessa")
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -103,6 +105,36 @@ it("becomes a small card without buttons once answered or ended (CHATVIEW-007)",
   show({ ...view, state: "ended" })
   expect(buttons()).toEqual([])
   expect(host.textContent).toContain("Running late.")
+})
+
+it("keeps whose number it is once answered, and the first letter when the picture is broken (CHATVIEW-042)", async () => {
+  const picture = "data:image/png;base64,Y2F0"
+  const people = createPeople(async () => ({
+    names: ["Mia Chen"],
+    complete: true,
+    picture,
+  }))
+  const message = { to: "M.", address: "+16045550142", text: "Running late." }
+  const shown: AgentView = { ...view, message, state: "answered", pressed: "send" }
+  await act(async () =>
+    root.render(
+      <PeopleProvider value={people}>
+        <ConversationViews
+          conversation={conversation("tab")}
+          views={[shown]}
+          gatewayAvailable
+        />
+      </PeopleProvider>,
+    ),
+  )
+  expect(host.textContent).toContain("Message to Mia Chen")
+  expect(host.textContent).toContain("+1 (604) 555-0142")
+  expect(host.textContent).toContain("You chose Send")
+  const drawn = host.querySelector("img")
+  expect(drawn?.getAttribute("src")).toBe(picture)
+  act(() => void drawn?.dispatchEvent(new Event("error")))
+  expect(host.querySelector("img")).toBeNull()
+  expect(host.querySelector(".agent-view-tile")?.textContent).toBe("M")
 })
 
 const field = () => host.querySelector("textarea")
