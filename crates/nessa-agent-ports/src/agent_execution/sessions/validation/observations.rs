@@ -10,7 +10,7 @@ use nessa_agent_domain::agent_execution::{
         PermissionEffect, PermissionId, PermissionRequest, PermissionStateView, ReviewDeclineId,
         ReviewDeclineStage,
     },
-    questions::QuestionId,
+    questions::{AcceptedAnswer, QuestionId},
     tools::ToolCallId,
 };
 use std::{
@@ -24,7 +24,7 @@ pub(super) struct Observations {
     review_ids: HashSet<PermissionId>,
     declines: HashMap<ReviewDeclineId, usize>,
     asked_ids: HashSet<QuestionId>,
-    open_questions: HashSet<QuestionId>,
+    open_questions: HashMap<QuestionId, usize>,
     mcp_tool_calls: HashMap<ToolCallId, usize>,
     identity_bytes: usize,
 }
@@ -34,7 +34,7 @@ pub(super) enum ObservationUndo {
     Cancelled(PermissionId, usize),
     Declined(ReviewDeclineId, Option<usize>),
     Asked(QuestionId),
-    Closed(QuestionId),
+    Closed(QuestionId, usize),
     McpToolCall(ToolCallId),
 }
 impl Observations {
@@ -199,19 +199,35 @@ impl Observations {
                     ));
                 }
                 self.asked_ids.insert(id.clone());
-                self.open_questions.insert(id.clone());
+                self.open_questions.insert(id.clone(), index);
                 self.identity_bytes = self.identity_bytes.saturating_add(2 * id.as_str().len());
                 ObservationUndo::Asked(id.clone())
             }
             ExecutionUpdate::QuestionClosed { id }
             | ExecutionUpdate::QuestionAnswered { id, .. } => {
                 validate_observation_id(id.as_str()).map_err(corrupt)?;
-                let id = self
+                let &asked = self
                     .open_questions
-                    .take(id)
+                    .get(id)
                     .ok_or_else(|| corrupt("question closure has no preceding open question"))?;
+                if let ExecutionUpdate::QuestionAnswered {
+                    choices: Some(choices),
+                    ..
+                } = event.update()
+                {
+                    let ExecutionUpdate::QuestionAsked { question, .. } =
+                        record.events[asked].update()
+                    else {
+                        unreachable!("question correlation index")
+                    };
+                    AcceptedAnswer::new(question, choices.clone()).map_err(corrupt)?;
+                }
+                let (id, asked) = self
+                    .open_questions
+                    .remove_entry(id)
+                    .expect("validated prior question");
                 self.identity_bytes -= id.as_str().len();
-                ObservationUndo::Closed(id)
+                ObservationUndo::Closed(id, asked)
             }
             _ => ObservationUndo::None,
         };
@@ -242,9 +258,9 @@ impl Observations {
                 self.open_questions.remove(&id);
                 self.identity_bytes -= 2 * id.as_str().len();
             }
-            ObservationUndo::Closed(id) => {
+            ObservationUndo::Closed(id, asked) => {
                 self.identity_bytes += id.as_str().len();
-                self.open_questions.insert(id);
+                self.open_questions.insert(id, asked);
             }
             ObservationUndo::McpToolCall(id) => {
                 self.mcp_tool_calls.remove(&id);
@@ -282,7 +298,7 @@ impl Observations {
             .saturating_add(
                 self.open_questions
                     .capacity()
-                    .saturating_mul(size_of::<QuestionId>() + 16),
+                    .saturating_mul(size_of::<(QuestionId, usize)>() + 16),
             )
             .saturating_add(
                 self.mcp_tool_calls

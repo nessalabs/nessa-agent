@@ -24,8 +24,8 @@ build's and no step started there, so forgetting a step deleted chats.
   Required scenarios: only-a-version-before-the-first-kept-one-starts-again, a-new-version-without-its-step-is-refused
 - **SAVED-005**: A chat saved at record version 5 opens, shows its history and goes on, with a save that was cut off finished first. Version 6 drops the message sent past the queue. A record that holds one, or the stop of one, is another version: no chat in the app ever saved one, and what version 6 asks of a queued turn can't be made up for it.
   Required scenarios: a-chat-saved-at-version-5-opens-shows-and-goes-on, only-a-message-sent-past-the-queue-is-refused
-- **SAVED-006**: A chat saved at record version 6 reads unchanged. Version 7 also saves what a person answered to an agent's question. A question that closed before then says only that it closed.
-  Required scenarios: what-was-answered-is-saved-and-a-closed-question-of-before-still-reads
+- **SAVED-006**: A chat saved at record version 6 reads unchanged. Version 7 also saves what a person answered to an agent's question. An answer that doesn't fit the question it answers is refused as damage. A question that closed before then says only that it closed.
+  Required scenarios: what-was-answered-is-saved-and-a-closed-question-of-before-still-reads, an-answer-must-fit-the-question-it-answers
 
 ## The two shapes
 

@@ -3113,13 +3113,7 @@ fn spec_panelask_016_a_declined_question_says_so_and_a_closed_one_says_nothing()
     let closed = event(ExecutionUpdate::QuestionClosed {
         id: QuestionId::new("7").unwrap(),
     });
-    let unoffered = QuestionChoice::new("day", vec!["monday".into()], None).unwrap();
-    for ended in [
-        vec![asked_two(), closed],
-        vec![asked_two(), answered_seven(Some(vec![unoffered]))],
-    ] {
-        assert!(notices(&shown(ended).messages[0]).is_empty());
-    }
+    assert!(notices(&shown(vec![asked_two(), closed]).messages[0]).is_empty());
 }
 
 #[test]

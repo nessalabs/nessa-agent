@@ -1,8 +1,6 @@
 use crate::clipped;
 use nessa_agent_domain::agent_execution::permissions::PendingQuestion;
-use nessa_agent_domain::agent_execution::questions::{
-    AcceptedAnswer, AgentQuestion, AnswerShape, QuestionChoice,
-};
+use nessa_agent_domain::agent_execution::questions::{AgentQuestion, AnswerShape, QuestionChoice};
 use nessa_session_view::view::{
     ConversationAnswerChoice, ConversationAnswerOption, ConversationAnsweredAsk, ConversationAsked,
     ConversationPart, ConversationQuestion,
@@ -49,21 +47,15 @@ fn asked_fields(question: &AgentQuestion) -> Vec<ConversationAsked> {
 pub(crate) fn answered_ask(
     question: &AgentQuestion,
     choices: Option<&[QuestionChoice]>,
-) -> Option<ConversationAnsweredAsk> {
-    let accepted = match choices {
-        Some(choices) => AcceptedAnswer::new(question, choices.to_vec())
-            .ok()?
-            .choices()
-            .to_vec(),
-        None => Vec::new(),
-    };
-    Some(ConversationAnsweredAsk {
+) -> ConversationAnsweredAsk {
+    ConversationAnsweredAsk {
         message: question.message().to_owned(),
         questions: asked_fields(question)
             .into_iter()
             .map(without_descriptions)
             .collect(),
-        choices: accepted
+        choices: choices
+            .unwrap_or_default()
             .iter()
             .map(|choice| ConversationAnswerChoice {
                 key: choice.key().to_owned(),
@@ -71,7 +63,7 @@ pub(crate) fn answered_ask(
                 own_words: choice.own_words().map(str::to_owned),
             })
             .collect(),
-    })
+    }
 }
 
 fn without_descriptions(mut asked: ConversationAsked) -> ConversationAsked {
