@@ -136,6 +136,9 @@ describe("the iMessage page", () => {
     mac.arrived = [said("just now")]
     await desk.load()
     expect(texts(desk)).toEqual(["old", "new from mia", "just now"])
+    mac.arrived = []
+    await desk.load()
+    expect(texts(desk)).toEqual(["old", "new from mia"])
     mac.arrived = [said("much later")]
     mac.quiet = true
     await desk.load()

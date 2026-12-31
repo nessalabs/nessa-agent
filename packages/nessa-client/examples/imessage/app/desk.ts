@@ -77,13 +77,12 @@ export function openDesk(nessa: {
     const got = await messages.list({ with: talkId, limit: 50 }).catch(() => undefined)
     const reading = state.open?.reading
     if (!got || !isNewest() || mine !== turn || reading?.kind !== "read") return
-    const fresh = new Set(got.items.map(({ messageId }) => messageId))
-    const kept = reading.entries.filter(({ messageId }) => !fresh.has(messageId))
-    const joins = kept.length < reading.entries.length
+    const first = got.items[0]?.messageId
+    const joinsAt = reading.entries.findIndex(({ messageId }) => messageId === first)
     read(
       talkId,
-      joins
-        ? { ...reading, entries: [...kept, ...got.items] }
+      joinsAt >= 0
+        ? { ...reading, entries: [...reading.entries.slice(0, joinsAt), ...got.items] }
         : { kind: "read", entries: got.items, before: got.next },
     )
   }

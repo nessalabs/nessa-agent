@@ -110,6 +110,9 @@ sequenceDiagram
 - **MESSAGES-018** [test]: `messages.getPerson` says who Contacts has behind a number or address, and gives the person's small picture when it is one person who has one. It says when nobody has it and when several people share it. Somebody saved without a name is told by the number or address itself. When Contacts can't be read it fails, and never says that nobody has it. A picture that can't be read, is no picture or is too large for one answer beside the names is left out, and the names are still told.
 - **MESSAGES-019** [test]: `messages.send` sends the words given to the number or address on an open message card, whose agent asked for a button that sends. It names the card, never a number. The text goes into the talk that is with exactly that number, or else as a new one, and never to a number that only ends the same. It is refused to plugins, paired devices and lent keys, and the command line and the agents' tools don't have it. Every send is written down before it starts, with the number and the words, and is forgotten with its chat. What an agent last wrote on a card goes out at most once, whoever pressed, and a later press is answered with the words that went out. A new text that the agent writes on the card is another text, also when nobody knows whether the one before went out. If Messages doesn't say whether it went out, or that couldn't be written down, the answer is "unknown", and it is never tried again. A text that surely did not go out may be tried again, and the refusal says what stood in the way: not this computer, macOS waits for the person's yes, the person said no, or Messages failed.
   Required scenarios: at-most-once, end-not-written-down, forgotten-with-its-chat, only-from-a-card, exactly-that-number, words-as-given, not-allowed, waits-for-a-yes, unknown
+- **MESSAGES-020**: In a real window, a wide iMessage page shows the talks beside the newest one, with bubbles on their sides from the top and a reaction on the corner of its message. A narrow one shows either the talks or the open one, and Back returns. A reaction taken back is gone when the person comes back to the page.
+  Required scenarios: laid-out-like-messages, laid-out-like-messages-webkit
+  Tier: merge
 - **MESSAGES-017** [test]: The page asks for Full Disk Access with one press, for Nessa Messages alone, and shows the talks once macOS allows it. It says that other programs on the Mac can ask that app too. Where Nessa can't ask, the page says how to do it by hand.
   Required scenarios: asked-with-one-press, by-hand
 
@@ -139,6 +142,7 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
   `packages/nessa-client/examples/imessage`, and the
   story `imessage-in-every-chat`, which adds the plugin in a real window.
 
+- MESSAGES-020: the stories `imessage-page` and `imessage-page-webkit`.
 - MESSAGES-017: `page.test.ts` beside it, and `spec_messages_017_*` in
   `crates/nessa-messages-helper`. The drag itself is tried by hand on a Mac.
 
