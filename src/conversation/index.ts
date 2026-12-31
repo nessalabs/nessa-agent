@@ -89,9 +89,10 @@ export {
   type UploadingClient,
 } from "./adapters/gateway/stage-image"
 export { sha256Digest } from "./adapters/browser/sha256"
-export { AttachmentStagingError } from "./application/ports"
+export { AttachmentStagingError, isNotAdmitted } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
 export {
+  type ConversationEffects,
   HeldFileReadError,
   type HeldFileReader,
   type HeldFileSaver,

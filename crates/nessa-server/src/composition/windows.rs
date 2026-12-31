@@ -28,10 +28,12 @@ pub(super) fn audits(root: &Path, clock: &Arc<dyn Clock>) -> Result<Audits, Conv
 pub(super) struct ChatWindows(pub(super) Option<Arc<ConversationService>>);
 
 struct Slot {
+    chats: Arc<ConversationService>,
     window: WindowSlot,
     screen: ScreenSlot,
 }
 
+#[async_trait]
 impl WindowPlace for Slot {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished {
         self.window.publish(id, revision, window)
@@ -41,8 +43,12 @@ impl WindowPlace for Slot {
         self.window.answer(window_id, command, answer)
     }
 
-    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool {
-        self.screen.answer(command, answer)
+    async fn answer_screen(&self, caller: &Caller, command: u64, answer: ScreenAnswer) -> bool {
+        let caller = asks(caller);
+        let answered = self
+            .chats
+            .answer_screen(caller, &self.screen, command, answer);
+        answered.await
     }
 }
 
@@ -70,7 +76,11 @@ impl PeoplesWindows for ChatWindows {
         );
         let (screen, told) = chats.screen_asks().open(connection.id.number());
         Some(OpenedPlace {
-            place: Box::new(Slot { window, screen }),
+            place: Box::new(Slot {
+                chats: chats.clone(),
+                window,
+                screen,
+            }),
             commands,
             screen: told,
         })

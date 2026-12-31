@@ -75,6 +75,7 @@ impl SessionManagerProbe {
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
             shown_artifacts: OnceLock::new(),
+            turn_offers: OnceLock::new(),
             expected: std::sync::Mutex::new(None),
             snapshot_clones: std::sync::atomic::AtomicUsize::new(0),
         })

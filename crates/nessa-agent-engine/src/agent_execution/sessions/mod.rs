@@ -65,7 +65,7 @@ pub use nessa_agent_ports::agent_execution::sessions::{
     SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration,
     SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
     ShownArtifacts, SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
-    StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError,
+    StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOffers, TurnOutcomeError,
     TurnOutcomeRecord, UnknownApp, UnreadablePart, ViewPressRefused, ViewRecordError,
 };
 #[cfg(any(test, feature = "test-support"))]

@@ -960,11 +960,12 @@ async fn reading_a_steerings_images_spends_the_steering_deadline_rather_than_add
 #[tokio::test]
 async fn a_session_bounds_the_encoded_image_bytes_waiting_to_be_dispatched() {
     let _slot = process_test_slot().await;
-    let bytes = vec![7_u8; 4500];
+    let bytes = vec![7_u8; 6600];
     let image = reference(&bytes, ImageMediaType::Png);
     let (source, mut begins) = gated(bytes);
     let (root, mut config, _) = test_acp_configuration("image-input", 32);
     config.execution_timeout = None;
+    config.max_frame_bytes = 12 * 1024;
     let (root, provider) = image_provider_from(root, config, Some(source.clone()), true);
     let opened = provider
         .open(ProviderOpenRequest::without_startup_control(None))

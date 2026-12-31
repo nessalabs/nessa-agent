@@ -25,7 +25,7 @@ function bench(
   store.dispatch(sessionReady({ hello: {}, health: {} } as never))
   const replies = cardReplies(store)
   const send = (turn: string, text = "More water") =>
-    replies.send({ chat: CHAT, text, turn, screen: { app: "Mail" } })
+    replies.send({ chat: CHAT, text, turn, screen: { app: "Mail", reach: "all" } })
   const chat = () =>
     store
       .getState()
@@ -49,7 +49,7 @@ it("[ONSCREEN-022|test|next-message] a reply is the person's next message in tha
       turnId: REPLY,
       mode: "queued",
       text: "More water",
-      screen: { app: "Mail" },
+      screen: { app: "Mail", reach: "all" },
     }),
   ])
   expect(sent[0]).not.toHaveProperty("ifAskId", expect.anything())

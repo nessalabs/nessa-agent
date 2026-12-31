@@ -11,6 +11,7 @@ pub const MAX_LINE_CHARS: usize = 5;
 pub const MAX_ROW_CHARS: usize = 32;
 pub const MAX_NAME_CHARS: usize = 80;
 pub const MAX_REASON_CHARS: usize = 140;
+pub const MAX_PICTURE_BYTES: usize = 2000000;
 pub const MAX_TIME_CHARS: usize = 8;
 pub const SPOTS: u32 = 1000;
 pub const WIDTH: u32 = 1600;

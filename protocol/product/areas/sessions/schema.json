@@ -5795,6 +5795,11 @@
       "required": ["items", "complete"],
       "description": "One catalogue page of the caller's summaries, and whether the pass is finished. The page size is the catalogue bound, not a larger sessions.list."
     },
+    "SessionScreenReach": {
+      "type": "string",
+      "enum": ["point", "all"],
+      "description": "Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does."
+    },
     "SessionScreen": {
       "type": "object",
       "additionalProperties": false,
@@ -5805,9 +5810,13 @@
           "minLength": 1,
           "maxLength": 200,
           "description": "The app that was in front, by its name."
+        },
+        "reach": {
+          "$ref": "#/$defs/SessionScreenReach",
+          "description": "How much of the screen the message lets the agent use."
         }
       },
-      "required": ["app"]
+      "required": ["app", "reach"]
     },
     "SessionSendParams": {
       "type": "object",

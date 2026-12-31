@@ -48,6 +48,13 @@
 //! the button says, and the press names the version the person had on screen.
 //!
 //! ```text
+//! TurnOffer (asked of the host, at delivery) --> UserMessage (what goes with it)
+//! ```
+//!
+//! What an agent may use in one turn only is read each time the turn is
+//! given, and is not kept with the message.
+//!
+//! ```text
 //! PersonWords(turn, text)* --> UserMessage (what an agent passes on)
 //! ```
 //!
@@ -85,6 +92,9 @@ pub use note_context::{NoteAuthor, NoteContext};
 
 mod project_rule_context;
 pub use project_rule_context::ProjectRuleContext;
+
+mod turn_offer;
+pub use turn_offer::TurnOffer;
 
 mod user_message;
 pub use user_message::{ImageReference, LinkedFile, UserMessage};

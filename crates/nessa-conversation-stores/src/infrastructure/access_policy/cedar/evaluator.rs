@@ -843,11 +843,8 @@ fn context(
             ])?,
         ));
     }
-    if let Some(offered) = ask.request.screen_offered {
-        pairs.push((
-            "screenOffered".to_owned(),
-            RestrictedExpression::new_bool(offered),
-        ));
+    if let Some(reach) = ask.request.screen_reach {
+        pairs.push(("screenReach".to_owned(), string(reach.as_str())));
     }
     if let Some(access) = ask.request.thread_access {
         pairs.push((
