@@ -7,6 +7,7 @@ import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MessagePreview } from "./message-preview"
 import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
+import { AnsweredPreview } from "./answered-preview"
 import { MissedPreview } from "./missed-preview"
 import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
@@ -31,6 +32,7 @@ const quiet = new URLSearchParams(window.location.search).has("quiet")
 const ask = new URLSearchParams(window.location.search).get("ask")
 const permission = new URLSearchParams(window.location.search).get("permission")
 const question = new URLSearchParams(window.location.search).get("question")
+const answered = new URLSearchParams(window.location.search).get("answered")
 const missed = new URLSearchParams(window.location.search).get("missed")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
@@ -43,8 +45,17 @@ if (new URLSearchParams(window.location.search).has("light"))
 
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
+if (new URLSearchParams(window.location.search).has("layout")) {
+  element.classList.add("nessa-panel")
+  element.dataset.compositor = "layout"
+}
 createRoot(element).render(
   <main className="nessa-composer bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
+    {answered ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <AnsweredPreview name={answered} />
+      </ClockProvider>
+    ) : null}
     {missed ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MissedPreview name={missed} />

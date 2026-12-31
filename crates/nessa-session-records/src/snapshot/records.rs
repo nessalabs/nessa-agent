@@ -21,7 +21,9 @@ use nessa_agent_domain::{
             ProjectRuleContext as DomainProjectRuleContext, PromptText, UploadedFileReference,
             UserMessage, ViewId, ViewPress, ViewVersion,
         },
-        questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
+        questions::{
+            AgentQuestion, AnswerOption, AnswerShape, Question, QuestionChoice, QuestionId,
+        },
         sessions::ExecutionSessionId,
         tools::{McpTool, ToolCallId},
     },
@@ -466,6 +468,10 @@ pub(super) enum Update<T = String> {
         message: String,
         questions: Vec<Asked>,
     },
+    QuestionAnswered {
+        id: String,
+        choices: Option<Vec<Picked>>,
+    },
     QuestionClosed {
         id: String,
     },
@@ -490,6 +496,14 @@ pub(super) struct Asked {
     /// required question would quietly become an optional one.
     pub(super) required: bool,
     pub(super) options: Vec<AskedOption>,
+}
+/// What was saved as chosen for one question.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Picked {
+    pub(super) key: String,
+    pub(super) values: Vec<String>,
+    pub(super) own_words: Option<String>,
 }
 /// One saved answer a question offered.
 #[derive(Serialize, Deserialize)]
@@ -824,6 +838,19 @@ impl<'a> From<&'a ExecutionEvent> for Event<&'a str> {
                         reason: reason.as_str().into(),
                     }
                 }
+                ExecutionUpdate::QuestionAnswered { id, choices } => Update::QuestionAnswered {
+                    id: id.as_str().into(),
+                    choices: choices.as_ref().map(|choices| {
+                        choices
+                            .iter()
+                            .map(|choice| Picked {
+                                key: choice.key().into(),
+                                values: choice.values().map(str::to_owned).collect(),
+                                own_words: choice.own_words().map(str::to_owned),
+                            })
+                            .collect()
+                    }),
+                },
                 ExecutionUpdate::QuestionClosed { id } => Update::QuestionClosed {
                     id: id.as_str().into(),
                 },
@@ -1140,6 +1167,23 @@ impl Event {
                 ExecutionUpdate::Plan(PlanProgress::new(completed, in_progress, total).ok_or_else(
                     || StorageError::Corrupt("saved plan counts do not add up".into()),
                 )?)
+            }
+            Update::QuestionAnswered { id, choices } => {
+                validate_observation_id(&id).map_err(corrupt)?;
+                ExecutionUpdate::QuestionAnswered {
+                    id: QuestionId::new(id).map_err(corrupt)?,
+                    choices: choices
+                        .map(|choices| {
+                            choices
+                                .into_iter()
+                                .map(|picked| {
+                                    QuestionChoice::new(picked.key, picked.values, picked.own_words)
+                                        .map_err(corrupt)
+                                })
+                                .collect::<Result<Vec<_>, _>>()
+                        })
+                        .transpose()?,
+                }
             }
             Update::QuestionClosed { id } => {
                 validate_observation_id(&id).map_err(corrupt)?;

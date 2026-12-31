@@ -75,6 +75,24 @@ impl QuestionChoice {
     pub fn own_words(&self) -> Option<&str> {
         self.own_words.as_deref()
     }
+
+    /// UTF-8 bytes of everything this choice says.
+    pub fn payload_bytes(&self) -> usize {
+        self.values
+            .iter()
+            .map(|value| value.len())
+            .fold(self.key.len(), usize::saturating_add)
+            .saturating_add(self.own_words.as_ref().map_or(0, |words| words.len()))
+    }
+
+    /// Bytes this choice keeps on the heap.
+    pub fn allocation_bytes(&self) -> usize {
+        self.payload_bytes().saturating_add(
+            self.values
+                .capacity()
+                .saturating_mul(std::mem::size_of::<Box<str>>()),
+        )
+    }
 }
 
 /// An answer that belongs to the ask it answers.

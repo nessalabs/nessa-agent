@@ -3317,8 +3317,9 @@ impl ProviderSessionBackend for Backend {
             controller.close_question(&answer.id);
             let closed = ExecutionEvent::new(
                 answer.execution_id.clone(),
-                ExecutionUpdate::QuestionClosed {
+                ExecutionUpdate::QuestionAnswered {
                     id: answer.id.clone(),
+                    choices: answer.choices.clone(),
                 },
             );
             drop(controller);

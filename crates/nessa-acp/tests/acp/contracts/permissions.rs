@@ -1166,10 +1166,19 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         .map_err(ProviderOperationFailure::into_error);
     assert!(matches!(repeated, Err(AgentError::InvalidInput(_))));
 
-    let ExecutionUpdate::QuestionClosed { id: closed } = next(&mut opened).await else {
-        panic!("expected the question to close");
+    let ExecutionUpdate::QuestionAnswered {
+        id: closed,
+        choices: Some(chosen),
+    } = next(&mut opened).await
+    else {
+        panic!("expected the question to close with what was chosen");
     };
     assert_eq!(closed, id);
+    let [chosen] = chosen.as_slice() else {
+        panic!("one question was answered: {chosen:?}");
+    };
+    assert_eq!(chosen.values().collect::<Vec<_>>(), ["staging"]);
+    assert_eq!(chosen.own_words(), Some("and only the eu region"));
 
     let ExecutionUpdate::Message(chunk) = next(&mut opened).await else {
         panic!("expected the turn to continue");
@@ -1279,12 +1288,12 @@ async fn two_asks_whose_ids_share_their_text_are_answered_separately() {
     answer_with(&opened, &first, "staging").await;
     assert!(matches!(
         next(&mut opened).await,
-        ExecutionUpdate::QuestionClosed { .. }
+        ExecutionUpdate::QuestionAnswered { .. }
     ));
     answer_with(&opened, &second, "production").await;
     assert!(matches!(
         next(&mut opened).await,
-        ExecutionUpdate::QuestionClosed { .. }
+        ExecutionUpdate::QuestionAnswered { .. }
     ));
     assert_eq!(
         timeout(Duration::from_secs(3), active)
