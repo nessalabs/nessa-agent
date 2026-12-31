@@ -382,6 +382,20 @@ export const screens = [
       sources: workCardSources,
     },
     {
+      name: `work-card-app-failed-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: async (page) => {
+        await advancedMode(page)
+        await openWorkCard(page, "Composer page mode threshold")
+        await page.getByRole("button", { name: "Run app" }).click()
+        await page.getByRole("button", { name: "Fix app" }).waitFor()
+      },
+      sources: workCardSources,
+    },
+    {
       name: `work-card-in-the-way-${width}`,
       page: "/desktop.html",
       ready: css.workspace,

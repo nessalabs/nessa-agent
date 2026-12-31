@@ -27,7 +27,7 @@ should not have to know a command, a folder or a port for it.
 
 ## Requirements
 
-- **RUNAPP-001**: The card with a chat's work has one button for the chat's app, in Advanced mode and once the chat's services were read. It says "Open app" when a service of the chat answers on its port, and "Run app" otherwise.
+- **RUNAPP-001**: The card with a chat's work has one button for the chat's app, in Advanced mode and once the chat's services were read. It says "Open app" when a service of the chat answers on its port, "Fix app" after one that ended or didn't answer, and "Run app" otherwise.
   Required scenarios: open-when-it-answers, run-otherwise, not-in-simple-mode, not-before-it-is-known
 - **RUNAPP-002**: "Open app" opens the page beside the chat. "Run app" starts the app again, or waits for the one that is starting already, and opens its page once it answers. In a browser, that page opens with a second press. When the chat has no app, the press asks its agent in a message to start one. Until that has an end or while a message to the chat is on its way, another press does nothing, the button keeps the focus, and the card says what it waits for.
   Model rules: desktop-workspace-run-app#OnePressOneThing, desktop-workspace-run-app#AsksOnce

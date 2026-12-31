@@ -35,7 +35,7 @@ export type AppPress =
   | { readonly does: "open"; readonly page: string }
   | { readonly does: "start"; readonly service: Service }
   | { readonly does: "wait"; readonly service: Service }
-  | { readonly does: "ask"; readonly words: string }
+  | { readonly does: "ask"; readonly words: string; readonly repairs?: true }
 
 export type AppNews =
   | { readonly is: "waiting" }
@@ -71,7 +71,7 @@ export function pressOf(
   const page = openPage(services)
   if (page !== undefined) return { does: "open", page }
   if (trouble?.why === "failed" || trouble?.why === "no_page")
-    return { does: "ask", words: repairIt }
+    return { does: "ask", words: repairIt, repairs: true }
   const apps = newestFirst(services)
   if (trouble?.why === "port_taken") {
     const app = apps.find(({ serviceId }) => serviceId === trouble.serviceId)
@@ -138,4 +138,9 @@ export function troubleWords({ why }: AppTrouble): string {
     default:
       return refusalWords(why, undefined)
   }
+}
+
+export function pressWords(press: AppPress): string {
+  if (press.does === "open") return "Open app"
+  return press.does === "ask" && press.repairs ? "Fix app" : "Run app"
 }

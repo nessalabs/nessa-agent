@@ -46,6 +46,9 @@ opened again, because it is read from the chat's messages.
 What went wrong is shown until a press, until something answers, or until the app is started
 again by anyone. A refused start is shown only while the app is as it was then.
 
+After an app that ended or didn't answer, the button says "Fix app", because the press asks
+the agent.
+
 In a browser, a page opens only for a press. After a wait the button says "Open app".
 
 ## Rules

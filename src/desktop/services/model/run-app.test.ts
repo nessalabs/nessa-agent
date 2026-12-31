@@ -101,6 +101,7 @@ it("[RUNAPP-003|unit|did-not-start] says so, and asks to repair it next", () => 
     expect(pressOf([shop], { trouble: { why } })).toEqual({
       does: "ask",
       words: "The app didn’t start. Look at its log and get it running.",
+      repairs: true,
     })
   expect(troubleWords({ why: "failed" })).toBe("The app didn’t start.")
   expect(troubleWords({ why: "no_page" })).toBe("The app hasn’t answered yet.")

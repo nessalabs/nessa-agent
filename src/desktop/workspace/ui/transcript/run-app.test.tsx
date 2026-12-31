@@ -250,6 +250,7 @@ it("[RUNAPP-003|test|did-not-start] says so, and the next press asks to repair i
   await press()
   await becomes({ run: 2, state: "failed" })
   expect(words()).toBe("The app didn’t start.")
+  expect(button()?.textContent).toBe("Fix app")
   await press()
   await later(0)
   expect(here.started).toEqual(["shop"])

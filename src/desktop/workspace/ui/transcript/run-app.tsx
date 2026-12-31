@@ -9,6 +9,7 @@ import {
   noAnswer,
   notRunning,
   pressOf,
+  pressWords,
   type AppRun,
 } from "../../../services/model/run-app"
 import type { Service } from "../../../services/model/service"
@@ -133,13 +134,7 @@ function RunAppButton({
       data-run-app={isHeld ? "waits" : press.does}
       onClick={onPress}
     >
-      {wait !== null
-        ? "Starting…"
-        : asks
-          ? "Asking…"
-          : press.does === "open"
-            ? "Open app"
-            : "Run app"}
+      {wait !== null ? "Starting…" : asks ? "Asking…" : pressWords(press)}
     </Button>
   )
 }
