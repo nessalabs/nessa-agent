@@ -485,6 +485,7 @@ it("[SERVERDATA-007|test|made-by-the-chat-there] opens one the chat has made the
   isMade = true
   await press("Look again")
   await says("200 rows")
+  expect(button("Database: shop")).toBeTruthy()
 })
 
 it("[SERVERDATA-007|test|a-shared-one-is-no-problem] keeps the page of a database elsewhere", async () => {

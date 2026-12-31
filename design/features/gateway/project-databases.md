@@ -65,9 +65,9 @@ Read in the code and in documents:
 - A project says where its database is in `.env` files, by names such as `DATABASE_URL`,
   or has a SQLite file in its folder.
 - An address on this computer may be a tunnel to another. Nobody can tell.
-- A chat's own copy of the project gets the project's `.env` files, so it names the same
-  Postgres as the project and every other chat. It gets [a copy of its own](worktree-databases.md)
-  of each SQLite file that Git ignores.
+- A chat's own copy of the project gets [a copy of its own](worktree-databases.md) of each SQLite
+  file that Git ignores, and [one of each Postgres database](worktree-server-databases.md) on this
+  computer that its ignored `.env` files name. Any other Postgres it shares with every chat.
 
 ## Decisions
 

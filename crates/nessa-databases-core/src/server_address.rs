@@ -1,5 +1,6 @@
 use crate::env_entries::{entries, name_in, spelled_out, Known, Letter, Picked, Work, UNKNOWN};
 use crate::{Address, Place};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 
@@ -58,6 +59,34 @@ struct Parts {
 
 pub fn server_databases(text: &str, known: &Known) -> Option<Vec<ServerDatabase>> {
     Some(with_own_server_databases(text, known, "")?.1)
+}
+
+pub fn addresses(text: &str, known: &Known) -> BTreeMap<String, Address> {
+    let mut known = known.clone();
+    let mut work = Work::default();
+    let mut found = BTreeMap::new();
+    if entries(text).any(|entry| known.goes_by(&entry, &mut work).is_none()) {
+        return found;
+    }
+    for entry in entries(text) {
+        if let Some(name) = entry.name {
+            let mut read = || {
+                let mut all = readings_of(entry.value, &known, &mut work)?;
+                let shown = all.swap_remove(likely(&all)?);
+                let letters = shown.letters.into_iter().map(|letter| letter.is);
+                let text: String = letters.filter(|letter| *letter != UNKNOWN).collect();
+                Address::read(without_jdbc(&text))
+            };
+            match read() {
+                Some(address) => found.insert(name.to_owned(), address),
+                None => found.remove(name),
+            };
+        }
+        if known.goes_by(&entry, &mut work).is_none() {
+            break;
+        }
+    }
+    found
 }
 
 pub fn with_own_server_databases(
@@ -197,29 +226,41 @@ fn as_written(text: &str) -> Vec<Letter> {
     text.char_indices().map(letter).collect()
 }
 
-fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Option<Option<Named>> {
-    if !value.contains(':') && !value.contains('$') {
-        return Some(None);
-    }
+fn readings_of(value: &str, known: &Known, work: &mut Work) -> Option<Vec<Reading>> {
     let mut all = Vec::new();
     for picked in known.readings(value, None, work)? {
         let letters = spelled_out(value, &picked)?;
         if let Some(parts) = parts_of(&letters) {
-            if parts.is_unclear {
-                return None;
-            }
             all.push(Reading {
-                ends: ends_of((&letters, &parts), value, &picked, known),
+                ends: match parts.is_unclear {
+                    true => None,
+                    false => ends_of((&letters, &parts), value, &picked, known),
+                },
                 letters,
                 parts,
                 is_likely: known.is_in_force(&picked),
             });
         }
     }
-    let likely = |all: &[Reading]| all.iter().position(|one| one.is_likely);
-    let Some(shown) = all.get(likely(&all).unwrap_or(0)) else {
+    Some(all)
+}
+
+fn likely(all: &[Reading]) -> Option<usize> {
+    let first = (!all.is_empty()).then_some(0);
+    all.iter().position(|one| one.is_likely).or(first)
+}
+
+fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Option<Option<Named>> {
+    if !value.contains(':') && !value.contains('$') {
+        return Some(None);
+    }
+    let all = readings_of(value, known, work)?;
+    let Some(shown) = likely(&all).map(|at| &all[at]) else {
         return Some(None);
     };
+    if all.iter().any(|one| one.parts.is_unclear) {
+        return None;
+    }
     let is_here = |one: &&Reading| one.place().is_some_and(|place| place.is_here());
     let names = all.iter().filter(is_here).map(|one| one.at().2.len());
     let longest = names.max().unwrap_or_default();
@@ -264,10 +305,7 @@ fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Opti
 
 fn address_in(letters: &[Letter], found: &ServerDatabase) -> Option<Option<String>> {
     let text: String = letters.iter().map(|letter| letter.is).collect();
-    let text = match text.get(..JDBC.len()) {
-        Some(begins) if begins.eq_ignore_ascii_case(JDBC) => &text[JDBC.len()..],
-        _ => &text,
-    };
+    let text = without_jdbc(&text);
     if text.contains(UNKNOWN) {
         return Some(None);
     }
@@ -277,6 +315,13 @@ fn address_in(letters: &[Letter], found: &ServerDatabase) -> Option<Option<Strin
     let is_the_same = (read.place.host(), read.port.to_string(), &read.name)
         == (found.host.clone(), found.port.clone(), &found.name);
     is_the_same.then(|| Some(text.to_owned()))
+}
+
+fn without_jdbc(text: &str) -> &str {
+    match text.get(..JDBC.len()) {
+        Some(begins) if begins.eq_ignore_ascii_case(JDBC) => &text[JDBC.len()..],
+        _ => text,
+    }
 }
 
 fn without_codes(text: &str) -> String {

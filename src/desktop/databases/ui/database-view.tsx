@@ -71,7 +71,8 @@ export function DatabaseView({
   const again = { label: "Try again", press: () => did({ did: "again" }) }
   const hasMore = databases?.hasMore || databases?.copies?.hasMore || false
   const listed =
-    databases?.items.filter((one) => !isSaidMissing(databases, one)).length ?? 0
+    databases?.items.filter((one) => one === open || !isSaidMissing(databases, one))
+      .length ?? 0
   const choose =
     databases && (listed + lacking.length > 1 || ((open || lacks) && hasMore)) ? (
       <DatabaseChoice
