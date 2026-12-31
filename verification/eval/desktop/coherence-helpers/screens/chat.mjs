@@ -50,6 +50,21 @@ async function openMessageCards(page) {
   await page.waitForTimeout(400)
 }
 
+const pageCardSources = [
+  "src/conversation/ui/page-card.",
+  "src/conversation/ui/view-actions.",
+  "src/desktop/widgets/app/ui/agent-page",
+]
+
+async function openPageCards(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Move zsh")
+  await page.getByRole("option", { name: /Move zsh config to XDG/ }).click()
+  await page.locator('[data-page="closed"]').waitFor()
+  await page.locator('[data-page="shown"] iframe').waitFor()
+  await page.waitForTimeout(1200)
+}
+
 async function openTimers(page) {
   await page.keyboard.press("ControlOrMeta+k")
   await page.locator(".workspace-switcher input").fill("Essay: calm")
@@ -305,6 +320,15 @@ export const screens = [
     size: { width: 1280, height: 900 },
     open: openMessageCards,
     sources: messageCardSources,
+  },
+  {
+    name: "page-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openPageCards,
+    sources: [...messageCardSources, ...pageCardSources],
   },
   {
     name: "timer-cards",
@@ -1276,6 +1300,17 @@ export const screens = [
       "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/timer-card.",
       "src/conversation/model/view-timer.ts",
+    ],
+  })),
+  ...["shown", "long", "stopped", "refused", "took-keys", "answered"].map((state) => ({
+    name: `panel-page-${state}`,
+    page: `/tray-preview.html?page=${state}`,
+    ready: "[data-view]",
+    size: { width: 420, height: 520 },
+    sources: [
+      "src/panel/fixture/page-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      ...pageCardSources,
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

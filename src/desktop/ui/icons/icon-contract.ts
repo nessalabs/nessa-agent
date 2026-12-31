@@ -62,6 +62,7 @@ const desktopRoles = [
   "archive",
   "delete",
   "quote",
+  "pickElement",
   "comment",
   "send",
   "stop",

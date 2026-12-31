@@ -943,3 +943,17 @@ async fn spec_pagebuild_024_someone_else_signs_in_during_a_removal() {
     removed.await.unwrap();
     has_switched.clone().wait_for(|done| *done).await.unwrap();
 }
+
+#[tokio::test]
+async fn make_for_cleans_up_unlinked_artifact_when_link_fails() {
+    let here = Here::new().await;
+    here.publishing.cloud.next(
+        Operation::Live,
+        Fault::Refused(nessa_cloud_contract::Refusal::NotFound {
+            message: "gone".into(),
+        }),
+    );
+    let failed = here.take("ana", "take-fail", "<p>orphan</p>").await;
+    assert_eq!(failed.err(), Some(BuildersProblem::PageNotFound));
+    assert_eq!(here.everything("ana").await, 0);
+}

@@ -2,7 +2,7 @@ use crate::permission_grant::application::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe,
     SettingsFailure, SystemSettings,
 };
-use crate::permission_grant::domain::{Permission, Rect, SettingsWindow};
+use nessa_permission_grant_core::{Permission, Rect, SettingsWindow};
 
 pub(crate) struct NoProbe;
 

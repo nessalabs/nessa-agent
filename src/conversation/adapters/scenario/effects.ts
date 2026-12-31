@@ -274,6 +274,9 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       if (signal.aborted) throw new HeldFileReadError("unavailable")
       return new Blob([bytes], { type: file.mediaType })
     },
+    async readArtifactFile() {
+      throw new HeldFileReadError("not-held")
+    },
     async reorder(id, executionIds) {
       const view = get(id)
       if (

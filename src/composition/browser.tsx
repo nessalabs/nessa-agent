@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { isAuthenticationFailure } from "../session/adapters/client/authentication-failure"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../clock"
 import {
+  AgentPagesProvider,
+  type AgentPages,
   conversationTabSnapshot,
   HeldFilesProvider,
   restoreConversations,
@@ -26,6 +28,7 @@ import { maintainBrowserSession } from "../session/adapters/lifecycle/browser-re
 import { saveFile } from "../host"
 import { createDependencies } from "./dependencies"
 import { BrowserSetupGate } from "./browser-gate"
+import { pageReads } from "./page-reads"
 
 function createScope(
   environment: Environment,
@@ -88,15 +91,21 @@ type Scope = ReturnType<typeof createScope>
 
 function BrowserSession({
   scope,
+  pages,
   error,
   onDisconnect,
   onTerminalFailure,
 }: {
   scope: Scope
+  pages: AgentPages | undefined
   error?: string
   onDisconnect: () => void
   onTerminalFailure: (error: unknown) => void
 }) {
+  const scoped = useMemo(
+    () => pages && { ...pages, read: pageReads(scope.dependencies.conversation) },
+    [pages, scope],
+  )
   return (
     <BrowserSetupGate dependencies={scope.dependencies}>
       <SessionLifecycle
@@ -108,21 +117,29 @@ function BrowserSession({
         save={saveFile}
       >
         <ClockProvider now={scope.dependencies.now} elapsed={monotonicElapsed()}>
-          <App
-            attachmentResources={scope.dependencies.attachments}
-            canChoosePaths={scope.dependencies.canChoosePaths}
-            digest={scope.dependencies.digest}
-            followConversationChoices={scope.dependencies.followConversationChoices}
-            onSignOut={onDisconnect}
-            sessionError={error}
-          />
+          <AgentPagesProvider value={scoped}>
+            <App
+              attachmentResources={scope.dependencies.attachments}
+              canChoosePaths={scope.dependencies.canChoosePaths}
+              digest={scope.dependencies.digest}
+              followConversationChoices={scope.dependencies.followConversationChoices}
+              onSignOut={onDisconnect}
+              sessionError={error}
+            />
+          </AgentPagesProvider>
         </ClockProvider>
       </HeldFilesProvider>
     </BrowserSetupGate>
   )
 }
 
-export function BrowserApplication({ environment }: { environment: Environment }) {
+export function BrowserApplication({
+  environment,
+  pages,
+}: {
+  environment: Environment
+  pages: AgentPages | undefined
+}) {
   const [auth] = useState(() =>
     createBrowserAuth(window.fetch.bind(window), {
       getItem: (key) => window.sessionStorage.getItem(key),
@@ -236,6 +253,7 @@ export function BrowserApplication({ environment }: { environment: Environment }
     <Provider store={scope.store}>
       <BrowserSession
         scope={scope}
+        pages={pages}
         error={error}
         onDisconnect={disconnect}
         onTerminalFailure={onTerminalFailure}

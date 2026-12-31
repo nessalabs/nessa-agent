@@ -37,9 +37,9 @@ const copiedStyles = [
 ]
 
 const overlayOf = (panel: HTMLElement) =>
-  panel.closest<HTMLElement>('[data-slot="dialog-overlay"]')
+  panel.closest<HTMLElement>('[data-slot="focus-view-overlay"]')
 const surfaceOf = (panel: HTMLElement) =>
-  panel.querySelector<HTMLElement>('[data-slot="dialog-surface"]')
+  panel.querySelector<HTMLElement>('[data-slot="focus-view-surface"]')
 
 export interface FlightBox {
   readonly left: number

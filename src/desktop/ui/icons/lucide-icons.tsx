@@ -112,6 +112,7 @@ import {
   ShieldCheck,
   Square,
   SquareArrowOutUpRight,
+  SquareDashedMousePointer,
   SquarePen,
   SquarePlus,
   SquareDashed,
@@ -207,6 +208,7 @@ export const lucideIcons: DesktopIconFamily = {
   archive: lucide(Archive),
   delete: lucide(Trash2),
   quote: lucide(Quote),
+  pickElement: lucide(SquareDashedMousePointer),
   comment: commentBubble,
 
   send: lucide(ArrowUp),

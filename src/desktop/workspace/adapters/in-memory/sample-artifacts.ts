@@ -51,19 +51,17 @@ const prototypeHtml = `<!doctype html>
 <meta charset="utf-8">
 <title>Unlock flow prototype</title>
 <style>
-  :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f4f2; color: #1b1b1b; }
-  .card { width: 340px; padding: 28px; border-radius: 18px; background: #fff; border: 1px solid #e6e6e3; box-shadow: 0 12px 40px -20px rgb(0 0 0 / 35%); }
+  :root { font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: var(--foreground, CanvasText); }
+  .card { box-sizing: border-box; width: min(340px, 100%); padding: 28px; border-radius: 18px; border: 1px solid var(--border, ButtonBorder); }
   h1 { font-size: 17px; margin: 0 0 6px; font-weight: 600; }
   p { margin: 0 0 20px; font-size: 13px; line-height: 1.5; opacity: .7; }
   .steps { display: grid; gap: 10px; margin-bottom: 22px; }
   .step { display: flex; gap: 10px; align-items: center; font-size: 13px; }
   .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .35; display: grid; place-items: center; font-size: 10px; }
   .step[data-done] .dot { opacity: 1; background: #2f7d4f; border-color: #2f7d4f; color: white; }
-  button { width: 100%; height: 36px; border-radius: 10px; border: 0; background: #1b1b1b; color: white; font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms ease-out; }
-  @media (prefers-color-scheme: dark) { button { background: #ececec; color: #141414; } }
+  button { width: 100%; height: 36px; border-radius: 10px; border: 0; background: var(--foreground, CanvasText); color: var(--background, Canvas); font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms ease-out; }
   button:active { transform: scale(0.97); }
-  @media (prefers-color-scheme: dark) { body { background: #141414; color: #ececec; } .card { background: #1f1f1f; border-color: #2e2e2e; } }
 </style>
 </head>
 <body>
@@ -116,8 +114,9 @@ const plan = artifact(
   "text/markdown",
   planMarkdown,
 )
+export const samplePageArtifact = "c0ffee00a1b2c3d4e5f60718293a4b5c"
 const prototype = artifact(
-  "c0ffee00a1b2c3d4e5f60718293a4b5c",
+  samplePageArtifact,
   "unlock-flow.html",
   "text/html",
   prototypeHtml,

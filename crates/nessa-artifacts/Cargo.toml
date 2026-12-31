@@ -18,6 +18,7 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-data = { path = "../nessa-data" }
+nessa-timer = { path = "../nessa-timer" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"
 memchr = "2"
