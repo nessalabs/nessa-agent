@@ -32,6 +32,8 @@ impl RemoteEventCursor {
             None => {
                 let latest = records.latest_event_cursor().await?;
                 *cursor = Some(latest);
+                reconciliations.send_modify(|told| *told = told.wrapping_add(1));
+                changes.send_modify(|told| *told = told.wrapping_add(1));
                 return Ok(0);
             }
         };

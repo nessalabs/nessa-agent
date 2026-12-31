@@ -198,3 +198,51 @@ async fn postgres_concurrent_out_of_order_xid_seq_never_skips_events() {
     assert_eq!(removals_b.try_recv().unwrap(), id_b);
     assert!(removals_b.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn deferred_cursor_initialization_notifies_changes_and_reconciliations() {
+    let dir = tempfile::tempdir().unwrap();
+    let private = dir.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("deferred.sqlite3");
+    let sql = nessa_data::SqlStore::sqlite(
+        &path,
+        nessa_artifacts::infrastructure::SCHEMA,
+        nessa_data::Epoch::new(1).unwrap(),
+    )
+    .unwrap();
+    sql.write(|tx| {
+        tx.execute("DROP TABLE artifact_events", params![])?;
+        Ok::<(), SqlError>(())
+    })
+    .unwrap();
+    let records = Arc::new(SqlArtifactRecords::new(sql.clone()));
+    assert_eq!(records.initial_event_cursor(), None);
+    sql.write(|tx| {
+        tx.execute(
+            "CREATE TABLE artifact_events(\
+             seq INTEGER PRIMARY KEY AUTOINCREMENT,\
+             origin TEXT NOT NULL,\
+             kind TEXT NOT NULL CHECK(kind IN ('change', 'removed')),\
+             artifact_id TEXT,\
+             created_at_ms INTEGER NOT NULL)",
+            params![],
+        )?;
+        Ok::<(), SqlError>(())
+    })
+    .unwrap();
+
+    let store = ArtifactStore::new(records, Arc::<MemoryBytes>::default());
+    let mut changes = store.changes();
+    let mut reconciliations = store.reconciliations();
+
+    assert_eq!(store.poll_remote_events().await.unwrap(), 0);
+    assert!(changes.has_changed().unwrap());
+    assert!(reconciliations.has_changed().unwrap());
+    changes.borrow_and_update();
+    reconciliations.borrow_and_update();
+
+    assert_eq!(store.poll_remote_events().await.unwrap(), 0);
+    assert!(!changes.has_changed().unwrap());
+    assert!(!reconciliations.has_changed().unwrap());
+}
