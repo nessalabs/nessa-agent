@@ -7,6 +7,8 @@ import {
   type MessageEdit,
 } from "../model/message-edit"
 
+export type HeldEdits = readonly (readonly [viewId: string, edit: MessageEdit])[]
+
 export type MessageEdits = {
   readonly subscribe: (listener: () => void) => () => void
   readonly of: (viewId: string) => MessageEdit | undefined
@@ -15,6 +17,8 @@ export type MessageEdits = {
   readonly press: (view: AgentView) => string
   readonly arrived: (turnId: string) => void
   readonly see: (view: AgentView) => void
+  readonly held: () => HeldEdits
+  readonly restore: (held: HeldEdits) => void
 }
 
 export function createMessageEdits(
@@ -45,6 +49,11 @@ export function createMessageEdits(
     arrived: (turnId) => {
       for (const [viewId, edit] of [...edits]) put(viewId, arrived(edit, turnId))
     },
+    held: () => [...edits],
+    restore: (held) =>
+      held.forEach(([viewId, edit]) => {
+        if (!edits.has(viewId)) put(viewId, edit)
+      }),
     see: (view) => put(view.viewId, afterView(view, edits.get(view.viewId))),
   }
 }

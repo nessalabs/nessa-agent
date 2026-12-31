@@ -4373,6 +4373,8 @@ dependencies = [
  "nessa-https-archives",
  "nessa-local-storage",
  "nessa-login-shell",
+ "nessa-panel-watch-core",
+ "nessa-permission-grant-core",
  "nessa-ssh-forward",
  "nessa-timer",
  "nessa-types",
@@ -6720,6 +6722,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-panel-watch-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-peer-gateways"
 version = "0.1.0"
 dependencies = [
@@ -6749,6 +6755,10 @@ dependencies = [
  "x25519-dalek 2.0.1",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-permission-grant-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-placement"

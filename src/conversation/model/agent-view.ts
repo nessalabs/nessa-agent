@@ -6,17 +6,27 @@ export type MessageDraft = { to: string; subject?: string; text: string }
 
 export type KeyAsk = { name: string; service: string; why: string }
 
+export type PageFile = { name: string; version: number; digest: string; size: number }
+
+export type PageAsk = {
+  artifactId: string
+  title: string
+  height: "short" | "medium" | "tall"
+  file?: PageFile
+}
+
 export type AgentView = {
   viewId: string
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key"
+  kind: "message" | "timer" | "key" | "page"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
   key?: KeyAsk
+  page?: PageAsk
   actions?: AgentViewAction[]
   fallback: string
 }
@@ -99,3 +109,6 @@ export const isViewCall = (tool: {
   tool.mcp !== undefined &&
   viewCalls.has(`${tool.mcp.server}/${tool.mcp.tool}`) &&
   tool.status !== "failed"
+
+export const newestPage = (views: readonly AgentView[]): string | undefined =>
+  views.filter(({ kind }) => kind === "page").at(-1)?.viewId

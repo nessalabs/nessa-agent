@@ -76,6 +76,11 @@ Sources:
 - **CHATVIEW-019**: The gateway takes changed words only on a press of a message card and within that card's limits, saves them with the press, and gives them to the agent beside the button's answer.
   Required scenarios: edited-message-reaches-the-agent
   Tier: merge
+- **CHATVIEW-020** [test]: An agent can show a page it made only when the page is one of this chat's artifacts, is HTML and is at most 256 KiB. The card keeps the version that was newest when it was shown, reads exactly those bytes, and always says that the agent made it. A page that cannot be read says so and can be tried again.
+- **CHATVIEW-021**: A page shows in both windows and can only draw. It has no network, opens no link or window, moves no window elsewhere and sends nothing to the chat. One that takes the keyboard without being pressed gives it back at once, and one that keeps trying is closed and says so. It is drawn in the colours of the window, also when those change. The buttons that answer the agent are ours, under the page.
+  Required scenarios: page-shows-and-cannot-act
+  Tier: merge
+- **CHATVIEW-022** [test]: One page is live at a time in a window. Only the newest one in the chat opens by itself. Every other one is a small card with its name and Open, and its buttons for the agent come with the open page. An answered or ended one is a small card that runs nothing.
 
 ## Plan
 
@@ -89,7 +94,7 @@ request that builds it.
 - [x] `drawing` The new look for plans and questions in the panel. The main window keeps the plan list and the Decide pill that Saurav picked for it.
 - [x] `timer` The timer record, its alarm and its notice.
 - [x] `draft` Editing the message before it is sent.
-- [ ] `own-pages` The agent's own pages in the panel.
+- [x] `own-pages` The agent's own pages in both windows, and a panel that [comes back](../desktop/panel-page-watch.md) when one hangs.
 - [ ] `keep` Keep, which gives a view its own dot in the panel.
 - [ ] `more-views` PR checks, weather and flight, with shaders.
 
@@ -113,3 +118,11 @@ request that builds it.
   time left and the ring is never lost.
 - A timer that rang while the app was closed still gives its notice when the
   app opens, for an hour. After that only the card says it ended.
+- The agent could have named the version of its page. The gateway
+  takes the newest instead and writes it down, so a page that changes later
+  changes no card.
+- A page linked to this chat but made in another one is not held by this chat, so
+  both windows read it by its artifact.
+- A page keeps nothing once its card closes. It starts afresh when opened again.
+- The main window draws artifacts and apps in the same frame today and is not
+  watched, so a page that hangs there stops that window, as an app does.

@@ -1,5 +1,5 @@
-pub(crate) const CARD_WIDTH: f64 = 372.0;
-pub(crate) const CARD_HEIGHT: f64 = 108.0;
+pub const CARD_WIDTH: f64 = 372.0;
+pub const CARD_HEIGHT: f64 = 108.0;
 const SETTINGS_SIDEBAR: f64 = 220.0;
 const SETTINGS_TOOLBAR: f64 = 52.0;
 const TARGET_INSET: f64 = 10.0;
@@ -7,21 +7,21 @@ const CARD_GAP: f64 = 14.0;
 const SCREEN_MARGIN: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Point {
-    pub(crate) x: f64,
-    pub(crate) y: f64,
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Rect {
-    pub(crate) x: f64,
-    pub(crate) y: f64,
-    pub(crate) width: f64,
-    pub(crate) height: f64,
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 impl Rect {
-    pub(crate) fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
+    pub fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             x,
             y,
@@ -30,7 +30,7 @@ impl Rect {
         }
     }
 
-    pub(crate) fn right(self) -> f64 {
+    pub fn right(self) -> f64 {
         self.x + self.width
     }
 
@@ -42,7 +42,7 @@ impl Rect {
         self.x + self.width / 2.0
     }
 
-    pub(crate) fn contains(self, point: Point) -> bool {
+    pub fn contains(self, point: Point) -> bool {
         point.x >= self.x && point.x < self.right() && point.y >= self.y && point.y < self.bottom()
     }
 
@@ -64,12 +64,12 @@ impl Rect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Display {
-    pub(crate) frame: Rect,
-    pub(crate) visible: Rect,
+pub struct Display {
+    pub frame: Rect,
+    pub visible: Rect,
 }
 
-pub(crate) fn display_holding(window: Rect, displays: &[Display]) -> Option<Rect> {
+pub fn display_holding(window: Rect, displays: &[Display]) -> Option<Rect> {
     displays
         .iter()
         .map(|display| (window.overlap(display.frame), display.visible))
@@ -78,7 +78,7 @@ pub(crate) fn display_holding(window: Rect, displays: &[Display]) -> Option<Rect
         .map(|(_, visible)| visible)
 }
 
-pub(crate) fn target_area(settings: Rect) -> Option<Rect> {
+pub fn target_area(settings: Rect) -> Option<Rect> {
     let content = Rect::new(
         settings.x + SETTINGS_SIDEBAR,
         settings.y + SETTINGS_TOOLBAR,
@@ -98,7 +98,7 @@ fn clamp(value: f64, low: f64, high: f64) -> f64 {
     }
 }
 
-pub(crate) fn card_frame(settings: Option<Rect>, screen: Rect) -> Rect {
+pub fn card_frame(settings: Option<Rect>, screen: Rect) -> Rect {
     let low_x = screen.x + SCREEN_MARGIN;
     let high_x = screen.right() - SCREEN_MARGIN - CARD_WIDTH;
     let Some(window) = settings else {

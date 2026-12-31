@@ -87,7 +87,7 @@ struct AskInput {
 #[derive(Debug)]
 enum Request {
     List,
-    Ask(ViewContent),
+    Ask(Box<ViewContent>),
     Run {
         names: Vec<SecretName>,
         command: BackgroundCommand,
@@ -112,7 +112,7 @@ fn parsed(tool: &str, arguments: Value) -> Result<Request, Refused> {
                 why,
             };
             let asked = agent_view::asking_for_key(ask).map_err(|_| refused("invalid_why"))?;
-            Ok(Request::Ask(asked))
+            Ok(Request::Ask(Box::new(asked)))
         }
         RUN => {
             let input: RunInput = serde_json::from_value(arguments).map_err(invalid)?;
@@ -351,7 +351,7 @@ async fn answered(
         Request::List => list(&secrets, turn).await,
         Request::Ask(asked) => {
             on_this_computer(service.command_target(&admitted).await)?;
-            ask(&service, &admitted, &call, asked).await
+            ask(&service, &admitted, &call, *asked).await
         }
         Request::Run { names, command } => {
             let target = on_this_computer(service.command_target(&admitted).await)?;
