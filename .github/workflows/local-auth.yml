@@ -381,10 +381,10 @@ jobs:
     runs-on: ubuntu-latest
     # The frontend checks finished in at most 5.8 minutes in that sample.
     # The eval core tests need the gateway binary and the fake key service
-    # built first, or they skip. The cache keeps those workspace crates, so
-    # a later run with the same lockfile does not compile them again. The
-    # first run of this key compiles `nessa-server` from scratch, in front
-    # of the checks that were already here. Sixty lets that compile finish
+    # built first, or they skip. The cache keeps their dependencies, so
+    # a later run with the same lockfile compiles only our own crates. The
+    # first run of this key compiles everything, in front of the checks that
+    # were already here. Sixty lets that compile finish
     # and still ends a hang.
     timeout-minutes: 60
     steps:
@@ -468,9 +468,11 @@ jobs:
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold') }}
         with:
           shared-key: eval-core
-          # Without this the action keeps dependencies only, and every run
-          # compiles the two bins again.
-          cache-workspace-crates: "true"
+          # Dependencies only. Our own crates must never come from a cache: a
+          # checkout is newer than any cache that was saved before it, so they
+          # are compiled again anyway, and a run of an older commit that saves
+          # its cache between this checkout and this step makes its crates look
+          # newer than the code. That built old crates into new ones.
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
       - name: Build the gateway and the fake key service
@@ -1305,7 +1307,6 @@ jobs:
         with:
           prefix-key: sdk-domain-coverage
           workspaces: ". -> target/sdk-domain-coverage"
-          cache-workspace-crates: "true"
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
       - name: Install cargo-llvm-cov
