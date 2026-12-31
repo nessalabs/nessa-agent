@@ -455,6 +455,8 @@ body {
 
 .nessa-panel[data-compositor="layout"]
   [data-slot="pill-composer"]:is([data-generating], :has(> .question-dock)) {
+  --composer-row-inset: 0px;
+  --composer-row-edge: 0px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -549,8 +551,6 @@ body {
 .nessa-panel[data-compositor="layout"]
   [data-slot="pill-composer"][data-generating][data-multiline],
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer"]:has(> .question-dock) {
-  --composer-row-inset: 0px;
-  --composer-row-edge: 0px;
   border-radius: var(--radius-3xl);
 }
 

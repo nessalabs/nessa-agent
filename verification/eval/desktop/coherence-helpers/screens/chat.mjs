@@ -1200,6 +1200,28 @@ export const screens = [
     ],
   },
   {
+    name: "panel-long-message-linux",
+    page: "/tray-preview.html?layout",
+    ready: '[aria-label="Message"]',
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator('[aria-label="Message"]').last().click()
+      await page.keyboard.type(
+        "Look at the failed payments of last week and tell me which ones we should try again first.",
+      )
+      await page.locator('[data-slot="pill-composer"][data-multiline]').waitFor()
+      await page.waitForFunction(() => {
+        const row = document.querySelector('[data-slot="pill-composer-row"]')
+        return row !== null && Number.parseFloat(getComputedStyle(row).paddingLeft) >= 6
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/styles.css",
+    ],
+  },
+  {
     name: "panel-permission-command-linux",
     page: "/tray-preview.html?permission=command&layout",
     ready: ".question-dock",
