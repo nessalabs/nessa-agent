@@ -9896,7 +9896,8 @@
       "description": "How far a worktree is with getting ready.",
       "properties": {
         "state": {
-          "$ref": "#/$defs/SessionWorktreeSetupState"
+          "$ref": "#/$defs/SessionWorktreeSetupState",
+          "description": "Where it is: waiting for the person's answer, running, ready, or stopped by a command that failed."
         },
         "commands": {
           "type": "array",
