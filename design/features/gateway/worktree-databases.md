@@ -1,0 +1,77 @@
+# Feature: A database of its own for a chat's worktree
+
+## User intent
+
+Saurav, 2026-12-30, about the worktree research: "plan and mock for databases". On
+2026-12-31, "Yes let's do the conflicts first", to building conflicts, then database copies,
+then clearing up. What was promised: each worktree gets a quick copy of the database, and
+when no copy can be made, nothing falls back to the person's own database.
+
+Two chats that work side by side each change tables and rows. In one database they break each
+other, and the person's own data. This plan covers SQLite files. Postgres comes after it, in a
+plan of its own. Issue: [#3426](https://github.com/nessalabs/nessa-agent/issues/3426).
+
+## Observations and assumptions
+
+Tried with SQLite 3.55 and a file of 293 MB, in both journal modes:
+
+- A copy by SQLite's own backup takes half a second. It holds one moment of the file, also
+  while another program has a write open that isn't done.
+- In one step it holds writers off for that long when the file isn't in WAL mode. In small steps it
+  starts again after each write, and may never end.
+- A lock that keeps readers out makes it fail as busy.
+- Reading a file in WAL mode leaves `-wal` and `-shm` beside it, as any reader does.
+
+Read in the code: a worktree gets the project's ignored `.env` files. An absolute
+address in one still opens the project's own file. A SQLite file that Git ignores isn't copied.
+
+## Requirements
+
+- **OWNDATA-001**: A new worktree gets a copy of each SQLite file that Nessa finds in the project and that Git ignores there, at the same place, before its setup and its agent begin. Each copy is one moment of its file, also while another program writes. The project's file is only read. A file Git follows is left to Git, and one that is already in the worktree stays.
+  Model rules: gateway-worktree-databases#NoHalfCopy
+  Required scenarios: at-the-same-place, one-moment-while-written, before-the-setup, what-git-follows-stays
+- **OWNDATA-002**: An address in the ignored `.env` files a worktree gets, that names a SQLite file in the project's folder, names the same place in the worktree instead. That is so also when there is no copy of that file, so nothing in the worktree opens the project's. The rest of the file, and the project's own `.env` files, stay as they are.
+  Model rules: gateway-worktree-databases#NeverTheirDatabase
+  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay
+- **OWNDATA-003**: A copy that fails, takes too long or would be too large isn't there at all, and holds up neither the other copies nor the chat. The chat's agent is told which databases are its own, and which are missing and why, before it works. A worktree that can't get a word on its databases kept isn't used.
+  Model rules: gateway-worktree-databases#SaidWhatIsMissing, gateway-worktree-databases#NoFileWithoutAWord
+  Required scenarios: in-use, too-large, too-slow, the-others-are-there, the-agent-is-told, nessa-stopped-meanwhile
+- **OWNDATA-004**: Each copy that was made or failed is written down with the chat, the file, why it failed and who caused it.
+  Required scenarios: on-record
+- **OWNDATA-005** [eval]: Two chats each change a row of the project's database, and neither sees the other's change. The project's stays as it was.
+  Required scenarios: two-chats-side-by-side
+
+## Decisions
+
+- **What the Database page finds is what is copied.** One search decides what a project's
+  databases are. It looks three folders deep now, for projects with several apps in one repository.
+- **The program that reads databases makes the copy.** SQLite's code opens a file that
+  somebody else wrote, so it runs outside Nessa and is ended when it takes too long.
+- **One step, not many.** A writer waits for a moment. The other way a busy database never gets a copy.
+- **At most 1 GiB for each file, 20 files, and 15 seconds for all of them.** A chat's first message waits for it.
+- **A chat goes on without its copy.** The agent may not need the data, and it can make an empty
+  database by the project's own migrations. Rejected: stopping the chat, and using the project's file.
+- **What the chat did to its copy isn't kept when the worktree goes.** It is a copy. Migrations are files in Git.
+
+## Limits
+
+- An address in a `.env` file that Git follows, in code or in another file can still name the project's own database.
+- A database outside the project's folder is not copied, and its address stays.
+
+## Later
+
+- On the Database page: what has no copy and why, and "Set back" to what the project has now.
+- Offering the chat's new tables to the person's own database when the work is added.
+- Postgres on this computer.
+
+## Who owns what
+
+| Fact | Owner |
+|---|---|
+| What databases a project has | the reader's search in `nessa-databases` |
+| A copy of one file, at one moment | the reader, by SQLite's own backup |
+| Which copies a worktree has, and which are missing | the worktree's own record, through `OwnCopies` in `nessa-away` |
+| What an address in a `.env` file names | `nessa-databases-core`, without I/O |
+| What an agent is told | its chat's notes, as for setup |
+
+The states are in [A worktree's own databases](../../../docs/state/services/gateway/worktree-databases.md).
