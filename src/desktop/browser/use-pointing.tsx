@@ -55,8 +55,17 @@ export function usePointing(
     state,
     target,
   })
+  const uncommitted = useRef<{ mark: string; add: ElementTarget["add"] } | null>(null)
   useLayoutEffect(() => {
     now.current = { state, target }
+    const picked = uncommitted.current
+    if (
+      picked &&
+      (state.kind === "off" ||
+        target?.add !== picked.add ||
+        marksKept(state, target.elements).includes(picked.mark))
+    )
+      uncommitted.current = null
   }, [state, target])
   const on = state.kind === "on" && active && target !== undefined
   const attempts = useRef(0)
@@ -66,7 +75,7 @@ export function usePointing(
   const take = useCallback(
     async (key: string) => {
       const { state, target } = now.current
-      if (state.kind === "off" || !target) return
+      if (state.kind === "off" || !target || uncommitted.current) return
       if (pickEdited(state, target.elements)) return
       const { attempt } = state
       const generation = page.generation()
@@ -81,6 +90,7 @@ export function usePointing(
       const pictured = await previewPane(key, { kind: "snapshot", full: true }).catch(
         () => null,
       )
+      taken.current = picked.mark
       const still = now.current
       if (
         page.key() !== key ||
@@ -95,8 +105,8 @@ export function usePointing(
         elementPassage(picked, pageComponentOf(seen.pointed?.component), seen.url),
         pictureFile(pictured?.snapshot),
       )
-      taken.current = picked.mark
       if (!added.added) return step({ kind: "said", attempt, message: added.message })
+      uncommitted.current = { mark: picked.mark, add: target.add }
       void previewPane(key, { kind: "yield" }).catch(() => undefined)
       const { mark, x, y } = picked
       step({ kind: "picked", attempt, pick: { mark, quoteId: added.quoteId, x, y } })
@@ -167,7 +177,7 @@ export function usePointing(
       const browser = region.current
       if (!(at instanceof Node && browser)) return
       if (!browser.contains(at) && !at.contains(browser)) return
-      if (at instanceof Element && at.closest(".browser-address-box")) return
+      if (at instanceof Element && at.closest(".browser-address-box input")) return
       event.preventDefault()
       event.stopPropagation()
       escape()
@@ -199,7 +209,7 @@ export function usePointing(
                 key={edited.quoteId}
                 passage={passage}
                 anchor={anchor}
-                removeLabel="Remove element"
+                isNew
                 onClose={() => close(edited.quoteId)}
                 onEdit={(comment) => target.edit(edited.quoteId, comment)}
                 onRemove={() => {

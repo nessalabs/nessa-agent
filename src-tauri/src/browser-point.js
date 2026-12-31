@@ -3,6 +3,17 @@
   const blue = "#0a84ff"
   const marker = "data-nessa-point"
   const most = { html: 1800, value: 160, name: 80, label: 60, selector: 400, style: 120 }
+  const reader = (proto, name) => {
+    const { get } = Object.getOwnPropertyDescriptor(proto, name)
+    return (node) => get.call(node)
+  }
+  const childrenOf = reader(Element.prototype, "children")
+  const attributesOf = reader(Element.prototype, "attributes")
+  const classesOf = reader(Element.prototype, "classList")
+  const tagOf = reader(Element.prototype, "localName")
+  const parentOf = reader(Node.prototype, "parentElement")
+  const firstOf = reader(Node.prototype, "firstChild")
+  const nextOf = reader(Node.prototype, "nextSibling")
   const born = `${Math.round(performance.timeOrigin)}`
   let board = null
   let picks = []
@@ -21,14 +32,14 @@
   }
   const typed = (element) =>
     element.isContentEditable === true ||
-    ["textarea", "select", "script", "style"].includes(element.localName)
+    ["textarea", "select", "script", "style"].includes(tagOf(element))
   const wordsOf = (element) => {
     let words = ""
     const visit = (node) => {
       if (words.length > 2000) return
       if (node.nodeType === 3) words += node.data.slice(0, 2000)
       else if (node.nodeType === 1 && node !== board?.host && !typed(node))
-        for (let child = node.firstChild; child; child = child.nextSibling) visit(child)
+        for (let child = firstOf(node); child; child = nextOf(child)) visit(child)
     }
     visit(element)
     return words
@@ -70,11 +81,11 @@
     return (found.shadowRoot && under(x, y, found.shadowRoot)) || found
   }
   const labelOf = (element) => {
-    const tag = element.localName
+    const tag = tagOf(element)
     const id = element.getAttribute("id")
     const named = id
       ? `#${id}`
-      : [...element.classList]
+      : [...classesOf(element)]
           .slice(0, 2)
           .map((each) => `.${each}`)
           .join("")
@@ -100,19 +111,19 @@
   }
   const presses = ["button", "submit", "reset", "image"]
   const kindOf = (element) => {
-    if (element.localName === "input") {
+    if (tagOf(element) === "input") {
       if (presses.includes(element.type)) return "button"
       if (["checkbox", "radio", "range"].includes(element.type)) return element.type
       return "text field"
     }
-    return element.getAttribute("role") || kinds[element.localName] || element.localName
+    return element.getAttribute("role") || kinds[tagOf(element)] || tagOf(element)
   }
   const nameOf = (element) => {
     for (const name of ["aria-label", "alt", "placeholder", "title"]) {
       const said = short(element.getAttribute(name), most.name)
       if (said) return said
     }
-    if (element.localName === "input")
+    if (tagOf(element) === "input")
       return presses.includes(element.type) ? short(element.value, most.name) : ""
     return short(wordsOf(element), most.name)
   }
@@ -126,17 +137,17 @@
   const selectorOf = (element) => {
     const root = element.getRootNode()
     const steps = []
-    for (let at = element; at && at.nodeType === 1; at = at.parentElement) {
+    for (let at = element; at && at.nodeType === 1; at = parentOf(at)) {
       const own = at.getAttribute("id")
       const id = own ? `#${CSS.escape(own)}` : ""
       if (id && alone(root, id)) {
         steps.unshift(id)
         break
       }
-      const like = at.parentElement
-        ? [...at.parentElement.children].filter((each) => each.localName === at.localName)
+      const like = parentOf(at)
+        ? [...childrenOf(parentOf(at))].filter((each) => tagOf(each) === tagOf(at))
         : []
-      const tag = CSS.escape(at.localName)
+      const tag = CSS.escape(tagOf(at))
       steps.unshift(like.length > 1 ? `${tag}:nth-of-type(${like.indexOf(at) + 1})` : tag)
       if (alone(root, steps.join(" > "))) break
     }
@@ -186,7 +197,7 @@
     name === "nonce" ||
     name === "srcdoc" ||
     name === marker ||
-    (name === "value" && element.localName === "input" && !presses.includes(element.type))
+    (name === "value" && tagOf(element) === "input" && !presses.includes(element.type))
   const quoted = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
   const htmlOf = (element) => {
     let room = most.html
@@ -203,15 +214,15 @@
         return
       }
       if (node.nodeType !== 1 || node === board?.host) return
-      const tag = node.localName
-      const attributes = [...node.attributes]
+      const tag = tagOf(node)
+      const attributes = [...attributesOf(node)]
         .filter(({ name }) => !secret(node, name))
         .map(({ name, value }) => ` ${name}="${quoted(short(value, most.value))}"`)
       write(`<${tag}${attributes.join("")}>`)
       if (tag !== "select" && typed(node)) {
-        if (node.firstChild) write("…")
+        if (firstOf(node)) write("…")
       } else
-        for (let child = node.firstChild; child && room > 0; child = child.nextSibling)
+        for (let child = firstOf(node); child && room > 0; child = nextOf(child))
           visit(child)
       if (!/^(input|img|br|hr|meta|link|source|area|col|embed|wbr)$/.test(tag))
         write(`</${tag}>`)
@@ -329,7 +340,7 @@
     board.frame = requestAnimationFrame(follow)
   }
   const scrollerAt = (x, y, across, down) => {
-    for (let at = under(x, y); at; at = at.parentElement ?? at.getRootNode().host) {
+    for (let at = under(x, y); at; at = parentOf(at) ?? at.getRootNode().host) {
       if (at === document.scrollingElement || at === document.body) return null
       const { overflowX, overflowY } = getComputedStyle(at)
       const scrolls = (way) => way === "auto" || way === "scroll"

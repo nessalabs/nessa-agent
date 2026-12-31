@@ -19,6 +19,7 @@ const APP = `<!doctype html><title>Shop settings</title>
   <h1>Shop settings</h1>
   <form>
     <input aria-label="Shop name" value="typed by the person">
+    <input type="hidden" name="children"><input type="hidden" name="id">
     <button id="save" type="button" class="primary">Save changes</button>
   </form>
   <section id="orders">${Array.from({ length: 30 }, (_, at) => `<p>Order ${at + 1}</p>`).join("")}</section>

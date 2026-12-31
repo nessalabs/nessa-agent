@@ -44,6 +44,7 @@ function Commented({ said }: { said: string }) {
           <QuoteCard
             passage={{ ...picked, comment }}
             anchor={anchor}
+            isNew
             onClose={() => undefined}
             onEdit={(text) => {
               setComment(text)

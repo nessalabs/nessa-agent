@@ -73,7 +73,7 @@ comment (Saurav, 2026-12-30). Only a refusal is said, in the browser's own notic
 | --- | --- | --- |
 | The page's answer to a pick | 1 s | Nothing is added. The page keeps the pick until a look says it was read, so the next look in 500 ms reads it. |
 | The component's name and place in the code | 350 ms | The element is added without them. |
-| The picture of the page | The snapshot's own bound | The element is added without a picture. |
+| The picture of the page | The snapshot's own bound | The element is added without a picture, as it is when the message has no room for one. |
 | The page moved, the chat changed, or picking stopped (and may have started again) while waiting | none | The pick is dropped. |
 | The page is left with picking on, and shown again from memory | none | The page lets go of picking as it is left. |
 | The message is full | none | A notice under the bar says so, and nothing is added. |
@@ -81,7 +81,7 @@ comment (Saurav, 2026-12-30). Only a refusal is said, in the browser's own notic
 ## Rules
 
 - **PAGEPOINT-001**: A page opened from a chat can have that chat at its side, and a local page has it at once. Select element is offered only while it does. While picking, pointing outlines an element and a click picks it without the page getting the click; lists on the page still scroll. A pick opens a box under it with the keyboard in it, and the element shows on the chat's message. Sent from there, the agent reads each element's name, page, component, selector, styles and HTML with the comment, then the words, never what was typed in the page's fields. Escape or hiding the chat ends picking and keeps the big view open, and the page has its clicks back. The same page as a browser tab offers no picking.
-  Required scenarios: pick-comment-send
+  Required scenarios: number-stays, pick-comment-send
 - **PAGEPOINT-002**: Everything the page answers is read as untrusted: field by field, on one line each, within bounds, and an answer of another shape is nothing. The marks sent to the page reach it as text, never as code.
   Required scenarios: answer-read, passage-written, marks-reach-the-page-as-text-and-never-as-code, only-an-object-within-bounds-is-an-answer
 - **PAGEPOINT-003**: In every order of start, stop, pick, comment, removal and page change, at most one box is open, only for an element still on the message, and nothing is kept once picking is off. A pick read before picking stopped, or before the page moved, never reaches the message. Escape ends picking from the browser or the view around it, not from the chat.
@@ -98,6 +98,11 @@ Nessa's isolated world. The component's name comes from the page's own world,
 because React keeps it there, so it is bounded and treated as a hint. What was
 typed in fields and editable text, nonces and `srcdoc` are left out of the HTML.
 
+The picture is what the person sees, so it does show what they typed, and the
+page's address keeps its query. Both are on the message before it is sent.
+Picking is the person's own act on their own message, so no agent permission is
+asked: `agentAccess` is about what an agent may read by itself.
+
 ## Bounds
 
 A message holds 8 elements and quotes together, within its 49,152 bytes. HTML
@@ -109,7 +114,7 @@ O(size) for its HTML.
 
 | Rule | Check |
 | --- | --- |
-| PAGEPOINT-001 | `verification/eval/desktop/stories/page-element-to-chat.ts` pick-comment-send (Chromium and WebKit, the shipped page scripts in a real frame, the exact text the agent received) |
+| PAGEPOINT-001 | `src/desktop/browser/use-pointing.test.tsx` number-stays; `verification/eval/desktop/stories/page-element-to-chat.ts` pick-comment-send (Chromium and WebKit, the shipped page scripts in a real frame, the exact text the agent received) |
 | PAGEPOINT-002 | `src/desktop/browser/browser-point-script.test.ts` answer-read; `src/desktop/browser/model/page-element.test.ts` answer-read, passage-written; `src-tauri/src/preview_pane/point.rs` |
 | PAGEPOINT-003 | `src/desktop/browser/model/pointing.test.ts` pointing-states (every reachable state); `src/desktop/browser/use-pointing.test.tsx` late-pick, escape |
 | PAGEPOINT-004 | `src/desktop/workspace/adapters/store/session-commands.test.ts` picture-follows-element; `src/desktop/workspace/application/usecases/composer-quotes.test.ts` picture-follows-element; `src/desktop/ui/composer-quotes.test.tsx` chip-and-card, speak-send-discard |

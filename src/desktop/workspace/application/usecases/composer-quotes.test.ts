@@ -324,6 +324,22 @@ describe("quotes on a composer's next message", () => {
       { sessionId: SESSION, messageId: "m" },
     )
     expect(back.composerQuotes[SESSION]).toMatchObject([{ ...passage, pictureId: "p" }])
+    const other = { ...picture, id: "p2" }
+    const beside = unsentDiscarded(
+      {
+        ...sendFailed(sent, {
+          sessionId: SESSION,
+          messageId: "m",
+          reason: "unavailable",
+        }),
+        composerImages: { [SESSION]: [other] },
+      },
+      { sessionId: SESSION, messageId: "m" },
+    )
+    expect(entry(beside.composerImages, SESSION)?.map(({ id }) => id)).toEqual([
+      "p",
+      "p2",
+    ])
     const removed = composerQuoteRemoved(back, {
       sessionId: SESSION,
       quoteId: "m:quote:0",

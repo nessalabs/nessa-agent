@@ -149,6 +149,7 @@ export const screens = [
     size: { width: 1440, height: 1000 },
     sources: [
       "src/desktop/browser/pointing.css",
+      "src/desktop/browser/pointing.states.tsx",
       "src/desktop/browser/use-pointing.tsx",
       "src/desktop/ui/quote-card.",
     ],

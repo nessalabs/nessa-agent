@@ -60,7 +60,7 @@
 
 .desktop-quote-card-element summary {
   display: flex;
-  height: 26px;
+  height: 28px;
   align-items: center;
   gap: 4px;
   list-style: none;
@@ -138,6 +138,12 @@
   min-height: 2lh;
   flex: 1 0 100%;
   resize: none;
+}
+
+.desktop-quote-card .desktop-quote-card-head > button,
+.desktop-quote-card .desktop-quote-card-send {
+  width: 28px;
+  height: 28px;
 }
 
 .desktop-quote-card .desktop-quote-card-send,

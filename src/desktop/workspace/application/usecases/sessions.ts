@@ -390,10 +390,10 @@ function inputReturned(
   const read = quotedMessageOf(messageText(message))
   const attached = entry(state.composerImages, sessionId) ?? []
   const isLost = isFileLost(message.localImages)
-  const images =
-    isLost || attached.length === 0
-      ? [...(message.localImages ?? []), ...attached]
-      : undefined
+  const returned = (message.localImages ?? []).filter(
+    ({ id }) => isLost || attached.length === 0 || message.quotePictures?.includes(id),
+  )
+  const images = returned.length > 0 ? [...returned, ...attached] : undefined
   const passages = read?.passages
   if (!images?.length && !passages?.length) return state
   const typed = entry(state.composerText, sessionId)?.text ?? ""

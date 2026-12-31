@@ -49,13 +49,13 @@ function page(html: string, selector: string) {
   return {
     ask,
     hear,
-    click(chosen = selector) {
+    click(chosen = selector, isTrusted = true) {
       const element = document.querySelector(chosen)
       if (!element) throw new Error(`no ${chosen}`)
       at = element
       hear("pointerdown", {
         type: "pointerdown",
-        isTrusted: true,
+        isTrusted,
         button: 0,
         clientX: 1,
         clientY: 1,
@@ -113,8 +113,21 @@ it("[PAGEPOINT-002|test|answer-read] what was typed on the page is not told", ()
   expect(JSON.stringify(shop.ask([], told?.mark))).not.toContain("typed two")
 })
 
-it("[PAGEPOINT-002|test|answer-read] a field named id is not mistaken for the element's id", () => {
-  const shop = page(`<form id="f1"><input name="id"></form>`, "form")
+it("[PAGEPOINT-002|test|answer-read] a field's value, a nonce and an inner page are not told", () => {
+  const shop = page(
+    `<section><input value="typed" nonce="n0nce"><iframe srcdoc="inner"></iframe></section>`,
+    "section",
+  )
   shop.click()
-  expect(shop.ask()).toMatchObject({ label: "form#f1", selector: "#f1" })
+  const told = shop.ask()
+  expect(told?.html).toBe("<section><input><iframe></iframe></section>")
+  shop.ask([], told?.mark)
+  shop.click("input")
+  expect(JSON.stringify(shop.ask([], told?.mark))).not.toContain("typed")
+})
+
+it("[PAGEPOINT-002|test|answer-read] a click the page made itself picks nothing", () => {
+  const shop = page("<button>Save</button>", "button")
+  shop.click("button", false)
+  expect(shop.ask()).toBeNull()
 })

@@ -137,6 +137,7 @@ it("[PAGEPOINT-004|test|speak-send-discard] an element's box offers the micropho
           <QuoteCard
             passage={{ kind: "element", quote: "button “Save”", comment }}
             anchor={host}
+            isNew
             onEdit={() => true}
             onRemove={discarded}
             onClose={closed}

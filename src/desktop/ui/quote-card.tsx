@@ -14,6 +14,7 @@ export interface QuoteCardProps {
   readonly passage: QuotedPassage
   readonly anchor: HTMLElement | null
   readonly removeLabel?: string
+  readonly isNew?: boolean
   readonly onClose: () => void
   readonly onEdit?: (comment: string) => boolean
   readonly onRemove?: () => void
@@ -23,6 +24,7 @@ export default function QuoteCard({
   passage,
   anchor,
   removeLabel,
+  isNew = false,
   onClose,
   onEdit,
   onRemove,
@@ -52,7 +54,7 @@ export default function QuoteCard({
       from,
       { width: card.offsetWidth, height: card.scrollHeight },
       { width: window.innerWidth, height: window.innerHeight },
-      { prefer: isElement ? "below" : "above" },
+      { prefer: isNew ? "below" : "above" },
     )
     const room =
       position.side === "above"
@@ -71,7 +73,7 @@ export default function QuoteCard({
       position.side === "above" ? from.top - gap - card.offsetHeight : from.bottom + gap
     }px`
     card.dataset.side = position.side
-  }, [anchor, isElement])
+  }, [anchor, isNew])
   useEffect(() => {
     const card = surface.current
     if (!card) return
@@ -105,7 +107,7 @@ export default function QuoteCard({
       className="desktop-quote-card"
       data-quote-card=""
       onToggle={(event) => {
-        if (event.newState !== "closed") return
+        if (event.target !== event.currentTarget || event.newState !== "closed") return
         const active = event.currentTarget.ownerDocument.activeElement
         if (
           !active ||
@@ -177,7 +179,7 @@ export default function QuoteCard({
           {isElement && !spoken.isLive && (!spoken.microphone || spoken.shown.trim()) ? (
             <IconButton
               icon="send"
-              label="Add to message"
+              label={isNew ? "Add to message" : "Save comment"}
               size="sm"
               shape="pill"
               className="desktop-quote-card-send"

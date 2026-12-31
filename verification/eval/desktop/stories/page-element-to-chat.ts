@@ -75,8 +75,18 @@ export default story(
         abort,
         `${engine}: the page to be told its first element stays`,
       )
-      await shop.locator("h1").click({ force: true })
+      const form = shop.locator("form")
+      const { width = 0 } = (await form.boundingBox()) ?? {}
+      await form.click({ force: true, position: { x: width - 3, y: 3 } })
       await comment.waitFor()
+      const details = card.locator("summary")
+      await details.click()
+      assert.match(
+        (await card.locator("blockquote").textContent()) ?? "",
+        /Selector: form\b/,
+      )
+      await details.click()
+      assert.ok(await comment.isVisible(), "closing the details keeps the box")
       await card.getByRole("button", { name: "Discard comment" }).click()
       await card.waitFor({ state: "detached" })
       assert.equal(await chips.count(), 1, "a removed element leaves the message")
@@ -90,6 +100,13 @@ export default story(
         abort,
         `${engine}: a list on the page to scroll while picking`,
       )
+
+      await chips.getByRole("button", { name: /^Make this the brand blue/ }).click()
+      const again = side.getByRole("dialog", { name: "Page element" })
+      await again.waitFor()
+      await page.keyboard.press("Escape")
+      await again.waitFor({ state: "detached" })
+      assert.ok(await preview.isVisible(), "Escape in a chip's box keeps the big view")
 
       const chats = (await owner.sessions.list()).items.map(({ sessionId }) => sessionId)
       await agent.queueTurn({
@@ -122,7 +139,10 @@ export default story(
       await shop.locator("nessa-point").waitFor({ state: "attached" })
       await page.keyboard.press("Escape")
       await shop.locator("nessa-point").waitFor({ state: "detached" })
-      assert.ok(await preview.isVisible(), "Escape ends picking and leaves the big view")
+      assert.ok(
+        await preview.isVisible(),
+        `${engine}: Escape ends picking and keeps the big view`,
+      )
 
       await select.click()
       await shop.locator("nessa-point").waitFor({ state: "attached" })

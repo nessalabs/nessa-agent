@@ -144,7 +144,8 @@ export default function LinkPreview({
       data-from-link={fromLink || undefined}
       ref={setPanel}
       onEscapeKeyDown={(event) => {
-        if (document.activeElement?.closest("[data-editing]")) event.preventDefault()
+        if (document.activeElement?.closest("[data-editing], [data-quote-card]"))
+          event.preventDefault()
       }}
       onOpenChange={(open) => {
         if (!open) askClose()

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ElementTarget } from "./element-target"
 import { usePointing, type PointingControls } from "./use-pointing"
 
-type Asked = { kind: string; on?: boolean; taken?: string | null }
+type Asked = { kind: string; on?: boolean; keep?: string[]; taken?: string | null }
 
 const host = vi.hoisted(() => ({
   pane: (_key: string, _action: unknown): Promise<unknown> => Promise.resolve(null),
@@ -47,7 +47,12 @@ function Page({ target }: { target: ElementTarget }) {
   shown = usePointing(region, page.current, true, target)
   return (
     <div data-dialog="" tabIndex={-1}>
-      <div ref={region} />
+      <div ref={region}>
+        <div className="browser-address-box">
+          <input aria-label="Address" />
+          <button type="button">Stop selecting</button>
+        </div>
+      </div>
       <input aria-label="Chat" />
       {shown.notice}
     </div>
@@ -57,14 +62,17 @@ function Page({ target }: { target: ElementTarget }) {
 const flush = () => act(async () => void (await Promise.resolve()))
 
 async function open(accepts = true) {
+  const add: ElementTarget["add"] = (passage) => {
+    added.push(passage.quote)
+    if (accepts)
+      root.render(<Page target={{ ...target, elements: [{ ...passage, id: "q" }] }} />)
+    return accepts
+      ? { added: true, quoteId: "q" }
+      : { added: false, message: "This message is full." }
+  }
   const target: ElementTarget = {
     elements: [],
-    add: ({ quote }) => {
-      added.push(quote)
-      return accepts
-        ? { added: true, quoteId: "q" }
-        : { added: false, message: "This message is full." }
-    },
+    add,
     edit: () => true,
     remove: () => {},
   }
@@ -135,6 +143,27 @@ it("[PAGEPOINT-003|test|late-pick] a pick is dropped when the page changed while
   expect(added).toEqual([])
 })
 
+it("[PAGEPOINT-003|test|late-pick] a pick dropped because its page moved is let go, not added by the next look", async () => {
+  await open()
+  await act(async () => shown.look())
+  await pictured("http://localhost:4173/next")
+  await flush()
+  expect(added).toEqual([])
+  expect(asks.filter(({ kind }) => kind === "point").at(-1)?.taken).toBe("1-1")
+})
+
+it("[PAGEPOINT-001|test|number-stays] a look while the picture is taken never tells the page to forget the pick", async () => {
+  await open()
+  await act(async () => shown.look())
+  await pictured()
+  await flush()
+  await act(async () => shown.moved())
+  await flush()
+  const told = asks.filter(({ taken }) => taken === "1-1")
+  expect(told.length).toBeGreaterThan(0)
+  for (const { keep } of told) expect(keep).toEqual(["1-1"])
+})
+
 it("[PAGEPOINT-003|test|late-pick] a refused pick is said once and the page is told to let it go", async () => {
   await open(false)
   await pictured()
@@ -154,8 +183,12 @@ it("[PAGEPOINT-003|test|escape] Escape ends picking from the browser or the view
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
         ),
     )
-  await press(document.querySelector("input"))
+  await press(document.querySelector('[aria-label="Chat"]'))
+  await press(document.querySelector('[aria-label="Address"]'))
   expect(shown.on).toBe(true)
+  await press(document.querySelector("button"))
+  expect(shown.on).toBe(false)
+  await act(async () => shown.toggle())
   await press(document.querySelector("[data-dialog]"))
   expect(shown.on).toBe(false)
 })
