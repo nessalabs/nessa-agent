@@ -3597,7 +3597,7 @@ export interface Project {
   coordinatorSessionId: string | null
   /** Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
   coordinatorOn: boolean
-  /** Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does. */
+  /** Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does. */
   ownBranches: boolean
   /** Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it. */
   place: ProjectPlace

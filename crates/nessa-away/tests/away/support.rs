@@ -431,6 +431,7 @@ fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
 fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
     match method {
         "projects.create" => is::<shapes::ProjectsCreateParams>(params),
+        "projects.setOwnBranches" => is::<shapes::ProjectsSetOwnBranchesParams>(params),
         "sessions.create" => is::<shapes::SessionsCreateParams>(params),
         "sessions.setApprovalMode" => is::<shapes::SessionsSetApprovalModeParams>(params),
         "sessions.setModel" => is::<shapes::SessionsSetModelParams>(params),

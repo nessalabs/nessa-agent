@@ -70,7 +70,8 @@ threads, the thread isn't there and its new worktree is cleared. Once the thread
 counts as open here, also when its agent can't start. Its worktree then stays with its chat.
 
 A project that stands for one on another computer always has the setting off. A chat moves
-between computers with one folder, so the work of its threads has to be in it.
+between computers with one folder, so the work of its threads has to be in it. The project that a thread sent to another
+computer gets there has it off too.
 
 ## Rules
 

@@ -361,7 +361,8 @@ async fn spec_threadbranch_005_no_words_to_use() {
 fn spec_threadbranch_005_nothing_that_could_be_a_secret() {
     for (text, words) in [
         ("use sk-abc123 here", Some("use-here")),
-        ("open /home/sam/keys now", Some("open-now")),
+        ("open /home/sam/notes now", Some("open-now")),
+        ("open /home/sam/keys now", None),
         ("mail sam@example.com", Some("mail")),
         ("token abcdefghijklmnop", None),
         ("Set db-password to letmein", None),
@@ -370,6 +371,11 @@ fn spec_threadbranch_005_nothing_that_could_be_a_secret() {
         ("the pwd is letmein", None),
         ("dbPassword=x is letmein", None),
         ("my pin is hunter", None),
+        ("accessToken is hunter", None),
+        ("my aws keys are hunter", None),
+        ("AWSKey hunter", None),
+        ("awsKey hunter", None),
+        ("the passkeys are hunter", None),
         ("the api-key is hunter", None),
         ("**Fix** the `login`", Some("fix-the-login")),
         ("open the keyboard", Some("open-the-keyboard")),

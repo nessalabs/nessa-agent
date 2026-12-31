@@ -10249,7 +10249,7 @@
         },
         "ownBranches": {
           "type": "boolean",
-          "description": "Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does."
+          "description": "Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does."
         },
         "place": {
           "$ref": "#/$defs/ProjectPlace",

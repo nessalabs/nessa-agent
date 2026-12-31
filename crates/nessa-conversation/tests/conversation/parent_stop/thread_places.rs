@@ -297,12 +297,17 @@ async fn spec_threadbranch_001_an_agent_that_does_not_start() {
     let asked = project
         .service
         .create_owned_thread(from, thread.clone(), requested);
-    let _ = asked.await;
+    assert!(asked.await.is_err());
     assert_eq!(project.asked_last().chat, thread);
     assert_eq!(project.asked_last().base, Some(Base::ByItself));
     let kept = load_conversation(project.metadata.as_ref(), &thread).await;
     assert!(kept.unwrap().is_some());
     assert_eq!(project.works_in(&thread).await, project.own(&thread));
+    let by = caller("again");
+    let again = project
+        .service
+        .create(thread.clone(), by, RequestedConversation::default());
+    assert!(again.await.map(drop).is_ok());
     work.send(()).unwrap();
     project.end().await;
 }
