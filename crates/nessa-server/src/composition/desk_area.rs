@@ -15,7 +15,6 @@ use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_apis::ApisArea;
 use nessa_gateway_databases::DatabasesArea;
-use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
@@ -24,6 +23,7 @@ use nessa_gateway_desk::{
     TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
