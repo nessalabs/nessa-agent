@@ -369,6 +369,64 @@ async fn spec_threadbranch_002_a_running_thread_elsewhere() {
 }
 
 #[tokio::test]
+async fn spec_threadbranch_002_nothing_runs_where_the_work_goes() {
+    let project = Project::new().await;
+    let thread = project.starts(&project.coordinator, "one").await;
+    let below = project.starts(&thread, "two").await;
+    let adds = |chat: &ConversationId| {
+        let (service, chat) = (project.service.clone(), chat.clone());
+        async move {
+            service
+                .change_work(chat, caller("add"), WorkChange::Add)
+                .await
+        }
+    };
+    let settled = |chat: ConversationId| {
+        tokio::time::timeout(TURN_HOLD_HANG, async move {
+            loop {
+                match adds(&chat).await {
+                    Err(ConversationError::TurnRunning) => tokio::task::yield_now().await,
+                    added => return added,
+                }
+            }
+        })
+    };
+    assert_eq!(
+        settled(below.clone()).await.unwrap().unwrap(),
+        WorkOutcome::Done
+    );
+    assert_eq!(
+        settled(thread.clone()).await.unwrap().unwrap(),
+        WorkOutcome::Done
+    );
+
+    let work = hold_turn(&project.service, &project.provider, &thread, "busy").await;
+    let refused = adds(&below).await;
+    assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    work.send(()).unwrap();
+    assert_eq!(
+        settled(below.clone()).await.unwrap().unwrap(),
+        WorkOutcome::Done
+    );
+
+    let work = hold_turn(
+        &project.service,
+        &project.provider,
+        &project.coordinator,
+        "busy",
+    )
+    .await;
+    let refused = adds(&thread).await;
+    assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    assert_eq!(
+        settled(below.clone()).await.unwrap().unwrap(),
+        WorkOutcome::Done
+    );
+    work.send(()).unwrap();
+    project.end().await;
+}
+
+#[tokio::test]
 async fn spec_threadbranch_003_turned_off() {
     let project = Project::new().await;
     let folder = project.works_in(&project.coordinator).await;

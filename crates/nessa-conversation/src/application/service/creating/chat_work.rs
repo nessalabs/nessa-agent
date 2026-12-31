@@ -49,7 +49,7 @@ impl ConversationService {
         let _admission = self.admit().await?;
         self.owner_asks(id, caller).await?;
         let holder = self.copy_holder(id)?;
-        let chats = self.all_in(&holder, id)?;
+        let chats = self.all_touched(&holder, id)?;
         let _held = self.nothing_starts_in(&chats).await?;
         self.owner_asks(id, caller).await?;
         self.still_stands(&holder).await?;
@@ -114,12 +114,35 @@ impl ConversationService {
             .map_err(|_| ConversationError::TurnRunning)
     }
 
-    fn all_in(
+    fn all_touched(
         &self,
         holder: &ConversationId,
         id: &ConversationId,
     ) -> Result<Vec<ConversationId>, ConversationError> {
-        let mut chats = vec![holder.clone(), id.clone()];
+        let mut chats = self.all_in(holder)?;
+        chats.push(id.clone());
+        if let Some(starter) = self.starter(holder)? {
+            chats.extend(self.all_in(&self.copy_holder(&starter)?)?);
+            chats.push(starter);
+        }
+        chats.sort_by_key(ToString::to_string);
+        chats.dedup();
+        Ok(chats)
+    }
+
+    fn starter(&self, id: &ConversationId) -> Result<Option<ConversationId>, ConversationError> {
+        let Some(owned) = self.inner.ownership.as_ref() else {
+            return Ok(None);
+        };
+        let line = owned.coordinator.session_line(&conversation_session(id));
+        line.get(1)
+            .map(|session| ConversationId::new(session.as_str()))
+            .transpose()
+            .map_err(|_| ConversationError::Unavailable)
+    }
+
+    fn all_in(&self, holder: &ConversationId) -> Result<Vec<ConversationId>, ConversationError> {
+        let mut chats = vec![holder.clone()];
         let threads = self
             .inner
             .ownership
@@ -148,8 +171,6 @@ impl ConversationService {
                 }
             }
         }
-        chats.sort_by_key(ToString::to_string);
-        chats.dedup();
         Ok(chats)
     }
 }
