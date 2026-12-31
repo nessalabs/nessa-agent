@@ -1,6 +1,6 @@
 # Native device client
 
-This foreign adapter links `nessa-client-core` without its CLI feature. UniFFI
+This foreign adapter links `nessa-sync-client` without its CLI feature. UniFFI
 exports generate Swift, C headers and the modulemap from the compiled library.
 The `bindgen` feature is a host tooling dependency, excluded from normal native
 runtime builds.

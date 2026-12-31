@@ -3,7 +3,7 @@
   "crates": [
     "nessa-app-package",
     "nessa-desktop-notices",
-    "nessa-client-core",
+    "nessa-sync-client",
     "nessa-device-client",
     "nessa-device-pairing",
     "nessa-host-core",

@@ -19,7 +19,6 @@ use nessa_auth_pairing::{
         TerminalCause,
     },
 };
-use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::{
     application::OwnerError,
     infrastructure::{
@@ -38,6 +37,7 @@ use nessa_protocol::{
     },
 };
 use nessa_server::app::dependencies::RuntimeDependencies;
+use nessa_sync_client::pairing::{NativeClientError, NativeEnrollmentClient};
 use std::{
     io::ErrorKind,
     net::TcpStream,

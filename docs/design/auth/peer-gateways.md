@@ -1102,7 +1102,7 @@ Each row has at least one test.
 
 Part 2b gives a gateway the other end: its owner enrolls it into another
 gateway's peer invitation, and it keeps what it learned there. The enrolling
-client is `nessa-client-core`'s, which the gateway links without its `cli`
+client is `nessa-sync-client`'s, which the gateway links without its `cli`
 feature ([ADR 483](../../adr/done/483-protocol-and-client-core-crates.md),
 amended).
 
@@ -1320,7 +1320,7 @@ sequenceDiagram
   sync with it, so a forget is never followed by a stale `sync` coming
   back. An unreadable record is skipped at the listing; a list that cannot
   be read waits the interval and does not stop a read already running.
-- **The core is the device's.** `nessa-client-core::retained` is the one
+- **The core is the device's.** `nessa-sync-client::retained` is the one
   public entry the gateway calls: open a cache, read into it, count what it
   holds. It composes the same engine, cache and gateway session the device
   example uses; the crate's `cli` feature now gates only that example's

@@ -8,7 +8,7 @@ use std::fmt::{Debug, Display, Formatter, Result};
 ///
 /// The retained cause cannot be replaced by a caller:
 /// ```compile_fail
-/// use nessa_client_core::CommandError;
+/// use nessa_sync_client::CommandError;
 /// fn replace(error: &mut CommandError, other: CommandError) {
 ///     error.0 = other.0;
 /// }

@@ -15,7 +15,7 @@
     "passed": 18
   },
   "affectedSuites": {
-    "command": "cargo test -p nessa-server -p nessa-protocol -p nessa-client-core -p nessa-device-client --no-fail-fast",
+    "command": "cargo test -p nessa-server -p nessa-protocol -p nessa-sync-client -p nessa-device-client --no-fail-fast",
     "exit": 101,
     "results": [
       "test result: ok. 437 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.53s",
@@ -48,12 +48,12 @@
     "baselineComparison": "baseline-cleanup.txt"
   },
   "clippy": {
-    "command": "cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-client-core -p nessa-device-client -p nessa-sdk --all-targets -- -D warnings",
+    "command": "cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-sync-client -p nessa-device-client -p nessa-sdk --all-targets -- -D warnings",
     "exit": 0,
     "note": "Existing allowed long_running_const_eval diagnostic; no new allowances."
   },
   "format": {
-    "command": "cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-client-core -p nessa-device-client -p nessa-sdk -- --check",
+    "command": "cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-sync-client -p nessa-device-client -p nessa-sdk -- --check",
     "exit": 0
   },
   "architecture": {

@@ -11,7 +11,6 @@ mod retained_library;
 #[path = "read_only_online/semantic.rs"]
 mod semantic;
 use fixtures::*;
-use nessa_client_core::composition;
 use nessa_contract_people::shapes::CredentialsListParams;
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
@@ -22,6 +21,7 @@ use nessa_contract_sessions::{
 };
 use nessa_data::local::rusqlite::Connection;
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_sync_client::composition;
 use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},

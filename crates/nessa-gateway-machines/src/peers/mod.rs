@@ -4,7 +4,6 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth_pairing::{adapters::pairing::ManualCode, domain::pairing::DeviceKey};
 use nessa_auth_ports::domain::PrincipalId;
-use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::methods::{
     PeerGatewaysAdd, PeerGatewaysAddError, PeerGatewaysList, PeerGatewaysListError,
     PeerGatewaysRemove, PeerGatewaysRemoveError, PeerGatewaysSetCopied, PeerGatewaysSetCopiedError,
@@ -21,6 +20,7 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::relay::RelayAddress;
+use nessa_sync_client::retained::FollowRule;
 
 mod refusals;
 mod told;

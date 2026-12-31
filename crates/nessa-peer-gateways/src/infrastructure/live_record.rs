@@ -1,6 +1,6 @@
 use nessa_auth_pairing::domain::pairing::DeviceKey;
-use nessa_client_core::retained::{GrantLiveSelection, ReadStop};
 use nessa_sync::replication::domain::Scope;
+use nessa_sync_client::retained::{GrantLiveSelection, ReadStop};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 

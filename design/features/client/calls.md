@@ -129,4 +129,4 @@ Sources:
 - `node scripts/state-docs/probe-models.mjs --page=client-call`
 - `node scripts/state-docs/replay-models.mjs --model=client-call`
 - `pnpm client:test`
-- `cargo test -p nessa-client-core --lib product::`
+- `cargo test -p nessa-sync-client --lib product::`

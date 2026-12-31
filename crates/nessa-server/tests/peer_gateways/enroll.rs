@@ -25,7 +25,6 @@ use nessa_auth_pairing::{
         AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
     },
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_peer_gateways::{
     application::{
         PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerAuditUnavailable, PeerConnectFuture,
@@ -43,6 +42,7 @@ use nessa_server::{
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
 };
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},
@@ -1260,7 +1260,7 @@ fn assert_pair(records: &[Value], operation: &str, expected: &Expected) {
 async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     use nessa_auth::domain::PrincipalId;
     use nessa_auth_pairing::adapters::pairing::ManualCode;
-    use nessa_client_core::retained::FollowRule;
+    use nessa_sync_client::retained::FollowRule;
     let fixture = Fixture::new().await;
     let (native, stop, listener, _) = fixture.listener().await;
     let a = pin_at(native).await;
@@ -1471,7 +1471,7 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
         let answer = commands
             .follow(
                 a_key,
-                FollowRule::new(Vec::new(), nessa_client_core::retained::FOLLOW_KEEP_MAX).unwrap(),
+                FollowRule::new(Vec::new(), nessa_sync_client::retained::FOLLOW_KEEP_MAX).unwrap(),
                 &owner,
             )
             .await;

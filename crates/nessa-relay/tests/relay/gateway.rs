@@ -476,10 +476,10 @@ async fn a_lasting_registration_starts_the_waits_over() {
 async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     use crate::relay::gateway::infrastructure::TcpRelayDial;
     use crate::relay::infrastructure::serve_tcp;
-    use nessa_client_core::tunnel::{published_address, OriginLookup};
     use nessa_device_pairing::tunnel::application::MemoryDeviceSecrets;
     use nessa_protocol::relay::{PublishedOrigin, RelayAddress};
     use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
+    use nessa_sync_client::tunnel::{published_address, OriginLookup};
     use nessa_timer::TokioTimer;
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

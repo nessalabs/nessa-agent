@@ -182,7 +182,7 @@ has one handler file per area in `product/`: `artifacts.rs`, `docs.rs`,
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 
-The phone's side is `crates/nessa-client-core/src/nessa_cloud`
+The phone's side is `crates/nessa-sync-client/src/nessa_cloud`
 ([rules](../../design/features/gateway/phone-cloud-account.md)): `NessaCloud` signs
 in through the website's device page, lists and removes the account's devices
 and introduces the phone, all over `nessa-cloud-client`. `domain/record.rs`

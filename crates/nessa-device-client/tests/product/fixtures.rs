@@ -5,9 +5,6 @@ use nessa_auth_pairing::{
     domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
 };
 use nessa_auth_ports::domain::{CredentialId, ResourceId};
-use nessa_client_core::product::{
-    ConnectedProduct, LocalProductConnector, ProductConnector, ProductStream,
-};
 use nessa_local_storage::create_directory_beneath;
 use nessa_product_values::{
     limits::PRODUCT_VERSION,
@@ -20,6 +17,9 @@ use nessa_protocol::{
         EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
     },
     protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame},
+};
+use nessa_sync_client::product::{
+    ConnectedProduct, LocalProductConnector, ProductConnector, ProductStream,
 };
 use std::{
     io::{Read, Result as IoResult, Write},

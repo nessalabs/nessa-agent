@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  LEGACY_CORE_EXEMPTIONS,
   coreCrateDependencyViolations,
   coreCrateViolations,
   coreProofGatingViolations,
@@ -15,20 +14,16 @@ const pkg = (name, dependencies = [], manifest_path = `crates/${name}/Cargo.toml
 })
 
 test("isCoreCrate matches only nessa-*-core crate names", () => {
-  for (const name of ["nessa-conversation-core", "nessa-host-core", "nessa-client-core"])
+  for (const name of ["nessa-conversation-core", "nessa-host-core", "nessa-auth-core"])
     assert.equal(isCoreCrate(name), true, name)
   for (const name of [
     "nessa-core",
     "nessa-conversation",
+    "nessa-sync-client",
     "other-foo-core",
     "nessa--core",
   ])
     assert.equal(isCoreCrate(name), false, name)
-})
-
-test("legacy exemption list contains only nessa-client-core with a rationale", () => {
-  assert.deepEqual([...LEGACY_CORE_EXEMPTIONS.keys()], ["nessa-client-core"])
-  assert.ok(LEGACY_CORE_EXEMPTIONS.get("nessa-client-core").length > 0)
 })
 
 test("zero-dep core crates and dev-dependencies are allowed", () => {
@@ -60,10 +55,10 @@ test("core crates reject external and workspace normal dependencies", () => {
   assert.match(violations[1], /serde/)
 })
 
-test("nessa-client-core is exempted and non-core crates are untouched", () => {
+test("non-core crates are untouched", () => {
   assert.deepEqual(
     coreCrateDependencyViolations([
-      pkg("nessa-client-core", [
+      pkg("nessa-sync-client", [
         { name: "tokio", kind: null },
         { name: "nessa-auth", kind: null },
       ]),

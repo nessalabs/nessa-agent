@@ -7,12 +7,12 @@ use nessa_auth_pairing::{
     application::pairing::{PairingStore, RuntimeEnd},
     domain::pairing::{ConsentClass, PairingPhase},
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::application::{
     PairingReceivers, ReceiverDispatch, ReceiverError, ReceiverRequest,
 };
 use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use std::{net::TcpStream, sync::atomic::Ordering};
 
 async fn staging() -> (Fixture, nessa_auth_pairing::domain::pairing::InvitationId) {

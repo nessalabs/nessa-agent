@@ -2,7 +2,7 @@ use crate::cli::infrastructure::hosted::{
     answered_with_code, callback_path, token_store, LoopbackReturn,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use nessa_client_core::hosted::{
+use nessa_sync_client::hosted::{
     authorize_probe_refused, callback_code, current_token, gateway_origin, sign_in, sign_out,
     token_times, Answer, AuthorizationRequest, HeldTokens, HostedError, HostedHttp, HostedTokens,
     ReturnAddress, TokenStore,
@@ -632,9 +632,9 @@ fn every_provider_answer_in_the_shared_table_means_what_the_table_says() {
 
 #[test]
 fn the_cli_reads_provider_answers_only_through_the_strict_decoder() {
-    let infrastructure = include_str!("../../../nessa-client-core/src/hosted/http.rs");
+    let infrastructure = include_str!("../../../nessa-sync-client/src/hosted/http.rs");
     assert!(infrastructure.contains("Answer::from_bytes(status, &body)"));
-    let application = include_str!("../../../nessa-client-core/src/hosted.rs");
+    let application = include_str!("../../../nessa-sync-client/src/hosted.rs");
     assert!(
         !application.contains("serde_json::from_slice")
             && !application.contains("serde_json::from_str"),
@@ -669,7 +669,7 @@ fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
         let _ = stream.shutdown(std::net::Shutdown::Write);
         let _ = std::io::Read::read_to_end(&mut stream, &mut request);
     });
-    let http = nessa_client_core::hosted::http::ReqwestHttp::new().unwrap();
+    let http = nessa_sync_client::hosted::http::ReqwestHttp::new().unwrap();
     assert_eq!(
         HostedHttp::get(&http, &format!("http://{address}/")).err(),
         Some(HostedError::Unreachable)
