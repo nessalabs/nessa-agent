@@ -2,8 +2,9 @@ import { Component, type ErrorInfo, type KeyboardEvent, type ReactNode } from "r
 import { X } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import type { SelectionPlace } from "./selection-place"
+import "./quote-pill.css"
 
-const HALF_WIDTH = 132
+const HALF_WIDTH = 152
 
 interface Props {
   place: SelectionPlace
@@ -38,13 +39,11 @@ export class QuotePillBoundary extends Component<Props, { failed: boolean }> {
         role="alert"
         data-quote-selection=""
         data-quote-failed=""
-        className="absolute z-[4] flex items-center gap-1 rounded-full bg-popover py-1 ps-3.5 pe-1 font-sans nessa-text-1 whitespace-nowrap text-popover-foreground shadow-md ring-1 ring-border/50 ring-inset"
+        data-below={place.below || undefined}
+        className="nessa-quote-pill flex items-center gap-1 rounded-full bg-popover p-1 ps-4 font-sans nessa-text-4 whitespace-nowrap text-popover-foreground"
         style={{
           left: `clamp(${HALF_WIDTH}px, ${place.left}px, calc(100% - ${HALF_WIDTH}px))`,
           top: place.top,
-          transform: place.below
-            ? "translate(-50%, 8px)"
-            : "translate(-50%, calc(-100% - 8px))",
         }}
         onKeyDown={this.dismissOnEscape}
       >

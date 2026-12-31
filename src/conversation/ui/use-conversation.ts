@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import {
   joinsRunningAnswer,
+  isSaid,
   type ApprovalMode,
   type ConversationSelection,
   type AttachmentResource,
@@ -62,7 +63,7 @@ export function useConversation() {
     active.remote.queueComplete &&
     joinsRunningAnswer({
       running: active.remote.running,
-      waiting: active.remote.pending.length,
+      waiting: active.remote.pending.filter(isSaid).length,
     })
 
   return {

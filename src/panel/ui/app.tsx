@@ -3,7 +3,7 @@ import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
 import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
-import { CircleArrowUp, Download, KeyRound, Link2Off, MicOff, Square } from "lucide-react"
+import { CircleArrowUp, Download, KeyRound, Link2Off, Square } from "lucide-react"
 import { AgentNotification } from "@nessa-ui/react/agent-notification"
 import {
   ChatComposerAction,
@@ -71,6 +71,7 @@ import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
 import { useQuotes } from "./use-quotes"
+import { SpeechNotice } from "./speech-notice"
 import { useSpeechNotice } from "./use-speech-notice"
 import { QuoteSheet } from "./quote-sheet"
 import { QuoteTile } from "./quote-tile"
@@ -645,15 +646,7 @@ export function App({
               }
               speech={
                 speech.notice ? (
-                  <AgentNotification
-                    className="mb-2"
-                    state="disconnected"
-                    icon={MicOff}
-                    title={speech.notice.title}
-                    description={speech.notice.body}
-                    dismissLabel="Dismiss"
-                    onDismiss={speech.dismiss}
-                  />
+                  <SpeechNotice notice={speech.notice} onDismiss={speech.dismiss} />
                 ) : null
               }
               attachments={

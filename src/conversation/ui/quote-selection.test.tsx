@@ -156,6 +156,7 @@ it("[QUOTE-005|test|reply-sends-on-return] Return sends the reply with its words
   expect(sent).not.toHaveBeenCalled()
   await type("is that so? ")
   await press(field(), "Enter", { isComposing: true })
+  await press(field(), "Enter", { keyCode: 229 })
   expect(sent).not.toHaveBeenCalled()
   await press(field(), "Enter")
   expect(sent.mock.calls).toEqual([

@@ -10,6 +10,7 @@ import { AgentNotification } from "@nessa-ui/react/agent-notification"
 import type { FileAttachment } from "../../conversation/testing"
 import { AttachmentNotices } from "./attachment-notices"
 import { ComposerNotices } from "./composer-notices"
+import { SpeechNotice } from "./speech-notice"
 
 const failedUpload: FileAttachment = {
   type: "file",
@@ -26,6 +27,7 @@ const failedUpload: FileAttachment = {
 
 const install = vi.fn()
 const dismissLink = vi.fn()
+const dismissSpeech = vi.fn()
 const retryConversation = vi.fn()
 
 function worstCase() {
@@ -38,7 +40,10 @@ function worstCase() {
       dismissLabel: "Dismiss",
       onDismiss: dismissLink,
     }),
-    speech: null,
+    speech: React.createElement(SpeechNotice, {
+      notice: { title: "The microphone may still be on", body: "Quit Nessa." },
+      onDismiss: dismissSpeech,
+    }),
     update: React.createElement(AgentNotification, {
       className: "mb-2",
       state: "disconnected",
@@ -105,13 +110,14 @@ afterEach(async () => {
   container.remove()
 })
 
-it("says all six at once, in the order this component declares", async () => {
+it("says all of them at once, in the order this component declares", async () => {
   await React.act(async () => {
     root.render(worstCase())
   })
   expect(titles()).toEqual([
     "Link didn't open",
     "Update available",
+    "The microphone may still be on",
     "Image didn't upload",
     "File is too large",
     "Chat needs attention",

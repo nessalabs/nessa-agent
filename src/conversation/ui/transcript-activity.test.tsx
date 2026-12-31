@@ -455,13 +455,12 @@ it("shows queued input before an assistant row without inventing activity or dup
   expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
 })
 
-it("renders one working status and leaves the permission question to the composer", async () => {
+it("[PANELSEND-006|ui|dots-say-it-works] shows only the dots while an answer works, and leaves the permission question to the composer", async () => {
   await render(workingConversation("first"))
 
-  const activities = container.querySelectorAll('[data-slot="agent-activity"]')
-  expect(activities).toHaveLength(1)
-  expect(activities.item(0).textContent).toBe("Running")
-  expect(activities.item(0).querySelector("button")).toBeNull()
+  expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
+  expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(1)
+  expect(container.textContent).not.toContain("Running")
   expect(container.textContent).not.toContain("Approve shell")
 })
 

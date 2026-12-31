@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react"
 import { ArrowUp, Mic } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
+import { composing } from "../../dom/composing"
 import { SpeakButton } from "../../dictation/ui/speak-button"
 import { useSpokenBox } from "../../dictation/ui/spoken-field"
 import type { QuotedWords } from "./use-quoted-words"
@@ -33,9 +34,19 @@ export default function ReplyPill({ words }: { words: QuotedWords }) {
     document.addEventListener("keydown", typed)
     return () => document.removeEventListener("keydown", typed)
   }, [])
+  const pill = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const transcript = pill.current?.offsetParent
+    if (!transcript) return
+    const watch = new ResizeObserver(() =>
+      pill.current?.scrollIntoView({ block: "nearest" }),
+    )
+    watch.observe(transcript)
+    return () => watch.disconnect()
+  }, [])
   const said = comment.trim()
   const press = (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return
+    if (composing(event)) return
     if (event.key === "Escape") {
       event.preventDefault()
       onDismiss()
@@ -46,9 +57,10 @@ export default function ReplyPill({ words }: { words: QuotedWords }) {
   }
   return (
     <div
+      ref={pill}
       role="group"
       aria-label="Reply to the selected words"
-      className="nessa-quote-pill flex items-center gap-0.5 rounded-full bg-[color-mix(in_oklab,var(--popover),white_7%)] p-1 font-sans text-popover-foreground"
+      className="nessa-quote-pill scroll-my-2 flex items-center gap-0.5 rounded-full bg-popover p-1 font-sans text-popover-foreground"
       data-quote-selection=""
       data-below={place.below || undefined}
       data-by-keyboard={words.byKeyboard || undefined}

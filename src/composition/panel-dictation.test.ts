@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { DictationPhase } from "../dictation/model/dictation"
 
 const host = vi.hoisted(() => ({ readModel: vi.fn(async () => ({})) }))
 const spoken = vi.hoisted(() => ({
-  phase: "idle",
-  done: vi.fn(),
-  cancel: vi.fn(),
+  away: vi.fn(),
 }))
 vi.mock("../dictation/adapters/host-speech", () => ({ hostSpeech: host }))
 vi.mock("../dictation/adapters/lazy-dictation", () => ({
-  lazyDictation: () => ({ ...spoken, snapshot: () => ({ phase: spoken.phase }) }),
+  lazyDictation: () => spoken,
 }))
 
 const { panelDictation } = await import("./panel-dictation")
@@ -30,13 +27,8 @@ afterEach(() => {
 
 it("[DICTATE-005|test|closed-panel-stops-listening] a panel that closes stops listening, and looks for the model when it opens", () => {
   panelDictation(() => 0)
-  const says = (phase: DictationPhase) => {
-    spoken.phase = phase
-    shows(true)
-    return [spoken.done.mock.calls.length, spoken.cancel.mock.calls.length]
-  }
-  expect(says("listening")).toEqual([1, 0])
-  expect(says("asking")).toEqual([1, 1])
+  shows(true)
+  expect(spoken.away).toHaveBeenCalledOnce()
   expect(host.readModel).not.toHaveBeenCalled()
   shows(false)
   expect(host.readModel).toHaveBeenCalledOnce()

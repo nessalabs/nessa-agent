@@ -49,8 +49,7 @@ export function panelDictation(now: () => number): {
         )
       return
     }
-    if (controller.snapshot().phase === "asking") controller.cancel()
-    else controller.done()
+    controller.away()
   })
   return { dictation: { controller, boxes, titleOf: () => null }, notices }
 }

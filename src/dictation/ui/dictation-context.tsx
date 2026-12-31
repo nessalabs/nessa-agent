@@ -17,7 +17,15 @@ import { SpokenKeys } from "./spoken-keys"
 export interface WindowDictation {
   readonly controller: Pick<
     DictationController,
-    "snapshot" | "subscribe" | "level" | "press" | "done" | "cancel" | "show" | "leave"
+    | "snapshot"
+    | "subscribe"
+    | "level"
+    | "press"
+    | "done"
+    | "cancel"
+    | "show"
+    | "leave"
+    | "away"
   >
   readonly boxes: SpokenBoxes
   readonly titleOf: (sessionId: string) => string | null

@@ -14,7 +14,13 @@ import {
   ComposerQueue,
   ComposerQueueItem,
 } from "@nessa-ui/react/composer-queue"
-import { messageLabel, quotedMessageLine, type Conversation } from "../model"
+import {
+  isSaid,
+  messageLabel,
+  quotedMessageLine,
+  saidInOrder,
+  type Conversation,
+} from "../model"
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { controlConversation } from "../adapters/store/slice"
 
@@ -32,7 +38,8 @@ export function ConversationQueue({
 }) {
   const [open, setOpen] = useState(false)
   const dispatch = useConversationDispatch()
-  const waiting = conversation.remote?.pending ?? []
+  const queue = conversation.remote?.pending ?? []
+  const waiting = queue.filter(isSaid)
   if (!waiting.length) return null
   return (
     <>
@@ -68,7 +75,10 @@ export function ConversationQueue({
                 void dispatch(
                   controlConversation({
                     id: conversation.id,
-                    control: { kind: "reorder", executionIds },
+                    control: {
+                      kind: "reorder",
+                      executionIds: saidInOrder(queue, executionIds),
+                    },
                   }),
                 )
               }}
@@ -105,7 +115,10 @@ export function ConversationQueue({
                               id: conversation.id,
                               control: {
                                 kind: "reorder",
-                                executionIds: ordered.map((item) => item.turnId),
+                                executionIds: saidInOrder(
+                                  queue,
+                                  ordered.map((item) => item.turnId),
+                                ),
                               },
                             }),
                           )

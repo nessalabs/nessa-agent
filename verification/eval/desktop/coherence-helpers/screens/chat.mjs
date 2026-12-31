@@ -1223,6 +1223,37 @@ export const screens = [
       "src/conversation/ui/message-content.tsx",
     ],
   })),
+  ...["reply", "written", "listening", "failed", "deaf"].map((state) => ({
+    name: `panel-reply-${state}`,
+    page: `/tray-preview.html?quotes=${state}`,
+    ready: "[data-quotes]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state === "failed") await page.route("**/reply-pill*", (route) => route.abort())
+      const words = page
+        .locator("[data-quotes] p")
+        .filter({ hasText: "resets on restart" })
+      await words.first().click({ clickCount: 3 })
+      if (state === "failed") {
+        await page.locator("[data-quote-failed]").waitFor()
+        return
+      }
+      const pill = page.locator(".nessa-quote-pill")
+      await pill.waitFor()
+      if (state === "written") await pill.getByRole("textbox").fill("Is that safe?")
+      if (state === "listening") await pill.locator(".nessa-speak").click()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/panel/fixture/quotes-preview.tsx",
+      "src/panel/ui/speech-notice.tsx",
+      "src/conversation/ui/reply-pill.tsx",
+      "src/conversation/ui/quote-selection.tsx",
+      "src/conversation/ui/quote-pill-boundary.tsx",
+      "src/conversation/ui/quote-pill.css",
+      "src/dictation/ui/speak-button.",
+    ],
+  })),
   ...["running", "done", "failed", "long"].map((state) => ({
     name: `panel-plan-${state}`,
     page: `/tray-preview.html?plan=${state}`,

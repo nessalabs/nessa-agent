@@ -1,15 +1,11 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { gatewayHost } from "../src/desktop-host.mjs"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { STEP_MS, isEnded, seedConversation } from "../turns/turns.ts"
 import { giveMicrophone, openMicrophones, say, SPEAK } from "./pages/dictation.ts"
+import { openPanel } from "./panel.ts"
 import { selectWordsIn } from "./pages/transcript.ts"
 
-const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
-const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
-const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 const REPLY = "The cache lives in the gateway process memory and resets on restart."
 const PASSAGE = "The cache lives in the gateway process memory"
 
@@ -17,8 +13,6 @@ export async function repliesToSelectedWords(
   { world, people, abort }: CheckContext,
   engine: "chromium" | "webkit",
 ) {
-  const served = world.gateway
-  assert.ok(served, "local gateway is running")
   const client = await people.owner.app()
   const codex = world.agent("codex")
   const { conversationId } = await seedConversation(
@@ -33,34 +27,12 @@ export async function repliesToSelectedWords(
   await client.sessions.rename({ sessionId: conversationId, title })
 
   const hostWindow = await people.owner.window(engine, { host: "desktop" })
-  const credential = readFileSync(served.appTokenFile, "utf8").trim()
-  const panel = await hostWindow.page.context().newPage()
-  const errors: string[] = []
-  panel.on("pageerror", (error) => errors.push(error.message))
+  const { panel, errors, composer, type } = await openPanel(
+    hostWindow.page,
+    world.gateway,
+    title,
+  )
   try {
-    await panel.setViewportSize({ width: 420, height: 760 })
-    await panel.addInitScript(gatewayHost, {
-      endpoint: served.url.replace(/^http/, "ws"),
-      credential,
-      panel: true,
-    })
-    await panel.goto(`${new URL(hostWindow.page.url()).origin}/index.html`, {
-      waitUntil: "domcontentloaded",
-      timeout: 60_000,
-    })
-    await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
-    await panel
-      .locator(PANEL_LIST_ROW)
-      .filter({ hasText: title })
-      .first()
-      .click({ timeout: STEP_MS })
-
-    const composer = panel.locator(PANEL_COMPOSER)
-    const type = async (text: string, key: string) => {
-      await composer.click({ timeout: STEP_MS })
-      await panel.keyboard.type(text)
-      await panel.keyboard.press(key)
-    }
     await codex.queueTurn({
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
@@ -101,6 +73,23 @@ export async function repliesToSelectedWords(
     await selectWordsIn(reply, "The")
     await field.waitFor({ timeout: STEP_MS })
     assert.ok(await inside(), "the reply keeps off the edge")
+
+    const size = { width: 420, height: 760 }
+    await panel.setViewportSize({ ...size, height: 420 })
+    await waitFor(
+      () =>
+        pill.evaluate((element) => {
+          const { top, bottom } = element.getBoundingClientRect()
+          const transcript = element
+            .closest("[data-slot=message-scroller-viewport]")
+            ?.getBoundingClientRect()
+          return !!transcript && top >= transcript.top && bottom <= transcript.bottom
+        }),
+      (shown) => shown,
+      abort,
+      "the reply to stay in sight when the transcript gets shorter",
+    )
+    await panel.setViewportSize(size)
 
     const written = (words: string) =>
       `<chat-quote>\n> ${PASSAGE}\n</chat-quote>\n\n${words}`

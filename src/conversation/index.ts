@@ -103,6 +103,7 @@ export {
   answerRuns,
   joinedByTurn,
   joinsRunningAnswer,
+  isSaid,
   contentQuotes,
   writtenContent,
   QUOTED_SELECTION_LIMITS,

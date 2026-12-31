@@ -50,6 +50,7 @@ function fakeController() {
         }
       }),
       leave: vi.fn(),
+      away: vi.fn(),
     },
   }
 }
