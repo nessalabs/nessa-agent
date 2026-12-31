@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react"
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { unanswered, type Answer } from "../application/ports"
 import type { SteerSend } from "../model/scorecard"
 import { notSending, requestIdFor, stepSend, type Sending } from "../model/send"
@@ -21,17 +21,18 @@ export function useSend(
       isHere.current = false
     }
   }, [])
-  return {
-    state: sending.state,
-    refused: sending.refused,
-    open: useCallback(() => dispatch({ kind: "opened" }), []),
-    cancel: useCallback(() => dispatch({ kind: "cancelled" }), []),
-    send: (send) => {
+  const now = useRef({ onSend, onStarted })
+  useEffect(() => {
+    now.current = { onSend, onStarted }
+  }, [onSend, onStarted])
+  const send = useCallback<Sender["send"]>(
+    (content) => {
       if (sending.state !== "writing") return
-      const content = JSON.stringify(send)
-      const requestId = requestIdFor(sending, content, crypto.randomUUID())
-      dispatch({ kind: "sent", content, newId: requestId })
-      void onSend({ ...send, requestId })
+      const key = JSON.stringify(content)
+      const requestId = requestIdFor(sending, key, crypto.randomUUID())
+      dispatch({ kind: "sent", content: key, newId: requestId })
+      void now.current
+        .onSend({ ...content, requestId })
         .catch(() => unanswered)
         .then((answer) => {
           if (!isHere.current) return
@@ -40,8 +41,20 @@ export function useSend(
               ? { kind: "started", requestId }
               : { kind: "refused", requestId, why: answer.why },
           )
-          if (answer.ok) onStarted(answer.value.sessionId)
+          if (answer.ok) now.current.onStarted(answer.value.sessionId)
         })
     },
-  }
+    [sending],
+  )
+  const { state, refused } = sending
+  return useMemo(
+    () => ({
+      state,
+      refused,
+      open: () => dispatch({ kind: "opened" }),
+      cancel: () => dispatch({ kind: "cancelled" }),
+      send,
+    }),
+    [state, refused, send],
+  )
 }

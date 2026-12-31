@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Checkbox } from "@nessa-ui/react/checkbox"
 import { useNow } from "../../../clock"
@@ -16,11 +16,11 @@ import { chatSteers, moreAtOnce, type Part } from "../model/scorecard"
 import { placeNames, steerNames } from "../model/words"
 import { PartedList } from "./parted-list"
 import { ReadPage } from "./read-page"
-import { SendSteers, type LeaveForm } from "./send-steers"
+import { SendSteers } from "./send-steers"
 import { SteerRow } from "./steer-row"
 import { askedWith, useLatest } from "./use-latest"
 import { useParts } from "./use-parts"
-import { useSend } from "./use-send"
+import type { SteerDraft } from "./use-steer-draft"
 
 const kinds: readonly ChoiceOption<SteerKind | "any">[] = [
   { id: "any", label: "Any kind" },
@@ -39,7 +39,6 @@ export interface SteersProps {
   readonly sessionId: string
   readonly agents: readonly ScorecardAgent[]
   readonly steersCommand?: (steerIds: readonly string[]) => string
-  readonly onOpenChat: (sessionId: string) => void
 }
 
 export function SteersTab({
@@ -51,7 +50,7 @@ export function SteersTab({
   projectName: string
   ask: SteerAsk
   onAsk: (ask: SteerAsk) => void
-  leaveForm: LeaveForm
+  draft: SteerDraft
 }) {
   const { source, sessionId } = props
   const read = useLatest(
@@ -61,6 +60,7 @@ export function SteersTab({
       [source, sessionId, ask],
     ),
   )
+  const isHeld = props.draft.sender.state === "sending"
   const names = placeNames(projectName)
   const filters = (
     <>
@@ -68,6 +68,7 @@ export function SteersTab({
         label="Steers from"
         align="start"
         value={ask.place}
+        disabled={isHeld}
         options={(Object.keys(names) as SteerPlace[]).map((id) => ({
           id,
           label: names[id],
@@ -82,12 +83,14 @@ export function SteersTab({
             label="Kind"
             align="start"
             value={ask.kind}
+            disabled={isHeld}
             options={kinds}
             onChange={(kind) => onAsk({ ...ask, kind })}
           />
           <ChoiceMenu
             label="From"
             align="start"
+            disabled={isHeld}
             value={ask.days === 7 ? "7" : "30"}
             options={days}
             onChange={(next) => onAsk({ ...ask, days: next === "7" ? 7 : 30 })}
@@ -97,6 +100,7 @@ export function SteersTab({
             variant={ask.isUnsentOnly ? "secondary" : "ghost"}
             size="sm"
             className="scorecard-unsent"
+            disabled={isHeld}
             aria-pressed={ask.isUnsentOnly}
             onClick={() => onAsk({ ...ask, isUnsentOnly: !ask.isUnsentOnly })}
           >
@@ -131,11 +135,10 @@ function Steers({
   sessionId,
   agents,
   steersCommand,
-  onOpenChat,
   ask,
   first,
   onMoved,
-  leaveForm,
+  draft,
   isWaiting,
   stale,
   filters,
@@ -143,7 +146,7 @@ function Steers({
   ask: SteerAsk
   first: Part<Steer>
   onMoved: () => void
-  leaveForm: LeaveForm
+  draft: SteerDraft
   isWaiting: boolean
   stale: React.ReactNode
   filters: React.ReactNode
@@ -157,15 +160,17 @@ function Steers({
     ),
     onMoved,
   )
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const { picked, onPick, sender } = draft
   const [open, setOpen] = useState<string>()
-  const sender = useSend((send) => source.send(sessionId, send), onOpenChat)
   const isSending = sender.state === "sending"
   const { items } = parts
-  const listed = new Set(items.map(({ id }) => id))
-  if (!isSending && [...picked].some((id) => !listed.has(id)))
-    setPicked(new Set([...picked].filter((id) => listed.has(id))))
   const chosen = items.filter(({ id }) => picked.has(id))
+  useEffect(() => {
+    if (isSending) return
+    const kept = items.filter(({ id }) => picked.has(id)).map(({ id }) => id)
+    if (kept.length < picked.size) onPick(new Set(kept))
+    if (kept.length === 0) sender.cancel()
+  }, [isSending, items, onPick, picked, sender])
   const isAll = items.length > 0 && chosen.length === items.length
   return (
     <>
@@ -178,7 +183,7 @@ function Steers({
               checked={isAll}
               disabled={isSending}
               indeterminate={chosen.length > 0 && !isAll}
-              onChange={() => setPicked(isAll ? new Set() : listed)}
+              onChange={() => onPick(new Set(isAll ? [] : items.map(({ id }) => id)))}
             />
           ) : null}
           {filters}
@@ -206,7 +211,7 @@ function Steers({
                     const next = new Set(picked)
                     if (isPicked) next.add(steer.id)
                     else next.delete(steer.id)
-                    setPicked(next)
+                    onPick(next)
                   }}
                   onOpen={(isOpen) => setOpen(isOpen ? steer.id : undefined)}
                 />
@@ -222,8 +227,7 @@ function Steers({
           isWaiting={isWaiting}
           agents={agents}
           steersCommand={steersCommand}
-          sender={sender}
-          leaveForm={leaveForm}
+          draft={draft}
         />
       ) : null}
     </>

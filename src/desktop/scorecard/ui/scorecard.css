@@ -167,6 +167,10 @@
   padding: 0 10px;
 }
 
+.scorecard-filters > .scorecard-check {
+  margin-inline-end: 4px;
+}
+
 .scorecard-find.scorecard-find {
   width: auto;
   flex: 1 1 200px;
@@ -322,6 +326,7 @@
 
 .scorecard-foot {
   display: flex;
+  flex-wrap: wrap;
   flex: none;
   align-items: center;
   gap: 8px;
@@ -330,6 +335,7 @@
 }
 
 .scorecard-foot-words {
+  white-space: nowrap;
   flex: 1;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
@@ -337,6 +343,7 @@
 }
 
 .scorecard-send {
+  flex-wrap: nowrap;
   flex-direction: column;
   align-items: stretch;
 }

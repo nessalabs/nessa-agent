@@ -52,7 +52,6 @@ export function ToolsTab({
     <>
       <div className="scorecard-filters">
         <SearchField
-          size="sm"
           className="scorecard-find"
           aria-label="Find a file or command"
           placeholder="Find a file or command"

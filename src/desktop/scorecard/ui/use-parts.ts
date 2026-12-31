@@ -1,4 +1,4 @@
-import { useCallback, useReducer } from "react"
+import { useCallback, useEffect, useReducer, useRef } from "react"
 import { unanswered, type NextPart } from "../application/ports"
 import { beginParts, stepParts, type Parts, type PartsEvent } from "../model/parts"
 import { moreAtOnce, type After, type Part } from "../model/scorecard"
@@ -21,6 +21,10 @@ export function useParts<T>(
     beginParts,
   )
   if (state.first !== first) dispatch({ kind: "began", first })
+  const now = useRef({ first, onMoved })
+  useEffect(() => {
+    now.current = { first, onMoved }
+  }, [first, onMoved])
   const cursor = state.more?.cursor
   const isWaiting = state.state === "waiting"
   const onMore = useCallback(() => {
@@ -34,8 +38,9 @@ export function useParts<T>(
             ? { kind: "answered", first, cursor, part: answer.value }
             : { kind: "refused", first, cursor },
         )
-        if (!answer.ok && answer.why === "moved") onMoved()
+        if (!answer.ok && answer.why === "moved" && now.current.first === first)
+          now.current.onMoved()
       })
-  }, [cursor, first, isWaiting, onMoved, readMore])
+  }, [cursor, first, isWaiting, readMore])
   return { items: state.items, left: state.more?.left ?? 0, state: state.state, onMore }
 }

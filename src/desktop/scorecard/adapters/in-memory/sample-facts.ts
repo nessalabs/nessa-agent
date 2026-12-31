@@ -39,6 +39,11 @@ export const stuck: ScorecardOverview = {
 export const veryLong: ScorecardOverview = {
   ...finished,
   standing: { state: "ready", isPushed: false, stillFailing: "pnpm lint" },
+  tests: {
+    state: "failing",
+    command:
+      "pnpm --filter @nessa/desktop exec vitest run src/desktop/workspace/ui/panes/pane-layout.test.tsx",
+  },
   changes: { additions: 4182, deletions: 1377 },
   toolCalls: 1270,
   costMicros: 38_200_000,

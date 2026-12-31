@@ -82,7 +82,9 @@ stateDiagram-v2
 | A steer that was picked leaves the list by a filter | It is no longer picked, and is not sent |
 | Sending is refused | The text and the picked steers stay |
 | The answer to a send is lost and the person tries again | The same request goes out again |
-| Cancel, Escape or another pick while a send is out | Nothing changes until its answer |
+| Cancel, Escape, another pick or filter while a send is out | Nothing changes until its answer |
+| Another tab is opened while a send is out, or after its answer got lost | The text, the picks and the request stay |
+| "Moved" comes for a list that isn't shown any more | It is dropped |
 | The next part of a list can't be found any more | The list is read again from the top |
 | Another chat is opened | Nothing of the first chat stays |
 
@@ -92,7 +94,7 @@ stateDiagram-v2
 - **CHATSCORE-002** [property]: However "Show more", its answers, its refusals and new questions fall together, a list has each part once and in order, parts belong to the question shown, and one "Show more" is out at most.
 - **CHATSCORE-003**: The row in chat details shows one short value for how the chat stands, for each way it can stand, and opens the scorecard.
   Required scenarios: each-standing
-- **CHATSCORE-004**: The overview shows how the chat stands, tests, changes, rules, steers, tool calls, cost and time. It leaves out what isn't known. Tests open the matching calls, and the other rows their own tab or view. What waits for the person has one button that goes to the chat.
+- **CHATSCORE-004**: The overview shows how the chat stands, tests, changes, rules, steers, tool calls, cost and time. It leaves out what isn't known. Tests that ran open the matching calls, and Changes, Rules, Steers and Tool calls open their own tab or view. What waits for the person has one button that goes to the chat.
   Required scenarios: finished, unknown-left-out, rows-open, waits-for-the-person
 - **CHATSCORE-005**: Tool calls stand in groups by command or file, commands whose last run failed first, a few of each kind with the rest behind "Show more". They can be searched and filtered, a group opens to its runs, and a run leads to its place in the chat.
   Required scenarios: very-long-chat, search-and-filter, open-a-group, passed-later, show-in-chat
@@ -183,6 +185,8 @@ row in `workspace/ui/chrome/chat-context.tsx`; add a `scorecard` view to
 `workspace/ui/chat-views/chat-decisions.tsx`. Then write the story above.
 
 `ScorecardFocus` needs from its place: `source`, the same object on every draw; `at`, any text that
-changes when the chat's record changes, which reads the overview again; and `container`, the
-element the other views beside the chat are given. `ScorecardRow` takes the `standing` of the same
+changes when the chat's record changes, which reads the overview again; `container`, the
+element the other views beside the chat are given; and `agents`, those a chat can be started
+with, without which nothing can be sent. `steersCommand` is optional: with it, the picked steers
+can also be copied as a command. `ScorecardRow` takes the `standing` of the same
 `overview` answer.

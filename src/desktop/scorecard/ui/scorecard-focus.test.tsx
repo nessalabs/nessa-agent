@@ -556,3 +556,83 @@ it("shows this chat’s steers however old they are", async () => {
   })
   expect(picked()).toHaveLength(1)
 })
+
+it("[CHATSCORE-009|test|lost-answer] keeps the text, picks and request in another tab", async () => {
+  const send = vi.fn<ScorecardSource["send"]>(async () => ({
+    ok: false,
+    why: "unanswered",
+  }))
+  await show({ ...sampleScorecard(), send }, { openOn: "steers" })
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  await press(all(".scorecard-tabs button")[0])
+  await press(all(".scorecard-tabs button")[3])
+  expect(picked().map((each) => each.checked)).toEqual([true, false])
+  await press(button("Start chat"))
+  expect(new Set(send.mock.calls.map(([, { requestId }]) => requestId)).size).toBe(1)
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+it("[CHATSCORE-009|test|held-while-sending] opens the chat when the answer comes in another tab", async () => {
+  let answer: () => void = () => {}
+  const well = sampleScorecard()
+  const { onOpenChat } = await show(
+    {
+      ...well,
+      send: async (...sent) => {
+        await new Promise<void>((go) => (answer = go))
+        return well.send(...sent)
+      },
+    },
+    { openOn: "steers" },
+  )
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  await press(all(".scorecard-tabs button")[0])
+  await act(async () => answer())
+  expect(onOpenChat).toHaveBeenCalledOnce()
+})
+
+it("closes the form with the last pick, and keeps its text", async () => {
+  await show(sampleScorecard(), { openOn: "steers" })
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  const field = document.querySelector("textarea")
+  if (!field) throw new Error("no text")
+  await write(field, "What do I repeat?")
+  await press(picked()[0])
+  await press(picked()[0])
+  expect(document.querySelector("textarea")).toBeNull()
+  await press(button("Send to an agent"))
+  expect(document.querySelector("textarea")?.value).toBe("What do I repeat?")
+})
+
+it("drops a late “moved” of a list that was searched since", async () => {
+  vi.useFakeTimers()
+  const well = long()
+  const tools = vi.fn(well.tools)
+  let answer: () => void = () => {}
+  await show(
+    {
+      ...well,
+      tools,
+      moreTools: async () => {
+        await new Promise<void>((go) => (answer = go))
+        return { ok: false, why: "moved" }
+      },
+    },
+    { openOn: "tools" },
+  )
+  await press(all('[data-section="look"] .scorecard-more')[0])
+  const field = document.querySelector<HTMLInputElement>('[type="search"]')
+  if (!field) throw new Error("no search")
+  await write(field, "sidebar")
+  await act(async () => vi.advanceTimersByTimeAsync(200))
+  await act(async () => answer())
+  expect(tools).toHaveBeenCalledTimes(2)
+  expect(
+    all("[data-group]").every((each) => each.dataset.group?.includes("sidebar")),
+  ).toBe(true)
+})

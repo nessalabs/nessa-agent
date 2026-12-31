@@ -23,6 +23,9 @@ export const notSending: Sending = {
 export const requestIdFor = ({ unanswered }: Sending, content: string, newId: string) =>
   unanswered.get(content) ?? newId
 
+const without = ({ unanswered }: Sending, requestId: string) =>
+  new Map([...unanswered].filter(([, id]) => id !== requestId))
+
 export function stepSend(now: Sending, event: SendEvent): Sending {
   switch (event.kind) {
     case "opened":
@@ -41,7 +44,7 @@ export function stepSend(now: Sending, event: SendEvent): Sending {
     }
     case "started":
       return now.state === "sending" && now.requestId === event.requestId
-        ? notSending
+        ? { ...notSending, unanswered: without(now, event.requestId) }
         : now
     case "refused":
       return now.state === "sending" && now.requestId === event.requestId
@@ -50,9 +53,7 @@ export function stepSend(now: Sending, event: SendEvent): Sending {
             requestId: null,
             refused: event.why,
             unanswered:
-              event.why === "unanswered"
-                ? now.unanswered
-                : new Map([...now.unanswered].filter(([, id]) => id !== event.requestId)),
+              event.why === "unanswered" ? now.unanswered : without(now, event.requestId),
           }
         : now
   }

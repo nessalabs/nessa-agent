@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { wholeLabel as count } from "../../model/counts"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { useCopy } from "../../ui/use-copy"
 import type { ScorecardAgent, SteerPlace } from "../model/scorecard"
-import { sendPrompt, sendRefusalWords } from "../model/words"
-import type { Sender } from "./use-send"
-
-export type LeaveForm = RefObject<(() => void) | null>
+import { sendRefusalWords } from "../model/words"
+import type { SteerDraft } from "./use-steer-draft"
 
 export function SendSteers({
   steerIds,
@@ -15,31 +13,23 @@ export function SendSteers({
   isWaiting,
   agents,
   steersCommand,
-  sender,
-  leaveForm,
+  draft,
 }: {
   steerIds: readonly string[]
   place: SteerPlace
   isWaiting: boolean
   agents: readonly ScorecardAgent[]
   steersCommand: ((steerIds: readonly string[]) => string) | undefined
-  sender: Sender
-  leaveForm: LeaveForm
+  draft: SteerDraft
 }) {
-  const { state, refused, open, cancel, send } = sender
-  const [text, setText] = useState(sendPrompt)
-  const [chosen, setChosen] = useState<string>()
-  const agentId = agents.some(({ id }) => id === chosen) ? chosen : agents[0]?.id
+  const { state, refused, open, cancel, send } = draft.sender
+  const { text } = draft
+  const agentId = agents.some(({ id }) => id === draft.agentId)
+    ? draft.agentId
+    : agents[0]?.id
   const start = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
   const isOpen = state !== "closed"
-  useEffect(() => {
-    if (!isOpen) return
-    leaveForm.current = cancel
-    return () => {
-      leaveForm.current = null
-    }
-  }, [cancel, isOpen, leaveForm])
   useEffect(() => {
     if (wasOpen.current && !isOpen) start.current?.focus()
     wasOpen.current = isOpen
@@ -78,7 +68,7 @@ export function SendSteers({
         rows={3}
         value={text}
         readOnly={isSending}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => draft.onText(event.target.value)}
       />
       <p role={refused === null ? undefined : "alert"}>
         {refused === null
@@ -91,7 +81,7 @@ export function SendSteers({
           align="start"
           value={agentId}
           options={agents.map(({ id, name }) => ({ id, label: name }))}
-          onChange={setChosen}
+          onChange={draft.onAgent}
           busy={isSending}
         />
         <span />

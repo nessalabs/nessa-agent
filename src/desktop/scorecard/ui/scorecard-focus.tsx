@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useState } from "react"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
   SegmentedControl,
@@ -19,6 +19,7 @@ import { RulesTab } from "./rules-tab"
 import { SteersTab, type SteersProps } from "./steers-tab"
 import { ToolsTab } from "./tools-tab"
 import { useLatest } from "./use-latest"
+import { useSteerDraft } from "./use-steer-draft"
 import "./scorecard.css"
 
 const tabNames: Readonly<Record<ScorecardTab, string>> = {
@@ -40,6 +41,7 @@ export interface ScorecardFocusProps extends SteersProps {
   readonly onShowInChat: (spot: ChatSpot) => void
   readonly onOpenChanges: () => void
   readonly onOpenRules: () => void
+  readonly onOpenChat: (sessionId: string) => void
 }
 
 export function ScorecardFocus(props: ScorecardFocusProps) {
@@ -57,13 +59,14 @@ function ScorecardOf({
   onShowInChat,
   onOpenChanges,
   onOpenRules,
+  onOpenChat,
   ...steers
 }: ScorecardFocusProps) {
   const { source, sessionId } = steers
   const [tab, setTab] = useState(openOn)
   const [ask, setAsk] = useState<ToolAsk>(everyTool)
   const [steerAsk, setSteerAsk] = useState<SteerAsk>(chatSteers)
-  const leaveForm = useRef<(() => void) | null>(null)
+  const draft = useSteerDraft(source, sessionId, onOpenChat)
   const about =
     tab === "steers" ? placeNames(projectName, chatTitle)[steerAsk.place] : chatTitle
   const goTo = (next: ScorecardTab, find = "") => {
@@ -81,9 +84,9 @@ function ScorecardOf({
         const { target } = event
         if (target instanceof Element && target.closest("[data-clearable]"))
           event.preventDefault()
-        else if (leaveForm.current) {
+        else if (tab === "steers" && draft.sender.state !== "closed") {
           event.preventDefault()
-          leaveForm.current()
+          draft.sender.cancel()
         }
       }}
       title="Scorecard"
@@ -117,7 +120,7 @@ function ScorecardOf({
           projectName={projectName}
           ask={steerAsk}
           onAsk={setSteerAsk}
-          leaveForm={leaveForm}
+          draft={draft}
         />
       ) : (
         <div key={tab} className="scorecard-page">

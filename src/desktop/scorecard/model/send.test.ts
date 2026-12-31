@@ -12,6 +12,7 @@ interface World {
   readonly out: readonly Out[]
   readonly started: readonly Out[]
   readonly ids: number
+  readonly lost: Readonly<Record<string, string>>
 }
 type Step =
   | { readonly do: "open" | "cancel" }
@@ -25,7 +26,7 @@ const chatsFor = (started: readonly Out[], content: string) =>
 
 const explore = (rule: typeof stepSend) =>
   checkReachable<World, Step>({
-    initial: { state: notSending, out: [], started: [], ids: 0 },
+    initial: { state: notSending, out: [], started: [], ids: 0, lost: {} },
     actions: ({ out, ids }) => [
       { do: "open" },
       { do: "cancel" },
@@ -55,9 +56,11 @@ const explore = (rule: typeof stepSend) =>
       const { to } = step
       const out = world.out.filter((each) => each !== to)
       const why: Refusal = step.do === "deny" ? "denied" : "unanswered"
+      const { [to.content]: _, ...rest } = world.lost
       return {
         ...world,
         out,
+        lost: step.do === "lose" ? { ...rest, [to.content]: to.requestId } : rest,
         started: step.do === "deny" ? world.started : [...world.started, to],
         state: rule(
           world.state,
@@ -80,6 +83,13 @@ const explore = (rule: typeof stepSend) =>
           state.refused !== "unanswered" ||
           state.unanswered.get(started.at(-1)?.content ?? "") ===
             started.at(-1)?.requestId,
+      },
+      {
+        name: "every lost answer keeps its request until it is answered",
+        check: ({ state, lost }) =>
+          Object.entries(lost).every(
+            ([content, id]) => state.unanswered.get(content) === id,
+          ),
       },
       {
         name: "while a send is out, it can’t be left",
