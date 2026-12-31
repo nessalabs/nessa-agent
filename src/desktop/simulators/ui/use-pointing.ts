@@ -41,7 +41,7 @@ export function usePointing({
   const [round, setRound] = useState(0)
   const [readRound, setReadRound] = useState(-1)
   const [pointed, setPointed] = useState<Pointed>()
-  const [wanted, setWanted] = useState<Spot>()
+  const [wanted, setWanted] = useState<Pointed>()
   const told = useRef(onPicked)
   told.current = onPicked
   const leave = useCallback(() => {
@@ -59,6 +59,7 @@ export function usePointing({
   useEffect(() => {
     setThings(undefined)
     setPointed(undefined)
+    setWanted(undefined)
   }, [isOn, drawnAs])
   useEffect(() => {
     if (!isOn) return
@@ -66,6 +67,7 @@ export function usePointing({
     void source.things(phoneId).then((read) => {
       if (isOver) return
       const now = read.ok ? pointable(read.value) : nothingThere
+      if (wanted) return finish(pointedStill(now, wanted))
       setThings(now)
       setReadRound(round)
       setPointed((last) => last && pointedStill(now, last))
@@ -73,7 +75,7 @@ export function usePointing({
     return () => {
       isOver = true
     }
-  }, [isOn, drawnAs, source, phoneId, round])
+  }, [isOn, drawnAs, source, phoneId, round, wanted, finish])
   useEffect(() => {
     if (!isOn) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -85,11 +87,8 @@ export function usePointing({
     window.addEventListener("keydown", onKeyDown, true)
     return () => window.removeEventListener("keydown", onKeyDown, true)
   }, [isOn, leave])
-  useEffect(() => {
-    if (wanted && things) finish(pointedAt(things, wanted))
-  }, [wanted, things, finish])
   useVisibilityPoll({
-    enabled: isOn && things !== undefined && readRound === round,
+    enabled: isOn && !wanted && things !== undefined && readRound === round,
     intervalMs: readAgainMs,
     onPoll: () => setRound((last) => last + 1),
   })
@@ -97,12 +96,17 @@ export function usePointing({
     isOn,
     pointed,
     toggle: () => (isOn ? leave() : setIsOn(true)),
-    over: (at) => setPointed(at && pointedAt(things ?? nothingThere, at)),
-    step: (by) =>
-      setPointed((last) => pointedNext(things ?? nothingThere, last, by) ?? last),
+    over: (at) => {
+      if (!wanted) setPointed(at && pointedAt(things ?? nothingThere, at))
+    },
+    step: (by) => {
+      if (!wanted)
+        setPointed((last) => pointedNext(things ?? nothingThere, last, by) ?? last)
+    },
     pick: (at) => {
-      if (at) setWanted(at)
-      else if (pointed) finish(pointed)
+      const picked = at ? pointedAt(things ?? nothingThere, at) : pointed
+      setPointed(picked)
+      setWanted(picked)
     },
   }
 }

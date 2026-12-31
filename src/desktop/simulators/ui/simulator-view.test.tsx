@@ -1012,32 +1012,40 @@ it("[SIMVIEW-023|test|by-keys] goes from thing to thing with the arrows, takes o
   expect(inputs).toEqual([])
 })
 
-it("[SIMVIEW-023|test|read-again,early,unread] reads the screen again, waits for it with an early click, and means the place when it can't be read", async () => {
+it("[SIMVIEW-023|test|read-again,at-the-click,unread] reads the screen again, at once with a click too, and means what is there then, or the place when it can't be read", async () => {
   const reads: ((read: Awaited<ReturnType<SimulatorsSource["things"]>>) => void)[] = []
   const { onPointed, pointer } = await pointing(
     () => new Promise((answer) => reads.push(answer)),
   )
+  const reading = (number: number, items = things) =>
+    act(async () => reads[number]?.({ ok: true, value: { items, complete: true } }))
   await pointer("pointerdown", 25)
+  await reading(0)
   expect(onPointed).not.toHaveBeenCalled()
-  await act(async () =>
-    reads[0]?.({ ok: true, value: { items: things, complete: true } }),
-  )
+  await reading(1)
   expect(onPointed.mock.lastCall?.[0]).toContain("“Tides” button")
   await press(pointName)
-  await act(async () =>
-    reads[1]?.({ ok: true, value: { items: things, complete: true } }),
-  )
+  await reading(2)
   await pointer("pointermove", 25)
   await pass(1_000)
   await pass(3_000)
-  expect(reads).toHaveLength(3)
-  await act(async () =>
-    reads[2]?.({ ok: true, value: { items: things.slice(1), complete: true } }),
-  )
+  expect(reads).toHaveLength(4)
+  await reading(3, things.slice(1))
   expect(told()).toBe("This place")
-  await pass(1_000)
-  await act(async () => reads[3]?.({ ok: false, why: "failed" }))
+  await pointer("pointermove", 35)
+  expect(told()).toBe("“Units” button")
   await pointer("pointerdown", 35)
+  await pointer("pointermove", 5)
+  expect(told()).toBe("“Units” button")
+  await reading(
+    4,
+    things.map((thing) => ({ ...thing, label: "Reminders" })),
+  )
+  expect(onPointed.mock.lastCall?.[0]).toContain("“Reminders” button")
+  await press(pointName)
+  await reading(5)
+  await pointer("pointerdown", 35)
+  await act(async () => reads[6]?.({ ok: false, why: "failed" }))
   expect(onPointed.mock.lastCall?.[0]).toContain("A place on the iPhone 17 simulator")
 })
 
