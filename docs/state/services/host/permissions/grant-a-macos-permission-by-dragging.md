@@ -23,7 +23,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "e720ea2452f85969ed2aacadd57bafcd53ece34e"
+sourceRevision: "f6e108b1dc568e4a938e19eee7ed1079df510eba"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
