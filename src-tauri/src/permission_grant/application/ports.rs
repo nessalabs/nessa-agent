@@ -13,6 +13,21 @@ pub(crate) enum GrantStatus {
     NotApplicable,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Opened {
+    pub(crate) status: GrantStatus,
+    pub(crate) attempt: Option<u64>,
+}
+
+impl Opened {
+    pub(crate) fn unguided(status: GrantStatus) -> Self {
+        Self {
+            status,
+            attempt: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsFailure {
     #[cfg_attr(target_os = "macos", allow(dead_code))]

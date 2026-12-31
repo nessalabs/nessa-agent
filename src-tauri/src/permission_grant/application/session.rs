@@ -2,8 +2,8 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, Opened,
+    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
     view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder, Permission,
@@ -95,11 +95,11 @@ impl GrantSession {
         self.lock().guide
     }
 
-    pub(crate) fn open(&self, permission: Permission) -> GrantStatus {
+    pub(crate) fn open(&self, permission: Permission) -> Opened {
         let request = self.request();
         let status = self.status(permission);
         if status == GrantStatus::NotApplicable {
-            return status;
+            return Opened::unguided(status);
         }
         if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
             tracing::info!(
@@ -115,15 +115,18 @@ impl GrantSession {
             self.clear_ended.notify_all();
         }
         if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Prompt {
-            return self.prompt(permission, request);
+            return Opened::unguided(self.prompt(permission, request));
         }
         let event = Event::Open {
             permission,
             already_granted: status == GrantStatus::Granted,
             screen: self.settings.home_screen(),
         };
-        self.dispatch_for(request, event);
-        status
+        let shown = self.dispatch_for(request, event);
+        Opened {
+            status,
+            attempt: shown.and_then(|shown| shown.view).map(|view| view.attempt),
+        }
     }
 
     fn request(&self) -> u64 {
@@ -146,7 +149,7 @@ impl GrantSession {
     }
 
     fn prompt(&self, permission: Permission, request: u64) -> GrantStatus {
-        if !self.dispatch_for(request, Event::Close) {
+        if self.dispatch_for(request, Event::Close).is_none() {
             return self.probe.status(permission);
         }
         match self.records.prompt(permission) {
@@ -174,6 +177,13 @@ impl GrantSession {
     pub(crate) fn close(&self) {
         let request = self.request();
         self.dispatch_for(request, Event::Close);
+    }
+
+    pub(crate) fn close_attempt(&self, attempt: u64) {
+        let shown = self.lock();
+        if shown.view.view.is_some_and(|view| view.attempt == attempt) {
+            self.apply(shown, Event::Close);
+        }
     }
 
     pub(crate) fn drag(
@@ -336,17 +346,13 @@ impl GrantSession {
         self.apply(shown, event);
     }
 
-    fn dispatch_for(&self, request: u64, event: Event) -> bool {
+    fn dispatch_for(&self, request: u64, event: Event) -> Option<ShownView> {
         let shown = self.lock();
-        let is_latest = shown.request == request;
-        if is_latest {
-            self.apply(shown, event);
-        }
-        is_latest
+        (shown.request == request).then(|| self.apply(shown, event))
     }
 
-    fn apply(&self, mut shown: std::sync::MutexGuard<'_, Shown>, event: Event) {
-        let effects = {
+    fn apply(&self, mut shown: std::sync::MutexGuard<'_, Shown>, event: Event) -> ShownView {
+        let (now, effects) = {
             let (guide, effects) = shown.guide.apply(event);
             let next = view(guide.guide());
             shown.guide = guide;
@@ -362,12 +368,13 @@ impl GrantSession {
                 };
                 self.surface.show(shown.view);
             }
-            drop(shown);
-            effects
+            (shown.view, effects)
         };
+        drop(shown);
         for effect in effects {
             self.run(effect);
         }
+        now
     }
 
     fn run(&self, effect: Effect) {

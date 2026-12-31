@@ -27,7 +27,7 @@ async function asked(rights: readonly string[], onTheMac = true) {
   const page = <Page rights={rights} hand={(given) => (picks = given)} />
   const grants = {
     status: async () => "granted" as const,
-    open: async () => "granted" as const,
+    open: async () => ({ status: "granted" as const, attempt: null }),
     close: async () => {},
     onView: async () => () => {},
   }

@@ -15,8 +15,8 @@ beforeEach(() => {
 
 afterEach(() => act(() => root.unmount()))
 
-const guide = (permission = "messages"): GuideView => ({
-  attempt: 1,
+const guide = (permission = "messages", attempt = 1): GuideView => ({
+  attempt,
   permission,
   stage: "waiting",
   target: "hidden",
@@ -26,18 +26,23 @@ const guide = (permission = "messages"): GuideView => ({
 
 async function asking(
   first: GrantStatus,
-  { mayAsk = true, shown = guide() }: { mayAsk?: boolean; shown?: GuideView | null } = {},
+  {
+    mayAsk = true,
+    shown = guide(),
+    waits,
+  }: { mayAsk?: boolean; shown?: GuideView | null; waits?: Promise<void> } = {},
 ) {
-  const mac = { status: first, opened: 0, closed: 0, heard: 0 }
+  const mac = { status: first, opened: 0, closed: [] as (number | null)[], heard: 0 }
   let hear: (view: GuideView | null) => void = () => {}
   const told: (boolean | undefined)[] = []
   const grants = {
     status: async () => mac.status,
     open: async () => {
       mac.opened += 1
-      return mac.status
+      await waits
+      return { status: mac.status, attempt: 1 }
     },
-    close: async () => void (mac.closed += 1),
+    close: async (attempt: number | null) => void mac.closed.push(attempt),
     onView: async (handler: typeof hear) => {
       mac.heard += 1
       hear = handler
@@ -71,11 +76,11 @@ it("[APPPICK-010|test|told-when-allowed] waits for the guide, then says what mac
   mac.status = "granted"
   await shows(null)
   expect(told).toEqual([true])
-  expect(mac).toMatchObject({ opened: 1, closed: 0, heard: 0 })
+  expect(mac).toMatchObject({ opened: 1, closed: [], heard: 0 })
 })
 
 it("[APPPICK-010|test|closed-is-null] says no when the guide is closed or gives way to another", async () => {
-  for (const next of [null, guide("accessibility")]) {
+  for (const next of [null, guide("accessibility", 2), guide("messages", 2)]) {
     const { told, shows } = await asking("not-granted")
     await shows(next)
     expect(told).toEqual([false])
@@ -84,7 +89,7 @@ it("[APPPICK-010|test|closed-is-null] says no when the guide is closed or gives 
 })
 
 it("[APPPICK-010|test|closed-is-null] says no when another guide was asked for before this one opened", async () => {
-  for (const shown of [null, guide("accessibility")]) {
+  for (const shown of [null, guide("accessibility", 2), guide("messages", 2)]) {
     expect((await asking("not-granted", { shown })).told).toEqual([false])
     act(() => root.render(null))
   }
@@ -93,11 +98,21 @@ it("[APPPICK-010|test|closed-is-null] says no when another guide was asked for b
 it("[APPPICK-003|test|page-left] closes its guide with the page, and nobody else's", async () => {
   const { mac, told } = await asking("not-granted")
   act(() => root.render(null))
-  expect(mac).toMatchObject({ closed: 1, heard: 0 })
+  expect(mac).toMatchObject({ closed: [1], heard: 0 })
   expect(told).toEqual([])
-  const done = await asking("not-granted", { shown: guide("accessibility") })
+  const done = await asking("not-granted", { shown: guide("messages", 2) })
   act(() => root.render(null))
-  expect(done.mac.closed).toBe(0)
+  expect(done.mac.closed).toEqual([])
+})
+
+it("[APPPICK-003|test|page-left] names its own guide when the page goes before the guide opened", async () => {
+  let release = () => {}
+  const waits = new Promise<void>((resolve) => (release = resolve))
+  const { mac } = await asking("not-granted", { shown: guide("messages", 2), waits })
+  act(() => root.render(null))
+  expect(mac.closed).toEqual([])
+  await act(async () => release())
+  expect(mac).toMatchObject({ closed: [1], heard: 0 })
 })
 
 it("[APPPICK-010|test|cannot-ask] says when this Mac has nothing to let in, or it may not be asked", async () => {

@@ -218,7 +218,7 @@ const WINDOW: SettingsWindow = SettingsWindow {
 fn spec_permgrant_006_off_macos_opening_does_nothing() {
     let world = world(GrantStatus::NotApplicable);
     assert_eq!(
-        world.session.open(samples::SCREEN_RECORDING),
+        world.session.open(samples::SCREEN_RECORDING).status,
         GrantStatus::NotApplicable
     );
     assert!(world.settings.opened.lock().unwrap().is_empty());
@@ -284,6 +284,17 @@ fn spec_permgrant_011_closing_ends_a_request_still_clearing() {
     assert!(world.settings.opened.lock().unwrap().is_empty());
     world.session.open(samples::ACCESSIBILITY);
     assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+}
+
+#[test]
+fn spec_permgrant_011_a_page_closes_only_the_guide_it_opened() {
+    let world = world(GrantStatus::NotGranted);
+    let first = world.session.open(samples::ACCESSIBILITY).attempt.unwrap();
+    let second = world.session.open(samples::ACCESSIBILITY).attempt.unwrap();
+    world.session.close_attempt(first);
+    assert_eq!(last(&world).unwrap().attempt, second);
+    world.session.close_attempt(second);
+    assert_eq!(world.session.guide().guide(), Guide::Closed);
 }
 
 #[test]
@@ -452,14 +463,14 @@ fn spec_permgrant_009_a_prompted_permission_asks_without_a_guide() {
     world.session.open(samples::ACCESSIBILITY);
     world.settings.opened.lock().unwrap().clear();
     assert_eq!(
-        world.session.open(samples::MICROPHONE),
+        world.session.open(samples::MICROPHONE).status,
         GrantStatus::NotGranted
     );
     assert_eq!(world.session.guide().guide(), Guide::Closed);
     assert!(world.settings.opened.lock().unwrap().is_empty());
     *world.records.answer.lock().unwrap() = Prompted::Allowed;
     assert_eq!(
-        world.session.open(samples::MICROPHONE),
+        world.session.open(samples::MICROPHONE).status,
         GrantStatus::Granted
     );
     assert_eq!(world.records.prompted.lock().unwrap().len(), 2);
@@ -471,7 +482,7 @@ fn spec_permgrant_009_a_prompt_macos_will_not_show_opens_the_list() {
     let world = world(GrantStatus::NotGranted);
     *world.records.answer.lock().unwrap() = Prompted::NotAsked;
     assert_eq!(
-        world.session.open(samples::MICROPHONE),
+        world.session.open(samples::MICROPHONE).status,
         GrantStatus::NotGranted
     );
     assert_eq!(

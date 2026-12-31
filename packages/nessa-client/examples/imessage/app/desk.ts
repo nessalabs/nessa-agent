@@ -96,16 +96,22 @@ export function openDesk(nessa: {
     const mine = ++turn
     const { talkId } = opened
     read(talkId, { kind: "read", entries, before, more: "looking" })
+    const waiting = () => {
+      const reading = mine === turn ? state.open?.reading : undefined
+      return reading?.kind === "read" && reading.before === before ? reading : undefined
+    }
     try {
       const got = await messages.list({ with: talkId, before, limit: 50 })
-      if (mine === turn)
+      const reading = waiting()
+      if (reading)
         read(talkId, {
           kind: "read",
-          entries: [...got.items, ...entries],
+          entries: [...got.items, ...reading.entries],
           before: got.next,
         })
     } catch {
-      if (mine === turn) read(talkId, { kind: "read", entries, before, more: "failed" })
+      const reading = waiting()
+      if (reading) read(talkId, { ...reading, more: "failed" })
     }
   }
 

@@ -18,7 +18,7 @@ export const previewGrants: PermissionGrants = {
   offered: PERMISSIONS,
   grants: {
     status,
-    open: status,
+    open: async (permission) => ({ status: await status(permission), attempt: null }),
     close: () => Promise.resolve(),
     onView: () => Promise.resolve(() => {}),
   },

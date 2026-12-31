@@ -30,6 +30,7 @@ function aMac() {
     waits: undefined as Promise<void> | undefined,
     arrived: [] as MessageEntry[],
     quiet: false,
+    next: "page-2",
   }
   const answer = async <Told>(told: () => Told) => {
     await mac.waits
@@ -61,7 +62,7 @@ function aMac() {
                     ...(mac.quiet ? [] : [said(`new from ${asked.with}`)]),
                     ...mac.arrived,
                   ],
-                  next: "page-2",
+                  next: mac.next,
                 },
           )
         },
@@ -124,6 +125,29 @@ describe("the iMessage page", () => {
     mac.quiet = true
     await desk.load()
     expect(texts(desk)).toEqual(["much later"])
+  })
+
+  it("[MESSAGES-016|test|earlier-messages] keeps what arrived while earlier messages were on their way", async () => {
+    for (const [quiet, shown] of [
+      [false, ["old", "new from mia", "just now"]],
+      [true, ["just now"]],
+    ] as const) {
+      const { mac, desk } = aMac()
+      await desk.load()
+      await desk.open("mia")
+      let release = () => {}
+      mac.waits = new Promise((resolve) => (release = resolve))
+      const slow = desk.earlier()
+      mac.waits = undefined
+      mac.arrived = [said("just now")]
+      mac.quiet = quiet
+      mac.next = "page-3"
+      await desk.load()
+      release()
+      await slow
+      expect(texts(desk)).toEqual(shown)
+      expect(desk.state().open?.reading).not.toHaveProperty("more")
+    }
   })
 
   it("[MESSAGES-016|test|the-last-one-pressed] shows the talk pressed last, whichever answers first", async () => {

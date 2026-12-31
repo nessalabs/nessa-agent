@@ -31,7 +31,8 @@ class FakeGrants implements GrantPort {
   }
   open(permission: Permission) {
     this.opened.push(permission)
-    return Promise.resolve(this.statuses[permission] ?? "not-applicable")
+    const status: GrantStatus = this.statuses[permission] ?? "not-applicable"
+    return Promise.resolve({ status, attempt: null })
   }
   close() {
     return Promise.resolve()

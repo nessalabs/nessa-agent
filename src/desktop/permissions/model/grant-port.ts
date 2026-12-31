@@ -1,9 +1,9 @@
-import type { GrantStatus, GuideView, Permission } from "../../../host"
+import type { GrantOpened, GrantStatus, GuideView, Permission } from "../../../host"
 
 export interface GrantPort {
   status(permission: Permission): Promise<GrantStatus>
-  open(permission: Permission): Promise<GrantStatus>
-  close(): Promise<void>
+  open(permission: Permission): Promise<GrantOpened>
+  close(attempt: number | null): Promise<void>
   onView(handler: (view: GuideView | null) => void): Promise<() => void>
 }
 

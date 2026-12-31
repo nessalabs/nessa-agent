@@ -10,9 +10,11 @@ function allowing(
   onDone: (allowed: boolean | undefined) => void,
 ): () => void {
   let live = true
-  let guided = false
+  let opened: number | null = null
   let stop = () => {}
-  const close = () => void grants.close().catch(() => {})
+  const close = () => {
+    if (opened !== null) void grants.close(opened).catch(() => {})
+  }
   const done = (allowed: boolean | undefined) => {
     if (!live) return
     live = false
@@ -22,30 +24,27 @@ function allowing(
   const ask = async () => {
     if (!(await mayAsk())) return done(undefined)
     if (!live) return
-    const status = await grants.open(permission)
+    const { status, attempt } = await grants.open(permission)
+    opened = attempt
+    if (!live) return close()
     if (status === "granted") return done(true)
     if (status !== "not-granted") return done(undefined)
     const unlisten = await grants.onView((view) => {
-      guided = view?.permission === permission
-      if (guided || !live) return
+      if (view?.attempt === attempt || !live) return
       void grants.status(permission).then(
         (now) => done(now === "granted"),
         () => done(undefined),
       )
     })
-    if (live) {
-      stop = unlisten
-      return
-    }
-    unlisten()
-    if (guided) close()
+    if (live) stop = unlisten
+    else unlisten()
   }
   void ask().catch(() => done(undefined))
   return () => {
     if (!live) return
     live = false
     stop()
-    if (guided) close()
+    close()
   }
 }
 

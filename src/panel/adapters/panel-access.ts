@@ -4,6 +4,7 @@ import {
   permissionGrantStatus,
   restartNessa,
   revealPanel,
+  type GrantOpened,
   type GrantStatus,
   type GuideView,
   type Permission,
@@ -11,7 +12,7 @@ import {
 
 export interface PanelAccessPort {
   status(permission: Permission): Promise<GrantStatus>
-  open(permission: Permission): Promise<GrantStatus>
+  open(permission: Permission): Promise<GrantOpened>
   onView(handler: (view: GuideView | null) => void): Promise<() => void>
   reopen(): Promise<void>
   returnAfterReopening(): void

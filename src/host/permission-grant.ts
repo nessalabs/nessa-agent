@@ -170,6 +170,19 @@ export function parseGrantStatus(value: unknown): GrantStatus {
   return oneOf(GRANT_STATUSES, value) ? value : "unreadable"
 }
 
+export interface GrantOpened {
+  readonly status: GrantStatus
+  readonly attempt: number | null
+}
+
+export function parseGrantOpened(value: unknown): GrantOpened {
+  const { status, attempt } = (value ?? {}) as Record<string, unknown>
+  return {
+    status: parseGrantStatus(status),
+    attempt: Number.isSafeInteger(attempt) ? (attempt as number) : null,
+  }
+}
+
 export function parseDragFailure(value: unknown): DragFailure | null {
   return oneOf(DRAG_FAILURES, value) ? value : null
 }
