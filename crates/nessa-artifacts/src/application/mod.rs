@@ -30,7 +30,7 @@ pub use library::{
     ListedArtifact, Marked, OpenedMark,
 };
 pub use ports::{
-    ArtifactBytes, ArtifactEvent, ArtifactEventKind, ArtifactRecords, BytesError, ListedBlob,
-    RecordsError, RemoteEvents, StoredFile,
+    ArtifactBytes, ArtifactEvent, ArtifactEventKind, ArtifactRecords, BytesError, EventCursor,
+    ListedBlob, RecordsError, RemoteEvents, StoredFile,
 };
 pub use store::{ArtifactStore, ArtifactStoreError, Placed, Removal};

@@ -247,7 +247,7 @@ pub struct ArtifactStore {
 
 impl ArtifactStore {
     pub fn new(records: Arc<dyn ArtifactRecords>, bytes: Arc<dyn ArtifactBytes>) -> Self {
-        let initial_seq = records.initial_event_seq();
+        let initial = records.initial_event_cursor();
         Self {
             records,
             bytes,
@@ -255,7 +255,7 @@ impl ArtifactStore {
             sweep_grace: None,
             removals: broadcast::Sender::new(REMOVALS_WAITING),
             changes: watch::Sender::new(0),
-            remote_cursor: RemoteEventCursor::new(initial_seq),
+            remote_cursor: RemoteEventCursor::new(initial),
         }
     }
 

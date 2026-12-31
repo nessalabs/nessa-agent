@@ -122,7 +122,8 @@ PRAGMA user_version = 8;",
     artifact_id text,
     created_at_ms bigint NOT NULL,
     xid xid8 NOT NULL DEFAULT pg_current_xact_id());
-CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);",
+CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);
+CREATE INDEX IF NOT EXISTS artifact_events_by_xid_seq ON artifact_events(xid, seq);",
 };
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -562,7 +563,8 @@ CREATE TABLE artifact_events(
     artifact_id text,
     created_at_ms bigint NOT NULL,
     xid xid8 NOT NULL DEFAULT pg_current_xact_id());
-CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);",
+CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);
+CREATE INDEX artifact_events_by_xid_seq ON artifact_events(xid, seq);",
     steps: &[
         TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH, TO_SEVENTH, TO_EIGHTH,
     ],

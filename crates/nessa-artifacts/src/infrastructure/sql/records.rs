@@ -5,10 +5,10 @@ use super::{
 use crate::application::{
     ArrangeAsk, Arranged, Artifact, ArtifactEventKind, ArtifactOwner, ArtifactRecords,
     ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite,
-    CommentWritten, CommentsRead, FacetsBound, Folder, FolderAuditEntry, FolderWalk, Keeping,
-    KeptPage, LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder,
-    Marked, OpenedMark, PageKeep, RecordsError, Released, RemoteEvents, RemovedArtifact,
-    RepliesRead, RequestScope, StoredFile, UnlinkBy, WriteRequest, Written,
+    CommentWritten, CommentsRead, EventCursor, FacetsBound, Folder, FolderAuditEntry, FolderWalk,
+    Keeping, KeptPage, LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact,
+    ListedFolder, Marked, OpenedMark, PageKeep, RecordsError, Released, RemoteEvents,
+    RemovedArtifact, RepliesRead, RequestScope, StoredFile, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use async_trait::async_trait;
@@ -424,21 +424,21 @@ impl ArtifactRecords for SqlArtifactRecords {
         self.write_with(move |tx| blobs::forget(tx, &blobs)).await
     }
 
-    fn initial_event_seq(&self) -> Option<u64> {
-        self.initial_seq
+    fn initial_event_cursor(&self) -> Option<EventCursor> {
+        self.initial_cursor
     }
 
-    async fn latest_event_seq(&self) -> Result<u64, RecordsError> {
-        self.read_with(events::max_seq).await
+    async fn latest_event_cursor(&self) -> Result<EventCursor, RecordsError> {
+        self.read_with(events::max_cursor).await
     }
 
     async fn remote_events_after(
         &self,
-        after_seq: u64,
+        after: EventCursor,
         limit: usize,
     ) -> Result<RemoteEvents, RecordsError> {
         let writer = self.events.clone();
-        self.read_with(move |tx| events::after(tx, writer.origin(), after_seq, limit))
+        self.read_with(move |tx| events::after(tx, writer.origin(), after, limit))
             .await
     }
 

@@ -11,9 +11,9 @@ mod schema;
 pub use schema::SCHEMA;
 
 use crate::application::{
-    owner_text, ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, FencedChat,
-    Linked, Released, RemovedArtifact, RequestScope, UnlinkBy, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    owner_text, ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, EventCursor,
+    FencedChat, Linked, Released, RemovedArtifact, RequestScope, UnlinkBy, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{RecordsError, StoredFile};
 use crate::domain::{FoldedName, Place, ProjectId, Refusal, MAX_RECEIPTS};
@@ -44,7 +44,7 @@ pub struct SqlArtifactRecords {
     store: SqlStore,
     blocking: Arc<Semaphore>,
     events: events::EventWriter,
-    initial_seq: Option<u64>,
+    initial_cursor: Option<EventCursor>,
 }
 
 impl From<SqlError> for RecordsError {
@@ -63,8 +63,8 @@ impl SqlArtifactRecords {
             Dialect::Postgres => POSTGRES_CONCURRENT,
             Dialect::Sqlite => SQLITE_CONCURRENT,
         };
-        let initial_seq = match store.read(events::max_seq) {
-            Ok(seq) => Some(seq),
+        let initial_cursor = match store.read(events::max_cursor) {
+            Ok(cursor) => Some(cursor),
             Err(error) => {
                 tracing::warn!(%error, "could not read initial artifact event cursor");
                 None
@@ -74,7 +74,7 @@ impl SqlArtifactRecords {
             store,
             blocking: Arc::new(Semaphore::new(concurrent)),
             events: events::EventWriter::fresh(),
-            initial_seq,
+            initial_cursor,
         }
     }
 

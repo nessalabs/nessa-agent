@@ -3,19 +3,19 @@ use std::sync::Arc;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use tokio::sync::{broadcast, watch, Mutex};
 
-use super::{ArtifactEventKind, ArtifactRecords, ArtifactStoreError};
+use super::{ArtifactEventKind, ArtifactRecords, ArtifactStoreError, EventCursor};
 
 const POLL_BATCH_LIMIT: usize = 256;
 
 #[derive(Clone)]
 pub(super) struct RemoteEventCursor {
-    cursor: Arc<Mutex<Option<u64>>>,
+    cursor: Arc<Mutex<Option<EventCursor>>>,
 }
 
 impl RemoteEventCursor {
-    pub(super) fn new(initial_seq: Option<u64>) -> Self {
+    pub(super) fn new(initial: Option<EventCursor>) -> Self {
         Self {
-            cursor: Arc::new(Mutex::new(initial_seq)),
+            cursor: Arc::new(Mutex::new(initial)),
         }
     }
 
@@ -26,21 +26,19 @@ impl RemoteEventCursor {
         removals: &broadcast::Sender<ArtifactId>,
     ) -> Result<usize, ArtifactStoreError> {
         let mut cursor = self.cursor.lock().await;
-        let mut after_seq = match *cursor {
-            Some(seq) => seq,
+        let mut after = match *cursor {
+            Some(pos) => pos,
             None => {
-                let latest = records.latest_event_seq().await?;
+                let latest = records.latest_event_cursor().await?;
                 *cursor = Some(latest);
                 return Ok(0);
             }
         };
         let mut emitted = 0;
         loop {
-            let batch = records
-                .remote_events_after(after_seq, POLL_BATCH_LIMIT)
-                .await?;
-            after_seq = batch.last_seq;
-            *cursor = Some(after_seq);
+            let batch = records.remote_events_after(after, POLL_BATCH_LIMIT).await?;
+            after = batch.last_cursor;
+            *cursor = Some(after);
             let mut batch_emitted = 0;
             for event in batch.events {
                 batch_emitted += 1;

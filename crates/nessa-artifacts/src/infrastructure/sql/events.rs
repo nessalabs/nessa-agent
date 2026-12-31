@@ -9,7 +9,9 @@ use std::{
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_data::{params, Dialect, Tx};
 
-use crate::application::{ArtifactEvent, ArtifactEventKind, RecordsError, RemoteEvents};
+use crate::application::{
+    ArtifactEvent, ArtifactEventKind, EventCursor, RecordsError, RemoteEvents,
+};
 
 pub(crate) const EVENT_RETENTION_MS: u64 = 60 * 60 * 1000;
 const MAX_RETAINED_EVENTS: i64 = 10_000;
@@ -71,51 +73,80 @@ pub(super) fn wall_now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub(super) fn max_seq(tx: &mut dyn Tx) -> Result<u64, RecordsError> {
-    let sql = match tx.dialect() {
+fn parse_xid(text: &str) -> Result<u64, RecordsError> {
+    text.parse::<u64>()
+        .map_err(|error| RecordsError::Corrupt(format!("artifact event xid {text:?}: {error}")))
+}
+
+pub(super) fn max_cursor(tx: &mut dyn Tx) -> Result<EventCursor, RecordsError> {
+    match tx.dialect() {
         Dialect::Postgres => {
-            "SELECT COALESCE(MAX(seq), 0) FROM artifact_events \
-             WHERE xid < pg_snapshot_xmin(pg_current_snapshot())"
+            let row = tx.query_opt(
+                "SELECT xid::text, seq FROM artifact_events \
+                 WHERE xid < pg_snapshot_xmin(pg_current_snapshot()) \
+                 ORDER BY xid DESC, seq DESC LIMIT 1",
+                params![],
+            )?;
+            match row {
+                Some(row) => Ok(EventCursor {
+                    xid: parse_xid(&row.get::<String>(0)?)?,
+                    seq: row.get(1)?,
+                }),
+                None => Ok(EventCursor::default()),
+            }
         }
-        Dialect::Sqlite => "SELECT COALESCE(MAX(seq), 0) FROM artifact_events",
-    };
-    let row = tx.query_one(sql, params![])?;
-    Ok(row.get(0)?)
+        Dialect::Sqlite => {
+            let row = tx.query_one(
+                "SELECT COALESCE(MAX(seq), 0) FROM artifact_events",
+                params![],
+            )?;
+            Ok(EventCursor {
+                xid: 0,
+                seq: row.get(0)?,
+            })
+        }
+    }
 }
 
 pub(super) fn after(
     tx: &mut dyn Tx,
     origin: &str,
-    after_seq: u64,
+    after: EventCursor,
     limit: usize,
 ) -> Result<RemoteEvents, RecordsError> {
     let fetch = limit.saturating_add(1);
-    let sql = match tx.dialect() {
+    let mut rows = match tx.dialect() {
         Dialect::Postgres => {
-            "SELECT seq, origin, kind, artifact_id FROM artifact_events \
-             WHERE seq > ?1 AND xid < pg_snapshot_xmin(pg_current_snapshot()) \
-             ORDER BY seq ASC LIMIT ?2"
+            let xid_text = after.xid.to_string();
+            tx.query(
+                "SELECT xid::text, seq, origin, kind, artifact_id FROM artifact_events \
+                 WHERE (xid, seq) > (?1::text::xid8, ?2) \
+                   AND xid < pg_snapshot_xmin(pg_current_snapshot()) \
+                 ORDER BY xid ASC, seq ASC LIMIT ?3",
+                params![xid_text, after.seq, fetch],
+            )?
         }
-        Dialect::Sqlite => {
-            "SELECT seq, origin, kind, artifact_id FROM artifact_events \
-             WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2"
-        }
+        Dialect::Sqlite => tx.query(
+            "SELECT '0', seq, origin, kind, artifact_id FROM artifact_events \
+             WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2",
+            params![after.seq, fetch],
+        )?,
     };
-    let mut rows = tx.query(sql, params![after_seq, fetch])?;
     let has_more = rows.len() > limit;
     if has_more {
         rows.truncate(limit);
     }
-    let mut last_seq = after_seq;
+    let mut last_cursor = after;
     let mut events = Vec::new();
     for row in rows {
-        let seq: u64 = row.get(0)?;
-        last_seq = seq;
-        let row_origin: String = row.get(1)?;
+        let xid = parse_xid(&row.get::<String>(0)?)?;
+        let seq: u64 = row.get(1)?;
+        last_cursor = EventCursor { xid, seq };
+        let row_origin: String = row.get(2)?;
         if row_origin == origin {
             continue;
         }
-        let kind_text: String = row.get(2)?;
+        let kind_text: String = row.get(3)?;
         let kind = match kind_text.as_str() {
             "change" => ArtifactEventKind::Change,
             "removed" => ArtifactEventKind::Removed,
@@ -126,7 +157,7 @@ pub(super) fn after(
             }
         };
         let artifact_id = row
-            .get::<Option<String>>(3)?
+            .get::<Option<String>>(4)?
             .map(|text| {
                 ArtifactId::parse(&text)
                     .map_err(|error| RecordsError::Corrupt(format!("artifact_id: {error}")))
@@ -140,7 +171,7 @@ pub(super) fn after(
     }
     Ok(RemoteEvents {
         events,
-        last_seq,
+        last_cursor,
         has_more,
     })
 }

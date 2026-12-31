@@ -1,12 +1,12 @@
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 
 use nessa_artifacts::{
-    application::{ArtifactRecords, ArtifactStore},
+    application::{ArtifactRecords, ArtifactStore, EventCursor},
     infrastructure::{MemoryBytes, SqlArtifactRecords},
 };
-use nessa_data::SqlStore;
+use nessa_data::{params, SqlError, SqlStore};
 
-use super::support::{by, postgres, publish, revise, sqlite};
+use super::support::{by, fresh, postgres, publish, revise, sqlite};
 
 async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore) {
     let bytes = Arc::<MemoryBytes>::default();
@@ -58,7 +58,10 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
         .prune_events(2_000 + 2 * 60 * 60 * 1000)
         .await
         .unwrap();
-    assert_eq!(records_a.latest_event_seq().await.unwrap(), 0);
+    assert_eq!(
+        records_a.latest_event_cursor().await.unwrap(),
+        EventCursor::default()
+    );
 }
 
 #[tokio::test]
@@ -68,12 +71,99 @@ async fn cross_pod_artifact_events_propagate_on_sqlite() {
     cross_pod_events_propagate_and_skip_local_and_historical(sql).await;
 }
 
+static PG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn cross_pod_artifact_events_propagate_on_postgres() {
+    let _guard = PG_LOCK.lock().await;
     let Some(world) = postgres() else {
         eprintln!("NESSA_POSTGRES_URL is not set; Postgres cross-pod artifact events test skipped");
         return;
     };
     let sql = world.sql.clone().expect("postgres world has SqlStore");
     cross_pod_events_propagate_and_skip_local_and_historical(sql).await;
+}
+
+#[tokio::test]
+async fn postgres_concurrent_out_of_order_xid_seq_never_skips_events() {
+    let _guard = PG_LOCK.lock().await;
+    let Some(world) = postgres() else {
+        eprintln!("NESSA_POSTGRES_URL is not set; Postgres xid/seq interleaving test skipped");
+        return;
+    };
+    let sql = world.sql.clone().expect("postgres world has SqlStore");
+    let bytes = Arc::<MemoryBytes>::default();
+    let pod_b = ArtifactStore::new(Arc::new(SqlArtifactRecords::new(sql.clone())), bytes);
+    let mut changes_b = pod_b.changes();
+    let mut removals_b = pod_b.removals();
+
+    let id_a = fresh();
+    let id_b = fresh();
+
+    let (a_has_xid_tx, a_has_xid_rx) = mpsc::channel::<()>();
+    let (b_inserted_tx, b_inserted_rx) = mpsc::channel::<()>();
+    let (release_b_tx, release_b_rx) = mpsc::channel::<()>();
+
+    let sql_a = sql.clone();
+    let id_a_text = id_a.to_string();
+    let thread_a = std::thread::spawn(move || {
+        sql_a
+            .write(move |tx| {
+                let xid_a: String = tx
+                    .query_one("SELECT pg_current_xact_id()::text", params![])?
+                    .get(0)?;
+                a_has_xid_tx.send(()).unwrap();
+                b_inserted_rx.recv().unwrap();
+                let seq_a: u64 = tx
+                    .query_one(
+                        "INSERT INTO artifact_events(origin, kind, artifact_id, created_at_ms) \
+                         VALUES('pod-a', 'change', ?1, 1000) RETURNING seq",
+                        params![id_a_text],
+                    )?
+                    .get(0)?;
+                Ok::<(String, u64), SqlError>((xid_a, seq_a))
+            })
+            .unwrap()
+    });
+
+    let sql_b = sql.clone();
+    let id_b_text = id_b.to_string();
+    let thread_b = std::thread::spawn(move || {
+        a_has_xid_rx.recv().unwrap();
+        sql_b
+            .write(move |tx| {
+                let xid_b: String = tx
+                    .query_one("SELECT pg_current_xact_id()::text", params![])?
+                    .get(0)?;
+                let seq_b: u64 = tx
+                    .query_one(
+                        "INSERT INTO artifact_events(origin, kind, artifact_id, created_at_ms) \
+                         VALUES('pod-b-writer', 'removed', ?1, 1000) RETURNING seq",
+                        params![id_b_text],
+                    )?
+                    .get(0)?;
+                b_inserted_tx.send(()).unwrap();
+                release_b_rx.recv().unwrap();
+                Ok::<(String, u64), SqlError>((xid_b, seq_b))
+            })
+            .unwrap()
+    });
+
+    let (xid_a, seq_a) = thread_a.join().unwrap();
+
+    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 1);
+    assert!(changes_b.has_changed().unwrap());
+    changes_b.borrow_and_update();
+    assert!(removals_b.try_recv().is_err());
+
+    release_b_tx.send(()).unwrap();
+    let (xid_b, seq_b) = thread_b.join().unwrap();
+
+    assert!(xid_a.parse::<u64>().unwrap() < xid_b.parse::<u64>().unwrap());
+    assert!(seq_b < seq_a);
+
+    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 1);
+    assert!(changes_b.has_changed().unwrap());
+    assert_eq!(removals_b.try_recv().unwrap(), id_b);
+    assert!(removals_b.try_recv().is_err());
 }
