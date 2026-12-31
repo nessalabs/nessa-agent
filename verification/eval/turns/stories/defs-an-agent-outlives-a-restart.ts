@@ -60,7 +60,7 @@ export default story(
       to: "claude",
       text: old.files[0].text,
     })
-    assert.match(back.text, /^name: Change Reviewer$/m)
+    assert.match(back.text, /^name: "Change Reviewer"$/m)
     assert.match(back.text, /^tools: Read, Grep$/m)
   },
 )
