@@ -1,4 +1,5 @@
 mod comments;
+mod events;
 mod folders;
 mod kept_pages;
 mod library;

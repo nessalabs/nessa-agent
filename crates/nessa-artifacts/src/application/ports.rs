@@ -197,6 +197,46 @@ pub trait ArtifactRecords: Send + Sync {
     async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError>;
 
     async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError>;
+
+    fn initial_event_seq(&self) -> Option<u64> {
+        Some(0)
+    }
+
+    async fn latest_event_seq(&self) -> Result<u64, RecordsError> {
+        Ok(0)
+    }
+
+    async fn remote_events_after(
+        &self,
+        _after_seq: u64,
+        _limit: usize,
+    ) -> Result<RemoteEvents, RecordsError> {
+        Ok(RemoteEvents::default())
+    }
+
+    async fn prune_events(&self, _now_ms: u64) -> Result<(), RecordsError> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArtifactEventKind {
+    Change,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArtifactEvent {
+    pub seq: u64,
+    pub kind: ArtifactEventKind,
+    pub artifact_id: Option<ArtifactId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteEvents {
+    pub events: Vec<ArtifactEvent>,
+    pub last_seq: u64,
+    pub has_more: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -105,9 +105,29 @@ PRAGMA user_version = 7;",
 CREATE INDEX IF NOT EXISTS kept_pages_by_artifact ON kept_pages(artifact);",
 };
 
+const TO_EIGHTH: SqlStep = SqlStep {
+    from: 7,
+    sqlite: "CREATE TABLE IF NOT EXISTS artifact_events(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('change', 'removed')),
+    artifact_id TEXT,
+    created_at_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);
+PRAGMA user_version = 8;",
+    postgres: "CREATE TABLE IF NOT EXISTS artifact_events(
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    origin text NOT NULL,
+    kind text NOT NULL CHECK(kind IN ('change', 'removed')),
+    artifact_id text,
+    created_at_ms bigint NOT NULL,
+    xid xid8 NOT NULL DEFAULT pg_current_xact_id());
+CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 7;
+    sqlite: "PRAGMA user_version = 8;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -317,7 +337,14 @@ CREATE TABLE owner_quotas(
     PRIMARY KEY(organization, owner_kind, owner));
 CREATE TABLE chat_quotas(
     conversation TEXT PRIMARY KEY,
-    held INTEGER NOT NULL CHECK(held >= 0));",
+    held INTEGER NOT NULL CHECK(held >= 0));
+CREATE TABLE artifact_events(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('change', 'removed')),
+    artifact_id TEXT,
+    created_at_ms INTEGER NOT NULL);
+CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);",
     postgres: "CREATE TABLE scopes(
     scope text PRIMARY KEY,
     gone_at bigint);
@@ -527,8 +554,16 @@ CREATE TABLE owner_quotas(
     PRIMARY KEY(organization, owner_kind, owner));
 CREATE TABLE chat_quotas(
     conversation text PRIMARY KEY,
-    held bigint NOT NULL CHECK(held >= 0));",
+    held bigint NOT NULL CHECK(held >= 0));
+CREATE TABLE artifact_events(
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    origin text NOT NULL,
+    kind text NOT NULL CHECK(kind IN ('change', 'removed')),
+    artifact_id text,
+    created_at_ms bigint NOT NULL,
+    xid xid8 NOT NULL DEFAULT pg_current_xact_id());
+CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);",
     steps: &[
-        TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH, TO_SEVENTH,
+        TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH, TO_SEVENTH, TO_EIGHTH,
     ],
 };

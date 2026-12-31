@@ -5,6 +5,7 @@ mod folders;
 mod kept_pages;
 mod library;
 mod ports;
+mod remote_events;
 mod store;
 
 pub use artifact::{
@@ -28,5 +29,8 @@ pub use library::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPage, LibraryPlace, LibraryWalk,
     ListedArtifact, Marked, OpenedMark,
 };
-pub use ports::{ArtifactBytes, ArtifactRecords, BytesError, ListedBlob, RecordsError, StoredFile};
+pub use ports::{
+    ArtifactBytes, ArtifactEvent, ArtifactEventKind, ArtifactRecords, BytesError, ListedBlob,
+    RecordsError, RemoteEvents, StoredFile,
+};
 pub use store::{ArtifactStore, ArtifactStoreError, Placed, Removal};
