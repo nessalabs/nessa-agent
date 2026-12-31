@@ -6,6 +6,7 @@ import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import {
   bindConversation,
   controlConversation,
+  sayBesideDraft,
   sendDraft,
   setDraft,
 } from "../conversation/adapters/store/slice"
@@ -111,13 +112,14 @@ it.each([false, true])(
     await soon()
     old.edits.type(view, "Ten minutes late.")
     old.store.dispatch(
-      setDraft({
+      sayBesideDraft({
         id: "c0",
-        draft: quoteContent([{ quote: "the cache", comment: "why?" }]),
+        content: [
+          ...quoteContent([{ quote: "the cache", comment: "why?" }]),
+          ...textContent("on its way"),
+        ],
+        connected: true,
       }),
-    )
-    void old.store.dispatch(
-      sendDraft({ id: "c0", content: textContent("on its way"), connected: true }),
     )
     await soon()
     const sent = () => {
