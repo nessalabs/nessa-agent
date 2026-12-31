@@ -1,11 +1,13 @@
 import { matrix, type Feature } from "@nessalabs/lightbox"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useClock } from "../../clock"
+import { createLivePage } from "../application/live-page"
 import { createMessageEdits } from "../application/message-edits"
 import type { AgentView } from "../model/agent-view"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { MessageEditsProvider } from "./message-edits"
+import { AgentPagesProvider, type PageFrame } from "./page-card"
 
 export default {
   title: "Conversation/Agent view",
@@ -173,6 +175,106 @@ export const Timer = matrix(
           onTimer={async () => {}}
         />
       </div>
+    )
+  },
+  { widths: [320] },
+)
+
+const pageHeights = ["short", "medium", "tall"] as const
+const pageStates = [
+  "shown",
+  "long buttons",
+  "opening",
+  "closed",
+  "stopped",
+  "full",
+  "refused",
+  "took-keys",
+  "answered",
+  "ended",
+] as const
+const pageAnswers = {
+  full: "full",
+  refused: "refused",
+} as const
+const pageTitles = {
+  short: "Tempo",
+  long: "Everything we still have to buy for the trip to the northern lakes",
+} as const
+
+const pageDigest = "sha256:page"
+const pageName = `0123456789abcdef0123456789abcdef:${pageDigest}`
+
+const StillPage: PageFrame = ({ html }) => <div style={{ padding: 16 }}>{html}</div>
+const TakesKeys: PageFrame = ({ onLeft }) => {
+  useEffect(() => onLeft("took-keys"), [onLeft])
+  return null
+}
+
+export const Page = matrix(
+  {
+    state: pageStates,
+    height: pageHeights,
+    title: Object.keys(pageTitles) as (keyof typeof pageTitles)[],
+  },
+  ({ state, height, title }) => {
+    const [pages] = useState(() => {
+      const live = createLivePage(
+        {
+          draw: () =>
+            state === "opening"
+              ? new Promise(() => {})
+              : Promise.resolve(
+                  Object.hasOwn(pageAnswers, state)
+                    ? pageAnswers[state as keyof typeof pageAnswers]
+                    : "drawn",
+                ),
+          gone: () => {},
+          tryAgain: () => {},
+        },
+        state === "stopped" ? [pageName] : [],
+      )
+      if (state === "closed") {
+        live.offer(pageName)
+        live.close(pageName)
+      }
+      return {
+        live,
+        read: () => Promise.resolve(new Blob(["The agent’s page"])),
+        Frame: state === "took-keys" ? TakesKeys : StillPage,
+      }
+    })
+    return (
+      <AgentPagesProvider value={pages}>
+        <div style={{ padding: 16 }}>
+          <AgentViewCard
+            view={{
+              viewId: "0123456789abcdef0123456789abcdef",
+              version: "1.0",
+              state: state === "ended" || state === "answered" ? state : "open",
+              ...(state === "answered" ? { pressed: "done" } : {}),
+              kind: "page",
+              page: {
+                artifactId: "a1",
+                title: pageTitles[title],
+                height,
+                file: { name: "page.html", version: 1, digest: pageDigest, size: 20 },
+              },
+              actions:
+                state === "long buttons"
+                  ? longActions
+                  : [
+                      { id: "done", label: "Done", answer: "I am done." },
+                      { id: "change", label: "Change it", answer: "Change it." },
+                    ],
+              fallback: "A page is ready.",
+            }}
+            sessionId="chat"
+            onPress={() => {}}
+            onTimer={async () => {}}
+          />
+        </div>
+      </AgentPagesProvider>
     )
   },
   { widths: [320] },

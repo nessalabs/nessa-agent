@@ -167,6 +167,12 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="10" cy="10.75" r="2.5" />
     </>,
   ),
+  record: drawn(
+    <>
+      <circle cx="10" cy="10" r="6.75" />
+      <circle cx="10" cy="10" r="3" fill="currentColor" stroke="none" />
+    </>,
+  ),
   foldClosed: drawn(<rect x="5.75" y="3.75" width="8.5" height="12.5" rx="1.75" />),
   foldBook: drawn(
     <path d="M10 5.5v11M10 5.5 4.6 3.6c-.42-.15-.85.16-.85.6v9.9c0 .27.17.5.42.6L10 16.5l5.83-1.8c.25-.1.42-.33.42-.6V4.2c0-.44-.43-.75-.85-.6z" />,
@@ -323,6 +329,12 @@ export const nessaIcons: DesktopIconFamily = {
   ),
 
   comment: commentBubble,
+  pickElement: drawn(
+    <>
+      <path d="M8 15.5H6.25A1.75 1.75 0 0 1 4.5 13.75M4.5 10.75v-1.5M4.5 6.25c0-.97.78-1.75 1.75-1.75M9.25 4.5h1.5M13.75 4.5c.97 0 1.75.78 1.75 1.75V8" />
+      <path d="M9.6 9.1l6.3 2.35c.4.15.38.72-.03.84l-2.6.75-.75 2.6c-.12.41-.69.43-.84.03L9.1 9.6c-.13-.32.18-.63.5-.5z" />
+    </>,
+  ),
   quote: drawn(
     <>
       <path d="M8.5 6.5H6.25c-.69 0-1.25.56-1.25 1.25v2c0 .69.56 1.25 1.25 1.25H8.5v1c0 1.1-.9 2-2 2" />

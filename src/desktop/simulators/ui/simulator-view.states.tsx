@@ -101,6 +101,15 @@ export const AgentTapped: State = {
     await find(".agent-arrow")
   },
 }
+const records = async ({ find }: PlayContext) => {
+  const button = await find("[aria-label='Record a video for the message']:enabled")
+  button.click()
+  await find(".phone-recording")
+}
+export const Recording: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: records,
+}
 export const Look: State = {
   ...showing(withPower("on"), {}, "17"),
   play: async ({ find }) => {
@@ -135,6 +144,10 @@ export const FoldSlid: State = {
     await find(".phone-fold-slider")
     canvas.querySelector<HTMLElement>("[aria-label='Closed']")?.click()
   },
+}
+export const FoldRecording: State = {
+  ...heldAs("duo", { hinge: 180 }),
+  play: records,
 }
 export const FoldAjar = heldAs("duo", { hinge: 32 })
 export const FoldHalf = heldAs("duo", { hinge: 92 })

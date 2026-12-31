@@ -64,7 +64,7 @@ fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
     assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message"])
+        json!(["message", "page"])
     );
 }
 
@@ -90,7 +90,7 @@ fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
     assert_eq!(checked(timer).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message"])
+        json!(["message", "page"])
     );
 }
 
@@ -130,4 +130,17 @@ fn no_published_field_may_be_null_or_unknown() {
     for shape in [Value::Null, json!("arguments"), json!([draft()])] {
         assert!(checked(shape).is_err());
     }
+}
+
+#[test]
+fn spec_chatview_020_an_agent_names_a_page_but_not_its_file() {
+    let page = json!({"artifactId": "a1", "title": "Tapper", "height": "tall"});
+    let ask = |page: &Value| json!({"kind": "page", "page": page, "fallback": "A tapper."});
+    assert!(matches!(checked(ask(&page)), Ok(ViewWrite::Show(_))));
+    let mut with_file = page.clone();
+    with_file["file"] = json!({"name": "t.html", "version": 1, "digest": "sha256:0", "size": 1});
+    assert_eq!(
+        checked(ask(&with_file)).err().as_deref(),
+        Some("invalid_request")
+    );
 }

@@ -1,5 +1,4 @@
 mod command;
-mod journal;
 mod menu;
 mod message;
 mod session;

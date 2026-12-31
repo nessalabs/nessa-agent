@@ -170,7 +170,7 @@
   flex: 1;
   min-height: 0;
 }
-.workspace-browser p {
+.workspace-browser p:not([data-quote-card] p) {
   margin: 0;
   padding: 0.5rem;
   font-size: 0.85rem;

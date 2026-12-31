@@ -17,7 +17,7 @@ sources:
   - src/desktop/browser/browser-address.ts
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/everyday/store.rs
-  - src-tauri/src/preview_pane/everyday/journal.rs
+  - crates/nessa-browser-contracts/src/everyday/journal.rs
   - src-tauri/src/preview_pane/everyday/view_trail.rs
   - crates/nessa-browser-contracts/src/everyday/trail.rs
   - src/desktop/issues/ui/project-history.tsx

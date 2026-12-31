@@ -144,3 +144,29 @@ fn spec_chatsecret_001_the_ask_every_window_reads() {
     let read: serde_json::Value = serde_json::from_str(include_str!("key-ask.json")).unwrap();
     assert_eq!(serde_json::to_value(view).unwrap(), read);
 }
+
+fn page_with(fields: Value) -> Value {
+    let mut page = json!({"artifactId": "a1", "title": "Tempo tapper", "height": "short"});
+    page.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    json!({"kind": "page", "page": page, "fallback": "A tempo tapper."})
+}
+
+#[test]
+fn spec_chatview_020_a_page_is_named_and_reads_back_as_itself() {
+    let file = json!({"file": {"name": "tap.html", "version": 2, "digest": "sha256:0", "size": 9}});
+    for asked in [page_with(json!({})), page_with(file)] {
+        let read = checked(asked).unwrap();
+        let again = checked(serde_json::to_value(&read).unwrap()).unwrap();
+        assert_eq!(read, again);
+    }
+    assert_eq!(
+        checked(page_with(json!({"title": " "}))),
+        Err(ViewRefusal::Text)
+    );
+    assert_eq!(
+        checked(page_with(json!({"height": "huge"}))),
+        Err(ViewRefusal::InvalidRequest)
+    );
+}

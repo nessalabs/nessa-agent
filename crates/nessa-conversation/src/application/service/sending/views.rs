@@ -1,12 +1,14 @@
-use super::super::{to_its_end, ConversationService};
+use super::super::{to_its_end, ConversationService, LiveConversation};
 use crate::application::agent_tools::derived_id;
 use crate::application::{AgentToolSource, ConversationError};
-use nessa_agent_domain::agent_execution::prompts::{UserMessage, ViewId, ViewPress};
+use nessa_agent_domain::agent_execution::prompts::{ArtifactId, UserMessage, ViewId, ViewPress};
 use nessa_agent_domain::agent_execution::sessions::{
     ViewBody, ViewIntent, ViewRecord, ViewRefused,
 };
 use nessa_agent_ports::agent_execution::sessions::{SessionSnapshot, ViewRecordError};
-use nessa_session_view::agent_view;
+use nessa_session_view::agent_view::{
+    self, PageAsk, PageFile, ViewContent, MAX_PAGE_BYTES, PAGE_MEDIA_TYPE,
+};
 
 #[derive(Debug)]
 pub enum ViewWriteError {
@@ -17,6 +19,9 @@ pub enum ViewWriteError {
     Changed(u32),
     Ended,
     TimerStays,
+    PageUnknown,
+    PageKind,
+    PageTooLarge,
 }
 
 impl ViewWriteError {
@@ -29,6 +34,9 @@ impl ViewWriteError {
             Self::Changed(_) => "view_changed",
             Self::Ended => "view_ended",
             Self::TimerStays => "view_timer_stays",
+            Self::PageUnknown => "page_not_found",
+            Self::PageKind => "page_not_html",
+            Self::PageTooLarge => "page_too_large",
         }
     }
 }
@@ -81,6 +89,18 @@ fn timer_facts(body: &ViewBody) -> Option<agent_view::TimerFacts> {
     agent_view::checked(content).ok()?.timer
 }
 
+fn page_of(body: &ViewBody) -> Option<(ViewContent, PageAsk)> {
+    let content = agent_view::checked(serde_json::from_str(body.as_str()).ok()?).ok()?;
+    let page = content.page.clone()?;
+    Some((content, page))
+}
+
+fn page_asked(body: &ViewBody) -> Option<ViewContent> {
+    let (mut content, page) = page_of(body)?;
+    content.page = Some(PageAsk { file: None, ..page });
+    Some(content)
+}
+
 impl ConversationService {
     pub async fn agent_record_view(
         &self,
@@ -94,6 +114,93 @@ impl ConversationService {
             .map_err(|_| ViewWriteError::Unavailable)?
     }
 
+    async fn with_its_page(
+        &self,
+        source: &AgentToolSource,
+        call: &str,
+        live: &LiveConversation,
+        write: ViewWrite,
+    ) -> Result<ViewWrite, ViewWriteError> {
+        match write {
+            ViewWrite::Show(body) => {
+                let view = view_of_call(source, call);
+                let read = |snapshot: &SessionSnapshot| {
+                    snapshot.view(view).map(|record| record.body.clone())
+                };
+                let recorded = live.agent.session().read_snapshot(read).await.flatten();
+                let body = match recorded.filter(|body| page_of(body).is_some()) {
+                    Some(recorded) => recorded,
+                    None => self.page_found(source, body).await?,
+                };
+                Ok(ViewWrite::Show(body))
+            }
+            ViewWrite::Change {
+                view,
+                if_revision,
+                body,
+            } => {
+                let read = |snapshot: &SessionSnapshot| {
+                    snapshot
+                        .view(view)
+                        .map(|record| (record.revision, record.body.clone()))
+                };
+                let held = live.agent.session().read_snapshot(read).await.flatten();
+                let asked = page_asked(&body);
+                let is_repeat = |held: &ViewBody| asked.is_some() && page_asked(held) == asked;
+                let body = match held {
+                    Some((revision, held))
+                        if revision == if_revision.saturating_add(1) && is_repeat(&held) =>
+                    {
+                        held
+                    }
+                    _ => self.page_found(source, body).await?,
+                };
+                Ok(ViewWrite::Change {
+                    view,
+                    if_revision,
+                    body,
+                })
+            }
+            end @ ViewWrite::End { .. } => Ok(end),
+        }
+    }
+
+    async fn page_found(
+        &self,
+        source: &AgentToolSource,
+        body: ViewBody,
+    ) -> Result<ViewBody, ViewWriteError> {
+        let Some((mut content, page)) = page_of(&body) else {
+            return Ok(body);
+        };
+        let asked = ArtifactId::read(&page.artifact_id).ok_or(ViewWriteError::PageUnknown)?;
+        let artifact = self
+            .linked_artifacts(&source.source)
+            .await
+            .map_err(|_| ViewWriteError::Unavailable)?
+            .into_iter()
+            .find(|artifact| artifact.id == asked)
+            .ok_or(ViewWriteError::PageUnknown)?;
+        let kind = artifact.media_type.split(';').next().unwrap_or_default();
+        if artifact.size == 0 || !kind.trim().eq_ignore_ascii_case(PAGE_MEDIA_TYPE) {
+            return Err(ViewWriteError::PageKind);
+        }
+        if artifact.size > MAX_PAGE_BYTES {
+            return Err(ViewWriteError::PageTooLarge);
+        }
+        content.page = Some(PageAsk {
+            file: Some(PageFile {
+                name: artifact.name,
+                version: artifact.version,
+                digest: artifact.digest.to_string(),
+                size: artifact.size,
+            }),
+            ..page
+        });
+        let encoded = serde_json::to_string(&content).map_err(|_| ViewWriteError::Unavailable)?;
+        ViewBody::new(encoded).map_err(|_| ViewWriteError::PageUnknown)
+    }
+
     async fn record_view(
         &self,
         source: &AgentToolSource,
@@ -104,6 +211,7 @@ impl ConversationService {
             .live(&source.source)
             .await
             .ok_or(ViewWriteError::Unavailable)?;
+        let write = self.with_its_page(source, call, &live, write).await?;
         let asked = match &write {
             ViewWrite::Show(body) | ViewWrite::Change { body, .. } => timer_facts(body),
             ViewWrite::End { .. } => None,

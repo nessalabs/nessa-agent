@@ -13,6 +13,7 @@ import {
   text,
   type SampleSession,
 } from "./sample-content"
+import { sampleArtifactDigest, samplePageArtifact } from "./sample-artifacts"
 import type { Part } from "../../model/transcript"
 
 const sampleMessageCards = [
@@ -68,6 +69,32 @@ const sampleTimers = [
     fallback: "A 25 minute timer for the second read.",
   },
 ] satisfies NonNullable<TurnMessage["views"]>
+
+const samplePages = [
+  { id: "6", title: "Unlock flow, first try" },
+  { id: "7", title: "Unlock flow" },
+].map(({ id, title }) => ({
+  viewId: id.repeat(32),
+  version: "1.0",
+  state: "open" as const,
+  kind: "page" as const,
+  page: {
+    artifactId: samplePageArtifact,
+    title,
+    height: "tall" as const,
+    file: {
+      name: "unlock-flow.html",
+      version: 1,
+      digest: sampleArtifactDigest(samplePageArtifact, 1),
+      size: 2048,
+    },
+  },
+  actions: [
+    { id: "keep", label: "Keep this one", answer: "Keep this one." },
+    { id: "change", label: "Change it", answer: "Change it." },
+  ],
+  fallback: "A page is ready.",
+})) satisfies NonNullable<TurnMessage["views"]>
 
 export const sampleWidgetSession = "widget-hosts"
 
@@ -585,10 +612,14 @@ export const labsSamples: readonly SampleSession[] = [
     model: models.minimax,
     updated: 28 * 24 * 60,
     preview: "Everything under ~/.config/zsh with a one-line ~/.zshenv.",
-    messages: exchange(
-      "Tidy my home directory.",
-      "Moved zsh to ~/.config/zsh; ~/.zshenv is one line now.",
-      28 * 24 * 60,
-    ),
+    messages: [
+      ...exchange(
+        "Tidy my home directory.",
+        "Moved zsh to ~/.config/zsh; ~/.zshenv is one line now.",
+        28 * 24 * 60,
+      ),
+      ["user", 28 * 24 * 60 - 1, [text("Show me the new sign in, so I can try it.")]],
+      ["agent", 28 * 24 * 60 - 2, [text("Here it is.")], { views: samplePages }],
+    ],
   },
 ]

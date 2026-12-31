@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
-import type { QuotedPassage } from "../../conversation"
+import { passageLine, type QuotedPassage } from "../../conversation"
 import { composerFieldSelector } from "../model/composer-field"
 import { SpeakButton, useSpokenBox } from "../dictation"
+import { IconButton } from "./icon-button"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./quote-card.css"
@@ -13,6 +14,7 @@ export interface QuoteCardProps {
   readonly passage: QuotedPassage
   readonly anchor: HTMLElement | null
   readonly removeLabel?: string
+  readonly isNew?: boolean
   readonly onClose: () => void
   readonly onEdit?: (comment: string) => boolean
   readonly onRemove?: () => void
@@ -22,6 +24,7 @@ export default function QuoteCard({
   passage,
   anchor,
   removeLabel,
+  isNew = false,
   onClose,
   onEdit,
   onRemove,
@@ -29,6 +32,7 @@ export default function QuoteCard({
   const surface = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
+  const isElement = passage.kind === "element"
   const [refused, setRefused] = useState(false)
   const write = (comment: string) => setRefused(onEdit ? !onEdit(comment) : false)
   const spoken = useSpokenBox({
@@ -37,6 +41,10 @@ export default function QuoteCard({
     onText: write,
     field,
   })
+  const discard = () => {
+    onRemove?.()
+    anchor?.closest("form")?.querySelector<HTMLElement>(composerFieldSelector)?.focus()
+  }
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return
@@ -46,7 +54,7 @@ export default function QuoteCard({
       from,
       { width: card.offsetWidth, height: card.scrollHeight },
       { width: window.innerWidth, height: window.innerHeight },
-      { prefer: "above" },
+      { prefer: isNew ? "below" : "above" },
     )
     const room =
       position.side === "above"
@@ -65,7 +73,7 @@ export default function QuoteCard({
       position.side === "above" ? from.top - gap - card.offsetHeight : from.bottom + gap
     }px`
     card.dataset.side = position.side
-  }, [anchor])
+  }, [anchor, isNew])
   useEffect(() => {
     const card = surface.current
     if (!card) return
@@ -95,11 +103,11 @@ export default function QuoteCard({
       id={id}
       popover="auto"
       role="dialog"
-      aria-label={onEdit ? "Edit quote" : "Quote"}
+      aria-label={isElement ? "Page element" : onEdit ? "Edit quote" : "Quote"}
       className="desktop-quote-card"
       data-quote-card=""
       onToggle={(event) => {
-        if (event.newState !== "closed") return
+        if (event.target !== event.currentTarget || event.newState !== "closed") return
         const active = event.currentTarget.ownerDocument.activeElement
         if (
           !active ||
@@ -116,13 +124,35 @@ export default function QuoteCard({
         finish()
       }}
     >
-      <blockquote className="desktop-quote-card-passage">{passage.quote}</blockquote>
+      {isElement ? (
+        <div className="desktop-quote-card-head">
+          <details className="desktop-quote-card-element">
+            <summary>
+              <DesktopIcon name="chevronRight" aria-hidden="true" />
+              <span>{passageLine(passage)}</span>
+            </summary>
+            <blockquote className="desktop-quote-card-passage">
+              {passage.quote.slice(passageLine(passage).length + 1)}
+            </blockquote>
+          </details>
+          {onRemove ? (
+            <IconButton
+              icon="close"
+              label="Discard comment"
+              size="sm"
+              onClick={discard}
+            />
+          ) : null}
+        </div>
+      ) : (
+        <blockquote className="desktop-quote-card-passage">{passage.quote}</blockquote>
+      )}
       {onEdit ? (
-        <div className="desktop-quote-card-edit">
+        <div className="desktop-quote-card-edit" data-element={isElement || undefined}>
           <textarea
             ref={field}
             aria-label="Comment"
-            placeholder="Add a comment…"
+            placeholder={isElement ? "What should change?" : "Add a comment…"}
             rows={2}
             value={spoken.shown}
             readOnly={spoken.isLive}
@@ -135,22 +165,27 @@ export default function QuoteCard({
             }}
           />
           <SpeakButton spoken={spoken} />
-          {onRemove ? (
+          {onRemove && !isElement ? (
             <button
               type="button"
               className="desktop-quote-card-remove"
               aria-label={removeLabel ?? "Remove quote"}
               {...tooltip("Remove quote", { side: "above" })}
-              onClick={() => {
-                onRemove()
-                anchor
-                  ?.closest("form")
-                  ?.querySelector<HTMLElement>(composerFieldSelector)
-                  ?.focus()
-              }}
+              onClick={discard}
             >
               <DesktopIcon name="delete" aria-hidden="true" />
             </button>
+          ) : null}
+          {isElement && !spoken.isLive && (!spoken.microphone || spoken.shown.trim()) ? (
+            <IconButton
+              icon="send"
+              label={isNew ? "Add to message" : "Save comment"}
+              size="sm"
+              shape="pill"
+              className="desktop-quote-card-send"
+              disabled={!spoken.shown.trim()}
+              onClick={finish}
+            />
           ) : null}
         </div>
       ) : passage.comment.trim() ? (

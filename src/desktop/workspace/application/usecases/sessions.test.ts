@@ -1,3 +1,4 @@
+import type { DraftImageLimits } from "../../model/draft-images"
 import { draftFateLearned } from "./kept-drafts"
 import { describe, expect, it } from "vitest"
 import type { TurnMessage } from "../../model/transcript"
@@ -23,7 +24,7 @@ import {
   messageSent,
   sendFailed,
   sessionRead,
-  unsentDiscarded,
+  unsentDiscarded as unsentDiscardedWithin,
 } from "./sessions"
 import {
   indexLoaded,
@@ -32,6 +33,19 @@ import {
   transcriptLoaded,
   updateReceived,
 } from "./updates"
+
+const imageLimits: DraftImageLimits = {
+  images: 10,
+  bytes: 100,
+  totalBytes: 1_000,
+  types: ["image/png"],
+  files: 10,
+  fileBytes: 1_000,
+}
+const unsentDiscarded = (
+  state: WorkspaceState,
+  unsent: { sessionId: string; messageId: string },
+) => unsentDiscardedWithin(state, unsent, imageLimits)
 
 const loaded = () =>
   indexLoaded(listedWorkspace, {
