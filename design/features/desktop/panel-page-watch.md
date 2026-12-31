@@ -23,8 +23,9 @@ Sources:
 - A new WebKitGTK view next to a stuck one was ready in 0.6 seconds.
 - Not measured on a Mac yet.
 - The panel's host is a process of its own and is not stopped by the page.
-- Pictures in an unsent message, and what was typed into a question's or a
-  timer's own field, are not in the copy. The panel says when a picture was lost.
+- Pictures in an unsent message, what was typed into a question's or a timer's
+  own field, and a reply to selected words that was not sent are not in the copy.
+  The panel says when a picture was lost.
 - A message asked from beside a text field in another app loses that field when
   the panel is replaced, as it does whenever the panel loads again. It is sent
   as a plain message then.

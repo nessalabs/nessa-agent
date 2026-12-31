@@ -7,7 +7,7 @@ import { DesktopIcon } from "../../../ui/icons"
 import type { WaitingDecision } from "../../model/waiting-decisions"
 import type { ViewerDraft } from "../../model/decisions-viewer"
 import type { OwnerAsk } from "../../model/workspace-index"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 
 export function optionLetter(index: number): string {
   return String.fromCharCode(65 + index)
