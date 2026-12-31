@@ -1,9 +1,10 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ChatSetups,
+    AgentPlace, AskForBase, AskForPlace, AskForWork, AskedTurn, BaseRefused, ChatSetups,
     ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationFolder,
     ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError,
-    WorkChange, WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
+    StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStanding, WorkStart,
+    WorkingCopies,
 };
 use crate::domain::ChatSetup;
 use crate::infrastructure::{in_process_environment, FilePlaces};
@@ -738,6 +739,9 @@ struct OneCopy {
     folder: PathBuf,
     asked: Mutex<Vec<AskForWork>>,
     held: Mutex<Option<Held>>,
+    carries: Mutex<Option<WorkCarried>>,
+    open: Mutex<Option<StillOpen>>,
+    combined: Mutex<Vec<String>>,
     setup: Mutex<Option<ChatSetup>>,
     answered: Mutex<Vec<(ConversationId, String)>>,
 }
@@ -765,13 +769,19 @@ impl WorkingCopies for OneCopy {
     fn work(
         &self,
         chat: ConversationId,
-    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
-        Box::pin(async move { Ok((chat == self.chat).then(new_work)) })
+    ) -> EnvironmentFuture<'_, Result<Option<WorkInCopy>, ConversationError>> {
+        Box::pin(async move {
+            let still_open = self.open.lock().unwrap().clone();
+            Ok((chat == self.chat).then(|| WorkInCopy {
+                still_open,
+                ..new_work()
+            }))
+        })
     }
     fn change_work(
         &self,
         ask: AskForWork,
-    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<WorkCarried, ConversationError>> {
         Box::pin(async move {
             self.asked.lock().unwrap().push(ask);
             let held = self.held.lock().unwrap().take();
@@ -779,6 +789,26 @@ impl WorkingCopies for OneCopy {
                 began.send(()).unwrap();
                 goes_on.await.unwrap();
             }
+            let carried = self.carries.lock().unwrap().take();
+            Ok(carried.unwrap_or(WorkCarried::Is(WorkOutcome::Done)))
+        })
+    }
+    fn asked_to_combine(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<Option<AskedTurn>, ConversationError> {
+        let open = self.open.lock().unwrap();
+        let open = open.as_ref().filter(|_| *chat == self.chat);
+        Ok(open.map(|open| open.asked.clone()))
+    }
+    fn add_combined(
+        &self,
+        _: ConversationId,
+        over: String,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async move {
+            self.combined.lock().unwrap().push(over);
+            *self.open.lock().unwrap() = None;
             Ok(WorkOutcome::Done)
         })
     }
@@ -787,11 +817,12 @@ impl WorkingCopies for OneCopy {
     }
 }
 
-fn new_work() -> WorkStanding {
-    WorkStanding {
+fn new_work() -> WorkInCopy {
+    WorkInCopy {
         into: "main".into(),
         can_add: true,
         can_undo: false,
+        still_open: None,
     }
 }
 
@@ -845,6 +876,9 @@ impl Family {
             folder: copy.clone(),
             asked: Mutex::default(),
             held: Mutex::default(),
+            carries: Mutex::default(),
+            open: Mutex::default(),
+            combined: Mutex::default(),
             setup: Mutex::default(),
             answered: Mutex::default(),
         });
@@ -879,6 +913,14 @@ impl Family {
             copy,
             _directory: directory,
         }
+    }
+
+    async fn starts_from(&self, turn: &str, thread: ConversationId) {
+        let from = source(&self.parent, turn, "child");
+        self.service
+            .create_owned_thread(from, thread, RequestedConversation::default())
+            .await
+            .unwrap();
     }
 
     async fn starts(&self, request: &str, thread: ConversationId, environment: Option<&str>) {
@@ -969,8 +1011,14 @@ async fn spec_chatwork_007_while_a_turn_runs() {
         chat: parent.clone(),
         change: WorkChange::Add,
         initiator: "person".into(),
+        asked_in: parent.clone(),
+        over: None,
     };
-    assert_eq!(asked, [added.clone(), added]);
+    let by_thread = AskForWork {
+        asked_in: child,
+        ..added.clone()
+    };
+    assert_eq!(asked, [added, by_thread]);
     family.end().await;
 }
 
@@ -1099,7 +1147,14 @@ async fn spec_chatwork_009_only_the_owner_asks() {
     assert!(refused.await.is_err());
     assert!(family.copies.asked.lock().unwrap().is_empty());
     let mine = service.work(parent, &caller("look")).await.unwrap();
-    assert_eq!(mine, Some(new_work()));
+    let new = WorkStanding {
+        into: "main".into(),
+        can_add: true,
+        can_undo: false,
+        combining: false,
+        unsolved: Vec::new(),
+    };
+    assert_eq!(mine, Some(new));
     family.end().await;
 }
 
@@ -1115,6 +1170,7 @@ async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
     family.end().await;
 }
 
+mod combining;
 mod setups;
 mod thread_places;
 

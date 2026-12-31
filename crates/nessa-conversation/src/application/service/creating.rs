@@ -1,5 +1,6 @@
 pub(super) mod chat_setup;
 mod chat_work;
+mod combining;
 pub(super) mod create;
 pub(super) mod creation;
 pub(super) mod identity;

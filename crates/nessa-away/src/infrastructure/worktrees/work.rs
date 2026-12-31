@@ -241,9 +241,38 @@ impl CarriesWork for GitWorktrees {
         let mut said = said.split('\0').filter(|part| !part.is_empty());
         match (ran.status.code(), said.next()) {
             (Some(0), Some(tree)) => Ok(Combined::Tree(tree.trim().to_owned())),
-            (Some(1), Some(_)) => Ok(Combined::Conflict(said.map(str::to_owned).collect())),
+            (Some(1), Some(tree)) => Ok(Combined::Conflict {
+                tree: tree.trim().to_owned(),
+                files: said.map(str::to_owned).collect(),
+            }),
             _ => Err(refused(&ran.stderr)),
         }
+    }
+
+    async fn marked(
+        &self,
+        folder: &Path,
+        saved: Option<&str>,
+        [ours, theirs]: [&str; 2],
+    ) -> Result<Vec<String>, AwayError> {
+        let marks = format!("^(<+|>+) ({ours}|{theirs})");
+        let mut command = self.git(folder);
+        command.args(["grep", "--no-color", "--full-name", "-l", "-z"]);
+        if saved.is_none() {
+            command.arg("--untracked");
+        }
+        command.args(["-E", "-e", &marks]);
+        command.args(saved);
+        let ran = command.args(["--", ":/"]).output().await;
+        let ran = ran.map_err(git_failed)?;
+        if !matches!(ran.status.code(), Some(0 | 1)) || !ran.stderr.is_empty() {
+            return Err(refused(&ran.stderr));
+        }
+        let before = saved.map_or_else(String::new, |saved| format!("{saved}:"));
+        let said = String::from_utf8_lossy(&ran.stdout);
+        let files = said.split('\0').filter(|file| !file.is_empty());
+        let files = files.map(|file| file.strip_prefix(&before).unwrap_or(file).to_owned());
+        Ok(files.collect())
     }
 
     async fn commit(

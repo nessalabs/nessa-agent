@@ -2,10 +2,12 @@ use super::super::{
     conversation_session, load_conversation, supervised, ConversationCaller, ConversationError,
     ConversationId, ConversationService,
 };
-use crate::application::{AskForWork, WorkChange, WorkOutcome, WorkStanding};
+use crate::application::{
+    AskForWork, WorkCarried, WorkChange, WorkOutcome, WorkStanding, WorkingCopies,
+};
 use nessa_agent_domain::agent_execution::subagents::MAX_READ_PAGE;
 use nessa_timer::clock;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::sync::OwnedMutexGuard;
 
 const MOST_WAIT_FOR_A_CHAT: Duration = Duration::from_secs(5);
@@ -17,10 +19,23 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<Option<WorkStanding>, ConversationError> {
         self.owner_asks(id, caller).await?;
-        match self.inner.environment.working_copies() {
-            Some(copies) if !self.works_elsewhere(id)? => copies.work(self.copy_holder(id)?).await,
-            _ => Ok(None),
-        }
+        let Some(copies) = self.copies_here(id)? else {
+            return Ok(None);
+        };
+        let Some(stands) = copies.work(self.copy_holder(id)?).await? else {
+            return Ok(None);
+        };
+        let (combining, unsolved) = match stands.still_open {
+            Some(open) => self.what_is_open(id, open, caller).await?,
+            None => (false, Vec::new()),
+        };
+        Ok(Some(WorkStanding {
+            into: stands.into,
+            can_add: stands.can_add,
+            can_undo: stands.can_undo,
+            combining,
+            unsolved,
+        }))
     }
 
     pub async fn change_work(
@@ -32,19 +47,24 @@ impl ConversationService {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
-            let result = service.change_work_now(&id, &caller, change).await;
+            let result = match service.change_work_now(&id, &caller, change).await {
+                Ok(WorkCarried::Asks(asks)) => Ok(service.ask_to_combine(&id, caller, asks).await),
+                Ok(WorkCarried::Is(outcome)) => Ok(outcome),
+                Err(error) => Err(error),
+            };
             changed.0.publish(&changed.1);
             result
         })
         .await
     }
 
-    async fn change_work_now(
+    pub(super) async fn change_work_now(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
         change: WorkChange,
-    ) -> Result<WorkOutcome, ConversationError> {
+    ) -> Result<WorkCarried, ConversationError> {
+        let over = self.turn_that_combined(id, caller).await?;
         let _threads = self.thread_admission(id).await;
         let _admission = self.admit().await?;
         self.owner_asks(id, caller).await?;
@@ -53,22 +73,29 @@ impl ConversationService {
         let _held = self.nothing_starts_in(&chats).await?;
         self.owner_asks(id, caller).await?;
         self.still_stands(&holder).await?;
-        let copies = match self.inner.environment.working_copies() {
-            Some(copies) if !self.works_elsewhere(id)? => copies,
-            _ => return Ok(WorkOutcome::NoWorktree),
+        let Some(copies) = self.copies_here(id)? else {
+            return Ok(WorkCarried::Is(WorkOutcome::NoWorktree));
         };
-        for chat in &chats {
-            if self.holds_work(chat).await? {
-                return Err(ConversationError::TurnRunning);
-            }
-        }
+        self.none_works(&chats).await?;
         copies
             .change_work(AskForWork {
                 chat: holder,
                 change,
                 initiator: caller.principal_id.as_str().to_owned(),
+                asked_in: id.clone(),
+                over,
             })
             .await
+    }
+
+    pub(super) fn copies_here(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<&Arc<dyn WorkingCopies>>, ConversationError> {
+        Ok(match self.inner.environment.working_copies() {
+            Some(copies) if !self.works_elsewhere(id)? => Some(copies),
+            _ => None,
+        })
     }
 
     pub(super) async fn owner_asks(
@@ -83,7 +110,10 @@ impl ConversationService {
         Ok(())
     }
 
-    async fn still_stands(&self, family: &ConversationId) -> Result<(), ConversationError> {
+    pub(super) async fn still_stands(
+        &self,
+        family: &ConversationId,
+    ) -> Result<(), ConversationError> {
         match load_conversation(self.inner.metadata.as_ref(), family).await? {
             Some(record) if record.deletion().is_none() => Ok(()),
             _ => Err(ConversationError::Deleted),
@@ -98,7 +128,19 @@ impl ConversationService {
         Ok(machines.own_folder(id)?.is_some() || machines.own_folder(&holder)?.is_some())
     }
 
-    async fn nothing_starts_in(
+    pub(super) async fn none_works(
+        &self,
+        chats: &[ConversationId],
+    ) -> Result<(), ConversationError> {
+        for chat in chats {
+            if self.holds_work(chat).await? {
+                return Err(ConversationError::TurnRunning);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn nothing_starts_in(
         &self,
         chats: &[ConversationId],
     ) -> Result<Vec<OwnedMutexGuard<()>>, ConversationError> {
@@ -114,7 +156,7 @@ impl ConversationService {
             .map_err(|_| ConversationError::TurnRunning)
     }
 
-    fn all_touched(
+    pub(super) fn all_touched(
         &self,
         holder: &ConversationId,
         id: &ConversationId,

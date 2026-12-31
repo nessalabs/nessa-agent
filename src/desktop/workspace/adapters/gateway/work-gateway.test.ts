@@ -29,7 +29,13 @@ const outcome = (outcome: SessionWorkOutcome, files: string[] = [], truncated = 
   })
 
 it("[WORKCARD-002|test|sends-one-request] asks the chat's own gateway", async () => {
-  const work = { into: "main", canAdd: true, canUndo: false }
+  const work = {
+    into: "main",
+    canAdd: true,
+    canUndo: false,
+    combining: false,
+    unsolved: [],
+  }
   const { source, gateways, asked } = fake({
     "sessions.getWork": () => ({ work }),
     "sessions.undoWork": () => ({
@@ -63,6 +69,7 @@ it("[WORKCARD-003|test|every-outcome-is-named] names each outcome that changed n
     ["worktree_unreadable", "worktree-unreadable"],
     ["worktree_on_other_branch", "worktree-on-other-branch"],
     ["conflict", "conflict"],
+    ["combining", null],
     ["open_edits", "open-edits"],
     ["branch_gone", "branch-gone"],
     ["branch_in_use", "branch-in-use"],

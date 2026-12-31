@@ -4,6 +4,8 @@ export interface ChatWork {
   readonly into: string
   readonly canAdd: boolean
   readonly canUndo: boolean
+  readonly combining: boolean
+  readonly unsolved: readonly string[]
 }
 
 export type WorkObstacle =
@@ -60,7 +62,7 @@ export const noWork: WorkState = {
 }
 
 export function canAsk(state: WorkState, change: WorkChange): boolean {
-  if (state.doing !== null || state.work === null) return false
+  if (state.doing !== null || state.work === null || state.work.combining) return false
   return change === "add" ? state.work.canAdd : state.work.canUndo
 }
 
@@ -108,6 +110,9 @@ function isAnswered(refused: WorkState["refused"], work: ChatWork | null): boole
   if (refused?.why !== "unconfirmed" || work === null) return false
   return refused.change === "add" ? !work.canAdd : !work.canUndo
 }
+
+export const isCombining = ({ work, doing }: WorkState): boolean =>
+  work !== null && work.combining && doing === null
 
 export const isAdded = ({ work }: WorkState): boolean =>
   work !== null && work.canUndo && !work.canAdd

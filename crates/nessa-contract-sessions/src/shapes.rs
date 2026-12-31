@@ -3727,6 +3727,8 @@ pub struct SessionWorkStanding {
     pub into: String,
     pub can_add: bool,
     pub can_undo: bool,
+    pub combining: bool,
+    pub unsolved: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3754,6 +3756,8 @@ pub enum SessionWorkOutcome {
     WorktreeOnOtherBranch,
     #[serde(rename = "conflict")]
     Conflict,
+    #[serde(rename = "combining")]
+    Combining,
     #[serde(rename = "open_edits")]
     OpenEdits,
     #[serde(rename = "branch_gone")]
@@ -3779,6 +3783,7 @@ impl SessionWorkOutcome {
             Self::WorktreeUnreadable => "worktree_unreadable",
             Self::WorktreeOnOtherBranch => "worktree_on_other_branch",
             Self::Conflict => "conflict",
+            Self::Combining => "combining",
             Self::OpenEdits => "open_edits",
             Self::BranchGone => "branch_gone",
             Self::BranchInUse => "branch_in_use",

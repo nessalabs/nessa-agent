@@ -44,7 +44,7 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
 - **CHATWORK-002**: Nothing a person has open is overwritten. When a file the work changes has an open edit, or an untracked or ignored file is in the way, adding and undoing change nothing and name the files.
   Required scenarios: an-open-edit-in-the-way, an-untracked-file-in-the-way, an-open-edit-elsewhere-stays
   Model rules: gateway-chat-work#EditsStay
-- **CHATWORK-003**: Work that can not be combined changes nothing on the target, and the answer names the files. The chat's own commits stay.
+- **CHATWORK-003**: Work that can not be combined changes nothing on the target, and the answer names the files. The chat's own commits stay. What follows then is in [Let a chat's agent combine its work](chat-work-combine.md).
   Required scenarios: a-conflict-changes-nothing
 - **CHATWORK-004**: Undo takes back the last add and nothing else. Commits made since stay. When they changed the same lines, undo changes nothing and names the files. Adding again brings all of the work back, with what is new.
   Required scenarios: undo-keeps-later-commits, undo-that-can-not-be-done, add-again-after-an-undo

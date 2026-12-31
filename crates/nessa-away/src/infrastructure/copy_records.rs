@@ -2,7 +2,8 @@ use super::saved_files::SavedFiles;
 use crate::{
     application::{CopyRecords, SharingChoice},
     domain::{
-        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, WorkStep,
+        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, TakenIn,
+        WorkStep,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -23,12 +24,72 @@ struct Stored {
     is_made: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     steps: Vec<StoredStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    taken_in: Option<StoredTakenIn>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredTakenIn {
+    commit: String,
+    work: String,
+    target: String,
+    marked: Vec<String>,
+    bare: Vec<String>,
+    who: String,
+    asked_in: String,
+    presses: u32,
+    is_tried: bool,
+}
+
+impl From<TakenIn> for StoredTakenIn {
+    fn from(taken: TakenIn) -> Self {
+        let TakenIn {
+            commit,
+            work,
+            target,
+            marked,
+            bare,
+            who,
+            asked_in,
+            presses,
+            is_tried,
+        } = taken;
+        Self {
+            commit,
+            work,
+            target,
+            marked,
+            bare,
+            who,
+            asked_in,
+            presses,
+            is_tried,
+        }
+    }
+}
+
+impl From<StoredTakenIn> for TakenIn {
+    fn from(stored: StoredTakenIn) -> Self {
+        Self {
+            commit: stored.commit,
+            work: stored.work,
+            target: stored.target,
+            marked: stored.marked,
+            bare: stored.bare,
+            who: stored.who,
+            asked_in: stored.asked_in,
+            presses: stored.presses,
+            is_tried: stored.is_tried,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredKind {
     Save,
+    TakeIn,
     Add,
     Undo,
 }
@@ -63,6 +124,7 @@ impl From<WorkStep> for StoredStep {
         Self {
             kind: match kind {
                 StepKind::Save => StoredKind::Save,
+                StepKind::TakeIn => StoredKind::TakeIn,
                 StepKind::Add => StoredKind::Add,
                 StepKind::Undo => StoredKind::Undo,
             },
@@ -83,6 +145,7 @@ impl From<StoredStep> for WorkStep {
         Self {
             kind: match stored.kind {
                 StoredKind::Save => StepKind::Save,
+                StoredKind::TakeIn => StepKind::TakeIn,
                 StoredKind::Add => StepKind::Add,
                 StoredKind::Undo => StepKind::Undo,
             },
@@ -111,6 +174,7 @@ impl From<OwnCopy> for Stored {
             made_by,
             is_made,
             steps,
+            taken_in,
         } = copy;
         Self {
             chat,
@@ -123,6 +187,7 @@ impl From<OwnCopy> for Stored {
             made_by,
             is_made,
             steps: steps.into_iter().map(Into::into).collect(),
+            taken_in: taken_in.map(Into::into),
         }
     }
 }
@@ -140,6 +205,7 @@ impl From<Stored> for OwnCopy {
             made_by: stored.made_by,
             is_made: stored.is_made,
             steps: stored.steps.into_iter().map(Into::into).collect(),
+            taken_in: stored.taken_in.map(Into::into),
         }
     }
 }

@@ -1,4 +1,4 @@
-use crate::support::*;
+use crate::{chat_work::press, support::*};
 use async_trait::async_trait;
 use nessa_away::presentation::WorktreeSettingsArea;
 use nessa_away::{
@@ -312,14 +312,14 @@ async fn spec_threadbranch_002_the_project_of_a_thread_of_a_thread() {
     assert_eq!(setting.runner.commands(), [PNPM]);
 
     std::fs::write(below.folder.join("more.txt"), "more\n").unwrap();
-    setting.own.add_work(OTHER, "owner").await.unwrap();
+    setting.own.add_work(OTHER, &press("owner")).await.unwrap();
     assert!(first.folder.join("more.txt").exists());
 
     let gone = first.folder.to_str().unwrap();
     git(&first.project, &["worktree", "remove", "--force", gone]);
     std::fs::write(below.folder.join("last.txt"), "last\n").unwrap();
     assert!(setting.own.start_of_work(OTHER).await.unwrap().is_some());
-    setting.own.add_work(OTHER, "owner").await.unwrap();
+    setting.own.add_work(OTHER, &press("owner")).await.unwrap();
     let added = format!("{}:last.txt", first.branch);
     assert_eq!(git(&first.project, &["show", &added]), "last");
 }
@@ -414,10 +414,10 @@ async fn spec_wtsetup_005_work_waits_for_it() {
     clock::timeout(SOON, setting.runner.started.notified())
         .await
         .unwrap();
-    let added = setting.own.add_work(OTHER, "owner").await;
+    let added = setting.own.add_work(OTHER, &press("owner")).await;
     assert!(matches!(added, Err(NotDone::SetupRuns)), "{added:?}");
     setting.setups.end(OTHER).await.unwrap();
-    let added = setting.own.add_work(OTHER, "owner").await;
+    let added = setting.own.add_work(OTHER, &press("owner")).await;
     assert_eq!(added.unwrap(), WorkDone::NothingNew);
 }
 

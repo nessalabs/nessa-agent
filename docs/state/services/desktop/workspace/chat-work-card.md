@@ -65,6 +65,9 @@ couldn't check, until a question is answered.
 A refusal stays under the buttons until the next change, the end of the next turn, the
 next time the chat is shown, or the gateway is back.
 
+While [the chat's agent combines](../../gateway/chat-work-combine.md) both versions, both
+buttons are shut and the card asks again every second. The unit tests hold that.
+
 ## Rules
 
 | Rule | Meaning |

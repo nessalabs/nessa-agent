@@ -49,7 +49,7 @@ stateDiagram-v2
     Idle --> Idle: a step that landed has no audit event yet, it is written first
     Idle --> Saved: add, open changes become a commit on the chat's branch
     Saved --> Planned: the combined result is made, nobody sees it yet
-    Saved --> Idle: nothing is new, or it can't be combined
+    Saved --> Idle: nothing is new, or Git can't combine it
     Idle --> Planned: undo, the result without the last add is made
     Planned --> Written: the step is written down
     Written --> Idle: the target moves to the result, and the audit event is written
@@ -65,6 +65,8 @@ where it works again once it holds them all. One chat adds at a time in a reposi
 
 Saving is a step of its own on the chat's branch: it is written down, the branch moves
 from the commit the save was made for, and the audit event is written.
+
+When Git can't combine it, [the chat's agent does](chat-work-combine.md).
 
 Git makes the combined result without a folder, so nothing a person sees changes until
 the target moves. The target moves in one step, and only from the commit the result was

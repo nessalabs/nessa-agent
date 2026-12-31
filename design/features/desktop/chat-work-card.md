@@ -40,6 +40,9 @@ Sources, each quoted where a rule below rests on it:
 - **WORKCARD-005**: The card can be used without seeing it. That the work was added is announced, and after a change the focus goes back to the button that was pressed, or to the one that is left.
   Required scenarios: added-is-announced, focus-stays-on-the-card
 
+- **WORKCARD-006**: While the chat's agent combines both versions, the card says so and both buttons are shut. It asks the gateway again every second until that is over, and not while it is hidden. When files still hold both versions afterwards, the card names the first ones, and its button combines them again. What happens then is [the gateway's](../gateway/chat-work-combine.md).
+  Required scenarios: says-that-it-combines, looks-until-it-is-over, nothing-is-asked-meanwhile, names-what-is-open
+
 ## Plan
 
 - [x] `model` TLA+ model `docs/state/tla/services/desktop/workspace/ChatWorkCard.tla`

@@ -90,10 +90,15 @@ async function openWorkCard(page, title) {
   await page.waitForTimeout(400)
 }
 
-async function openRefusedWork(page) {
+async function openCombiningWork(page) {
   await openWorkCard(page, "Composer page mode threshold")
   await page.getByRole("button", { name: "Add to project" }).click()
-  await page.locator("[data-chat-work-refused]").waitFor()
+  await page.locator("[data-chat-work-combining]").waitFor()
+}
+
+async function openUnsolvedWork(page) {
+  await openCombiningWork(page)
+  await page.locator('[data-chat-work-refused="unsolved"]').waitFor()
 }
 
 const setupCardSources = [
@@ -396,12 +401,21 @@ export const screens = [
       sources: workCardSources,
     },
     {
-      name: `work-card-in-the-way-${width}`,
+      name: `work-card-still-open-${width}`,
       page: "/desktop.html",
       ready: css.workspace,
       scope: ".workspace-pane",
       size: { width, height: 800 },
-      open: openRefusedWork,
+      open: openUnsolvedWork,
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-combining-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: openCombiningWork,
       sources: workCardSources,
     },
   ]),

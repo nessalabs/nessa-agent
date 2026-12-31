@@ -1,8 +1,10 @@
 mod by_itself;
+mod combine;
 mod removed;
 mod work;
 
 pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
+pub use combine::{AskedTurn, CombineAsks, Press, StillOpen};
 pub use removed::{CopyListed, CopyLook, CopyStands, NotBroughtBack, NotCleared};
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
@@ -191,6 +193,7 @@ impl OwnCopies {
             made_by: ask.who.clone(),
             is_made: false,
             steps: Vec::new(),
+            taken_in: None,
             chat,
         })
     }

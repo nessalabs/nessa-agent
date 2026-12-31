@@ -2,6 +2,7 @@
 
 mod by_itself;
 mod chat_work;
+mod chat_work_combine;
 mod chats;
 mod folders;
 mod handed;

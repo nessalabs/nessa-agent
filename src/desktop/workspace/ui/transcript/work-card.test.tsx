@@ -24,8 +24,20 @@ import { WorkCard } from "./work-card"
 vi.mock("../link-preview/use-link-clicks", () => ({ pagesOpenHere: () => true }))
 
 const sessionId = "c"
-const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
-const added: ChatWork = { into: "main", canAdd: false, canUndo: true }
+const notAdded: ChatWork = {
+  into: "main",
+  canAdd: true,
+  canUndo: false,
+  combining: false,
+  unsolved: [],
+}
+const added: ChatWork = {
+  into: "main",
+  canAdd: false,
+  canUndo: true,
+  combining: false,
+  unsolved: [],
+}
 
 function listing(count: number): ChangeListing {
   return {
@@ -179,7 +191,13 @@ it("[WORKCARD-002|test|asks-again-after-a-change][WORKCARD-004|test|counted-agai
 })
 
 it("[WORKCARD-002|test|both-shut-on-the-way] shuts both buttons while one is on its way", async () => {
-  const { git } = await shown({ into: "main", canAdd: true, canUndo: true })
+  const { git } = await shown({
+    into: "main",
+    canAdd: true,
+    canUndo: true,
+    combining: false,
+    unsolved: [],
+  })
   let answer: (said: WorkAnswer) => void = () => {}
   git.answer = () =>
     new Promise((resolve) => {
@@ -216,6 +234,48 @@ it("[WORKCARD-003|test|what-is-in-the-way][WORKCARD-003|test|names-the-files] sa
   await works(1)
   await works(null)
   expect(host.querySelector("[data-chat-work-refused]")).toBeNull()
+})
+
+it("[WORKCARD-006|test|says-that-it-combines][WORKCARD-006|test|looks-until-it-is-over] says that both are combined and looks until it is over", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  onTestFinished(() => void vi.useRealTimers())
+  const { git, works } = await shown({ ...notAdded, canUndo: true, combining: true })
+  expect(card()?.querySelector('[role="status"]')?.textContent).toBe(
+    "The same lines were changed on main",
+  )
+  expect(button("Combining…")?.disabled).toBe(true)
+  expect(button("Undo")?.disabled).toBe(true)
+  const passes = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms)
+      await settle()
+    })
+  const before = git.reads
+  await passes(2_000)
+  expect(git.reads).toBe(before + 2)
+  await works(1)
+  const hidden = git.reads
+  await passes(2_000)
+  expect(git.reads).toBe(hidden)
+  git.work = added
+  await works(null)
+  expect(card()?.textContent).toContain("Added to main")
+  const over = git.reads
+  await passes(2_000)
+  expect(git.reads).toBe(over)
+})
+
+it("[WORKCARD-006|test|names-what-is-open] names the files that still hold both", async () => {
+  const { git } = await shown({ ...notAdded, unsolved: ["a.txt", "b.txt"] })
+  const open = host.querySelector('[data-chat-work-refused="unsolved"]')
+  expect(open?.querySelector("p")?.textContent).toBe(
+    "Both versions are still in these files",
+  )
+  expect(
+    [...(open?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+  ).toEqual(["a.txt", "b.txt"])
+  await press("Combine again")
+  expect(git.asked).toEqual(["add"])
 })
 
 it("[WORKCARD-004|test|opens-the-changes] opens the chat's changes view", async () => {
@@ -299,7 +359,13 @@ it("[WORKCARD-002|test|asks-when-the-person-is-back][WORKCARD-003|test|a-read-fa
 it("[WORKCARD-003|test|neither-is-possible] never says added when nothing can be added or undone", async () => {
   const { git } = await shown(notAdded, 0)
   git.answer = async () => {
-    git.work = { into: "main", canAdd: false, canUndo: false }
+    git.work = {
+      into: "main",
+      canAdd: false,
+      canUndo: false,
+      combining: false,
+      unsolved: [],
+    }
     return { why: "branch-gone", files: [], more: false }
   }
   await press("Add to project")
@@ -313,7 +379,7 @@ it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-
   await press("Add to project")
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Added to main")
   expect(document.activeElement).toBe(button("Undo"))
-  git.work = { into: "main", canAdd: true, canUndo: true }
+  git.work = { into: "main", canAdd: true, canUndo: true, combining: false, unsolved: [] }
   git.answer = async () => ({ why: "conflict", files: [], more: false })
   await act(async () => {
     window.dispatchEvent(new Event("focus"))

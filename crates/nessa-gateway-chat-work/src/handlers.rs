@@ -32,6 +32,7 @@ pub(crate) fn refused<E: ReadBack>(Failed { code, applied }: Failed) -> Refused<
 fn answer(request_id: String, outcome: WorkOutcome) -> SessionsWorkResult {
     let (outcome, mut files) = match outcome {
         WorkOutcome::Conflict(files) => (Wire::Conflict, files),
+        WorkOutcome::Combining(files) => (Wire::Combining, files),
         WorkOutcome::OpenEdits(files) => (Wire::OpenEdits, files),
         WorkOutcome::Done => (Wire::Done, Vec::new()),
         WorkOutcome::NothingNew => (Wire::NothingNew, Vec::new()),
@@ -90,10 +91,15 @@ impl Handle<SessionsGetWork> for ChatWorkArea {
             .await?;
         let work = self.work.standing(chat, by).await.map_err(refused)?;
         Ok(SessionsGetWorkResult {
-            work: work.map(|work| SessionWorkStanding {
-                into: work.into,
-                can_add: work.can_add,
-                can_undo: work.can_undo,
+            work: work.map(|mut work| {
+                work.unsolved.truncate(MOST_FILES);
+                SessionWorkStanding {
+                    into: work.into,
+                    can_add: work.can_add,
+                    can_undo: work.can_undo,
+                    combining: work.combining,
+                    unsolved: work.unsolved,
+                }
             }),
         })
     }

@@ -1256,7 +1256,7 @@ impl ConversationService {
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
-            self.spawn_task(async move { service.after_settle(&settled_in, settled).await });
+            self.spawn_task(async move { service.turn_is_over(&settled_in, settled).await });
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1289,7 +1289,7 @@ impl ConversationService {
                 .unwrap_or((None, None));
             service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
-            service.after_settle(&conversation, live).await;
+            service.turn_is_over(&conversation, live).await;
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }

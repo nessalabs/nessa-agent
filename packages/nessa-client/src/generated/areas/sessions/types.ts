@@ -3574,13 +3574,17 @@ export interface SessionWorkStanding {
   canAdd: boolean
   /** The last thing that happened to that branch from here was that work was added. */
   canUndo: boolean
+  /** The session's agent is combining the work with what others changed on that branch. When it is done and nothing is left open, Nessa adds the work by itself. */
+  combining: boolean
+  /** The first files the agent has not combined, though its turn is over. sessions.addWork asks it again. Paths from the top of the repository. */
+  unsolved: string[]
 }
 /** Where the session's work stands. */
 export interface SessionsGetWorkResult {
   /** Absent when the session has no worktree of its own on this machine. */
   work?: SessionWorkStanding
 }
-/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready. */
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it, and the session's agent could not be asked to combine them. combining: the same, and it was asked; sessions.getWork says how it goes. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready. */
 export const SessionWorkOutcome = {
   Done: "done",
   NothingNew: "nothing_new",
@@ -3591,6 +3595,7 @@ export const SessionWorkOutcome = {
   WorktreeUnreadable: "worktree_unreadable",
   WorktreeOnOtherBranch: "worktree_on_other_branch",
   Conflict: "conflict",
+  Combining: "combining",
   OpenEdits: "open_edits",
   BranchGone: "branch_gone",
   BranchInUse: "branch_in_use",
@@ -3605,7 +3610,7 @@ export interface SessionsWorkResult {
   /** The requestId of the command. */
   requestId: string
   outcome: SessionWorkOutcome
-  /** The first files that are in the way, for conflict and open_edits. Paths from the top of the repository. */
+  /** The first files that are in the way, for conflict, combining and open_edits. Paths from the top of the repository. */
   files: string[]
   /** True when more files are in the way. */
   truncated: boolean
