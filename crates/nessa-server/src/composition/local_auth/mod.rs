@@ -1853,6 +1853,7 @@ pub(super) async fn product_state(
                 chat_tools.bookmarks,
             )))
             .and(super::reminders::follows(reminders))
+            .and(desk.agent_tabs)
             .and(Arc::new(session_follows))
             .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
                 shown_agents,

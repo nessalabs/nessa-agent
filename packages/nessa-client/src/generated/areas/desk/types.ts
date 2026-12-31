@@ -813,15 +813,13 @@ export interface TerminalsListResult {
   /** The person's terminals, oldest first. */
   items: TerminalSummary[]
 }
-/** Which browser tabs an agent is acting in (window.agentTabsChanged). A reset is the whole list; any other is one tab starting or ending. */
-export interface BrowserAgentChanged {
-  /** The tab that changed; empty in a reset. */
-  tab: string
-  /** Whether an agent is acting in `tab` now. */
-  active: boolean
-  /** Forget every tab heard of before and take `tabs`. */
-  reset: boolean
-  /** Every tab an agent is acting in, in a reset; otherwise empty. */
+/** Follow which browser tabs an agent is acting in, told whole at once and each time the set changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WindowFollowAgentTabsParams {
+  followId: FollowId
+}
+/** Every browser tab an agent is acting in now (window.followAgentTabs). */
+export interface AgentTabsFollowed {
+  /** Every tab an agent is acting in, sorted. */
   tabs: string[]
 }
 /** The person's terminals, whole, after a change (terminals.listChanged). Sent to a connection that has called terminals.list. */

@@ -1158,10 +1158,12 @@ pub struct TerminalsListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BrowserAgentChanged {
-    pub tab: String,
-    pub active: bool,
-    pub reset: bool,
+pub struct WindowFollowAgentTabsParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentTabsFollowed {
     pub tabs: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]

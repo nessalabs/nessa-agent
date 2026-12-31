@@ -231,4 +231,10 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: [],
   },
+  "window.followAgentTabs": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
 }

@@ -73,4 +73,5 @@ export const areaInternalMethods = {
   "follows.stop": "following",
   "bookmarks.follow": "following",
   "reminders.follow": "following",
+  "window.followAgentTabs": "following",
 } as const

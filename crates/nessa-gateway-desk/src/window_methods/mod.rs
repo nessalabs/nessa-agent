@@ -1,10 +1,13 @@
 mod actions;
+mod agent_tabs;
 mod commands;
 mod drawing;
 mod refusals;
 mod screen;
 mod shapes;
 mod trips;
+
+pub use agent_tabs::{AgentTabActivity, AgentTabsFeed, AgentTabsFollow};
 
 use std::sync::Arc;
 

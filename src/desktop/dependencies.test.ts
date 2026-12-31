@@ -48,6 +48,9 @@ const settingsParts = {
   },
   window: {
     ...describedCalls.window,
+    followAgentTabs: () => {
+      throw new Error("No agent tabs are followed here")
+    },
     followBookmarks: () => {
       throw new Error("No bookmarks are followed here")
     },

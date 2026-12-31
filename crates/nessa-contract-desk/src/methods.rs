@@ -51,6 +51,7 @@ pub mod names {
     pub const REMINDERS_FOLLOW: &str = "reminders.follow";
     pub const REMINDERS_SET: &str = "reminders.set";
     pub const REMINDERS_DELETE: &str = "reminders.delete";
+    pub const WINDOW_FOLLOW_AGENT_TABS: &str = "window.followAgentTabs";
     pub const ALL: &[&str] = &[
         CONNECTION_AUTHENTICATE,
         CONNECTION_GET,
@@ -96,6 +97,7 @@ pub mod names {
         REMINDERS_FOLLOW,
         REMINDERS_SET,
         REMINDERS_DELETE,
+        WINDOW_FOLLOW_AGENT_TABS,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -611,6 +613,18 @@ impl ErrorCode for RemindersDeleteError {
         match *self {}
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowFollowAgentTabsError {
+    FollowLimitReached,
+}
+impl ErrorCode for WindowFollowAgentTabsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
 pub struct ConnectionAuthenticate;
 impl Method for ConnectionAuthenticate {
     const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
@@ -1094,4 +1108,15 @@ impl Method for RemindersDelete {
     type Params = shapes::RemindersDeleteParams;
     type Answer = shapes::RemindersDeleteResult;
     type Error = RemindersDeleteError;
+}
+pub struct WindowFollowAgentTabs;
+impl Method for WindowFollowAgentTabs {
+    const NAME: &'static str = names::WINDOW_FOLLOW_AGENT_TABS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WindowFollowAgentTabsParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WindowFollowAgentTabsError;
 }

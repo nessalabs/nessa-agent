@@ -110,6 +110,7 @@
   "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
   "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream.",
   "reminders.follow": "Follows the chats a person set aside by a stream of events after the answer. One call would drop the stream.",
+  "window.followAgentTabs": "Follows which browser tabs an agent is acting in by a stream of events after the answer. One call would drop the stream.",
   "services.list": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.start": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",

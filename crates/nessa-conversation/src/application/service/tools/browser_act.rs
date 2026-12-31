@@ -58,13 +58,19 @@ impl BrowserAgentFeed {
         self.receiver.recv().await
     }
 
-    pub fn snapshot(&self) -> Vec<BrowserAgentSignal> {
-        vec![BrowserAgentSignal {
-            tab: String::new(),
-            active: false,
-            reset: true,
-            tabs: self.acts.active_tabs(),
-        }]
+    pub async fn changed(&mut self) -> bool {
+        recv_woke(self.receiver.recv().await)
+    }
+
+    pub fn active_tabs(&self) -> Vec<String> {
+        self.acts.active_tabs()
+    }
+}
+
+fn recv_woke<T>(received: Result<T, broadcast::error::RecvError>) -> bool {
+    match received {
+        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => true,
+        Err(broadcast::error::RecvError::Closed) => false,
     }
 }
 
@@ -1589,20 +1595,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_reconnect_snapshot_starts_with_a_reset() {
-        let host = host(ask_review(), Arc::new(IdlePermissionRules));
-        let feed = super::BrowserAgentFeed {
-            receiver: host.subscribe(),
-            acts: Arc::clone(&host.acts),
-        };
-        let frame = feed.snapshot();
-        assert_eq!(frame.len(), 1);
-        assert!(frame[0].reset);
-        assert!(!frame[0].active);
-        assert!(frame[0].tabs.is_empty());
-    }
-
-    #[tokio::test]
     async fn spec_bact_005_the_card_asks_and_a_skip_or_rule_runs_without_it() {
         let asked = Arc::new(AtomicUsize::new(0));
         let asked_host = host(ask_review(), Arc::new(IdlePermissionRules));
@@ -2256,5 +2248,13 @@ mod tests {
         let refused = run(&shared, effect("guest", 1), allow(RulePrincipal::Grant)).await;
         assert_eq!(refused.unwrap_err(), "host_denied");
         assert_eq!(shared.runs(), 0);
+    }
+
+    #[test]
+    fn lagging_agent_tabs_broadcast_wakes_as_changed() {
+        use tokio::sync::broadcast::error::RecvError;
+        assert!(super::recv_woke(Ok(())));
+        assert!(super::recv_woke::<()>(Err(RecvError::Lagged(4))));
+        assert!(!super::recv_woke::<()>(Err(RecvError::Closed)));
     }
 }

@@ -38,7 +38,7 @@ import type { Hearing } from "./dictation"
 import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
-import type { BrowserAgentListener } from "./browser/agent-activity"
+import type { BrowserAgentFollowClient } from "./browser/agent-activity"
 import { listenHistory, listHistory } from "./browser/browser-everyday"
 import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
@@ -643,15 +643,10 @@ export function createDesktopDependencies(
   })
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
-    browserRuntime.agentTabs.follow(
-      windowClients.follow,
-      (client, handler) =>
-        (client as unknown as BrowserAgentListener).on(
-          "window.agentTabsChanged",
-          handler,
-        ),
-      (client, handler) =>
-        (client as unknown as BrowserAgentListener).onConnectionStateChange(handler),
+    browserRuntime.agentTabs.follow((listener) =>
+      windowClients.follow((client) =>
+        listener(client as unknown as BrowserAgentFollowClient),
+      ),
     )
   const publisher = windowClients
     ? windowPublisher({
