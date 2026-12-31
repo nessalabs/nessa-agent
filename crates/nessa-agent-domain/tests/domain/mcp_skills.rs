@@ -1,7 +1,8 @@
 use nessa_agent_domain::mcp_skills::{
-    parse_frontmatter, FrontmatterValue, McpSkillError, SkillCatalog, SkillDefinition, SkillDigest,
-    SkillEntry, SkillFile, SkillFileUri, SkillFrontmatter, SkillName, SkillResourceEntry,
-    SkillResources, SkillUri, DIRECTORY_MIME_TYPE, MAX_FILES_PER_SKILL, MAX_SKILL_TOTAL_BYTES,
+    frontmatter_end, parse_frontmatter, FrontmatterValue, McpSkillError, SkillCatalog,
+    SkillDefinition, SkillDigest, SkillEntry, SkillFile, SkillFileUri, SkillFrontmatter, SkillName,
+    SkillResourceEntry, SkillResources, SkillUri, DIRECTORY_MIME_TYPE, MAX_FILES_PER_SKILL,
+    MAX_SKILL_TOTAL_BYTES,
 };
 use std::collections::BTreeMap;
 
@@ -763,4 +764,22 @@ fn skill_uris_catalog_paths_and_manifest_sizes_reject_edge_cases() {
             max: MAX_SKILL_TOTAL_BYTES,
         })
     );
+}
+
+#[test]
+fn the_frontmatter_ends_after_the_line_that_closes_it() {
+    for (text, below) in [
+        ("---\nname: a\n---\nGo.", Some("Go.")),
+        (
+            "\u{feff}---\r\nname: a\r\n...\r\nGo.\n---\n",
+            Some("Go.\n---\n"),
+        ),
+        ("---\nname: a\n---", Some("")),
+        ("---\nname: a\n", None),
+        ("name: a\n---\n", None),
+        ("", None),
+    ] {
+        let end = frontmatter_end(text);
+        assert_eq!(end.map(|end| &text[end..]), below, "{text:?}");
+    }
 }

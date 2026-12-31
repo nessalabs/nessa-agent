@@ -47,7 +47,11 @@ fn spec_defs_021_the_folders_are_the_ones_the_agent_programs_use() {
     let set = |pairs: &[(&str, &str)]| {
         let pairs = pairs.iter();
         let process = pairs.map(|(key, value)| (key.into(), value.into()));
-        AgentFolders::of(&process.collect(), account_folder)
+        AgentFolders::of(
+            Some("/home/dana".into()),
+            &process.collect(),
+            account_folder,
+        )
     };
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     let plain = set(&[(home, "/home/dana")]);

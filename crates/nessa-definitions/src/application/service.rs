@@ -8,8 +8,8 @@ use super::ports::{
 };
 use super::turns::TurnStore;
 use crate::domain::{
-    body_at, described, part, saying, text_digest, Agent, DefinitionId, Files, Kind, Look, Name,
-    Owner, Part, Piece, Refusal, Runs, Says, SkillRef, Versions,
+    body_at, described, hex, part, saying, text_digest, Agent, DefinitionId, Files, Kind, Look,
+    Name, Owner, Part, Piece, Refusal, Runs, Says, SkillRef, Versions,
 };
 
 pub const MAX_DEFINITIONS: usize = 500;
@@ -103,7 +103,7 @@ impl Definitions {
         id: &DefinitionId,
         version: Option<u32>,
     ) -> Result<Read, ChangeProblem> {
-        let about = self.store.one(owner, id).await?;
+        let about = self.store.listed(owner, id).await?;
         let about = about.ok_or(ChangeProblem::NotFound)?;
         let version = version.unwrap_or_else(|| about.versions.in_use());
         let saved = self.store.version(owner, id, version).await?;
@@ -313,11 +313,8 @@ impl Definitions {
                 name: skill.name.clone(),
             };
             let kept = self.store.one(owner, &id).await?;
-            let there = kept.is_some_and(|kept| {
-                skill
-                    .version
-                    .is_none_or(|version| kept.versions.has(version))
-            });
+            let there =
+                kept.is_some_and(|kept| skill.version.is_none_or(|version| kept.has(version)));
             if !there {
                 missing.push(skill.clone());
             }
@@ -380,5 +377,5 @@ fn began(seen_latest: u32, count: usize, new: Box<NewVersion>) -> Result<Change,
 
 pub(super) fn said(parts: &[&str]) -> String {
     let digest = Sha256::digest(serde_json::json!(parts).to_string());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&digest)
 }

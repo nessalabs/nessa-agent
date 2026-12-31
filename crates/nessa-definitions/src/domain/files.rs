@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use nessa_product_values::json_bytes;
+use nessa_projection_core::slice::clipped_encoded;
 use sha2::{Digest, Sha256};
 
-use super::header::{Invalid, Why};
+use super::header::{body_at, Invalid, Why};
 
 pub const MAX_FILES: usize = 100;
 pub const MAX_PATH_BYTES: usize = 200;
 pub const MAX_PATHS_BYTES: usize = 16 * 1024;
 pub const MAX_FILE_BYTES: usize = 256 * 1024;
 pub const MAX_FILES_BYTES: usize = 1024 * 1024;
+const QUOTES: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
@@ -73,7 +74,12 @@ impl Files {
                     }
                     let start = before.get(..piece.start).ok_or_else(missing)?;
                     let end = before.get(ends..).ok_or_else(missing)?;
-                    format!("{start}{text}{end}")
+                    let unended = !start.is_empty()
+                        && piece.start == body_at(before)
+                        && !start.ends_with('\n')
+                        && !text.is_empty();
+                    let line = if unended { "\n" } else { "" };
+                    format!("{start}{line}{text}{end}")
                 }
             };
             Ok((piece.path, text))
@@ -124,20 +130,11 @@ impl Files {
 
 pub fn part(text: &str, from: usize, most_json_bytes: usize) -> Option<Part> {
     let rest = text.get(from..)?;
-    let mut taken = rest.len().min(most_json_bytes);
-    loop {
-        while !rest.is_char_boundary(taken) {
-            taken -= 1;
-        }
-        if json_bytes(&rest[..taken]) <= most_json_bytes {
-            break;
-        }
-        taken /= 2;
-    }
-    let more = taken < rest.len();
+    let text = clipped_encoded(rest, most_json_bytes.saturating_sub(QUOTES));
+    let more = text.len() < rest.len();
     Some(Part {
-        text: rest[..taken].to_owned(),
-        next: more.then_some(from + taken),
+        next: more.then_some(from + text.len()),
+        text: text.to_owned(),
     })
 }
 
@@ -145,7 +142,7 @@ pub fn text_digest(text: &str) -> String {
     hex(&Sha256::digest(text))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

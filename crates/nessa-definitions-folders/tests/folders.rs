@@ -87,6 +87,7 @@ async fn spec_defs_021_a_skill_is_read_with_its_text_files() {
     put(&folder, "claude/skills/one/picture.png", [0x89, 0x50, 0, 1]);
     put(&folder, "claude/skills/one/latin.txt", [b'a', 0xe9]);
     put(&folder, "claude/skills/one/.git/config", "x");
+    put(&folder, "claude/skills/one/.env.example", "x");
     put(&folder, "claude/agents/a.md", "agent");
     let folders = folders(&folder);
     let lying = read(&folders, "claude/skill/one").await.unwrap();
@@ -95,7 +96,7 @@ async fn spec_defs_021_a_skill_is_read_with_its_text_files() {
         lying,
         Lying {
             files: vec![text(SKILL_FILE, "main"), text("notes/more.md", "語")],
-            left_out: 2,
+            left_out: 3,
         }
     );
     let lying = read(&folders, "claude/agent/a.md").await.unwrap();
@@ -119,7 +120,24 @@ async fn spec_defs_021_what_is_too_much_is_read_no_further_and_refused() {
         put(&folder, &format!("claude/skills/heavy/{number}.md"), &most);
     }
     put(&folder, "claude/skills/heavy/SKILL.md", "x");
+    for number in 0..18 {
+        let mut picture = vec![b'x'; MAX_FILE_BYTES];
+        picture[9_000] = 0;
+        put(
+            &folder,
+            &format!("claude/skills/pictures/{number}.png"),
+            picture,
+        );
+    }
+    put(&folder, "claude/skills/pictures/SKILL.md", "x");
+    for number in 0..2_001 {
+        put(&folder, &format!("claude/skills/crowd/{number}.png"), [0]);
+    }
+    put(&folder, "claude/skills/crowd/SKILL.md", "x");
     let folders = folders(&folder);
+    for id in ["claude/skill/pictures", "claude/skill/crowd"] {
+        assert_eq!(read(&folders, id).await, Err(NotRead::TooMuch), "{id}");
+    }
     for (name, why) in [
         ("long", Why::TooLarge),
         ("many", Why::TooMany),
@@ -156,8 +174,23 @@ async fn spec_defs_021_a_linked_skill_is_found_once_and_leads_nowhere_else() {
     link(&folder, "secret/key", "shared/skills/one/key.md");
     link(&folder, "secret", "shared/skills/one/folder");
     link(&folder, "shared/skills/one", "claude/skills/linked");
+    put(&folder, "elsewhere/SKILL.md", "main");
+    link(&folder, "elsewhere/SKILL.md", "codex/skills/dots/SKILL.md");
+    put(&folder, "team/b.md", "agent");
+    link(&folder, "team", "claude/agents/team");
     let folders = folders(&folder);
-    assert_eq!(ids(&folders).await, ["claude/skill/linked"]);
+    assert_eq!(
+        ids(&folders).await,
+        [
+            "claude/agent/team/b.md",
+            "claude/skill/linked",
+            "codex/skill/dots"
+        ]
+    );
+    let dots = read(&folders, "codex/skill/dots").await;
+    assert_eq!(dots, Err(NotRead::Unreadable));
+    let agent = read(&folders, "claude/agent/team/b.md").await.unwrap();
+    assert_eq!(agent.files[0].1, "agent");
     let lying = read(&folders, "claude/skill/linked").await.unwrap();
     let paths: Vec<_> = lying.files.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(paths, [SKILL_FILE, "real.md", "same.md"]);
@@ -172,4 +205,19 @@ async fn spec_defs_021_a_folder_that_cannot_be_read_is_told() {
     let places = folders(&folder).places().await;
     assert_eq!(places.unread, [Source::Claude]);
     assert_eq!(places.found.len(), 1);
+}
+
+#[tokio::test]
+async fn spec_defs_021_what_lies_too_deep_or_is_named_too_long_is_told() {
+    let folder = tempfile::tempdir().unwrap();
+    put(&folder, "claude/agents/1/2/3/a.md", "x");
+    let long = "l".repeat(200);
+    put(&folder, &format!("codex/agents/{long}.toml"), "x");
+    let folders = folders(&folder);
+    let places = folders.places().await;
+    assert_eq!((places.found.len(), &places.unread[..]), (2, &[][..]));
+    put(&folder, "claude/agents/1/2/3/4/b.md", "x");
+    let places = folders.places().await;
+    assert_eq!(places.unread, [Source::Claude]);
+    assert_eq!(places.found.len(), 2);
 }

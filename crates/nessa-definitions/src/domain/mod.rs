@@ -10,6 +10,7 @@ mod skill;
 
 pub use agent::{Agent, Runs, SkillRef, AGENT_FILE, MAX_SKILLS};
 pub use convert::{convert, Converted, Fate, Format, Reported, MAX_FIELD_CHARACTERS, MAX_REPORTED};
+pub(crate) use files::hex;
 pub use files::{
     part, text_digest, Files, Part, Piece, MAX_FILES, MAX_FILES_BYTES, MAX_FILE_BYTES,
     MAX_PATHS_BYTES, MAX_PATH_BYTES,

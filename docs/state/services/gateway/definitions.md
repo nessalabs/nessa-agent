@@ -87,6 +87,6 @@ another version, changes nothing for a chat that is already here.
 | Another version is put in use while a chat is made | The chat has the one that was in use when it was looked up, and keeps it |
 | A turn ends twice with the same id | The first row stays, the second is dropped |
 | A file is edited between `listFound` and `addFound` | What is there at the moment of adding is saved |
-| `addFound` is sent again and the file is gone or edited | The first answer again, the file is not read |
+| `addFound` is sent again and the file is gone or edited | The first answer again, whatever the file says now |
 | A look is set while a version is saved | Both are made, neither looks at the other |
 | A stop during a change | The change and its record are one write, so both are there or neither is |

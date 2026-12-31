@@ -40,7 +40,7 @@ pub const MAX_SKILL_NAME_BYTES: usize = 64;
 
 pub use catalog::{SkillCatalog, SkillDefinition, SkillFile};
 pub use error::McpSkillError;
-pub use frontmatter::parse_frontmatter;
+pub use frontmatter::{frontmatter_end, parse_frontmatter};
 pub use value_objects::{
     DirectoryChild, FrontmatterValue, SkillDigest, SkillEntry, SkillFileUri, SkillFrontmatter,
     SkillName, SkillResourceEntry, SkillResources, SkillUri, SkillsCapability,

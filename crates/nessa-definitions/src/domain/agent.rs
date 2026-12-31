@@ -133,12 +133,7 @@ impl Agent {
                 line(key, &quoted(value));
             }
         }
-        if !self.skills.is_empty() {
-            line("skills", "");
-            for skill in &self.skills {
-                let _ = writeln!(out, "  - {}", name_word(&skill.written()));
-            }
-        }
+        out.push_str(&skill_lines(&self.skills));
         for (tool, kept) in &self.aside {
             let kept = kept_word_for_word(AGENT_FILE, kept);
             let _ = write!(out, "{}: {kept}", aside_key(tool));
@@ -147,6 +142,16 @@ impl Agent {
         out.push_str(&self.instructions);
         out
     }
+}
+
+pub(super) fn skill_lines(skills: &[SkillRef]) -> String {
+    if skills.is_empty() {
+        return String::new();
+    }
+    let lines = skills
+        .iter()
+        .map(|skill| format!("  - {}\n", name_word(&skill.written())));
+    format!("skills:\n{}", lines.collect::<String>())
 }
 
 pub(super) fn aside_key(tool: &str) -> String {

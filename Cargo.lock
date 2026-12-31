@@ -5442,7 +5442,7 @@ dependencies = [
  "async-trait",
  "nessa-agent-domain",
  "nessa-definitions-core",
- "nessa-product-values",
+ "nessa-projection-core",
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.2",
@@ -5458,6 +5458,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-definitions",
+ "nessa-local-storage",
  "nessa-telemetry",
  "nessa-types",
  "tempfile",

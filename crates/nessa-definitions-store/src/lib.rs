@@ -19,10 +19,10 @@ use nessa_data::local::{
 use nessa_timer::clock;
 
 use nessa_definitions::application::{
-    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, Kept, KeptTurn,
-    Listed, Made, Numbers, Page, Saved, StoreProblem, Turn, TurnStore, TurnsAsked, Used,
+    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Definitions, Done, Kept,
+    KeptTurn, Listed, Made, Numbers, Page, Saved, StoreProblem, Turn, TurnStore, TurnsAsked, Used,
 };
-use nessa_definitions::domain::{DefinitionId, Exact, Kind, Name, Owner};
+use nessa_definitions::domain::{DefinitionId, Exact, Kind, Name, Owner, Versions};
 
 pub use cedar::CedarDefinitionPolicy;
 
@@ -37,6 +37,27 @@ const UPGRADES: [Upgrade; 2] = [
 #[derive(Clone)]
 pub struct SqlDefinitions {
     connection: Arc<Mutex<Connection>>,
+}
+
+pub fn opened(file: &Path) -> Option<Arc<Definitions>> {
+    let Ok(policy) = CedarDefinitionPolicy::new() else {
+        tracing::error!("saved agents and skills are off this run: their policy could not be read");
+        return None;
+    };
+    match SqlDefinitions::open(file) {
+        Ok(store) => Some(Definitions::new(
+            Arc::new(store.clone()),
+            Arc::new(store),
+            Arc::new(policy),
+        )),
+        Err(error) => {
+            tracing::error!(
+                ?error,
+                "saved agents and skills are off this run: the store could not be opened"
+            );
+            None
+        }
+    }
 }
 
 fn now_ms() -> i64 {
@@ -137,7 +158,21 @@ impl DefinitionStore for SqlDefinitions {
             .await
     }
 
-    async fn one(&self, owner: &Owner, id: &DefinitionId) -> Result<Option<Listed>, StoreProblem> {
+    async fn one(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+    ) -> Result<Option<Versions>, StoreProblem> {
+        let (owner, id) = (owner.clone(), id.clone());
+        let kept = self.with(move |connection| rows::kept(connection, &owner, &id));
+        Ok(kept.await?.map(|kept| kept.versions))
+    }
+
+    async fn listed(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+    ) -> Result<Option<Listed>, StoreProblem> {
         let (owner, id) = (owner.clone(), id.clone());
         self.with(move |connection| rows::one(connection, &owner, &id))
             .await

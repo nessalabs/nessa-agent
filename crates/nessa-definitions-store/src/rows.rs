@@ -26,6 +26,14 @@ pub fn damaged() -> StoreProblem {
     StoreProblem("a kept agent or skill can't be read".into())
 }
 
+fn look_of(name: &str, look: Option<&str>) -> Option<Look> {
+    let read = look.and_then(Look::read);
+    if look.is_some() && read.is_none() {
+        tracing::warn!(name, "a kept look can't be read, so there is none");
+    }
+    read
+}
+
 fn versions_of(latest: i64, in_use: i64, archived: bool) -> Result<Versions, StoreProblem> {
     let number = |number| u32::try_from(number).map_err(unavailable);
     Versions::read(number(latest)?, number(in_use)?, archived).ok_or_else(damaged)
@@ -65,7 +73,7 @@ pub fn kept(
         .map(|(latest, in_use, archived, latest_digest, look)| {
             Ok(Kept {
                 versions: versions_of(latest, in_use, archived)?,
-                look: look.as_deref().and_then(Look::read),
+                look: look_of(id.name.as_str(), look.as_deref()),
                 latest_digest,
             })
         })
@@ -88,7 +96,7 @@ const LISTED: &str =
          (SELECT COUNT(DISTINCT u.number) FROM turn_uses u
           WHERE u.organization = d.organization AND u.person = d.person
             AND u.kind = d.kind AND u.name = d.name),
-         CASE d.kind WHEN 'agent' THEN v.files END
+         CASE d.kind WHEN 'agent' THEN v.files END, v.digest
      FROM definitions d JOIN versions v USING (organization, person, kind, name)
      WHERE d.organization = ?1 AND d.person = ?2 AND d.kind = ?3 AND v.version = d.in_use";
 
@@ -103,6 +111,7 @@ struct ListedRow {
     look: Option<String>,
     turns: i64,
     files: Option<String>,
+    digest: String,
 }
 
 fn listed_row(row: &Row<'_>) -> Result<ListedRow, nessa_data::local::rusqlite::Error> {
@@ -117,6 +126,7 @@ fn listed_row(row: &Row<'_>) -> Result<ListedRow, nessa_data::local::rusqlite::E
         look: row.get(7)?,
         turns: row.get(8)?,
         files: row.get(9)?,
+        digest: row.get(10)?,
     })
 }
 
@@ -125,8 +135,17 @@ fn files_of(files: &str) -> Result<Files, StoreProblem> {
     Files::new(files).map_err(|_| damaged())
 }
 
-fn runs_of(name: &str, files: &str) -> Option<Runs> {
-    let agent = files_of(files).ok().map(|files| Agent::of(&files));
+fn as_saved(files: &str, digest: &str) -> Result<Files, StoreProblem> {
+    let files = files_of(files)?;
+    if files.digest() == digest {
+        Ok(files)
+    } else {
+        Err(damaged())
+    }
+}
+
+fn runs_of(name: &str, files: &str, digest: &str) -> Option<Runs> {
+    let agent = as_saved(files, digest).ok().map(|files| Agent::of(&files));
     let runs = agent.and_then(Result::ok).map(Agent::runs);
     if runs.is_none() {
         tracing::warn!(
@@ -138,8 +157,9 @@ fn runs_of(name: &str, files: &str) -> Option<Runs> {
 }
 
 fn listed(row: ListedRow) -> Result<Listed, StoreProblem> {
+    let look = look_of(&row.name, row.look.as_deref());
     let runs = row.files.as_deref();
-    let runs = runs.and_then(|files| runs_of(&row.name, files));
+    let runs = runs.and_then(|files| runs_of(&row.name, files, &row.digest));
     Ok(Listed {
         id: DefinitionId {
             kind: Kind::read(&row.kind).ok_or_else(damaged)?,
@@ -148,7 +168,7 @@ fn listed(row: ListedRow) -> Result<Listed, StoreProblem> {
         description: row.description,
         versions: versions_of(row.latest, row.in_use, row.archived)?,
         changed_at_ms: u64::try_from(row.changed).map_err(unavailable)?,
-        look: row.look.as_deref().and_then(Look::read),
+        look,
         turns: u64::try_from(row.turns).map_err(unavailable)?,
         runs,
     })
@@ -311,11 +331,8 @@ pub fn version(
     let Some((row, files)) = found else {
         return Ok(None);
     };
-    let files = files_of(&files)?;
     let made = made(row)?;
-    if files.digest() != made.digest {
-        return Err(damaged());
-    }
+    let files = as_saved(&files, &made.digest)?;
     Ok(Some(Saved { made, files }))
 }
 
@@ -465,9 +482,9 @@ pub fn note(
             "INSERT INTO changes
              (organization, person, who, request, kind, name, asked, digest, version,
               was_latest, was_in_use, was_archived, latest, in_use, archived, at_ms,
-              was_look, look)
+              was_look, look, came_from)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-              ?17, ?18)",
+              ?17, ?18, ?19)",
             params![
                 asking.owner.organization,
                 asking.owner.person,
@@ -486,7 +503,8 @@ pub fn note(
                 change.after.archived(),
                 at,
                 look.map(Look::written),
-                change.look.as_ref().map(Look::written)
+                change.look.as_ref().map(Look::written),
+                asking.asked.came_from()
             ],
         )
         .map_err(unavailable)?;

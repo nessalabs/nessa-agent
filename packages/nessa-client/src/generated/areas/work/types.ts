@@ -3882,11 +3882,13 @@ export interface DefinitionFoundReady {
   standing: DefinitionStanding
   /** The newest version saved under that name, 0 for none. */
   latest: number
+  /** The saved one is put away. It takes no new version until it is taken back. */
+  archived: boolean
   /** What would become of each field of an agent. For a skill only what would change. */
   fields: DefinitionFieldReport[]
   /** Skills it names that are not saved yet. It can be brought in once they are. */
   needs: DefinitionSkill[]
-  /** How many of its files would stay behind, because they are not text or lead out of its folder. */
+  /** How many of its files would stay behind, because they are hidden, not text or lead out of its folder. */
   leftOut: number
 }
 /** An agent or a skill in a folder of another tool. It has ready or problem, never both. */
@@ -3913,7 +3915,7 @@ export interface DefinitionsListFoundResult {
   items: DefinitionFound[]
   /** Whether there are more after the last one here. */
   more: boolean
-  /** Folders that could not be read, so what lies there is missing from the list. */
+  /** Folders that could not be read in full, so something that lies there may be missing from the list. */
   unread: DefinitionSource[]
 }
 /** Save an agent or a skill that was found (definitions.addFound). The gateway reads it again and turns it, so its text is never sent. The first version is in use at once; for a name that is saved already it makes the next version, which is not. */

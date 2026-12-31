@@ -54,8 +54,8 @@ impl Definitions {
         asked: &SkillRef,
     ) -> Result<Exact, StartProblem> {
         let kept = self.store().one(owner, &id(kind, &asked.name)).await?;
-        let kept = kept.filter(|kept| !kept.versions.archived());
-        let versions = kept.ok_or(StartProblem::NotFound)?.versions;
+        let kept = kept.filter(|kept| !kept.archived());
+        let versions = kept.ok_or(StartProblem::NotFound)?;
         let version = asked.version.unwrap_or_else(|| versions.in_use());
         if !versions.has(version) {
             return Err(StartProblem::NotFound);

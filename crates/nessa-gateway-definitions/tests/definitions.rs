@@ -11,7 +11,7 @@ use nessa_definitions::application::{
     Admission, Decision, DefinitionPolicyEvaluator, Definitions, Outcome, PolicyUnavailable, Turn,
     Used,
 };
-use nessa_definitions::domain::{Exact, Name, Owner};
+use nessa_definitions::domain::{Exact, Name, Owner, MAX_FILES, MAX_FILE_BYTES};
 use nessa_definitions_folders::AgentFolders;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
@@ -621,4 +621,26 @@ async fn spec_defs_019_a_save_changes_the_header_and_the_look_is_listed() {
     let missing = json!({ "kind": "agent", "name": "lead", "version": 1, "path": "more.md" });
     let missing = desk.ask::<DefinitionsReadFile>(missing).await.unwrap_err();
     assert_eq!(missing.1, "definition_file_not_found");
+}
+
+#[test]
+fn spec_defs_018_the_contract_names_the_limits_that_are_kept() {
+    let schema = include_str!("../../../protocol/product/areas/work/schema.json");
+    let schema: Value = serde_json::from_str(schema).unwrap();
+    let places = ["bytes", "from", "next", "bodyAt", "keepStart", "keepEnd"];
+    let mut met = 0;
+    let shapes = schema["$defs"].as_object().unwrap().iter();
+    for (name, shape) in shapes.filter(|(name, _)| name.starts_with("Definition")) {
+        for place in places {
+            if let Some(most) = shape["properties"][place]["maximum"].as_u64() {
+                assert_eq!(most, MAX_FILE_BYTES as u64, "{name}.{place}");
+                met += 1;
+            }
+        }
+        if let Some(most) = shape["properties"]["files"]["maxItems"].as_u64() {
+            assert_eq!(most, MAX_FILES as u64, "{name}.files");
+            met += 1;
+        }
+    }
+    assert!(met >= 8, "{met}");
 }

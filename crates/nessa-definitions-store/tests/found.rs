@@ -9,7 +9,7 @@ use nessa_definitions::application::{
     Places, Standing,
 };
 use nessa_definitions::domain::{
-    DefinitionId, Kind, Name, Owner, Place, Source, Why, AGENT_FILE, SKILL_FILE,
+    DefinitionId, Kind, Name, Owner, Place, Refusal, Source, Why, AGENT_FILE, SKILL_FILE,
 };
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use tempfile::TempDir;
@@ -231,14 +231,14 @@ async fn spec_defs_022_a_repeat_is_answered_also_when_the_file_is_gone() {
     let gone = desk.add("2", review, "review", 1).await;
     assert_eq!(gone, Err(ChangeProblem::NotFound));
     let raw = Connection::open(file(&desk.folder)).unwrap();
-    let noted: Vec<String> = raw
-        .prepare("SELECT asked FROM changes")
+    let noted: Vec<(String, String)> = raw
+        .prepare("SELECT asked, came_from FROM changes")
         .unwrap()
-        .query_map([], |row| row.get(0))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .unwrap()
         .map(Result::unwrap)
         .collect();
-    assert_eq!(noted, ["add_found"]);
+    assert_eq!(noted, [("add_found".to_owned(), review.to_owned())]);
 }
 
 #[tokio::test]
@@ -256,6 +256,22 @@ async fn spec_defs_022_what_cannot_be_used_is_not_added() {
     desk.lay("claude/skill/broken", "no header");
     let refused = desk.add("3", "claude/skill/broken", "broken", 0).await;
     assert_eq!(why(refused), Why::Unreadable);
+    desk.skill("shared/skill/review", "review", "one");
+    desk.add("5", "shared/skill/review", "review", 0)
+        .await
+        .unwrap();
+    let (owner, review) = (dana(), named(&at("shared/skill/review"), "review"));
+    let by = By {
+        who: "dana".into(),
+        request: "6".into(),
+    };
+    let away = desk.definitions.put_away(&owner, &review, &by, true);
+    away.await.unwrap();
+    let rows = desk.page(None, 9).await.page.rows;
+    assert!(rows[2].read.as_ref().unwrap().archived);
+    desk.skill("shared/skill/review", "review", "two");
+    let refused = desk.add("7", "shared/skill/review", "review", 1).await;
+    assert_eq!(refused, Err(ChangeProblem::Refused(Refusal::Archived)));
     let odd = at("codex/skill/odd");
     let unreadable = Err(NotRead::Unreadable);
     desk.elsewhere.lying.lock().unwrap().insert(odd, unreadable);

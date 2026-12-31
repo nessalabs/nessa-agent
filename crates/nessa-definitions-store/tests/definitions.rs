@@ -168,6 +168,14 @@ async fn spec_defs_001_a_version_changed_on_disk_is_not_served() {
     .unwrap();
     let read = kept.definitions.read(&owner("dana"), &review, None).await;
     assert!(matches!(read, Err(ChangeProblem::Unavailable(_))));
+    let lead = agent("lead");
+    let one = text(&lead, "model: before\n", "x");
+    kept.save_with(&lead, "2", 0, one).await.unwrap();
+    raw.execute_batch("UPDATE versions SET files = replace(files, 'before', 'after')")
+        .unwrap();
+    let dana = owner("dana");
+    let list = kept.definitions.list(&dana, Kind::Agent, None, 5);
+    assert_eq!(list.await.unwrap().rows[0].runs, None);
 }
 
 #[tokio::test]
@@ -735,6 +743,7 @@ async fn spec_defs_017_a_store_from_before_the_numbers_opens_and_keeps_what_it_h
         "DROP TABLE turn_uses; DROP TABLE turns; DROP TABLE skill_loads;
          ALTER TABLE definitions DROP COLUMN look;
          ALTER TABLE changes DROP COLUMN was_look; ALTER TABLE changes DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN came_from;
          PRAGMA user_version = 1;",
     )
     .unwrap();
@@ -782,6 +791,7 @@ async fn spec_defs_020_a_store_from_before_the_looks_opens_and_keeps_what_it_had
     raw.execute_batch(
         "ALTER TABLE definitions DROP COLUMN look;
          ALTER TABLE changes DROP COLUMN was_look; ALTER TABLE changes DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN came_from;
          PRAGMA user_version = 2;",
     )
     .unwrap();

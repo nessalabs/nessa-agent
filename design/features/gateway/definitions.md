@@ -107,7 +107,8 @@ chats: they start with nothing saved and are not counted.
 | Who may look into the folders of the computer | The gateway's own policy, as `agents.manage`: its administrators |
 | The rows of finished turns and loads, and their sums | `nessa-definitions-store` |
 | What lies in the folders of Claude and Codex | Those folders. `nessa-definitions-folders` reads them each time and keeps nothing |
-| Where those folders are | `account_folder` in the server, the same answer the agent programs get |
+| Where those folders are | `account_folder` and `home_folder_from_system` in the server: the folders the agent programs use without an added account |
+| Where a header ends | `frontmatter_end` in `nessa-agent-domain`, which its reader uses too |
 | Whether a found one is new, changed or already kept | `nessa-definitions`, from the digests of the versions |
 | Which looks exist | The page. The server keeps two plain words |
 | Which versions a chat started with | The chat's pinned start, in `nessa-conversation-stores` |
@@ -151,14 +152,14 @@ chats: they start with nothing saved and are not counted.
 - **DEFS-017**: Each version has its own sums and its own list of turns, newest first and in pages. A turn counts for every version the chat started with, and says how often a skill was loaded in it.
   Required scenarios: each-version-has-its-own-sums-and-a-turn-counts-once, turns-come-newest-first-in-pages-and-by-version, a-store-from-before-the-numbers-opens-and-keeps-what-it-had
 - **DEFS-018**: A version holds up to 100 files, 256 KiB in one and 1 MiB in all, and is read in parts that each fit one message. A save names what stays of the version it began from, so only what changed is sent.
-  Required scenarios: the-parts-of-a-file-make-the-whole-file, a-change-keeps-the-rest-of-a-long-file, a-long-file-is-changed-from-the-version-it-was-read-in, the-text-below-the-header-is-found
-- **DEFS-019**: The description, the coding agent, the model, the effort and the skills are read and written as values, and every other field of the header stays as it was. The list says them for the version in use, with how many turns it ran.
-  Required scenarios: a-header-field-changes-and-the-rest-stays, the-list-says-what-runs-and-how-often, a-save-changes-the-header-and-the-look-is-listed
+  Required scenarios: the-parts-of-a-file-make-the-whole-file, a-change-keeps-the-rest-of-a-long-file, a-long-file-is-changed-from-the-version-it-was-read-in, the-text-below-the-header-is-found, the-contract-names-the-limits-that-are-kept
+- **DEFS-019**: The description, the coding agent, the model, the effort and the skills are read and written as values, and every other field, the comments and the text below stay as they were. A value that was there already changes nothing. The list says them for the version in use, with how many turns it ran.
+  Required scenarios: a-header-field-changes-and-the-rest-stays, comments-stay-and-a-value-said-again-changes-nothing, the-list-says-what-runs-and-how-often, a-save-changes-the-header-and-the-look-is-listed
 - **DEFS-020**: A look makes no version, is changed also on what is in use, and leaves a record with what it was before.
   Required scenarios: a-look-is-two-plain-words, a-look-makes-no-version-and-leaves-a-record, a-store-from-before-the-looks-opens-and-keeps-what-it-had
-- **DEFS-021**: The agents and skills in Claude's, Codex's and the shared folder are listed with whether each is new, changed or already kept, what becomes of its fields and which skills it needs. One that lies in two of them is listed once. Nothing outside a skill's own folder is read. What can't be used is listed with the reason, and a folder that can't be read is named.
-  Required scenarios: only-agents-and-skills-of-the-folders-are-found, a-skill-is-read-with-its-text-files, what-is-too-much-is-read-no-further-and-refused, a-linked-skill-is-found-once-and-leads-nowhere-else, a-folder-that-cannot-be-read-is-told, the-folders-are-the-ones-the-agent-programs-use, the-id-of-a-found-one-reads-back, what-is-found-becomes-what-nessa-keeps, what-lies-there-is-listed-in-pages-with-how-it-stands, what-was-found-comes-in-pages-that-fit
-- **DEFS-022**: Adding a found one saves what lies there at that moment. A new one is in use at once, a changed one becomes the next version and is not used yet. Without the skills it names, an agent is not added.
+- **DEFS-021**: The agents and skills in Claude's, Codex's and the shared folder are listed with whether each is new, changed or already kept, what becomes of its fields and which skills it needs. One that lies in two of them is listed once. Nothing outside a skill's own folder is read. What can't be used is listed with the reason, files that stay behind are counted, and a folder that can't be read in full is named.
+  Required scenarios: only-agents-and-skills-of-the-folders-are-found, a-skill-is-read-with-its-text-files, what-is-too-much-is-read-no-further-and-refused, a-linked-skill-is-found-once-and-leads-nowhere-else, a-folder-that-cannot-be-read-is-told, what-lies-too-deep-or-is-named-too-long-is-told, the-folders-are-the-ones-the-agent-programs-use, the-id-of-a-found-one-reads-back, what-is-found-becomes-what-nessa-keeps, what-lies-there-is-listed-in-pages-with-how-it-stands, what-was-found-comes-in-pages-that-fit
+- **DEFS-022**: Adding a found one saves what lies there at that moment. A new one is in use at once, a changed one becomes the next version and is not used yet, also when an older version already has its text. The record of the change names where it came from. Without the skills it names, an agent is not added.
   Required scenarios: what-is-on-the-computer-is-added-and-used, a-long-skill-and-its-agent-come-in-from-the-computer, what-was-changed-there-becomes-the-next-version, a-repeat-is-answered-also-when-the-file-is-gone, what-cannot-be-used-is-not-added
 
 ## When something fails
@@ -183,4 +184,4 @@ Tuning, judging whether the work was good, what a turn cost, saved agents
 in plugins' chats, tools and permissions of an agent, files that are not text,
 agents and skills of a team or a project, plugins and agents that save versions, writing
 back into the folders of Claude and Codex, a saved agent spoken to in the middle of a chat,
-the skills that come with plugins of those programs, and Kiro's and OpenCode's files.
+the folders of added accounts, the skills that come with plugins of those programs, and Kiro's and OpenCode's files.

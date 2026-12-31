@@ -1,7 +1,8 @@
 use super::ports::{Asked, ChangeProblem, Done, Elsewhere, Lying, NotRead, Page, StoreProblem};
 use super::service::{adding, said, By, Definitions, New};
 use crate::domain::{
-    brought, Brought, DefinitionId, Files, Invalid, Owner, Place, Reported, SkillRef, Source, Why,
+    brought, Brought, DefinitionId, Files, Invalid, Owner, Place, Reported, SkillRef, Source,
+    Versions, Why,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +18,7 @@ pub struct Usable {
     pub description: String,
     pub standing: Standing,
     pub latest: u32,
+    pub archived: bool,
     pub report: Vec<Reported>,
     pub needs: Vec<SkillRef>,
     pub left_out: usize,
@@ -67,6 +69,7 @@ impl Definitions {
             let read = match elsewhere.read(&place).await {
                 Err(NotRead::Gone) => continue,
                 Err(NotRead::Unreadable) => Err(Invalid::file(&place.path, Why::Unreadable)),
+                Err(NotRead::TooMuch) => Err(Invalid::file(&place.path, Why::TooMany)),
                 Ok(lying) => match taken(&place, lying) {
                     Err(why) => Err(why),
                     Ok((brought, left_out)) => Ok(self.compared(owner, brought, left_out).await?),
@@ -88,7 +91,8 @@ impl Definitions {
     ) -> Result<Usable, StoreProblem> {
         let kept = self.store().one(owner, &brought.id).await?;
         let digest = brought.files.digest();
-        let latest = kept.map_or(0, |kept| kept.versions.latest());
+        let latest = kept.map_or(0, Versions::latest);
+        let archived = kept.is_some_and(Versions::archived);
         let standing = if latest == 0 {
             Standing::New
         } else if self.store().has_files(owner, &brought.id, &digest).await? {
@@ -102,6 +106,7 @@ impl Definitions {
             description: brought.description,
             standing,
             latest,
+            archived,
             report: brought.report,
             left_out,
         })
@@ -129,7 +134,7 @@ impl Definitions {
         };
         let decides = adding(new, seen_latest);
         self.store()
-            .change(owner, id, by, Asked::AddFound, asked, decides)
+            .change(owner, id, by, Asked::AddFound(place), asked, decides)
             .await
     }
 
@@ -146,6 +151,7 @@ impl Definitions {
             NotRead::Unreadable => {
                 ChangeProblem::Invalid(Invalid::file(&place.path, Why::Unreadable))
             }
+            NotRead::TooMuch => ChangeProblem::Invalid(Invalid::file(&place.path, Why::TooMany)),
         })?;
         let (brought, _) = taken(place, lying).map_err(ChangeProblem::Invalid)?;
         if brought.id != *id {

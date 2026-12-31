@@ -75,6 +75,7 @@ CREATE TABLE changes (
     at_ms INTEGER NOT NULL,
     was_look TEXT,
     look TEXT,
+    came_from TEXT,
     UNIQUE (organization, person, who, request)
 ) STRICT;
 

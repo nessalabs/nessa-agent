@@ -1,6 +1,6 @@
-use super::agent::Runs;
+use super::agent::{skill_lines, Runs};
 use super::header::{quoted, replaced};
-use super::{Agent, Files, Invalid, Kind, Why, AGENT_FILE, SKILL_FILE};
+use super::{Agent, Files, Invalid, Kind, Skill, Why, SKILL_FILE};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Says {
@@ -9,41 +9,40 @@ pub struct Says {
 }
 
 pub fn saying(kind: Kind, files: Files, says: Says) -> Result<Files, Invalid> {
-    match (kind, says) {
-        (
-            _,
-            Says {
-                description: None,
-                runs: None,
-            },
-        ) => Ok(files),
-        (Kind::Skill, Says { runs: Some(_), .. }) => {
-            Err(Invalid::field(SKILL_FILE, "skills", Why::Unknown))
+    let Says { description, runs } = says;
+    if description.is_none() && runs.is_none() {
+        return Ok(files);
+    }
+    let (said, ran) = match kind {
+        Kind::Agent => {
+            let agent = Agent::of(&files)?;
+            (agent.description.clone(), agent.runs())
         }
-        (
-            Kind::Skill,
-            Says {
-                description: Some(description),
-                runs: None,
-            },
-        ) => {
-            let text = files.get(SKILL_FILE);
-            let text = text.ok_or_else(|| Invalid::file(SKILL_FILE, Why::Missing))?;
-            let text = replaced(SKILL_FILE, text, "description", &quoted(&description))?;
-            files.with(SKILL_FILE, text)
+        Kind::Skill if runs.is_some() => {
+            return Err(Invalid::field(SKILL_FILE, "skills", Why::Unknown));
         }
-        (Kind::Agent, Says { description, runs }) => {
-            let mut agent = Agent::of(&files)?;
-            if let Some(description) = description {
-                agent.description = description;
+        Kind::Skill => (Skill::of(&files)?.description, Runs::default()),
+    };
+    let main = kind.file();
+    let mut text = files.get(main).unwrap_or_default().to_owned();
+    if let Some(description) = description.filter(|description| *description != said) {
+        let line = format!("description: {}\n", quoted(&description));
+        text = replaced(&text, "description", Some(&line));
+    }
+    if let Some(runs) = runs {
+        for (key, before, after) in [
+            ("agent", ran.agent, runs.agent),
+            ("model", ran.model, runs.model),
+            ("effort", ran.effort, runs.effort),
+        ] {
+            if before != after {
+                let line = after.map(|word| format!("{key}: {}\n", quoted(&word)));
+                text = replaced(&text, key, line.as_deref());
             }
-            if let Some(runs) = runs {
-                agent.agent = runs.agent;
-                agent.model = runs.model;
-                agent.effort = runs.effort;
-                agent.skills = runs.skills;
-            }
-            files.with(AGENT_FILE, agent.written())
+        }
+        if ran.skills != runs.skills {
+            text = replaced(&text, "skills", Some(&skill_lines(&runs.skills)));
         }
     }
+    files.with(main, text)
 }

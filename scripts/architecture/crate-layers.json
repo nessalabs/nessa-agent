@@ -597,7 +597,7 @@
     },
     "nessa-definitions": {
       "layer": "use cases",
-      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-product-values"]
+      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-projection-core"]
     },
     "nessa-bookmarks": {
       "layer": "use cases",
@@ -643,7 +643,12 @@
     },
     "nessa-definitions-folders": {
       "layer": "adapters",
-      "only": ["nessa-definitions", "nessa-telemetry", "nessa-types"]
+      "only": [
+        "nessa-definitions",
+        "nessa-local-storage",
+        "nessa-telemetry",
+        "nessa-types"
+      ]
     },
     "nessa-databases": {
       "layer": "adapters",

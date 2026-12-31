@@ -11,6 +11,7 @@ adapter = true
 
 [dependencies]
 nessa-definitions = { path = "../nessa-definitions" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"

@@ -4528,6 +4528,7 @@ pub struct DefinitionFoundReady {
     pub description: String,
     pub standing: DefinitionStanding,
     pub latest: u64,
+    pub archived: bool,
     pub fields: Vec<DefinitionFieldReport>,
     pub needs: Vec<DefinitionSkill>,
     pub left_out: u64,

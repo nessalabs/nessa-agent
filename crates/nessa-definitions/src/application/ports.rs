@@ -56,25 +56,32 @@ pub struct NewVersion {
     pub files: Files,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
     Save,
     Use,
     Archive,
     Restore,
     Look,
-    AddFound,
+    AddFound(Place),
 }
 
 impl Asked {
-    pub fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::Save => "save",
             Self::Use => "use",
             Self::Archive => "archive",
             Self::Restore => "restore",
             Self::Look => "look",
-            Self::AddFound => "add_found",
+            Self::AddFound(_) => "add_found",
+        }
+    }
+
+    pub fn came_from(&self) -> Option<String> {
+        match self {
+            Self::AddFound(place) => Some(place.written()),
+            _ => None,
         }
     }
 }
@@ -176,7 +183,14 @@ pub trait DefinitionStore: Send + Sync {
         most: usize,
     ) -> Result<Page<Listed>, StoreProblem>;
 
-    async fn one(&self, owner: &Owner, id: &DefinitionId) -> Result<Option<Listed>, StoreProblem>;
+    async fn one(&self, owner: &Owner, id: &DefinitionId)
+        -> Result<Option<Versions>, StoreProblem>;
+
+    async fn listed(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+    ) -> Result<Option<Listed>, StoreProblem>;
 
     async fn version(
         &self,
@@ -227,6 +241,7 @@ pub struct Lying {
 pub enum NotRead {
     Gone,
     Unreadable,
+    TooMuch,
 }
 
 #[async_trait]

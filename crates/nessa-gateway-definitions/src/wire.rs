@@ -286,6 +286,7 @@ fn one_found(Found { place, read }: Found) -> DefinitionFound {
                     Standing::Same => DefinitionStanding::Same,
                 },
                 latest: usable.latest.into(),
+                archived: usable.archived,
                 fields: usable.report.into_iter().map(field).collect(),
                 needs: skills(usable.needs),
                 left_out: usable.left_out as u64,

@@ -347,6 +347,8 @@ fn spec_defs_018_the_parts_of_a_file_make_the_whole_file() {
     }
     assert_eq!(part(&text, 1, 100), None);
     assert_eq!(part(&text, text.len() + 1, 100), None);
+    let plain = "x".repeat(300);
+    assert_eq!(part(&plain, 0, 202).unwrap().next, Some(200));
     let end = part(&text, text.len(), 100).unwrap();
     assert_eq!((end.text.as_str(), end.next), ("", None));
 }
@@ -382,6 +384,12 @@ fn spec_defs_018_a_change_keeps_the_rest_of_a_long_file() {
         let refused = Files::joined(Some(&base), vec![wrong.clone()]);
         assert_eq!(refused.unwrap_err().why, Why::Missing, "{wrong:?}");
     }
+    let header = "---\nname: a\ndescription: b\n---";
+    let base = files(&[(SKILL_FILE, header)]).unwrap();
+    let begun = piece(SKILL_FILE, Some("Go."), body_at(header), 0);
+    let joined = Files::joined(Some(&base), vec![begun]).unwrap();
+    let whole = format!("{header}\nGo.");
+    assert_eq!(joined.get(SKILL_FILE), Some(whole.as_str()));
     let refused = Files::joined(None, vec![piece("a", None, 0, 0)]);
     assert_eq!(refused.unwrap_err().why, Why::Missing);
 }
@@ -398,8 +406,10 @@ fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
     let read = Skill::of(&after).unwrap();
     assert_eq!(read.description, "A \"new\" one: yes");
     let main = after.get(SKILL_FILE).unwrap();
-    assert!(main.contains("license: MIT\n"));
-    assert!(main.ends_with("---\n\r\nKeep\r\nthis.\r\n"));
+    assert_eq!(
+        main,
+        "---\r\nname: review\r\nlicense: MIT\r\ndescription: \"A \\\"new\\\" one: yes\"\r\n---\r\n\r\nKeep\r\nthis.\r\n"
+    );
     assert_eq!(after.get("more.md"), Some("x"));
     let runs = Says {
         description: None,
@@ -432,11 +442,39 @@ fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
 }
 
 #[test]
+fn spec_defs_019_comments_stay_and_a_value_said_again_changes_nothing() {
+    let text = "---\n# owned by x\nname: lead\ndescription: Old\n# keep me\nmodel: a # why\nskills:\n- b\n\neffort: high\n...\n\nGo.\r\n---\nname: no\n";
+    let agent = files(&[(AGENT_FILE, text)]).unwrap();
+    let main = |says: Says| {
+        let after = saying(Kind::Agent, agent.clone(), says).unwrap();
+        after.get(AGENT_FILE).unwrap().to_owned()
+    };
+    let read = Agent::of(&agent).unwrap();
+    let again = Says {
+        description: Some("Old".into()),
+        runs: Some(read.runs()),
+    };
+    assert_eq!(main(again), text);
+    let without = Says {
+        description: Some("New".into()),
+        runs: Some(Runs {
+            agent: Some("codex".into()),
+            ..Runs::default()
+        }),
+    };
+    assert_eq!(
+        main(without),
+        "---\n# owned by x\nname: lead\ndescription: \"New\"\n# keep me\n\nagent: \"codex\"\n...\n\nGo.\r\n---\nname: no\n"
+    );
+}
+
+#[test]
 fn spec_defs_018_the_text_below_the_header_is_found() {
     for (text, body) in [
         ("---\nname: a\n---\n\nGo.", "Go."),
         ("\u{feff}---\r\nname: a\r\n---\r\n\r\nGo.", "Go."),
         ("---\nname: a\n---", ""),
+        ("---\nname: a\n...\nGo.\n---\n", "Go.\n---\n"),
         ("Go.\n---\n", "Go.\n---\n"),
         ("---\nname: a\n", "---\nname: a\n"),
     ] {

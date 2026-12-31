@@ -4,7 +4,7 @@ mod places;
 mod reading;
 
 use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
@@ -22,9 +22,11 @@ pub struct AgentFolders {
 }
 
 impl AgentFolders {
-    pub fn of(process: &Process, account: fn(AgentId, &Process) -> Option<PathBuf>) -> Self {
-        let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-        let home = process.get(OsStr::new(home)).map(PathBuf::from);
+    pub fn of(
+        home: Option<PathBuf>,
+        process: &Process,
+        account: fn(AgentId, &Process) -> Option<PathBuf>,
+    ) -> Self {
         Self {
             claude: account(AgentId::CLAUDE, process),
             codex: account(AgentId::CODEX, process),
@@ -48,7 +50,7 @@ impl Elsewhere for AgentFolders {
         let found = nessa_telemetry::blocking(move || places::all(&folders)).await;
         match found {
             Ok(found) => Places {
-                found: found.places.into_iter().map(|(place, _)| place).collect(),
+                found: found.places,
                 unread: found.unread,
             },
             Err(why) => {

@@ -95,7 +95,11 @@ fn skill(place: &Place, files: Files) -> Result<Brought, Invalid> {
         Err(why) if nameless(&why) => {
             let named = named_after(place).ok_or_else(|| why.clone())?;
             let text = files.get(SKILL_FILE).ok_or_else(|| why.clone())?;
-            let text = replaced(SKILL_FILE, text, "name", &name_word(named.as_str()))?;
+            let text = replaced(
+                text,
+                "name",
+                Some(&format!("name: {}\n", name_word(named.as_str()))),
+            );
             let files = files.with(SKILL_FILE, text)?;
             let skill = Skill::of(&files)?;
             let renamed = Reported {
