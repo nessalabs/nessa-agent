@@ -15,7 +15,7 @@ sources:
   - crates/nessa-https-archives/src/application/pinned.rs
   - src-tauri/src/speech/infrastructure/shelf.rs
   - src-tauri/src/speech/infrastructure/commands.rs
-  - src-tauri/src/speech/tests.rs
+  - src-tauri/tests/speech/speech.rs
   - src/dictation/application/dictation-controller.ts
 diagramLinks: {}
 model:
@@ -89,5 +89,5 @@ stateDiagram-v2
 
 The model covers two presses, two downloads and one quit of one app. It has no
 claim about how long a download takes, or about the second app; tests in
-`src-tauri/src/speech/tests.rs` cover the two apps together. The negative controls are in
+`src-tauri/tests/speech/speech.rs` cover the two apps together. The negative controls are in
 [composer-dictation.mjs](../../../../scripts/state-docs/probes/composer-dictation.mjs).

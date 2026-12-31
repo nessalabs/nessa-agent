@@ -638,6 +638,10 @@
   color: var(--foreground);
 }
 
+.phone-dock .phone-stop-recording {
+  color: var(--destructive);
+}
+
 .phone-dock-line {
   width: 1px;
   height: 18px;
@@ -763,6 +767,14 @@
   font-size: var(--desktop-text-body);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.phone-recording {
+  margin-inline-start: -10px;
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .phone-setup {
