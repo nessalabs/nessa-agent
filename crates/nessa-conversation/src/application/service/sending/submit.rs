@@ -1113,10 +1113,10 @@ impl ConversationService {
             }
             let agent = live.agent.acting_as(actor.into());
             let offered = screen
-                .filter(|_| !known && writer.is_owner() && matches!(mode, SubmissionMode::Queue))
-                .map(|screen| {
+                .filter(|_| !known && matches!(mode, SubmissionMode::Queue))
+                .and_then(|screen| {
                     let turn = screen_turn(&id, execution.as_str());
-                    OfferedScreen::new(service.screen_asks(), turn, screen)
+                    OfferedScreen::by(writer.is_owner(), service.screen_asks(), turn, screen)
                 });
             if matches!(mode, SubmissionMode::Steer) && !writer.is_owner() {
                 service.screen_asks().let_go(&id);

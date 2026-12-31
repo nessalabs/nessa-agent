@@ -977,8 +977,23 @@ when {
     principal.organization == resource.organization &&
     principal.ownerInitiated &&
     !resource.deleted &&
-    context has screenOffered &&
-    context.screenOffered
+    context has screenReach &&
+    context.screenReach == "all"
+};
+
+@id("agent.point_on_screen")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"screen.point",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has screenReach
 };
 
 @id("app.agent_tools")

@@ -8,8 +8,8 @@ use nessa_agent_domain::{
         executions::{AgentSource, ExecutionId},
         prompts::{
             AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
-            LinkedFile, McpAppSource, MessageSender, NoteContext, PersonWords, PromptText, ViewId,
-            ViewPress, ViewVersion,
+            LinkedFile, McpAppSource, MessageSender, NoteContext, PersonWords, PromptText,
+            TurnOffer, ViewId, ViewPress, ViewVersion,
         },
         tools::{McpTool, ToolCallId},
     },
@@ -704,6 +704,30 @@ fn an_asked_artifact_goes_just_before_the_persons_words_as_the_chat_lists_it() {
     assert_eq!(shown["removed"], json!(true));
     assert!(shown.get("name").is_none() && shown.get("newestVersion").is_none());
     assert_eq!(shown["version"], json!(2));
+}
+
+fn offer(text: &str) -> Option<TurnOffer> {
+    Some(TurnOffer::new(text).unwrap())
+}
+
+#[test]
+fn what_a_turn_may_use_goes_just_before_the_persons_words_and_fits_what_was_measured() {
+    let plain = UserMessage::text_only(PromptText::new("where is it?").unwrap());
+    let told = plain
+        .clone()
+        .with_offer(offer("In this turn you can look."));
+    let blocks = content_blocks(&told, ImageBlocks::none()).unwrap();
+    let said: Vec<_> = blocks.iter().map(|block| block["text"].clone()).collect();
+    assert_eq!(said, ["In this turn you can look.", "where is it?"]);
+    let bare = content_blocks(&plain, ImageBlocks::none()).unwrap();
+    assert_eq!(bare.len(), 1);
+    let longest = offer(&"\"".repeat(TurnOffer::MAX_BYTES));
+    let told = plain.clone().with_offer(longest);
+    let blocks = content_blocks(&told, ImageBlocks::none()).unwrap();
+    let grown =
+        serde_json::to_vec(&blocks).unwrap().len() - serde_json::to_vec(&bare).unwrap().len();
+    assert!(grown as u64 <= OFFER_BYTES, "{grown}");
+    assert_eq!(figure(&told), figure(&plain));
 }
 
 fn passed_on(turn: &str, text: &str) -> PersonWords {

@@ -78,6 +78,10 @@ stateDiagram-v2
     Unsure --> [*]
 ```
 
+A message written in Nessa's open panel has no field: its turn may look at the
+screen and [point at it](card-on-the-screen.md#a-picture-to-point-in), and a
+request to read or type in it is refused before it reaches this chart.
+
 ## One reading allows one request
 
 Each reading of the field has a number. A request to type names the number it

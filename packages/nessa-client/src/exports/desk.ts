@@ -13,6 +13,7 @@ export {
   type ScreenTrips,
   type ScreenEnded,
   type ScreenField,
+  type ScreenPicture,
   type ScreenMarkKind,
   type ScreenRefusal,
   type ServerHealthResult,

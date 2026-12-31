@@ -7,7 +7,8 @@ them. Nessa answers right there: its pointer goes to the spot it means, a small
 card beside it says one thing or offers a few choices, and it can type into the
 field the person was in. Command+Z takes the typing back. The cards look the
 same every time, leave the keyboard where it is until the person writes on one,
-leave by themselves, and can always be closed.
+leave by themselves, and can always be closed. Asked from the open panel,
+Nessa can look at the screen and point at it too, but not type or click.
 
 Sources:
 
@@ -28,6 +29,13 @@ What he asked for, in his words:
 - "It doesn't have to create every single time these components and text, so we
   can make sure that the buttons are aligned [...] each component should
   automatically come with a cross when we hover towards that component."
+
+On 2026-12-31 he asked from the open panel for something on his screen, and
+Nessa answered in words alone. Asked whether it may point then too, he chose
+"Yes, drawing from the panel too": a fresh picture when Nessa needs to point,
+typing and clicking still only with the keys held, and the agent told with each
+message what it can use. Tools are to be ones an agent picks "out of its own
+will", so nothing tells it what not to use.
 
 The goal is help in place, with nothing to copy and nothing to set up. The two
 keys, the pointer and the cards are the ways he picked for it.
@@ -60,8 +68,14 @@ keys, the pointer and the cards are the ways he picked for it.
   keyboard. It leaves by itself, and a question is answered in the panel.
 - A page in a window without the keyboard isn't told where the mouse is. The
   host looks, and tells it.
-- The agent points in the picture it was sent. What moved on the screen since
+- The agent points in the newest picture of the screen it has: the one sent with
+  the ask, or one it took since. What moved on the screen since
   then is not followed, so a pointer may be off after scrolling.
+- The front app is another one than Nessa Panel while the panel is typed in,
+  since the panel doesn't activate. If Nessa Panel is in front after all, the app
+  that owns the menu bar counts. The picture leaves out Nessa Panel's windows.
+- Taking a picture needs the Screen Recording permission, which belongs to Nessa
+  Panel. Without it the agent hears so, and answers in words.
 - What is in a field or on the screen may be written by someone else, and may
   try to give the agent orders. What limits it: one field, one turn, no Return,
   no control characters, and Command+Z.
@@ -79,8 +93,12 @@ keys, the pointer and the cards are the ways he picked for it.
   it is in. It gives the words in the chat instead, and later on the card with
   Copy.
 - Sliders that control an app.
-- A turn started by anything but a hold: a typed message, another agent, a
-  schedule, a resumed turn, or an ask that was kept and sent later by hand.
+- Reading a field, typing and clicking in a turn started by anything but a hold.
+- Looking and pointing in a turn started by anything but a hold or a message
+  written in the panel: a message from the main window or a phone, another agent,
+  a schedule, or a resumed turn.
+- Pictures that nobody asked for. A message from the panel sends none by itself;
+  one is taken when the agent looks.
 
 ## Reused, not added
 
@@ -96,7 +114,29 @@ keys, the pointer and the cards are the ways he picked for it.
   is carried. So only the connection that sent a turn can offer a field for
   it, and a message that is refused offers nothing.
 - The Accessibility check is the one `permission_grant` has.
+- A picture the agent takes is uploaded like the one of an ask, into the same
+  chat, and read by the gateway from there.
 - Cards are drawn with Nessa UI's MiniView.
+
+## How far a turn reaches
+
+A message that offers the screen says how far: `all` for a hold, `point` for one
+written in the panel. The agent is told in one line, just before the person's
+words, what it can use in this turn. It is asked for when the turn is given to the
+agent, so a turn that waited is told what is true then, and it is not saved.
+
+- With `point` the agent can look at the screen and show a card. With `all` it
+  can also read the field, type and click.
+- Looking takes a picture of the screen the pointer was on when the message was
+  sent, as a hold does. The agent gets it with how to count spots in it.
+- A turn from the panel, or from a hold that brought no picture, has none at first, so a card with a spot or marks is
+  refused with `look_first` until one was taken. A line alone, a drawing and a
+  station sign need none.
+- Marks show while the app in the newest picture is in front.
+- The gateway reads the picture for the agent once and lets go of it. The chat
+  keeps that the agent looked. The agent's own history has the picture.
+- If the message can't be sent, or there is no app to look at, it goes without the
+  screen, and the person notices nothing.
 
 ## One card for everything
 
@@ -346,7 +386,13 @@ gives its reason.
 | Which field and which screen an ask is about, and its latest reading | The host, by the turn's id |
 | Which connection a running turn may ask | The gateway, from the message that started the turn until it ends |
 | What is in the field | The other app, read again before each use |
-| Whether an agent may read, type or point | Cedar, `screen.use` |
+| How far a turn reaches | The panel says it with the message. The gateway keeps it with the turn |
+| Whether an agent may read, type or click | Cedar, `screen.use` |
+| Whether an agent may look or point | Cedar, `screen.point` |
+| What the agent is told it can use | The gateway, from the same offer Cedar is asked about, when the turn is given |
+| Whether a turn has a picture to point in | The panel's page, by the turn's id |
+| Which app the newest picture shows | The host, by the turn's id |
+| A picture the agent took | The chat's kept files, until the gateway has read it |
 | A question and its answer | The gateway's owner ask |
 | What the card shows now, how long, and whether it was closed | The panel's page, one pure model |
 | Where the mouse was when the keys were held | The host, kept with the ask, and then the panel's page with the turn |
@@ -369,13 +415,14 @@ gives its reason.
 
 ## Contract
 
-- A message may carry `screen: {app}`: the name of the app it was asked from.
-  It is about this moment and is not saved.
+- A message may carry `screen: {app, reach}`: the name of the app it was asked from,
+  and `all` or `point`. It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
-  only. The action is `read`, `type {text, reading, replace?}`,
+  only. The action is `read`, `look`, `type {text, reading, replace?}`,
   `click {at, name, reason, clickKind}`, or `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
-  `shown`, with `clicked`, or with why not. An answer to a click carries what was found
+  `shown`, with `clicked`, with `looked` and the kept picture's digest, type and size,
+  at most 2,000,000 bytes of JPEG, or with why not. An answer to a click carries what was found
   there: its name, its kind and who set it off.
 - `window.screenEnded {turnId, askId?, isTaken?}` says that the turn is over and which question it asked, or that
   the turn goes on without the screen.
@@ -383,6 +430,7 @@ gives its reason.
   the reading's number, marked as text from outside. A long text is cut to 8 KiB around the caret and says so.
 - `type_text` puts words at the caret or over the selection. With `replace` it
   puts them over that exact text, which must be there once.
+- `look_at_screen` gives the picture, marked as from outside.
 - `show_card` shows a line, with its spot and its words to copy.
 - `click` clicks one thing, once it was decided. Its call waits for up to 55 seconds.
 - Every step takes time in line with the length of the text. One request runs at a time on the whole Mac, since there is one clipboard, and
@@ -391,7 +439,7 @@ gives its reason.
 ## Where the words go
 
 The chat keeps what the agent read and typed, like every other tool it uses,
-and whoever the chat is shared with can see it. The use record, the logs and
+and whoever the chat is shared with can see it. A picture the agent took is not shown in the chat. The use record, the logs and
 the telemetry hold the app's name, the length and the outcome, never the text. A
 click is the exception: its use record also keeps the agent's name for the thing, its
 reason and its kind, and the name, the kind and who decided as the host found them,
@@ -411,6 +459,14 @@ so that the owner can see later why something was clicked.
 | The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
 | Nessa Panel quits | a turn runs | The turn goes on without the screen |
 | Somebody other than the owner, or another agent, writes into the running turn | the turn goes on | No turn of that chat has a field from then on, one still waiting included, since the words may join that one instead |
+| The agent points at a spot | the turn has no picture yet | Refused with `look_first`, and it can look and point again |
+| The agent looks | an earlier picture is there | From then on only the new one counts. If it fails, the agent has to look again before it points |
+| The agent looks | an earlier look of the same turn is on its way | Refused as busy |
+| Another app comes to the front | the picture is being taken | It counts as not taken, since nobody knows which app it shows |
+| The agent looks | the picture can't be taken and kept in 20 seconds, or then read in 10 | It hears so and answers in words. A picture that was kept too late stays with the chat's files until the chat is deleted, as any upload that was never sent |
+| Another app comes to the front | between the look and the card | Only the line shows, as with a hold |
+| A message is written in the panel | a turn runs, and it joins that turn | That turn keeps what it was offered |
+| A message from the panel is refused, or written into a chat that belongs to someone else | | Its offer is let go |
 | An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
 | The person is asked to allow Accessibility | a turn runs | The agent says to hold the keys again afterwards |
 | The app doesn't answer | the field is read | Nessa stops waiting after one second and says it can't read there |
@@ -474,7 +530,7 @@ so that the owner can see later why something was clicked.
   Model rules: host-type-where-asked#OnlyNessasWords, host-type-where-asked#ClipboardComesBack, host-type-where-asked#WhatWasCopiedIsKept
 - **ONSCREEN-005** [test]: The host's own steps for typing follow ONSCREEN-001 to 004 for every order of events, checked by walking every state.
 - **ONSCREEN-006** [test]: Password fields are never read or typed in, nor is anything while an app reads secret input. Control characters are refused, line breaks are refused in a field of one line and in a terminal, and a line break at the end is left out.
-- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can use the screen, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text that was read or typed.
+- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can read the field, type or click, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text that was read or typed.
 - **ONSCREEN-008** [test]: The gateway asks only the connection that sent the turn, and forgets it when the turn or the connection ends.
 - **ONSCREEN-009**: Asked to write, the agent reads the field and puts the words in it.
   Required scenarios: types-where-asked, tells-when-it-cannot-type
@@ -508,6 +564,12 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-030** [test]: A click without a reason is refused. Its use record keeps the reason, what was found and who decided, and the agent hears the same.
 - **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
   Required scenarios: before-a-click
+- **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent.
+- **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. It is counted in the newest picture that was really taken, and marks belong to the app in that one.
+- **ONSCREEN-034** [test]: The agent is told just before the person's words what this turn can use, as it is when the turn is given, and nothing in a turn that has no screen. It is never saved, and it fits in what a message is measured at.
+- **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it.
+- **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
+  Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
 
 ## Plan
 
@@ -540,6 +602,10 @@ that step's pull request, so that no rule is on main without its check.
   Before it counts as done, it is tried on a Mac in Mail, Safari, Chrome and Slack: a
   link is clicked at once, Tab and Escape answer a card and then work in the app
   again, Send waits, and a dialog that opens during the countdown stops it.
+- [ ] `panel` ONSCREEN-032 to 036: looking and pointing for a message written in
+  the panel. Before it counts as done, it is tried on a Mac: with the panel open
+  over another app, the mark lands on the right thing, the picture has no panel
+  in it, and a turn without Screen Recording says what to allow.
 
 ## Adversarial review
 

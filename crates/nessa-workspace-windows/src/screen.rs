@@ -20,6 +20,7 @@ pub enum ScreenAction {
         reply: Option<CardReply>,
     },
     Click(Click),
+    Look,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +44,7 @@ pub struct ScreenSpot {
 impl ScreenAction {
     pub fn letters(&self) -> usize {
         match self {
-            Self::Read => 0,
+            Self::Read | Self::Look => 0,
             Self::Type { text, .. } => text.chars().count(),
             Self::Click(click) => click.reason().chars().count(),
             Self::Show {
@@ -69,6 +70,7 @@ impl ScreenAction {
             Self::Type { .. } => "type",
             Self::Show { .. } => "show",
             Self::Click(_) => "click",
+            Self::Look => "look",
         }
     }
 }
@@ -98,11 +100,19 @@ pub struct ScreenField {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenPicture {
+    pub digest: String,
+    pub media_type: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenAnswer {
     Read(ScreenField),
     Typed(ScreenField),
     Shown,
     Clicked(ClickFound),
+    Looked(ScreenPicture),
     Refused {
         code: &'static str,
         found: Option<ClickFound>,
@@ -117,7 +127,7 @@ impl ScreenAnswer {
         match self {
             Self::Clicked(found) => Some(found),
             Self::Refused { found, .. } | Self::Unsure { found } => found.as_ref(),
-            Self::Read(_) | Self::Typed(_) | Self::Shown => None,
+            Self::Read(_) | Self::Typed(_) | Self::Shown | Self::Looked(_) => None,
         }
     }
 }

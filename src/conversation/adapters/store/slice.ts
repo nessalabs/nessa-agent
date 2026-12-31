@@ -18,6 +18,7 @@ import {
   type PermissionTarget,
   type QuestionTarget,
   type QuestionChoice,
+  type SessionScreen,
 } from "@nessa/client/internal"
 import {
   type ApprovalMode,
@@ -126,7 +127,7 @@ export type SendDraftArg = {
   refused?: () => void
   answersAsk?: string
   press?: ViewPress
-  screen?: { readonly app: string }
+  screen?: SessionScreen
   connected?: boolean
 }
 

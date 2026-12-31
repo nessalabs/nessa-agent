@@ -371,7 +371,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
             "set_timer" => super::super::view_tool::timer_checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
-            "read_field" | "type_text" | "show_card" | "click" => {
+            "read_field" | "type_text" | "show_card" | "click" | "look_at_screen" => {
                 super::super::screen_tools::checked(tool, arguments)
                     .map(|_| ())
                     .map_err(|refusal| refusal.code)
@@ -856,6 +856,7 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "type_text",
             "show_card",
             "click",
+            "look_at_screen",
             "read_changes",
             "set_change_guide",
             "list_artifacts",
@@ -886,7 +887,13 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
         .collect();
     assert_eq!(
         from_the_start,
-        ["ask_owner", "show_view", "set_timer", "show_card"]
+        [
+            "ask_owner",
+            "show_view",
+            "set_timer",
+            "show_card",
+            "look_at_screen"
+        ]
     );
     for tool in tools {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);

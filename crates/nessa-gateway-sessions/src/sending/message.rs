@@ -1,11 +1,11 @@
 use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SavedVersion, SessionArtifactReference, SessionBase,
-    SessionExpectedSelection, SessionSendParams, SessionStart, SessionViewPress,
-    SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
+    SessionExpectedSelection, SessionScreenReach, SessionSendParams, SessionStart,
+    SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
-    AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, SentFrom,
+    AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, ScreenReach, SentFrom,
     SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedScreen,
     SubmittedUpload,
 };
@@ -96,6 +96,10 @@ pub(super) fn sent(
         press: params.press.map(press).transpose()?,
         screen: params.screen.map(|screen| SubmittedScreen {
             app: screen.app,
+            reach: match screen.reach {
+                SessionScreenReach::Point => ScreenReach::Point,
+                SessionScreenReach::All => ScreenReach::All,
+            },
             connection,
         }),
     })

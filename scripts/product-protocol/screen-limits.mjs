@@ -31,6 +31,7 @@ const screenLimits = {
     MAX_ROW_CHARS: ["TripRow/text/maxLength"],
     MAX_NAME_CHARS: ["ScreenAction/name/maxLength", "ScreenClicked/name/maxLength"],
     MAX_REASON_CHARS: ["ScreenAction/reason/maxLength"],
+    MAX_PICTURE_BYTES: ["ScreenPicture/size/maximum"],
     MAX_TIME_CHARS: ["TripRow/time/maxLength", "TripRow/note/maxLength"],
   },
   u32: {
@@ -44,6 +45,7 @@ const screenLimits = {
 const hostScreenLimits = {
   usize: {
     MAX_CLICK_NAME_CHARS: screenLimits.usize.MAX_NAME_CHARS,
+    MAX_PICTURE_BYTES: screenLimits.usize.MAX_PICTURE_BYTES,
     MAX_FIELD_NAME_CHARS: ["ScreenField/app/maxLength", "SessionScreen/app/maxLength"],
     MAX_READ_CHARS: [
       "ScreenField/before/maxLength",

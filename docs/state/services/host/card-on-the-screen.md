@@ -98,7 +98,7 @@ stateDiagram-v2
     Step --> Step: Next on the last step / the first step
 ```
 
-The host notes which app the ask was made from when a new card comes, since the
+The host notes which app the newest picture shows when a new card comes, since the
 turn may be over while its card still shows. It compares that app with the one in
 front as it draws the card and on every tick. When they differ it draws the card without
 the marks and tells the panel, whose card forgets them. So a later step, a
@@ -114,6 +114,29 @@ go, so a drag that slips off neither starts the time nor loses the clicks.
 Next and Back name their card, like every other press. What a step shows is read
 from the drawing and the number of the step alone, so Back shows exactly what was
 there before.
+
+## A picture to point in
+
+A spot is a place in a picture, so a turn needs one before it can point. A hold
+brings its own, when Nessa may take one and the model takes pictures. A message written in the panel brings none, and its turn takes
+one when it wants to point. Either can take a newer one.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NoPicture: a message written in the panel is sent
+    [*] --> Pictured: an ask is said with the keys held, with its picture
+    [*] --> NoPicture: an ask is said with the keys held, without one
+    NoPicture --> NoPicture: a spot or a mark is asked for / refused, look first
+    NoPicture --> Looking: the agent looks
+    Pictured --> Looking: the agent looks
+    Looking --> Pictured: the picture was taken and kept / marks belong to the app in it
+    Looking --> NoPicture: it could not be, or another app came to the front meanwhile / look again
+```
+
+The panel's page keeps whether there is one. The host keeps which app it shows,
+and writes that down only once the picture was taken. The panel uploads the
+picture to the chat. The gateway reads it once for the agent and lets go of it.
+It lets a turn look once at a time, so no look takes away what another is reading.
 
 ## A card that asks about a click
 

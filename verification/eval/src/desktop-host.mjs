@@ -167,6 +167,12 @@ export function gatewayHost({
     })
     window.__fakeHostEmit(ASKED, null)
   })
+  const screenPicture = async () => {
+    const canvas = new OffscreenCanvas(64, 40)
+    canvas.getContext("2d").fillRect(0, 0, 32, 40)
+    const picture = await canvas.convertToBlob({ type: "image/jpeg" })
+    return picture.arrayBuffer()
+  }
   const screenRead = (turn, outcome) => {
     turn.given = { number: turn.given.number + 1, text: turn.field.text }
     return {
@@ -208,6 +214,12 @@ export function gatewayHost({
       screenTurns.delete(args.turn)
       return null
     }
+    if (command === "screen_open") {
+      if (!screenField) return null
+      screenTurns.set(args.turn, { field: null })
+      return { app: screenField.app, near: { x: 200, y: 100 } }
+    }
+    if (command === "screen_look") return turn ? screenPicture() : Promise.reject("over")
     const refused = (code) => ({ outcome: "refused", code })
     if (command === "screen_click_ended") return clickWaits.ended
     if (!turn) return refused("over")
@@ -242,11 +254,7 @@ export function gatewayHost({
         return Promise.resolve(asksWaiting[0] ?? null)
       case "ask_picture": {
         if (!waiting?.seen) return Promise.reject("failed")
-        const canvas = new OffscreenCanvas(64, 40)
-        canvas.getContext("2d").fillRect(0, 0, 32, 40)
-        return canvas
-          .convertToBlob({ type: "image/jpeg" })
-          .then((picture) => picture.arrayBuffer())
+        return screenPicture()
       }
       case "ask_taken":
         screenAsks.delete(args.id)

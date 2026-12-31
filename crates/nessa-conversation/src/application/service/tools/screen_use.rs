@@ -1,16 +1,24 @@
 use super::super::{ConversationError, ConversationService};
 use super::tool_names::SCREEN_TOOLS;
 use crate::application::{
-    AgentToolSource, NotAsked, ScreenAsks, ScreenClickRecord, ScreenTurn, ScreenUseAuditRecord,
+    AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ChatScreenOffers, HeldRange,
+    NotAsked, ScreenAsks, ScreenClickRecord, ScreenReach, ScreenTurn, ScreenUseAuditRecord,
     ScreenUseOutcome,
 };
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_engine::agent_execution::sessions::SessionManager;
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::OwnerAsk;
-use nessa_workspace_windows::{ClickFound, ScreenAction, ScreenAnswer, ScreenField};
+use nessa_workspace_windows::{
+    limits::MAX_PICTURE_BYTES, ClickFound, ScreenAction, ScreenAnswer, ScreenField, ScreenPicture,
+};
 use std::{sync::Arc, time::Duration};
 
+const NOT_PICTURED: &str = "not_pictured";
 pub const SCREEN_READ_TIMEOUT: Duration = Duration::from_secs(10);
 pub const SCREEN_TYPE_TIMEOUT: Duration = Duration::from_secs(30);
+pub const SCREEN_LOOK_TIMEOUT: Duration = Duration::from_secs(20);
 pub const SCREEN_CLICK_TIMEOUT: Duration = Duration::from_secs(55);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,6 +26,7 @@ pub enum ScreenUsed {
     Field(ScreenField),
     Shown,
     Clicked(ClickFound),
+    Looked { media_type: String, bytes: Vec<u8> },
 }
 
 #[derive(Debug)]
@@ -53,20 +62,74 @@ impl ConversationService {
             .map(|_| ())
     }
 
-    pub(super) fn screen_offered(
+    pub(in crate::application::service) fn bind_screen_offers(
+        &self,
+        id: &ConversationId,
+        manager: &SessionManager,
+    ) {
+        manager.bind_turn_offers(Arc::new(ChatScreenOffers {
+            asks: self.screen_asks(),
+            conversation: id.clone(),
+        }));
+    }
+
+    pub(super) fn screen_reach(
         &self,
         tool: &str,
         conversation: &ConversationId,
         execution: &str,
-    ) -> Option<bool> {
+    ) -> Option<ScreenReach> {
         let turn = ScreenTurn {
             conversation: conversation.clone(),
             execution: execution.to_owned(),
         };
         let asks = &self.inner.tools.screen_asks;
-        SCREEN_TOOLS
-            .contains(&tool)
-            .then(|| asks.offered(&turn).is_some())
+        let offered = SCREEN_TOOLS.contains(&tool).then(|| asks.offered(&turn));
+        offered.flatten().map(|screen| screen.reach)
+    }
+
+    async fn picture(
+        &self,
+        admitted: &AgentToolSource,
+        picture: ScreenPicture,
+    ) -> Option<ScreenUsed> {
+        let ScreenPicture {
+            digest,
+            media_type,
+            size,
+        } = picture;
+        let digest = Sha256Digest::parse(&digest).ok()?;
+        let file = PublishedFile::new(digest, MediaType::parse(&media_type).ok()?, size).ok()?;
+        let (chat, by) = (admitted.conversation(), admitted.caller());
+        let attachments = self.inner.attachments.as_ref()?;
+        let read = attachments.read_held_whole(HeldRange {
+            organization_id: by.organization_id.clone(),
+            principal_id: admitted.asked_of().as_str().to_owned(),
+            conversation_id: chat.clone(),
+            file: file.clone(),
+            offset: 0,
+            max_bytes: MAX_PICTURE_BYTES,
+        });
+        let bytes = nessa_timer::clock::timeout(SCREEN_READ_TIMEOUT, read).await;
+        if let Some(live) = self.live(chat).await {
+            let release = AttachmentRelease {
+                organization_id: by.organization_id,
+                conversation_id: chat.clone(),
+                cause: AttachmentReleaseCause::PictureSeen,
+                initiator_principal_id: by.principal_id,
+                initiator_surface_id: by.surface_id,
+                correlation_id: by.action_id,
+            };
+            let let_go = |file| async move { attachments.release_file(release, &file).await };
+            let session = live.agent.session();
+            if let Some(Err(error)) = session.release_unnamed(&file, let_go).await {
+                tracing::warn!(conversation = %chat, ?error, "a picture of the screen was not let go of");
+            }
+        }
+        bytes
+            .ok()?
+            .ok()
+            .map(|bytes| ScreenUsed::Looked { media_type, bytes })
     }
 
     pub async fn use_screen(
@@ -83,6 +146,7 @@ impl ConversationService {
             ScreenAction::Read | ScreenAction::Show { .. } => SCREEN_READ_TIMEOUT,
             ScreenAction::Type { .. } => SCREEN_TYPE_TIMEOUT,
             ScreenAction::Click(_) => SCREEN_CLICK_TIMEOUT,
+            ScreenAction::Look => SCREEN_LOOK_TIMEOUT,
         };
         let turn = ScreenTurn {
             conversation: admitted.conversation().clone(),
@@ -120,11 +184,17 @@ impl ConversationService {
             ScreenAction::Read => (Err(ScreenUseError::Refused("app_silent")), "app_silent"),
             ScreenAction::Show { .. } => (Err(ScreenUseError::NotSureShown), "not_shown"),
             ScreenAction::Click(_) => (Err(ScreenUseError::NotSureClicked), "unsure"),
+            ScreenAction::Look => (Err(ScreenUseError::Refused(NOT_PICTURED)), NOT_PICTURED),
         };
-        let (done, code) = match asks.ask(&turn, action) {
+        let looking = matches!(action, ScreenAction::Look).then(|| asks.look(&turn));
+        let asked = match looking.transpose() {
+            Ok(looking) => asks.ask(&turn, action).map(|answer| (answer, looking)),
+            Err(refused) => Err(refused),
+        };
+        let (done, code) = match asked {
             Err(NotAsked::Gone) => (Err(ScreenUseError::Refused("over")), "over"),
             Err(NotAsked::Busy) => (Err(ScreenUseError::Refused("busy")), "busy"),
-            Ok(answer) => match nessa_timer::clock::timeout(timeout, answer).await {
+            Ok((answer, _looking)) => match nessa_timer::clock::timeout(timeout, answer).await {
                 Ok(Ok(answer)) => {
                     let was_found = answer.found().cloned();
                     if let (Some(click), Some(found)) = (&mut record.click, was_found) {
@@ -140,6 +210,12 @@ impl ConversationService {
                         ScreenAnswer::Shown if wants == "show" => (Ok(ScreenUsed::Shown), ""),
                         ScreenAnswer::Clicked(found) if wants == "click" => {
                             (Ok(ScreenUsed::Clicked(found)), "")
+                        }
+                        ScreenAnswer::Looked(picture) if wants == "look" => {
+                            match self.picture(admitted, picture).await {
+                                Some(seen) => (Ok(seen), ""),
+                                None => lost,
+                            }
                         }
                         ScreenAnswer::Refused { code, found } => match found {
                             Some(found) if wants == "click" => {

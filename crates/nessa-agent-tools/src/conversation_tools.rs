@@ -30,10 +30,11 @@ use nessa_conversation::application::{
     HelperNotesEditInput, HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading,
     ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
-    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
-    OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, WAITS_FOR_PERSON,
+    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, LOOK_TOOL,
+    MAX_CHAT_READ_TURNS, MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS,
+    MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL,
+    PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL,
+    SHOW_VIEW_TOOL, WAITS_FOR_PERSON,
 };
 use nessa_conversation::timer::clock;
 use nessa_conversation_core::decision_helper::{
@@ -97,11 +98,12 @@ impl ConversationTools {
         let _ = self.artifacts.set(artifacts);
     }
 }
-const SHOWN_FROM_THE_START: [&str; 4] = [
+const SHOWN_FROM_THE_START: [&str; 5] = [
     ASK_OWNER_TOOL,
     SHOW_VIEW_TOOL,
     SET_TIMER_TOOL,
     SHOW_CARD_TOOL,
+    LOOK_TOOL,
 ];
 
 fn shown_from_the_start(mut tool: Value) -> Value {
@@ -634,10 +636,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Err(code) => failed(&code),
                 }
             } else if super::screen_tools::is_screen_tool(&tool) {
-                match super::screen_tools::run(service, source, call, tool, arguments, stop).await {
-                    Ok(value) => answer(value),
-                    Err(value) => failed_value(value),
-                }
+                super::screen_tools::run(service, source, call, tool, arguments, stop).await
             } else if super::post_tool::is_post_tool(&tool) {
                 match super::post_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
@@ -2463,7 +2462,7 @@ pub(super) fn answer(value: Value) -> Value {
 fn failed(code: &str) -> Value {
     failed_value(json!({"error":code}))
 }
-fn failed_value(value: Value) -> Value {
+pub(super) fn failed_value(value: Value) -> Value {
     json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":true})
 }
 async fn run_ask_owner(

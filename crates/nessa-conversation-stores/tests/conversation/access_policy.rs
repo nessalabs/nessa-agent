@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
     AccessAction, AgentBilling, AgentBillings, CompanionOf, OwnerAccess, PairedAccess, PairedParty,
-    PairedRefusal, ThreadAccess,
+    PairedRefusal, ScreenReach, ThreadAccess,
 };
 use crate::domain::Creation;
 use crate::domain::{
@@ -344,6 +344,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::PlanWrite
             | AccessAction::ViewShow
             | AccessAction::ScreenUse
+            | AccessAction::ScreenPoint
             | AccessAction::Post
             | AccessAction::AppRecordsRead
             | AccessAction::AppRecordsChange
@@ -5248,7 +5249,7 @@ fn spec_review_010_a_folder_choice_is_never_easy_for_the_voice_or_the_helper() {
 }
 
 #[test]
-fn spec_onscreen_007_only_the_owners_own_turn_from_a_hold_uses_the_screen() {
+fn spec_onscreen_007_032_only_the_owners_own_turn_reaches_the_screen_as_far_as_it_was_offered() {
     let policy = policy();
     let (org, elsewhere, owner, other) = (
         organization("org"),
@@ -5258,14 +5259,14 @@ fn spec_onscreen_007_only_the_owners_own_turn_from_a_hold_uses_the_screen() {
     );
     let live = conversation("org", "owner", false);
     let deleted = conversation("org", "owner", true);
-    let uses = |subject, chat: &_, screen_offered| {
+    let asks = |action, subject, chat: &_, screen_reach| {
         policy.evaluate(&AccessAsk {
             subject,
-            action: AccessAction::ScreenUse,
+            action,
             resource: AccessResource::of(chat),
             held: None,
             request: RequestShape {
-                screen_offered,
+                screen_reach,
                 ..RequestShape::default()
             },
             target: None,
@@ -5279,21 +5280,28 @@ fn spec_onscreen_007_only_the_owners_own_turn_from_a_hold_uses_the_screen() {
         is_helper: false,
     };
     let own = turn(&org, &owner, true);
-    assert_eq!(
-        allowed_by(&uses(own, &live, Some(true))),
-        Some(&["agent.use_screen".to_owned()][..])
-    );
-    for (subject, chat, offered) in [
-        (own, &live, Some(false)),
-        (own, &live, None),
-        (own, &deleted, Some(true)),
-        (turn(&org, &owner, false), &live, Some(true)),
-        (turn(&org, &other, true), &live, Some(true)),
-        (turn(&elsewhere, &owner, true), &live, Some(true)),
+    let (all, point) = (Some(ScreenReach::All), Some(ScreenReach::Point));
+    for (action, by) in [
+        (AccessAction::ScreenUse, "agent.use_screen"),
+        (AccessAction::ScreenPoint, "agent.point_on_screen"),
     ] {
-        assert!(
-            !allowed(&uses(subject, chat, offered)),
-            "{subject:?} {offered:?}"
+        assert_eq!(
+            allowed_by(&asks(action, own, &live, all)),
+            Some(&[by.to_owned()][..])
         );
+        let may_point = allowed(&asks(action, own, &live, point));
+        assert_eq!(may_point, action == AccessAction::ScreenPoint);
+        for (subject, chat, reach) in [
+            (own, &live, None),
+            (own, &deleted, all),
+            (turn(&org, &owner, false), &live, all),
+            (turn(&org, &other, true), &live, all),
+            (turn(&elsewhere, &owner, true), &live, all),
+        ] {
+            assert!(
+                !allowed(&asks(action, subject, chat, reach)),
+                "{action:?} {subject:?} {reach:?}"
+            );
+        }
     }
 }

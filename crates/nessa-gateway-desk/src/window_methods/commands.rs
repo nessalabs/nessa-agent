@@ -78,6 +78,7 @@ fn screen_action(action: ScreenAction) -> WireAction {
     };
     match action {
         ScreenAction::Read => bare(ScreenActionKind::Read),
+        ScreenAction::Look => bare(ScreenActionKind::Look),
         ScreenAction::Type {
             text,
             reading,

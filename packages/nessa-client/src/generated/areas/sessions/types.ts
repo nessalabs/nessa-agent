@@ -1999,10 +1999,16 @@ export interface SessionsListAllResult {
   /** Present when complete is false and another page can be asked. Absent when the pass is finished, or when this page cannot resume. */
   next?: SessionObserveCursor
 }
+/** Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does. */
+export const SessionScreenReach = { Point: "point", All: "all" } as const
+export type SessionScreenReach =
+  (typeof SessionScreenReach)[keyof typeof SessionScreenReach]
 /** The place on the person's screen a message was asked from. */
 export interface SessionScreen {
   /** The app that was in front, by its name. */
   app: string
+  /** How much of the screen the message lets the agent use. */
+  reach: SessionScreenReach
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {

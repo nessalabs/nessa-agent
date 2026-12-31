@@ -90,6 +90,7 @@ export { sha256Digest } from "./adapters/browser/sha256"
 export { AttachmentStagingError } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
 export {
+  type ConversationEffects,
   HeldFileReadError,
   type HeldFileReader,
   type HeldFileSaver,

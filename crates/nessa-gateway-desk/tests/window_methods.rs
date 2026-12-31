@@ -19,7 +19,7 @@ use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workspace_windows::{
     ClickBy, ClickFound, ClickKind, OpenPlace, PublishedWindow, ScreenAnswer, ScreenField,
-    ScreenTold, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
+    ScreenPicture, ScreenTold, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
     WindowPublished, WindowSide, WindowView, WorkspaceWindow,
 };
 use serde_json::{json, Value};
@@ -483,6 +483,8 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         "app": "Mail", "reading": 2, "before": "See you ", "selected": "", "after": "",
         "isCut": false, "lines": "several",
     });
+    let digest = format!("sha256:{}", "a".repeat(64));
+    let picture = json!({ "digest": digest, "mediaType": "image/jpeg", "size": 9 });
     let with = |part: Value| {
         let mut answer = json!({ "requestId": "answer-1", "commandId": 7 });
         let part = part.as_object().unwrap().clone();
@@ -498,6 +500,11 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         json!({ "outcome": "clicked" }),
         json!({ "outcome": "clicked", "click": { "name": "Send", "kind": "changes" } }),
         json!({ "outcome": "shown", "click": { "name": "Send", "kind": "changes" } }),
+        json!({ "outcome": "looked" }),
+        json!({ "outcome": "shown", "picture": picture }),
+        json!({ "outcome": "looked", "picture": picture, "code": "over" }),
+        json!({ "outcome": "looked", "picture": { "digest": digest, "mediaType": "image/jpeg", "size": 2_000_001 } }),
+        json!({ "outcome": "looked", "picture": { "digest": digest, "mediaType": "image/png", "size": 9 } }),
     ] {
         let told = desk
             .refusal("window.answerScreen", with(part.clone()))
@@ -535,6 +542,14 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
             ScreenAnswer::Unsure { found: None },
         ),
         (json!({ "outcome": "shown" }), ScreenAnswer::Shown),
+        (
+            json!({ "outcome": "looked", "picture": picture }),
+            ScreenAnswer::Looked(ScreenPicture {
+                digest: digest.clone(),
+                media_type: "image/jpeg".into(),
+                size: 9,
+            }),
+        ),
         (
             json!({ "outcome": "clicked", "click": { "name": "Send", "kind": "changes", "by": "person" } }),
             ScreenAnswer::Clicked(ClickFound {

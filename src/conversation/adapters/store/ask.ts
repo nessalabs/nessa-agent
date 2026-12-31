@@ -1,5 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit"
 
+import type { SessionScreen } from "@nessa/client/internal"
+
 import { SubmissionRefusedError } from "../../application/ports"
 import type { AttachmentResource, MessagePart } from "../../model"
 import {
@@ -25,7 +27,7 @@ export interface AskPicture {
 
 export interface AskScreen {
   readonly app: string
-  begin(turn: string, serverId: string): Promise<void>
+  begin(turn: string, serverId: string, isPictured: boolean): Promise<void>
   over(turn: string): Promise<void>
 }
 
@@ -161,7 +163,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
     const { screen } = ask
-    if (screen) await screen.begin(executionId, serverId)
+    if (screen) await screen.begin(executionId, serverId, image.length > 0)
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -170,7 +172,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         besideDraft: true,
         leavesAsks: true,
         executionId,
-        ...(screen ? { screen: { app: screen.app } } : {}),
+        ...(screen ? { screen: { app: screen.app, reach: "all" } } : {}),
         refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),
@@ -198,7 +200,7 @@ export interface AnswerAskArg {
   readonly askId: string
   readonly label: string
   readonly executionId: string
-  readonly screen: { readonly app: string } | null
+  readonly screen: SessionScreen | null
   readonly connected: boolean
 }
 
@@ -206,7 +208,7 @@ export interface ReplyArg {
   readonly serverId: string
   readonly text: string
   readonly executionId: string
-  readonly screen: { readonly app: string } | null
+  readonly screen: SessionScreen | null
   readonly connected: boolean
 }
 
