@@ -58,7 +58,10 @@ button.work-card-standing:focus-visible {
 
 .work-card-acts {
   display: flex;
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-inline-start: auto;
 }
