@@ -71,6 +71,30 @@ fn spec_owndata_002_an_absolute_address() {
             "DB=\"file:/copies/one two/${B:-${C:-dev}}.db\"",
         ),
         (
+            "DB='${A:-${B:-/home/sam}/my app/dev.db}'",
+            "DB='${A:-/copies/one two/dev.db}'",
+        ),
+        (
+            "DB='${A:-/home/sam/${B:-my app}/dev.db}'",
+            "DB='${A:-/copies/one two/dev.db}'",
+        ),
+        (
+            "DB='${A:-${B:-/home/sam}/my app}/dev.db'",
+            "DB='${A:-/copies/one two}/dev.db'",
+        ),
+        (
+            "R='/home/sam/my app'\nDB='file:${R:?not set}/dev.db'",
+            "R='/home/sam/my app'\nDB='file:/copies/one two/dev.db'",
+        ),
+        (
+            "R='/home/sam/my app'\nDB='${R:+file:$R/dev.db}'",
+            "R='/home/sam/my app'\nDB='${R:+file:/copies/one two/dev.db}'",
+        ),
+        (
+            "DB='file:${X:+x}${Y:-/home/sam}/my app/dev.db'",
+            "DB='file:${X:+x}/copies/one two/dev.db'",
+        ),
+        (
             "ALL='a.db;/home/sam/my app/b.db'",
             "ALL='a.db;/copies/one two/b.db'",
         ),

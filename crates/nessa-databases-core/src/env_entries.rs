@@ -213,7 +213,7 @@ fn in_letters(text: &str, picked: &Picked<'_>) -> Option<String> {
 pub(crate) struct Letter {
     pub(crate) is: char,
     pub(crate) written: Range<usize>,
-    pub(crate) within: Option<Range<usize>>,
+    pub(crate) within: Vec<Range<usize>>,
 }
 
 pub(crate) fn is_before_a_path(letter: char) -> bool {
@@ -239,17 +239,17 @@ pub(crate) fn is_before_a_path(letter: char) -> bool {
 
 pub(crate) fn spelled_out(text: &str, picked: &Picked<'_>) -> Option<Vec<Letter>> {
     let mut letters = Vec::with_capacity(text.len());
-    spell_out(text, (0, 0), None, picked, &mut letters).then_some(letters)
+    spell_out(text, 0, &[], picked, &mut letters).then_some(letters)
 }
 
 fn spell_out(
     text: &str,
-    (from, depth): (usize, usize),
-    within: Option<&Range<usize>>,
+    from: usize,
+    within: &[Range<usize>],
     picked: &Picked<'_>,
     letters: &mut Vec<Letter>,
 ) -> bool {
-    if depth > DEEPEST {
+    if within.len() > DEEPEST {
         return false;
     }
     let value = |name: &str| picked.get(name).copied().flatten();
@@ -261,15 +261,16 @@ fn spell_out(
         if let Some(Named {
             name,
             length,
-            another: Some(another),
+            another: Some(Another { when_set, text }),
         }) = &named
         {
-            if value(name).is_none() {
-                let whole = from + at..from + at + 1 + length;
-                let within = within.unwrap_or(&whole);
-                let begins = from + at + 1 + another.start;
-                let another = &rest[1..][another.clone()];
-                if !spell_out(another, (begins, depth + 1), Some(within), picked, letters) {
+            let is_set = value(name).is_some_and(|value| !value.is_empty());
+            if !is_set || *when_set {
+                let mut within = within.to_vec();
+                within.push(from + at..from + at + 1 + length);
+                let begins = from + at + 1 + text.start;
+                let another = &rest[1..][text.clone()];
+                if is_set == *when_set && !spell_out(another, begins, &within, picked, letters) {
                     return false;
                 }
                 at += 1 + length;
@@ -293,7 +294,7 @@ fn spell_out(
         letters.extend(value.chars().map(|is| Letter {
             is,
             written: written.clone(),
-            within: within.cloned(),
+            within: within.to_vec(),
         }));
         at += length;
         if letters.len() > MOST_LETTERS {
@@ -303,10 +304,15 @@ fn spell_out(
     true
 }
 
+struct Another {
+    when_set: bool,
+    text: Range<usize>,
+}
+
 pub(crate) struct Named<'a> {
     pub(crate) name: &'a str,
     length: usize,
-    another: Option<Range<usize>>,
+    another: Option<Another>,
 }
 
 pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
@@ -323,10 +329,17 @@ pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
         (name.len() + 2, None)
     } else {
         let sign = after.strip_prefix(':').unwrap_or(after);
-        sign.strip_prefix(['-', '=', '+'])?;
+        let kind = sign.chars().next()?;
+        if !matches!(kind, '-' | '=' | '+' | '?') {
+            return None;
+        }
         let begins = 1 + name.len() + after.len() - sign.len() + 1;
         let ends = begins + closes(&rest[begins..])?;
-        (ends + 1, Some(begins..ends))
+        let another = Another {
+            when_set: kind == '+',
+            text: begins..ends,
+        };
+        (ends + 1, (kind != '?').then_some(another))
     };
     Some(Named {
         name,
@@ -337,7 +350,8 @@ pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
 
 fn closes(text: &str) -> Option<usize> {
     let mut open = 0;
-    text.char_indices().find_map(|(at, letter)| {
+    let mut letters = text.char_indices().take(MOST_BYTES_OF_A_VALUE);
+    letters.find_map(|(at, letter)| {
         match letter {
             '}' if open == 0 => return Some(at),
             '}' => open -= 1,

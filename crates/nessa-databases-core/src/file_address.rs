@@ -46,6 +46,9 @@ pub fn with_files_elsewhere(
             left = left.checked_sub(1)?;
         }
         known.goes_by(&entry);
+        if open_braces(&value) != open_braces(entry.value) {
+            return None;
+        }
         let new = quote.filter(|_| entry.quote.is_none()).map(String::from);
         if new.is_some() && value.contains('"') {
             return None;
@@ -150,33 +153,41 @@ fn replaced(letters: &[Letter], path: Range<usize>, now: &str) -> Found {
     let stays = (0..=same_ending.count()).rev().find(stays).unwrap_or(0);
     let path = path.start..path.end - stays;
     let changes = now.chars().count() - stays;
-    let start_of_now: String = now.chars().take(changes).collect();
-    let within = &letters[path.start].within;
-    let crosses = letters[path.clone()]
-        .iter()
-        .any(|letter| letter.within != *within);
-    if crosses {
-        let whole = |letter: &Letter| Letter {
-            is: letter.is,
-            written: letter.within.as_ref().unwrap_or(&letter.written).clone(),
-            within: None,
-        };
-        let letters: Vec<_> = letters.iter().map(whole).collect();
-        return replaced(&letters, path.start..path.end + stays, now);
-    }
-    let now = start_of_now;
+    let now: String = now.chars().take(changes).collect();
 
-    let (first, last) = (&letters[path.start].written, &letters[path.end - 1].written);
-    let of = |part: &[Letter], written: &Range<usize>| -> String {
-        let same = part.iter().filter(|letter| letter.written == *written);
-        same.map(|letter| letter.is).collect()
+    let changed = &letters[path.clone()];
+    let mut written = changed[0].written.start..changed[changed.len() - 1].written.end;
+    let crossed = |written: &Range<usize>| {
+        let mut around = changed.iter().flat_map(|letter| &letter.within);
+        let is_cut = |one: &&Range<usize>| {
+            let holds = one.start <= written.start && written.end <= one.end;
+            let is_held = written.start <= one.start && one.end <= written.end;
+            !holds && !is_held
+        };
+        around.find(is_cut).cloned()
     };
-    let before = of(&letters[..path.start], first);
-    let after = of(&letters[path.end..], last);
-    Found {
-        written: first.start..last.end,
-        now: format!("{before}{now}{after}"),
+    while let Some(one) = crossed(&written) {
+        written = written.start.min(one.start)..written.end.max(one.end);
     }
+    let text = |letters: &mut dyn Iterator<Item = &Letter>| -> String {
+        letters.map(|letter| letter.is).collect()
+    };
+    let is_within = |letter: &&Letter| {
+        written.start <= letter.written.start && letter.written.end <= written.end
+    };
+    let before = text(&mut letters[..path.start].iter().filter(is_within));
+    let after = text(&mut letters[path.end..].iter().filter(is_within));
+    Found {
+        now: format!("{before}{now}{after}"),
+        written,
+    }
+}
+
+fn open_braces(value: &str) -> usize {
+    value
+        .matches("${")
+        .count()
+        .abs_diff(value.matches('}').count())
 }
 
 fn without_codes(path: &str) -> Option<String> {
