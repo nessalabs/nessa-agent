@@ -506,6 +506,10 @@ pub fn open_temporary_beneath(root: &Path, relative: &Path) -> io::Result<File> 
 pub fn sync_directory(_: &Path) -> io::Result<()> {
     Ok(())
 }
+pub fn sync_tree(root: &Path) -> io::Result<()> {
+    verify_directory(root)?;
+    sync_directory(root)
+}
 pub fn remove_file_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     let path = beneath(root, relative)?;
     check_parents(&path)?;

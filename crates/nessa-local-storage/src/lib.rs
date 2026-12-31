@@ -28,7 +28,7 @@ pub use folder_read::open_in_folder;
 pub use platform::{
     create_directory, create_directory_beneath, create_directory_exclusive, open, open_beneath,
     publish_new, remove_directory_beneath, remove_file_beneath, replace, replace_beneath,
-    sync_directory, sync_directory_beneath, verify_directory, verify_file,
+    sync_directory, sync_directory_beneath, sync_tree, verify_directory, verify_file,
 };
 #[cfg(windows)]
 pub use platform::{
@@ -42,8 +42,7 @@ pub use platform::{
 };
 #[cfg(unix)]
 pub use platform::{
-    create_private_directory_path, create_shared_directory_path, sync_tree,
-    verify_shared_directory_file,
+    create_private_directory_path, create_shared_directory_path, verify_shared_directory_file,
 };
 pub use retained_directory::{
     PrivateDirectory, PrivateDirectoryEntries, PrivateDirectoryEntry, PrivateDirectoryTempFile,
