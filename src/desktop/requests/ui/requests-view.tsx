@@ -190,13 +190,18 @@ function OpenRequest({ page, did, sheet, id }: OfOpen) {
             </button>
           }
         >
-          Can’t look for changes. {refusalWords(page.notFound)}
+          Can’t look for {page.found ? "changes" : "the project’s requests"}.{" "}
+          {refusalWords(page.notFound)}
         </Told>
       ) : null}
       {says === "gone" ? <Told>This request isn’t in the files any more.</Told> : null}
       {unread && says !== "gone" ? (
         <Told act={readAgain("Try again")}>
           Can’t read the file’s text. {refusalWords(unread)}
+        </Told>
+      ) : says === "not_listed" ? (
+        <Told act={readAgain("Use the file’s")}>
+          There is no room for this request in the list, so changes to it don’t show.
         </Told>
       ) : says === "other" ? (
         <Told act={readAgain("Use the file’s")}>The file has changed.</Told>

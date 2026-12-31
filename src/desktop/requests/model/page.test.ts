@@ -425,3 +425,35 @@ it("[APITEST-006|test|every-order] reads the open request again when the file no
   const shorter = told(requestsPage(refused, { did: "look" }), "find", found({ a: 2 }))
   expect(isAsking(shorter, "text", "a")).toBe(true)
 })
+
+it("[APITEST-006|test|every-order] does not call a request gone that a list only has no room for", () => {
+  const opened = told(newPage, "find", found(start))
+  const read = told(opened, "text", { told: "text", text: written("a", 1), mark: "1" })
+  const sent = requestsPage(read, { did: "send", id: "a", text: written("a", 1) })
+  const answered = told(sent, "send", answerTo("a", written("a", 1)))
+  const partial: Told = {
+    told: "found",
+    found: { requests: [listed("b", 1)], hasMore: true, ports: [] },
+  }
+  const looked = told(requestsPage(answered, { did: "look" }), "find", partial)
+  expect(fileSays(looked, "a")).toBe("not_listed")
+  const left = requestsPage(looked, { did: "pick", id: "b" })
+  expect(sheetOf(left, "a")?.outcome).toBeDefined()
+  const again = requestsPage(looked, { did: "read_again" })
+  const kept = told(again, "text", { told: "text", text: written("a", 2), mark: "2" })
+  expect(sheetOf(kept)?.text).toEqual(written("a", 2))
+  expect(kept.asking).toEqual([])
+  const gone = told(again, "text", { told: "unread", why: "gone" })
+  expect(fileSays(gone, "a")).toBe("gone")
+})
+
+it("[APITEST-006|test|every-order] starts a request to the port that answers while the files can't be read", () => {
+  const late: Told = { told: "not_found", why: "busy", ports: [5173] }
+  const page = told(newPage, "find", late)
+  expect(page.notFound).toBe("busy")
+  expect(sheetOf(page)?.text?.address).toBe("http://localhost:5173/")
+  const next = told(requestsPage(page, { did: "look" }), "find", found(start))
+  expect(next.open).toBe(ownRequest)
+  expect(listedNow(next).map(({ id }) => id)).toEqual(["a", "b", ownRequest])
+  expect(told(newPage, "find", { told: "not_found", why: "busy" }).open).toBeUndefined()
+})

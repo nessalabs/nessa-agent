@@ -100,10 +100,16 @@ export const isTyped = ({ read, text }: Sheet) =>
 const isInFiles = ({ found }: Page, id: string) =>
   id === ownRequest || found?.requests.some((one) => one.id === id) === true
 
-export const fileSays = (page: Page, id: string): "same" | "other" | "gone" => {
+export const fileSays = (
+  page: Page,
+  id: string,
+): "same" | "other" | "gone" | "not_listed" => {
   if (id === ownRequest) return "same"
   const now = page.found?.requests.find((one) => one.id === id)
-  if (now === undefined) return "gone"
+  if (now === undefined) {
+    const isPartial = page.found?.hasMore && sheetOf(page, id)?.unread !== "gone"
+    return isPartial ? "not_listed" : "gone"
+  }
   return now.mark === sheetOf(page, id)?.listed.mark ? "same" : "other"
 }
 
@@ -141,7 +147,7 @@ const stopsReading = (page: Page, id: string): Page => ({
 
 const isLeft = (page: Page, id: string, sheet: Sheet) => {
   if (id === page.open || isTyped(sheet) || isAsking(page, "send", id)) return true
-  return sheet.outcome !== undefined && isInFiles(page, id)
+  return sheet.outcome !== undefined && fileSays(page, id) !== "gone"
 }
 
 const cleared = (page: Page): Page => ({
@@ -186,9 +192,9 @@ const opens = (page: Page, id: string): Page => {
   return reads(withSheet(next, id, { listed }), id)
 }
 
-const writesOwn = (page: Page): Page => {
+const writesOwn = (page: Page, ports = page.found?.ports ?? []): Page => {
   if (sheetOf(page, ownRequest)) return cleared({ ...page, open: ownRequest })
-  const text = ownFirst(page.found?.ports ?? [])
+  const text = ownFirst(ports)
   const { method, address } = text
   const listed = { id: ownRequest, method, address, mark: "" }
   return withSheet(cleared({ ...page, open: ownRequest }), ownRequest, { listed, text })
@@ -200,7 +206,12 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
     asking: page.asking.filter(({ ask }) => ask !== asked.ask),
   }
   if (asked.about === "find") {
-    if (told.told === "not_found") return { ...now, notFound: told.why }
+    if (told.told === "not_found") {
+      const next = { ...now, notFound: told.why }
+      return next.open === undefined && told.ports && told.ports.length > 0
+        ? writesOwn(next, told.ports)
+        : next
+    }
     if (told.told !== "found") return page
     const next = readsWhatChanged(settled(cleared({ ...now, found: told.found })))
     if (next.open !== undefined) return next
@@ -220,7 +231,8 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
         read: text,
         text,
       })
-      return fileSays(next, asked.id) === "same" ? next : looks(next)
+      const says = fileSays(next, asked.id)
+      return says === "same" || says === "not_listed" ? next : looks(next)
     }
     if (told.told !== "unread") return page
     const next = settled(withSheet(now, asked.id, { ...sheet, unread: told.why }))
