@@ -282,7 +282,21 @@ impl Shared {
         }
     }
 
-    fn received(&self, message: ToNessa) {
+    fn on_current(&self, generation: u64, change: impl FnOnce(&Connection)) {
+        let connection = self.connection();
+        match connection
+            .as_ref()
+            .filter(|current| current.generation == generation)
+        {
+            Some(current) => change(current),
+            None => tracing::info!(
+                target: "nessa.launch",
+                "an older link to Nessa Panel spoke of starting it again; not counted"
+            ),
+        }
+    }
+
+    fn received(&self, generation: u64, message: ToNessa) {
         match message {
             ToNessa::Answer { id, answer } => {
                 if let Some(pending) = self.pending().remove(&id) {
@@ -303,17 +317,17 @@ impl Shared {
                     );
                     return;
                 }
-                self.replace(showing);
-                if let Some(connection) = self.connection().as_ref() {
+                self.on_current(generation, |connection| {
+                    self.replace(showing);
                     let _ = connection.outbox.send(ToPanel::Leave { why });
-                }
+                });
             }
             ToNessa::Stays => {
                 tracing::info!(
                     target: "nessa.launch",
                     "Nessa Panel is in use again and stays for now"
                 );
-                *self.replacing() = None;
+                self.on_current(generation, |_| *self.replacing() = None);
             }
             other => self.host.received(other),
         }
@@ -515,7 +529,7 @@ impl Shared {
                 let Some(shared) = shared.upgrade() else {
                     return;
                 };
-                shared.received(message);
+                shared.received(generation, message);
             }
             if let Some(shared) = shared.upgrade() {
                 shared.closed(generation);

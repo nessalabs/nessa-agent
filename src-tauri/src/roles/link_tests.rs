@@ -80,9 +80,8 @@ struct Network {
 }
 
 fn pair() -> (LinkStream, LinkStream) {
-    let (near, far) = tokio::io::duplex(64 * 1024);
-    let (near_reader, near_writer) = tokio::io::split(near);
-    let (far_reader, far_writer) = tokio::io::split(far);
+    let (near_reader, far_writer) = tokio::io::duplex(64 * 1024);
+    let (far_reader, near_writer) = tokio::io::duplex(64 * 1024);
     (
         LinkStream {
             reader: Box::new(BufReader::new(near_reader)),
@@ -495,6 +494,40 @@ async fn spec_panelapp_012_a_panel_in_use_stays_linked_until_it_is_free() {
     host.asking.store(false, Ordering::SeqCst);
     panel.start_again_when_free();
     eventually(|| host.left.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_an_older_link_does_not_replace_the_panel_on_a_newer_one() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut older = accepted.recv().await.unwrap();
+    act_as_panel(&mut older).await;
+    let LinkStream { reader, mut writer } = older;
+    drop(reader);
+    let mut newer = nessa_timer::clock::timeout(WAIT, async {
+        loop {
+            nessa.publish();
+            nessa_timer::clock::sleep(Duration::from_millis(10)).await;
+            if let Ok(stream) = accepted.try_recv() {
+                return stream;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    act_as_panel(&mut newer).await;
+    let _: ToPanel = read_line(&mut newer.reader).await.unwrap().unwrap();
+
+    write_line(&mut writer, &REOPEN).await.unwrap();
+    nessa_timer::clock::sleep(Duration::from_millis(100)).await;
+    nessa.publish();
+    let told: ToPanel = read_line(&mut newer.reader).await.unwrap().unwrap();
+    assert!(matches!(told, ToPanel::State { .. }), "{told:?}");
+    drop((newer, writer, accepted));
+    nessa_timer::clock::sleep(Duration::from_millis(100)).await;
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
