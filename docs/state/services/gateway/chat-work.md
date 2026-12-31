@@ -57,8 +57,9 @@ stateDiagram-v2
     Written --> Saved: somebody else moved the target, at most three tries
 ```
 
-The chat does not add while a turn runs in it or in a thread that shares its copy, and
-no turn starts in any of them until it is done. None of them is deleted or moved to
+The chat does not add while a turn runs in it, in a thread that shares its copy, or in
+the folder of the chat that started it, where the work of a thread goes. No turn starts in
+any of them until it is done. None of them is deleted or moved to
 another machine meanwhile either: Nessa reads who asks, whether the chat still stands and
 where it works again once it holds them all. One chat adds at a time in a repository.
 

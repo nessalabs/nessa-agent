@@ -623,6 +623,12 @@
       "permission": "projects.change",
       "right": "projects.change"
     },
+    "projects.setOwnBranches": {
+      "area": "sessions",
+      "client": "projects.setOwnBranches",
+      "permission": "projects.change",
+      "right": null
+    },
     "projects.setDefaults": {
       "area": "sessions",
       "client": "projects.setDefaults",

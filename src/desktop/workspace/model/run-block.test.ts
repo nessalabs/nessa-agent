@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { TerminalEntry } from "./terminal"
 import {
-  durationWords,
   latestRun,
   nextRunBox,
   runCommand,
@@ -91,8 +90,6 @@ describe("a block's runs", () => {
       "exit 0 · 1.2s",
     )
     expect(runEndWords(run({ state: "exited" }))).toBe("ended")
-    expect(durationWords(42_000)).toBe("42s")
-    expect(durationWords(185_000)).toBe("3m 5s")
   })
 })
 

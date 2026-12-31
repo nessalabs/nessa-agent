@@ -102,6 +102,7 @@ export type AreaShapeName =
   | "ProjectsSetCoordinatorResult"
   | "ProjectsSetDefaultsResult"
   | "ProjectsSetHomeResult"
+  | "ProjectsSetOwnBranchesResult"
   | "ProjectsWriteFolderPackResult"
   | "PullGuidesGetResult"
   | "QuestionsReadResult"
@@ -411,7 +412,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreToolPolicySupport:
     '{"type":["string"],"enum":["unknown","unsupported_not_implemented","supported_at_permission_gate"]}',
   Project:
-    '{"type":["object"],"additionalProperties":false,"properties":{"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"name":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"folderMade":{"type":["boolean"]},"agent":{"type":["string","null"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"notes":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"coordinatorSessionId":{"type":["string","null"]},"coordinatorOn":{"type":["boolean"]},"place":{"$ref":"ProjectPlace"},"twinOf":{"anyOf":[{"$ref":"ProjectTwinOf"},{"type":["null"]}]}},"required":["projectId","name","folder","folderMade","agent","model","approvalMode","notes","createdAtMs","coordinatorSessionId","coordinatorOn","place","twinOf","owner"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"name":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"folderMade":{"type":["boolean"]},"agent":{"type":["string","null"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"notes":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"coordinatorSessionId":{"type":["string","null"]},"coordinatorOn":{"type":["boolean"]},"ownBranches":{"type":["boolean"]},"place":{"$ref":"ProjectPlace"},"twinOf":{"anyOf":[{"$ref":"ProjectTwinOf"},{"type":["null"]}]}},"required":["projectId","name","folder","folderMade","agent","model","approvalMode","notes","createdAtMs","coordinatorSessionId","coordinatorOn","ownBranches","place","twinOf","owner"]}',
   ProjectFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ProjectFilePath"},"kind":{"type":["string"],"enum":["folder","file"]},"size":{"type":["integer"],"minimum":0},"change":{"type":["string"],"enum":["added","modified","deleted"]}},"required":["path","kind"]}',
   ProjectFileMatch:
@@ -465,6 +466,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ProjectsSetDefaultsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsSetHomeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
+  ProjectsSetOwnBranchesResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsWriteFolderPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0,"maximum":67108864},"seeded":{"type":["boolean"]}},"required":["received","seeded"]}',
@@ -847,6 +850,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "projects.create": ["ProjectsCreateResult"],
   "projects.list": ["ProjectsListResult"],
   "projects.setCoordinator": ["ProjectsSetCoordinatorResult"],
+  "projects.setOwnBranches": ["ProjectsSetOwnBranchesResult"],
   "projects.setDefaults": ["ProjectsSetDefaultsResult"],
   "projects.setHome": ["ProjectsSetHomeResult"],
   "projects.packFolder": ["ProjectsPackFolderResult"],

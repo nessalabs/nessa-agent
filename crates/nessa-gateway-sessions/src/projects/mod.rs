@@ -15,7 +15,9 @@ use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, FolderPack, PlacedChannel, SeedChunk,
     SeedState,
 };
-use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin};
+use nessa_conversation::domain::{
+    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelSwitch, ChannelTwin,
+};
 use nessa_conversation::refused_channel;
 use nessa_gateway_frame::Routes;
 use nessa_issues::application::{SourceKind, SourceRefused, SourceView};
@@ -72,10 +74,11 @@ pub trait KeptProjects: Send + Sync {
         fit: FitIcon,
     ) -> Result<Option<ProjectIcon>, NotDone>;
 
-    async fn set_coordinator(
+    async fn set_switch(
         &self,
         by: &ConversationCaller,
         project: &ChannelId,
+        switch: ChannelSwitch,
         on: bool,
     ) -> Result<PlacedChannel, NotDone>;
 
@@ -181,6 +184,7 @@ impl ProjectsArea {
             .on::<nessa_contract_sessions::methods::ProjectsList, _>(&area)
             .on::<nessa_contract_sessions::methods::ProjectsGetIcon, _>(&area)
             .on::<nessa_contract_sessions::methods::ProjectsSetCoordinator, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsSetOwnBranches, _>(&area)
             .on::<nessa_contract_sessions::methods::ProjectsSetDefaults, _>(&area)
             .on::<nessa_contract_sessions::methods::ProjectsSetHome, _>(&area)
             .on::<nessa_contract_sessions::methods::ProjectsPackFolder, _>(&area)

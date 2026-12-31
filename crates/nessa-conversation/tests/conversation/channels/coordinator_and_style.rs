@@ -14,7 +14,12 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
         assert_eq!(
             fixture
                 .service
-                .set_channel_coordinator(&caller(who, "switch"), &id, false)
+                .set_channel_switch(
+                    &caller(who, "switch"),
+                    &id,
+                    crate::domain::ChannelSwitch::Coordinator,
+                    false
+                )
                 .await,
             Err(ChannelError::Forbidden),
             "{who} switched {id:?}"
@@ -22,21 +27,36 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
     }
     let same = fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), made.id(), true)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            made.id(),
+            crate::domain::ChannelSwitch::Coordinator,
+            true,
+        )
         .await
         .unwrap();
     assert_eq!(same, made);
     assert!(fixture.settings.records.lock().unwrap().is_empty());
     let off = fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), made.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            made.id(),
+            crate::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     assert!(!off.coordinator_on());
     assert_eq!(off.coordinator_id(), made.coordinator_id());
     let on = fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), made.id(), true)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            made.id(),
+            crate::domain::ChannelSwitch::Coordinator,
+            true,
+        )
         .await
         .unwrap();
     assert!(on.coordinator_on());
@@ -116,7 +136,12 @@ async fn a_channel_made_without_a_coordinator_keeps_one_ready_to_turn_on() {
     assert_eq!(again, made);
     let on = fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), made.id(), true)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            made.id(),
+            crate::domain::ChannelSwitch::Coordinator,
+            true,
+        )
         .await
         .unwrap();
     assert!(on.coordinator_on());
@@ -135,7 +160,12 @@ async fn a_switch_that_cannot_be_recorded_is_refused_and_changes_nothing() {
     assert_eq!(
         fixture
             .service
-            .set_channel_coordinator(&caller("person", "switch"), made.id(), false)
+            .set_channel_switch(
+                &caller("person", "switch"),
+                made.id(),
+                crate::domain::ChannelSwitch::Coordinator,
+                false
+            )
             .await,
         Err(ChannelError::Unavailable)
     );
@@ -162,7 +192,12 @@ async fn a_coordinator_switch_that_cannot_be_recorded_is_refused_and_changes_not
     assert_eq!(
         fixture
             .service
-            .set_channel_coordinator(&caller("person", "switch"), made.id(), false)
+            .set_channel_switch(
+                &caller("person", "switch"),
+                made.id(),
+                crate::domain::ChannelSwitch::Coordinator,
+                false
+            )
             .await,
         Err(ChannelError::Unavailable)
     );

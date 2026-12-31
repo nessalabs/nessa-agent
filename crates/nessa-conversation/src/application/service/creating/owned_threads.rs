@@ -69,14 +69,14 @@ struct PreparationResources {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Preparation {
+pub(super) struct Preparation {
     organization: String,
     principal: String,
     surface: String,
     action: String,
-    agent: Option<String>,
+    pub(super) agent: Option<String>,
     model: Option<String>,
-    environment: Option<String>,
+    pub(super) environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -115,17 +115,14 @@ impl Preparation {
                 .map(ChannelId::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
-            begun_by: None,
-            fork: false,
-            side_of: None,
             effort: self
                 .effort
                 .clone()
                 .map(EffortLevel::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
-            base: None,
-            starts_with: None,
+            is_placed: true,
+            ..RequestedConversation::default()
         })
     }
 }
@@ -174,6 +171,7 @@ impl ConversationService {
             access: access.map(|mode| mode.as_str().to_owned()),
             effort: requested.effort.map(|level| level.as_str().to_owned()),
         };
+        let about = requested.about;
         let service = self.clone();
         let made = id.clone();
         let parent = source.conversation().clone();
@@ -181,14 +179,10 @@ impl ConversationService {
         let thread = made.clone();
         let ((receipt, replay), inherited) = nessa_telemetry::spawn(async move {
             let asked_by = parent.clone();
+            let _is_being_made = service.inner.records.creation().hold(&id);
+            service.starter_admits(&source, &caller).await?;
             service
-                .place_owned_thread(
-                    &parent,
-                    &id,
-                    &caller,
-                    preparation.environment.as_deref(),
-                    preparation.agent.as_deref(),
-                )
+                .place_owned_thread(&parent, &id, &caller, &preparation, about)
                 .await
                 .map_err(CreationFailure::Target)?;
             let prepared = match service
@@ -215,52 +209,6 @@ impl ConversationService {
         Ok(receipt)
     }
 
-    async fn place_owned_thread(
-        &self,
-        parent: &ConversationId,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-        place: Option<&str>,
-        agent: Option<&str>,
-    ) -> Result<(), ConversationError> {
-        let Some(place) = place.filter(|place| *place != "here") else {
-            return Ok(());
-        };
-        let (principal, surface) = (caller.principal_id.as_str(), &caller.surface_id);
-        if self.creation_spawned(principal, surface, &caller.action_id) {
-            return Ok(());
-        }
-        let (channel, _) = self.thread_start(parent).await?;
-        let channel = self.channel_for_creation(caller, channel.as_ref()).await?;
-        let agent = agent.map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput));
-        let agent = self.agent_to_start(agent.transpose()?, channel.as_ref())?;
-        let folder = match self.own_folder(parent)? {
-            None => self.start_folder(channel.as_ref()),
-            own => own,
-        };
-        self.place_on_a_machine(id, place, folder, agent, caller)
-            .await
-            .map(drop)
-    }
-
-    async fn withdraw_place(
-        &self,
-        parent: &ConversationId,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-    ) {
-        let Some(machines) = self.inner.environment.other_machines() else {
-            return;
-        };
-        let Ok(_admission) = self.agent_thread_admission(&[parent]).await else {
-            return;
-        };
-        let (principal, surface) = (caller.principal_id.as_str(), &caller.surface_id);
-        if !self.creation_spawned(principal, surface, &caller.action_id) {
-            machines.withdraw(id).await;
-        }
-    }
-
     pub(in crate::application::service) async fn thread_admission(
         &self,
         id: &ConversationId,
@@ -269,7 +217,7 @@ impl ConversationService {
         self.inner.records.thread_families().lock(&family).await
     }
 
-    async fn agent_thread_admission(
+    pub(super) async fn agent_thread_admission(
         &self,
         chats: &[&ConversationId],
     ) -> Result<Vec<OwnedMutexGuard<()>>, ConversationError> {
@@ -306,21 +254,7 @@ impl ConversationService {
             .ownership
             .as_ref()
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
-        let parent = self
-            .resolve(source.conversation(), &caller)
-            .await
-            .map_err(CreationFailure::Target)?;
-        if parent.agent.state().running().map(ExecutionId::as_str) != Some(source.execution()) {
-            return Err(CreationFailure::Target(ConversationError::Unavailable));
-        }
-        if self
-            .captured_stop_actor(source.conversation(), source.execution(), &caller)
-            .await
-            .map_err(CreationFailure::Target)?
-            .is_some()
-        {
-            return Err(CreationFailure::Target(ConversationError::Unavailable));
-        }
+        let (lifetime, replay) = self.starter_admits(&source, &caller).await?;
         let (channel, preset) = self
             .thread_start(source.conversation())
             .await
@@ -330,21 +264,6 @@ impl ConversationService {
             channel: channel.map(|channel| channel.as_str().to_owned()),
             ..preparation
         };
-        let session = conversation_session(source.conversation());
-        let lifetime = ownership
-            .coordinator
-            .active_lifetime_for_session(&session)
-            .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
-        let replay = self.creation_spawned(
-            caller.principal_id.as_str(),
-            &caller.surface_id,
-            &caller.action_id,
-        );
-        if let (Some(limit), false) = (ownership.live_threads, replay) {
-            if self.threads_at_work(ownership, &lifetime, limit).await >= limit {
-                return Err(CreationFailure::Target(ConversationError::ThreadLimit));
-            }
-        }
         let description = serde_json::to_string(&preparation)
             .map_err(|_| CreationFailure::Target(ConversationError::InvalidInput))?;
         let request = creation_request(
@@ -1340,7 +1259,7 @@ impl ConversationService {
         }
     }
 
-    async fn threads_at_work(
+    pub(super) async fn threads_at_work(
         &self,
         ownership: &Ownership,
         parent: &AgentLifetimeId,

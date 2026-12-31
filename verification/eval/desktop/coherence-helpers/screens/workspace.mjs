@@ -209,6 +209,27 @@ export const screens = [
     sources: ["src/desktop/workspace/ui/channel-settings/"],
   },
   {
+    name: "project-settings-new-branches",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "desktop-app")
+      await page.locator("[data-thread-branches]").waitFor()
+      const control = page.getByRole("switch", { name: "New branch for each task" })
+      await control.focus()
+      await page.keyboard.press("Space")
+      await page
+        .locator('[data-thread-branches] [role="switch"][aria-checked="false"]')
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/thread-branches.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "project-settings-who-does-what",
     page: "/desktop.html",
     ready: css.workspace,

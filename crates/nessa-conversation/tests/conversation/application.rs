@@ -5009,6 +5009,8 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                 side_of: None,
                 effort: None,
                 base: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         )
@@ -5135,6 +5137,8 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 side_of: None,
                 effort: None,
                 base: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         )
@@ -5266,6 +5270,8 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                     side_of: None,
                     effort: None,
                     base: None,
+                    about: None,
+                    is_placed: false,
                     starts_with: None,
                 },
             )
@@ -5418,6 +5424,8 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                     side_of: None,
                     effort: None,
                     base: None,
+                    about: None,
+                    is_placed: false,
                     starts_with: None,
                 },
             )
@@ -5498,6 +5506,8 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
                     side_of: None,
                     effort: None,
                     base: None,
+                    about: None,
+                    is_placed: false,
                     starts_with: None,
                 }
             )
@@ -5535,6 +5545,8 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
                 side_of: None,
                 effort: None,
                 base: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         )
@@ -5572,6 +5584,8 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                 side_of: None,
                 effort: None,
                 base: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         )
@@ -5595,6 +5609,8 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                     side_of: None,
                     effort: None,
                     base: None,
+                    about: None,
+                    is_placed: false,
                     starts_with: None,
                 },
             )
@@ -5890,6 +5906,8 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                 side_of: None,
                 effort: None,
                 base: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         ),

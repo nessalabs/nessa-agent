@@ -57,6 +57,7 @@ impl Copies {
                 branch: branch.into(),
                 own_copy,
             }),
+            about: None,
             who: "owner".into(),
         }
     }

@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{ExactVersion, PinnedStart, ReplyStyleStore, SavedStart};
 use crate::conversation_test_support::absolute;
-use crate::domain::{ReplyStyle, RoleStyles, StepPick, StepPicks, StyleRole};
+use crate::domain::{ChannelSwitch, ReplyStyle, RoleStyles, StepPick, StepPicks, StyleRole};
 
 fn store(directory: &Path) -> LocalChannelStore {
     let private = directory.join("conversations");
@@ -347,7 +347,7 @@ async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen
     assert!(original.coordinator_on());
     store.create(original.clone()).await.unwrap();
     let off = store
-        .set_coordinator_on(original.id(), false)
+        .set_switch(original.id(), ChannelSwitch::Coordinator, false)
         .await
         .unwrap()
         .unwrap();
@@ -359,7 +359,7 @@ async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen
     let kept = reopened.get(original.id()).await.unwrap().unwrap();
     assert!(!kept.coordinator_on());
     let on = reopened
-        .set_coordinator_on(original.id(), true)
+        .set_switch(original.id(), ChannelSwitch::Coordinator, true)
         .await
         .unwrap()
         .unwrap();
@@ -367,10 +367,35 @@ async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen
     assert_eq!(on.coordinator_id(), original.coordinator_id());
     let missing = made("absent", "none", 1);
     assert!(reopened
-        .set_coordinator_on(missing.id(), false)
+        .set_switch(missing.id(), ChannelSwitch::Coordinator, false)
         .await
         .unwrap()
         .is_none());
+}
+
+#[tokio::test]
+async fn spec_threadbranch_003_kept_with_the_project() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(directory.path());
+    let original = made("branches", "design", 1);
+    assert!(original.own_branches());
+    store.create(original.clone()).await.unwrap();
+    let switch = ChannelSwitch::OwnBranches;
+    let off = store
+        .set_switch(original.id(), switch, false)
+        .await
+        .unwrap();
+    assert!(!off.unwrap().own_branches());
+    drop(store);
+    let reopened =
+        LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
+    let kept = reopened.get(original.id()).await.unwrap().unwrap();
+    assert!(!kept.own_branches() && kept.coordinator_on());
+    let on = reopened
+        .set_switch(original.id(), switch, true)
+        .await
+        .unwrap();
+    assert_eq!(on.unwrap(), original);
 }
 
 #[tokio::test]

@@ -16,6 +16,7 @@ import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { ProjectAccessPage } from "./project-access-page"
 import { LinkedFoldersSetting } from "./linked-folders"
 import { ChannelModelControl } from "./project-model"
+import { OwnBranchesControl } from "./thread-branches"
 import { useStepAgents } from "./use-step-agents"
 import { WhereItRuns } from "./where-it-runs"
 import { WhoDoesWhatPage } from "./who-does-what-page"
@@ -149,6 +150,7 @@ export default function ChannelSettingsSheet({
               <Group>
                 {followsProfiles ? null : <ChannelModelControl channelId={channelId} />}
                 <IssueSourceSetting channelId={channelId} />
+                <OwnBranchesControl channelId={channelId} />
               </Group>
               <SettingsGroupSurface.Provider value="flat">
                 <Group title="Where it runs">
