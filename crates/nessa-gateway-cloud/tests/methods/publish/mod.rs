@@ -896,7 +896,7 @@ async fn spec_pagepub_014_an_agent_whose_turn_ended_after_the_answer_publishes_n
 }
 
 #[tokio::test]
-async fn another_admin_cannot_open_options_or_delete_a_colleagues_page() {
+async fn another_admin_cannot_open_options_and_owner_can_delete_after_artifact_removed() {
     let publishing = Publishing::new().await;
     let page = publishing.published().await;
     let colleague = signed_in("colleague");
@@ -913,6 +913,18 @@ async fn another_admin_cannot_open_options_or_delete_a_colleagues_page() {
         .await;
     assert_eq!(refused["error"]["code"], "page_role_too_low");
 
+    let open_search = json!({
+        "requestId": "request-open-search",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": false, "searchable": true },
+    });
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", open_search)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
     let close_options = json!({
         "requestId": "request-close-options",
         "pageId": page["summary"]["pageId"],
@@ -926,21 +938,24 @@ async fn another_admin_cannot_open_options_or_delete_a_colleagues_page() {
     assert!(closed["ok"].as_bool().unwrap(), "{closed}");
     let page = closed["payload"]["page"].clone();
 
-    let delete = on(&page, "request-delete");
-    let refused = publishing
-        .front
-        .answers(&colleague, "pages.delete", delete)
-        .await;
-    assert_eq!(refused["error"]["code"], "page_role_too_low");
-
     let down = publishing
         .front
         .answers(&colleague, "pages.unpublish", on(&page, "request-down"))
         .await;
     assert!(down["ok"].as_bool().unwrap(), "{down}");
+    let page = down["payload"]["page"].clone();
+
+    publishing
+        .held
+        .is_gone
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let deleted = publishing
+        .told("pages.delete", on(&page, "request-delete"))
+        .await;
+    assert_eq!(deleted["pageId"], page["summary"]["pageId"]);
 
     let audit = publishing.audit.0.lock().unwrap();
-    for operation in ["request-open-copies", "request-delete"] {
+    for operation in ["request-open-copies", "request-open-search"] {
         let records: Vec<_> = audit
             .iter()
             .filter(|record| record.operation == operation)

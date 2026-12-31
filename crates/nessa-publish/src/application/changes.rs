@@ -420,19 +420,16 @@ impl Pages {
         let act = PageAct::Delete;
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
-        let ended = self.delete_in_turn(caller, &session, ask, record).await;
+        let ended = self.delete_in_turn(&session, ask, record.is_some()).await;
         self.ended(&acting, ended, |()| After::default()).await
     }
 
     async fn delete_in_turn(
         &self,
-        caller: &Caller,
         session: &Session,
         ask: &ChangeAsk,
-        record: Option<PageRecord>,
+        known: bool,
     ) -> Result<(), PageProblem> {
-        self.may_change(caller, record.as_ref()).await?;
-        let known = record.is_some();
         let record = self
             .claim(&ask.request, ask.fresh(session, "delete", ()))
             .await?;
