@@ -746,6 +746,7 @@ pub(super) async fn product_state(
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     let bookmarks = super::bookmark_tools::compose(namespace);
+    let reminders = super::reminders::compose(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut project_tools = super::project_tools::ProjectTools::default();
     let bookmark_tools = super::bookmark_tools::BookmarkTools::new(bookmarks.clone());
@@ -1765,6 +1766,7 @@ pub(super) async fn product_state(
         &product,
         voice.as_ref().map(|voice| voice.calls.clone()),
         webhooks.clone(),
+        reminders.clone(),
     );
     product = product.with_areas(sessions);
     #[cfg(unix)]
@@ -1807,6 +1809,7 @@ pub(super) async fn product_state(
         terminal_host,
         webhooks.clone(),
         bookmarks.clone(),
+        reminders.clone(),
         project_tools,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
@@ -1849,6 +1852,9 @@ pub(super) async fn product_state(
             .and(work.follows)
             .and(Arc::new(nessa_gateway_desk::BookmarkFollows::new(
                 bookmarks,
+            )))
+            .and(Arc::new(nessa_gateway_desk::ReminderFollows::new(
+                reminders,
             )))
             .and(Arc::new(session_follows))
             .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(

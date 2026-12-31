@@ -21,6 +21,14 @@ import type {
   LocalPagesRequestResult,
   PreviewOpenResult,
   PreviewsOpenParams,
+  RemindersDeleteParams,
+  RemindersDeleteResult,
+  RemindersFollowParams,
+  RemindersFollowed,
+  RemindersListParams,
+  RemindersListResult,
+  RemindersSetParams,
+  RemindersSetResult,
   ServerHealthResult,
   TerminalResumeState,
   TerminalViewParams,
@@ -291,6 +299,29 @@ export interface AreaMethods {
       | "bookmarks_full"
       | "bookmark_folders_full"
   }
+  "reminders.list": {
+    params: RemindersListParams
+    result: RemindersListResult
+    errors: never
+  }
+  "reminders.follow": {
+    params: RemindersFollowParams
+    result: EmptyResult
+    change: RemindersFollowed
+    errors: "follow_limit_reached"
+  }
+  "reminders.set": {
+    params: Omit<RemindersSetParams, "requestId">
+    result: RemindersSetResult
+    requestId: true
+    errors: "reminder_session_not_found" | "reminders_full"
+  }
+  "reminders.delete": {
+    params: Omit<RemindersDeleteParams, "requestId">
+    result: RemindersDeleteResult
+    requestId: true
+    errors: never
+  }
 }
 
 export const areaMethodNames = {
@@ -334,6 +365,10 @@ export const areaMethodNames = {
   BookmarksList: "bookmarks.list",
   BookmarksFollow: "bookmarks.follow",
   BookmarksChange: "bookmarks.change",
+  RemindersList: "reminders.list",
+  RemindersFollow: "reminders.follow",
+  RemindersSet: "reminders.set",
+  RemindersDelete: "reminders.delete",
 } as const
 export const areaReadyMethods = [
   "connection.get",
@@ -375,6 +410,10 @@ export const areaReadyMethods = [
   "bookmarks.list",
   "bookmarks.follow",
   "bookmarks.change",
+  "reminders.list",
+  "reminders.follow",
+  "reminders.set",
+  "reminders.delete",
 ] as const
 export const areaMethodGrants = {
   "connection.authenticate": null,
@@ -417,4 +456,8 @@ export const areaMethodGrants = {
   "bookmarks.list": "window.read",
   "bookmarks.follow": "window.read",
   "bookmarks.change": "window.change",
+  "reminders.list": "window.read",
+  "reminders.follow": "window.read",
+  "reminders.set": "window.change",
+  "reminders.delete": "window.change",
 } as const

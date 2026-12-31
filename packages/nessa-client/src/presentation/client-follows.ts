@@ -14,6 +14,7 @@ import {
   type IssuesFollowed,
   type IssuesFollowParams,
   type PluginRecord,
+  type RemindersFollowed,
   type TurnFollowed,
   type WorkflowRun,
   type WorkflowRunsListResult,
@@ -86,6 +87,7 @@ export type ClientFollows = {
   }
   readonly window: {
     followBookmarks(options?: PictureOptions): Following<BookmarksFollowed>
+    followReminders(options?: PictureOptions): Following<RemindersFollowed>
   }
   readonly workflows: {
     followList(options?: PictureOptions): Following<WorkflowsListResult>
@@ -218,6 +220,16 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           params: {},
           read: (change) =>
             checkedChange("bookmarks.follow", change) as BookmarksFollowed,
+        },
+        options,
+      ),
+    followReminders: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.RemindersFollow,
+          params: {},
+          read: (change) =>
+            checkedChange("reminders.follow", change) as RemindersFollowed,
         },
         options,
       ),

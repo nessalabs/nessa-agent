@@ -1063,6 +1063,10 @@ const bounds = {
     schema.$defs.BookmarkItem.properties.url.maxLength,
     schema.$defs.BookmarkStep.properties.url.maxLength,
   ]),
+  maxReminders: agreeing("reminders", [
+    schema.$defs.RemindersListResult.properties.items.maxItems,
+    schema.$defs.RemindersFollowed.properties.items.maxItems,
+  ]),
   maxListedCredentials: schema.$defs.CredentialsListResult.properties.items.maxItems,
   maxListedDirectoryGrants: schema.$defs.FolderGrantsListResult.properties.items.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.items.maxItems,
@@ -1301,6 +1305,7 @@ for (const name of [
   "maxBookmarkIdCharacters",
   "maxBookmarkNameCharacters",
   "maxBookmarkAddressCharacters",
+  "maxReminders",
   "maxListedCredentials",
   "maxListedDirectoryGrants",
   "maxSharePage",

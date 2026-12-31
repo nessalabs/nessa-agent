@@ -251,6 +251,32 @@
         "bookmarks_full",
         "bookmark_folders_full"
       ]
+    },
+    "reminders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "reminders.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
+    "reminders.set": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-reminders-store/tests/reminders.rs::spec_reminders_004_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": ["reminder_session_not_found", "reminders_full"]
+    },
+    "reminders.delete": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-reminders-store/tests/reminders.rs::spec_reminders_004_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": []
     }
   },
   "errorDetails": {

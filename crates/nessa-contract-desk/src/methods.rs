@@ -47,6 +47,10 @@ pub mod names {
     pub const BOOKMARKS_LIST: &str = "bookmarks.list";
     pub const BOOKMARKS_FOLLOW: &str = "bookmarks.follow";
     pub const BOOKMARKS_CHANGE: &str = "bookmarks.change";
+    pub const REMINDERS_LIST: &str = "reminders.list";
+    pub const REMINDERS_FOLLOW: &str = "reminders.follow";
+    pub const REMINDERS_SET: &str = "reminders.set";
+    pub const REMINDERS_DELETE: &str = "reminders.delete";
     pub const ALL: &[&str] = &[
         CONNECTION_AUTHENTICATE,
         CONNECTION_GET,
@@ -88,6 +92,10 @@ pub mod names {
         BOOKMARKS_LIST,
         BOOKMARKS_FOLLOW,
         BOOKMARKS_CHANGE,
+        REMINDERS_LIST,
+        REMINDERS_FOLLOW,
+        REMINDERS_SET,
+        REMINDERS_DELETE,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -561,6 +569,48 @@ impl ErrorCode for BookmarksChangeError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemindersListError {}
+impl ErrorCode for RemindersListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemindersFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for RemindersFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemindersSetError {
+    ReminderSessionNotFound,
+    RemindersFull,
+}
+impl ErrorCode for RemindersSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ReminderSessionNotFound => "reminder_session_not_found",
+            Self::RemindersFull => "reminders_full",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemindersDeleteError {}
+impl ErrorCode for RemindersDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
 pub struct ConnectionAuthenticate;
 impl Method for ConnectionAuthenticate {
     const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
@@ -1000,4 +1050,48 @@ impl Method for BookmarksChange {
     type Params = shapes::BookmarksChangeParams;
     type Answer = shapes::BookmarksChangeResult;
     type Error = BookmarksChangeError;
+}
+pub struct RemindersList;
+impl Method for RemindersList {
+    const NAME: &'static str = names::REMINDERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RemindersListParams;
+    type Answer = shapes::RemindersListResult;
+    type Error = RemindersListError;
+}
+pub struct RemindersFollow;
+impl Method for RemindersFollow {
+    const NAME: &'static str = names::REMINDERS_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RemindersFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = RemindersFollowError;
+}
+pub struct RemindersSet;
+impl Method for RemindersSet {
+    const NAME: &'static str = names::REMINDERS_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RemindersSetParams;
+    type Answer = shapes::RemindersSetResult;
+    type Error = RemindersSetError;
+}
+pub struct RemindersDelete;
+impl Method for RemindersDelete {
+    const NAME: &'static str = names::REMINDERS_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RemindersDeleteParams;
+    type Answer = shapes::RemindersDeleteResult;
+    type Error = RemindersDeleteError;
 }

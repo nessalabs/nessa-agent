@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { Provider } from "react-redux"
+import { expect, it } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { DropdownMenu, DropdownMenuContent } from "../../ui/menu"
+import { RemindersProvider, sampleReminders, windowReminders } from "../../reminders"
+import { createToasts, ToastsProvider } from "../../toasts"
+import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
+import { fakeSource, settle, testIndex, testStore } from "../../workspace/testing"
+import { showProject } from "../adapters/store/project-tabs-commands"
+import { tabsOf } from "../adapters/store/places-slice"
+import { RemindItem, SetAsideHost } from "./set-aside"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+async function windowWithAChat() {
+  const index = testIndex()
+  const store = testStore(
+    fakeSource({
+      ...index,
+      channels: index.channels.map((each) => ({
+        ...each,
+        coordinatorConversationId: `lead-${each.id}`,
+        coordinatorOn: true,
+      })),
+    }),
+  )
+  await store.dispatch(loadWorkspace())
+  await settle()
+  const chat = store.getState().workspace.sessions.b
+  const toasts = createToasts({ now: () => 0, after: () => () => {} })
+  let ids = 0
+  const reminders = windowReminders({
+    port: sampleReminders("home"),
+    places: {
+      runsOn: (rawId) => ({ gatewayId: "home", rawId }),
+      knownAs: (_, rawId) => rawId,
+      onMoved: () => () => {},
+    },
+    newId: () => String(++ids),
+    after: () => () => {},
+    retryMs: 1,
+    raise: toasts.raise,
+  })
+  store.dispatch(showProject(chat.channelId))
+  await store.dispatch(openSession({ sessionId: chat.id }))
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  let now = new Date(2026, 11, 30, 15).getTime()
+  const draw = () =>
+    act(async () => {
+      root.render(
+        <Provider store={store}>
+          <ClockProvider key={now} now={() => now} elapsed={() => 0}>
+            <ToastsProvider toasts={toasts}>
+              <RemindersProvider store={reminders}>
+                <SetAsideHost />
+                <DropdownMenu open>
+                  <DropdownMenuContent>
+                    <RemindItem sessionId={chat.id} />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </RemindersProvider>
+            </ToastsProvider>
+          </ClockProvider>
+        </Provider>,
+      )
+      await settle()
+    })
+  await draw()
+  const item = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
+      each.textContent?.startsWith(name),
+    )
+  return {
+    chat,
+    store,
+    reminders,
+    toasts,
+    item,
+    hasTab: () =>
+      tabsOf(store.getState().issues.places, chat.channelId).tabs.some(
+        (tab) => tab.kind === "chat" && tab.sessionId === chat.id,
+      ),
+    later: async (ms: number) => {
+      now += ms
+      await draw()
+    },
+    choose: (name: string) =>
+      act(async () => {
+        const chosen = item(name)
+        if (!chosen) throw new Error(`no ${name}`)
+        chosen.focus()
+        chosen.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        )
+        await settle()
+      }),
+    end: async () => {
+      await act(async () => root.unmount())
+      host.remove()
+    },
+  }
+}
+
+it("[CHATREMIND-006|test|undo-brings-both-back] closes the chat's tab as it is set aside, and Undo brings back the tab and the reminder", async () => {
+  const opened = await windowWithAChat()
+  const { chat, reminders, toasts } = opened
+  expect(opened.hasTab()).toBe(true)
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  const tomorrow = new Date(2026, 11, 31, 9).getTime()
+  expect(reminders.view().get(chat.id)).toBe(tomorrow)
+  expect(opened.hasTab()).toBe(false)
+  const [notice] = toasts.state().toasts
+  expect(notice?.title).toBe("Set aside until Tomorrow, 9:00 AM")
+  await act(async () => {
+    notice?.action?.run()
+    await settle()
+  })
+  expect(reminders.view().size).toBe(0)
+  expect(opened.hasTab()).toBe(true)
+  expect(toasts.state().toasts).toEqual([])
+  await opened.end()
+})
+
+it("[CHATREMIND-007|test|one-card-until-opened] shows one card once a reminder is due, and opening the chat keeps the reminder", async () => {
+  const opened = await windowWithAChat()
+  const { chat, reminders, toasts } = opened
+  const titles = () => toasts.state().toasts.map(({ title }) => title)
+  await opened.choose("Remind me")
+  await opened.choose("In an hour")
+  expect(titles()).toEqual(["Set aside until Today, 4:00 PM"])
+  await opened.later(3_600_000)
+  expect(titles()).toEqual(["Reminder"])
+  await act(async () => {
+    toasts.state().toasts[0]?.action?.run()
+    await settle()
+  })
+  expect(titles()).toEqual([])
+  expect(opened.hasTab()).toBe(true)
+  expect(reminders.view().has(chat.id)).toBe(true)
+  await act(async () => {
+    reminders.clear(chat.id)
+    await settle()
+  })
+  expect(titles()).toEqual([])
+  await opened.end()
+})

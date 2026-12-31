@@ -760,6 +760,7 @@ export const bounds = {
   maxBookmarkIdCharacters: 64,
   maxBookmarkNameCharacters: 200,
   maxBookmarkAddressCharacters: 2048,
+  maxReminders: 500,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
   maxConfiguredAgents: 64,

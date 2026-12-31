@@ -90,6 +90,13 @@ impl Handle<SessionsDelete> for UpkeepArea {
         } else {
             ChatArtifacts::Keep
         };
-        answer(params.request_id, self.upkeep.delete(chat, artifacts).await)
+        let gone = chat.chat.clone();
+        let deleted = self.upkeep.delete(chat, artifacts).await;
+        if deleted.is_ok() {
+            self.set_aside
+                .deleted(caller, &gone, &params.request_id)
+                .await;
+        }
+        answer(params.request_id, deleted)
     }
 }

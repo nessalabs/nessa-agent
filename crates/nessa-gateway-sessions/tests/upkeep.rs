@@ -12,7 +12,7 @@ use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
-use nessa_gateway_sessions::{NoConversations, Shut, UpkeepArea};
+use nessa_gateway_sessions::{NoConversations, NothingSetAside, Shut, UpkeepArea};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::SharedRefusal;
@@ -65,6 +65,7 @@ fn setup(door: StandInDoor) -> Setup {
     );
     Setup {
         area: UpkeepArea {
+            set_aside: Arc::new(NothingSetAside),
             door: door.clone(),
             upkeep: upkeep.clone(),
         },
@@ -322,6 +323,7 @@ async fn spec_sessarea_001_works_as_the_person_the_door_names() {
 #[tokio::test]
 async fn spec_sessarea_012_no_chats() {
     let area = UpkeepArea {
+        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         upkeep: Arc::new(NoConversations),
     };

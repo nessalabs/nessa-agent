@@ -21,6 +21,7 @@ use nessa_session_view::view::SubmissionReceipt;
 
 use crate::door::{ChatDoor, Commanded, Opened};
 use crate::refusals::NotRun;
+use crate::set_aside::SetAside;
 use crate::standings::Standings;
 
 #[async_trait]
@@ -112,6 +113,7 @@ pub struct SendingArea {
     pub chats: Arc<dyn NewChats>,
     pub turns: Arc<dyn Turns>,
     pub notes: Arc<dyn Notes>,
+    pub set_aside: Arc<dyn SetAside>,
 }
 
 impl SendingArea {

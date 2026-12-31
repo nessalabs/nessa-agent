@@ -27,5 +27,5 @@ pub(super) fn page(
 }
 
 #[cfg(test)]
-#[path = "fit_tests.rs"]
+#[path = "../../tests/units/project_fit.rs"]
 mod tests;

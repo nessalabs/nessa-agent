@@ -102,6 +102,7 @@
 }
 
 .project-chats-item {
+  position: relative;
   content-visibility: auto;
   contain-intrinsic-size: auto 54px;
 }
@@ -290,4 +291,38 @@
 .project-peek-chat .workspace-pane-header,
 .project-peek-chat .workspace-heading {
   display: none;
+}
+.project-chats-remind {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  opacity: 0;
+}
+
+.project-chats-item:is(:hover, :focus-within) .project-chats-remind,
+.project-chats-remind[data-state="open"] {
+  opacity: 1;
+}
+
+.project-chats-item:has(.project-chats-remind):is(
+    :hover,
+    :focus-within,
+    :has([data-state="open"])
+  )
+  .project-chats-time {
+  visibility: hidden;
+}
+
+.project-chats-group[data-group="aside"] .desktop-list-row-title {
+  color: var(--desktop-ink-2);
+}
+
+.project-chats-next {
+  padding-inline-end: 6px;
+  color: var(--desktop-faint);
+  font-size: 12px;
+}
+
+.project-chats-says {
+  color: var(--foreground);
 }

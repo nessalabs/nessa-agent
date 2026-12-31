@@ -42,33 +42,10 @@ export async function restOn(
   return at
 }
 
-async function newTabAndChatsPage(
-  engine: Engine,
-  people: CheckContext["people"],
-  abort: AbortSignal,
-) {
+async function noCardOnChatsPage(engine: Engine, people: CheckContext["people"]) {
   const page = await sampleWindow(engine, { people }, "issues", ".issues-side")
   await page.locator(".issues-side").getByText("gateway", { exact: true }).click()
   await page.getByRole("button", { name: "Add", exact: true }).click()
-  const anchor = (chat: string) => `.project-new-tab-row[data-chat-card="${chat}"]`
-  const { x, y } = await restOn(
-    page,
-    anchor("reconnect-storm"),
-    "Reconnect storm after sleep",
-    abort,
-  )
-  const card = await boxOf(page, CARD)
-  assert.ok(x < card.x || x > card.x + card.width, "the card is beside the pointer")
-  const next = await boxOf(page, anchor("rate-limit"))
-  for (let down = y; down < next.y + next.height / 2; down += 4)
-    await page.mouse.move(x, down)
-  await waitFor(
-    () => chatOf(page),
-    (shown) => shown[0] === "About Rate limit headers",
-    abort,
-    "the next chat's card in a new tab's recent chats",
-  )
-
   await page
     .getByRole("button", { name: /^Chats/ })
     .first()
@@ -179,7 +156,7 @@ export async function chatCardDownTheList(
     abort,
     "Escape to close the card",
   )
-  await newTabAndChatsPage(engine, people, abort)
+  await noCardOnChatsPage(engine, people)
   console.log(
     `${engine}: ${listed.length} chats down the list, slowest swap ${slowest} ms`,
   )

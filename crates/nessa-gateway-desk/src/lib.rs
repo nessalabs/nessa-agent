@@ -6,6 +6,7 @@ pub mod host_client;
 mod local_pages;
 pub mod previews;
 mod references;
+mod reminders;
 pub mod terminal;
 mod terminal_methods;
 mod window_methods;
@@ -17,6 +18,7 @@ pub use gateway_methods::{
 };
 pub use local_pages::LocalPagesArea;
 pub use references::{MayNotSee, ReferencesArea, SeesChats};
+pub use reminders::{ReminderFollows, RemindersArea};
 pub use terminal_methods::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
 pub use window_methods::{
     NotChanged, NotRead, OpenedPlace, PeoplesWindows, WhyNot, WindowChanged, WindowPlace,

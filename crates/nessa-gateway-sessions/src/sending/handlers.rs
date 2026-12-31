@@ -64,6 +64,7 @@ impl SendingArea {
             .commanded::<M>(caller, &params.session_id, &params.request_id)
             .await?;
         let id = params.turn_id.clone();
+        let request = params.request_id.clone();
         let queued =
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
         let turn = SentTurn {
@@ -74,8 +75,13 @@ impl SendingArea {
             mode,
             queued,
         };
-        let submitted = self.turns.submit(by, turn).await;
-        Ok(receipts::submitted(submitted.map_err(refused)?))
+        let chat = by.chat.chat.clone();
+        let came = self.set_aside.came(caller).await;
+        let submitted = self.turns.submit(by, turn).await.map_err(refused)?;
+        if let Some(came) = came {
+            self.set_aside.answered(caller, &chat, &request, came).await;
+        }
+        Ok(receipts::submitted(submitted))
     }
 }
 

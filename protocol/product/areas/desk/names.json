@@ -57,6 +57,12 @@
       "many": "bookmarks",
       "area": "desk",
       "client": "window"
+    },
+    "reminders": {
+      "one": "reminder",
+      "many": "reminders",
+      "area": "desk",
+      "client": "window"
     }
   },
   "methods": {
@@ -300,6 +306,30 @@
     "bookmarks.change": {
       "area": "desk",
       "client": "window.changeBookmark",
+      "permission": "window.change",
+      "right": null
+    },
+    "reminders.list": {
+      "area": "desk",
+      "client": "window.listReminders",
+      "permission": "window.read",
+      "right": null
+    },
+    "reminders.follow": {
+      "area": "desk",
+      "client": "window.followReminders",
+      "permission": "window.read",
+      "right": null
+    },
+    "reminders.set": {
+      "area": "desk",
+      "client": "window.setReminder",
+      "permission": "window.change",
+      "right": null
+    },
+    "reminders.delete": {
+      "area": "desk",
+      "client": "window.deleteReminder",
       "permission": "window.change",
       "right": null
     }

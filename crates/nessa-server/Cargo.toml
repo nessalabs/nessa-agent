@@ -23,6 +23,7 @@ eval = ["nessa-eval-control/active", "nessa-data/eval", "nessa-enterprise/eval"]
 
 [dependencies]
 nessa-bookmarks-store = { path = "../nessa-bookmarks-store" }
+nessa-reminders-store = { path = "../nessa-reminders-store" }
 nessa-server-backup = { path = "../nessa-server-backup" }
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
@@ -44,6 +45,7 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-away = { path = "../nessa-away" }
 nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-reminders = { path = "../nessa-reminders" }
 nessa-services = { path = "../nessa-services" }
 nessa-services-host = { path = "../nessa-services-host" }
 nessa-away-core = { path = "../nessa-away-core" }

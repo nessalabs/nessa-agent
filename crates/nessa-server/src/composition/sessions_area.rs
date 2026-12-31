@@ -14,6 +14,7 @@ use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_reminders::PeoplesReminders;
 use nessa_sdk::executions::AdmissionNotice;
 use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
 use nessa_webhook_delivery::webhooks::{
@@ -24,10 +25,13 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use super::reminders::KeptReminders;
+
 pub(super) fn sessions(
     product: &ProductRouteState,
     calls: Option<Arc<VoiceCalls>>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    reminders: Option<Arc<PeoplesReminders>>,
 ) -> (Routes, SessionFollows) {
     let conversation = &product.conversation;
     let door = Arc::new(Door(ChatAccess::over(product.clone()), webhooks));
@@ -48,6 +52,10 @@ pub(super) fn sessions(
         attachments: product.files.attachments.clone(),
         access: product.access.clone(),
         clock: product.clock.clone(),
+        set_aside: match reminders {
+            Some(reminders) => Arc::new(KeptReminders(reminders)),
+            None => Arc::new(NothingSetAside),
+        },
     }
     .routes();
     let project_files = ProjectFilesArea {

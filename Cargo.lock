@@ -5835,6 +5835,8 @@ dependencies = [
  "nessa-processes",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-reminders",
+ "nessa-reminders-store",
  "nessa-session-view",
  "nessa-ssh-forward",
  "nessa-telemetry",
@@ -6927,6 +6929,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-reminders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-reminders-core",
+ "tokio",
+]
+
+[[package]]
+name = "nessa-reminders-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-reminders-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-cedar",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-policy-table",
+ "nessa-reminders",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-routing-core"
 version = "0.1.0"
 
@@ -7176,6 +7209,8 @@ dependencies = [
  "nessa-protocol",
  "nessa-publish",
  "nessa-relay",
+ "nessa-reminders",
+ "nessa-reminders-store",
  "nessa-sandbox",
  "nessa-sandbox-host",
  "nessa-sdk",

@@ -1,0 +1,155 @@
+.set-aside-menu {
+  min-width: 256px;
+}
+
+.set-aside-when {
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.remind-dialog {
+  max-width: 480px;
+}
+
+.remind-says {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+
+.remind-defaults {
+  margin-inline-end: auto;
+}
+
+.remind-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px;
+  gap: 20px;
+}
+
+.remind-calendar-head {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-bottom: 8px;
+  padding-inline-start: 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.remind-calendar-head > span {
+  flex: 1;
+}
+
+.remind-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.remind-days > span {
+  color: var(--desktop-faint);
+  font-size: 12px;
+  line-height: 24px;
+}
+
+.remind-day {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.remind-day[data-outside] {
+  color: var(--desktop-muted);
+}
+
+.remind-day:disabled {
+  color: var(--desktop-faint);
+  opacity: 0.55;
+}
+
+.remind-day[aria-current] {
+  font-weight: 650;
+  background: var(--desktop-hover);
+}
+
+.remind-time {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.remind-time input {
+  height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.remind-times {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 12px calc(100% - 12px), transparent);
+}
+
+.remind-times button {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding-inline: 12px;
+  border-radius: 9px;
+  color: var(--desktop-ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+:is(.remind-day, .remind-times button)[aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+
+:is(.remind-day, .remind-times button):focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  :is(.remind-day, .remind-times button):not([aria-pressed="true"], :disabled):hover {
+    background: var(--desktop-hover-strong);
+    color: var(--foreground);
+  }
+}
+
+.remind-presets {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.remind-presets li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px 104px;
+  align-items: center;
+  gap: 8px;
+}
+
+.remind-presets .remind-menu {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.remind-example {
+  color: var(--desktop-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

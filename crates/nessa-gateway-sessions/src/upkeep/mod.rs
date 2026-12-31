@@ -12,6 +12,7 @@ use nessa_session_view::domain::ConversationTitle;
 
 use crate::door::{ChatDoor, Opened};
 use crate::failed::Failed;
+use crate::set_aside::SetAside;
 
 #[async_trait]
 pub trait ChatUpkeep: Send + Sync {
@@ -25,6 +26,7 @@ pub trait ChatUpkeep: Send + Sync {
 pub struct UpkeepArea {
     pub door: Arc<dyn ChatDoor>,
     pub upkeep: Arc<dyn ChatUpkeep>,
+    pub set_aside: Arc<dyn SetAside>,
 }
 
 impl UpkeepArea {
