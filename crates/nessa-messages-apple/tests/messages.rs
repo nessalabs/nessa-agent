@@ -375,8 +375,14 @@ fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
         ..by_mia
     });
     known.mac.say(Said {
+        id: "liked",
+        reacts: Some((2001, "p:0/cabin")),
+        at: "2026-12-20 12:18",
+        ..by_mia
+    });
+    known.mac.say(Said {
         id: "taken-back",
-        reacts: Some((3000, "p:0/cabin")),
+        reacts: Some((3001, "p:0/cabin")),
         at: "2026-12-20 12:18",
         ..by_mia
     });

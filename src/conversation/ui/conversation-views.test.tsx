@@ -135,6 +135,7 @@ it("keeps whose number it is once answered, and the first letter when the pictur
   act(() => void drawn?.dispatchEvent(new Event("error")))
   expect(host.querySelector("img")).toBeNull()
   expect(host.querySelector(".message-card-tile")?.textContent).toBe("M")
+  expect(host.querySelector(".message-card-app")).toBeNull()
 })
 
 const field = () => host.querySelector("textarea")

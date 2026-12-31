@@ -78,7 +78,7 @@ function MessageCard({
           <img src={picture} alt="" onError={() => setBroken(picture)} />
         )}
       </MiniViewTile>
-      {isTextMessage(draft) ? (
+      {isTextMessage(view) ? (
         <TextMessagesIcon className="message-card-app" aria-hidden="true" size={16} />
       ) : null}
     </span>
@@ -103,7 +103,7 @@ function MessageCard({
         detail={
           <>
             {whose === undefined ? null : (
-              <span className="agent-view-title" title={whose}>
+              <span className="agent-view-title message-card-address" title={whose}>
                 {whose}
               </span>
             )}

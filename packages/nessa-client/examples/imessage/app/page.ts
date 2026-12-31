@@ -1,4 +1,4 @@
-import type { MessageEntry, MessageTalk, NessaPage } from "@nessa/client"
+import type { MessageTalk, NessaPage } from "@nessa/client"
 
 import type { Desk, DeskState, Reading, Shown } from "./desk"
 import { openFaces } from "./faces"
@@ -36,6 +36,9 @@ function button(text: string, press: () => void, className = "btn") {
   return made
 }
 
+const firstOf = (reading: Reading | undefined) =>
+  reading?.kind === "read" ? reading.entries[0]?.messageId : undefined
+
 const PERSON =
   "M12 12.2a4.1 4.1 0 1 0 0-8.2 4.1 4.1 0 0 0 0 8.2Zm0 2c-4.3 0-7.8 2.4-7.8 5.8h15.6c0-3.4-3.5-5.8-7.8-5.8Z"
 const PEOPLE =
@@ -65,17 +68,18 @@ export function showPage({
   main,
   desk,
   nessa,
-  now = () => new Date(),
+  clock,
 }: {
   readonly main: HTMLElement
   readonly desk: Desk
-  readonly now?: () => Date
+  readonly clock: () => number
   readonly nessa: Pick<NessaPage, "theme" | "onTheme" | "pick"> & {
     readonly client: {
       readonly messages: Pick<NessaPage["client"]["messages"], "getPerson">
     }
   }
 }): void {
+  const now = () => new Date(clock())
   const search = make("input", "")
   search.type = "search"
   search.placeholder = "Search"
@@ -201,6 +205,7 @@ export function showPage({
   }
 
   function talkRow(one: MessageTalk): Node {
+    const at = one.newest?.at ?? one.last
     const unread = unreadWords(one)
     const row = button("", () => void desk.open(one.talkId), "row")
     if (desk.state().open?.talkId === one.talkId) row.setAttribute("aria-current", "true")
@@ -210,7 +215,7 @@ export function showPage({
       make("span", "name", one.name),
       ...(unread ? [" ", make("span", "unread", make("span", "hidden", unread))] : []),
       " ",
-      make("time", "", one.last ? briefly(one.last.here, now()) : undefined),
+      make("time", "", at && briefly(at.here, now())),
       " ",
       make("span", "glimpse", glimpse(one)),
     )
@@ -289,7 +294,7 @@ export function showPage({
     ]
   }
 
-  function drawList(talks: readonly MessageTalk[]) {
+  function drawList({ talks, complete }: Extract<Shown, { kind: "talks" }>) {
     const found = talks.filter((one) => isAbout(one, search.value))
     const focused = (document.activeElement as HTMLElement | null)?.dataset.talk
     const top = list.scrollTop
@@ -300,9 +305,12 @@ export function showPage({
             make(
               "p",
               "quiet",
-              talks.length > 0 ? "Nobody found" : "No conversations yet.",
+              talks.length > 0 ? "Nobody found." : "No conversations yet.",
             ),
           ]),
+      ...(complete
+        ? []
+        : [make("p", "quiet", "Only the latest conversations are here.")]),
     )
     list.scrollTop = top
     for (const row of Array.from(list.querySelectorAll<HTMLElement>("[data-talk]")))
@@ -330,6 +338,8 @@ export function showPage({
     const { shown, open } = state
     if (shown.kind !== "talks") {
       faces.forget()
+      talk.replaceChildren()
+      list.replaceChildren()
       main.replaceChildren(notice(shown))
       drawn = state
       return
@@ -339,13 +349,18 @@ export function showPage({
       void desk.open(newest.talkId)
       return
     }
-    if (shown !== drawn?.shown || open?.talkId !== drawn?.open?.talkId)
-      drawList(shown.talks)
+    if (shown !== drawn?.shown || open?.talkId !== drawn?.open?.talkId) {
+      if (shown !== drawn?.shown) faces.again()
+      drawList(shown)
+    }
     main.classList.toggle("reading", open !== undefined)
     if (open !== drawn?.open || !talk.hasChildNodes()) {
       const same =
         open?.talkId === drawn?.open?.talkId && drawn?.open?.reading.kind === "read"
-      const fromEnd = talk.scrollHeight - talk.scrollTop
+      const top = talk.scrollTop
+      const fromEnd = talk.scrollHeight - top
+      const atEnd = fromEnd - talk.clientHeight < 40
+      const grewAbove = firstOf(open?.reading) !== firstOf(drawn?.open?.reading)
       const one = shown.talks.find(({ talkId }) => talkId === open?.talkId)
       if (open)
         talk.replaceChildren(
@@ -366,7 +381,8 @@ export function showPage({
             ),
           ),
         )
-      talk.scrollTop = same ? talk.scrollHeight - fromEnd : talk.scrollHeight
+      if (!same || (atEnd && !grewAbove)) talk.scrollTop = talk.scrollHeight
+      else talk.scrollTop = grewAbove ? talk.scrollHeight - fromEnd : top
     }
     if (!main.contains(side)) main.replaceChildren(side, talk)
     drawn = state
@@ -374,7 +390,7 @@ export function showPage({
 
   search.addEventListener("input", () => {
     const { shown } = desk.state()
-    if (shown.kind === "talks") drawList(shown.talks)
+    if (shown.kind === "talks") drawList(shown)
   })
   beside?.addEventListener("change", draw)
   desk.onChange(draw)

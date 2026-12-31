@@ -60,7 +60,7 @@ function Face({ view }: { view: AgentView }) {
   const to = view.message?.to ?? ""
   return (
     <>
-      {view.message && isTextMessage(view.message) ? (
+      {isTextMessage(view) ? (
         <TextMessagesIcon className="open-card-app" aria-hidden="true" size={22} />
       ) : (
         <MiniViewTile tone="blue" className="open-card-tile">

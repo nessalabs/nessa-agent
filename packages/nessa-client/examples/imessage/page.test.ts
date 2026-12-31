@@ -48,7 +48,7 @@ async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>
       return pick(mac)
     },
   } as unknown as NessaPage
-  showPage({ main, desk, nessa })
+  showPage({ main, desk, nessa, clock: () => 0 })
   await desk.load()
   const press = async (text: string) => {
     const found = Array.from(main.querySelectorAll("button")).find((each) =>

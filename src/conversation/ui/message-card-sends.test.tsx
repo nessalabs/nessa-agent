@@ -99,6 +99,7 @@ it("[CHATVIEW-044|test|words-shown] sends the words and the number shown, and te
   await press("Don’t send")
   expect(onPress).toHaveBeenCalledTimes(1)
   await becomes({ ...view, state: "answered", pressed: "send", words: "Ten minutes!" })
+  expect(host.querySelector(".message-card-app")).not.toBeNull()
   expect(host.textContent).toMatch(/Mia ?Sent.*Ten minutes!$/)
 })
 

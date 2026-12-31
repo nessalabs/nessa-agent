@@ -49,7 +49,7 @@ const sending: AgentView = {
   ),
 }
 const goingTo = (address: string): AgentView => ({
-  ...written,
+  ...sending,
   message: { ...words, address },
 })
 const views: Record<string, AgentView> = {

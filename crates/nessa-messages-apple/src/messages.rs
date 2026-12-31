@@ -317,11 +317,15 @@ const FILES: &str = "select a.transfer_name, a.filename from attachment a
     join message_attachment_join j on j.attachment_id = a.ROWID
     where j.message_id = ?1 order by a.ROWID";
 
-const NEWEST: &str = "select m.ROWID from chat_message_join j
-    join message m on m.ROWID = j.message_id
-    where j.chat_id = ?1 and m.item_type = 0
-      and coalesce(m.associated_message_type, 0) not between 3000 and 3999
-    order by j.message_date desc, m.ROWID desc limit 1";
+const TOLD: &str = "m.item_type = 0
+    and coalesce(m.associated_message_type, 0) not between 3000 and 3999
+    and (coalesce(m.associated_message_type, 0) not between 2000 and 2999
+      or not exists (select 1 from message back
+        where back.associated_message_guid = m.associated_message_guid
+          and back.associated_message_type = m.associated_message_type + 1000
+          and back.is_from_me = m.is_from_me
+          and (m.is_from_me or back.handle_id is m.handle_id)
+          and back.date >= m.date))";
 
 impl Open {
     fn files(&self, files: &mut Statement<'_>, message: i64) -> rusqlite::Result<Vec<File>> {
@@ -386,12 +390,12 @@ fn message_by_row(database: &Connection) -> rusqlite::Result<Statement<'_>> {
 
 fn query(open: &Open, which: &Which) -> Result<Query, Refused> {
     let mut query = Query {
-        text: "select m.ROWID as row, m.guid as id, j.chat_id as chat
+        text: format!(
+            "select m.ROWID as row, m.guid as id, j.chat_id as chat
              from message m
              join chat_message_join j on j.message_id = m.ROWID
-             where m.item_type = 0
-               and coalesce(m.associated_message_type, 0) not between 3000 and 3999"
-            .to_owned(),
+             where {TOLD}"
+        ),
         given: Vec::new(),
     };
     if let Some(who) = &which.with {
@@ -538,7 +542,15 @@ impl Library for OnThisMac {
         let mut kept: Vec<_> = kept.filter(|chat| !only_unread || of(chat) > 0).collect();
         kept.sort_by_key(|chat| std::cmp::Reverse(chat.last));
         let (kept, complete) = first(kept, most);
-        let mut newest = open.database.prepare(NEWEST).map_err(failed)?;
+        let mut newest = open
+            .database
+            .prepare(&format!(
+                "select m.ROWID from chat_message_join j
+                 join message m on m.ROWID = j.message_id
+                 where j.chat_id = ?1 and {TOLD}
+                 order by j.message_date desc, m.ROWID desc limit 1"
+            ))
+            .map_err(failed)?;
         let mut by_row = message_by_row(&open.database).map_err(failed)?;
         let mut files = open.database.prepare(FILES).map_err(failed)?;
         let told = kept.into_iter().map(|chat| {

@@ -104,8 +104,8 @@ export function pressOnItsWay(
 export const pressedLabel = (view: AgentView): string | undefined =>
   view.actions?.find((action) => action.id === view.pressed)?.label
 
-export const isTextMessage = ({ address, subject }: MessageDraft): boolean =>
-  address !== undefined && subject === undefined
+export const isTextMessage = (view: AgentView): boolean =>
+  view.actions?.some(({ sends }) => sends === true) === true
 
 const chosenIn = (view: AgentView) =>
   view.actions?.find((action) => action.id === view.pressed)

@@ -9,6 +9,7 @@ export function openFaces(
   arrived: (address: string, picture: string) => void,
 ) {
   const known = new Map<string, string | undefined>()
+  const failed = new Set<string>()
   const waiting: string[] = []
   let busy = 0
   let round = 0
@@ -27,7 +28,7 @@ export function openFaces(
       known.set(address, drawn)
       arrived(address, drawn)
     } catch {
-      if (mine === round) known.delete(address)
+      if (mine === round) failed.add(address)
     } finally {
       busy -= 1
       next()
@@ -42,10 +43,15 @@ export function openFaces(
       waiting.push(address)
       next()
     },
+    again: () => {
+      for (const address of failed) known.delete(address)
+      failed.clear()
+    },
     forget: () => {
       round += 1
       waiting.length = 0
       known.clear()
+      failed.clear()
     },
   }
 }

@@ -236,7 +236,7 @@ svg {
   color: #fff;
 }
 .row[aria-current] :is(time, .glimpse) {
-  color: #ffffffe0;
+  color: #fff;
 }
 .unread {
   position: absolute;
@@ -247,7 +247,7 @@ svg {
   background: var(--mine);
 }
 .row[aria-current] > .unread {
-  background: #fff;
+  background: none;
 }
 .name {
   grid-area: name;
@@ -332,7 +332,7 @@ svg {
   margin-top: 8px;
 }
 .entries li.tapped {
-  margin-top: 16px;
+  margin-top: 20px;
 }
 .entries .pause {
   align-self: center;
@@ -385,7 +385,7 @@ svg {
   width: 24px;
   height: 18px;
   background: inherit;
-  clip-path: path("M6 0V8C6 13 4 16 0 18H24V0Z");
+  clip-path: path("M6 0V8C6 13 4 16 0 17.5C5 18.5 11 18 15.5 16L24 14V0Z");
   content: "";
 }
 .mine.ends > .bubble::before {
@@ -395,8 +395,8 @@ svg {
 }
 .tapbacks {
   position: absolute;
-  top: -14px;
-  right: -12px;
+  top: -18px;
+  right: -16px;
   display: flex;
   gap: 2px;
   padding: 3px 5px;
@@ -408,7 +408,7 @@ svg {
 }
 .mine .tapbacks {
   right: auto;
-  left: -12px;
+  left: -16px;
 }
 .reaction {
   color: var(--soft);
