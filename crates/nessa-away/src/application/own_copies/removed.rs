@@ -243,7 +243,10 @@ impl OwnCopies {
             None
         });
         Ok(RemovedCopy {
-            copy: copy.clone(),
+            copy: OwnCopy {
+                databases: None,
+                ..copy.clone()
+            },
             saved: saved.ok_or(NotCleared::Held(HeldWork::NotWhole))?,
             at_ms: now_ms(),
             step: RemovedStep::Clears,

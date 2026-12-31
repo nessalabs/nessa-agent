@@ -6,7 +6,7 @@ use crate::application::{
     StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStanding, WorkStart,
     WorkingCopies,
 };
-use crate::domain::ChatSetup;
+use crate::domain::{ChatDatabases, ChatSetup};
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{
@@ -743,6 +743,7 @@ struct OneCopy {
     open: Mutex<Option<StillOpen>>,
     combined: Mutex<Vec<String>>,
     setup: Mutex<Option<ChatSetup>>,
+    databases: Mutex<Option<ChatDatabases>>,
     answered: Mutex<Vec<(ConversationId, String)>>,
 }
 impl WorkingCopies for OneCopy {
@@ -754,6 +755,10 @@ impl WorkingCopies for OneCopy {
     }
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         Ok((*chat == self.chat).then(|| self.folder.clone()))
+    }
+    fn databases(&self, chat: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
+        let databases = self.databases.lock().unwrap().clone();
+        Ok(databases.filter(|_| *chat == self.chat))
     }
     fn start_of_work(
         &self,
@@ -897,6 +902,7 @@ impl Family {
             open: Mutex::default(),
             combined: Mutex::default(),
             setup: Mutex::default(),
+            databases: Mutex::default(),
             answered: Mutex::default(),
         });
         let agents = only(Arc::new(Provider::new(provider.clone())));

@@ -1,3 +1,4 @@
+mod databases;
 mod removed;
 mod same_files;
 mod shared_files;
@@ -9,6 +10,8 @@ use crate::{
     domain::AwayError,
 };
 use async_trait::async_trait;
+use databases::put_env_beside;
+use nessa_databases_core::is_env;
 use nessa_timer::clock;
 use shared_files::{converted, one_a_line, same_files, share_file, GivenUp, Sharing, CONVERSIONS};
 use std::{
@@ -504,7 +507,7 @@ impl GitWorktrees {
     }
 }
 
-fn put_beside(project: &Path, folder: &Path, path: &str) -> Result<(), AwayError> {
+fn place_in(folder: &Path, path: &str) -> Result<PathBuf, AwayError> {
     let failed = |error: std::io::Error| AwayError::Files(format!("{path}: {error}"));
     let mut target = folder.to_owned();
     let mut parts = Path::new(path).components().peekable();
@@ -519,9 +522,15 @@ fn put_beside(project: &Path, folder: &Path, path: &str) -> Result<(), AwayError
             Err(_) => {}
         }
     }
-    match std::fs::copy(project.join(path), target) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(failed(error)),
-        _ => Ok(()),
+    Ok(target)
+}
+
+fn put_beside(project: &Path, folder: &Path, path: &str) -> Result<Option<PathBuf>, AwayError> {
+    let place = place_in(folder, path)?;
+    match std::fs::copy(project.join(path), &place) {
+        Ok(_) => Ok(Some(place)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AwayError::Files(format!("{path}: {error}"))),
     }
 }
 
@@ -630,7 +639,12 @@ impl Worktrees for GitWorktrees {
         self.add(project, folder, branch, from, until, how.shares)
             .await?;
         for path in in_time(until, self.secrets_missing(project, folder)).await? {
-            if let Err(error) = put_beside(project, folder, &path) {
+            let is_env = path.rsplit('/').next().is_some_and(is_env);
+            let put = match is_env {
+                true => put_env_beside(project, folder, &path),
+                false => put_beside(project, folder, &path).map(|_| ()),
+            };
+            if let Err(error) = put {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");
             }
         }

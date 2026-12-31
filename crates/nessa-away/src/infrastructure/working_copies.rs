@@ -3,13 +3,15 @@ use crate::application::{
     AskForStart, AskedTurn as Asked, HeldWork, NotAnswered, NotDone, NotStarted, OwnCopies, Press,
     SetupView, Setups, StartsFrom, WorkDone,
 };
-use crate::domain::{AwayError, OwnCopy, SetupCause, SetupStands};
+use crate::domain::{AwayError, OwnCopy, OwnDatabases, SetupCause, SetupStands, WhyMissing};
 use nessa_conversation::application::{
     background_tasks::BackgroundRunner, AskForBase, AskForWork, AskedTurn, AsksToCombine, Base,
     BaseRefused, ChatSetups, ConversationError, EnvironmentFuture, SetupAnswerAsk, SetupOutcome,
     StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStart, WorkingCopies,
 };
-use nessa_conversation::domain::{ChatSetup, SetupStands as Stands, SetupTrouble};
+use nessa_conversation::domain::{
+    ChatDatabases, ChatSetup, MissingDatabase, SetupStands as Stands, SetupTrouble,
+};
 use nessa_conversation_core::ConversationId;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -171,6 +173,14 @@ impl WorkingCopies for ChatWorkingCopies {
         })
     }
 
+    fn databases(&self, chat: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
+        let copy = self.0.of(&chat.to_string()).map_err(|error| {
+            tracing::warn!(%error, %chat, "a chat's own copy can't be read");
+            ConversationError::PlacementUnreadable
+        })?;
+        Ok(copy.and_then(|copy| copy.databases).map(own_databases))
+    }
+
     fn setups(&self) -> Option<&dyn ChatSetups> {
         self.0.setups().map(|_| self as &dyn ChatSetups)
     }
@@ -179,6 +189,32 @@ impl WorkingCopies for ChatWorkingCopies {
         if let Some(setups) = self.0.setups() {
             setups.bind_runner(Arc::new(SetupRunner(runner)));
         }
+    }
+}
+
+fn own_databases(OwnDatabases { found, is_all }: OwnDatabases) -> ChatDatabases {
+    let (mut own, mut missing) = (Vec::new(), Vec::new());
+    for database in found {
+        match database.missing {
+            None => own.push(database.path),
+            Some(why) => missing.push((database.path, why_missing(why))),
+        }
+    }
+    ChatDatabases {
+        own,
+        missing,
+        is_all,
+    }
+}
+
+fn why_missing(why: WhyMissing) -> MissingDatabase {
+    match why {
+        WhyMissing::InUse => MissingDatabase::InUse,
+        WhyMissing::TooLarge => MissingDatabase::TooLarge,
+        WhyMissing::TooSlow => MissingDatabase::TooSlow,
+        WhyMissing::NoRoom => MissingDatabase::NoRoom,
+        WhyMissing::NotIgnored => MissingDatabase::NotIgnored,
+        WhyMissing::Failed => MissingDatabase::Failed,
     }
 }
 

@@ -272,6 +272,7 @@ fn said(why: &NotRead) -> String {
             Refusal::NoTable => "It has no such table. List its tables.",
             Refusal::TooSlow => return format!("It took longer than {} seconds, so it was ended. Ask for less.", MOST_FOR_A_READ.as_secs()),
             Refusal::Unreachable => "Nothing answers at its address. It may not be running.",
+            Refusal::InUse | Refusal::TooLarge | Refusal::NoRoom => "The database can't be read now.",
             Refusal::Interrupted => "The file can't be opened for reading alone. A program that wrote it may have ended halfway.",
             Refusal::SignIn => "It refused the sign-in that the project's address has.",
             Refusal::NotUnderstood => UNREADABLE,

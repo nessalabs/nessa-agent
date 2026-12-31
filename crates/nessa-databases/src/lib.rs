@@ -41,6 +41,11 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
             Ok(Source::Sqlite(path)) => file::rows(&path, asked, *from, most),
             Err(refusal) => Err(refusal),
         },
+        Question::Copy { folder, source, to } => match open(Path::new(folder), source) {
+            Some((_, Source::Sqlite(path))) => file::copy(&path, Path::new(to), most),
+            Some((_, Source::Postgres(_))) => Err(Refusal::NotUnderstood),
+            None => Err(Refusal::Gone),
+        },
     };
     answered.unwrap_or_else(|refusal| Answer::Refused { refusal })
 }

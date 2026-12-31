@@ -1,6 +1,15 @@
 use crate::Address;
 use std::collections::BTreeMap;
 
+const EXAMPLES: [&str; 4] = ["example", "sample", "template", "dist"];
+
+pub fn is_env(name: &str) -> bool {
+    name == ".env"
+        || name
+            .strip_prefix(".env.")
+            .is_some_and(|rest| !rest.split('.').any(|part| EXAMPLES.contains(&part)))
+}
+
 pub fn addresses(text: &str) -> Vec<(String, Address)> {
     let mut values: BTreeMap<String, String> = BTreeMap::new();
     for line in text.lines() {
@@ -14,7 +23,7 @@ pub fn addresses(text: &str) -> Vec<(String, Address)> {
         .collect()
 }
 
-fn assigned(line: &str, known: &BTreeMap<String, String>) -> Option<(String, String)> {
+pub(crate) fn assigned(line: &str, known: &BTreeMap<String, String>) -> Option<(String, String)> {
     let line = line.trim();
     let line = line.strip_prefix("export ").unwrap_or(line);
     let (name, value) = line.split_once('=')?;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{SetupAnswerAsk, SetupChange, SetupOutcome};
-use crate::domain::{SetupStands, SetupTrouble};
+use crate::domain::{MissingDatabase, SetupStands, SetupTrouble};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_ports::agent_execution::sessions::NoteState;
 
@@ -106,6 +106,22 @@ async fn spec_wtsetup_003_the_agent_is_told() {
     *family.copies.setup.lock().unwrap() = None;
     family.adds_when_all_are_idle(&family.parent).await;
     assert_eq!(family.told("after").await, Vec::<String>::new());
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_owndata_003_the_agent_is_told_before_it_works() {
+    let family = Family::new().await;
+    let databases = ChatDatabases {
+        own: vec!["dev.db".into()],
+        missing: vec![("big.db".into(), MissingDatabase::TooLarge)],
+        is_all: true,
+    };
+    let told = databases.told().unwrap();
+    *family.copies.databases.lock().unwrap() = Some(databases);
+    assert_eq!(family.told("first").await, [told]);
+    family.adds_when_all_are_idle(&family.parent).await;
+    assert_eq!(family.told("second").await, Vec::<String>::new());
     family.end().await;
 }
 

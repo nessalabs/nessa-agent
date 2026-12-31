@@ -37,6 +37,7 @@ use nessa_away::{
     },
 };
 use nessa_gateway_cloud::nessa_cloud::webhooks::application::InvitationNews;
+use nessa_gateway_databases::infrastructure::copying_by_this_program;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
     away_keys::application::AwayKeys, workspaces::application::CloudBoxes,
@@ -110,6 +111,9 @@ pub(super) fn compose(
         audit.clone(),
     ));
     own.bind_setups(setups.clone());
+    if let Some(copying) = copying_by_this_program() {
+        own.bind_databases(Arc::new(copying));
+    }
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));
     let calls = Arc::new(FolderCalls::new(chats.clone()));

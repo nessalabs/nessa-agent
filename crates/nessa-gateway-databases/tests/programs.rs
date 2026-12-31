@@ -2,9 +2,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use nessa_databases_talk::{Answer, Found, Question, MAX_QUESTION_BYTES};
+use nessa_databases_talk::{
+    Answer, Found, NotCopied, ProjectDatabases, Question, MAX_QUESTION_BYTES,
+};
+use nessa_gateway_databases::copying::Copying;
 use nessa_gateway_databases::infrastructure::LIMITS;
 use nessa_gateway_readers::infrastructure::{Limits, ProgramReader};
 use nessa_gateway_readers::{NoAnswer, Reader};
@@ -128,4 +131,46 @@ async fn a_question_too_large_to_hand_over_is_not_asked() {
     };
     let told: Result<Answer, _> = shell("exit 1").read(&question, stop).await;
     assert_eq!(told, Err(NoAnswer::TooLongAQuestion));
+}
+
+#[tokio::test]
+async fn spec_owndata_003_too_slow() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let copying = Copying::new(Arc::new(endless(LIMITS, at)));
+    let began = Instant::now();
+    let longest = Duration::from_millis(500);
+    let copied = copying.copy(at, "dev.db", &at.join("copy"), longest).await;
+    assert_eq!(copied, Err(NotCopied::TooSlow));
+    assert!(began.elapsed() < Duration::from_secs(3));
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!at.join("after").exists(), "nothing of it goes on");
+}
+
+#[tokio::test]
+async fn spec_owndata_003_many_chats_wait_for_each_other() {
+    let script = r#"sleep 0.2; printf '%s' '{"answer":"copied"}'"#;
+    let copying = Copying::new(Arc::new(shell(script)));
+    let place = Path::new("/project");
+    let copies = (0..12).map(|_| copying.copy(place, "dev.db", place, Duration::from_secs(20)));
+    for copied in futures_util::future::join_all(copies).await {
+        assert_eq!(copied, Ok(()));
+    }
+}
+
+#[tokio::test]
+async fn spec_owndata_003_a_refusal_keeps_its_reason() {
+    for (why, is) in [
+        ("in_use", NotCopied::InUse),
+        ("too_large", NotCopied::TooLarge),
+        ("too_slow", NotCopied::TooSlow),
+        ("no_room", NotCopied::NoRoom),
+        ("gone", NotCopied::Failed),
+    ] {
+        let script = format!(r#"printf '%s' '{{"answer":"refused","why":"{why}"}}'"#);
+        let copying = Copying::new(Arc::new(shell(&script)));
+        let at = Path::new("/project");
+        let longest = Duration::from_secs(20);
+        assert_eq!(copying.copy(at, "dev.db", at, longest).await, Err(is));
+    }
 }

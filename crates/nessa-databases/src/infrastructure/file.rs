@@ -1,19 +1,27 @@
 use crate::part::{field, listed, Part};
 use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, TableName, MOST_TABLES};
 use nessa_databases_core::Kind;
-use nessa_databases_talk::{written, Table, MAX_CELL_CHARS};
+use nessa_databases_talk::{written, Table, MAX_CELL_CHARS, MOST_BYTES_OF_A_COPY};
 use nessa_timer::clock;
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Error, ErrorCode, OpenFlags, OptionalExtension};
+use std::fs::{metadata, OpenOptions, Permissions};
+use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
+const OWNER_WRITES: u32 = 0o600;
+const ALL_AT_ONCE: i32 = -1;
 const STEPS_BETWEEN_LOOKS: i32 = 1_000;
 const MOST_MEMORY: i64 = 256 * 1024 * 1024;
 const MOST_BYTES_IN_A_VALUE: i32 = 64 * 1024 * 1024;
+const WAITS_TO_COPY: Duration = Duration::from_secs(3);
+const BETWEEN_TRIES: Duration = Duration::from_millis(2);
 const WAITS_FOR_A_WRITER: Duration = Duration::from_secs(2);
 
 pub(crate) fn tables(file: &Path, most: Duration) -> Result<Answer, Refusal> {
@@ -70,6 +78,48 @@ pub(crate) fn rows(
         }
     }
     Ok(part.answer())
+}
+
+pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Refusal> {
+    let source = opened(file, most)?;
+    let number = |name: &str| source.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
+    let pages = number("page_count").map_err(not_copied)?;
+    let bytes = pages.saturating_mul(number("page_size").map_err(not_copied)?);
+    if bytes.unsigned_abs() > MOST_BYTES_OF_A_COPY {
+        return Err(Refusal::TooLarge);
+    }
+    as_private_as(file, to).map_err(|error| match error.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Refusal::NoRoom,
+        _ => Refusal::query(&error.to_string()),
+    })?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    let mut target = Connection::open_with_flags(to, flags).map_err(not_copied)?;
+    source.busy_timeout(Duration::ZERO).map_err(not_copied)?;
+    let backup = Backup::new(&source, &mut target).map_err(not_copied)?;
+    let ends = clock::os::now() + WAITS_TO_COPY;
+    while backup.step(ALL_AT_ONCE).map_err(not_copied)? != StepResult::Done {
+        if clock::os::now() >= ends {
+            return Err(Refusal::InUse);
+        }
+        clock::os::sleep(BETWEEN_TRIES);
+    }
+    Ok(Answer::Copied)
+}
+
+fn as_private_as(file: &Path, to: &Path) -> std::io::Result<()> {
+    let rights = metadata(file)?.permissions().mode() | OWNER_WRITES;
+    let made = OpenOptions::new().write(true).create_new(true).open(to)?;
+    made.set_permissions(Permissions::from_mode(rights))
+}
+
+fn not_copied(error: Error) -> Refusal {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Refusal::InUse,
+        Some(ErrorCode::DiskFull) => Refusal::NoRoom,
+        _ => refused(error),
+    }
 }
 
 fn opened(file: &Path, most: Duration) -> Result<Connection, Refusal> {

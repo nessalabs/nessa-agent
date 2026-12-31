@@ -1,0 +1,48 @@
+use nessa_databases_talk::NotCopied;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnDatabases {
+    pub found: Vec<OwnDatabase>,
+    pub is_all: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnDatabase {
+    pub path: String,
+    pub missing: Option<WhyMissing>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhyMissing {
+    InUse,
+    TooLarge,
+    TooSlow,
+    NoRoom,
+    NotIgnored,
+    Failed,
+}
+
+impl From<NotCopied> for WhyMissing {
+    fn from(why: NotCopied) -> Self {
+        match why {
+            NotCopied::InUse => Self::InUse,
+            NotCopied::TooLarge => Self::TooLarge,
+            NotCopied::TooSlow => Self::TooSlow,
+            NotCopied::NoRoom => Self::NoRoom,
+            NotCopied::Failed => Self::Failed,
+        }
+    }
+}
+
+impl WhyMissing {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::InUse => "in use",
+            Self::TooLarge => "too large",
+            Self::TooSlow => "too slow",
+            Self::NoRoom => "no room",
+            Self::NotIgnored => "not ignored by git",
+            Self::Failed => "not readable",
+        }
+    }
+}

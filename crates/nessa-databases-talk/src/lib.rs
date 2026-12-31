@@ -1,5 +1,8 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod copies;
+
+pub use copies::{NotCopied, ProjectDatabases, SqliteFiles};
 pub use core::{MAX_CELL_CHARS, MAX_FILTERS, MAX_SQL_BYTES, ROWS_IN_A_PART};
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
@@ -10,6 +13,7 @@ pub const PROGRAM_WORD: &str = "read-database";
 pub const QUESTION_VARIABLE: &str = "NESSA_DATABASE_QUESTION";
 pub const MOST_FOR_THE_PROGRAM: Duration = Duration::from_secs(15);
 pub const MOST_DATABASES: usize = 50;
+pub const MOST_BYTES_OF_A_COPY: u64 = 1 << 30;
 pub const MOST_COLUMNS: usize = 250;
 pub const MOST_TABLES: usize = 1_000;
 pub const MAX_NAME_CHARS: usize = 1_024;
@@ -33,6 +37,11 @@ pub enum Question {
         database: Database,
         asked: Asked,
         from: usize,
+    },
+    Copy {
+        folder: String,
+        source: String,
+        to: String,
     },
 }
 
@@ -122,6 +131,7 @@ pub enum Answer {
     Rows {
         rows: Rows,
     },
+    Copied,
     Refused {
         #[serde(flatten)]
         refusal: Refusal,
@@ -241,6 +251,9 @@ pub enum Refusal {
     SignIn,
     NotUnderstood,
     Interrupted,
+    InUse,
+    TooLarge,
+    NoRoom,
 }
 
 impl Refusal {

@@ -1,4 +1,5 @@
 mod chats;
+mod databases;
 mod setup;
 
 pub use crate::LentKey;
@@ -7,6 +8,7 @@ pub use chats::{
     ApprovalMode, Between, BoxProject, CameBack, ChatCard, ChatRecord, ChatRoot, ChatRuns, Giver,
     HandedChat, ReceivedChat, Seat, Theirs, Wish,
 };
+pub use databases::{OwnDatabase, OwnDatabases, WhyMissing};
 use nessa_away_core::{Away, Machine, Site};
 pub use setup::{
     can_be_commands, cause_of, commands_for, files_that_say, Setup, SetupAnswer, SetupCause,
@@ -142,6 +144,7 @@ pub struct OwnCopy {
     pub is_made: bool,
     pub steps: Vec<WorkStep>,
     pub taken_in: Option<TakenIn>,
+    pub databases: Option<OwnDatabases>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
