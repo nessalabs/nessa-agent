@@ -91,7 +91,9 @@ pub(crate) fn ask_taken(
     id: u64,
 ) -> Result<(), String> {
     only(&window, MAIN_WINDOW)?;
-    link.use_changed(true);
+    if deps.asks.is_waiting(id) {
+        link.use_changed(true);
+    }
     deps.asks.taken(id);
     deps.fields.forget(id);
     Ok(())

@@ -275,6 +275,13 @@ impl Asks {
         }
     }
 
+    pub fn is_waiting(&self, id: u64) -> bool {
+        self.desk()
+            .waiting
+            .iter()
+            .any(|waiting| waiting.asked.id == id)
+    }
+
     pub fn taken(&self, id: u64) {
         self.desk().waiting.retain(|waiting| waiting.asked.id != id);
     }
