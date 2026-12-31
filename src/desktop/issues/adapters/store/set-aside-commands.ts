@@ -1,17 +1,12 @@
 import type { WorkspaceCommand } from "../../../workspace/adapters/store/commands"
 import { openSession, showContent } from "../../../workspace/adapters/store/commands"
 import { isGeneral } from "../../model/general-tabs"
-import { placesActions, shownTab, tabsOf, type PlacesState } from "./places-slice"
+import { placesActions, tabsOf, type PlacesState } from "./places-slice"
 import { pickChat } from "./project-tabs-commands"
 
 type Placed = { readonly issues: { readonly places: PlacesState } }
 
-export interface PutAway {
-  readonly reopen: () => void
-  readonly hasMovedOn: () => boolean
-}
-
-export function putChatAway(sessionId: string): WorkspaceCommand<PutAway> {
+export function putChatAway(sessionId: string): WorkspaceCommand<() => void> {
   return (dispatch, getState, { newId }) => {
     const { places } = (getState() as unknown as Placed).issues
     const closed: string[] = []
@@ -27,12 +22,7 @@ export function putChatAway(sessionId: string): WorkspaceCommand<PutAway> {
       } else if (tabs.some((each) => each.kind === "chats" && each.peek === sessionId))
         dispatch(placesActions.chatPeeked({ project, sessionId: null, draftId: newId() }))
     }
-    const inFront = () => {
-      const now = (getState() as unknown as Placed).issues.places
-      return shownTab(now)?.key ?? now.shown.kind
-    }
-    const left = inFront()
-    const reopen = () => {
+    return () => {
       const [project] = closed
       if (project === undefined) return
       const { places: now } = (getState() as unknown as Placed).issues
@@ -40,7 +30,6 @@ export function putChatAway(sessionId: string): WorkspaceCommand<PutAway> {
         dispatch(pickChat(project, sessionId, true))
       else void dispatch(openSession({ sessionId }))
     }
-    return { reopen, hasMovedOn: () => inFront() !== left }
   }
 }
 

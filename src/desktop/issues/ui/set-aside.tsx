@@ -41,17 +41,18 @@ import { openReminded, putChatAway } from "../adapters/store/set-aside-commands"
 const noticeKey = (sessionId: string) => `reminder:${sessionId}`
 const chatName = (title: string | undefined) => title?.trim() || "New chat"
 
-function useSetAside(sessionId: string): (until: number | null) => void {
+function useSetAside(sessionId: string): (until: number | null) => Promise<void> {
   const dispatch = useWorkspaceDispatch()
   const { store, reminders } = useReminders()
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const clock = useClock()
   const title = useWorkspaceSelector((root) => selectSession(root, sessionId)?.title)
-  return (until) => {
+  return async (until) => {
     const before = reminders.get(sessionId)
-    const { reopen, hasMovedOn } = dispatch(putChatAway(sessionId))
     resolve(noticeKey(sessionId))
+    if (!(await store.set(sessionId, until))) return
+    const reopen = dispatch(putChatAway(sessionId))
     raise({
       key: noticeKey(sessionId),
       mark: "timer",
@@ -67,11 +68,6 @@ function useSetAside(sessionId: string): (until: number | null) => void {
           reopen()
         },
       },
-    })
-    void store.set(sessionId, until).then((isTaken) => {
-      if (isTaken) return
-      resolve(noticeKey(sessionId))
-      if (!hasMovedOn()) reopen()
     })
   }
 }
@@ -101,7 +97,7 @@ function RemindChoices({ sessionId }: { sessionId: string }) {
       {presets.map((each, at) => {
         const time = presetTime(each, now)
         return (
-          <MenuItem key={at} disabled={time <= now} onSelect={() => setAside(time)}>
+          <MenuItem key={at} disabled={time <= now} onSelect={() => void setAside(time)}>
             {presetLabel(each)}
             <MenuShortcut className="set-aside-when">
               {choiceTime(time, now)}
@@ -110,7 +106,7 @@ function RemindChoices({ sessionId }: { sessionId: string }) {
         )
       })}
       {reset !== null && agent !== null ? (
-        <MenuItem data-remind-reset="" onSelect={() => setAside(reset)}>
+        <MenuItem data-remind-reset="" onSelect={() => void setAside(reset)}>
           When {agentChoice(agent)?.name ?? agent}’s limit resets
           <MenuShortcut className="set-aside-when">{choiceTime(reset, now)}</MenuShortcut>
         </MenuItem>
@@ -119,7 +115,7 @@ function RemindChoices({ sessionId }: { sessionId: string }) {
         Pick a time…
       </MenuItem>
       <MenuSeparator />
-      <MenuItem onSelect={() => setAside(null)}>Set aside, no reminder</MenuItem>
+      <MenuItem onSelect={() => void setAside(null)}>Set aside, no reminder</MenuItem>
       {phase === "none" ? null : (
         <MenuItem onSelect={() => store.clear(sessionId)}>
           {phase === "due" ? "Clear reminder" : "Bring back now"}
@@ -179,11 +175,12 @@ export function useReminderWords(sessionId: string): string | null {
 }
 
 function PickTimeFor({ sessionId }: { sessionId: string }) {
+  const setAside = useSetAside(sessionId)
   const { reminders, openDialog } = useReminders()
   return (
     <PickTime
       until={reminders.get(sessionId) ?? null}
-      onSet={useSetAside(sessionId)}
+      onSet={(at) => void setAside(at)}
       onClose={() => openDialog(null)}
     />
   )

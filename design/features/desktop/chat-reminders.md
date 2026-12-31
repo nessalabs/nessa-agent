@@ -72,7 +72,7 @@ Issue `#3378`. What is kept, and by whom, is in [Reminders on chats](../gateway/
   Check: `src/desktop/reminders/model/times.test.ts`
 - **CHATREMIND-005**: When a limit's reset is known for the chat's agent on its gateway, and is ahead, the menu offers it.
   Check: `src/desktop/workspace/model/known-reset.test.ts`
-- **CHATREMIND-006**: Setting a chat aside closes its tab and says so, with Undo, which brings back both the tab and what the reminder was. A refusal takes that back too, but never pulls the person from where they have gone since.
+- **CHATREMIND-006**: Once the gateway has taken the reminder, the chat's tab closes and a notice says so, with Undo, which brings back both the tab and what the reminder was. When it is refused, the tab stays.
   Check: `verification/eval/desktop/chat-reminder.ts`, `src/desktop/issues/ui/set-aside.test.tsx`
 - **CHATREMIND-007**: A reminder that is due shows one card, which stays until it is closed or its chat is opened in any way. A coordinator has none. Its button opens the chat, and the reminder stays until it is answered, cleared or set again.
   Check: `src/desktop/issues/ui/set-aside.test.tsx`
