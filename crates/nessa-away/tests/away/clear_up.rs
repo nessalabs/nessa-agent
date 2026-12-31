@@ -26,7 +26,7 @@ const HOUR: u64 = 60 * 60 * 1000;
 const OLD: u64 = QUIET_FOR_MS + HOUR;
 
 fn ago(ms: u64) -> u64 {
-    let now = clock::system_now().duration_since(UNIX_EPOCH).unwrap();
+    let now = clock::wall_now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(now.as_millis()).unwrap() - ms
 }
 
@@ -271,10 +271,11 @@ async fn spec_wtclear_004_a_choice_that_can_not_be_read() {
 #[tokio::test]
 async fn spec_wtclear_004_both_choices_over_the_gateway() {
     let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("own");
     let notes = Arc::new(Notes::default());
     let area = WorktreeSettingsArea {
-        sharing: sharing_in(dir.path()),
-        clearing: nessa_away::infrastructure::clears_up(dir.path(), notes.clone()),
+        sharing: sharing_in(&root),
+        clearing: nessa_away::infrastructure::clears_up(&root, notes.clone()),
         setups: setups_in(dir.path(), notes.clone()),
     };
     let ada = owner(person("ada", "org"));

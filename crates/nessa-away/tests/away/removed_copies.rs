@@ -450,7 +450,16 @@ async fn spec_wtlist_004_nessa_stopped_before_the_folder_went() {
     assert_eq!(kept.reads("app/a.txt"), "later\n");
     assert!(!kept.aside().exists());
     assert_eq!(kept.records().read_removed(CHAT), Ok(None));
-    assert_eq!(kept.records().read_kept(CHAT), Ok(Some(copy)));
+    let back = kept.records().read_kept(CHAT).unwrap().unwrap();
+    assert!(back.quiet_since_ms > copy.quiet_since_ms);
+    let quiet_since_ms = back.quiet_since_ms;
+    assert_eq!(
+        back,
+        OwnCopy {
+            quiet_since_ms,
+            ..copy
+        }
+    );
     assert_eq!(
         git(&kept.world.project, &["for-each-ref", "refs/nessa"]),
         ""

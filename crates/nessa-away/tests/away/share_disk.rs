@@ -433,7 +433,7 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     let sharing = Arc::new(GatewayChoice::shares_disk_space(choice, notes.clone()));
     let area = WorktreeSettingsArea {
         sharing: sharing.clone(),
-        clearing: clearing_in(dir.path()),
+        clearing: clearing_in(&dir.path().join("own")),
         setups: setups_in(dir.path(), notes.clone()),
     };
     let ada = owner(person("ada", "org"));
@@ -487,7 +487,7 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
             Arc::new(torn),
             notes.clone(),
         )),
-        clearing: clearing_in(dir.path()),
+        clearing: clearing_in(&dir.path().join("own")),
         setups: setups_in(dir.path(), notes),
     };
     let unread = ask::<WorktreesGetSettings>(&area, &ada, json!({})).await;
