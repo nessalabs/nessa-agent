@@ -31,8 +31,8 @@ pub use super::tool_names::{
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     LOAD_SKILL_TOOL, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
     READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_CARD_TOOL,
-    SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL,
+    SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -776,7 +776,7 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
-                SHOW_VIEW_TOOL => AccessAction::ViewShow,
+                SHOW_VIEW_TOOL | SET_TIMER_TOOL => AccessAction::ViewShow,
                 tool if SCREEN_TOOLS.contains(&tool) => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,

@@ -215,7 +215,7 @@ describe("a conversation view as a transcript", () => {
         fallback: "A message to Mia is ready.",
       },
     ]
-    const drawn = (status: "completed" | "failed") =>
+    const drawn = (status: "completed" | "failed", name = "show_view") =>
       transcriptFrom(
         view("a", {
           messages: [
@@ -228,7 +228,7 @@ describe("a conversation view as a transcript", () => {
             tool({
               toolId: "v1",
               status,
-              mcp: { server: "nessa-agents", tool: "show_view" },
+              mcp: { server: "nessa-agents", tool: name },
             }),
           ],
         }),
@@ -237,6 +237,7 @@ describe("a conversation view as a transcript", () => {
         GATEWAY_NOW_MS,
       ).messages.find((message) => message.role === "agent")
     expect(drawn("completed")).toMatchObject({ parts: [], views })
+    expect(drawn("completed", "set_timer")).toMatchObject({ parts: [], views })
     expect(drawn("failed")).toMatchObject({ parts: [{ kind: "step" }], views })
   })
 
