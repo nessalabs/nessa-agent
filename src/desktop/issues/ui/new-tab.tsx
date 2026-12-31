@@ -265,6 +265,11 @@ export function NewTab({
                   />
                 </>
               )}
+              <Tile
+                icon={<DesktopIcon name="steps" />}
+                label="Workflows"
+                onOpen={() => choose({ kind: "workflows" })}
+              />
               {handoffs.isShown ? (
                 <Tile
                   icon={<DesktopIcon name="handOff" />}

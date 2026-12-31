@@ -18,9 +18,11 @@ export interface Step {
   readonly tools?: readonly string[]
   readonly out?: string
   readonly missedFirst?: string
+  readonly back?: { readonly to: string; readonly most: number }
 }
 
-export type StepState = "pending" | "in_progress" | "checking" | "done" | "failed" | "skipped"
+export type StepState =
+  "pending" | "in_progress" | "checking" | "done" | "failed" | "skipped"
 
 export interface Went {
   readonly state: StepState
@@ -34,11 +36,24 @@ export interface Went {
 
 export type Line =
   | { readonly kind: "you"; readonly text: string; readonly step: string | null }
-  | { readonly kind: "agent"; readonly text: string; readonly step: string | null; readonly tools?: readonly string[] }
-  | { readonly kind: "mark"; readonly step: string; readonly ok: boolean; readonly text: string; readonly out?: string; readonly by: Proof["by"] }
+  | {
+      readonly kind: "agent"
+      readonly text: string
+      readonly step: string | null
+      readonly tools?: readonly string[]
+    }
+  | {
+      readonly kind: "mark"
+      readonly step: string
+      readonly ok: boolean
+      readonly text: string
+      readonly out?: string
+      readonly by: Proof["by"]
+    }
   | { readonly kind: "note"; readonly text: string; readonly step: string | null }
 
-export type Phase = "draft" | "drafting" | "going" | "limit" | "closed" | "you" | "stuck" | "done"
+export type Phase =
+  "draft" | "drafting" | "going" | "limit" | "closed" | "you" | "stuck" | "done"
 
 export interface Run {
   readonly name: string | null
@@ -49,14 +64,23 @@ export interface Run {
   readonly went: Readonly<Record<string, Went>>
   readonly log: readonly Line[]
   readonly wait: number
-  readonly reply: { readonly in: number; readonly text: string; readonly then?: readonly Line[]; readonly change?: string; readonly add?: Step; readonly drop?: string } | null
+  readonly reply: {
+    readonly in: number
+    readonly text: string
+    readonly then?: readonly Line[]
+    readonly change?: string
+    readonly add?: Step
+    readonly drop?: string
+  } | null
   readonly change: string | null
   readonly drafted: boolean
   readonly past: readonly Run[]
   readonly saved: boolean
+  readonly seed?: string
+  readonly rounds?: Readonly<Record<string, number>>
 }
 
-export type Place = "plan" | "ahead" | "task" | "made"
+export type Place = "ahead" | "task" | `way:${string}`
 export const draftFirst = "Draft steps first"
 export const chats: Readonly<Record<string, Place>> = {
   "steps-ahead": "ahead",
@@ -71,7 +95,11 @@ const careful: readonly Step[] = [
     text: "Read how exports work today",
     done: { by: "file", what: "notes/export.md" },
     ticks: 5,
-    tools: ["Read src/export/build.ts", "Read src/export/send.ts", "Searched for exportQueue"],
+    tools: [
+      "Read src/export/build.ts",
+      "Read src/export/send.ts",
+      "Searched for exportQueue",
+    ],
     says: "An export is built on the server and only then downloaded, so without a connection there is nothing to download. The rows themselves are already on the computer.",
     out: "notes/export.md, 41 lines",
   },
@@ -113,7 +141,7 @@ const careful: readonly Step[] = [
   },
   {
     id: "change",
-    text: "Make the change",
+    text: "Build it",
     done: { by: "command", what: "pnpm test export", want: "passes" },
     ticks: 7,
     tools: ["Edited build.ts +64 −9", "Edited send.ts +12 −20"],
@@ -123,12 +151,14 @@ const careful: readonly Step[] = [
   },
   {
     id: "second",
-    text: "Get a second look from another agent",
+    text: "Review by another agent",
     skill: "code-review",
-    done: { by: "second", what: "Codex" },
+    done: { by: "second", what: "Another agent" },
+    back: { to: "change", most: 3 },
+    missedFirst: "1 found: a file name with a slash in it",
     ticks: 6,
-    says: "Codex read the change without my notes. It found one thing, a file name with a slash in it, and I fixed that.",
-    out: "1 found, 1 fixed, nothing open",
+    says: "Another agent read the change without my notes.",
+    out: "nothing left to fix",
   },
   {
     id: "pr",
@@ -142,37 +172,134 @@ const careful: readonly Step[] = [
 ]
 
 const bug: readonly Step[] = [
-  { id: "see", text: "Make it go wrong here too", done: { by: "command", what: "pnpm test", want: "fails" }, ticks: 5, says: "It goes wrong here too, every time.", out: "1 failed" },
-  { id: "why", text: "Say why it goes wrong", done: { by: "you" }, ticks: 5, says: "The request is made before the connection is checked, so it waits for an answer that can't come." },
-  { id: "fix", text: "Fix it", done: { by: "command", what: "pnpm test", want: "passes" }, ticks: 6, says: "The connection is checked first now.", out: "34 passed" },
-  { id: "look", text: "Get a second look from another agent", skill: "code-review", done: { by: "second", what: "Codex" }, ticks: 5, says: "Codex found nothing to change.", out: "nothing open" },
+  {
+    id: "see",
+    text: "Make it go wrong here too",
+    done: { by: "command", what: "pnpm test", want: "fails" },
+    ticks: 5,
+    says: "It goes wrong here too, every time.",
+    out: "1 failed",
+  },
+  {
+    id: "why",
+    text: "Say why it goes wrong",
+    done: { by: "you" },
+    ticks: 5,
+    says: "The request is made before the connection is checked, so it waits for an answer that can't come.",
+  },
+  {
+    id: "fix",
+    text: "Fix it",
+    done: { by: "command", what: "pnpm test", want: "passes" },
+    ticks: 6,
+    says: "The connection is checked first now.",
+    out: "34 passed",
+  },
+  {
+    id: "look",
+    text: "Get a second look from another agent",
+    skill: "code-review",
+    done: { by: "second", what: "Another agent" },
+    ticks: 5,
+    says: "Another agent found nothing to change.",
+    out: "nothing open",
+  },
 ]
 
 const answer: readonly Step[] = [
-  { id: "find", text: "Look it up in at least three places", skill: "research", done: { by: "file", what: "notes/sources.md" }, ticks: 6, says: "I found five places that say something about it. Two of them only repeat a third one, so I left those out.", out: "notes/sources.md, 3 sources" },
-  { id: "against", text: "Look for what speaks against it", done: { by: "agent" }, ticks: 5, says: "One source disagrees, because it measured with very small files." },
-  { id: "write", text: "Write the answer with its sources", done: { by: "second", what: "Codex" }, ticks: 4, says: "The answer is written, and each claim names its source.", out: "every claim has a source" },
-]
-
-export const ways: readonly { readonly name: string; readonly about: string; readonly steps: readonly Step[] }[] = [
-  { name: "Careful change", about: "Look first, plan, test, change, second look", steps: careful },
-  { name: "Fix a bug", about: "See it fail, say why, fix, second look", steps: bug },
-  { name: "Research an answer", about: "Three sources, the other side, then write", steps: answer },
+  {
+    id: "find",
+    text: "Look it up in at least three places",
+    skill: "research",
+    done: { by: "file", what: "notes/sources.md" },
+    ticks: 6,
+    says: "I found five places that say something about it. Two of them only repeat a third one, so I left those out.",
+    out: "notes/sources.md, 3 sources",
+  },
+  {
+    id: "against",
+    text: "Look for what speaks against it",
+    done: { by: "agent" },
+    ticks: 5,
+    says: "One source disagrees, because it measured with very small files.",
+  },
+  {
+    id: "write",
+    text: "Write the answer with its sources",
+    done: { by: "second", what: "Another agent" },
+    ticks: 4,
+    says: "The answer is written, and each claim names its source.",
+    out: "every claim has a source",
+  },
 ]
 
 const generic: readonly Step[] = [
-  { id: "g-look", text: "Look at how it is now", done: { by: "file", what: "notes/now.md" }, ticks: 5, says: "I looked at how it is now and wrote it down.", out: "notes/now.md, 22 lines" },
-  { id: "g-plan", text: "Write down what will change", done: { by: "you" }, ticks: 4, says: "This is what I would change, and what I would leave as it is." },
-  { id: "g-do", text: "Make the change", done: { by: "command", what: "pnpm test", want: "passes" }, ticks: 6, says: "The change is made.", out: "33 passed" },
-  { id: "g-second", text: "Get a second look from another agent", skill: "code-review", done: { by: "second", what: "Codex" }, ticks: 5, says: "Codex read the change without my notes and found nothing to fix.", out: "nothing open" },
+  {
+    id: "g-look",
+    text: "Look at how it is now",
+    done: { by: "file", what: "notes/now.md" },
+    ticks: 5,
+    says: "I looked at how it is now and wrote it down.",
+    out: "notes/now.md, 22 lines",
+  },
+  {
+    id: "g-plan",
+    text: "Write down what will change",
+    done: { by: "you" },
+    ticks: 4,
+    says: "This is what I would change, and what I would leave as it is.",
+  },
+  {
+    id: "g-do",
+    text: "Build it",
+    done: { by: "command", what: "pnpm test", want: "passes" },
+    ticks: 6,
+    says: "The change is made.",
+    out: "33 passed",
+  },
+  {
+    id: "g-second",
+    text: "Get a second look from another agent",
+    skill: "code-review",
+    done: { by: "second", what: "Another agent" },
+    ticks: 5,
+    says: "Another agent read the change without my notes and found nothing to fix.",
+    out: "nothing open",
+  },
 ]
-export const stepsFor = (words: string): readonly Step[] => (/export/i.test(words) ? careful : generic)
+const spelled = (words: string): readonly Step[] =>
+  words
+    .replace(/^[^:]*:/, "")
+    .split(/,|;|\bthen\b/i)
+    .map((part) => asStep(part.trim()))
+    .filter((part) => part.length > 2)
+    .map((text, at) => ({
+      id: `said-${at}`,
+      text,
+      done: /\b(ask|show) me\b/i.test(text)
+        ? { by: "you" }
+        : /\b(review|second look)\b/i.test(text)
+          ? { by: "second", what: "Another agent" }
+          : /\btests?\b/i.test(text)
+            ? { by: "command", what: "pnpm test", want: "passes" }
+            : { by: "agent" },
+      ticks: 5,
+      says: "This part is done.",
+    }))
+export const stepsFor = (words: string): readonly Step[] => {
+  if (/export/i.test(words)) return careful
+  const said = spelled(words)
+  return said.length > 2 ? said : generic
+}
 
 const pick = (id: string, text?: string): Omit<Step, "id"> => {
   const { id: _, beside: _b, ...rest } = careful.find((step) => step.id === id) as Step
   return { ...rest, ...(text ? { text } : {}) }
 }
-export interface Block { readonly name: string; readonly step: Omit<Step, "id"> }
+export interface Block {
+  readonly name: string
+  readonly step: Omit<Step, "id">
+}
 let kept: readonly Block[] = [
   { name: "Look into it first", step: pick("read", "Look into it first") },
   { name: "Ask me before going on", step: pick("plan") },
@@ -205,16 +332,17 @@ const blank = (steps: readonly Step[], name: string | null): Run => ({
   past: [],
   saved: false,
 })
-const start: Record<Place, Run> = {
-  plan: blank(careful, null),
+const start: Record<string, Run> = {
   ahead: blank([], draftFirst),
-  made: blank([], null),
-  task: blank(careful, "Careful change"),
+  task: blank([], draftFirst),
 }
-let all: Record<Place, Run> = { ...start }
+let all: Record<string, Run> = { ...start }
+const empty = blank([], null)
+const runAt = (place: Place): Run =>
+  (Object.hasOwn(all, place) ? all[place] : undefined) ?? empty
 const listeners = new Set<() => void>()
 const put = (place: Place, next: Run) => {
-  if (next === all[place]) return
+  if (next === runAt(place)) return
   all = { ...all, [place]: next }
   listeners.forEach((each) => each())
 }
@@ -222,8 +350,9 @@ export const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
-export const useRun = (place: Place): Run => useSyncExternalStore(subscribe, () => all[place])
-export const runOf = (place: Place) => all[place]
+export const useRun = (place: Place): Run =>
+  useSyncExternalStore(subscribe, () => runAt(place))
+export const runOf = (place: Place) => runAt(place)
 
 export const wentOf = (run: Run, step: Step): Went =>
   Object.hasOwn(run.went, step.id) ? (run.went[step.id] ?? fresh()) : fresh()
@@ -239,12 +368,15 @@ export function groups(steps: readonly Step[]): readonly (readonly Step[])[] {
   return out
 }
 export const current = (run: Run) =>
-  groups(run.steps).find((group) => group.some((step) => !settled(wentOf(run, step).state))) ?? []
+  groups(run.steps).find((group) =>
+    group.some((step) => !settled(wentOf(run, step).state)),
+  ) ?? []
 export const settledCount = (run: Run) =>
   run.steps.filter((step) => settled(wentOf(run, step).state)).length
 export const openStep = (run: Run) =>
   current(run).find((step) => !settled(wentOf(run, step).state))
-export const numberOf = (run: Run, id: string) => run.steps.findIndex((step) => step.id === id) + 1
+export const numberOf = (run: Run, id: string) =>
+  run.steps.findIndex((step) => step.id === id) + 1
 
 export function proofWords(done: Proof): string {
   if (done.by === "command") return `${done.what} ${done.want}`
@@ -264,29 +396,94 @@ function checked(run: Run, step: Step, went: Went): Run {
   const { done } = step
   if (!run.held || done.by === "agent")
     return say(set(run, step.id, { state: "done", proof: "The agent says it is done" }), {
-      kind: "mark", step: step.id, ok: true, by: "agent", text: step.text,
+      kind: "mark",
+      step: step.id,
+      ok: true,
+      by: "agent",
+      text: step.text,
     })
-  if (done.by === "you") return { ...set(run, step.id, { state: "checking" }), phase: "you" }
-  if (step.missedFirst && went.tries === 1)
+  if (done.by === "you")
+    return { ...set(run, step.id, { state: "checking" }), phase: "you" }
+  const round = run.rounds?.[step.id] ?? 1
+  if (step.back && step.missedFirst && round === 1) {
+    const from = run.steps.findIndex((each) => each.id === step.back?.to)
+    const to = run.steps.indexOf(step)
+    const again = { ...run.went }
+    for (const each of run.steps.slice(from, to + 1)) again[each.id] = fresh()
+    const told = say(run, {
+      kind: "mark",
+      step: step.id,
+      ok: false,
+      by: done.by,
+      text: proofWords(done),
+      out: step.missedFirst,
+    })
     return say(
-      set(run, step.id, { state: "in_progress", tries: 2, left: 5, spoke: true, note: step.missedFirst }),
-      { kind: "mark", step: step.id, ok: false, by: done.by, text: proofWords(done), out: step.missedFirst },
+      { ...told, went: again, rounds: { ...run.rounds, [step.id]: 2 } },
+      {
+        kind: "note",
+        step: step.back.to,
+        text: `The review found something, so it is back at step ${from + 1}. Round 2 of ${step.back.most}.`,
+      },
     )
-  return say(set(run, step.id, { state: "done", proof: step.out ?? proofWords(done), note: undefined }), {
-    kind: "mark", step: step.id, ok: true, by: done.by, text: proofWords(done), ...(step.out ? { out: step.out } : {}),
-  })
+  }
+  if (!step.back && step.missedFirst && went.tries === 1 && !run.rounds)
+    return say(
+      set(run, step.id, {
+        state: "in_progress",
+        tries: 2,
+        left: 5,
+        spoke: true,
+        note: step.missedFirst,
+      }),
+      {
+        kind: "mark",
+        step: step.id,
+        ok: false,
+        by: done.by,
+        text: proofWords(done),
+        out: step.missedFirst,
+      },
+    )
+  return say(
+    set(run, step.id, {
+      state: "done",
+      proof: step.out ?? proofWords(done),
+      note: undefined,
+    }),
+    {
+      kind: "mark",
+      step: step.id,
+      ok: true,
+      by: done.by,
+      text: proofWords(done),
+      ...(step.out ? { out: step.out } : {}),
+    },
+  )
 }
 
 function answered(run: Run, reply: NonNullable<Run["reply"]>): Run {
-  let next = say({ ...run, reply: null }, { kind: "agent", text: reply.text, step: run.phase === "draft" ? null : (openStep(run)?.id ?? null) })
+  let next = say(
+    { ...run, reply: null },
+    {
+      kind: "agent",
+      text: reply.text,
+      step: run.phase === "draft" ? null : (openStep(run)?.id ?? null),
+    },
+  )
   for (const line of reply.then ?? []) next = say(next, line)
   if (reply.change) next = { ...next, change: reply.change }
-  if (reply.drop) next = { ...next, steps: next.steps.filter((step) => step.id !== reply.drop) }
-  if (reply.add) next = { ...next, steps: [...next.steps.slice(0, -1), reply.add, ...next.steps.slice(-1)] }
+  if (reply.drop)
+    next = { ...next, steps: next.steps.filter((step) => step.id !== reply.drop) }
+  if (reply.add)
+    next = {
+      ...next,
+      steps: [...next.steps.slice(0, -1), reply.add, ...next.steps.slice(-1)],
+    }
   return next
 }
 
-function tick(run: Run, place: Place): Run {
+function tick(run: Run): Run {
   let next = run
   if (next.reply) {
     next =
@@ -297,9 +494,24 @@ function tick(run: Run, place: Place): Run {
   }
   if (next.phase === "drafting") {
     if (next.wait > 1) return { ...next, wait: next.wait - 1 }
-    const words = next.log.filter((line) => line.kind === "you").at(-1)?.text ?? ""
-    const drafted = { ...next, phase: "draft" as const, wait: 0, drafted: true, steps: stepsFor(words) }
-    return place === "made" ? { ...drafted, log: [], drafted: false } : say(drafted, { kind: "agent", step: null, text: "This is how I'd go about it. Nothing has started yet. Tell me what to change, or change it yourself." })
+    const words =
+      next.log.filter((line) => line.kind === "you").at(-1)?.text ?? next.seed ?? ""
+    const drafted = {
+      ...next,
+      phase: "draft" as const,
+      wait: 0,
+      drafted: true,
+      steps: stepsFor(words),
+    }
+    return say(drafted, {
+      kind: "agent",
+      step: null,
+      text: next.steps.length
+        ? ""
+        : /export/i.test(words)
+          ? "I started from “Plan, build, review”, which this project uses for its tasks. Nothing has started yet. Tell me what to change, or change it yourself."
+          : "This is how I'd go about it. Nothing has started yet. Tell me what to change, or change it yourself.",
+    })
   }
   if (next.phase === "limit" || next.phase === "closed") {
     if (next.wait > 1) return { ...next, wait: next.wait - 1 }
@@ -323,13 +535,20 @@ function tick(run: Run, place: Place): Run {
     const went = wentOf(next, step)
     if (settled(went.state)) continue
     if (went.state === "pending")
-      next = set(next, step.id, { state: "in_progress", tries: 1, left: next.held ? step.ticks : 3 })
+      next = set(next, step.id, {
+        state: "in_progress",
+        tries: 1,
+        left: next.held ? step.ticks : 3,
+      })
     else if (went.state === "checking") next = checked(next, step, went)
     else if (went.left > 0) {
       next = set(next, step.id, { left: went.left - 1, took: went.took + 1 })
       if (!went.spoke && went.left <= 2) {
         next = say(set(next, step.id, { spoke: true }), {
-          kind: "agent", text: step.says, step: step.id, ...(step.tools ? { tools: step.tools } : {}),
+          kind: "agent",
+          text: step.says,
+          step: step.id,
+          ...(step.tools ? { tools: step.tools } : {}),
         })
       }
     } else next = set(next, step.id, { state: "checking" })
@@ -339,36 +558,70 @@ function tick(run: Run, place: Place): Run {
 
 if (typeof window !== "undefined")
   window.setInterval(() => {
-    for (const place of ["plan", "ahead", "task", "made"] as const) put(place, tick(all[place], place))
+    for (const place of Object.keys(all) as Place[]) put(place, tick(runAt(place)))
   }, 750)
 
 export const go = (place: Place, held: boolean) => {
-  const run = all[place]
+  const run = runAt(place)
   if (run.phase === "draft" && run.steps.length)
-    put(place, say({ ...run, held, phase: "going" }, { kind: "note", step: null, text: held ? `Nessa keeps to these ${run.steps.length} steps.` : "The agent keeps this list by itself. Nothing checks it." }))
+    put(
+      place,
+      say(
+        { ...run, held, phase: "going" },
+        {
+          kind: "note",
+          step: null,
+          text: held
+            ? `Nessa keeps to these ${run.steps.length} steps.`
+            : "The agent keeps this list by itself. Nothing checks it.",
+        },
+      ),
+    )
 }
 export const choose = (place: Place, name: string | null) => {
-  const way = ways.find((each) => each.name === name)
-  const run = all[place]
-  put(place, { ...blank(way?.steps ?? [], name), past: run.phase === "done" ? [...run.past, run] : run.past, log: run.phase === "draft" ? run.log : [] })
+  const way = flows.find((each) => each.name === name)
+  const run = runAt(place)
+  put(place, {
+    ...blank(way ? runAt(flowPlace(way.id)).steps : [], name),
+    past: run.phase === "done" ? [...run.past, run] : run.past,
+    log: run.phase === "draft" ? run.log : [],
+  })
 }
 let made = 0
 const ownStep = (_: number): Step => ({
-  id: `own-${++made}`, text: "", done: { by: "agent" }, ticks: 5, says: "Done, as you asked.",
+  id: `own-${++made}`,
+  text: "",
+  done: { by: "agent" },
+  ticks: 5,
+  says: "Done, as you asked.",
 })
 export const addStep = (place: Place) =>
-  put(place, { ...all[place], steps: [...all[place].steps, ownStep(all[place].steps.length)] })
+  put(place, {
+    ...runAt(place),
+    steps: [...runAt(place).steps, ownStep(runAt(place).steps.length)],
+  })
 export const changeStep = (place: Place, id: string, change: Partial<Step>) =>
   put(place, {
-    ...all[place],
-    steps: all[place].steps.map((step) =>
-      step.id === id ? { ...step, ...change, ...(change.done ? { out: undefined, missedFirst: undefined } : {}) } : step,
+    ...runAt(place),
+    steps: runAt(place).steps.map((step) =>
+      step.id === id
+        ? {
+            ...step,
+            ...change,
+            ...(change.done ? { out: undefined, missedFirst: undefined } : {}),
+          }
+        : step,
     ),
   })
 export const removeStep = (place: Place, id: string) =>
-  put(place, { ...all[place], steps: all[place].steps.filter((step) => step.id !== id).map((step, at) => (at === 0 && step.beside ? { ...step, beside: false } : step)) })
+  put(place, {
+    ...runAt(place),
+    steps: runAt(place)
+      .steps.filter((step) => step.id !== id)
+      .map((step, at) => (at === 0 && step.beside ? { ...step, beside: false } : step)),
+  })
 export const moveStep = (place: Place, id: string, by: -1 | 1) => {
-  const steps = [...all[place].steps]
+  const steps = [...runAt(place).steps]
   const at = steps.findIndex((step) => step.id === id)
   const to = at + by
   const here = steps[at]
@@ -376,39 +629,101 @@ export const moveStep = (place: Place, id: string, by: -1 | 1) => {
   if (!here || !there) return
   steps[at] = there
   steps[to] = here
-  put(place, { ...all[place], steps: steps.map((step, index) => (index === 0 ? { ...step, beside: false } : step)) })
+  put(place, {
+    ...runAt(place),
+    steps: steps.map((step, index) => (index === 0 ? { ...step, beside: false } : step)),
+  })
 }
-export const setEvery = (place: Place, every: boolean) => put(place, { ...all[place], every })
-export const save = (place: Place) => put(place, { ...all[place], saved: true })
+export const setEvery = (place: Place, every: boolean) =>
+  put(place, { ...runAt(place), every })
+export const save = (place: Place) => put(place, { ...runAt(place), saved: true })
 
 export const answerPlan = (place: Place, yes: boolean) => {
-  const run = all[place]
+  const run = runAt(place)
   const step = openStep(run)
   if (run.phase !== "you" || !step) return
   put(
     place,
     yes
-      ? say({ ...set(run, step.id, { state: "done", proof: "You said yes" }), phase: "going" }, { kind: "mark", step: step.id, ok: true, by: "you", text: "You said yes" })
-      : say({ ...set(run, step.id, { state: "in_progress", tries: wentOf(run, step).tries + 1, left: 4, spoke: true, note: "You asked for another version" }), phase: "going" }, { kind: "mark", step: step.id, ok: false, by: "you", text: "You asked for another version" }),
+      ? say(
+          {
+            ...set(run, step.id, { state: "done", proof: "You said yes" }),
+            phase: "going",
+          },
+          { kind: "mark", step: step.id, ok: true, by: "you", text: "You said yes" },
+        )
+      : say(
+          {
+            ...set(run, step.id, {
+              state: "in_progress",
+              tries: wentOf(run, step).tries + 1,
+              left: 4,
+              spoke: true,
+              note: "You asked for another version",
+            }),
+            phase: "going",
+          },
+          {
+            kind: "mark",
+            step: step.id,
+            ok: false,
+            by: "you",
+            text: "You asked for another version",
+          },
+        ),
   )
 }
 export const skip = (place: Place, id: string) => {
-  const run = all[place]
-  put(place, say({ ...set(run, id, { state: "skipped", proof: "You skipped this", note: undefined }), phase: run.phase === "stuck" || run.phase === "you" ? "going" : run.phase }, { kind: "note", step: id, text: `You skipped step ${numberOf(run, id)}.` }))
+  const run = runAt(place)
+  put(
+    place,
+    say(
+      {
+        ...set(run, id, { state: "skipped", proof: "You skipped this", note: undefined }),
+        phase: run.phase === "stuck" || run.phase === "you" ? "going" : run.phase,
+      },
+      { kind: "note", step: id, text: `You skipped step ${numberOf(run, id)}.` },
+    ),
+  )
 }
 export const again = (place: Place, id: string) => {
-  const run = all[place]
-  const from = groups(run.steps).findIndex((group) => group.some((step) => step.id === id))
-  const later = groups(run.steps).slice(from + 1).flat()
+  const run = runAt(place)
+  const from = groups(run.steps).findIndex((group) =>
+    group.some((step) => step.id === id),
+  )
+  const later = groups(run.steps)
+    .slice(from + 1)
+    .flat()
   const went = { ...run.went, [id]: fresh() }
   for (const step of later) went[step.id] = fresh()
-  put(place, say({ ...run, went, phase: "going" }, { kind: "note", step: id, text: `Went back to step ${numberOf(run, id)}, as you asked.` }))
+  put(
+    place,
+    say(
+      { ...run, went, phase: "going" },
+      {
+        kind: "note",
+        step: id,
+        text: `Went back to step ${numberOf(run, id)}, as you asked.`,
+      },
+    ),
+  )
 }
 
 const dropWords = /\b(skip|leave out|without|no need|don't)\b/i
 const meant = (run: Run, words: string) => {
-  const said = words.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 3 && !["skip", "leave", "without", "this", "time", "step", "need"].includes(word))
-  return run.steps.find((step) => wentOf(run, step).state === "pending" && said.some((word) => step.text.toLowerCase().includes(word)))
+  const said = words
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(
+      (word) =>
+        word.length > 3 &&
+        !["skip", "leave", "without", "this", "time", "step", "need"].includes(word),
+    )
+  return run.steps.find(
+    (step) =>
+      wentOf(run, step).state === "pending" &&
+      said.some((word) => step.text.toLowerCase().includes(word)),
+  )
 }
 const asStep = (words: string) => {
   const plain = words.replace(/^(and |also |then |please )+/i, "").replace(/[.!]+$/, "")
@@ -418,82 +733,379 @@ const asStep = (words: string) => {
 export const tell = (place: Place, text: string) => {
   const words = text.trim()
   if (!words) return
-  let run = all[place]
+  let run = runAt(place)
   if (run.phase === "drafting") return
-  if (place === "ahead" && run.phase === "done" && (run.every || run.name === draftFirst))
-    run = { ...blank(run.name === draftFirst ? [] : run.steps, run.name), every: run.every, past: [...run.past, run] }
+  if (run.phase === "done" && (run.every || run.name === draftFirst))
+    run = {
+      ...blank(run.name === draftFirst ? [] : run.steps, run.name),
+      every: run.every,
+      past: [...run.past, run],
+    }
   const isNew = run.phase === "draft" && !run.drafted
-  run = say(run, { kind: "you", text: words, step: isNew ? null : run.phase === "draft" ? null : (openStep(run)?.id ?? null) })
-  if (isNew && place === "ahead") {
+  run = say(run, {
+    kind: "you",
+    text: words,
+    step: isNew ? null : run.phase === "draft" ? null : (openStep(run)?.id ?? null),
+  })
+  if (isNew) {
     if (run.name === draftFirst) return put(place, { ...run, phase: "drafting", wait: 4 })
     if (run.steps.some((step) => step.text.trim()))
-      return put(place, { ...run, steps: run.steps.filter((step) => step.text.trim()), went: {}, phase: "going", saved: false })
+      return put(place, {
+        ...run,
+        steps: run.steps.filter((step) => step.text.trim()),
+        went: {},
+        phase: "going",
+        saved: false,
+      })
   }
   const drops = dropWords.test(words) ? meant(run, words) : undefined
   if (run.phase === "draft" && run.drafted)
-    return put(place, { ...run, reply: drops
-      ? { in: 2, text: `I took out “${drops.text}”.`, drop: drops.id }
-      : /\?\s*$/.test(words)
-        ? { in: 2, text: "Yes. Nothing has started yet, so you can still change anything here." }
-        : { in: 2, text: "I put that in as a step of its own.", add: { ...ownStep(0), text: asStep(words) } } })
+    return put(place, {
+      ...run,
+      reply: drops
+        ? { in: 2, text: `I took out “${drops.text}”.`, drop: drops.id }
+        : /\?\s*$/.test(words)
+          ? {
+              in: 2,
+              text: "Yes. Nothing has started yet, so you can still change anything here.",
+            }
+          : {
+              in: 2,
+              text: "I put that in as a step of its own.",
+              add: { ...ownStep(0), text: asStep(words) },
+            },
+    })
   const at = openStep(run)
   if (run.phase === "done" || !at || !run.held)
-    return put(place, { ...run, reply: { in: 2, text: "Yes, that works the same in Numbers and Excel." } })
+    return put(place, {
+      ...run,
+      reply: { in: 2, text: "Yes, that works the same in Numbers and Excel." },
+    })
   if (drops)
-    return put(place, { ...run, reply: { in: 2, text: "The steps are yours, so leaving one out needs your press.", change: drops.id } })
-  const back: Line = { kind: "note", step: at.id, text: `Step ${numberOf(run, at.id)} isn't through yet, so the agent goes on with it.` }
+    return put(place, {
+      ...run,
+      reply: {
+        in: 2,
+        text: "The steps are yours, so leaving one out needs your press.",
+        change: drops.id,
+      },
+    })
+  const back: Line = {
+    kind: "note",
+    step: at.id,
+    text: `Step ${numberOf(run, at.id)} isn't through yet, so the agent goes on with it.`,
+  }
   if (/\?\s*$/.test(words))
-    return put(place, { ...run, reply: { in: 2, text: "Yes, the file opens in both Numbers and Excel, since the format doesn't change.", then: [back] } })
-  const proven = run.steps.filter((step) => wentOf(run, step).state === "done" && step.done.by === "command" && step.done.want === "passes").at(-1)
-  put(place, { ...run, reply: { in: 4, text: "Done, that is changed.", then: [
-    ...(proven ? [{ kind: "note" as const, step: at.id, text: `Files changed after step ${numberOf(run, proven.id)}, so Nessa ran its check again: ${proven.out ?? "still passes"}.` }] : []),
-    back,
-  ] } })
+    return put(place, {
+      ...run,
+      reply: {
+        in: 2,
+        text: "Yes, the file opens in both Numbers and Excel, since the format doesn't change.",
+        then: [back],
+      },
+    })
+  const proven = run.steps
+    .filter(
+      (step) =>
+        wentOf(run, step).state === "done" &&
+        step.done.by === "command" &&
+        step.done.want === "passes",
+    )
+    .at(-1)
+  put(place, {
+    ...run,
+    reply: {
+      in: 4,
+      text: "Done, that is changed.",
+      then: [
+        ...(proven
+          ? [
+              {
+                kind: "note" as const,
+                step: at.id,
+                text: `Files changed after step ${numberOf(run, proven.id)}, so Nessa ran its check again: ${proven.out ?? "still passes"}.`,
+              },
+            ]
+          : []),
+        back,
+      ],
+    },
+  })
 }
 export const settleChange = (place: Place, yes: boolean) => {
-  const run = all[place]
+  const run = runAt(place)
   const id = run.change
   if (!id) return
   const at = openStep(run)?.id ?? null
-  if (!yes) return put(place, say({ ...run, change: null }, { kind: "note", step: at, text: `Step ${numberOf(run, id)} stays.` }))
-  put(place, say({ ...set(run, id, { state: "skipped", proof: "You left this out" }), change: null }, { kind: "note", step: at, text: `You left out step ${numberOf(run, id)}.` }))
+  if (!yes)
+    return put(
+      place,
+      say(
+        { ...run, change: null },
+        { kind: "note", step: at, text: `Step ${numberOf(run, id)} stays.` },
+      ),
+    )
+  put(
+    place,
+    say(
+      { ...set(run, id, { state: "skipped", proof: "You left this out" }), change: null },
+      { kind: "note", step: at, text: `You left out step ${numberOf(run, id)}.` },
+    ),
+  )
 }
 export const mine = (place: Place, id: string) => {
-  const run = all[place]
+  const run = runAt(place)
   const step = run.steps.find((each) => each.id === id)
   if (!step) return
-  put(place, say({ ...set(run, id, { state: "in_progress", tries: Math.max(2, wentOf(run, step).tries), left: 1, spoke: true }), phase: "going" }, { kind: "note", step: id, text: `You did step ${numberOf(run, id)} yourself. Nessa checks it the same way.` }))
+  put(
+    place,
+    say(
+      {
+        ...set(run, id, {
+          state: "in_progress",
+          tries: Math.max(2, wentOf(run, step).tries),
+          left: 1,
+          spoke: true,
+        }),
+        phase: "going",
+      },
+      {
+        kind: "note",
+        step: id,
+        text: `You did step ${numberOf(run, id)} yourself. Nessa checks it the same way.`,
+      },
+    ),
+  )
 }
 export const addBlock = (place: Place, block: Block) =>
-  put(place, { ...all[place], steps: [...all[place].steps, { ...block.step, id: `block-${++made}` }] })
-export const useWay = (place: Place, name: string) =>
-  put(place, { ...all[place], name, steps: ways.find((way) => way.name === name)?.steps ?? [] })
-export const draftFor = (place: Place, words: string) =>
-  put(place, { ...blank([], null), phase: "drafting", wait: 3, log: [{ kind: "you", text: words, step: null }] })
+  put(place, {
+    ...runAt(place),
+    steps: [...runAt(place).steps, { ...block.step, id: `block-${++made}` }],
+  })
 export let madeTitle: string | null = null
-export const adopt = (title: string, begins: boolean) => {
-  const steps = all.made.steps.filter((step) => step.text.trim())
-  madeTitle = steps.length ? title : null
-  put("task", { ...blank(steps, all.made.name), phase: begins && steps.length ? "going" : "draft" })
-  put("made", blank([], null))
+export const adopt = (title: string, taken: boolean) => {
+  madeTitle = title
+  put("task", {
+    ...blank([], draftFirst),
+    ...(taken ? { phase: "drafting" as const, wait: 5, seed: title } : {}),
+  })
 }
 
 export type Event = "change" | "also" | "limit" | "closed" | "ask" | "stuck" | "restart"
 export const happen = (place: Place, event: Event) => {
-  const run = all[place]
-  if (event === "restart") return put(place, start[place])
+  const run = runAt(place)
+  if (event === "restart") return put(place, start[place] ?? empty)
   if (event === "ask") return tell(place, "By the way, does the file open in Excel too?")
-  if (event === "change") return tell(place, "Skip the second look this time.")
+  if (event === "change") return tell(place, "Skip the review this time.")
   if (event === "also") return tell(place, "Also rename the button to “Save a copy”.")
   if (run.phase !== "going") return
   const step = openStep(run)
   if (!step) return
   if (event === "stuck")
-    return put(place, say({ ...set(run, step.id, { state: "failed", tries: 3, note: "Tried three times, and the check still says no" }), phase: "stuck" }, { kind: "mark", step: step.id, ok: false, by: step.done.by, text: proofWords(step.done), out: "Third try, still not" }))
+    return put(
+      place,
+      say(
+        {
+          ...set(run, step.id, {
+            state: "failed",
+            tries: 3,
+            note: "Tried three times, and the check still says no",
+          }),
+          phase: "stuck",
+        },
+        {
+          kind: "mark",
+          step: step.id,
+          ok: false,
+          by: step.done.by,
+          text: proofWords(step.done),
+          out: "Third try, still not",
+        },
+      ),
+    )
   put(place, { ...run, phase: event, wait: event === "limit" ? 9 : 5 })
 }
 export const retry = (place: Place) => {
-  const run = all[place]
+  const run = runAt(place)
   const step = openStep(run)
-  if (step) put(place, { ...set(run, step.id, { state: "in_progress", tries: 4, left: 4, note: undefined }), phase: "going" })
+  if (step)
+    put(place, {
+      ...set(run, step.id, { state: "in_progress", tries: 4, left: 4, note: undefined }),
+      phase: "going",
+    })
 }
+
+export type Starts = "picked" | "tasks" | "time"
+export interface Flow {
+  readonly id: string
+  readonly name: string
+  readonly about: string
+  readonly everywhere: boolean
+  readonly starts: Starts
+  readonly last?: string
+  readonly runs: readonly {
+    readonly where: string
+    readonly kind: "chat" | "task" | "own"
+    readonly when: string
+    readonly how: string
+    readonly ok: boolean
+  }[]
+}
+export const flowPlace = (id: string): Place => `way:${id}`
+const morning: readonly Step[] = [
+  {
+    id: "m-new",
+    text: "Read what came in since yesterday",
+    done: { by: "file", what: "notes/today.md" },
+    ticks: 4,
+    says: "Four new reports and one question.",
+  },
+  {
+    id: "m-same",
+    text: "Put the ones about the same thing together",
+    done: { by: "agent" },
+    ticks: 4,
+    says: "Two of them are the same.",
+  },
+  {
+    id: "m-task",
+    text: "Make a task for each one that needs work",
+    done: { by: "you" },
+    ticks: 4,
+    says: "These three need work.",
+  },
+]
+const general: Readonly<Record<string, Partial<Step>>> = {
+  read: { text: "Read how it works today", done: { by: "file", what: "notes/now.md" } },
+  test: { done: { by: "command", what: "pnpm test", want: "fails" } },
+  change: { done: { by: "command", what: "pnpm test", want: "passes" } },
+}
+const loop: readonly Step[] = careful
+  .filter((step) => step.id !== "offline" && step.id !== "reports")
+  .map((step) => ({ ...step, ...(general[step.id] ?? {}) }))
+let flows: readonly Flow[] = [
+  {
+    id: "build",
+    name: "Plan, build, review",
+    about: "Look first, plan, build, and back until the review is clean",
+    everywhere: false,
+    starts: "tasks",
+    last: "2 hours ago",
+    runs: [
+      {
+        where: "Keep the window where it was",
+        kind: "task",
+        when: "2 hours ago",
+        how: "6 of 6, the review took 2 rounds",
+        ok: true,
+      },
+      {
+        where: "Faster start",
+        kind: "chat",
+        when: "Yesterday",
+        how: "6 of 6",
+        ok: true,
+      },
+      {
+        where: "Drag files into a chat",
+        kind: "task",
+        when: "Monday",
+        how: "Stopped at step 5: the review found something 3 times",
+        ok: false,
+      },
+    ],
+  },
+  {
+    id: "morning",
+    name: "Morning look at reports",
+    about: "What came in, what belongs together, what needs work",
+    everywhere: false,
+    starts: "time",
+    last: "Today, 9:00 AM",
+    runs: [
+      {
+        where: "Its own chat",
+        kind: "own",
+        when: "Today, 9:00 AM",
+        how: "3 of 3",
+        ok: true,
+      },
+      {
+        where: "Its own chat",
+        kind: "own",
+        when: "Yesterday, 9:00 AM",
+        how: "3 of 3",
+        ok: true,
+      },
+    ],
+  },
+  {
+    id: "bug",
+    name: "Fix a bug",
+    about: "See it fail, say why, fix, second look",
+    everywhere: true,
+    starts: "picked",
+    last: "Yesterday",
+    runs: [
+      {
+        where: "Paste loses line breaks",
+        kind: "chat",
+        when: "Yesterday",
+        how: "4 of 4",
+        ok: true,
+      },
+    ],
+  },
+  {
+    id: "answer",
+    name: "Research an answer",
+    about: "Three sources, the other side, then write",
+    everywhere: true,
+    starts: "picked",
+    runs: [],
+  },
+]
+all = {
+  ...all,
+  [flowPlace("build")]: blank(loop, null),
+  [flowPlace("morning")]: blank(morning, null),
+  [flowPlace("bug")]: blank(bug, null),
+  [flowPlace("answer")]: blank(answer, null),
+}
+export const useFlows = () => useSyncExternalStore(subscribe, () => flows)
+export const changeFlow = (id: string, change: Partial<Flow>) => {
+  flows = flows.map((flow) => {
+    if (flow.id === id) return { ...flow, ...change }
+    return change.starts === "tasks" && flow.starts === "tasks"
+      ? { ...flow, starts: "picked" }
+      : flow
+  })
+  listeners.forEach((each) => each())
+}
+export const newFlow = (words: string): string => {
+  const id = `new-${++made}`
+  const name = asStep(words.split(/[.,:;]/)[0] ?? words).slice(0, 48)
+  flows = [
+    { id, name, about: words, everywhere: false, starts: "picked", runs: [] },
+    ...flows,
+  ]
+  put(flowPlace(id), { ...blank([], null), phase: "drafting", wait: 4, seed: words })
+  return id
+}
+export const removeFlow = (id: string) => {
+  flows = flows.filter((flow) => flow.id !== id)
+  listeners.forEach((each) => each())
+}
+export const setBack = (place: Place, id: string, to: string | null) =>
+  changeStep(place, id, { back: to ? { to, most: 3 } : undefined })
+
+export type Opening =
+  | { readonly kind: "task"; readonly issueId: string; readonly chat: boolean }
+  | { readonly kind: "flow"; readonly name: string }
+const openers = new Set<(opening: Opening) => void>()
+export const onOpening = (listener: (opening: Opening) => void) => {
+  openers.add(listener)
+  return () => void openers.delete(listener)
+}
+export const openInMock = (opening: Opening) =>
+  openers.forEach((listener) => listener(opening))

@@ -178,6 +178,19 @@ export const starredSamples: readonly SampleSession[] = [
     ),
   },
   {
+    id: "steps-task",
+    channelId: "desktop-app",
+    title: "Exports should work without a connection",
+    model: models.opus,
+    updated: 2,
+    preview: "I'll write down the steps first.",
+    messages: exchange(
+      "Exports should work without a connection.",
+      "I have the task. I'll write down the steps first.",
+      2,
+    ),
+  },
+  {
     id: "traffic-lights",
     channelId: "desktop-app",
     title: "Titlebar traffic-light inset",

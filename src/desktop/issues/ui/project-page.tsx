@@ -53,6 +53,7 @@ import { useFollowProject } from "./issues-context"
 import { ProjectChats } from "./project-chats"
 import { openTabFrom } from "../adapters/store/link-landing"
 import { ProjectBookmarks } from "./project-bookmarks"
+import { WorkflowsPage } from "../../steady/workflows-page"
 import { ProjectHistory } from "./project-history"
 import { NewTab } from "./new-tab"
 import { LibraryNewTab } from "./library-new-tab"
@@ -406,6 +407,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               <projectHandoffs.Surface channel={handoffsChannel} />
             </Suspense>
           </SurfaceBoundary>
+        ) : front.kind === "workflows" ? (
+          <WorkflowsPage />
         ) : front.kind === "history" ? (
           <ProjectHistory
             onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}

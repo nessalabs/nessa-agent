@@ -223,6 +223,7 @@ function listOf(tab: ProjectTab): ListTab | null {
     case "artifacts":
     case "handoffs":
     case "history":
+    case "workflows":
     case "bookmarks":
       return tab.kind
     default:

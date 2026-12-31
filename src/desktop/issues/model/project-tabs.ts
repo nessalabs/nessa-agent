@@ -16,6 +16,7 @@ export type ProjectTab =
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
   | { readonly kind: "handoffs"; readonly id: "handoffs" }
   | { readonly kind: "history"; readonly id: "history" }
+  | { readonly kind: "workflows"; readonly id: "workflows" }
   | { readonly kind: "bookmarks"; readonly id: "bookmarks" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
@@ -73,6 +74,7 @@ export type NewTabChoice =
   | { readonly kind: "chats" }
   | { readonly kind: "artifacts" }
   | { readonly kind: "handoffs" }
+  | { readonly kind: "workflows" }
   | { readonly kind: "chat"; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly terminalId: string }
   | { readonly kind: "browser"; readonly url: string }
@@ -222,6 +224,7 @@ function chosenTab(
     case "chats":
     case "artifacts":
     case "handoffs":
+    case "workflows":
       return tabOfList(choice.kind)
     case "chat":
       return {
@@ -373,7 +376,8 @@ export function arrive(
   return front ? select(opened, arriving.id) : opened
 }
 
-export type ListTab = "chats" | "artifacts" | "handoffs" | "history" | "bookmarks"
+export type ListTab =
+  "chats" | "artifacts" | "handoffs" | "history" | "bookmarks" | "workflows"
 
 function tabOfList(list: ListTab): ProjectTab {
   switch (list) {
@@ -384,6 +388,8 @@ function tabOfList(list: ListTab): ProjectTab {
     case "handoffs":
       return { kind: list, id: list }
     case "history":
+      return { kind: list, id: list }
+    case "workflows":
       return { kind: list, id: list }
     case "bookmarks":
       return { kind: list, id: list }

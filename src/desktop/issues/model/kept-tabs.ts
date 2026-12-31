@@ -56,6 +56,7 @@ function toKeep(tab: ProjectTab): Fields | null {
     case "artifacts":
     case "handoffs":
     case "history":
+    case "workflows":
     case "bookmarks":
       return { kind: tab.kind }
     case "terminal":
@@ -201,6 +202,8 @@ function tabIn(value: unknown): ProjectTab | null {
     case "handoffs":
       return { kind, id: kind }
     case "history":
+      return { kind, id: kind }
+    case "workflows":
       return { kind, id: kind }
     case "bookmarks":
       return { kind, id: kind }

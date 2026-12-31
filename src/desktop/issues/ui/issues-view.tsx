@@ -3,8 +3,8 @@ import { boardGateway } from "../model/board-key"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { NewTaskSteps } from "../../steady/steady"
-import { adopt } from "../../steady/run"
+import { KeepToSteps } from "../../steady/steady"
+import { adopt, openInMock } from "../../steady/run"
 import { EmptyArt } from "@nessa-ui/react/empty-art"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { SearchField } from "@nessa-ui/react/search-field"
@@ -613,7 +613,12 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   )
   const [picked, setLead] = useState<string | null>(null)
   const lead = choiceOrDefault(choices, picked)
-  const [prompt, setPrompt] = useState(location.hash.includes("place=task") ? "Exports should work without a connection." : "")
+  const [prompt, setPrompt] = useState(
+    location.hash.includes("place=task")
+      ? "Exports should work without a connection."
+      : "",
+  )
+  const [steps, setSteps] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -634,15 +639,23 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
     setSending(true)
     setProblem(null)
     try {
-      adopt(issueTitle(asked.text, gateway.bounds), chosen !== undefined)
+      if (steps) adopt(issueTitle(asked.text, gateway.bounds), chosen !== undefined)
       const made = await gateway.create({
         project: target,
         title: issueTitle(asked.text, gateway.bounds),
         description: asked.text,
-        ...(chosen ? { startLead: chosen.start } : {}),
+        ...(chosen
+          ? steps
+            ? { leadSessionId: "steps-task" }
+            : { startLead: chosen.start }
+          : {}),
       })
       onClose()
-      window.dispatchEvent(new CustomEvent("nessa-mock-open", { detail: made }))
+      openInMock({
+        kind: "task",
+        issueId: made.issueId,
+        chat: steps && chosen !== undefined,
+      })
     } catch (error) {
       setProblem(
         issueRefusal(error) === "session_not_started"
@@ -686,7 +699,6 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
           }}
         />
         {problem ? <p className="issues-new-problem">{problem}</p> : null}
-        <NewTaskSteps words={prompt} />
         <div className="issues-new-foot">
           <label className="issues-chip">
             <DesktopIcon name="folder" />
@@ -723,6 +735,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             </select>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
+          <KeepToSteps on={steps} onChange={setSteps} />
           <span className="issues-spacer" />
           <Button type="button" variant="tinted" size="30" onClick={onClose}>
             Cancel

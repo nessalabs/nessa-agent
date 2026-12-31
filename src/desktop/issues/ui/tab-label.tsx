@@ -52,6 +52,8 @@ export function useTabLabel(
     return { text: "New tab", icon: <AppFace face={{ kind: "newTab" }} size={16} /> }
   if (tab.kind === "handoffs")
     return { text: pageNames.handoffs, icon: tiled(<DesktopIcon name="handOff" />) }
+  if (tab.kind === "workflows")
+    return { text: "Workflows", icon: tiled(<DesktopIcon name="steps" />) }
   if (tab.kind === "history")
     return { text: "History", icon: tiled(<DesktopIcon name="history" />) }
   if (tab.kind === "bookmarks")

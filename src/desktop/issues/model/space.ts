@@ -73,6 +73,7 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   artifacts: true,
   handoffs: true,
   history: true,
+  workflows: true,
   bookmarks: true,
   chat: true,
   terminal: true,
