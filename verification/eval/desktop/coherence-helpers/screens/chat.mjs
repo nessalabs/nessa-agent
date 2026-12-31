@@ -1176,6 +1176,51 @@ export const screens = [
       "src/conversation/ui/ask-card.css",
     ],
   })),
+  {
+    name: "panel-ask-three-linux",
+    page: "/tray-preview.html?question=three&layout",
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator(".ask-card-option[aria-disabled=false]").first().waitFor()
+      await page.waitForFunction(() => {
+        const top = (selector) =>
+          document.querySelector(selector)?.getBoundingClientRect().top ?? Number.NaN
+        const above = top(".ask-card") - top('.ask-deck-behind[data-depth="1"]')
+        return above > 0 && above < 24
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/question-preview.tsx",
+      "src/conversation/ui/ask-card.tsx",
+      "src/conversation/ui/ask-card.css",
+      "src/styles.css",
+    ],
+  },
+  {
+    name: "panel-permission-command-linux",
+    page: "/tray-preview.html?permission=command&layout",
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.waitForFunction(() => {
+        const box = document
+          .querySelector(".question-dock")
+          ?.closest('[data-slot="pill-composer"]')
+          ?.getBoundingClientRect()
+        return (box?.height ?? 0) > 0
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/permission-preview.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/styles.css",
+    ],
+  },
   ...["one", "three", "many", "long"].map((kind) => ({
     name: `panel-answered-${kind}`,
     page: `/tray-preview.html?answered=${kind}`,

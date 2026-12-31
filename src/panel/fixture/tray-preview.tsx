@@ -43,6 +43,10 @@ if (new URLSearchParams(window.location.search).has("light"))
 
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
+if (new URLSearchParams(window.location.search).has("layout")) {
+  element.classList.add("nessa-panel")
+  element.dataset.compositor = "layout"
+}
 createRoot(element).render(
   <main className="nessa-composer bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
     {answered ? (
