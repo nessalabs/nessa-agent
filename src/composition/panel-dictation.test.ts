@@ -7,6 +7,13 @@ const spoken = vi.hoisted(() => ({
   phase: "idle",
   changed: [] as (() => void)[],
 }))
+const elsewhere = vi.hoisted(() => ({ listens: () => {} }))
+vi.mock("../host", async (original) => ({
+  ...(await original<typeof import("../host")>()),
+  onSpeechElsewhere: async (handler: () => void) => {
+    elsewhere.listens = handler
+  },
+}))
 vi.mock("../dictation/adapters/host-speech", () => ({ hostSpeech: host }))
 vi.mock("../dictation/adapters/lazy-dictation", () => ({
   lazyDictation: () => ({
@@ -56,4 +63,11 @@ it("[DICTATE-005|test|closed-panel-stops-listening] listening again clears what 
   expect(notices.current()).toBe(notice)
   notices.dismiss()
   expect(notices.current()).toBeNull()
+})
+
+it("[DICTATE-005|test|other-window-takes-over] the panel finishes what it hears when another window starts to listen", () => {
+  spoken.away.mockClear()
+  panelDictation(() => 0)
+  elsewhere.listens()
+  expect(spoken.away).toHaveBeenCalledOnce()
 })

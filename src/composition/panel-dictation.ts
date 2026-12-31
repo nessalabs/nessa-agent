@@ -1,4 +1,5 @@
 import { createCaptureArbiter } from "../capture"
+import { onSpeechElsewhere } from "../host"
 import { hostSpeech } from "../dictation/adapters/host-speech"
 import { lazyDictation } from "../dictation/adapters/lazy-dictation"
 import {
@@ -43,6 +44,9 @@ export function panelDictation(now: () => number): {
   controller.subscribe(() => {
     if (controller.snapshot().phase === "listening") notices.spokeAgain()
   })
+  onSpeechElsewhere(() => controller.away()).catch((error: unknown) =>
+    console.warn("Speech: other windows are not followed", error),
+  )
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       void hostSpeech

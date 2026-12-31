@@ -26,7 +26,7 @@ struct Attempt {
 pub struct Hearing {
     model: Arc<SpeechModel>,
     listener: Arc<dyn Listener>,
-    attempt: Mutex<Option<Attempt>>,
+    attempts: Mutex<Vec<Attempt>>,
 }
 
 impl Hearing {
@@ -34,29 +34,37 @@ impl Hearing {
         Self {
             model,
             listener,
-            attempt: Mutex::new(None),
+            attempts: Mutex::default(),
         }
     }
 
-    fn attempt(&self) -> MutexGuard<'_, Option<Attempt>> {
-        self.attempt.lock().unwrap_or_else(|held| held.into_inner())
+    fn attempts(&self) -> MutexGuard<'_, Vec<Attempt>> {
+        self.attempts
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
     }
 
-    pub fn open(&self, window: &str, token: String) -> Result<(), NotHeard> {
+    pub fn open(&self, window: &str, token: String) -> Result<Vec<String>, NotHeard> {
         let placed = self.model.placed().ok_or(NotHeard::NoModel)?;
         let listening = self.listener.listen(placed)?;
-        *self.attempt() = Some(Attempt {
+        let mut attempts = self.attempts();
+        attempts.retain(|attempt| attempt.window != window);
+        let elsewhere = attempts
+            .iter()
+            .map(|attempt| attempt.window.clone())
+            .collect();
+        attempts.push(Attempt {
             window: window.to_owned(),
             token,
             listening,
         });
-        Ok(())
+        Ok(elsewhere)
     }
 
     fn listening(&self, token: &str) -> Result<Arc<dyn Listening>, NotHeard> {
-        self.attempt()
-            .as_ref()
-            .filter(|attempt| attempt.token == token)
+        self.attempts()
+            .iter()
+            .find(|attempt| attempt.token == token)
             .map(|attempt| Arc::clone(&attempt.listening))
             .ok_or(NotHeard::NotOpen)
     }
@@ -90,16 +98,10 @@ impl Hearing {
     }
 
     pub fn stop(&self, token: &str) {
-        let mut attempt = self.attempt();
-        if attempt.as_ref().is_some_and(|held| held.token == token) {
-            *attempt = None;
-        }
+        self.attempts().retain(|attempt| attempt.token != token);
     }
 
     pub fn page_reloading(&self, window: &str) {
-        let mut attempt = self.attempt();
-        if attempt.as_ref().is_some_and(|held| held.window == window) {
-            *attempt = None;
-        }
+        self.attempts().retain(|attempt| attempt.window != window);
     }
 }

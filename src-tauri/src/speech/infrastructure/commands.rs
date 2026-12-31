@@ -1,5 +1,5 @@
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use super::wire::{not_heard, ModelWire, NotHeardWire, WordsWire};
 use super::SpeechDeps;
@@ -7,6 +7,7 @@ use crate::speech::application::{ModelTold, ToldModel};
 use crate::speech::domain::{samples, NotHeard};
 
 const MODEL_CHANGED: &str = "nessa://speech-model";
+const LISTENS_ELSEWHERE: &str = "nessa://speech-elsewhere";
 const TOKEN_HEADER: &str = "x-nessa-speech-token";
 
 pub struct WindowTold {
@@ -80,7 +81,16 @@ pub(crate) fn speech_open(
     token: String,
 ) -> Result<(), NotHeardWire> {
     may_speak(&window, &deps)?;
-    deps.hearing.open(window.label(), token).map_err(not_heard)
+    let elsewhere = deps
+        .hearing
+        .open(window.label(), token)
+        .map_err(not_heard)?;
+    for other in elsewhere {
+        if let Err(error) = window.app_handle().emit_to(&other, LISTENS_ELSEWHERE, ()) {
+            eprintln!("[nessa] {other} was not told that another window listens: {error}");
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

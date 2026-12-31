@@ -111,6 +111,7 @@ export {
   readSpeechModel,
   getSpeechModel,
   cancelSpeechModel,
+  onSpeechElsewhere,
   onSpeechModel,
   openSpeech,
   hearSpeech,

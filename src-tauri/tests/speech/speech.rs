@@ -414,6 +414,19 @@ fn only_the_attempt_that_is_open_is_heard() {
 }
 
 #[test]
+fn a_window_that_starts_to_listen_leaves_the_other_its_last_words() {
+    let bench = Bench::whole();
+    bench.get();
+    let hearing = Hearing::new(bench.model.clone(), Arc::new(Echo(said("go"))));
+    assert_eq!(hearing.open("main", "reply".into()), Ok(vec![]));
+    assert_eq!(hearing.open("ask", "held".into()), Ok(vec!["main".into()]));
+    let last = tauri::async_runtime::block_on(hearing.finish("reply", Vec::new()));
+    assert_eq!(last, said("go"));
+    assert_eq!(hear(&hearing, "held"), said("go"));
+    assert_eq!(hearing.open("ask", "again".into()), Ok(vec![]));
+}
+
+#[test]
 fn a_model_that_cannot_be_read_is_fetched_again() {
     let bench = Bench::whole();
     bench.get();
