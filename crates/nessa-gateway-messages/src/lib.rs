@@ -1,0 +1,147 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
+use std::{path::PathBuf, sync::Arc};
+
+use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    MessagesFindPeople, MessagesFindPeopleError, MessagesGetAccess, MessagesGetAccessError,
+    MessagesList, MessagesListError, MessagesListTalks, MessagesListTalksError,
+};
+use nessa_contract_machines::shapes::{
+    MessageEntries, MessagePeople, MessageTalks, MessagesAccess, MessagesFindPeopleParams,
+    MessagesListParams, MessagesListTalksParams,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_messages::{Library, Missing, Refused as Why, Time, Which};
+use nessa_product_values::NoParams;
+
+mod refusals;
+mod told;
+
+use refusals::{Failed, Odd};
+
+const USUAL_LISTED: usize = 20;
+const USUAL_MESSAGES: usize = 50;
+const MOST_LISTED: usize = 200;
+
+pub struct MessagesArea {
+    pub library: Arc<dyn Library>,
+    pub program: Option<PathBuf>,
+}
+
+impl MessagesArea {
+    pub fn routes(self) -> Routes {
+        let area = Arc::new(self);
+        Routes::new()
+            .on::<MessagesGetAccess, _>(&area)
+            .on::<MessagesFindPeople, _>(&area)
+            .on::<MessagesListTalks, _>(&area)
+            .on::<MessagesList, _>(&area)
+    }
+
+    async fn read<T: Send + 'static>(
+        &self,
+        what: impl FnOnce(&dyn Library) -> Result<T, Why> + Send + 'static,
+    ) -> Result<T, Failed> {
+        let library = Arc::clone(&self.library);
+        nessa_telemetry::blocking(move || what(library.as_ref()))
+            .await
+            .unwrap_or_else(|stopped| Err(Why::Failed(stopped.to_string())))
+            .map_err(|why| {
+                if let Why::Failed(reason) = &why {
+                    tracing::warn!(%reason, "the messages on this computer could not be read");
+                }
+                Failed(why)
+            })
+    }
+}
+
+fn most(limit: Option<u64>, usual: usize) -> Result<usize, Odd> {
+    let most = limit.map_or(Some(usual), |limit| usize::try_from(limit).ok());
+    most.filter(|most| (1..=MOST_LISTED).contains(most))
+        .ok_or(Odd)
+}
+
+fn time(told: String) -> Result<Time, Odd> {
+    Time::read(&told).ok_or(Odd)
+}
+
+fn words(text: String) -> Result<String, Odd> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(Odd);
+    }
+    Ok(text.to_owned())
+}
+
+#[async_trait]
+impl Handle<MessagesGetAccess> for MessagesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<MessagesAccess, Refused<MessagesGetAccessError>> {
+        let missing = self.read(|library| library.missing()).await?;
+        let program = self
+            .program
+            .as_ref()
+            .filter(|_| missing == Some(Missing::FullDiskAccess));
+        Ok(MessagesAccess {
+            missing: missing.map(told::missing),
+            program: program.map(|program| program.display().to_string()),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<MessagesFindPeople> for MessagesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: MessagesFindPeopleParams,
+    ) -> Result<MessagePeople, Refused<MessagesFindPeopleError>> {
+        let most = most(params.limit, USUAL_LISTED)?;
+        let text = words(params.text)?;
+        let found = self
+            .read(move |library| library.people(&text, most))
+            .await?;
+        Ok(told::people(found))
+    }
+}
+
+#[async_trait]
+impl Handle<MessagesListTalks> for MessagesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: MessagesListTalksParams,
+    ) -> Result<MessageTalks, Refused<MessagesListTalksError>> {
+        let most = most(params.limit, USUAL_LISTED)?;
+        let unread = params.unread.unwrap_or_default();
+        let chats = self
+            .read(move |library| library.chats(unread, most))
+            .await?;
+        Ok(told::chats(chats))
+    }
+}
+
+#[async_trait]
+impl Handle<MessagesList> for MessagesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: MessagesListParams,
+    ) -> Result<MessageEntries, Refused<MessagesListError>> {
+        let which = Which {
+            with: params.with.map(words).transpose()?,
+            text: params.text.map(words).transpose()?,
+            since: params.since.map(time).transpose()?,
+            until: params.until.map(time).transpose()?,
+            unread: params.unread.unwrap_or_default(),
+            before: params.before,
+            most: most(params.limit, USUAL_MESSAGES)?,
+        };
+        let found = self.read(move |library| library.messages(&which)).await?;
+        Ok(told::messages(found))
+    }
+}

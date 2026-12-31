@@ -68,7 +68,6 @@ use nessa_device_pairing::application::LinkingSwitch;
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
-use nessa_gateway_simulators::SimulatorsArea;
 use nessa_server_backup::backup::CommittedInventory;
 
 #[cfg(unix)]
@@ -1166,7 +1165,7 @@ pub(super) async fn product_state(
             }),
             access: Arc::new(AdmissionAccess(store.clone())),
             clock: Arc::new(SystemClock),
-            policy: policy.clone(),
+            policy: super::text_messages::asking_whose(&store, policy)?,
             uptime_clock: uptime,
             agents: agents.served(),
         },
@@ -1271,8 +1270,7 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    let feeds = product.feeds.clone();
-    product = product.with_areas(SimulatorsArea { simulators, feeds }.routes());
+    product = super::machines_area::of_this_mac(product, simulators, hosted.is_some());
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,

@@ -22,6 +22,8 @@ use std::{path::Path, time::Duration};
 
 #[cfg(unix)]
 const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(unix)]
+const SWEEP_EVERY: Duration = Duration::from_secs(3600);
 
 #[cfg(unix)]
 pub(super) fn open(
@@ -64,12 +66,15 @@ pub(super) fn open(
     leader.scheduler().spawn(
         "artifact_sweep",
         Box::pin(async move {
-            match sweeping.sweep().await {
-                Ok(0) => {}
-                Ok(left) => {
-                    tracing::warn!(left, "artifact files no version names could not be removed")
+            loop {
+                match sweeping.sweep().await {
+                    Ok(0) => {}
+                    Ok(left) => {
+                        tracing::warn!(left, "artifact files no version names could not be removed")
+                    }
+                    Err(error) => tracing::warn!(%error, "artifact files were not swept"),
                 }
-                Err(error) => tracing::warn!(%error, "artifact files were not swept"),
+                nessa_timer::clock::sleep(SWEEP_EVERY).await;
             }
         }),
     );
@@ -151,5 +156,30 @@ mod tests {
             endpoint: Some("not-a-url".to_owned()),
         };
         assert!(open(&leader, &directory.path().join("conversations"), Some(&bad)).is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gateway_periodically_sweeps_orphan_artifact_files_after_startup() {
+        let directory = tempfile::tempdir().unwrap();
+        let leader = leader(directory.path()).await;
+        let files = ArtifactFiles::open(directory.path().join("artifacts")).unwrap();
+        let store = open(&leader, &directory.path().join("conversations"), None)
+            .unwrap()
+            .unwrap();
+        tokio::task::yield_now().await;
+        files
+            .put(BlobName::fresh(), b"orphan created after startup".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(files.list().await.unwrap().len(), 1);
+        tokio::time::advance(SWEEP_EVERY).await;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !files.list().await.unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(store.sweep().await.unwrap(), 0);
     }
 }

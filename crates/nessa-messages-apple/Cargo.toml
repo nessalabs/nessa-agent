@@ -1,0 +1,21 @@
+[package]
+name = "nessa-messages-apple"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Reads the databases of Apple's Messages and Contacts for nessa-messages, and changes neither (#3395)."
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-messages = { path = "../nessa-messages" }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

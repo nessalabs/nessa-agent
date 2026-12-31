@@ -59,12 +59,13 @@ pub(super) fn people(
     let owners = OwnersArea {
         groups: groups.clone(),
     };
+    let reaches: Arc<dyn WhoReaches> = Arc::new(LiveDocuments(group_work.documents));
     let groups = GroupsArea {
         groups,
         owned_work: group_work.owned,
         people: people.clone(),
         clock: product.clock.clone(),
-        reaches: Arc::new(LiveDocuments(group_work.documents)),
+        reaches: reaches.clone(),
     };
     let people = PeopleArea {
         names: people,
@@ -86,6 +87,7 @@ pub(super) fn people(
     let attest = attest.map(|attest| AttestArea {
         attest,
         clock: product.clock.clone(),
+        reaches: Some(reaches.clone()),
     });
     let service = product.conversation.service.clone();
     let guests = product.accounts.guests.as_ref();
@@ -115,6 +117,7 @@ pub(super) fn people(
         admission: product.accounts.group_admission.clone(),
         offers: Some(offers),
         clock: product.clock.clone(),
+        reaches: Some(reaches.clone()),
     };
     let read = product.reads.passive_read.as_ref();
     let folders = FoldersArea {
@@ -123,13 +126,14 @@ pub(super) fn people(
             .map(|service| service as Arc<dyn LinkedFolders>),
         grants: service.map(|service| service as Arc<dyn FolderGrants>),
         devices: read.map(|(devices, _, _)| devices.clone()),
+        reaches: Some(reaches.clone()),
     };
     let own = groups.routes().join(owners.routes()).join(people.routes());
     let own = own.join(enterprise.routes()).join(org_policy.routes());
     let own = own.join(linking.routes());
     let own = own.join(transfers(product)).join(visits(product));
     let own = own.join(credentials(product));
-    let own = own.join(chat_grants(product, webhooks));
+    let own = own.join(chat_grants(product, webhooks, Some(reaches)));
     let own = own.join(sharing.routes());
     let own = own.join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
@@ -138,6 +142,7 @@ pub(super) fn people(
 pub(super) fn chat_grants(
     product: &ProductRouteState,
     webhooks: Option<Arc<WebhookRuntime>>,
+    reaches: Option<Arc<dyn WhoReaches>>,
 ) -> Routes {
     let read = product.reads.passive_read.as_ref();
     let policy = product.reads.conversation_access.as_ref();
@@ -166,6 +171,7 @@ pub(super) fn chat_grants(
         webhooks,
         reviews: rules.map(|rules| rules as Arc<dyn ReviewBoard>),
         clock: product.clock.clone(),
+        reaches,
     };
     area.routes()
 }

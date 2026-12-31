@@ -34,6 +34,8 @@ pub enum AppRightGroup {
     Simulators,
     /// `workflows`
     Workflows,
+    /// `messages`
+    Messages,
 }
 
 impl AppRightGroup {
@@ -55,6 +57,7 @@ impl AppRightGroup {
             Self::Compute => "compute",
             Self::Simulators => "simulators",
             Self::Workflows => "workflows",
+            Self::Messages => "messages",
         }
     }
 }
@@ -194,13 +197,15 @@ pub enum PluginRight {
     WorkflowsReadEverywhere,
     /// `workflows.change.everywhere`
     WorkflowsChangeEverywhere,
+    /// `messages.read.everywhere`
+    MessagesReadEverywhere,
     /// `everything`
     Everything,
 }
 
 impl PluginRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::SessionsRead,
         Self::SessionsChange,
         Self::SessionsReadEverywhere,
@@ -242,6 +247,7 @@ impl PluginRight {
         Self::SimulatorsChangeEverywhere,
         Self::WorkflowsReadEverywhere,
         Self::WorkflowsChangeEverywhere,
+        Self::MessagesReadEverywhere,
         Self::Everything,
     ];
 
@@ -294,6 +300,7 @@ impl PluginRight {
             Self::SimulatorsChangeEverywhere => "simulators.change.everywhere",
             Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
             Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
+            Self::MessagesReadEverywhere => "messages.read.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -507,6 +514,11 @@ impl PluginRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::MessagesReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Messages,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::Everything => None,
         }
     }
@@ -602,6 +614,7 @@ impl PluginRight {
                 Self::WorkflowsReadEverywhere,
                 Self::WorkflowsChangeEverywhere,
             ],
+            Self::MessagesReadEverywhere => &[Self::MessagesReadEverywhere],
             Self::Everything => &[
                 Self::SessionsRead,
                 Self::SessionsChange,
@@ -644,6 +657,7 @@ impl PluginRight {
                 Self::SimulatorsChangeEverywhere,
                 Self::WorkflowsReadEverywhere,
                 Self::WorkflowsChangeEverywhere,
+                Self::MessagesReadEverywhere,
                 Self::Everything,
             ],
         }
@@ -686,6 +700,7 @@ impl PluginRight {
                 | Self::SimulatorsChangeEverywhere
                 | Self::WorkflowsReadEverywhere
                 | Self::WorkflowsChangeEverywhere
+                | Self::MessagesReadEverywhere
                 | Self::Everything
         )
     }

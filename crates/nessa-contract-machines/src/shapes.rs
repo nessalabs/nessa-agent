@@ -4487,3 +4487,222 @@ impl WorktreeRestoral {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessagesMissing {
+    #[serde(rename = "mac")]
+    Mac,
+    #[serde(rename = "full_disk_access")]
+    FullDiskAccess,
+    #[serde(rename = "messages")]
+    Messages,
+}
+impl MessagesMissing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mac => "mac",
+            Self::FullDiskAccess => "full_disk_access",
+            Self::Messages => "messages",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesAccess {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<MessagesMissing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageAddress {
+    pub address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageMoment {
+    pub unix_ms: u64,
+    pub here: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagePerson {
+    pub name: String,
+    pub addresses: Vec<MessageAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<MessageMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_addresses: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagePeople {
+    pub items: Vec<MessagePerson>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesFindPeopleParams {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageMember {
+    pub address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageTalk {
+    pub talk_id: String,
+    pub name: String,
+    pub group: bool,
+    pub people: Vec<MessageMember>,
+    pub unread: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<MessageMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_people: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageTalks {
+    pub items: Vec<MessageTalk>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesListTalksParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessageReactionKind {
+    #[serde(rename = "loved")]
+    Loved,
+    #[serde(rename = "liked")]
+    Liked,
+    #[serde(rename = "disliked")]
+    Disliked,
+    #[serde(rename = "laughed")]
+    Laughed,
+    #[serde(rename = "emphasized")]
+    Emphasized,
+    #[serde(rename = "questioned")]
+    Questioned,
+    #[serde(rename = "other")]
+    Other,
+}
+impl MessageReactionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Loved => "loved",
+            Self::Liked => "liked",
+            Self::Disliked => "disliked",
+            Self::Laughed => "laughed",
+            Self::Emphasized => "emphasized",
+            Self::Questioned => "questioned",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageReaction {
+    pub kind: MessageReactionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    pub to: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageFile {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageEntry {
+    pub message_id: String,
+    pub talk_id: String,
+    pub talk_name: String,
+    pub from_me: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<MessageMember>,
+    pub at: MessageMoment,
+    pub text: String,
+    pub unread: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<MessageReaction>,
+    pub files: Vec<MessageFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_files: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageEntries {
+    pub items: Vec<MessageEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesNotReadyDetails {
+    pub missing: MessagesMissing,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesFailedDetails {
+    pub reason: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessagesErrorCode {
+    #[serde(rename = "messages_not_ready")]
+    MessagesNotReady,
+    #[serde(rename = "messages_nobody_found")]
+    MessagesNobodyFound,
+    #[serde(rename = "messages_failed")]
+    MessagesFailed,
+}
+impl MessagesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MessagesNotReady => "messages_not_ready",
+            Self::MessagesNobodyFound => "messages_nobody_found",
+            Self::MessagesFailed => "messages_failed",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for MessagesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}

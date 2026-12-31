@@ -29,6 +29,7 @@ use nessa_gateway_frame::{page, Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
+use crate::groups::WhoReaches;
 use crate::pairing::binding;
 pub use links::LinkedFolders;
 use refusals::{FromFolders, NamesADevice};
@@ -67,6 +68,7 @@ pub struct FoldersArea {
     pub grants: Option<Arc<dyn FolderGrants>>,
     pub links: Option<Arc<dyn LinkedFolders>>,
     pub devices: Option<Arc<dyn ReceiverAuthority>>,
+    pub reaches: Option<Arc<dyn WhoReaches>>,
 }
 
 impl FoldersArea {
@@ -85,6 +87,12 @@ impl FoldersArea {
     fn grants<E: FromFolders>(&self) -> Result<&dyn FolderGrants, Refused<E>> {
         let grants = self.grants.as_deref();
         grants.ok_or(Refused::Shared(SharedRefusal::Unavailable))
+    }
+
+    fn reaches_may_have_changed(&self) {
+        if let Some(reaches) = &self.reaches {
+            reaches.may_have_changed();
+        }
     }
 
     async fn ask<'a, E>(
@@ -144,7 +152,14 @@ impl Handle<FolderGrantsSet> for FoldersArea {
             });
         let capabilities = capabilities.collect();
         let shared = grants.share(ask, &receiver, target, params.path, capabilities);
-        let revision = shared.await.map_err(FolderGrantsSetError::asked)?;
+        let shared = shared.await.map_err(FolderGrantsSetError::asked);
+        if matches!(
+            shared,
+            Ok(_) | Err(Refused::Unknown(_) | Refused::UnknownShared(_))
+        ) {
+            self.reaches_may_have_changed();
+        }
+        let revision = shared?;
         Ok(FolderGrantsSetResult { revision })
     }
 }
@@ -160,7 +175,14 @@ impl Handle<FolderGrantsRevoke> for FoldersArea {
         let ask = self.ask(caller, params.request_id).await?;
         let (receiver, target) = self.device(caller, &params.credential_id).await?;
         let revoked = grants.revoke(ask, &receiver, target).await;
-        let revision = revoked.map_err(FolderGrantsRevokeError::asked)?;
+        let revoked = revoked.map_err(FolderGrantsRevokeError::asked);
+        if matches!(
+            revoked,
+            Ok(Some(_)) | Err(Refused::Unknown(_) | Refused::UnknownShared(_))
+        ) {
+            self.reaches_may_have_changed();
+        }
+        let revision = revoked?;
         Ok(FolderGrantsRevokeResult { revision })
     }
 }

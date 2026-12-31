@@ -197,6 +197,12 @@
       "many": "worktrees",
       "area": "machines",
       "client": "machines"
+    },
+    "messages": {
+      "one": "message",
+      "many": "messages",
+      "area": "machines",
+      "client": "messages"
     }
   },
   "methods": {
@@ -1183,6 +1189,30 @@
       "client": "machines.restoreWorktree",
       "permission": "machines.manage",
       "right": null
+    },
+    "messages.getAccess": {
+      "area": "machines",
+      "client": "messages.getAccess",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
+    },
+    "messages.findPeople": {
+      "area": "machines",
+      "client": "messages.findPeople",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
+    },
+    "messages.listTalks": {
+      "area": "machines",
+      "client": "messages.listTalks",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
+    },
+    "messages.list": {
+      "area": "machines",
+      "client": "messages.list",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
     }
   },
   "events": {

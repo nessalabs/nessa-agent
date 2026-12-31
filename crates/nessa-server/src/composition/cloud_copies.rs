@@ -38,7 +38,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
             calls: account.calls.clone(),
         }),
         service: Arc::new(CloudCopies),
-        source: artifacts,
+        source: artifacts.clone(),
         store: Arc::new(SqlCopies::new(store)),
         clock: Arc::new(SystemWallClock),
         entropy: account.entropy.clone(),
@@ -46,6 +46,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
     let devices = account.devices.devices.clone();
     let signed_in = account.signed_in.clone();
     let keeper = Arc::new(CopyKeeper::new(ports, devices, signed_in));
+    artifacts.wake_on_bind(Arc::downgrade(&keeper.copies));
     let departure: Arc<dyn CloudDeparture> = keeper.clone();
     connections.add_departure(Arc::downgrade(&departure));
     let watcher: Arc<dyn CloudConnectionWatcher> = keeper.clone();

@@ -3388,5 +3388,192 @@ export const WorktreeRestoral = {
   FolderTaken: "folder_taken",
 } as const
 export type WorktreeRestoral = (typeof WorktreeRestoral)[keyof typeof WorktreeRestoral]
+/** What stands between Nessa and the person's text messages. mac: this computer is no Mac. full_disk_access: macOS has not let Nessa read them; the person allows it in System Settings. messages: Messages has never been used on this Mac. */
+export const MessagesMissing = {
+  Mac: "mac",
+  FullDiskAccess: "full_disk_access",
+  Messages: "messages",
+} as const
+export type MessagesMissing = (typeof MessagesMissing)[keyof typeof MessagesMissing]
+/** Whether Nessa can read the person's text messages on this computer (messages.getAccess). */
+export interface MessagesAccess {
+  /** What is missing. Absent when they can be read. */
+  missing?: MessagesMissing
+  /** The program the person lets in, by its full path. There while Full Disk Access is missing. */
+  program?: string
+}
+/** A phone number or an email address of a person in Contacts. */
+export interface MessageAddress {
+  /** The number or address, as Contacts has it. */
+  address: string
+  /** What Contacts calls it, such as mobile. */
+  label?: string
+}
+/** A moment, for a program and in words. */
+export interface MessageMoment {
+  /** Milliseconds since 1970. */
+  unixMs: number
+  /** The same moment on this computer's clock, such as Wed 2026-12-30 09:15. */
+  here: string
+}
+/** A person the words match. */
+export interface MessagePerson {
+  /** Their name in Contacts, or their number or address when it is not there. */
+  name: string
+  /** Their numbers and addresses. At most 50. */
+  addresses: MessageAddress[]
+  /** When the last message with them was. Absent when there is none. */
+  last?: MessageMoment
+  /** How many more they have than fit. Absent when all are here. */
+  moreAddresses?: number
+}
+/** The people found (messages.findPeople): those with the newest messages first. */
+export interface MessagePeople {
+  /** The people. At most 200. */
+  items: MessagePerson[]
+  /** False when some did not fit. */
+  complete: boolean
+}
+/** Which people to find (messages.findPeople). */
+export interface MessagesFindPeopleParams {
+  /** Part of a name, a number or an address. A number matches however it is written. */
+  text: string
+  /** How many people at most. 20 when left out. */
+  limit?: number
+}
+/** Someone in a talk. */
+export interface MessageMember {
+  /** Their number or address in Messages. */
+  address: string
+  /** Their name in Contacts. Absent when it is not there. */
+  name?: string
+}
+/** One talk in Messages, with one person or a group. */
+export interface MessageTalk {
+  /** Its id, for messages.list. */
+  talkId: string
+  /** The name of the group, or of the people in it. */
+  name: string
+  /** Whether more than one other person is in it. */
+  group: boolean
+  /** The others in it. At most 50. */
+  people: MessageMember[]
+  /** How many messages the person has not read. */
+  unread: number
+  /** When its last message was. */
+  last?: MessageMoment
+  /** How many more are in it than fit. Absent when all are here. */
+  morePeople?: number
+}
+/** The person's talks in Messages (messages.listTalks): the newest first. */
+export interface MessageTalks {
+  /** The talks. At most 200. */
+  items: MessageTalk[]
+  /** False when some did not fit. */
+  complete: boolean
+}
+/** Which talks to list (messages.listTalks). */
+export interface MessagesListTalksParams {
+  /** Only those with messages the person has not read. */
+  unread?: boolean
+  /** How many talks at most. 20 when left out. */
+  limit?: number
+}
+/** How somebody reacted to a message. other: with an emoji or a sticker. */
+export const MessageReactionKind = {
+  Loved: "loved",
+  Liked: "liked",
+  Disliked: "disliked",
+  Laughed: "laughed",
+  Emphasized: "emphasized",
+  Questioned: "questioned",
+  Other: "other",
+} as const
+export type MessageReactionKind =
+  (typeof MessageReactionKind)[keyof typeof MessageReactionKind]
+/** A reaction to an earlier message, which Messages keeps as a message. */
+export interface MessageReaction {
+  /** Which one. */
+  kind: MessageReactionKind
+  /** The emoji. There when it was one. */
+  emoji?: string
+  /** The id of the message it is about. */
+  to: string
+}
+/** A picture or another file in a message. */
+export interface MessageFile {
+  /** Its name. */
+  name: string
+  /** Where it is on this computer. Absent when it is not there. */
+  path?: string
+}
+/** One message. */
+export interface MessageEntry {
+  /** Its id. */
+  messageId: string
+  /** The talk it is in. */
+  talkId: string
+  /** That talk's name. */
+  talkName: string
+  /** Whether the person wrote it. */
+  fromMe: boolean
+  /** Who wrote it. Absent when the person did. */
+  from?: MessageMember
+  /** When it was sent. */
+  at: MessageMoment
+  /** Its words. Empty when it only has files or is a reaction. */
+  text: string
+  /** Whether the person has not read it yet. */
+  unread: boolean
+  /** There when it is a reaction. */
+  reaction?: MessageReaction
+  /** Its files. At most 50. */
+  files: MessageFile[]
+  /** How many more files it has than fit. Absent when all are here. */
+  moreFiles?: number
+  /** There when its words were too long to fit and end early. */
+  cut?: true
+}
+/** Messages (messages.list): the newest that fit, told oldest first. */
+export interface MessageEntries {
+  /** The messages. At most 200. */
+  items: MessageEntry[]
+  /** Give it as before to get the ones before these. Absent when there are none. */
+  next?: string
+}
+/** Which messages to list (messages.list). Everything named must fit. */
+export interface MessagesListParams {
+  /** A name, number, address or talk id. A name takes everybody it matches, and the groups they are in. */
+  with?: string
+  /** Words the message holds, whatever their case. */
+  text?: string
+  /** The first day or minute, on this computer's clock: 2026-12-30 or 2026-12-30 09:15. */
+  since?: string
+  /** The last day or minute, that one included, written the same way. */
+  until?: string
+  /** Only those the person has not read. */
+  unread?: boolean
+  /** next of an earlier answer, for the ones before it. */
+  before?: string
+  /** How many messages at most. 50 when left out. */
+  limit?: number
+}
+/** Attached to a refusal coded messages_not_ready. */
+export interface MessagesNotReadyDetails {
+  /** What is missing. */
+  missing: MessagesMissing
+}
+/** Attached to a refusal coded messages_failed. */
+export interface MessagesFailedDetails {
+  /** Why. At most 600 characters. */
+  reason: string
+}
+/** Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. */
+export const MessagesErrorCode = {
+  MessagesNotReady: "messages_not_ready",
+  MessagesNobodyFound: "messages_nobody_found",
+  MessagesFailed: "messages_failed",
+} as const
+export type MessagesErrorCode = (typeof MessagesErrorCode)[keyof typeof MessagesErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

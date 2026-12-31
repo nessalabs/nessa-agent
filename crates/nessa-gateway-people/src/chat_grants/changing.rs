@@ -40,10 +40,18 @@ impl Handle<GrantsSet> for ChatGrantsArea {
             Some(webhooks) => webhooks.share(grants.clone(), grant).await,
             None => grants.share(grant).await,
         };
-        let shared = shared.map_err(GrantsSetError::asked)?;
-        if shared.applied {
-            self.reviews_may_have_changed();
+        let shared = shared.map_err(GrantsSetError::asked);
+        match &shared {
+            Ok(shared) if shared.applied => {
+                self.reviews_may_have_changed();
+                self.reaches_may_have_changed();
+            }
+            Err(Refused::Unknown(_) | Refused::UnknownShared(_)) => {
+                self.reaches_may_have_changed();
+            }
+            Ok(_) | Err(Refused::Because(_) | Refused::Shared(_)) => {}
         }
+        let shared = shared?;
         Ok(GrantsSetResult {
             request_id: params.request_id,
             applied: shared.applied,
@@ -74,10 +82,18 @@ impl Handle<GrantsRevoke> for ChatGrantsArea {
             Some(webhooks) => webhooks.unshare(grants.clone(), revoke).await,
             None => grants.unshare(revoke).await,
         };
-        let applied = revoked.map_err(GrantsRevokeError::asked)?;
-        if applied {
-            self.reviews_may_have_changed();
+        let revoked = revoked.map_err(GrantsRevokeError::asked);
+        match &revoked {
+            Ok(true) => {
+                self.reviews_may_have_changed();
+                self.reaches_may_have_changed();
+            }
+            Err(Refused::Unknown(_) | Refused::UnknownShared(_)) => {
+                self.reaches_may_have_changed();
+            }
+            Ok(false) | Err(Refused::Because(_) | Refused::Shared(_)) => {}
         }
+        let applied = revoked?;
         Ok(SessionMutationResult {
             request_id: params.request_id,
             applied,
@@ -115,6 +131,12 @@ impl ChatGrantsArea {
     fn reviews_may_have_changed(&self) {
         if let Some(reviews) = &self.reviews {
             reviews.recheck_visibility();
+        }
+    }
+
+    fn reaches_may_have_changed(&self) {
+        if let Some(reaches) = &self.reaches {
+            reaches.may_have_changed();
         }
     }
 }

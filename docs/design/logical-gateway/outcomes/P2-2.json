@@ -1394,5 +1394,17 @@
     ],
     "text": "Per replica",
     "note": "It describes the machine the process runs on, ends with that one answer and writes nothing. A restart asks the shell again."
+  },
+  {
+    "id": "S43",
+    "item": "the `chat.db` of Apple's Messages and the databases of Contacts, read only",
+    "sites": ["crates/nessa-messages-apple/src/messages.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "They are the person's own Mac's. A hosted gateway has none, so `messages.getAccess` says that this is no Mac."
   }
 ]

@@ -102,6 +102,7 @@ const PROCESS_ADAPTERS = [
   "src-tauri/src/preview_pane/infrastructure/helper_process.rs",
   "src-tauri/src/ssh_hosts/infrastructure/process.rs",
   "src-tauri/src/vault/infrastructure/process.rs",
+  "crates/nessa-messages-helper/src/asking.rs",
   "crates/nessa-simulators-apple/src/node_helper.rs",
   "crates/nessa-simulators-apple/src/xcrun.rs",
   "crates/nessa-workflows-keel/src/infrastructure/scripts/process.rs",

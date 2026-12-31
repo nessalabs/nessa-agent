@@ -262,6 +262,7 @@ fn chat_grants(state: &ProductRouteState) -> nessa_gateway_frame::Routes {
         webhooks: None,
         reviews: None,
         clock: state.clock.clone(),
+        reaches: None,
     }
     .routes()
 }
@@ -4029,6 +4030,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         grants: Some(fixture.service.clone()),
         links: Some(fixture.service.clone()),
         devices: devices.map(|(devices, _, _)| devices.clone()),
+        reaches: None,
     };
     fixture.state = fixture.state.with_areas(folders.routes());
     let folder = TempDir::new().unwrap();

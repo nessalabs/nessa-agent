@@ -8387,6 +8387,466 @@
       "type": "string",
       "enum": ["done", "not_removed", "no_project", "folder_taken"],
       "description": "Done, or why it did not come back: it is not removed, its project's folder is gone or lost what was saved, or something else is in its place."
+    },
+    "MessagesMissing": {
+      "type": "string",
+      "enum": ["mac", "full_disk_access", "messages"],
+      "description": "What stands between Nessa and the person's text messages. mac: this computer is no Mac. full_disk_access: macOS has not let Nessa read them; the person allows it in System Settings. messages: Messages has never been used on this Mac."
+    },
+    "MessagesAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether Nessa can read the person's text messages on this computer (messages.getAccess).",
+      "properties": {
+        "missing": {
+          "$ref": "#/$defs/MessagesMissing",
+          "description": "What is missing. Absent when they can be read."
+        },
+        "program": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The program the person lets in, by its full path. There while Full Disk Access is missing."
+        }
+      },
+      "required": []
+    },
+    "MessageAddress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A phone number or an email address of a person in Contacts.",
+      "properties": {
+        "address": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "The number or address, as Contacts has it."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What Contacts calls it, such as mobile."
+        }
+      },
+      "required": ["address"]
+    },
+    "MessageMoment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A moment, for a program and in words.",
+      "properties": {
+        "unixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Milliseconds since 1970."
+        },
+        "here": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The same moment on this computer's clock, such as Wed 2026-12-30 09:15."
+        }
+      },
+      "required": ["unixMs", "here"]
+    },
+    "MessagePerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A person the words match.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Their name in Contacts, or their number or address when it is not there."
+        },
+        "addresses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageAddress"
+          },
+          "maxItems": 50,
+          "description": "Their numbers and addresses. At most 50."
+        },
+        "last": {
+          "$ref": "#/$defs/MessageMoment",
+          "description": "When the last message with them was. Absent when there is none."
+        },
+        "moreAddresses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more they have than fit. Absent when all are here."
+        }
+      },
+      "required": ["name", "addresses"]
+    },
+    "MessagePeople": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The people found (messages.findPeople): those with the newest messages first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessagePerson"
+          },
+          "maxItems": 200,
+          "description": "The people. At most 200."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some did not fit."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "MessagesFindPeopleParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which people to find (messages.findPeople).",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Part of a name, a number or an address. A number matches however it is written."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How many people at most. 20 when left out."
+        }
+      },
+      "required": ["text"]
+    },
+    "MessageMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Someone in a talk.",
+      "properties": {
+        "address": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Their number or address in Messages."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Their name in Contacts. Absent when it is not there."
+        }
+      },
+      "required": ["address"]
+    },
+    "MessageTalk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One talk in Messages, with one person or a group.",
+      "properties": {
+        "talkId": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Its id, for messages.list."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The name of the group, or of the people in it."
+        },
+        "group": {
+          "type": "boolean",
+          "description": "Whether more than one other person is in it."
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageMember"
+          },
+          "maxItems": 50,
+          "description": "The others in it. At most 50."
+        },
+        "unread": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many messages the person has not read."
+        },
+        "last": {
+          "$ref": "#/$defs/MessageMoment",
+          "description": "When its last message was."
+        },
+        "morePeople": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more are in it than fit. Absent when all are here."
+        }
+      },
+      "required": ["talkId", "name", "group", "people", "unread"]
+    },
+    "MessageTalks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's talks in Messages (messages.listTalks): the newest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageTalk"
+          },
+          "maxItems": 200,
+          "description": "The talks. At most 200."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some did not fit."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "MessagesListTalksParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which talks to list (messages.listTalks).",
+      "properties": {
+        "unread": {
+          "type": "boolean",
+          "description": "Only those with messages the person has not read."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How many talks at most. 20 when left out."
+        }
+      },
+      "required": []
+    },
+    "MessageReactionKind": {
+      "type": "string",
+      "enum": [
+        "loved",
+        "liked",
+        "disliked",
+        "laughed",
+        "emphasized",
+        "questioned",
+        "other"
+      ],
+      "description": "How somebody reacted to a message. other: with an emoji or a sticker."
+    },
+    "MessageReaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A reaction to an earlier message, which Messages keeps as a message.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MessageReactionKind",
+          "description": "Which one."
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The emoji. There when it was one."
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The id of the message it is about."
+        }
+      },
+      "required": ["kind", "to"]
+    },
+    "MessageFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A picture or another file in a message.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its name."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Where it is on this computer. Absent when it is not there."
+        }
+      },
+      "required": ["name"]
+    },
+    "MessageEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One message.",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id."
+        },
+        "talkId": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "The talk it is in."
+        },
+        "talkName": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "That talk's name."
+        },
+        "fromMe": {
+          "type": "boolean",
+          "description": "Whether the person wrote it."
+        },
+        "from": {
+          "$ref": "#/$defs/MessageMember",
+          "description": "Who wrote it. Absent when the person did."
+        },
+        "at": {
+          "$ref": "#/$defs/MessageMoment",
+          "description": "When it was sent."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "Its words. Empty when it only has files or is a reaction."
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Whether the person has not read it yet."
+        },
+        "reaction": {
+          "$ref": "#/$defs/MessageReaction",
+          "description": "There when it is a reaction."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageFile"
+          },
+          "maxItems": 50,
+          "description": "Its files. At most 50."
+        },
+        "moreFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more files it has than fit. Absent when all are here."
+        },
+        "cut": {
+          "type": "boolean",
+          "const": true,
+          "description": "There when its words were too long to fit and end early."
+        }
+      },
+      "required": [
+        "messageId",
+        "talkId",
+        "talkName",
+        "fromMe",
+        "at",
+        "text",
+        "unread",
+        "files"
+      ]
+    },
+    "MessageEntries": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Messages (messages.list): the newest that fit, told oldest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageEntry"
+          },
+          "maxItems": 200,
+          "description": "The messages. At most 200."
+        },
+        "next": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Give it as before to get the ones before these. Absent when there are none."
+        }
+      },
+      "required": ["items"]
+    },
+    "MessagesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which messages to list (messages.list). Everything named must fit.",
+      "properties": {
+        "with": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "A name, number, address or talk id. A name takes everybody it matches, and the groups they are in."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Words the message holds, whatever their case."
+        },
+        "since": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "The first day or minute, on this computer's clock: 2026-12-30 or 2026-12-30 09:15."
+        },
+        "until": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "The last day or minute, that one included, written the same way."
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Only those the person has not read."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "next of an earlier answer, for the ones before it."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How many messages at most. 50 when left out."
+        }
+      },
+      "required": []
+    },
+    "MessagesNotReadyDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded messages_not_ready.",
+      "properties": {
+        "missing": {
+          "$ref": "#/$defs/MessagesMissing",
+          "description": "What is missing."
+        }
+      },
+      "required": ["missing"]
+    },
+    "MessagesFailedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded messages_failed.",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "Why. At most 600 characters."
+        }
+      },
+      "required": ["reason"]
+    },
+    "MessagesErrorCode": {
+      "type": "string",
+      "enum": ["messages_not_ready", "messages_nobody_found", "messages_failed"],
+      "description": "Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why."
     }
   }
 }

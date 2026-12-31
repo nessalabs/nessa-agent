@@ -1370,6 +1370,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         admission: None,
         offers: None,
         clock: state.clock.clone(),
+        reaches: None,
     };
     let state = state.with_areas(sharing.routes());
     let now = state.clock.unix_milliseconds();

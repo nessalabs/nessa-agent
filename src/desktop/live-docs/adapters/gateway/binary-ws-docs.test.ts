@@ -345,4 +345,35 @@ describe("binaryWsDocsConnection", () => {
       parts: 1,
     })
   })
+
+  it("delegates saveVersion to an injected callback and propagates refusals", async () => {
+    const socket = fakeSocket()
+    const saveVersion = vi.fn(async () => 12)
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+      saveVersion,
+    })
+
+    await expect(conn.docs.saveVersion("doc-custom")).resolves.toBe(12)
+    expect(saveVersion).toHaveBeenCalledWith("doc-custom")
+
+    const refusal = new Error("version_limit_reached")
+    saveVersion.mockRejectedValueOnce(refusal)
+    await expect(conn.docs.saveVersion("doc-custom")).rejects.toBe(refusal)
+  })
+
+  it("refuses saveVersion with not_supported when no callback is provided", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    await expect(conn.docs.saveVersion("doc-save")).rejects.toMatchObject({
+      code: "not_supported",
+    })
+  })
 })

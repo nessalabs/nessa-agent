@@ -771,3 +771,58 @@ async fn spec_ndev_081_names_never_hold_up_an_answer_and_are_asked_for_sparingly
     assert_eq!(answered.unwrap(), "Studio");
     assert_eq!(asked(), 3);
 }
+
+#[tokio::test]
+async fn binding_artifacts_after_keeper_starts_wakes_copies_without_backoff() {
+    let (clouds, first, second, _plan) = a_computer_with_copies().await;
+    assert_eq!(second.listed(&first.device()).await.len(), 1);
+    let fresh_copied = Arc::new(StoredArtifacts::default());
+    let address = ServiceAddress::read("https://service.example").unwrap();
+    let client = CloudClient::builder(address, clouds.devices.clone())
+        .tries(1)
+        .build()
+        .unwrap();
+    let calls = CloudCalls::new(client);
+    let ports = CopyPorts {
+        sign_ins: Arc::new(CopySignIns {
+            signed_in: first.signed_in.clone(),
+            calls,
+        }),
+        service: Arc::new(CloudCopies),
+        source: fresh_copied.clone(),
+        store: first.records.clone(),
+        clock: Arc::new(CopyTime(first.time.clone())),
+        entropy: Arc::new(OsEntropy),
+    };
+    let restarted = Arc::new(CopyKeeper::new(
+        ports,
+        first.copies.devices.clone(),
+        first.signed_in.clone(),
+    ));
+    fresh_copied.wake_on_bind(Arc::downgrade(&restarted.copies));
+    first.writes("after-restart.md", "two").await;
+    let running = tokio::spawn(restarted.clone().run());
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(second.listed(&first.device()).await.len(), 1);
+    fresh_copied.bind(
+        first.artifacts.clone(),
+        first.session.context().organization_id().clone(),
+        Arc::new(Chats),
+    );
+    let synced = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if second.listed(&first.device()).await.len() == 2 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    running.abort();
+    assert!(
+        synced.is_ok(),
+        "copies should wake immediately on bind without waiting on startup backoff"
+    );
+}

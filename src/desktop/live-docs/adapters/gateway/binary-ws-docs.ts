@@ -27,6 +27,7 @@ export interface BinaryWsDocsOptions {
   readonly url: string
   readonly ticket?: string
   readonly createSocket?: (url: string) => BinarySocket
+  readonly saveVersion?: (liveId: string) => Promise<number>
 }
 
 interface JoinedPayload {
@@ -65,6 +66,7 @@ export function binaryWsDocsConnection({
   url,
   ticket,
   createSocket,
+  saveVersion,
 }: BinaryWsDocsOptions): DocsConnection {
   const listeners = new Set<DocsListener>()
   const stateHandlers = new Set<(state: ConnectionState) => void>()
@@ -286,8 +288,14 @@ export function binaryWsDocsConnection({
       if (state.status !== "connected") return
       ws.sendAwareness(liveId, at ?? new Uint8Array(0))
     },
-    saveVersion: async () => {
-      throw new Error("binary live-docs socket saves no versions")
+    saveVersion: async (liveId) => {
+      if (!saveVersion) {
+        throw new Refusal("docs.binary", "not_supported", "no", {
+          message: "binary live-docs socket has no saveVersion handler",
+          listed: true,
+        })
+      }
+      return saveVersion(liveId)
     },
     leave: async (liveId) => {
       activeDocs.delete(liveId)

@@ -27,6 +27,7 @@ use nessa_conversation::application::{
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
+use crate::groups::WhoReaches;
 pub use offers::EnterpriseOffers;
 use refusals::FromShares;
 
@@ -106,6 +107,7 @@ pub struct SharingArea {
     pub admission: Option<Arc<dyn AccessAdmission>>,
     pub offers: Option<Arc<EnterpriseOffers>>,
     pub clock: Arc<dyn Clock>,
+    pub reaches: Option<Arc<dyn WhoReaches>>,
 }
 
 impl SharingArea {

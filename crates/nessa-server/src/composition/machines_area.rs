@@ -31,8 +31,20 @@ use nessa_gateway_machines::{
     workspaces::application::{CloudBoxes, Workspaces},
     CloudAccountsArea, CloudBoxesArea,
 };
+use nessa_gateway_simulators::SimulatorsArea;
 
 use super::shown_agents::GatewayAgents;
+
+pub(super) fn of_this_mac(
+    product: ProductRouteState,
+    simulators: Arc<nessa_simulators::application::Simulators>,
+    hosted: bool,
+) -> ProductRouteState {
+    let feeds = product.feeds.clone();
+    product
+        .with_areas(SimulatorsArea { simulators, feeds }.routes())
+        .with_areas(super::text_messages::compose(hosted).routes())
+}
 
 #[cfg(unix)]
 pub(super) fn cloud_accounts(workspaces: &Workspaces) -> Routes {

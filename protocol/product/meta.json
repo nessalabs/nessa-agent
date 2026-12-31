@@ -158,6 +158,9 @@
       "workflows": {
         "read": ["everywhere"],
         "change": ["everywhere"]
+      },
+      "messages": {
+        "read": ["everywhere"]
       }
     },
     "handshakeMethod": "connection.authenticate"
@@ -165,7 +168,7 @@
   "names": {
     "areas": {
       "people": ["organization", "sharing"],
-      "machines": ["machines", "agents", "account", "simulators"],
+      "machines": ["machines", "agents", "account", "simulators", "messages"],
       "sessions": ["sessions", "projects", "voice"],
       "work": ["artifacts", "issues", "plugins", "records", "workflows", "definitions"],
       "cloud": ["cloud"],
@@ -394,6 +397,10 @@
       "machines.read": {
         "means": "Read the gateway, computers, cloud boxes, phones and other gateways.",
         "holder": "read"
+      },
+      "messages.manage": {
+        "means": "Read the person's text messages on this computer.",
+        "holder": "manage"
       },
       "organization.change": {
         "means": "Change the organization and who is in it.",

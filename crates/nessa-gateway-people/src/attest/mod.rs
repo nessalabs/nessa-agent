@@ -15,12 +15,14 @@ use nessa_contract_people::methods::{
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
+use crate::groups::WhoReaches;
 pub use seal::SignerSeal;
 pub use statements::{OrgAttest, OrgSeal};
 
 pub struct AttestArea {
     pub attest: OrgAttest,
     pub clock: Arc<dyn Clock>,
+    pub reaches: Option<Arc<dyn WhoReaches>>,
 }
 
 impl AttestArea {
@@ -33,6 +35,12 @@ impl AttestArea {
             .on::<ShareOffersCreate, _>(&area)
             .on::<ShareOffersRevoke, _>(&area)
             .on::<ShareOffersList, _>(&area)
+    }
+
+    pub(super) fn reaches_may_have_changed(&self) {
+        if let Some(reaches) = &self.reaches {
+            reaches.may_have_changed();
+        }
     }
 }
 

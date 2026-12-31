@@ -334,6 +334,54 @@ fn account_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
+fn messages_rows(rows: &mut Vec<Row<Ask>>) {
+    let another = Some("membership-2");
+    let of = |owner, panel| Target {
+        owner,
+        panel,
+        ..gateway()
+    };
+    let asks = |target| {
+        Ask::Actor(
+            actor(Admin, &["messages.manage"]),
+            "messages.manage",
+            target,
+        )
+    };
+    for target in [of(Some(MEMBERSHIP), None), of(another, Some(MEMBERSHIP))] {
+        rows.push(allow("messages-their-person", asks(target)));
+    }
+    for target in [of(another, None), of(another, Some("membership-3"))] {
+        rows.push(deny("messages-another-admin", asks(target)));
+    }
+    let paired = Actor {
+        issuance: IssuanceCause::DevicePairing,
+        ..actor(Admin, &["messages.manage"])
+    };
+    rows.push(deny(
+        "messages-paired-device",
+        Ask::Actor(paired, "messages.manage", of(Some(MEMBERSHIP), None)),
+    ));
+    let everything = [PluginRight::Everything];
+    let app = Target {
+        owner: another,
+        ..app_call(
+            (Group::Messages, Access::Read),
+            Reach::Everywhere,
+            &everything,
+            &[],
+        )
+    };
+    let admin = Actor {
+        role: Admin,
+        ..app_actor()
+    };
+    rows.push(allow(
+        "messages-plugin-of-their-person",
+        Ask::Actor(admin, "messages.manage", app),
+    ));
+}
+
 fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
     let admin = || actor(Admin, &["plugins.manage"]);
     let with = |owner: Option<&'static str>, panel: Option<&'static str>| Target {
@@ -1085,6 +1133,7 @@ fn table() -> Vec<Row<Ask>> {
     let mut rows = Vec::new();
     granted_rows(&mut rows);
     account_rows(&mut rows);
+    messages_rows(&mut rows);
     app_issue_rows(&mut rows);
     hold_rows(&mut rows);
     issue_rows(&mut rows);
@@ -1275,6 +1324,7 @@ fn every_access_policy_mutant_breaks_a_row() {
     let invalid = vec![
         unguarded("app_credential.owner_only", "ownerMembershipId"),
         unguarded("nessa_account.its_person_only", "accountPerson"),
+        unguarded("messages.their_person_only", "ownerMembershipId"),
         unguarded("app_call.shape", "appAsks"),
         unguarded("app_call.shape", "appRights"),
         unguarded("app_call.right", "appRights"),

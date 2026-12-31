@@ -111,6 +111,7 @@ mod team_models;
 #[cfg(unix)]
 mod team_relay;
 pub(crate) mod telemetry;
+mod text_messages;
 
 mod agent;
 mod browser_sessions;
