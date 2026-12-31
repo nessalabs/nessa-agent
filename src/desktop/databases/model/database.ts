@@ -115,14 +115,24 @@ export type DatabaseRefusal =
 
 const USUAL_PORT = 5432
 
-const portIn = (path: string) => Number(/:(\d+)\/[^/]*$/.exec(path)?.[1])
+const serverIn = (path: string) => {
+  const [, host, port] = /^(.*):(\d+)\/[^/]*$/.exec(path) ?? []
+  return { host, port: Number(port) }
+}
 
-export const copyOf = ({ copies }: FoundHere, open: Database): DatabaseCopy | undefined =>
-  copies?.items.find(({ source, name, path }) =>
-    open.engine === "sqlite"
-      ? source === open.source
-      : name === open.name && portIn(path) === (open.port ?? USUAL_PORT),
+export function copyOf({ copies }: FoundHere, open: Database): DatabaseCopy | undefined {
+  const all = copies?.items ?? []
+  if (open.engine === "sqlite") return all.find(({ source }) => source === open.source)
+  const port = open.port ?? USUAL_PORT
+  const named = all.filter(
+    ({ name, path }) => name === open.name && serverIn(path).port === port,
   )
+  return (
+    named.find(({ path }) => serverIn(path).host === (open.host ?? "localhost")) ??
+    named.find(({ missing }) => missing === undefined) ??
+    named[0]
+  )
+}
 
 export const isSaidMissing = (found: FoundHere, database: Database) =>
   database.engine === "postgres" && copyOf(found, database)?.missing !== undefined

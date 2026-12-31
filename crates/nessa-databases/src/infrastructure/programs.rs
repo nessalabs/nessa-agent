@@ -99,7 +99,9 @@ impl Programs for ProgramsHere {
             .stdin(text)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let Ok(mut writes) = writes.spawn() else {
+        let writing = writes.spawn();
+        drop(writes);
+        let Ok(mut writes) = writing else {
             return false;
         };
         let (read, written) = tokio::join!(reads.wait(), writes.wait());

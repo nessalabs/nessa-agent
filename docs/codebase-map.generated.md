@@ -40,8 +40,8 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-contract-work` | 8,916 | 18 | 272,277 |  |
 | `nessa-conversation-core` | 2,966 | 48 | 592,114 |  |
 | `nessa-copies-core` | 86 | 3 | 66,731 |  |
-| `nessa-databases-core` | 1,681 | 5 | 66,330 |  |
-| `nessa-databases-talk` | 424 | 4 | 64,649 |  |
+| `nessa-databases-core` | 1,681 | 5 | 66,332 |  |
+| `nessa-databases-talk` | 424 | 4 | 64,651 |  |
 | `nessa-definitions-core` | 188 | 5 | 48,125 |  |
 | `nessa-deployment-core` | 1,888 | 71 | 743,659 |  |
 | `nessa-docs-core` | 1,138 | 11 | 161,560 |  |
@@ -84,7 +84,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-github` | 1,330 | 12 | 188,984 |  |
 | `nessa-placement` | 1,530 | 67 | 706,041 |  |
 | `nessa-session-records` | 16,271 | 16 | 307,243 |  |
-| `nessa-timer` | 1,112 | 117 | 928,231 |  |
+| `nessa-timer` | 1,112 | 117 | 928,233 |  |
 
 ### Layer: `helpers` (4 crates)
 
@@ -158,13 +158,13 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-cloud-client` | 3,908 | 18 | 264,693 |  |
 | `nessa-data` | 2,193 | 65 | 700,924 |  |
 | `nessa-eval-control` | 610 | 5 | 100,809 |  |
-| `nessa-folder-reader` | 102 | 3 | 45,536 |  |
+| `nessa-folder-reader` | 102 | 3 | 45,538 |  |
 | `nessa-gateway-endpoint` | 804 | 5 | 192,471 |  |
 | `nessa-gateway-readers` | 166 | 3 | 45,874 |  |
 | `nessa-https-archives` | 260 | 33 | 490,244 |  |
 | `nessa-lambda-client` | 625 | 3 | 87,994 |  |
 | `nessa-local-pages` | 1,074 | 3 | 70,715 |  |
-| `nessa-local-storage` | 8,854 | 87 | 794,106 |  |
+| `nessa-local-storage` | 8,854 | 87 | 794,108 |  |
 | `nessa-login-shell` | 735 | 5 | 199,174 |  |
 | `nessa-postgres` | 3,587 | 66 | 704,511 |  |
 | `nessa-processes` | 732 | 8 | 156,630 |  |
@@ -189,7 +189,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-compute` | 3,145 | 2 | 87,369 |  |
 | `nessa-conversation-local` | 3,426 | 1 | 47,312 |  |
 | `nessa-conversation-stores` | 36,048 | 2 | 85,109 |  |
-| `nessa-databases` | 1,371 | 1 | 45,257 |  |
+| `nessa-databases` | 1,373 | 1 | 45,259 |  |
 | `nessa-definitions-store` | 1,081 | 1 | 44,967 |  |
 | `nessa-desktop-notices` | 1,040 | 1 | 89,500 |  |
 | `nessa-gateway` | 39,260 | 3 | 103,207 |  |

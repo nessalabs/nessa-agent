@@ -11,7 +11,7 @@ import {
 import type { DatabasesSource } from "../application/ports"
 import type { Question, Told } from "../model/page"
 import { DatabaseView } from "./database-view"
-import { lackingIn, type Database } from "../model/database"
+import { copyOf, lackingIn, type Database } from "../model/database"
 import { useDatabasePage } from "./use-database-page"
 
 const orders = sampleTables[1] as SampleTable
@@ -452,6 +452,27 @@ it("[SERVERDATA-007|test|another-server-is-not-it] says a database of another po
   const other = { ...onServer, port: 5432 }
   await show(sampleDatabases([other], [orders], [ownOnServer]))
   await says("Shared by the project’s chats")
+})
+
+it("[SERVERDATA-007|test|two-servers-on-one-port-there] tells the copy of one server from the other’s", async () => {
+  const onOther = { ...onServer, source: ".env#B", host: "127.0.0.2" }
+  const lost = {
+    ...ownOnServer,
+    path: ownOnServer.path.replace("localhost", "127.0.0.2"),
+    missing: "server_off",
+  } as const
+  const both = sampleDatabases([onServer, onOther], [orders], [lost, ownOnServer])
+  await show(both)
+  await says("This chat’s own copy")
+  const found = {
+    items: [onServer, onOther],
+    hasMore: false,
+    copies: { items: [lost, ownOnServer], hasMore: false },
+  }
+  expect(copyOf(found, onServer)).toBe(ownOnServer)
+  expect(copyOf(found, onOther)).toBe(lost)
+  const oneServer = { ...onServer, host: "127.0.0.1" }
+  expect(copyOf(found, oneServer)).toBe(ownOnServer)
 })
 
 it("[SERVERDATA-007|test|no-copy-on-the-page] opens no database that isn’t there", async () => {

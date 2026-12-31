@@ -130,3 +130,15 @@ fn spec_serverdata_001_what_no_program_can_do() {
     let failed = carries(&[same], false, false).0;
     assert!(matches!(failed, Err(Refusal::Query { .. })), "{failed:?}");
 }
+
+#[test]
+fn spec_serverdata_003_a_failed_copy_ends_at_once() {
+    let ended = super::super::server::alone(async {
+        let writes_on =
+            Run::new("/bin/sh").args(["-c", "while echo a line of the dump; do :; done"]);
+        let stops = Run::new("/bin/sh").args(["-c", "exit 3"]);
+        let pipes = ProgramsHere.pipes(writes_on, stops);
+        Ok(nessa_timer::clock::timeout(Duration::from_secs(10), pipes).await)
+    });
+    assert_eq!(ended.unwrap().ok(), Some(false));
+}
