@@ -128,7 +128,9 @@ it("reads a merged pull request again only when it is seen again (CHATVIEW-031)"
 it("keeps what was read when a later read is lost, and tries again soon (CHATVIEW-031)", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const { answers, place, checks, pass, answer, said } = reader()
+  const slow = 30_000
   const lose = async () => {
+    await pass(slow)
     answers.at(-1)?.reject(new Error("closed"))
     await pass(0)
   }

@@ -6,7 +6,7 @@ import { createPullChecks } from "../application/pull-checks"
 import type { AgentView } from "../model/agent-view"
 import { pullFreshMs, type PullRead } from "../model/pull-checks"
 import { AgentViewCard } from "./agent-view"
-import { PullChecksProvider } from "./pull-checks-card"
+import { PullChecksProvider, type ReadsPullChecks } from "./pull-checks-card"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -84,8 +84,9 @@ const windowShows = async (state: DocumentVisibilityState) => {
 }
 
 const start = Date.now()
-const show = (shown: AgentView = view) => {
-  const reads = {
+let reads: ReadsPullChecks
+beforeEach(() => {
+  reads = {
     checks: createPullChecks({
       elapsed: () => Date.now() - start,
       after: (ms, run) => {
@@ -95,21 +96,25 @@ const show = (shown: AgentView = view) => {
     }),
     placeOf: () => ({ gateway: "here", read }),
   }
-  return act(async () =>
+})
+const show = (...views: readonly AgentView[]) =>
+  act(async () =>
     root.render(
       <StrictMode>
         <PullChecksProvider value={reads}>
-          <AgentViewCard
-            view={shown}
-            sessionId="chat"
-            onPress={() => {}}
-            onTimer={async () => {}}
-          />
+          {(views.length > 0 ? views : [view]).map((shown) => (
+            <AgentViewCard
+              key={shown.viewId}
+              view={shown}
+              sessionId="chat"
+              onPress={() => {}}
+              onTimer={async () => {}}
+            />
+          ))}
         </PullChecksProvider>
       </StrictMode>,
     ),
   )
-}
 
 it("reads while it is on screen in a window that shows (CHATVIEW-031)", async () => {
   await show()
@@ -130,16 +135,44 @@ it("reads while it is on screen in a window that shows (CHATVIEW-031)", async ()
   expect(read).toHaveBeenCalledTimes(2)
 })
 
+const ended = (status: "pass" | "fail"): PullRead => ({
+  kind: "read",
+  pull: {
+    ...running.pull,
+    checks: status,
+    runs: running.pull.runs.map(({ name }) => ({ name, status })),
+  },
+})
+const passed = ended("pass")
+
+it("tells an ending only on the card that saw it (CHATVIEW-033)", async () => {
+  const heard = () =>
+    [...host.querySelectorAll("[role=status]")].map(({ textContent }) => textContent)
+  const news = "Fix the export menu: All 2 checks passed"
+  const other = { ...view, viewId: "other" }
+  await show(view, other)
+  for (const { seen } of sights) await act(async () => seen(true))
+  await pass(0)
+  await show({ ...view, state: "ended" }, other)
+  read.mockResolvedValue(passed)
+  await pass(pullFreshMs.moving)
+  expect(heard()).toEqual(["", news])
+  read.mockResolvedValue(ended("fail"))
+  await pass(pullFreshMs.settled)
+  expect(heard()).toEqual(["", ""])
+
+  read.mockResolvedValue(running)
+  await pass(pullFreshMs.settled)
+  read.mockResolvedValue(passed)
+  const moved = { repository: "nessalabs/nessa-agent", number: 4 }
+  await show({ ...view, state: "ended" }, { ...other, checks: moved })
+  await pass(0)
+  expect(host.textContent).toContain("All 2 checks passed")
+  expect(heard()).toEqual(["", ""])
+})
+
 it("tells how the checks ended, and not how it found them (CHATVIEW-033)", async () => {
   const news = () => host.querySelector("[role=status]")?.textContent
-  const passed: PullRead = {
-    kind: "read",
-    pull: {
-      ...running.pull,
-      checks: "pass",
-      runs: running.pull.runs.map(({ name }) => ({ name, status: "pass" })),
-    },
-  }
   read.mockResolvedValueOnce(passed)
   await show()
   await onScreen(true)

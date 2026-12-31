@@ -251,7 +251,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/capture` | 4 |
 | `src/card` | 16 |
 | `src/clock` | 5 |
-| `src/composition` | 13 |
+| `src/composition` | 15 |
 | `src/contrast` | 1 |
 | `src/conversation` | 287 |
 | `src/desktop` | 2664 |

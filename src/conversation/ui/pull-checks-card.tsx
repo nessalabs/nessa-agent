@@ -146,7 +146,7 @@ function useNews(about: string, read: PullRead | undefined): string {
       counted.current = about
       setNews("")
     } else if (endings.has(said.look)) {
-      if (counted.current === about) setNews(`${read.pull.title}: ${said.words}`)
+      setNews(counted.current === about ? `${read.pull.title}: ${said.words}` : "")
       counted.current = undefined
     }
   }, [about, read])
