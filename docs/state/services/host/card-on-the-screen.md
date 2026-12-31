@@ -110,18 +110,25 @@ reload of the card's page or a new size can't bring them back.
 
 The pointer is one more mark here: it shows and leaves for the same reasons. The
 host remembers the spot the card was put beside, so the card does not jump when
-the pointer leaves. The pointer of a click is left alone, since a click looks at
+the pointer leaves. The page forgets it for that turn, so a question that follows
+does not bring it back, and it forgets a spot from an older picture too.
+It points from the side the panel is not on. The pointer of a click is left alone, since a click looks at
 its spot again by itself.
 
 Before it asks what is under a mark, the host asks whether the line of the mark
 would run over the panel, wherever the panel is now. The line counts, not what it
-goes around, so a box around the panel shows.
+goes around, so a box around the panel shows. An arrow is a curve and a circle a
+loop, and `src-tauri/tests/card/ink.jsonl` ties what the card's page draws to what
+the host counts. Once the sizes are known, the labels and the pointer itself count
+too, on every tick.
 
 ## What the next message says of the card
 
 As a message is sent, the panel's page reads the card as it shows and sends it
 along: the line, the pointer and marks that are left, the step and the guess. The
-card's model is the only place that knows them all. An ask with the keys held
+card's model is the only place that knows them all. Spots are parts of one screen,
+so the page asks the host whether the message is about the same screen as the card,
+and leaves them out when it isn't, or when the host can't say. An ask with the keys held
 reads it right before it takes the card away. The turn keeps what was read, so a
 message sent again says the same. The gateway hands it to the agent with what
 the turn can use, and saves neither.

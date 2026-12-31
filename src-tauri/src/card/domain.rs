@@ -258,10 +258,8 @@ fn arrow(from: Point, to: Point) -> Vec<(Point, Point)> {
         y: near(y - side * (to.x - from.x), area.y, area.bottom()),
     };
     let on_the_way = |step: u32| {
-        let (part, left) = (
-            f64::from(step) / f64::from(ARROW_PIECES),
-            1.0 - f64::from(step) / f64::from(ARROW_PIECES),
-        );
+        let part = f64::from(step) / f64::from(ARROW_PIECES);
+        let left = 1.0 - part;
         let mix = |from: f64, bend: f64, to: f64| {
             left * left * from + 2.0 * left * part * bend + part * part * to
         };
