@@ -580,27 +580,6 @@ async fn spec_whodoes_003_kept_and_taken_back() {
 }
 
 #[tokio::test]
-async fn spec_wtclear_001_folders_of_projects() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = store(directory.path());
-    assert!(store.folders_used().await.unwrap().is_empty());
-    let project = made("request-1", "design", 1);
-    let mut all: Vec<_> = project
-        .resources()
-        .paths()
-        .iter()
-        .chain([&project.folder().path])
-        .map(|path| path.as_path().to_path_buf())
-        .collect();
-    assert!(all.len() > 1);
-    store.create(project).await.unwrap();
-    let mut used = store.folders_used().await.unwrap();
-    all.sort();
-    used.sort();
-    assert_eq!(used, all);
-}
-
-#[tokio::test]
 async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let (org, owner) = (

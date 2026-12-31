@@ -31,8 +31,8 @@ function ages(place: string, at: Date) {
   lutimesSync(place, at, at)
 }
 
-function makeOld(folder: string, sessionId: string) {
-  const at = new Date(Date.now() - 8 * DAY_MS)
+function makeOld(folder: string, sessionId: string, now: number) {
+  const at = new Date(now - 8 * DAY_MS)
   ages(folder, at)
   const file = join(folder, "../../records/kept", `${sessionId}.json`)
   const record = JSON.parse(readFileSync(file, "utf8"))
@@ -49,6 +49,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
+    const now = () => world.clock.wallNow()
     const { folder, remove } = repository(world.id)
     const worktree = async (chat: string) =>
       (await client.machines.listWorktrees()).items.find(
@@ -68,11 +69,11 @@ export default story(
       await client.sessions.delete({ sessionId: deleted.sessionId })
       const kept = await waitFor(
         () => worktree(deleted.sessionId),
-        (now) => now?.goesAtMs !== undefined,
+        (it) => it?.goesAtMs !== undefined,
         abort,
         "the worktree to get its day",
       )
-      assert.ok(Math.abs((kept?.goesAtMs ?? 0) - Date.now() - 7 * DAY_MS) < DAY_MS)
+      assert.ok(Math.abs((kept?.goesAtMs ?? 0) - now() - 7 * DAY_MS) < DAY_MS)
 
       const window = await people.owner.window("chromium")
       const page = window.page
@@ -84,11 +85,11 @@ export default story(
       const choice = panel.locator('[data-setting="clear-old-worktrees"] [role="switch"]')
       await choice.click()
       await row.getByText(/Its chat was deleted · [^·]*$/).waitFor()
-      makeOld(deleted.folder, deleted.sessionId)
+      makeOld(deleted.folder, deleted.sessionId, now())
       await choice.click()
       await waitFor(
         async () => (await worktree(deleted.sessionId))?.stands,
-        (now) => now === "removed",
+        (stands) => stands === "removed",
         abort,
         "the old worktree to go",
       )
@@ -99,6 +100,17 @@ export default story(
       await gone.getByRole("button", { name: /^Bring back / }).click()
       await row.waitFor()
       assert.equal(readFileSync(join(deleted.folder, "new.txt"), "utf8"), "new\n")
+
+      const projectId = await projectOf(client, folder, "Another")
+      await client.sharing.addLinkedFolder({ projectId, path: deleted.folder })
+      makeOld(deleted.folder, deleted.sessionId, now())
+      await waitFor(
+        () => worktree(deleted.sessionId),
+        (it) => (it?.goesAtMs ?? 0) > now() + 6 * DAY_MS,
+        abort,
+        "the worktree to stay for the project it was given to",
+      )
+      assert.ok(existsSync(join(deleted.folder, "new.txt")))
       assert.deepEqual(window.errors(), [])
     } finally {
       remove()

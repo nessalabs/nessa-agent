@@ -286,9 +286,9 @@ struct SavedThreads {
 
 #[async_trait]
 impl Threads for SavedThreads {
-    async fn folders_used(&self) -> Result<Vec<std::path::PathBuf>, AwayError> {
-        let used = self.service.folders_used().await;
-        used.map_err(|error| AwayError::Record(error.to_string()))
+    async fn folders_lent(&self) -> Result<Vec<std::path::PathBuf>, AwayError> {
+        let lent = self.service.folders_lent().await;
+        lent.map_err(|error| AwayError::Record(format!("{error:?}")))
     }
 
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError> {

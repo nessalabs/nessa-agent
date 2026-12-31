@@ -1,4 +1,4 @@
-use super::{readable, removed::Asked, NotCleared, OwnCopies, NESSA};
+use super::{removed::Asked, NotCleared, OwnCopies, NESSA};
 use crate::{
     application::{aways::now_ms, GatewayChoice},
     domain::{AwayError, OwnCopy},
@@ -52,7 +52,7 @@ impl OwnCopies {
             return Ok(false);
         }
         let place = self.place_of(&kept).await?;
-        match self.last_change_unless_used(&kept, &place).await {
+        match self.last_change_unless_lent(&kept, &place).await {
             Ok(None) => self.counts_from(kept, now)?,
             Ok(Some(changed)) if now.saturating_sub(changed) < QUIET_FOR_MS => {
                 self.counts_from(kept, changed.min(now))?;
@@ -66,22 +66,14 @@ impl OwnCopies {
         Ok(true)
     }
 
-    async fn last_change_unless_used(
+    async fn last_change_unless_lent(
         &self,
         kept: &OwnCopy,
         place: &Path,
     ) -> Result<Option<u64>, AwayError> {
         let chats = self.chats.get().ok_or(AwayError::AtWork)?;
-        let mut used = chats.folders_used().await?;
-        let copies = readable(Ok(self.records.all()?), "own copies");
-        let others = readable(Ok(self.records.all_kept()?), "kept copies");
-        for copy in copies.into_iter().chain(others) {
-            if copy.chat != kept.chat {
-                used.push(copy.project);
-                used.extend(copy.begun_in);
-            }
-        }
-        if self.worktrees.has_one_of(&kept.folder, used).await? {
+        let lent = chats.folders_lent().await?;
+        if self.worktrees.has_one_of(&kept.folder, lent).await? {
             return Ok(None);
         }
         self.worktrees.last_change_ms(place).await.map(Some)
@@ -93,7 +85,7 @@ impl OwnCopies {
         place: &Path,
         last_change: Option<u64>,
     ) -> Result<(), NotCleared> {
-        if last_change.is_none() || self.last_change_unless_used(kept, place).await? == last_change
+        if last_change.is_none() || self.last_change_unless_lent(kept, place).await? == last_change
         {
             return Ok(());
         }

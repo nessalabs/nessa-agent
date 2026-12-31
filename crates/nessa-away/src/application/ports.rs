@@ -440,7 +440,7 @@ pub enum ThreadStands {
 #[async_trait]
 pub trait Threads: Send + Sync {
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError>;
-    async fn folders_used(&self) -> Result<Vec<PathBuf>, AwayError>;
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError>;
 }
 
 pub trait Told: Send + Sync {

@@ -85,9 +85,6 @@ impl ChannelStore for ChannelLookup {
     fn is_home_box(&self, _: &PlaceBox) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn folders_used(&self) -> ConversationFuture<'_, Vec<std::path::PathBuf>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
     fn transfer(
         &self,
         _: &ChannelId,

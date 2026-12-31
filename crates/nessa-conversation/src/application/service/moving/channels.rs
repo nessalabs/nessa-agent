@@ -6,8 +6,8 @@ use crate::application::{
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
-    ChannelRequest, ChannelResources, ChannelSwitch, ChannelTwin, Conversation,
-    DirectoryConstraint, PlaceBox, MAX_CHANNELS_PER_OWNER,
+    ChannelRequest, ChannelResources, ChannelSwitch, ChannelTwin, Conversation, PlaceBox,
+    MAX_CHANNELS_PER_OWNER,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
@@ -77,7 +77,6 @@ pub trait ChannelStore: Send + Sync {
         home: Option<ChannelTwin>,
     ) -> ConversationFuture<'_, PlaceWrite>;
     fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool>;
-    fn folders_used(&self) -> ConversationFuture<'_, Vec<PathBuf>>;
     fn transfer(
         &self,
         channel: &ChannelId,
@@ -907,25 +906,6 @@ impl ConversationService {
             Some(store) => store.is_home_box(box_id).await,
             None => Ok(false),
         }
-    }
-
-    pub async fn folders_used(&self) -> Result<Vec<PathBuf>, ConversationError> {
-        let mut used = match self.channel_store() {
-            Some(store) => store.folders_used().await?,
-            None => Vec::new(),
-        };
-        if let Some(lent) = self.inner.directory.clone() {
-            let lent = nessa_telemetry::blocking(move || lent.list()).await;
-            let lent = lent.map_err(|_| ConversationError::Metadata)?;
-            let lent = lent.map_err(|_| ConversationError::Metadata)?;
-            used.extend(lent.into_iter().filter_map(|(_, held)| match held {
-                DirectoryConstraint::Live { resource, .. } => {
-                    Some(PathBuf::from(resource.canonical_path()))
-                }
-                DirectoryConstraint::Revoked { .. } => None,
-            }));
-        }
-        Ok(used)
     }
 
     pub async fn set_channel_home(

@@ -4372,10 +4372,6 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
         self.inner.is_home_box(box_id)
     }
 
-    fn folders_used(&self) -> ConversationFuture<'_, Vec<std::path::PathBuf>> {
-        self.inner.folders_used()
-    }
-
     fn transfer(
         &self,
         channel: &nessa_conversation::domain::ChannelId,

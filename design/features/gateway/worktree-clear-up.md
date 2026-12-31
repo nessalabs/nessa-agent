@@ -13,9 +13,9 @@ Issue: [#3440](https://github.com/nessalabs/nessa-agent/issues/3440).
 
 ## Requirements
 
-- **WTCLEAR-001**: Nessa removes a kept worktree by itself when it was kept, and changed last, at least a week ago. A change is one to any file in its folder, also one Git ignores, but not to the `.git` file that Git itself writes. It is removed like a person removes one: what Git would take is saved first and can come back, files Git ignores and copies of databases are not. One that a chat uses never goes this way. Neither does one that has the folder of a project in it, a folder a project was given, or the folder another worktree was made from. This and the last change are looked at once more after the save, right before it goes, and the folder goes back when something is new.
+- **WTCLEAR-001**: Nessa removes a kept worktree by itself when it was kept, and changed last, at least a week ago. A change is one to any file in its folder, also one Git ignores, but not to the `.git` file that Git itself writes. It is removed like a person removes one: what Git would take is saved first and can come back, files Git ignores and copies of databases are not. One that a chat uses never goes this way. Neither does one with a folder in it that another chat or project was given. This and the last change are looked at once more after the save, right before it goes, and the folder goes back when something is new.
   Model rules: gateway-old-worktrees#NothingLost, gateway-old-worktrees#OnlyWhatIsOld, gateway-old-worktrees#NotUnderAChat, gateway-old-worktrees#NotWhileItChanges
-  Required scenarios: a-week-without-a-change, a-change-starts-the-week-again, one-a-chat-uses-stays, one-a-project-is-in-stays, one-made-from-a-kept-one, a-change-while-it-is-saved, folders-of-projects
+  Required scenarios: a-week-without-a-change, a-change-starts-the-week-again, one-a-chat-uses-stays, one-another-chat-was-given-stays, a-change-while-it-is-saved, a-folder-is-lent-until-it-is-taken-back
 - **WTCLEAR-002**: The week starts when Nessa first sees the worktree as kept, also for one from before this feature, and again when a person brings one back or the clock was set back.
   Model rules: gateway-old-worktrees#OnlyWhatIsOld, gateway-old-worktrees#NeverStuck
   Required scenarios: one-that-came-back-has-a-new-week, a-clock-that-went-back
@@ -32,7 +32,7 @@ Issue: [#3440](https://github.com/nessalabs/nessa-agent/issues/3440).
 
 `OwnCopies` looks at each kept worktree already, every 30 seconds. The kept record gets one time,
 since when the week counts. When a week is over, `own_copies/clear_up.rs` asks the
-choice, asks whether something works in the folder, looks for the newest change in it, and either counts on from that change or removes
+choice, asks whether the folder was given to another chat, looks for the newest change in it, and either counts on from that change or removes
 the worktree with the code behind Remove. It removes one worktree for each look, so other
 chats don't wait behind a long row of them.
 
@@ -41,7 +41,7 @@ are two of them.
 
 The states are in [Clearing up worktrees that no chat has](../../../docs/state/services/gateway/old-worktrees.md).
 
-Each look costs O(kept) small records. Once a week it costs O(files + projects + copies).
+Each look costs O(kept) small records. Once a week it costs O(files + folders given).
 
 ## Limits
 
@@ -53,6 +53,8 @@ Each look costs O(kept) small records. Once a week it costs O(files + projects +
 - A file dated in the future, or one that changes every week, keeps a worktree for as long as it does.
 - A clock that jumps ahead by a week makes quiet worktrees go early, one each look. They can come back.
 - Worktrees of chats that still exist stay, however old the chat is.
+- Nobody can make a project from a kept worktree, since Nessa refuses its own folders for that. An
+  agent that has its folder open for a week without changing or being given it isn't seen.
 - What was saved stays in the project's repository until it is brought back. It costs what changed.
 - A commit made by hand without a change to a file doesn't start the week again. It is saved.
 

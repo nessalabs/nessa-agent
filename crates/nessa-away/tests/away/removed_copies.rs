@@ -104,7 +104,7 @@ impl Kept {
     }
 }
 
-pub fn asks_for(project: &Path) -> AskForStart {
+fn asks_for(project: &Path) -> AskForStart {
     AskForStart {
         chat: CHAT.into(),
         folder: Some(project.to_owned()),

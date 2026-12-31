@@ -532,15 +532,15 @@ impl SignIns for Keys {
 
 pub struct Standing(pub Mutex<ThreadStands>);
 
-pub struct Used<F>(pub ThreadStands, pub F);
+pub struct Lent<F>(pub ThreadStands, pub F);
 
 #[async_trait]
-impl<F: Fn() -> Vec<PathBuf> + Send + Sync> Threads for Used<F> {
+impl<F: Fn() -> Vec<PathBuf> + Send + Sync> Threads for Lent<F> {
     async fn stands(&self, _: &str) -> Result<ThreadStands, AwayError> {
         Ok(self.0)
     }
 
-    async fn folders_used(&self) -> Result<Vec<PathBuf>, AwayError> {
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError> {
         Ok(self.1())
     }
 }
@@ -551,7 +551,7 @@ impl Threads for Standing {
         Ok(*self.0.lock().unwrap())
     }
 
-    async fn folders_used(&self) -> Result<Vec<PathBuf>, AwayError> {
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError> {
         Ok(Vec::new())
     }
 }

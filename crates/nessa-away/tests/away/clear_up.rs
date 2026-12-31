@@ -1,5 +1,5 @@
 use crate::{
-    removed_copies::{asks_for, Kept, CHAT},
+    removed_copies::{Kept, CHAT},
     support::*,
 };
 use nessa_away::{
@@ -166,7 +166,7 @@ async fn spec_wtclear_001_one_a_chat_uses_stays() {
     assert_eq!(own.list().await.unwrap()[0].stands, CopyStands::Used);
 }
 
-fn used_by(kept: &Kept, used: impl Fn() -> Vec<PathBuf> + Send + Sync + 'static) -> OwnCopies {
+fn lent_by(kept: &Kept, lent: impl Fn() -> Vec<PathBuf> + Send + Sync + 'static) -> OwnCopies {
     let own = OwnCopies::new(
         kept.root.join("folders"),
         Arc::new(GitWorktrees::default()),
@@ -174,13 +174,13 @@ fn used_by(kept: &Kept, used: impl Fn() -> Vec<PathBuf> + Send + Sync + 'static)
         kept.notes.clone(),
         sharing_in(&kept.root),
     );
-    own.bind_chats(Arc::new(Used(ThreadStands::Open, used)));
+    own.bind_chats(Arc::new(Lent(ThreadStands::Open, lent)));
     own.bind_clearing_up(clearing_in(&kept.root));
     own
 }
 
 #[tokio::test]
-async fn spec_wtclear_001_one_a_project_is_in_stays() {
+async fn spec_wtclear_001_one_another_chat_was_given_stays() {
     let kept = Kept::clearing(edits).await;
     let linked = kept.root.join("linked");
     std::os::unix::fs::symlink(&kept.folder, &linked).unwrap();
@@ -189,9 +189,9 @@ async fn spec_wtclear_001_one_a_project_is_in_stays() {
         kept.folder.join("app"),
         linked.join("app"),
     ];
-    for used in inside {
+    for lent in inside {
         kept.is_old();
-        let own = used_by(&kept, move || vec![used.clone()]);
+        let own = lent_by(&kept, move || vec![lent.clone()]);
         own.look().await;
         assert!(!kept.is_removed().await);
         assert!(is_since(&kept, ago(0)));
@@ -201,31 +201,7 @@ async fn spec_wtclear_001_one_a_project_is_in_stays() {
     kept.is_old();
     let beside = PathBuf::from(format!("{}-2", kept.folder.display()));
     let above = kept.root.join("folders");
-    let own = used_by(&kept, move || vec![beside.clone(), above.clone()]);
-    own.look().await;
-    assert!(kept.is_removed().await);
-}
-
-#[tokio::test]
-async fn spec_wtclear_001_one_made_from_a_kept_one() {
-    const OTHER: &str = "11111111-2222-4333-8444-555555555555";
-    let kept = Kept::clearing(edits).await;
-    let own = used_by(&kept, Vec::new);
-    own.start(AskForStart {
-        chat: OTHER.into(),
-        ..asks_for(&kept.folder)
-    })
-    .await
-    .unwrap();
-    let other = kept.records().read(OTHER).unwrap().unwrap();
-    assert_eq!(other.project, kept.world.project.canonicalize().unwrap());
-    assert_eq!(other.begun_in.as_ref(), Some(&kept.folder));
-    kept.is_old();
-    own.look().await;
-    assert!(kept.folder.join("new.txt").exists());
-
-    kept.records().remove(OTHER).unwrap();
-    kept.is_old();
+    let own = lent_by(&kept, move || vec![beside.clone(), above.clone()]);
     own.look().await;
     assert!(kept.is_removed().await);
 }
@@ -234,7 +210,7 @@ async fn spec_wtclear_001_one_made_from_a_kept_one() {
 async fn spec_wtclear_001_a_change_while_it_is_saved() {
     let kept = Kept::clearing(edits).await;
     let aside = kept.aside();
-    let own = used_by(&kept, move || {
+    let own = lent_by(&kept, move || {
         if aside.exists() {
             std::fs::write(aside.join("built/log"), "two\n").unwrap();
         }
@@ -250,7 +226,7 @@ async fn spec_wtclear_001_a_change_while_it_is_saved() {
 
     kept.is_old();
     let (aside, folder) = (kept.aside(), kept.folder.clone());
-    let own = used_by(&kept, move || match aside.exists() {
+    let own = lent_by(&kept, move || match aside.exists() {
         true => vec![folder.join("app")],
         false => Vec::new(),
     });

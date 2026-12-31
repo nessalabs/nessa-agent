@@ -2,7 +2,7 @@
 id: gateway-old-worktrees
 title: Clearing up worktrees that no chat has
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A kept worktree in which nothing changed for a week is removed by itself,
   after what is in it was saved.
@@ -31,9 +31,9 @@ stateDiagram-v2
     Counting --> Counting: a week is over, but a file is newer, so the week counts from that file
     Counting --> Kept: the clock was set back
     Counting --> Clears: a week is over, nothing is newer, and it is turned on
-    Counting --> Counting: a week is over, but a project is in it, so a new week begins
+    Counting --> Counting: a week is over, but another chat was given it, so a new week begins
     Clears --> Counting: it can't be saved whole, so it is tried again in a week
-    Clears --> Counting: something changed or began to work in it meanwhile
+    Clears --> Counting: something changed, or it was given to another chat, meanwhile
     Clears --> Removed: saved, and gone
     Removed --> Kept: brought back
 ```
@@ -46,7 +46,7 @@ The files are looked at only when the week is over. A worktree in use costs one 
 folder a week, and not one every 30 seconds.
 
 Removing moves the folder out of its place and saves what is there then. After that, Nessa looks once
-more at the newest change and at who works in it. If either is new, the folder goes back. This also
+more at the newest change and at who was given the folder. If either is new, the folder goes back. This also
 covers files that are not saved, such as those Git ignores. What is left is the moment between this
 second look and the removal.
 
@@ -57,7 +57,7 @@ second look and the removal.
 | `NothingLost` | What was there last, and Git would take, is saved before the worktree goes. |
 | `OnlyWhenOn` | Nessa starts to clear one only while that is turned on. |
 | `OnlyWhatIsOld` | Nothing in it changed for a week. One that came back was built then, so all of it is new. |
-| `NotUnderAChat` | A folder that a project, or another worktree, needs is not cleared. |
+| `NotUnderAChat` | A folder that another chat or project was given is not cleared. |
 | `NotWhileItChanges` | A folder that something changed or began to use during the save stays. |
 | `OnlyWhatCanBeSavedGoes` | One that can't be saved whole stays. |
 | `TriedOnceAWeek` | One that can't be saved is not tried again for a week. |
