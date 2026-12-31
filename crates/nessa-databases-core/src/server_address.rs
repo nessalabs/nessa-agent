@@ -1,4 +1,6 @@
-use crate::env_entries::{entries, name_in, spelled_out, Known, Letter, Picked, Work, UNKNOWN};
+use crate::env_entries::{
+    entries, name_in, spelled_out, Entry, Known, Letter, Picked, Unset, Work, UNKNOWN,
+};
 use crate::{Address, Place};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -71,7 +73,7 @@ pub fn addresses(text: &str, known: &Known) -> BTreeMap<String, Address> {
     for entry in entries(text) {
         if let Some(name) = entry.name {
             let mut read = || {
-                let mut all = readings_of(entry.value, &known, &mut work)?;
+                let mut all = readings_of(&entry, &known, &mut work)?;
                 let shown = all.swap_remove(likely(&all)?);
                 let letters = shown.letters.into_iter().map(|letter| letter.is);
                 let text: String = letters.filter(|letter| *letter != UNKNOWN).collect();
@@ -104,7 +106,7 @@ pub fn with_own_server_databases(
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
         let named = match entry.name {
-            Some(variable) => named_in(&value, variable, &known, &mut work)?,
+            Some(variable) => named_in(&entry, variable, &known, &mut work)?,
             None => None,
         };
         if let Some(Named {
@@ -226,10 +228,15 @@ fn as_written(text: &str) -> Vec<Letter> {
     text.char_indices().map(letter).collect()
 }
 
-fn readings_of(value: &str, known: &Known, work: &mut Work) -> Option<Vec<Reading>> {
+fn readings_of(entry: &Entry<'_>, known: &Known, work: &mut Work) -> Option<Vec<Reading>> {
+    let value = entry.value;
+    let unset = match entry.quote {
+        Some('\'') => Unset::AsWritten,
+        _ => Unset::AsWrittenWithoutBraces,
+    };
     let mut all = Vec::new();
     for picked in known.readings(value, None, work)? {
-        let letters = spelled_out(value, &picked)?;
+        let letters = spelled_out(value, &picked, unset)?;
         if let Some(parts) = parts_of(&letters) {
             all.push(Reading {
                 ends: match parts.is_unclear {
@@ -250,11 +257,17 @@ fn likely(all: &[Reading]) -> Option<usize> {
     all.iter().position(|one| one.is_likely).or(first)
 }
 
-fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Option<Option<Named>> {
+fn named_in(
+    entry: &Entry<'_>,
+    variable: &str,
+    known: &Known,
+    work: &mut Work,
+) -> Option<Option<Named>> {
+    let value = entry.value;
     if !value.contains(':') && !value.contains('$') {
         return Some(None);
     }
-    let all = readings_of(value, known, work)?;
+    let all = readings_of(entry, known, work)?;
     let Some(shown) = likely(&all).map(|at| &all[at]) else {
         return Some(None);
     };

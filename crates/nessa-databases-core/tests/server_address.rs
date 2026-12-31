@@ -74,6 +74,34 @@ fn spec_serverdata_002_a_name_from_a_variable() {
 }
 
 #[test]
+fn spec_serverdata_002_a_password_with_a_sign() {
+    for (written, address) in [
+        (
+            "A=postgres://me:pa$word@localhost/shop\n",
+            "postgres://me:pa$word@localhost/shop",
+        ),
+        (
+            "A='postgres://me:pa${x}word@localhost/shop'\n",
+            "postgres://me:pa${x}word@localhost/shop",
+        ),
+        (
+            "P=pa$word\nA=postgres://me:${P}@localhost/shop\n",
+            "postgres://me:pa$word@localhost/shop",
+        ),
+    ] {
+        let (now, all) = own(written).unwrap();
+        assert_eq!(now, written.replace("/shop", &format!("/shop{ENDING}")));
+        assert_eq!(all[0].address.as_deref(), Some(address));
+        let known = Known::default().with_servers();
+        let read = nessa_databases_core::addresses(written, &known);
+        assert_eq!(
+            Some(&read["A"]),
+            nessa_databases_core::Address::read(address).as_ref()
+        );
+    }
+}
+
+#[test]
 fn spec_serverdata_002_a_variable_that_has_its_own() {
     let whole = "S=postgres://localhost/shop\n";
     let of_s = format!("S=postgres://localhost/shop{ENDING}\n");

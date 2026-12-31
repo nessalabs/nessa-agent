@@ -205,7 +205,10 @@ impl Known {
         let known = readings.iter().map(|picked| {
             let used = picked.values().flatten().flat_map(|value| &value.from);
             let from = by.map(|by| used.copied().chain([by.at]).collect());
-            Some((in_letters(text, picked)?, from.unwrap_or_default()))
+            Some((
+                in_letters(text, picked, self.unset())?,
+                from.unwrap_or_default(),
+            ))
         });
         let unknown = is_hidden.then(|| Some((UNKNOWN.to_string(), BTreeSet::new())));
         let last = by.map(|by| by.at);
@@ -236,13 +239,20 @@ impl Known {
         work.takes(cost_of(entry.value))?;
         let picked = |(name, has_another)| (name, self.choices(name, has_another, None)[0]);
         let picked = names_in(entry.value).map(|names| names.into_iter().map(picked).collect());
-        let value = picked.and_then(|picked| in_letters(entry.value, &picked));
+        let value = picked.and_then(|picked| in_letters(entry.value, &picked, self.unset()));
         work.takes(value.as_ref().map_or(0, String::len) * WORK_OF_A_LETTER)?;
         match value {
             Some(value) => self.in_force.insert(name.to_owned(), Value::from(value)),
             None => self.in_force.remove(name),
         };
         Some(())
+    }
+
+    fn unset(&self) -> Unset {
+        match self.knows_servers {
+            true => Unset::AsWrittenWithoutBraces,
+            false => Unset::Unknown,
+        }
     }
 
     pub(crate) fn is_in_force(&self, picked: &Picked<'_>) -> bool {
@@ -419,8 +429,8 @@ fn names_in(text: &str) -> Option<BTreeMap<&str, bool>> {
     Some(names)
 }
 
-fn in_letters(text: &str, picked: &Picked<'_>) -> Option<String> {
-    let letters = spelled_out(text, picked)?;
+fn in_letters(text: &str, picked: &Picked<'_>, unset: Unset) -> Option<String> {
+    let letters = spelled_out(text, picked, unset)?;
     Some(letters.into_iter().map(|letter| letter.is).collect())
 }
 
@@ -451,16 +461,23 @@ pub(crate) fn is_before_a_path(letter: char) -> bool {
         )
 }
 
-pub(crate) fn spelled_out(text: &str, picked: &Picked<'_>) -> Option<Vec<Letter>> {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Unset {
+    Unknown,
+    AsWritten,
+    AsWrittenWithoutBraces,
+}
+
+pub(crate) fn spelled_out(text: &str, picked: &Picked<'_>, unset: Unset) -> Option<Vec<Letter>> {
     let mut letters = Vec::with_capacity(text.len());
-    spell_out(text, 0, &[], picked, &mut letters).then_some(letters)
+    spell_out(text, 0, &[], (picked, unset), &mut letters).then_some(letters)
 }
 
 fn spell_out(
     text: &str,
     from: usize,
     within: &[Range<usize>],
-    picked: &Picked<'_>,
+    (picked, unset): (&Picked<'_>, Unset),
     letters: &mut Vec<Letter>,
 ) -> bool {
     if within.len() > DEEPEST {
@@ -492,7 +509,9 @@ fn spell_out(
                 within.push(from + at..from + at + 1 + length);
                 let begins = from + at + 1 + text.start;
                 let another = &rest[1..][text.clone()];
-                if is_set == *when_set && !spell_out(another, begins, &within, picked, letters) {
+                if is_set == *when_set
+                    && !spell_out(another, begins, &within, (picked, unset), letters)
+                {
                     return false;
                 }
                 at += 1 + length;
@@ -509,7 +528,15 @@ fn spell_out(
         };
         let (value, length) = match named {
             Some((Some(value), length)) => (value, length),
-            Some((None, length)) => ("\0", length),
+            Some((None, length)) => {
+                let is_kept = match unset {
+                    Unset::Unknown => false,
+                    Unset::AsWritten => true,
+                    Unset::AsWrittenWithoutBraces => !rest.starts_with("${"),
+                };
+                let shown = if is_kept { &rest[..length] } else { "\0" };
+                (shown, length)
+            }
             None => (&rest[..is.len_utf8()], is.len_utf8()),
         };
         let written = from + at..from + at + length;
