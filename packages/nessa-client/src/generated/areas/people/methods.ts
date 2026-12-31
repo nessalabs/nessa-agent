@@ -1052,3 +1052,4 @@ export const areaMethodGrants = {
   "githubApp.get": "organization.read",
   "githubApp.register": "organization.change",
 } as const
+export const areaEventNames = {} as const

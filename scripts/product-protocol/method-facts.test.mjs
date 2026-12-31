@@ -19,6 +19,7 @@ import {
 import {
   publishedMethodTypes,
   publishedTsMethodMap,
+  publishedTsMethodErrors,
   publishedTsMethodRules,
   publishedTsSharedTypes,
 } from "./published-contract.mjs"
@@ -204,17 +205,20 @@ test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id",
 test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", async () => {
   const { productMethodRules } = await publishedTsMethodRules()
   const careful = { changes: true, repeat: "once", requestId: false }
-  for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
+  const productMethodErrors = await publishedTsMethodErrors()
+  for (const [method, { anyErrorDetails: _, errors, ...rule }] of Object.entries(facts)) {
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
+    assert.deepEqual(productMethodErrors[method], errors, method)
+  }
   assert.equal(Object.hasOwn(productMethodRules, "window.openTab"), false)
   assert.doesNotMatch(typescriptMethodRuleRows({ "a.b": careful }).join("\n"), /"a\.b"/)
   assert.match(
     typescriptMethodRuleRows({ "a.b": { ...careful, requestId: true } }).join("\n"),
     /"a\.b": \{"changes":true,"repeat":"once","requestId":true\}/,
   )
-  assert.match(
+  assert.equal(
     typescriptMethodRuleRows({ "a.b": { ...careful, errors: ["c"] } }).join("\n"),
-    /"a\.b": \{.*"errors":\["c"\]\}/,
+    "",
   )
 })
 

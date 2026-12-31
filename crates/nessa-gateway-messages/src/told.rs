@@ -17,6 +17,7 @@ use super::MOST_LISTED;
 const MOST_OF_ONE: usize = 50;
 const MOST_NAMES: usize = 5;
 const LONGEST_NAME: usize = 256;
+const LONGEST_GLIMPSE: usize = 200;
 const LONGEST_TEXT: usize = 16_384;
 const TEXT_ROOM: usize = 32_768;
 const ROOM_OF_LIST: usize = 16_384;
@@ -136,7 +137,22 @@ fn chat(chat: Chat) -> MessageTalk {
         more_people,
         unread: chat.unread,
         last: chat.last.map(moment),
+        newest: chat.newest.map(|newest| shortly(message(newest))),
     }
+}
+
+fn shortly(mut entry: MessageEntry) -> MessageEntry {
+    let whole = entry.text.len();
+    entry.text = cut(entry.text, LONGEST_GLIMPSE);
+    if entry.text.len() < whole {
+        entry.cut = Some(true);
+    }
+    let left_out = entry.files.len().saturating_sub(1) as u64;
+    if left_out > 0 {
+        entry.files.truncate(1);
+        entry.more_files = Some(entry.more_files.unwrap_or_default() + left_out);
+    }
+    entry
 }
 
 pub(super) fn chats((chats, all): (Vec<Chat>, bool)) -> MessageTalks {

@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { createNessaPage, type NessaPage } from "../presentation/nessa-page.js"
 import { chatFiles } from "../application/client-files.js"
 import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
@@ -12,11 +13,12 @@ import { NessaClientConfig } from "../application/client-config.js"
 import { longestWait } from "../domain/method-waits.js"
 import { pluginGroups } from "../generated/product-groups.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
-import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import type { ProductMethods } from "../generated/product-methods.js"
 import { gatewayFollows } from "../application/gateway-follows.js"
 import { pluginClientFollows } from "../presentation/client-follows.js"
 import { groupsOf, together } from "../presentation/client-groups.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
+import { productListsCode } from "../protocol/product-shape.js"
 
 export interface PageHost {
   readonly port: PagePort
@@ -43,7 +45,7 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
     clock: systemClock,
     ids: { requestId: newId },
     rules: productMethodRules,
-    sharedRefusals,
+    listsCode: productListsCode,
     timeoutMs,
     longestWait,
     readAnswer: checkedAnswer,

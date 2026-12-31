@@ -43,6 +43,17 @@ export async function publishedTsMethodRules() {
   return { productTimeLimits: shared.productTimeLimits, productMethodRules }
 }
 
+export async function publishedTsMethodErrors() {
+  const productMethodErrors = {}
+  for (const area of productAreas) {
+    const { areaMethodErrors } = await import(
+      new URL(`../../${clientAreaSource(area)}/shapes.ts`, import.meta.url)
+    )
+    Object.assign(productMethodErrors, areaMethodErrors)
+  }
+  return productMethodErrors
+}
+
 export async function publishedTsSharedTypes() {
   return import(new URL(`../../${clientAreaSource(SHARED)}/types.ts`, import.meta.url))
 }

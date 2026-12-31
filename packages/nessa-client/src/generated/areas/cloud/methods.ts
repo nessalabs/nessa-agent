@@ -927,3 +927,8 @@ export const areaMethodGrants = {
   "cloudDevices.signOut": "cloudDevices.change",
   "cloud.getUsage": "cloud.manage",
 } as const
+export const areaEventNames = {
+  DocsChanged: "docs.changed",
+  DocsPresenceChanged: "docs.presenceChanged",
+  DocsFollowEnded: "docs.followEnded",
+} as const

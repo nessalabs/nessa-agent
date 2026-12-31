@@ -40,7 +40,11 @@ import {
   permissionsTs,
 } from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
-import { answerShapes } from "./product-protocol/answer-shapes.mjs"
+import {
+  answerShapes,
+  shapesReadEarly,
+  namedByClient,
+} from "./product-protocol/answer-shapes.mjs"
 import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
 import { methodGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts } from "./product-protocol/method-facts.mjs"
@@ -1438,7 +1442,13 @@ rustPieces.limit(
   `pub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`,
 )
 const prettierConfig = await resolveConfig(resolve(root, "prettier.config.js"))
-const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
+const productAnswerShapes = answerShapes(
+  schema.$defs,
+  productMethods,
+  manifest.events,
+  namedByClient,
+  shapesReadEarly,
+)
 const rustFiles = [
   ...rustPieces.files({
     methods: productMethods,

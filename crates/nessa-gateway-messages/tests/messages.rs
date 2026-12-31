@@ -103,6 +103,12 @@ impl Library for Pretend {
     fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
         self.ready()?;
         assert_eq!((unread, most), (true, 1));
+        let file = File {
+            name: "cat.heic".to_owned(),
+            path: None,
+        };
+        let mut newest = message(5, From::Me, &"é".repeat(if self.long { 300 } else { 3 }));
+        newest.files = vec![file; self.many()];
         let mia = Chat {
             id: "c1".to_owned(),
             name: "Mia Chen".to_owned(),
@@ -110,6 +116,7 @@ impl Library for Pretend {
             people: vec![(NUMBER.to_owned(), None); self.many()],
             unread: 2,
             last: Some(at(5)),
+            newest: Some(newest),
         };
         Ok((vec![mia], false))
     }
@@ -435,9 +442,13 @@ async fn spec_messages_012_people_chats_and_messages_are_told_whole() {
 
     let which = json!({ "unread": true, "limit": 1 });
     let chats = ask::<MessagesListTalks>(&area, &me(), which).await;
+    let newest = json!({
+        "messageId": "m5", "talkId": "c1", "talkName": "Mia Chen", "fromMe": true,
+        "at": last, "text": "ééé", "unread": false, "files": [{ "name": "cat.heic" }],
+    });
     let chat = json!({
         "talkId": "c1", "name": "Mia Chen", "group": false,
-        "people": [{ "address": NUMBER }], "unread": 2, "last": last,
+        "people": [{ "address": NUMBER }], "unread": 2, "last": last, "newest": newest,
     });
     assert_eq!(
         chats.unwrap(),
@@ -491,6 +502,11 @@ async fn spec_messages_012_what_does_not_fit_is_asked_for_next() {
     let mia = &talks["items"][0];
     assert_eq!(mia["people"].as_array().unwrap().len(), 50);
     assert_eq!(mia["morePeople"], 3);
+    let newest = &mia["newest"];
+    assert_eq!(newest["text"], "é".repeat(200));
+    assert_eq!(newest["cut"], true);
+    assert_eq!(newest["files"].as_array().unwrap().len(), 1);
+    assert_eq!(newest["moreFiles"], 52);
 }
 
 #[tokio::test]

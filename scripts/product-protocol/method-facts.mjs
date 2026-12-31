@@ -164,15 +164,11 @@ export function changesWithoutRequestId(facts) {
 export function typescriptMethodRuleRows(facts) {
   return Object.entries(facts)
     .filter(
-      ([, { changes, repeat, requestId, errors, answeredWithin }]) =>
-        !changes ||
-        repeat !== "once" ||
-        requestId ||
-        errors !== undefined ||
-        answeredWithin !== undefined,
+      ([, { changes, repeat, requestId, answeredWithin }]) =>
+        !changes || repeat !== "once" || requestId || answeredWithin !== undefined,
     )
     .map(
-      ([method, { anyErrorDetails: _, ...rule }]) =>
+      ([method, { anyErrorDetails: _, errors: __, ...rule }]) =>
         `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`,
     )
 }

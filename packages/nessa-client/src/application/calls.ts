@@ -1,6 +1,6 @@
 import {
-  listsCode,
   methodRules,
+  type ListsCode,
   type MethodRules,
   type MethodTable,
 } from "../domain/method-rules.js"
@@ -37,7 +37,7 @@ export type CallParts = {
   readonly clock: Clock
   readonly ids: Pick<Ids, "requestId">
   readonly rules: MethodTable
-  readonly sharedRefusals: readonly string[]
+  readonly listsCode: ListsCode
   readonly timeoutMs: number
   readonly longestWait: (method: string, params: unknown) => number | undefined
   readonly readAnswer: (method: string, payload: unknown, sent: unknown) => unknown
@@ -221,7 +221,7 @@ class Call {
   ): Refusal {
     return new Refusal(this.method, error.code, applied, {
       message: error.message,
-      listed: listsCode(this.rules, this.parts.sharedRefusals, error.code),
+      listed: this.parts.listsCode(this.method, error.code),
       repeated,
       details: error.details,
       runId: error.runId,

@@ -4607,6 +4607,8 @@ pub struct MessageTalk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<MessageMoment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest: Option<MessageEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_people: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]

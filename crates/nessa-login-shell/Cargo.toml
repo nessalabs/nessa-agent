@@ -8,9 +8,11 @@ autotests = false
 description = "Asking the account's own login shell for its PATH and for named variables: bounded, cancellable, credential values never printed"
 
 [dependencies]
+tracing = "0.1"
+
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 nessa-timer = { path = "../nessa-timer" }
-tracing = "0.1"
 
 [dev-dependencies]
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }

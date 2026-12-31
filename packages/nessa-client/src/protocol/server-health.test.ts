@@ -1,3 +1,4 @@
+import "./product-shapes-at-once.js"
 import { expect, it } from "vitest"
 
 import { checkedAnswer } from "./answer-rules.js"

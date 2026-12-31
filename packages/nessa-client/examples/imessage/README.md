@@ -11,8 +11,9 @@ Everything it does is these pieces put together:
 | Tools in every chat | `tools` at the top of `manifest.json` ([rules](../../../../design/features/agents/lent-tools.md)) |
 | A page in the sidebar or in a pane | `views` in `manifest.json` |
 
-The page reads and never sends. `app/desk.ts` holds what is open, `app/page.ts`
-draws it, and `app/words.ts` says it. After changing anything here, build and test
+The page reads and never sends. `app/desk.ts` holds what is open, `app/thread.ts`
+groups its messages, `app/faces.ts` fetches the photos, `app/page.ts` draws it, and
+`app/words.ts` says it. After changing anything here, build and test
 it from the repository root:
 
 ```sh

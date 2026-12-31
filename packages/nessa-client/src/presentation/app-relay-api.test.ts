@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { describe, expect, it, vi } from "vitest"
 import { NessaAnswerShapeError } from "../protocol/product-shape.js"
 import { createAppRelayApi } from "./app-relay-api.js"
