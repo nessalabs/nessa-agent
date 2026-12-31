@@ -62,10 +62,12 @@ export const pressOn = (view: AgentView, action: string, words?: string): ViewPr
 export const KEY_READY = "ready"
 export const KEY_NOT_NOW = "not_now"
 
+export const neverAnswered = (view: AgentView): boolean => view.version.endsWith(".0")
+
 export const waitsForKey = (
   view: AgentView,
 ): view is AgentView & { kind: "key"; key: KeyAsk } =>
-  view.key !== undefined && view.state === "open" && view.version.endsWith(".0")
+  view.key !== undefined && view.state === "open" && neverAnswered(view)
 
 export function pressOnItsWay(
   view: AgentView,

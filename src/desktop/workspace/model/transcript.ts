@@ -1,5 +1,6 @@
 import type {
   AgentView,
+  AnsweredAsk,
   ViewPress,
   PublishAsk,
   BrowserAnswered,
@@ -76,6 +77,7 @@ export type Part =
   | StepPart
   | { readonly kind: "code"; readonly code: string }
   | { readonly kind: "list"; readonly items: readonly string[] }
+  | { readonly kind: "answered"; readonly ask: AnsweredAsk }
   | { readonly kind: "widget"; readonly widget: WidgetRef }
   | {
       readonly kind: "file"

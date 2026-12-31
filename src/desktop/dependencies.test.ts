@@ -51,6 +51,9 @@ const settingsParts = {
     followBookmarks: () => {
       throw new Error("No bookmarks are followed here")
     },
+    followReminders: () => {
+      throw new Error("No reminders are followed here")
+    },
   },
   issues: {
     ...describedCalls.issues,
@@ -414,6 +417,7 @@ function fixtureCalls(
       ...calls.window,
       ...client.window,
       followBookmarks: settingsParts.window.followBookmarks,
+      followReminders: settingsParts.window.followReminders,
     },
   }
 }

@@ -18,6 +18,7 @@ terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-reminders = { path = "../nessa-reminders" }
 nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
@@ -64,6 +65,7 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89
 
 [dev-dependencies]
 nessa-bookmarks-store = { path = "../nessa-bookmarks-store" }
+nessa-reminders-store = { path = "../nessa-reminders-store" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }

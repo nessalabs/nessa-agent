@@ -3,7 +3,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 
 export default story(
   {
-    rule: "CHATVIEW-031",
+    rule: "CHATVIEW-033",
     scenario: "pull-checks-in-a-card",
     needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },

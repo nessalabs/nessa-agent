@@ -111,7 +111,7 @@ const show = (shown: AgentView = view) => {
   )
 }
 
-it("reads while it is on screen in a window that shows (CHATVIEW-029)", async () => {
+it("reads while it is on screen in a window that shows (CHATVIEW-031)", async () => {
   await show()
   await pass(pullFreshMs.settled)
   expect(read).not.toHaveBeenCalled()
@@ -130,7 +130,7 @@ it("reads while it is on screen in a window that shows (CHATVIEW-029)", async ()
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it("tells how the checks ended, and not how it found them (CHATVIEW-031)", async () => {
+it("tells how the checks ended, and not how it found them (CHATVIEW-033)", async () => {
   const news = () => host.querySelector("[role=status]")?.textContent
   const passed: PullRead = {
     kind: "read",
@@ -152,7 +152,7 @@ it("tells how the checks ended, and not how it found them (CHATVIEW-031)", async
   expect(news()).toBe("Fix the export menu: All 2 checks passed")
 })
 
-it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-030)", async () => {
+it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-032)", async () => {
   await show({ ...view, state: "ended" })
   await onScreen(true)
   await pass(pullFreshMs.settled)
@@ -160,7 +160,7 @@ it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-
   expect(host.textContent).toBe("nessa-agent #3No longer followed")
 })
 
-it("says why, and nothing where the person may not read it (CHATVIEW-030)", async () => {
+it("says why, and nothing where the person may not read it (CHATVIEW-032)", async () => {
   read.mockResolvedValue({ kind: "trouble", why: "signedOut" })
   await show()
   await onScreen(true)

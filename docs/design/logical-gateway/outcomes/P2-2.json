@@ -1224,6 +1224,17 @@
     "note": "The bookmarks belong to the browser in the desktop window, which works with the gateway on the person's own computer. A Postgres adapter behind the same `BookmarkStore` port would lift this."
   },
   {
+    "id": "S28",
+    "item": "`reminders.sqlite3` `SqlReminders` (which chats each person set aside and until when, and who changed what)",
+    "sites": [
+      "crates/nessa-reminders-store/src/lib.rs",
+      "crates/nessa-server/src/composition/reminders.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "A gateway with no reminders answers that they are not available, and its windows then offer none. A Postgres adapter behind the same `ReminderStore` port would lift this."
+  },
+  {
     "id": "S26",
     "item": "`services.sqlite3` `SqlServices` and `Services` (the servers a chat's agent started, where each stands, and who asked)",
     "sites": [

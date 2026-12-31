@@ -42,6 +42,14 @@ import type { BrowserAgentListener } from "./browser/agent-activity"
 import { listenHistory, listHistory } from "./browser/browser-everyday"
 import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
+import {
+  followedGateways,
+  gatewayReminders,
+  sampleReminders,
+  windowReminders,
+  type RemindersClient,
+  type RemindersStore,
+} from "./reminders"
 import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { handovers } from "./workspace/adapters/gateway/handovers"
@@ -337,6 +345,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly sshHosts: SshHostsController | undefined
   readonly toasts: Toasts
   readonly browserRuntime: BrowserRuntime
+  readonly reminders: RemindersStore
 }
 
 function foundCloudBox({ cloudBox, credential }: CloudBoxCreateResult): FoundCloudBox {
@@ -614,6 +623,23 @@ export function createDesktopDependencies(
       newId,
       raise: (failure) => toasts.raise(failure),
     }),
+  })
+  const reminders = windowReminders({
+    port: source
+      ? gatewayReminders({
+          gateways: () =>
+            followedGateways(LOCAL_GATEWAY_ID, gatewayRegistry?.list() ?? []),
+          onGateways: (listener) => gatewayRegistry?.subscribe(listener) ?? (() => {}),
+          clientOf: async (gatewayId) => (await clientOf(gatewayId)) as RemindersClient,
+          after,
+          retryMs: defaultGatewayTiming.retryMs,
+        })
+      : sampleReminders(LOCAL_GATEWAY_ID),
+    places: chats,
+    newId,
+    after,
+    retryMs: defaultGatewayTiming.retryMs,
+    raise: (failure) => toasts.raise(failure),
   })
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
@@ -1243,6 +1269,7 @@ export function createDesktopDependencies(
     sshHosts,
     toasts,
     browserRuntime,
+    reminders,
     issues:
       options.issues ??
       (source

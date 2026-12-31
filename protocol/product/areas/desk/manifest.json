@@ -256,6 +256,31 @@
       "grant": "window.change",
       "lane": "requests",
       "result": "BookmarksChangeResult"
+    },
+    "reminders.list": {
+      "params": "RemindersListParams",
+      "grant": "window.read",
+      "lane": "requests",
+      "result": "RemindersListResult"
+    },
+    "reminders.follow": {
+      "params": "RemindersFollowParams",
+      "grant": "window.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "RemindersFollowed"
+    },
+    "reminders.set": {
+      "params": "RemindersSetParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "RemindersSetResult"
+    },
+    "reminders.delete": {
+      "params": "RemindersDeleteParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "RemindersDeleteResult"
     }
   },
   "events": {

@@ -1,0 +1,10 @@
+[package]
+name = "nessa-reminders-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions about a chat set aside: what an ask does to its reminder; no IO, no clock, no dependencies"
+
+[lints]
+workspace = true

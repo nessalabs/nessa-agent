@@ -8,6 +8,9 @@ use nessa_agent_domain::agent_execution::executions::{
 use nessa_agent_domain::agent_execution::prompts::{
     MessageSender, PersonWords, PromptText, UserMessage,
 };
+use nessa_agent_domain::agent_execution::questions::{
+    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionChoice, QuestionId,
+};
 use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate, ToolStatus};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -469,4 +472,47 @@ fn spec_words_004_the_chat_shows_words_passed_on_and_not_in_a_hidden_turn() {
         .messages
         .iter()
         .all(|message| message.person_words.is_empty()));
+}
+
+#[test]
+fn spec_panelask_016_a_chat_of_posts_keeps_the_answer() {
+    let mut asking = turn("asking", MessageSender::Person);
+    let question = QuestionId::new("7").unwrap();
+    let day = Question::new(
+        "day",
+        "Which day?",
+        None,
+        AnswerShape::One,
+        vec![AnswerOption::new("sun", "Sunday", None).unwrap()],
+        None,
+        false,
+    )
+    .unwrap();
+    let asked = AgentQuestion::new("Which day?", vec![day]).unwrap();
+    let chosen = QuestionChoice::new("day", vec!["sun".into()], None).unwrap();
+    asking.events.splice(
+        1..1,
+        [
+            ExecutionUpdate::QuestionAsked {
+                id: question.clone(),
+                question: asked,
+            },
+            ExecutionUpdate::QuestionAnswered {
+                id: question,
+                choices: Some(vec![chosen]),
+            },
+        ]
+        .map(|update| ExecutionEvent::new(id("asking"), update)),
+    );
+    let posts = [("asking", 1, "asking you"), ("asking", 5, "done")];
+    for live in [&[][..], &["asking"]] {
+        let mut asking = asking.clone();
+        if !live.is_empty() {
+            asking.result = None;
+        }
+        let view = view_of(&chat(vec![asking], &posts), live);
+        let message = &view.messages[0];
+        assert_eq!(texts(message), ["asking you", "Which day?\nSunday", "done"]);
+        assert!(in_order(message));
+    }
 }

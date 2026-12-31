@@ -8,7 +8,9 @@ import { MessagePreview } from "./message-preview"
 import { ChecksPreview } from "./checks-preview"
 import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
+import { AnsweredPreview } from "./answered-preview"
 import { MissedPreview } from "./missed-preview"
+import { OpenCardsPreview } from "./open-cards-preview"
 import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
@@ -32,6 +34,7 @@ const quiet = new URLSearchParams(window.location.search).has("quiet")
 const ask = new URLSearchParams(window.location.search).get("ask")
 const permission = new URLSearchParams(window.location.search).get("permission")
 const question = new URLSearchParams(window.location.search).get("question")
+const answered = new URLSearchParams(window.location.search).get("answered")
 const missed = new URLSearchParams(window.location.search).get("missed")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
@@ -39,14 +42,24 @@ const page = new URLSearchParams(window.location.search).get("page")
 const checks = new URLSearchParams(window.location.search).get("checks")
 const kept = new URLSearchParams(window.location.search).get("kept")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
+const open = new URLSearchParams(window.location.search).get("open")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
 
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
+if (new URLSearchParams(window.location.search).has("layout")) {
+  element.classList.add("nessa-panel")
+  element.dataset.compositor = "layout"
+}
 createRoot(element).render(
   <main className="nessa-composer bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
+    {answered ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <AnsweredPreview name={answered} />
+      </ClockProvider>
+    ) : null}
     {missed ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MissedPreview name={missed} />
@@ -75,6 +88,11 @@ createRoot(element).render(
     {quotes ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <QuotesPreview name={quotes} />
+      </ClockProvider>
+    ) : null}
+    {open ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <OpenCardsPreview name={open} />
       </ClockProvider>
     ) : null}
     {plan ? (

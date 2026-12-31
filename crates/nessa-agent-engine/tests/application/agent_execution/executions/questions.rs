@@ -103,6 +103,15 @@ fn admitted_question_cannot_be_answered_with_another_asks_options() {
             matches!(selected.response(), QuestionResponse::Declined),
             answer.is_none()
         );
+        let ended = first.ended_event(selected.response());
+        assert_eq!(ended.execution_id(), first.execution_id());
+        assert_eq!(
+            ended.update(),
+            &ExecutionUpdate::QuestionAnswered {
+                id: first.id().clone(),
+                choices: answer,
+            }
+        );
         for delivery in [
             PermissionAnswerDelivery::Selected,
             PermissionAnswerDelivery::Written,
@@ -136,19 +145,19 @@ fn admitted_question_closure_retains_its_origin_after_the_execution_ends() {
     controller
         .begin_execution(ExecutionId::new("later").unwrap())
         .unwrap();
-    let closed = admitted.closed_event();
-    assert_eq!(closed.execution_id(), &execution);
-    assert_eq!(
-        closed.update(),
-        &ExecutionUpdate::QuestionClosed {
-            id: admitted.id().clone()
-        }
-    );
     for cause in [
         QuestionCancellation::ProviderWithdrawal,
         QuestionCancellation::ExecutionFinished,
         QuestionCancellation::SessionEnded,
     ] {
+        let closed = admitted.ended_event(&QuestionResponse::Cancelled(cause));
+        assert_eq!(closed.execution_id(), &execution);
+        assert_eq!(
+            closed.update(),
+            &ExecutionUpdate::QuestionClosed {
+                id: admitted.id().clone()
+            }
+        );
         for delivery in [
             PermissionAnswerDelivery::Written,
             PermissionAnswerDelivery::Failed(AgentError::Closed),

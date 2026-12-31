@@ -17,12 +17,12 @@ it.each<[string, PullRead]>([
   ["github_unreachable", { kind: "trouble", why: "unreachable" }],
   ["not_allowed", { kind: "notTheirs" }],
   ["not_supported", { kind: "notTheirs" }],
-])("reads %s as an answer (CHATVIEW-030)", async (code, said) => {
+])("reads %s as an answer (CHATVIEW-032)", async (code, said) => {
   const cause = new NessaRpcError(code, "refused")
   await expect(readPull(refusing(cause), ask)).resolves.toEqual(said)
 })
 
-it("leaves a lost read to the reader (CHATVIEW-030)", async () => {
+it("leaves a lost read to the reader (CHATVIEW-032)", async () => {
   const lost = [new NessaRpcError("busy", "refused"), new Error("closed")]
   for (const cause of lost)
     await expect(readPull(refusing(cause), ask)).rejects.toBe(cause)

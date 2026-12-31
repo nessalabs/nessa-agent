@@ -1,0 +1,15 @@
+[package]
+name = "nessa-reminders"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The chats a person has set aside, until a time or with none, changed with a record of who changed what"
+
+[dependencies]
+nessa-reminders-core = { path = "../nessa-reminders-core" }
+async-trait = "0.1"
+tokio = { version = "1", features = ["sync"] }
+
+[lints]
+workspace = true

@@ -21,7 +21,7 @@ import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
 import "./agent-view.css"
 
-const initial = (name: string): string =>
+export const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
 
 type MessageCardProps = {

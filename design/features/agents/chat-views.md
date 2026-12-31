@@ -95,10 +95,15 @@ Sources:
 - **CHATVIEW-028**: Keep on a page's card in the panel gives the page its own dot. The dot opens it at full height, starting afresh each time, with no buttons for the agent and no composer. Closing the dot removes the page from the panel, and the card offers Keep again. The shortcut that closes a tab only goes back to the chat.
   Required scenarios: keep-a-page-in-the-panel
   Tier: merge
-- **CHATVIEW-029** [model]: A card of a pull request asks for its checks only while it is on screen in a window that shows, one read at a time. Once it learns of another GitHub sign-in it shows nothing the former one read, and until the pull request is merged a card on screen always reads again.
+- **CHATVIEW-029** [test]: While the panel's chat has a card that waits for the person and is out of view, one pill above the message box stands for it: a rung timer first, then the timer that ends next, then the rest in the chat's order. The others, and messages that wait to be sent, are behind one "+N" beside it. With no such card, waiting messages have the pill. An agent's page gets none, since only one page is live at a time. A card the person already answered gets none, also when the agent leaves it open. Pressing a pill opens the card itself above the message box, where it works as in the chat; Escape, a press elsewhere, or the card coming into view closes it. Once answered it leaves after a moment, and a cancelled timer after six seconds, so Undo is at hand; in the chat Undo stays longer. A pill stays as it is while its card is only partly in view.
+  Required scenarios: what-waits, most-urgent-first, no-flicker, not-measured-yet, only-out-of-view, opens-the-card, the-rest-behind-one-pill, closes, settled-card-leaves, waiting-messages
+- **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
+  Required scenarios: act-on-a-card-out-of-view
+  Tier: merge
+- **CHATVIEW-031** [model]: A card of a pull request asks for its checks only while it is on screen in a window that shows, one read at a time. Once it learns of another GitHub sign-in it shows nothing the former one read, and until the pull request is merged a card on screen always reads again.
   Model rules: desktop-chat-pull-checks-card#StartsOnlyWhileSeen, desktop-chat-pull-checks-card#OneReadAtATime, desktop-chat-pull-checks-card#NeverGoesBack, desktop-chat-pull-checks-card#ShownIsOfThisSignIn, desktop-chat-pull-checks-card#NeverLeftWaiting
-- **CHATVIEW-030** [test]: An agent only names the pull request a card is about. Its title and its checks come from GitHub, so a card never says that checks passed because an agent wrote so, also once the agent ended it. It gives a number only when every check was told. What cannot be read says why, and a person who may not read it sees its name and a way to open it.
-- **CHATVIEW-031**: A card of a pull request counts its checks while one runs and is a small card once none does, in both windows. Pressing it opens the pull request.
+- **CHATVIEW-032** [test]: An agent only names the pull request a card is about. Its title and its checks come from GitHub, so a card never says that checks passed because an agent wrote so, also once the agent ended it. It gives a number only when every check was told. What cannot be read says why, and a person who may not read it sees its name and a way to open it.
+- **CHATVIEW-033**: A card of a pull request counts its checks while one runs and is a small card once none does, in both windows. Pressing it opens the pull request.
   Required scenarios: pull-checks-in-a-card
   Tier: merge
 

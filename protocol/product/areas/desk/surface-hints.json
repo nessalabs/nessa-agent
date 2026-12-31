@@ -50,5 +50,17 @@
   "bookmarks.change": {
     "readOnly": false,
     "destructive": true
+  },
+  "reminders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "reminders.set": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "reminders.delete": {
+    "readOnly": false,
+    "destructive": true
   }
 }

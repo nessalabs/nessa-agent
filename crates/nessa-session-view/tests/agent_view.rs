@@ -172,7 +172,7 @@ fn spec_chatview_020_a_page_is_named_and_reads_back_as_itself() {
 }
 
 #[test]
-fn spec_chatview_030_a_pull_request_is_a_repository_and_a_number() {
+fn spec_chatview_032_a_pull_request_is_a_repository_and_a_number() {
     let asked = |repository: &str, number: u64| {
         json!({
             "kind": "checks",

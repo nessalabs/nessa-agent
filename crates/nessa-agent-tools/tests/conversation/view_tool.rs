@@ -166,7 +166,7 @@ fn spec_chatview_020_an_agent_names_a_page_but_not_its_file() {
 }
 
 #[test]
-fn spec_chatview_030_an_agent_only_names_the_pull_request() {
+fn spec_chatview_032_an_agent_only_names_the_pull_request() {
     let pull = json!({"repository": "nessalabs/nessa-agent", "number": 12});
     let ask = |pull: &Value| json!({"kind": "checks", "checks": pull, "fallback": "Checks."});
     assert!(matches!(checked(ask(&pull)), Ok(ViewWrite::Show(_))));
@@ -184,7 +184,7 @@ fn spec_chatview_030_an_agent_only_names_the_pull_request() {
 }
 
 #[test]
-fn spec_chatview_030_the_tool_and_the_wire_name_a_repository_alike() {
+fn spec_chatview_032_the_tool_and_the_wire_name_a_repository_alike() {
     let wire: Value = serde_json::from_str(include_str!(
         "../../../../protocol/product/areas/sessions/schema.json"
     ))
