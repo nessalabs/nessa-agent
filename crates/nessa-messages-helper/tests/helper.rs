@@ -12,14 +12,19 @@ use nessa_product_values::TimeLimit;
 const AS_NESSA: &str = "NESSA_MESSAGES_TEST_RUNS_AS_NESSA";
 
 #[cfg(unix)]
+fn copied_by_another_program(from: &Path, to: &Path) {
+    let copied = std::process::Command::new("cp").args([from, to]).status();
+    assert!(copied.unwrap().success());
+}
+
+#[cfg(unix)]
 fn runs_as_nessa(test: &str) {
-    let itself = env::current_exe().unwrap();
-    let folder = tempfile::tempdir_in(itself.parent().unwrap()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
     let server = folder.path().join("nessa");
     let beside = helper_beside(&server);
     std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
-    std::fs::hard_link(env!("CARGO_BIN_EXE_nessa-messages"), beside).unwrap();
-    std::fs::hard_link(itself, &server).unwrap();
+    copied_by_another_program(env!("CARGO_BIN_EXE_nessa-messages").as_ref(), &beside);
+    copied_by_another_program(&env::current_exe().unwrap(), &server);
     let ran = std::process::Command::new(&server)
         .args(["--exact", test, "--nocapture"])
         .env(AS_NESSA, "1")
