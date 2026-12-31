@@ -12,15 +12,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/same_files.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/worktree-list.md
-sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RemovedCopies.tla
   config: tla/services/gateway/RemovedCopies.cfg
 modelCheck:
-  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
   checker: tlc-1.7.4
-  date: 2026-12-31T00:18:06.137Z
+  date: 2026-12-31T23:56:56.090Z
   config: tla/services/gateway/RemovedCopies.cfg
   modelDigest: 1c09f35249b62d7c1c7dc5d70505fc32832477fde0e743a75bc7f9de55c119e8
   states: 172

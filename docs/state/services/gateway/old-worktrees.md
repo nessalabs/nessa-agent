@@ -4,19 +4,38 @@ title: Clearing up worktrees that no chat has
 kind: statechart
 status: implemented
 parent: gateway
-summary: A kept worktree in which nothing changed for a week is removed by itself,
-  after what is in it was saved.
+summary: A kept worktree in which nothing changed for a week is removed by
+  itself, after what is in it was saved.
 sources:
   - crates/nessa-away/src/application/own_copies.rs
   - crates/nessa-away/src/application/own_copies/clear_up.rs
   - crates/nessa-away/src/application/own_copies/removed.rs
   - crates/nessa-away/src/application/gateway_choice.rs
   - design/features/gateway/worktree-clear-up.md
-sourceRevision: "cfd441ea69eba543963e3fc811c6af9096f05e78"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OldWorktrees.tla
   config: tla/services/gateway/OldWorktrees.cfg
+modelCheck:
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
+  checker: tlc-1.7.4
+  date: 2026-12-31T23:56:43.918Z
+  config: tla/services/gateway/OldWorktrees.cfg
+  modelDigest: 7266151083f7120fd7a6bee87101c5de14b8c58f7325ac4d362a21fe3787c849
+  states: 1668
+  held:
+    - TypeOK
+    - NothingLost
+    - OnlyWhenOn
+    - OnlyWhatIsOld
+    - NotUnderAChat
+    - NotWhileItChanges
+    - OnlyWhatCanBeSavedGoes
+    - TriedOnceAWeek
+    - NeverStuck
+  broke: []
+  unchecked: []
 ---
 # Clearing up worktrees that no chat has
 

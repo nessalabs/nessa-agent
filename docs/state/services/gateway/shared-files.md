@@ -11,15 +11,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/shared_files.rs
   - crates/nessa-away/src/application/gateway_choice.rs
   - design/features/gateway/share-disk-space.md
-sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedFiles.tla
   config: tla/services/gateway/SharedFiles.cfg
 modelCheck:
-  sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
   checker: tlc-1.7.4
-  date: 2026-12-30T16:49:13.857Z
+  date: 2026-12-31T23:57:02.012Z
   config: tla/services/gateway/SharedFiles.cfg
   modelDigest: aaffa17e0a358734ca273891e03b22483fa7f70024524c6649f720b61288b67b
   states: 216

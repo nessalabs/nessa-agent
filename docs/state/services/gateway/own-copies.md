@@ -11,15 +11,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OwnCopies.tla
   config: tla/services/gateway/OwnCopies.cfg
 modelCheck:
-  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
   checker: tlc-1.7.4
-  date: 2026-12-31T00:18:13.382Z
+  date: 2026-12-31T23:56:50.032Z
   config: tla/services/gateway/OwnCopies.cfg
   modelDigest: 8a4dc03a9bde3b1b30f53f5c3530c7318b3ea1c39d50bba272e698d0a710f859
   states: 79
