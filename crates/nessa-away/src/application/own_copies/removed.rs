@@ -66,8 +66,8 @@ impl OwnCopies {
                 stands: stands.clone(),
             }
         };
-        let used = readable(Ok(self.records.all()?));
-        let mut kept = readable(Ok(self.records.all_kept()?));
+        let used = readable(Ok(self.records.all()?), "own copies");
+        let mut kept = readable(Ok(self.records.all_kept()?), "kept copies");
         for copy in &mut kept {
             copy.folder = self.place_of(copy).await?;
         }
