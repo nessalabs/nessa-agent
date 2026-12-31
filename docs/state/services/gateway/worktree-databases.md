@@ -13,15 +13,15 @@ sources:
   - crates/nessa-away/src/application/own_copies/databases.rs
   - crates/nessa-away/src/infrastructure/worktrees/databases.rs
   - crates/nessa-away/src/infrastructure/worktrees/ignored_files.rs
-sourceRevision: "81b69fcc8ac43105c88b6b349cd9395c67a95148"
+sourceRevision: "6eaacf761294b8d2b617444a3d47e28c1c29a3f7"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/WorktreeDatabases.tla
   config: tla/services/gateway/WorktreeDatabases.cfg
 modelCheck:
-  sourceRevision: "81b69fcc8ac43105c88b6b349cd9395c67a95148"
+  sourceRevision: "6eaacf761294b8d2b617444a3d47e28c1c29a3f7"
   checker: tlc-1.7.4
-  date: 2026-12-31T16:23:39.795Z
+  date: 2026-12-31T16:53:43.278Z
   config: tla/services/gateway/WorktreeDatabases.cfg
   modelDigest: e804b45fb95a1bace5f13d91a4b894facd337644e56ea1954d553119fe183fe0
   states: 97
