@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { PlanStepGlyph } from "@nessa-ui/react/plan-steps"
 import {
@@ -304,8 +304,22 @@ function DraftRow({
   )
 }
 
+function Blocks({ place }: { place: run.Place }) {
+  return run.blocksFor(place).map((group) => (
+    <Fragment key={group.name}>
+      <MenuSeparator />
+      <MenuLabel>{group.name}</MenuLabel>
+      {group.blocks.map((block) => (
+        <MenuItem key={block.name} onSelect={() => run.addBlock(place, block)}>
+          <DesktopIcon name={icons[block.step.done.by]} />
+          {block.name}
+        </MenuItem>
+      ))}
+    </Fragment>
+  ))
+}
+
 function AddStep({ place }: { place: run.Place }) {
-  const blocks = run.useBlocks()
   const own = useRef(false)
   return (
     <DropdownMenu>
@@ -333,13 +347,7 @@ function AddStep({ place }: { place: run.Place }) {
           <DesktopIcon name="edit" />
           Write your own
         </MenuItem>
-        <MenuSeparator />
-        {blocks.map((block) => (
-          <MenuItem key={block.name} onSelect={() => run.addBlock(place, block)}>
-            <DesktopIcon name={icons[block.step.done.by]} />
-            {block.name}
-          </MenuItem>
-        ))}
+        <Blocks place={place} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

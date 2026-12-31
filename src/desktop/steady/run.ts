@@ -292,27 +292,63 @@ export const stepsFor = (words: string): readonly Step[] => {
   return said.length > 2 ? said : generic
 }
 
-const pick = (id: string, text?: string): Omit<Step, "id"> => {
-  const { id: _, beside: _b, ...rest } = careful.find((step) => step.id === id) as Step
-  return { ...rest, ...(text ? { text } : {}) }
-}
 export interface Block {
   readonly name: string
   readonly step: Omit<Step, "id">
 }
-let kept: readonly Block[] = [
-  { name: "Look into it first", step: pick("read", "Look into it first") },
-  { name: "Ask me before going on", step: pick("plan") },
-  { name: "Failing test first", step: pick("test") },
-  { name: "Tests pass", step: { ...pick("change"), missedFirst: undefined } },
-  { name: "Second look", step: pick("second") },
-  { name: "Pull request", step: pick("pr") },
-]
-export const useBlocks = () => useSyncExternalStore(subscribe, () => kept)
+const shipped: readonly Block[] = [
+  {
+    text: "Look into it first",
+    done: { by: "agent" },
+    ticks: 5,
+    says: "I looked into it and know where to start.",
+  } as const,
+  {
+    text: "Ask me before going on",
+    done: { by: "you" },
+    ticks: 3,
+    says: "This is what I have so far, and what I would do next.",
+  } as const,
+  {
+    text: "Review by another agent",
+    done: { by: "second", what: "Another agent" },
+    ticks: 5,
+    says: "Another agent looked at it without my notes.",
+    out: "nothing left to fix",
+  } as const,
+].map((step) => ({ name: step.text, step }))
+let kept: readonly Block[] = []
+const asBlock = (step: Step): Block => {
+  const { id: _, beside: _b, back: _k, missedFirst: _m, ...rest } = step
+  return { name: step.text, step: rest }
+}
+const mostFromProject = 5
+export const blocksFor = (
+  place: Place,
+): readonly { readonly name: string; readonly blocks: readonly Block[] }[] => {
+  const taken = new Set(runAt(place).steps.map((step) => step.text))
+  const untaken = (blocks: readonly Block[]) =>
+    blocks.filter((block) => {
+      if (!block.name.trim() || taken.has(block.name)) return false
+      taken.add(block.name)
+      return true
+    })
+  const used = flows
+    .filter((flow) => !flow.everywhere && flowPlace(flow.id) !== place)
+    .sort((one, other) => other.runs.length - one.runs.length)
+    .flatMap((flow) => runAt(flowPlace(flow.id)).steps.map(asBlock))
+  return [
+    { name: "Kept by you", blocks: untaken(kept) },
+    {
+      name: "From this project’s workflows",
+      blocks: untaken(used).slice(0, mostFromProject),
+    },
+    { name: "For any work", blocks: untaken(shipped) },
+  ].filter((group) => group.blocks.length > 0)
+}
 export const keepBlock = (step: Step) => {
-  const { id: _, beside: _b, ...rest } = step
   if (!step.text.trim() || kept.some((each) => each.name === step.text)) return
-  kept = [...kept, { name: step.text, step: rest }]
+  kept = [asBlock(step), ...kept]
   listeners.forEach((each) => each())
 }
 
