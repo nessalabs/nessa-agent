@@ -16,7 +16,7 @@ CREATE TABLE reminders (
     PRIMARY KEY (organization, person, chat)
 ) STRICT;
 
-CREATE INDEX reminders_of_a_chat ON reminders (organization, chat);
+CREATE INDEX reminders_of_a_chat ON reminders (chat);
 
 CREATE TABLE changes (
     number INTEGER PRIMARY KEY AUTOINCREMENT,

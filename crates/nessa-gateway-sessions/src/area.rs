@@ -60,7 +60,6 @@ impl SessionsArea {
         UpkeepArea {
             door: self.door.clone(),
             upkeep,
-            set_aside: self.set_aside.clone(),
         }
     }
 

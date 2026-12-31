@@ -73,11 +73,7 @@ pub trait ReminderStore: Send + Sync {
 
     async fn read(&self, owner: &Owner) -> Result<Kept, StoreProblem>;
 
-    async fn people_with(
-        &self,
-        organization: &str,
-        chat: &str,
-    ) -> Result<Vec<String>, StoreProblem>;
+    async fn whose(&self, chat: &str) -> Result<Vec<Owner>, StoreProblem>;
 
     async fn change(
         &self,

@@ -26,7 +26,7 @@ const nowhere: RemindersStore = {
   view: () => none,
   subscribe: () => () => {},
   offers: () => false,
-  set: () => {},
+  set: async () => false,
   clear: () => {},
 }
 

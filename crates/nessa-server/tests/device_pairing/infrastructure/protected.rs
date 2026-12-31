@@ -185,7 +185,12 @@ fn sessions_on(
     )))
     .with_record_source(Arc::new(PrunedRecords))
     .with_areas(super::support::this_gateway());
-    let (sessions, follows) = super::sessions_area::sessions(&state, None, None, None);
+    let (sessions, follows) = super::sessions_area::sessions(
+        &state,
+        None,
+        None,
+        Arc::new(nessa_gateway_sessions::NothingSetAside),
+    );
     let state = state
         .with_areas(sessions)
         .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));

@@ -44,14 +44,21 @@ impl RemindersArea {
     }
 
     fn open(&self, caller: &Caller) -> Result<(&PeoplesReminders, Owner), SharedRefusal> {
-        let owner = Owner {
-            organization: caller.organization().as_str().into(),
-            person: caller.principal().as_str().into(),
-        };
         let reminders = self.reminders.as_ref().ok_or(SharedRefusal::NotSupported)?;
-        admit(reminders, &owner, admission(caller.admitted_as()))?;
-        Ok((reminders, owner))
+        Ok((reminders, whose_reminders(reminders, caller)?))
     }
+}
+
+pub fn whose_reminders(
+    reminders: &PeoplesReminders,
+    caller: &Caller,
+) -> Result<Owner, SharedRefusal> {
+    let owner = Owner {
+        organization: caller.organization().as_str().into(),
+        person: caller.principal().as_str().into(),
+    };
+    admit(reminders, &owner, admission(caller.admitted_as()))?;
+    Ok(owner)
 }
 
 fn admission(admitted_as: &AdmittedAs) -> Admission {
@@ -148,17 +155,30 @@ impl Handle<RemindersSet> for RemindersArea {
         let (reminders, owner) = self.open(caller).map_err(Refused::Shared)?;
         let (chat, by) =
             asked(caller, &params.session_id, params.request_id).map_err(Refused::Shared)?;
-        let seen = self.chats.may_see(caller, &chat).await;
-        seen.map_err(|why| match why {
+        let not_seen = |why| match why {
             MayNotSee::NoSuchChat => Refused::Because(RemindersSetError::ReminderSessionNotFound),
             MayNotSee::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
-        })?;
+        };
+        let seen = self.chats.may_see(caller, &chat).await;
+        seen.map_err(not_seen)?;
         let ask = Ask::Set {
             until_ms: params.until_ms,
         };
         let done = reminders.change(&owner, &chat.to_string(), &by, ask).await;
         let revision = done
             .map_err(|why| refusal(why, || Refused::Because(RemindersSetError::RemindersFull)))?;
+        if let Err(why @ MayNotSee::NoSuchChat) = self.chats.may_see(caller, &chat).await {
+            let undo = By {
+                request: format!("{}:gone", by.request),
+                cause: Cause::Deleted,
+                ..by
+            };
+            let undone = reminders
+                .change(&owner, &chat.to_string(), &undo, Ask::Clear)
+                .await;
+            undone.map_err(|why| refusal(why, || Refused::Shared(SharedRefusal::Unavailable)))?;
+            return Err(not_seen(why));
+        }
         Ok(RemindersSetResult { revision })
     }
 }

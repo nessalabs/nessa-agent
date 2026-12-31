@@ -127,7 +127,7 @@ async fn spec_reminders_003_a_deleted_chat_has_no_reminder() {
             done.await.unwrap();
         }
     }
-    let deleted = desk.reminders.forget("acme", "a", "dana", "d");
+    let deleted = desk.reminders.forget("a", "dana", "d");
     deleted.await.unwrap();
     for person in ["dana", "alex"] {
         assert_eq!(desk.of(person).await, [kept("b", None, 2)]);
@@ -161,7 +161,7 @@ async fn spec_reminders_005_the_record_says_who_why_and_what_was_there() {
     desk.answer("3", 2).await;
     desk.answer("4", 3).await;
     desk.ask("5", "b", set(None)).await.unwrap();
-    let deleted = desk.reminders.forget("acme", "b", "alex", "6");
+    let deleted = desk.reminders.forget("b", "alex", "6");
     deleted.await.unwrap();
     let connection = Connection::open(file(&desk.folder)).unwrap();
     let mut rows = connection

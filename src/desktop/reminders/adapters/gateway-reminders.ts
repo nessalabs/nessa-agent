@@ -6,6 +6,14 @@ export interface RemindersClient {
     Pick<ClientFollows["window"], "followReminders">
 }
 
+export const followedGateways = (
+  localId: string,
+  known: readonly { readonly gatewayId: string; readonly isLocal: boolean }[],
+): readonly string[] => [
+  localId,
+  ...known.filter(({ isLocal }) => !isLocal).map(({ gatewayId }) => gatewayId),
+]
+
 const longestWaitMs = 60_000
 
 export function gatewayReminders(options: {

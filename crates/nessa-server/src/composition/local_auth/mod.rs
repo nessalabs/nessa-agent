@@ -150,9 +150,9 @@ use nessa_conversation_stores::infrastructure::PairedDevices;
 use nessa_conversation_stores::infrastructure::{
     CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
     DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
-    DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-    DurableConversationModeAudit, DurableConversationTurnOriginAudit, DurableDriveToolAudit,
-    DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+    DurableConversationFileLinkAudit, DurableConversationModeAudit,
+    DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
+    DurableOwnershipAudit, DurableTrustedApps,
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
@@ -948,6 +948,7 @@ pub(super) async fn product_state(
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
                     bookmark_tools: bookmark_tools.clone(),
+                    reminders: reminders.clone(),
                     #[cfg(unix)]
                     project_tools: project_tools.clone(),
                     sandboxes: sandboxes.clone(),
@@ -1766,7 +1767,7 @@ pub(super) async fn product_state(
         &product,
         voice.as_ref().map(|voice| voice.calls.clone()),
         webhooks.clone(),
-        reminders.clone(),
+        super::reminders::set_aside(reminders.clone()),
     );
     product = product.with_areas(sessions);
     #[cfg(unix)]
@@ -1808,8 +1809,7 @@ pub(super) async fn product_state(
         terminals,
         terminal_host,
         webhooks.clone(),
-        bookmarks.clone(),
-        reminders.clone(),
+        (bookmarks.clone(), reminders.clone()),
         project_tools,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
@@ -1974,6 +1974,7 @@ struct ConversationSettings {
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     bookmark_tools: Arc<super::bookmark_tools::BookmarkTools>,
+    reminders: Option<Arc<nessa_reminders::PeoplesReminders>>,
     #[cfg(unix)]
     project_tools: super::project_tools::ProjectTools,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
@@ -2085,6 +2086,7 @@ async fn conversations(
         thread_machine,
         workflow_tools,
         bookmark_tools,
+        reminders,
         project_tools,
         record_origin,
         sandboxes,
@@ -2395,10 +2397,7 @@ async fn conversations(
         DurableConversationTurnOriginAudit::new(root.join("audit").join("turn-origins"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    let deletion_audit = Arc::new(
-        DurableConversationDeletionAudit::new(root.join("audit").join("deletion"), clock.clone())
-            .map_err(|error| RunError::Agent(error.to_string()))?,
-    );
+    let deletion_audit = super::reminders::deletions(&root, clock.clone(), reminders)?;
     let fixed_probe = LocalAgentProbe::from_environment(
         launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()

@@ -104,9 +104,18 @@ describe("reminders asked for in the window", () => {
     move("box")
     expect(store.offers("a")).toBe(false)
     told("box", 0)
-    store.set("a", 10)
-    await settle()
+    const refused = store.set("a", 10)
+    sent[0]?.answer({ kind: "refused", code: "reminders_full" })
+    expect(await refused).toBe(false)
+    expect(store.view().get("a")).toBe(5)
+    const taken = store.set("a", 10)
+    expect(store.view().get("a")).toBe(10)
+    expect(sent).toHaveLength(2)
+    sent[1]?.answer({ kind: "changed", revision: 1 })
+    expect(await taken).toBe(true)
+    expect(store.view().get("a")).toBe(10)
     expect(sent.map(({ ask }) => [ask.gatewayId, ask.change.kind])).toEqual([
+      ["box", "set"],
       ["box", "set"],
       ["home", "clear"],
     ])

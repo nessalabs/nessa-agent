@@ -275,6 +275,12 @@
   outline-offset: 1px;
 }
 
+.desktop-icon-button.project-peek-remind {
+  --icon-button-size: 32px;
+  --icon-button-rest: var(--foreground);
+  border-radius: var(--desktop-radius-sm);
+}
+
 .project-peek-chat {
   position: relative;
   flex: 1;
@@ -299,15 +305,14 @@
   opacity: 0;
 }
 
-.project-chats-item:is(:hover, :focus-within) .project-chats-remind,
+.project-chats-item:is(:hover, :has(:focus-visible)) .project-chats-remind,
 .project-chats-remind[data-state="open"] {
   opacity: 1;
 }
 
 .project-chats-item:has(.project-chats-remind):is(
     :hover,
-    :focus-within,
-    :has([data-state="open"])
+    :has(:focus-visible, [data-state="open"])
   )
   .project-chats-time {
   visibility: hidden;
@@ -318,9 +323,8 @@
 }
 
 .project-chats-next {
-  padding-inline-end: 6px;
   color: var(--desktop-faint);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .project-chats-says {

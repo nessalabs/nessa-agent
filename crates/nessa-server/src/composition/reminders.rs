@@ -2,12 +2,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway_desk::ReminderFollows;
-use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_gateway_sessions::{CameAt, SetAside};
-use nessa_reminders::{Ask, By, Cause, ChangeProblem, Owner, PeoplesReminders};
+use nessa_auth::application::ports::Clock;
+use nessa_conversation::application::{
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationFuture,
+};
+use nessa_conversation_stores::infrastructure::DurableConversationDeletionAudit;
+use nessa_gateway_desk::{whose_reminders, ReminderFollows};
+use nessa_gateway_frame::Caller;
+use nessa_gateway_sessions::{CameAt, NothingSetAside, SetAside};
+use nessa_reminders::{Ask, By, Cause, ChangeProblem, PeoplesReminders};
 use nessa_reminders_store::{CedarReminderPolicy, SqlReminders};
 use nessa_session_view::domain::ConversationId;
+
+use crate::core::RunError;
 
 pub(super) fn compose(namespace: &Path) -> Option<Arc<PeoplesReminders>> {
     let Ok(policy) = CedarReminderPolicy::new() else {
@@ -30,14 +37,14 @@ pub(super) fn follows(reminders: Option<Arc<PeoplesReminders>>) -> Arc<ReminderF
     Arc::new(ReminderFollows::new(reminders))
 }
 
-pub(super) struct KeptReminders(pub(super) Arc<PeoplesReminders>);
-
-fn owner(caller: &Caller) -> Owner {
-    Owner {
-        organization: caller.organization().as_str().into(),
-        person: caller.principal().as_str().into(),
+pub(super) fn set_aside(reminders: Option<Arc<PeoplesReminders>>) -> Arc<dyn SetAside> {
+    match reminders {
+        Some(reminders) => Arc::new(KeptReminders(reminders)),
+        None => Arc::new(NothingSetAside),
     }
 }
+
+struct KeptReminders(Arc<PeoplesReminders>);
 
 fn told(done: Result<(), ChangeProblem>) {
     if let Err(why) = done {
@@ -48,10 +55,8 @@ fn told(done: Result<(), ChangeProblem>) {
 #[async_trait]
 impl SetAside for KeptReminders {
     async fn came(&self, caller: &Caller) -> Option<CameAt> {
-        if !matches!(caller.admitted_as(), AdmittedAs::Owner) {
-            return None;
-        }
-        match self.0.read(&owner(caller)).await {
+        let owner = whose_reminders(&self.0, caller).ok()?;
+        match self.0.read(&owner).await {
             Ok(kept) if kept.reminders.is_empty() => None,
             Ok(kept) => Some(CameAt(kept.revision)),
             Err(why) => {
@@ -62,7 +67,9 @@ impl SetAside for KeptReminders {
     }
 
     async fn answered(&self, caller: &Caller, chat: &ConversationId, request: &str, came: CameAt) {
-        let owner = owner(caller);
+        let Ok(owner) = whose_reminders(&self.0, caller) else {
+            return;
+        };
         let by = By {
             who: owner.person.clone(),
             request: request.into(),
@@ -72,15 +79,38 @@ impl SetAside for KeptReminders {
         let done = self.0.change(&owner, &chat.to_string(), &by, ask).await;
         told(done.map(|_| ()));
     }
+}
 
-    async fn deleted(&self, caller: &Caller, chat: &ConversationId, request: &str) {
-        let owner = owner(caller);
-        let (organization, who) = (&owner.organization, &owner.person);
-        told(
-            self.0
-                .forget(organization, &chat.to_string(), who, request)
-                .await,
-        );
+pub(super) fn deletions(
+    root: &Path,
+    clock: Arc<dyn Clock>,
+    reminders: Option<Arc<PeoplesReminders>>,
+) -> Result<Arc<dyn ConversationDeletionAudit>, RunError> {
+    let audit = DurableConversationDeletionAudit::new(root.join("audit").join("deletion"), clock)
+        .map_err(|error| RunError::Agent(error.to_string()))?;
+    Ok(match reminders {
+        Some(reminders) => Arc::new(ForgetsReminders { audit, reminders }),
+        None => Arc::new(audit),
+    })
+}
+
+struct ForgetsReminders<Audit> {
+    audit: Audit,
+    reminders: Arc<PeoplesReminders>,
+}
+
+impl<Audit: ConversationDeletionAudit> ConversationDeletionAudit for ForgetsReminders<Audit> {
+    fn record(&self, record: ConversationDeletionAuditRecord) -> ConversationFuture<'_, ()> {
+        Box::pin(async move {
+            let chat = record.conversation_id.to_string();
+            let who = record.initiator_principal_id.as_str();
+            told(
+                self.reminders
+                    .forget(&chat, who, &record.correlation_id)
+                    .await,
+            );
+            self.audit.record(record).await
+        })
     }
 }
 

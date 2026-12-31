@@ -1,7 +1,11 @@
 import { Refusal } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import type { ReminderPicture } from "../model/reminders"
-import { gatewayReminders, type RemindersClient } from "./gateway-reminders"
+import {
+  followedGateways,
+  gatewayReminders,
+  type RemindersClient,
+} from "./gateway-reminders"
 
 const settle = () => new Promise<void>((done) => setTimeout(done))
 const refusal = (applied: "no" | "unknown") =>
@@ -97,4 +101,10 @@ it("[CHATREMIND-002|test|only-a-sure-no-is-a-refusal] tells a refusal from an an
   expect(await set(5)).toEqual({ kind: "refused", code: "reminders_full" })
   for (fails of [refusal("unknown"), new Error("gone")])
     expect(await set(5)).toEqual({ kind: "unknown" })
+})
+
+it("[CHATREMIND-003|test|a-lost-connection-is-not-gone] keeps following a gateway whose connection is lost", () => {
+  const box = { gatewayId: "box", isLocal: false, status: "disconnected" }
+  const own = { gatewayId: "own", isLocal: true, status: "connected" }
+  expect(followedGateways("home", [own, box])).toEqual(["home", "box"])
 })

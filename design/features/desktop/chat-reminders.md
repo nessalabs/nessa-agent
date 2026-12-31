@@ -66,15 +66,15 @@ Issue `#3378`. What is kept, and by whom, is in [Reminders on chats](../gateway/
   Check: `src/desktop/issues/model/project-chats.test.ts`
 - **CHATREMIND-002**: A change shows at once, until a picture that holds it or a refusal. Changes for one gateway go one at a time and in order. One with no answer is sent again under the same request id.
   Check: `src/desktop/reminders/model/reminders.test.ts` (every reachable state), `src/desktop/reminders/application/reminders.test.ts`
-- **CHATREMIND-003**: A reminder is set on the gateway the chat runs on, and cleared wherever one is kept. No reminder is offered for a chat on a gateway that has not answered.
+- **CHATREMIND-003**: A reminder is set on the gateway the chat runs on, and only then cleared wherever another is kept. No reminder is offered for a chat on a gateway that has not answered. A gateway whose connection is lost keeps what it last said; one that is removed is left.
   Check: `src/desktop/reminders/application/reminders.test.ts`, `src/desktop/reminders/adapters/gateway-reminders.test.ts`
 - **CHATREMIND-004**: The menu offers the person's four presets with the time each one means. A preset whose time has passed cannot be chosen. Presets that cannot be read are the four they began as.
   Check: `src/desktop/reminders/model/times.test.ts`
 - **CHATREMIND-005**: When a limit's reset is known for the chat's agent on its gateway, and is ahead, the menu offers it.
   Check: `src/desktop/workspace/model/known-reset.test.ts`
-- **CHATREMIND-006**: Setting a chat aside closes its tab and says so, with Undo, which brings back both the tab and what the reminder was.
+- **CHATREMIND-006**: Setting a chat aside closes its tab and says so, unless the reminder is refused, with Undo, which brings back both the tab and what the reminder was.
   Check: `verification/eval/desktop/chat-reminder.ts`, `src/desktop/issues/ui/set-aside.test.tsx`
-- **CHATREMIND-007**: A reminder that is due shows one card, which stays until it is opened or closed. Its button opens the chat, and the reminder stays until it is answered, cleared or set again.
+- **CHATREMIND-007**: A reminder that is due shows one card, which stays until it is closed or its chat is opened in any way. A coordinator has none. Its button opens the chat, and the reminder stays until it is answered, cleared or set again.
   Check: `src/desktop/issues/ui/set-aside.test.tsx`
 - **CHATREMIND-008**: Pick a time shows a month and the times of a day. A time can be typed. No past day or time can be set.
   Check: `verification/eval/desktop/chat-reminder.ts`, `src/desktop/reminders/model/times.test.ts`

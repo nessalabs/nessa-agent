@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -17,13 +18,17 @@ use tempfile::TempDir;
 const CHAT: &str = "10000000-0000-4000-8000-000000000001";
 const NOT_THEIRS: &str = "10000000-0000-4000-8000-000000000002";
 
-struct OnlyOneChat;
+const DELETED_MEANWHILE: &str = "10000000-0000-4000-8000-000000000003";
+
+#[derive(Default)]
+struct OnlyOneChat(AtomicBool);
 
 #[async_trait]
 impl SeesChats for OnlyOneChat {
     async fn may_see(&self, _: &Caller, chat: &ConversationId) -> Result<(), MayNotSee> {
         match chat.to_string().as_str() {
             CHAT => Ok(()),
+            DELETED_MEANWHILE if !self.0.swap(true, Ordering::Relaxed) => Ok(()),
             _ => Err(MayNotSee::NoSuchChat),
         }
     }
@@ -45,7 +50,7 @@ fn desk() -> Desk {
     let reminders = PeoplesReminders::new(Arc::new(store), Arc::new(policy));
     Desk {
         follows: ReminderFollows::new(Some(reminders.clone())),
-        area: RemindersArea::new(Some(reminders), Arc::new(OnlyOneChat)),
+        area: RemindersArea::new(Some(reminders), Arc::new(OnlyOneChat::default())),
         _folder: folder,
         ids: ConnectionIds::default(),
     }
@@ -88,6 +93,15 @@ async fn spec_reminders_007_a_chat_that_may_not_be_read_is_not_found() {
     assert_eq!(gone.await, Ok(json!({"revision": 2})));
     let none = desk.delete(json!({"requestId": "5", "sessionId": NOT_THEIRS}));
     assert_eq!(none.await, Ok(json!({"revision": 2})));
+    assert_eq!(desk.list().await, json!({"revision": 2, "items": []}));
+}
+
+#[tokio::test]
+async fn spec_reminders_003_a_chat_deleted_while_it_is_set_aside_keeps_none() {
+    let desk = desk();
+    let asked = json!({"requestId": "1", "sessionId": DELETED_MEANWHILE});
+    let refused = desk.set(asked).await;
+    assert_eq!(refused, Err("reminder_session_not_found"));
     assert_eq!(desk.list().await, json!({"revision": 2, "items": []}));
 }
 

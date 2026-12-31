@@ -8,7 +8,7 @@ use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, Sta
 use nessa_gateway_frame::{LaneSizes, Lanes, Routes, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_sessions::stand_ins::StandInDoor;
-use nessa_gateway_sessions::{ChatUpkeep, Failed, NothingSetAside, Opened, UpkeepArea};
+use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, UpkeepArea};
 use nessa_product_values::Method;
 use nessa_session_view::domain::ConversationTitle;
 use serde_json::{json, Value};
@@ -44,7 +44,6 @@ fn client_wait() -> Duration {
 
 async fn deleted_after(took: Duration) -> Told {
     let area = UpkeepArea {
-        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         upkeep: Arc::new(SlowAgent(took)),
     };

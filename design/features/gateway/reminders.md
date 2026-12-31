@@ -23,8 +23,10 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
   Whether it is due is worked out from that and the clock, by whoever shows it.
   The gateway needs no timer, and a computer that slept is right at once.
 - **Four calls.** List, follow, set and delete. Setting again replaces.
-- **A message from the person clears it.** So does their deleting the chat. It
-  is the gateway that does this, so it holds for a message from any window or phone.
+- **A message from the person clears it.** It is the gateway that does this, so
+  it holds for a message from any window or phone.
+- **A deleted chat has no reminder.** They are cleared where a deletion is
+  recorded, which every way of deleting a chat passes, not by the call that asked.
 - **Only the reminder that was there when the message came is cleared.** Each
   carries the revision it was set at, and that is what is compared.
 - **Reminders are a person's own.** No agent, plugin, guest or visitor reaches them.
@@ -51,7 +53,8 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
 | one is kept | the person's message to the chat is accepted | gone |
 | a message is being sent | set | the new one stays when the message is accepted |
 | one is kept | a message is refused | it stays |
-| one is kept | the person deletes the chat | gone |
+| one is kept | the chat is deleted, by anyone and in any way | gone |
+| a chat is being deleted | set | refused `reminder_session_not_found`, none is kept |
 | 500 are kept | set for another chat | refused `reminders_full`, nothing is dropped |
 | a set was made and its answer lost | the same request again | the same answer, not made again |
 | a set was made, then cleared | the same set request again | the first answer, and it stays cleared |
@@ -62,8 +65,8 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
   Required scenarios: each-person-has-their-own-and-they-outlive-a-restart
 - **REMINDERS-002** [provable]: A set keeps the time asked for at a later revision than any before it. A clear leaves none. At most 500 are kept, and one more is refused without dropping any.
   Required scenarios: every-ask-does-what-it-says, one-more-than-the-most-is-refused
-- **REMINDERS-003** [provable]: An accepted message clears the reminder that was there when it came, and never one set after.
-  Required scenarios: a-message-clears-only-what-was-there, an-accepted-message-is-heard-of-and-a-refused-one-is-not, only-the-persons-own-message-clears, only-a-deleted-chat-is-heard-of, a-deleted-chat-has-no-reminder
+- **REMINDERS-003** [provable]: An accepted message clears the reminder that was there when it came, and never one set after. A deleted chat has none.
+  Required scenarios: a-message-clears-only-what-was-there, an-accepted-message-is-heard-of-and-a-refused-one-is-not, only-the-persons-own-message-clears, a-deleted-chat-has-no-reminder, every-deletion-clears-the-reminders-of-its-chat, a-chat-deleted-while-it-is-set-aside-keeps-none
 - **REMINDERS-004**: The same request again is answered as before and not made again. The same request id for something else is refused.
   Required scenarios: a-repeat-is-answered-and-not-made-again
 - **REMINDERS-005**: Every change leaves a record of who made it, for whom, for which chat, why, and what was there before. The record is written with the change or neither is.

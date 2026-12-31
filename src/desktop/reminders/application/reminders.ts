@@ -44,7 +44,7 @@ export interface RemindersStore {
   view(): Reminders
   subscribe(listener: () => void): () => void
   offers(sessionId: string): boolean
-  set(sessionId: string, until: number | null): void
+  set(sessionId: string, until: number | null): Promise<boolean>
   clear(sessionId: string): void
 }
 
@@ -54,6 +54,7 @@ export function createReminders(options: RemindersOptions): RemindersStore {
   const { port, places, newId } = options
   const listeners = new Set<() => void>()
   const sending = new Set<string>()
+  const settling = new Map<string, (isTaken: boolean) => void>()
   let state: ReminderChanges = nothingKnown
   let view: Reminders = new Map()
   let started = false
@@ -62,6 +63,11 @@ export function createReminders(options: RemindersOptions): RemindersStore {
     state = next
     view = shownReminders(next, places.knownAs)
     for (const listener of [...listeners]) listener()
+  }
+  const settle = (requestId: string, isTaken: boolean) => {
+    const done = settling.get(requestId)
+    settling.delete(requestId)
+    done?.(isTaken)
   }
   const wait = (ms: number) => new Promise<void>((done) => options.after(ms, done))
   const asksUntilKnown = async (ask: ReminderAsk): Promise<ReminderAnswer> => {
@@ -80,18 +86,23 @@ export function createReminders(options: RemindersOptions): RemindersStore {
       )
       if (!next) break
       const answer = await asksUntilKnown(next)
-      if (answer.kind === "changed")
+      if (answer.kind === "changed") {
         show(answered(state, next.requestId, answer.revision))
-      else {
+        settle(next.requestId, true)
+      } else {
         show(refused(state, next.requestId))
+        settle(next.requestId, false)
         options.notKept(answer.kind === "refused" ? answer.code : null)
       }
     }
     sending.delete(gatewayId)
   }
   const ask = (gatewayId: string, rawId: string, change: ReminderAsk["change"]) => {
-    show(asked(state, { requestId: newId(), gatewayId, rawId, change }))
+    const requestId = newId()
+    const taken = new Promise<boolean>((done) => settling.set(requestId, done))
+    show(asked(state, { requestId, gatewayId, rawId, change }))
     void send(gatewayId)
+    return taken
   }
   const clearWhereKept = (sessionId: string, except?: string) => {
     for (const [gatewayId, { items }] of state.kept) {
@@ -100,7 +111,7 @@ export function createReminders(options: RemindersOptions): RemindersStore {
       const ids = new Set([...items.keys(), ...waiting.map((each) => each.rawId)])
       for (const rawId of ids)
         if (places.knownAs(gatewayId, rawId) === sessionId)
-          ask(gatewayId, rawId, { kind: "clear" })
+          void ask(gatewayId, rawId, { kind: "clear" })
     }
   }
 
@@ -112,7 +123,13 @@ export function createReminders(options: RemindersOptions): RemindersStore {
         started = true
         places.onMoved(() => show(state))
         port.follow({
-          told: (gatewayId, picture) => show(pictured(state, gatewayId, picture)),
+          told(gatewayId, picture) {
+            show(pictured(state, gatewayId, picture))
+            if (picture) return
+            const waiting = new Set(state.waiting.map((each) => each.requestId))
+            for (const requestId of [...settling.keys()])
+              if (!waiting.has(requestId)) settle(requestId, false)
+          },
         })
       }
       return () => {
@@ -120,11 +137,12 @@ export function createReminders(options: RemindersOptions): RemindersStore {
       }
     },
     offers: (sessionId) => state.kept.has(places.runsOn(sessionId).gatewayId),
-    set(sessionId, until) {
+    async set(sessionId, until) {
       const { gatewayId, rawId } = places.runsOn(sessionId)
-      if (!state.kept.has(gatewayId)) return
-      ask(gatewayId, rawId, { kind: "set", until })
-      clearWhereKept(sessionId, gatewayId)
+      if (!state.kept.has(gatewayId)) return false
+      const isTaken = await ask(gatewayId, rawId, { kind: "set", until })
+      if (isTaken) clearWhereKept(sessionId, gatewayId)
+      return isTaken
     },
     clear: (sessionId) => clearWhereKept(sessionId),
   }

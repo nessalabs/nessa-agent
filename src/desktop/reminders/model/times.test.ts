@@ -8,6 +8,7 @@ import {
   readTime,
   whenLabel,
   whenOptions,
+  whenWords,
 } from "./times"
 
 const wednesday = new Date(2026, 11, 30, 15, 2).getTime()
@@ -73,17 +74,17 @@ describe("reminder times", () => {
     for (let month = 0; month < 48; month++) {
       const days = monthDays(2026 + Math.floor(month / 12), month % 12)
       const own = days.filter((each) => each.isInMonth)
-      expect(days.length % 7).toBe(0)
+      expect(days.length).toBe(42)
       expect(days[0]?.date.getDay()).toBe(0)
       expect(own.map(({ date }) => date.getDate())).toEqual(own.map((_, day) => day + 1))
       expect(own.length).toBe(new Date(2026, month + 1, 0).getDate())
-      expect(days.length - own.length).toBeLessThan(13)
     }
   })
 
   it("says when in words that fit how far off it is", () => {
     expect(whenLabel(at(30, 18), wednesday)).toBe("Today, 6:00 PM")
     expect(whenLabel(at(31, 9), wednesday)).toBe("Tomorrow, 9:00 AM")
+    expect(whenWords(at(31, 9), wednesday)).toBe("tomorrow, 9:00 AM")
     expect(whenLabel(at(33, 9), wednesday)).toBe("Sat, 9:00 AM")
     expect(whenLabel(at(45, 9), wednesday)).toBe("Jan 14, 9:00 AM")
     expect(choiceTime(at(30, 18), wednesday)).toBe("6:00 PM")

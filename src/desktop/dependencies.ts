@@ -43,6 +43,7 @@ import { listenHistory, listHistory } from "./browser/browser-everyday"
 import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
 import {
+  followedGateways,
   gatewayReminders,
   sampleReminders,
   windowReminders,
@@ -617,12 +618,8 @@ export function createDesktopDependencies(
   const reminders = windowReminders({
     port: source
       ? gatewayReminders({
-          gateways: () => [
-            LOCAL_GATEWAY_ID,
-            ...(gatewayRegistry?.list() ?? [])
-              .filter(({ isLocal, status }) => !isLocal && status === "connected")
-              .map(({ gatewayId }) => gatewayId),
-          ],
+          gateways: () =>
+            followedGateways(LOCAL_GATEWAY_ID, gatewayRegistry?.list() ?? []),
           onGateways: (listener) => gatewayRegistry?.subscribe(listener) ?? (() => {}),
           clientOf: async (gatewayId) => (await clientOf(gatewayId)) as RemindersClient,
           after,

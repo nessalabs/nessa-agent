@@ -5,24 +5,33 @@ import { Provider } from "react-redux"
 import { expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { DropdownMenu, DropdownMenuContent } from "../../ui/menu"
-import { RemindersProvider, sampleReminders, windowReminders } from "../../reminders"
+import {
+  RemindersProvider,
+  sampleReminders,
+  windowReminders,
+  type RemindersPort,
+} from "../../reminders"
 import { createToasts, ToastsProvider } from "../../toasts"
 import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
 import { fakeSource, settle, testIndex, testStore } from "../../workspace/testing"
 import { showProject } from "../adapters/store/project-tabs-commands"
 import { tabsOf } from "../adapters/store/places-slice"
+import { putChatAway } from "../adapters/store/set-aside-commands"
 import { RemindItem, SetAsideHost } from "./set-aside"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-async function windowWithAChat() {
+async function windowWithAChat(
+  port: RemindersPort = sampleReminders("home"),
+  lead?: string,
+) {
   const index = testIndex()
   const store = testStore(
     fakeSource({
       ...index,
       channels: index.channels.map((each) => ({
         ...each,
-        coordinatorConversationId: `lead-${each.id}`,
+        coordinatorConversationId: lead ?? `lead-${each.id}`,
         coordinatorOn: true,
       })),
     }),
@@ -33,7 +42,7 @@ async function windowWithAChat() {
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
   let ids = 0
   const reminders = windowReminders({
-    port: sampleReminders("home"),
+    port,
     places: {
       runsOn: (rawId) => ({ gatewayId: "home", rawId }),
       knownAs: (_, rawId) => rawId,
@@ -116,7 +125,7 @@ it("[CHATREMIND-006|test|undo-brings-both-back] closes the chat's tab as it is s
   expect(reminders.view().get(chat.id)).toBe(tomorrow)
   expect(opened.hasTab()).toBe(false)
   const [notice] = toasts.state().toasts
-  expect(notice?.title).toBe("Set aside until Tomorrow, 9:00 AM")
+  expect(notice?.title).toBe("Set aside until tomorrow, 9:00 AM")
   await act(async () => {
     notice?.action?.run()
     await settle()
@@ -133,7 +142,7 @@ it("[CHATREMIND-007|test|one-card-until-opened] shows one card once a reminder i
   const titles = () => toasts.state().toasts.map(({ title }) => title)
   await opened.choose("Remind me")
   await opened.choose("In an hour")
-  expect(titles()).toEqual(["Set aside until Today, 4:00 PM"])
+  expect(titles()).toEqual(["Set aside until today, 4:00 PM"])
   await opened.later(3_600_000)
   expect(titles()).toEqual(["Reminder"])
   await act(async () => {
@@ -148,5 +157,46 @@ it("[CHATREMIND-007|test|one-card-until-opened] shows one card once a reminder i
     await settle()
   })
   expect(titles()).toEqual([])
+  await opened.end()
+})
+
+it("[CHATREMIND-007|test|opened-from-a-list-is-seen] takes the card away when its chat is opened another way", async () => {
+  const opened = await windowWithAChat()
+  const { chat, store, reminders, toasts } = opened
+  await act(async () => {
+    store.dispatch(putChatAway(chat.id))
+    await reminders.set(chat.id, 1)
+    await settle()
+  })
+  expect(toasts.state().toasts.map(({ title }) => title)).toEqual(["Reminder"])
+  await act(async () => {
+    await store.dispatch(openSession({ sessionId: chat.id }))
+    await settle()
+  })
+  expect(toasts.state().toasts).toEqual([])
+  expect(reminders.view().has(chat.id)).toBe(true)
+  await opened.end()
+})
+
+it("[CHATREMIND-007|test|none-for-the-coordinator] shows no card for a chat that became its project's coordinator", async () => {
+  const opened = await windowWithAChat(undefined, "b")
+  const { chat, reminders, toasts } = opened
+  await act(async () => {
+    await reminders.set(chat.id, 1)
+    await settle()
+  })
+  expect(toasts.state().toasts).toEqual([])
+  await opened.end()
+})
+
+it("[CHATREMIND-006|test|refused-is-not-said-to-be-set] takes the notice back when the reminder was refused", async () => {
+  const opened = await windowWithAChat({
+    follow: (follower) => follower.told("home", { revision: 0, items: new Map() }),
+    change: async () => ({ kind: "refused", code: "reminders_full" }),
+  })
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  const titles = opened.toasts.state().toasts.map(({ title }) => title)
+  expect(titles).toEqual(["Couldn’t change the reminder"])
   await opened.end()
 })

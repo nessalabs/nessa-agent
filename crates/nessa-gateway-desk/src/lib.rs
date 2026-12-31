@@ -18,7 +18,7 @@ pub use gateway_methods::{
 };
 pub use local_pages::LocalPagesArea;
 pub use references::{MayNotSee, ReferencesArea, SeesChats};
-pub use reminders::{ReminderFollows, RemindersArea};
+pub use reminders::{whose_reminders, ReminderFollows, RemindersArea};
 pub use terminal_methods::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
 pub use window_methods::{
     NotChanged, NotRead, OpenedPlace, PeoplesWindows, WhyNot, WindowChanged, WindowPlace,

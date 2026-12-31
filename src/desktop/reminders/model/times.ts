@@ -103,9 +103,7 @@ export interface MonthDay {
 
 export function monthDays(year: number, month: number): readonly MonthDay[] {
   const lead = new Date(year, month, 1).getDay()
-  const length = new Date(year, month + 1, 0).getDate()
-  const rows = Math.ceil((lead + length) / 7)
-  return Array.from({ length: rows * 7 }, (_, at) => {
+  return Array.from({ length: 6 * 7 }, (_, at) => {
     const date = new Date(year, month, at - lead + 1)
     return { date, isInMonth: date.getMonth() === month }
   })
@@ -133,17 +131,22 @@ export function daysAway(at: number, now: number): number {
   return Math.round((start(at) - start(now)) / 86_400_000)
 }
 
-export function whenLabel(at: number, now: number): string {
+export function whenWords(at: number, now: number): string {
   const days = daysAway(at, now)
   const day =
     days === 0
-      ? "Today"
+      ? "today"
       : days === 1
-        ? "Tomorrow"
+        ? "tomorrow"
         : days > 1 && days < 7
           ? weekday.format(at)
           : monthDay.format(at)
   return `${day}, ${time.format(at)}`
+}
+
+export function whenLabel(at: number, now: number): string {
+  const words = whenWords(at, now)
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export function choiceTime(at: number, now: number): string {

@@ -84,23 +84,13 @@ impl PeoplesReminders {
         self.store.change(owner, chat, by, Box::new(decides)).await
     }
 
-    pub async fn forget(
-        &self,
-        organization: &str,
-        chat: &str,
-        who: &str,
-        request: &str,
-    ) -> Result<(), ChangeProblem> {
+    pub async fn forget(&self, chat: &str, who: &str, request: &str) -> Result<(), ChangeProblem> {
         let by = By {
             who: who.into(),
             request: request.into(),
             cause: Cause::Deleted,
         };
-        for person in self.store.people_with(organization, chat).await? {
-            let owner = Owner {
-                organization: organization.into(),
-                person,
-            };
+        for owner in self.store.whose(chat).await? {
             self.change(&owner, chat, &by, Ask::Clear).await?;
         }
         Ok(())

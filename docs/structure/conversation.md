@@ -711,8 +711,9 @@ proofs. `crates/nessa-reminders/` owns the ports and says who asked and why.
 `reminders.sqlite3`, with the policy for who may use them in `src/cedar/`.
 `nessa-gateway-desk/src/reminders.rs` answers `reminders.list`, `reminders.follow`,
 `reminders.set` and `reminders.delete`. `nessa-gateway-sessions/src/set_aside.rs` is
-the port that tells of an accepted message and a deleted chat, and
-`nessa-server/src/composition/reminders.rs` clears the reminder then. The window's
+the port that tells of an accepted message, and
+`nessa-server/src/composition/reminders.rs` clears the reminder then, and every
+reminder of a chat whose deletion is recorded. The window's
 side is `src/desktop/reminders/`, whose clock says what is due, and
 `src/desktop/issues/ui/set-aside.tsx`, the menus and the card
 ([reminders in the window](../../design/features/desktop/chat-reminders.md)).

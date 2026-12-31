@@ -271,20 +271,19 @@ impl ReminderStore for SqlReminders {
         self.run(move |connection| kept(connection, &owner)).await
     }
 
-    async fn people_with(
-        &self,
-        organization: &str,
-        chat: &str,
-    ) -> Result<Vec<String>, StoreProblem> {
-        let (organization, chat) = (organization.to_owned(), chat.to_owned());
+    async fn whose(&self, chat: &str) -> Result<Vec<Owner>, StoreProblem> {
+        let chat = chat.to_owned();
         self.run(move |connection| {
             let mut rows = connection
-                .prepare_cached(
-                    "SELECT person FROM reminders WHERE organization = ?1 AND chat = ?2",
-                )
+                .prepare_cached("SELECT organization, person FROM reminders WHERE chat = ?1")
                 .map_err(unavailable)?;
             let people = rows
-                .query_map(params![organization, chat], |row| row.get(0))
+                .query_map(params![chat], |row| {
+                    Ok(Owner {
+                        organization: row.get(0)?,
+                        person: row.get(1)?,
+                    })
+                })
                 .map_err(unavailable)?;
             people.collect::<Result<_, _>>().map_err(unavailable)
         })

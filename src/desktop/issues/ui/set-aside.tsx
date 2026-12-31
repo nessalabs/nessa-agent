@@ -11,7 +11,7 @@ import {
   presetTime,
   useReminderPresets,
   useReminders,
-  whenLabel,
+  whenWords,
 } from "../../reminders"
 import { useRaiseFailure, useResolveFailure } from "../../toasts"
 import { IconButton } from "../../ui/icon-button"
@@ -35,7 +35,7 @@ import {
 import { selectSession } from "../../workspace/adapters/store/selectors"
 import { knownReset } from "../../workspace/model/known-reset"
 import { agentOf } from "../../workspace/model/workspace-index"
-import { leadOf } from "../adapters/store/project-tabs-root"
+import { drawnConversation, leadOf } from "../adapters/store/project-tabs-root"
 import { openReminded, putChatAway } from "../adapters/store/set-aside-commands"
 
 const noticeKey = (sessionId: string) => `reminder:${sessionId}`
@@ -51,23 +51,25 @@ function useSetAside(sessionId: string): (until: number | null) => void {
   return (until) => {
     const before = reminders.get(sessionId)
     const reopen = dispatch(putChatAway(sessionId))
-    store.set(sessionId, until)
     resolve(noticeKey(sessionId))
     raise({
       key: noticeKey(sessionId),
       mark: "timer",
       title:
-        until === null ? "Set aside" : `Set aside until ${whenLabel(until, clock())}`,
+        until === null ? "Set aside" : `Set aside until ${whenWords(until, clock())}`,
       body: chatName(title),
       action: {
         label: "Undo",
         run: () => {
           resolve(noticeKey(sessionId))
           if (before === undefined) store.clear(sessionId)
-          else store.set(sessionId, before)
+          else void store.set(sessionId, before)
           reopen()
         },
       },
+    })
+    void store.set(sessionId, until).then((isTaken) => {
+      if (!isTaken) resolve(noticeKey(sessionId))
     })
   }
 }
@@ -134,7 +136,7 @@ export function RemindItem({ sessionId }: { sessionId: string }) {
     <MenuSub>
       <MenuSubTrigger>
         <DesktopIcon name="timer" />
-        {reminders.has(sessionId) ? "Change reminder" : "Remind me"}
+        {typeof reminders.get(sessionId) === "number" ? "Change reminder" : "Remind me"}
       </MenuSubTrigger>
       <MenuSubContent className="set-aside-menu">
         <RemindChoices sessionId={sessionId} />
@@ -171,7 +173,7 @@ export function useReminderWords(sessionId: string): string | null {
   const until = useReminders().reminders.get(sessionId)
   if (until === undefined) return null
   if (until === null) return "Set aside"
-  return until <= now ? "Reminder" : `Set aside until ${whenLabel(until, now)}`
+  return until <= now ? "Reminder" : `Set aside until ${whenWords(until, now)}`
 }
 
 function PickTimeFor({ sessionId }: { sessionId: string }) {
@@ -191,8 +193,16 @@ function DueNotices() {
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
+  const channels = useWorkspaceSelector((root) => root.workspace.channels)
+  const inFront = useWorkspaceSelector((root) => {
+    const drawn = drawnConversation(root.issues.places)
+    return drawn?.kind === "chat" ? drawn.sessionId : null
+  })
   const now = useNow(5_000)
   const told = useRef(new Map<string, number | null>())
+  useEffect(() => {
+    if (inFront !== null && told.current.has(inFront)) resolve(noticeKey(inFront))
+  }, [inFront, resolve])
   useEffect(() => {
     const due = new Set(dueNow(reminders, now))
     for (const sessionId of told.current.keys()) {
@@ -204,7 +214,9 @@ function DueNotices() {
       const until = reminders.get(sessionId) ?? null
       const session = Object.hasOwn(sessions, sessionId) ? sessions[sessionId] : undefined
       if (!session || told.current.get(sessionId) === until) continue
+      if (leadOf({ channels }, session.channelId) === sessionId) continue
       told.current.set(sessionId, until)
+      resolve(noticeKey(sessionId))
       raise({
         key: noticeKey(sessionId),
         mark: "timer",
@@ -220,7 +232,7 @@ function DueNotices() {
         },
       })
     }
-  }, [reminders, sessions, now, raise, resolve, dispatch])
+  }, [reminders, sessions, channels, now, raise, resolve, dispatch])
   return null
 }
 

@@ -10,8 +10,6 @@ pub trait SetAside: Send + Sync {
     async fn came(&self, caller: &Caller) -> Option<CameAt>;
 
     async fn answered(&self, caller: &Caller, chat: &ConversationId, request: &str, came: CameAt);
-
-    async fn deleted(&self, caller: &Caller, chat: &ConversationId, request: &str);
 }
 
 pub struct NothingSetAside;
@@ -23,6 +21,4 @@ impl SetAside for NothingSetAside {
     }
 
     async fn answered(&self, _: &Caller, _: &ConversationId, _: &str, _: CameAt) {}
-
-    async fn deleted(&self, _: &Caller, _: &ConversationId, _: &str) {}
 }

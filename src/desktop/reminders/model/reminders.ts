@@ -100,5 +100,9 @@ export function shownReminders(
   const shown = new Map<string, number | null>()
   for (const [gatewayId, items] of at)
     for (const [rawId, until] of items) shown.set(knownAs(gatewayId, rawId), until)
+  for (const { gatewayId, rawId } of waiting) {
+    const until = at.get(gatewayId)?.get(rawId)
+    if (until !== undefined) shown.set(knownAs(gatewayId, rawId), until)
+  }
   return shown
 }

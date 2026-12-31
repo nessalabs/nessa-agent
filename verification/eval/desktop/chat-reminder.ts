@@ -61,7 +61,7 @@ export async function chatReminder(engine: Engine, context: CheckContext): Promi
   await remindOf(page, ASIDE)
   await page.getByRole("menuitem", { name: /^Tomorrow/ }).click()
   await show([`Set aside: ${ASIDE}`, `Earlier: ${OTHER}`], "a chat set aside")
-  await page.getByText(/^Set aside until Tomorrow, 9:00/).waitFor()
+  await page.getByText(/^Set aside until tomorrow, 9:00/).waitFor()
   const [first] = await kept()
   assert.equal(first?.sessionId, chats[0])
   assert.ok(first.untilMs)

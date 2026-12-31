@@ -41,7 +41,7 @@ import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-c
 import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
 import { useStartChat } from "./use-start-chat"
-import { useReminders, whenLabel } from "../../reminders"
+import { useReminders, whenLabel, whenWords } from "../../reminders"
 import { RemindButton, useReminderWords } from "./set-aside"
 import { SessionMenuItems } from "../../workspace/ui/session-actions"
 import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
@@ -274,7 +274,7 @@ export function ChatsList({
                   action={
                     folded && nextOf(group) ? (
                       <span className="project-chats-next">
-                        Next: {whenLabel(nextOf(group) ?? 0, now)}
+                        Next: {whenWords(nextOf(group) ?? 0, now)}
                       </span>
                     ) : undefined
                   }

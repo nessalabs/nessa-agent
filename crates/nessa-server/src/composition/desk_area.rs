@@ -56,8 +56,7 @@ pub(super) fn desk(
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
-    bookmarks: Option<Arc<PeoplesBookmarks>>,
-    reminders: Option<Arc<PeoplesReminders>>,
+    (bookmarks, reminders): (Option<Arc<PeoplesBookmarks>>, Option<Arc<PeoplesReminders>>),
     project_tools: ProjectTools,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemWallClock)));
