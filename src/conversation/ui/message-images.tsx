@@ -92,7 +92,12 @@ export function MessageImages({
   const videos = content.flatMap((part) =>
     part.type === "uploaded-file-reference" && isVideoFile(part.mediaType) ? [part] : [],
   )
-  const films = <PublishedFiles conversationId={conversationId} files={videos} />
+  const films =
+    videos.length > 0 ? (
+      <div className="[&:not(:first-child)]:mt-2">
+        <PublishedFiles conversationId={conversationId} files={videos} />
+      </div>
+    ) : null
   if (tiles.length === 0) return films
   return (
     <>
