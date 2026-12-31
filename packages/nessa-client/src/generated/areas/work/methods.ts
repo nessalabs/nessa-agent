@@ -37,8 +37,12 @@ import type {
   DefinitionsConvertResult,
   DefinitionsGetParams,
   DefinitionsGetResult,
+  DefinitionsListNumbersParams,
+  DefinitionsListNumbersResult,
   DefinitionsListParams,
   DefinitionsListResult,
+  DefinitionsListTurnsParams,
+  DefinitionsListTurnsResult,
   DefinitionsListVersionsParams,
   DefinitionsListVersionsResult,
   DefinitionsSaveParams,
@@ -1236,6 +1240,16 @@ export interface AreaMethods {
     result: DefinitionsListVersionsResult
     errors: "definition_not_found"
   }
+  "definitions.listNumbers": {
+    params: DefinitionsListNumbersParams
+    result: DefinitionsListNumbersResult
+    errors: "definition_not_found"
+  }
+  "definitions.listTurns": {
+    params: DefinitionsListTurnsParams
+    result: DefinitionsListTurnsResult
+    errors: "definition_not_found"
+  }
   "definitions.convert": {
     params: DefinitionsConvertParams
     result: DefinitionsConvertResult
@@ -1393,6 +1407,8 @@ export const areaMethodNames = {
   DefinitionsList: "definitions.list",
   DefinitionsGet: "definitions.get",
   DefinitionsListVersions: "definitions.listVersions",
+  DefinitionsListNumbers: "definitions.listNumbers",
+  DefinitionsListTurns: "definitions.listTurns",
   DefinitionsConvert: "definitions.convert",
   DefinitionsSave: "definitions.save",
   DefinitionsSetInUse: "definitions.setInUse",
@@ -1519,6 +1535,8 @@ export const areaReadyMethods = [
   "definitions.list",
   "definitions.get",
   "definitions.listVersions",
+  "definitions.listNumbers",
+  "definitions.listTurns",
   "definitions.convert",
   "definitions.save",
   "definitions.setInUse",
@@ -1645,6 +1663,8 @@ export const areaMethodGrants = {
   "definitions.list": "agents.read",
   "definitions.get": "agents.read",
   "definitions.listVersions": "agents.read",
+  "definitions.listNumbers": "agents.read",
+  "definitions.listTurns": "agents.read",
   "definitions.convert": "agents.read",
   "definitions.save": "agents.change",
   "definitions.setInUse": "agents.change",

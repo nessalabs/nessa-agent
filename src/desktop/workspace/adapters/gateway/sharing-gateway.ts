@@ -49,6 +49,8 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.NotSupported]: "not-configured",
   [SessionErrorCode.DrivePolicyUnenforceable]: "unenforceable",
   [SessionErrorCode.AgentNotConfigured]: "other",
+  [SessionErrorCode.DefinitionNotFound]: "other",
+  [SessionErrorCode.DefinitionNotUsable]: "other",
   [SessionErrorCode.NotARepository]: "other",
   [SessionErrorCode.BranchNotFound]: "other",
   [SessionErrorCode.FolderOnOtherBranch]: "other",

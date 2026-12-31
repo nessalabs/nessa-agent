@@ -1,11 +1,11 @@
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
-    OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore, StepAgentStore,
+    OwnerTransfer, PlaceWrite, StepAgentStore,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
-    ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, PlaceBox, ReplyStyle, RoleStyles,
-    StepPick, StepPicks, StyleRole, StyleText, TwinOf,
+    ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, PlaceBox, StepPick, StepPicks,
+    TwinOf,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth_ports::{
@@ -28,10 +28,15 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
+mod reply_styles;
+
 const BULK_READ_CHUNK_SIZE: usize = 256;
 const DEFINITION: &str = include_str!("channels.sql");
 
-const UPGRADES: [Upgrade; 1] = [Upgrade::new(14, include_str!("channels_from_14.sql"))];
+const UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(14, include_str!("channels_from_14.sql")),
+    Upgrade::new(15, include_str!("channels_from_15.sql")),
+];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
     Schema::new(DEFINITION)?
@@ -894,161 +899,6 @@ impl ChannelStore for LocalChannelStore {
             ids.iter()
                 .map(|id| ConversationId::new(id).map_err(|_| ConversationError::Metadata))
                 .collect()
-        })
-    }
-}
-
-fn style_columns(style: &ReplyStyle) -> (&'static str, Option<&str>) {
-    match style {
-        ReplyStyle::Plain => ("plain", None),
-        ReplyStyle::Off => ("off", None),
-        ReplyStyle::Custom(text) => ("custom", Some(text.as_str())),
-    }
-}
-
-fn style_of(style: &str, text: Option<String>) -> Result<ReplyStyle, ConversationError> {
-    match (style, text) {
-        ("plain", None) => Ok(ReplyStyle::Plain),
-        ("off", None) => Ok(ReplyStyle::Off),
-        ("custom", Some(text)) => StyleText::new(&text)
-            .filter(|read| read.as_str() == text)
-            .map(ReplyStyle::Custom)
-            .ok_or_else(|| unreadable("reply style")),
-        _ => Err(unreadable("reply style")),
-    }
-}
-
-impl ReplyStyleStore for LocalChannelStore {
-    fn styles(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        channel: Option<&ChannelId>,
-    ) -> ConversationFuture<'_, RoleStyles> {
-        let key = (
-            organization.as_str().to_owned(),
-            owner.as_str().to_owned(),
-            channel.map_or_else(String::new, |channel| channel.as_str().to_owned()),
-        );
-        self.run(move |connection| {
-            let mut statement = connection
-                .prepare_cached(
-                    "SELECT role, style, text FROM reply_styles \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(params![key.0, key.1, key.2], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                    ))
-                })
-                .map_err(failed)?;
-            let mut styles = RoleStyles::default();
-            for row in rows {
-                let (role, style, text) = row.map_err(failed)?;
-                let role = StyleRole::parse(&role).ok_or_else(|| unreadable("reply style"))?;
-                styles = styles.with(role, Some(style_of(&style, text)?));
-            }
-            Ok(styles)
-        })
-    }
-
-    fn set_style(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        channel: Option<&ChannelId>,
-        role: StyleRole,
-        choice: Option<ReplyStyle>,
-    ) -> ConversationFuture<'_, ()> {
-        let key = (
-            organization.as_str().to_owned(),
-            owner.as_str().to_owned(),
-            channel.map_or_else(String::new, |channel| channel.as_str().to_owned()),
-        );
-        self.run(move |connection| {
-            match &choice {
-                None => connection.execute(
-                    "DELETE FROM reply_styles \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3 AND role = ?4",
-                    params![key.0, key.1, key.2, role.as_str()],
-                ),
-                Some(style) => {
-                    let (style, text) = style_columns(style);
-                    connection.execute(
-                        "INSERT INTO reply_styles (organization_id, owner_id, channel, role, style, text) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-                         ON CONFLICT (organization_id, owner_id, channel, role) \
-                         DO UPDATE SET style = excluded.style, text = excluded.text",
-                        params![key.0, key.1, key.2, role.as_str(), style, text],
-                    )
-                }
-            }
-            .map_err(failed)?;
-            Ok(())
-        })
-    }
-
-    fn pin(&self, conversation: &ConversationId, start: PinnedStart) -> ConversationFuture<'_, ()> {
-        let conversation = conversation.to_string();
-        self.run(move |connection| {
-            let (style, text) = style_columns(&start.style);
-            connection
-                .execute(
-                    "INSERT INTO conversation_reply_styles \
-                     (conversation, role, style, text, job, steps, effort) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
-                    params![
-                        conversation,
-                        start.role.as_str(),
-                        style,
-                        text,
-                        start.job,
-                        start.steps,
-                        start.effort.as_ref().map(EffortLevel::as_str)
-                    ],
-                )
-                .map_err(failed)?;
-            Ok(())
-        })
-    }
-
-    fn pinned(&self, conversation: &ConversationId) -> ConversationFuture<'_, Option<PinnedStart>> {
-        let conversation = conversation.to_string();
-        self.run(move |connection| {
-            let found = connection
-                .query_row(
-                    "SELECT role, style, text, job, steps, effort \
-                     FROM conversation_reply_styles WHERE conversation = ?1",
-                    [conversation],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, Option<String>>(2)?,
-                            row.get::<_, Option<String>>(3)?,
-                            row.get::<_, Option<String>>(4)?,
-                            row.get::<_, Option<String>>(5)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(failed)?;
-            found
-                .map(|(role, style, text, job, steps, effort)| {
-                    let role = StyleRole::parse(&role).ok_or_else(|| unreadable("reply style"))?;
-                    Ok(PinnedStart {
-                        role,
-                        style: style_of(&style, text)?,
-                        job,
-                        steps,
-                        effort: effort.map(level).transpose()?,
-                    })
-                })
-                .transpose()
         })
     }
 }

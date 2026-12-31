@@ -76,6 +76,7 @@ pub enum ConversationError {
     RevokedAfterSave,
     UnavailableAfterSave,
     DeletionIncomplete(Box<DeletionFailures>),
+    SavedStart(super::SavedStartProblem),
     AgentNotConfigured,
     ChannelNotFound,
     ProfileRequired,

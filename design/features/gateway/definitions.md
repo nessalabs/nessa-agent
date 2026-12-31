@@ -6,8 +6,7 @@ Saurav, 2026-12-30: agents and skills are two things Nessa keeps, each with
 versions, so that what one version does can be measured against another. An agent
 can be turned into the file of another tool and back. First without a page of its own.
 
-Issue `#3381`. Starting a chat with one version, loading skills by version and the
-numbers for each version come next, on the same issue.
+Issue `#3381`.
 
 ## Observations and assumptions
 
@@ -34,6 +33,17 @@ numbers for each version come next, on the same issue.
   no place for is told, not left out in silence. Comments are the exception: they are not
   fields, and only those inside a kept field stay.
 - **They are a person's own.** Not a team's and not a project's.
+- **A chat keeps names and numbers, never text.** A version never changes, so its number
+  is enough, and the text is read again each time the agent program starts. Nessa's own
+  words around the list of skills belong to it: with other words the program would start
+  anew and forget the chat, so a test holds them as they are.
+- **Nessa tells the agent about its skills and hands them out.** The agent program's own
+  skills are switched off in such a chat. So the same text reaches every agent, and Nessa
+  knows which version was read and when.
+- **The numbers come from what a turn already reports.** The spans of a turn are read as
+  they end, also when telemetry is switched off, and become one row. No text is kept.
+- **Success is only whether the turn ended by itself.** Whether the work was good is not
+  something Nessa can count. That needs a person or a check, later.
 
 ## AGENT.md
 
@@ -54,6 +64,22 @@ Read the whole change before you say anything.
 Only `name` and `description` are needed. A skill without a number means the version in
 use when a chat starts.
 
+## Starting a chat
+
+`sessions.create` takes `startsWith` with an agent, up to 32 skills, or both.
+
+| What is not said | What is taken |
+|---|---|
+| The version of an agent or a skill | The one in use at that moment |
+| The coding agent, model or effort of the chat | What the `AGENT.md` says, then what the chat would have had anyway |
+| A skill that the saved agent names too | The one in the call wins over the agent's |
+
+The model and the effort of an `AGENT.md` count only when the chat runs on the coding
+agent it names. Its effort is left out when the caller picked a model that has no such
+level; when the model is its own, the agent is `definition_not_usable`. More than 32
+skills, the agent's own among them, are not usable either. A fork, a side chat and a chat that came from another machine are plain
+chats: they start with nothing saved and are not counted.
+
 ## Who owns what
 
 | Fact | Owner |
@@ -62,6 +88,9 @@ use when a chat starts.
 | What the files may say, their digest, and turning them | `nessa-definitions` |
 | Each person's agents and skills, every version, and the record of changes | `nessa-definitions-store` |
 | Who may read and change them | The Cedar policy in `nessa-definitions-store` |
+| The rows of finished turns and loads, and their sums | `nessa-definitions-store` |
+| Which versions a chat started with | The chat's pinned start, in `nessa-conversation-stores` |
+| What a turn did | The spans of the agent engine, read by `crates/nessa-chat-definitions/src/turn_numbers.rs` |
 | How they are asked for from outside | `nessa-gateway-definitions` |
 
 ## Rules
@@ -88,6 +117,18 @@ use when a chat starts.
   Required scenarios: an-agent-names-only-skills-that-are-there
 - **DEFS-011**: At most 500 agents and skills and 1,000 versions of each are kept for a person. One more is refused and nothing is dropped. A long list, also of versions with long notes, is read in pages that fit one message.
   Required scenarios: a-long-list-comes-in-pages-by-name, one-more-than-the-most-is-refused, a-thousand-versions-are-kept-and-no-more, an-answer-fits-one-frame
+- **DEFS-012**: A chat started with a saved agent or skills keeps exactly the versions it started with, whatever is used later and also after a restart. A name without a version means the one in use then.
+  Required scenarios: a-chat-uses-and-counts-one-version, a-chat-keeps-the-versions-it-started-with, no-version-means-the-one-in-use-then, a-skill-asked-for-wins-over-the-agents-own, a-chat-is-told-the-versions-it-was-given, a-chat-that-asked-for-nothing-is-a-plain-one
+- **DEFS-013**: A start that can't be had makes no chat: a name or version that is not there or is put away, a text over 96 KiB, an agent program that takes no instructions, or a caller who is not the person themselves. What the caller says wins over the saved agent.
+  Required scenarios: a-start-that-cannot-be-had-makes-no-chat, what-is-put-away-or-missing-starts-nothing, a-name-that-is-not-there-is-not-found, what-the-caller-says-wins-over-the-agents-own-model, an-effort-the-model-lacks-is-left-out-or-not-usable, a-start-that-was-not-finished-is-chosen-again, a-text-over-the-limit-is-not-told, only-the-person-starts-with-their-own
+- **DEFS-014**: `load_skill` gives a chat only its own skills, in the version it started with, and names their other files. Only a chat with skills has the tool.
+  Required scenarios: only-a-chat-with-skills-has-the-tool, a-skill-is-read-in-its-version-with-its-other-files-named, a-name-that-is-not-the-chats-is-answered-with-those-that-are, the-answer-is-the-text-itself
+- **DEFS-015**: In a chat that started with something saved, Claude and Codex tell the model of no skills but Nessa's.
+  Required scenarios: such-a-chat-hides-the-programs-own-skills
+- **DEFS-016**: Every turn that ends in such a chat is counted once: how it ended, how long it took, its tokens, and its tool calls with those that failed and those that were refused. No text is kept. Counting never holds up or fails a turn. The rows stay, a few hundred bytes for a turn.
+  Required scenarios: each-turn-is-told-once-with-how-it-ended, a-turn-that-ends-in-an-error-is-told-as-failed, a-turn-that-finds-no-room-is-left-out
+- **DEFS-017**: Each version has its own sums and its own list of turns, newest first and in pages. A turn counts for every version the chat started with, and says how often a skill was loaded in it.
+  Required scenarios: each-version-has-its-own-sums-and-a-turn-counts-once, turns-come-newest-first-in-pages-and-by-version, a-store-from-before-the-numbers-opens-and-keeps-what-it-had
 
 ## When something fails
 
@@ -96,9 +137,14 @@ use when a chat starts.
 | The store can't be opened, or the policy can't be read at start | Every call says `not_supported`, and the rest of Nessa runs |
 | The store fails during a change | `unavailable`; the change and its record are both there or neither is, so the same request can be sent again |
 | The policy gives no answer | `unavailable`, nothing is shown |
+| A saved text can't be read when a chat's agent program starts | That start fails with `unavailable` and is tried again with the next message. The chat never runs without what it was started with |
+| Nessa stops in the middle of a turn, or a row can't be written | That turn is missing from the numbers. A failed write is logged |
+| A chat was being made and Nessa stopped before it was there | The same request chooses its versions again, and those are the chat's |
+| A chat is deleted | Its rows stay, with the chat's id and counts and nothing it said |
 
 ## Not here
 
-A page for them, tuning, tools and permissions of an agent, files that are not text,
+A page for them, tuning, judging whether the work was good, what a turn cost, saved agents
+in plugins' chats, tools and permissions of an agent, files that are not text,
 more than 54 KiB in one version, agents and skills of a team or a project, plugins and
 agents that save versions, and Kiro's and OpenCode's files.

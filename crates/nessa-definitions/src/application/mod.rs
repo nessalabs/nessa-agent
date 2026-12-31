@@ -1,5 +1,7 @@
 mod ports;
 mod service;
+mod starting;
+mod turns;
 
 pub use ports::{
     Admission, Asked, Asker, Change, ChangeProblem, Decides, Decision, DefinitionPolicyEvaluator,
@@ -7,3 +9,5 @@ pub use ports::{
     StoreProblem,
 };
 pub use service::{By, Definitions, Read, Save, MAX_DEFINITIONS, MAX_NOTE_CHARACTERS};
+pub use starting::{Chosen, Loaded, StartProblem, MAX_TOLD_BYTES};
+pub use turns::{KeptTurn, Numbers, Outcome, Turn, TurnStore, TurnsAsked, Used};

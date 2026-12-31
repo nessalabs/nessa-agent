@@ -6,6 +6,7 @@ use super::ports::{
     Asked, Asker, Change, ChangeProblem, Decides, DefinitionPolicyEvaluator, DefinitionStore, Done,
     Kept, Listed, Made, NewVersion, Page, PolicyUnavailable, Saved, StoreProblem,
 };
+use super::turns::TurnStore;
 use crate::domain::{described, Agent, DefinitionId, Files, Kind, Name, Owner, Refusal, Versions};
 
 pub const MAX_DEFINITIONS: usize = 500;
@@ -32,15 +33,29 @@ pub struct Read {
 
 pub struct Definitions {
     store: Arc<dyn DefinitionStore>,
+    turns: Arc<dyn TurnStore>,
     policy: Arc<dyn DefinitionPolicyEvaluator>,
 }
 
 impl Definitions {
     pub fn new(
         store: Arc<dyn DefinitionStore>,
+        turns: Arc<dyn TurnStore>,
         policy: Arc<dyn DefinitionPolicyEvaluator>,
     ) -> Arc<Self> {
-        Arc::new(Self { store, policy })
+        Arc::new(Self {
+            store,
+            turns,
+            policy,
+        })
+    }
+
+    pub(super) fn store(&self) -> &dyn DefinitionStore {
+        self.store.as_ref()
+    }
+
+    pub(super) fn turn_store(&self) -> &dyn TurnStore {
+        self.turns.as_ref()
     }
 
     pub async fn admits(&self, owner: &Owner, asker: &Asker) -> Result<bool, StoreProblem> {

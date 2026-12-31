@@ -465,6 +465,7 @@ async fn spec_notice_003_a_lead_that_shows_everything_is_told_nothing() {
                 job: Some("the job of an older Nessa".into()),
                 steps: None,
                 effort: None,
+                saved: None,
             },
         )
         .await

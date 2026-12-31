@@ -286,6 +286,7 @@ function scheduleWords(input: Input): Sentence {
 
 const nessaTitles: Readonly<Record<string, string>> = {
   list_bookmarks: "Read your bookmarks?",
+  load_skill: "Read one of this chat's skills?",
   list_schedules: "See your schedules?",
   delete_schedule: "End a schedule?",
   list_workflows: "See your workflows?",

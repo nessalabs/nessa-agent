@@ -8,6 +8,7 @@ use crate::agents::application::Capture;
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
 #[cfg(unix)]
 use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferences};
+use crate::conversation::application::ToldStart;
 #[cfg(unix)]
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
 #[cfg(any(unix, test))]
@@ -65,6 +66,9 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub role_job: Option<String>,
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub saved: Option<ToldStart>,
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub who_does_what: Option<String>,
@@ -606,6 +610,7 @@ pub(super) fn providers(
         started_sources: started_sources.clone(),
         catalog,
         capture,
+        turn_numbers: None,
     };
     for (agent, runtime) in built_at_start(config, deferred) {
         let build::ProviderComposition {
@@ -942,6 +947,7 @@ pub(super) struct ProviderDependencies {
     pub(super) started_sources: Arc<StartedSources>,
     pub(super) catalog: Arc<dyn CatalogReader>,
     pub(super) capture: Capture,
+    pub(super) turn_numbers: Option<nessa_chat_definitions::TurnNumbers>,
 }
 
 #[cfg(unix)]
@@ -1054,6 +1060,7 @@ pub(super) mod build {
     };
     use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
     use nessa_sdk::leases::SandboxProfiles;
+    use nessa_sdk::traces::SpanExporter;
     use nessa_sdk::{
         acp::{
             sessions::{AcpConfig, McpServerList, StandInSessions},
@@ -1116,7 +1123,7 @@ pub(super) mod build {
     );
 
     pub(super) fn system_prompt(config: &AgentsConfig) -> Result<SystemPrompt, RunError> {
-        let builder = SystemPromptBuilder::new()
+        let mut builder = SystemPromptBuilder::new()
             .text(
                 PromptSource::new(PromptSourceKind::Core, "nessa/gateway")
                     .map_err(|e| RunError::Agent(e.to_string()))?,
@@ -1124,38 +1131,21 @@ pub(super) mod build {
                     "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it. When you make a file the person should see, show it with the Nessa {PUBLISH_FILE_TOOL} tool, whose description says which files, and refer to it in your reply by its name, never by its path: the chat shows it as a card they open. When your reply names a thread, write its full threadId in backticks, exactly as a Nessa tool gave it, all 36 characters and never shortened: the chat shows it as a pill that opens that thread.",
                 ),
             );
-        let builder = match &config.channel_instructions {
-            Some(channel) => builder.text(
-                PromptSource::new(PromptSourceKind::User, "nessa/channel")
-                    .map_err(|e| RunError::Agent(e.to_string()))?,
-                format!("\n\n{channel}"),
-            ),
-            None => builder,
-        };
-        let builder = match &config.role_job {
-            Some(job) => builder.text(
-                PromptSource::new(PromptSourceKind::User, "nessa/role")
-                    .map_err(|e| RunError::Agent(e.to_string()))?,
-                format!("\n\n{job}"),
-            ),
-            None => builder,
-        };
-        let builder = match &config.who_does_what {
-            Some(steps) => builder.text(
-                PromptSource::new(PromptSourceKind::User, "nessa/who-does-what")
-                    .map_err(|e| RunError::Agent(e.to_string()))?,
-                format!("\n\n{steps}"),
-            ),
-            None => builder,
-        };
-        let builder = match &config.reply_style {
-            Some(style) => builder.text(
-                PromptSource::new(PromptSourceKind::User, "nessa/reply-style")
-                    .map_err(|e| RunError::Agent(e.to_string()))?,
-                format!("\n\n{style}"),
-            ),
-            None => builder,
-        };
+        let saved = config.saved.as_ref().map(|saved| saved.text.clone());
+        let parts = [
+            ("nessa/channel", &config.channel_instructions),
+            ("nessa/role", &config.role_job),
+            ("nessa/saved-agent", &saved),
+            ("nessa/who-does-what", &config.who_does_what),
+            ("nessa/reply-style", &config.reply_style),
+        ];
+        for (name, text) in parts {
+            if let Some(text) = text {
+                let source = PromptSource::new(PromptSourceKind::User, name)
+                    .map_err(|e| RunError::Agent(e.to_string()))?;
+                builder = builder.text(source, format!("\n\n{text}"));
+            }
+        }
         builder.build().map_err(|e| RunError::Agent(e.to_string()))
     }
 
@@ -1225,7 +1215,10 @@ pub(super) mod build {
             workspace,
             tools_enabled: runtime.tools_enabled,
             mcp_servers: if runtime.tools_enabled {
-                config.mcp_stand_ins.clone()
+                crate::composition::chat_tools::servers(
+                    config.mcp_stand_ins.clone(),
+                    config.saved.as_ref(),
+                )
             } else {
                 McpServerList::none()
             },
@@ -1528,6 +1521,7 @@ pub(super) mod build {
         acp.runtime_environment
             .extend(nessa_eval_control::agent_environment());
         acp.provider_settings = provider_settings;
+        acp.provider_settings.hides_own_skills = config.saved.is_some();
         if config.on_default_account() {
             let snapshot = dependencies.catalog.current();
             acp.provider_settings.model_ids =
@@ -1587,15 +1581,21 @@ pub(super) mod build {
         .map_err(failed)?;
         let provider: Arc<dyn AgentProvider> = launched.clone();
         let binding: Arc<dyn ProviderSessionDeleter> = launched;
-        if dependencies.telemetry.keeps_spans() {
-            if let Some(traces) = provider
-                .traces()
-                .filter(|traces| !traces.capture().enabled())
-            {
-                traces.set_exporter(Arc::new(GenAiTelemetry::new(
+        if let Some(traces) = provider.traces() {
+            let mut readers: Vec<Arc<dyn SpanExporter>> = Vec::new();
+            if dependencies.telemetry.keeps_spans() && !traces.capture().enabled() {
+                readers.push(Arc::new(GenAiTelemetry::new(
                     dependencies.telemetry.clone(),
                     dependencies.agent_clock.clone(),
                 )));
+            }
+            if let (Some(numbers), Some(saved)) = (&dependencies.turn_numbers, &config.saved) {
+                readers.push(Arc::new(
+                    numbers.of_chat(&saved.start, dependencies.agent_clock.clone()),
+                ));
+            }
+            if !readers.is_empty() {
+                traces.set_exporter(Arc::new(nessa_chat_definitions::Readers(readers)));
             }
         }
         Ok(ProviderComposition {

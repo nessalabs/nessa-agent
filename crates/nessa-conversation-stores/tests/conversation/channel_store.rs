@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::PinnedStart;
+use crate::application::{ExactVersion, PinnedStart, ReplyStyleStore, SavedStart};
 use crate::conversation_test_support::absolute;
 use crate::domain::{ReplyStyle, RoleStyles, StepPick, StepPicks, StyleRole};
 
@@ -459,22 +459,47 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
         job: Some("Run the work.".to_owned()),
         steps: Some("Who does what.".to_owned()),
         effort: Some(EffortLevel::new("high".to_owned()).unwrap()),
+        saved: Some(SavedStart {
+            organization: "o".to_owned(),
+            person: "p".to_owned(),
+            agent: Some(ExactVersion {
+                name: "reviewer".to_owned(),
+                version: 3,
+            }),
+            skills: vec![
+                ExactVersion {
+                    name: "n".repeat(64),
+                    version: 1000,
+                };
+                32
+            ],
+        }),
+    };
+    let later = PinnedStart {
+        role: StyleRole::Thread,
+        style: ReplyStyle::Off,
+        job: None,
+        steps: None,
+        effort: None,
+        saved: first.saved.clone(),
     };
     reopened.pin(&started, first.clone()).await.unwrap();
-    reopened
-        .pin(
-            &started,
-            PinnedStart {
-                role: StyleRole::Thread,
-                style: ReplyStyle::Off,
-                job: None,
-                steps: None,
-                effort: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(reopened.pinned(&started).await.unwrap(), Some(first));
+    reopened.pin(&started, later.clone()).await.unwrap();
+    assert_eq!(
+        reopened.pinned(&started).await.unwrap().as_ref(),
+        Some(&first)
+    );
+    let unsaved = PinnedStart {
+        saved: None,
+        ..later
+    };
+    reopened.pin(&started, unsaved).await.unwrap();
+    let chosen_again = PinnedStart {
+        saved: None,
+        effort: None,
+        ..first
+    };
+    assert_eq!(reopened.pinned(&started).await.unwrap(), Some(chosen_again));
     reopened.forget(&started).await.unwrap();
     assert_eq!(reopened.pinned(&started).await.unwrap(), None);
 }
