@@ -253,3 +253,24 @@ fn channel_binding_selects_hash_per_rfc5929_signature_algorithm() {
     assert_eq!(tls::tls_server_end_point_bytes(&ed25519_cert), None);
     assert_eq!(tls::tls_server_end_point_bytes(b"not-der"), None);
 }
+
+#[test]
+fn keyword_ssl_mode_preserves_quoted_whitespace_and_ssl_requirement() {
+    let raw = "host=db.example password='two  spaces' sslmode='verify-full'";
+    let (rewritten, mode) = parse_url_ssl_mode(raw);
+    assert_eq!(mode, Some(UrlSslMode::VerifyFull));
+    assert_eq!(
+        rewritten,
+        "host=db.example password='two  spaces' sslmode=require"
+    );
+    let parsed: Config = rewritten.parse().unwrap();
+    assert_eq!(parsed.get_password(), Some(b"two  spaces".as_slice()));
+
+    for conn in [
+        "host=db.example sslmode='require'",
+        "host=db.example sslmode = require",
+    ] {
+        let pool = Pool::new(conn, PoolOptions::default()).unwrap();
+        assert_eq!(pool.inner.config.get_ssl_mode(), SslMode::Require, "{conn}");
+    }
+}

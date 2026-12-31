@@ -137,6 +137,80 @@ enum UrlSslMode {
     VerifyFull,
 }
 
+fn parse_keyword_ssl_mode(
+    url: &str,
+    map_val: impl Fn(&str) -> Option<UrlSslMode>,
+) -> (String, Option<UrlSslMode>) {
+    let bytes = url.as_bytes();
+    let mut out = String::with_capacity(url.len());
+    let mut mode = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let ws_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        out.push_str(&url[ws_start..i]);
+        if i >= bytes.len() {
+            break;
+        }
+        let key_start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' {
+            i += 1;
+        }
+        let key = &url[key_start..i];
+        let after_key = i;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            out.push_str(&url[key_start..i]);
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let val_start = i;
+        let (unquoted, val_end) = if i < bytes.len() && bytes[i] == b'\'' {
+            i += 1;
+            let mut decoded = String::new();
+            while i < bytes.len() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    decoded.push(bytes[i + 1] as char);
+                    i += 2;
+                } else if bytes[i] == b'\'' {
+                    i += 1;
+                    break;
+                } else {
+                    let ch = url[i..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+            (decoded, i)
+        } else {
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            (url[val_start..i].to_owned(), i)
+        };
+        if key == "sslmode" {
+            if let Some(parsed) = map_val(&unquoted) {
+                mode = Some(parsed);
+                if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
+                    out.push_str(&url[key_start..val_start]);
+                    out.push_str("require");
+                    continue;
+                }
+            }
+        }
+        let _ = after_key;
+        out.push_str(&url[key_start..val_end]);
+    }
+    (out, mode)
+}
+
 fn parse_url_ssl_mode(url: &str) -> (String, Option<UrlSslMode>) {
     let mut mode = None;
     let map_val = |v: &str| match v {
@@ -166,22 +240,7 @@ fn parse_url_ssl_mode(url: &str) -> (String, Option<UrlSslMode>) {
         return (format!("{base}?{}", rewritten.join("&")), mode);
     }
     if !url.contains("://") {
-        let mut rewritten = Vec::new();
-        for token in url.split_whitespace() {
-            if let Some((k, v)) = token.split_once('=') {
-                if k == "sslmode" {
-                    if let Some(parsed) = map_val(v) {
-                        mode = Some(parsed);
-                        if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
-                            rewritten.push("sslmode=require".to_owned());
-                            continue;
-                        }
-                    }
-                }
-            }
-            rewritten.push(token.to_owned());
-        }
-        return (rewritten.join(" "), mode);
+        return parse_keyword_ssl_mode(url, map_val);
     }
     (url.to_owned(), None)
 }
@@ -211,6 +270,7 @@ impl Pool {
                     None
                 } else {
                     let require_tls = options.root_ca_pem.is_some()
+                        || config.get_ssl_mode() == SslMode::Require
                         || matches!(
                             url_ssl,
                             Some(
