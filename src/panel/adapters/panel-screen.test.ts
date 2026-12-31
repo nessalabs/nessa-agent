@@ -1,6 +1,7 @@
 import { prepareSubmission, type PreparedSubmission } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 
+import { SubmissionRefusedError } from "../../conversation/application/ports"
 import { scenarioEffects } from "../../conversation/adapters/scenario/effects"
 import type { PlaceScreen } from "../application/screen-card"
 import { offersScreen } from "./panel-screen"
@@ -61,7 +62,10 @@ it("[ONSCREEN-032|test|sends-anyway] sends the message without the screen when t
 
 it("[ONSCREEN-032|test|lets-go] lets the screen go when the message is not taken", async () => {
   const { effects, place, submit } = panel(notes)
-  submit.mockRejectedValueOnce(new Error("refused"))
-  await expect(effects.submit(message())).rejects.toThrow("refused")
+  submit.mockRejectedValueOnce(new Error("no answer"))
+  await expect(effects.submit(message())).rejects.toThrow("no answer")
+  expect(place.over).not.toHaveBeenCalled()
+  submit.mockRejectedValueOnce(new SubmissionRefusedError("invalid-request"))
+  await expect(effects.submit(message())).rejects.toThrow("invalid-request")
   expect(place.over).toHaveBeenCalledExactlyOnceWith("turn")
 })

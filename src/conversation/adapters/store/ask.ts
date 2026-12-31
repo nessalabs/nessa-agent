@@ -178,11 +178,12 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
       }),
     )
     if (!sendDraft.rejected.match(finished)) return true
-    if (screen) await screen.over(executionId)
-    if (finished.payload !== undefined) return keep()
     const turn = chat(id)?.turns.find(
       (turn) => turn.from === "user" && turn.turnId === executionId,
     )
+    const isUncertain = turn?.from === "user" && turn.receipt === "unknown"
+    if (screen && !isUncertain) await screen.over(executionId)
+    if (finished.payload !== undefined) return keep()
     if (!sent.isRefused || (turn?.from === "user" && turn.restored)) {
       activate(open())
       return false

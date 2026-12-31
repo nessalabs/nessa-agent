@@ -1,6 +1,6 @@
 import { prepareSubmission } from "@nessa/client/internal"
 
-import type { ConversationEffects } from "../../conversation"
+import { isNotAdmitted, type ConversationEffects } from "../../conversation"
 import type { AskedPlace } from "./asked-place"
 
 export function offersScreen(
@@ -22,7 +22,7 @@ export function offersScreen(
       try {
         return await effects.submit(prepareSubmission({ ...prepared, screen }))
       } catch (error) {
-        await screens.over(turnId)
+        if (isNotAdmitted(error)) await screens.over(turnId)
         throw error
       }
     },

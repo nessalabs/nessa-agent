@@ -564,10 +564,10 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-030** [test]: A click without a reason is refused. Its use record keeps the reason, what was found and who decided, and the agent hears the same.
 - **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
   Required scenarios: before-a-click
-- **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent.
+- **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent. The screen is let go of when the message was surely not taken, and kept while that is not known.
 - **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. It is counted in the newest picture that was really taken, and marks belong to the app in that one.
 - **ONSCREEN-034** [test]: The agent is told just before the person's words what this turn can use, as it is when the turn is given, and nothing in a turn that has no screen. It is never saved, and it fits in what a message is measured at.
-- **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it.
+- **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it. If it can't be let go of, the agent does not get it and the look is not recorded as done.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
   Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
 

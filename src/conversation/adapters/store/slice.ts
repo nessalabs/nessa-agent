@@ -82,7 +82,7 @@ import { boundSentPreviews } from "../../application/usecases/release-uploads"
 import {
   AttachmentStagingError,
   ControlFailedError,
-  ConversationUnavailableError,
+  isNotAdmitted,
   SubmissionRefusedError,
   type ConversationEffects,
   type UploadChange,
@@ -187,7 +187,7 @@ const controlDetail = (error: unknown) =>
 function sendOutcome(error: unknown, admissionAttempted: boolean): SendOutcome {
   if (error instanceof SubmissionRefusedError)
     return { kind: "refused", reupload: refusalReleasesImages(error.reason) }
-  if (!admissionAttempted || error instanceof ConversationUnavailableError)
+  if (!admissionAttempted || isNotAdmitted(error))
     return { kind: "refused", reupload: false }
   return { kind: "uncertain" }
 }

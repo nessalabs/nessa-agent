@@ -391,3 +391,13 @@ it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was
   expect(did).toHaveLength(2)
   expect(did[1]).toBe(did[0].replace("begin 1", "over").replace(" Mail 1", ""))
 })
+
+it("[ONSCREEN-008|test|kept-while-uncertain] keeps the field when whether the message was taken is not known", async () => {
+  const { did, opened } = bench(() => ({
+    submit: async () => {
+      throw new Error("no answer")
+    },
+  }))
+  await opened()("fix this", null, async () => {}, { app: "Mail" })
+  expect(did).toHaveLength(1)
+})

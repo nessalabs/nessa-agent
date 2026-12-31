@@ -111,20 +111,20 @@ impl ConversationService {
             max_bytes: MAX_PICTURE_BYTES,
         });
         let bytes = nessa_timer::clock::timeout(SCREEN_READ_TIMEOUT, read).await;
-        if let Some(live) = self.live(chat).await {
-            let release = AttachmentRelease {
-                organization_id: by.organization_id,
-                conversation_id: chat.clone(),
-                cause: AttachmentReleaseCause::PictureSeen,
-                initiator_principal_id: by.principal_id,
-                initiator_surface_id: by.surface_id,
-                correlation_id: by.action_id,
-            };
-            let let_go = |file| async move { attachments.release_file(release, &file).await };
-            let session = live.agent.session();
-            if let Some(Err(error)) = session.release_unnamed(&file, let_go).await {
-                tracing::warn!(conversation = %chat, ?error, "a picture of the screen was not let go of");
-            }
+        let live = self.live(chat).await?;
+        let release = AttachmentRelease {
+            organization_id: by.organization_id,
+            conversation_id: chat.clone(),
+            cause: AttachmentReleaseCause::PictureSeen,
+            initiator_principal_id: by.principal_id,
+            initiator_surface_id: by.surface_id,
+            correlation_id: by.action_id,
+        };
+        let let_go = |file| async move { attachments.release_file(release, &file).await };
+        let session = live.agent.session();
+        if let Err(error) = session.release_unnamed(&file, let_go).await? {
+            tracing::warn!(conversation = %chat, ?error, "a picture of the screen was not let go of");
+            return None;
         }
         bytes
             .ok()?

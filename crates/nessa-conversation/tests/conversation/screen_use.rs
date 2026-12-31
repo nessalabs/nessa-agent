@@ -524,11 +524,14 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
     };
     let size = bytes.len() as u64;
     let answers = [
-        (picture(size + 1), None),
-        (picture(size), Some(bytes)),
-        (picture(size), None),
+        (picture(size + 1), false, None),
+        (picture(size), true, None),
+        (picture(size), false, Some(bytes)),
+        (picture(size), false, None),
     ];
-    for (answer, seen) in answers {
+    let release_fails = &fixture.attachments.release_fails;
+    for (answer, is_kept, seen) in answers {
+        release_fails.store(is_kept, std::sync::atomic::Ordering::SeqCst);
         let look = admit(service, chat, "look", LOOK_TOOL).await.unwrap();
         let (used, ()) = tokio::join!(
             service.use_screen(&look, "look", ScreenAction::Look),
@@ -564,6 +567,8 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
     assert_eq!(
         outcomes,
         [
+            requested.clone(),
+            refused.clone(),
             requested.clone(),
             refused.clone(),
             requested.clone(),

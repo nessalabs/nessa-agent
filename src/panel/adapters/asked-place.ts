@@ -143,7 +143,9 @@ export function askedPlace(
 
   async function looked(turn: string, { near, chat }: Held): Promise<Answer> {
     pictured(turn, false)
-    const picture = await keepPicture(chat, await host.look(turn, near))
+    const seen = await host.look(turn, near)
+    if (!turns.has(turn)) return { outcome: "refused", code: "over" }
+    const picture = await keepPicture(chat, seen)
     return pictured(turn, true)
       ? { outcome: "looked", picture }
       : { outcome: "refused", code: "over" }
@@ -222,6 +224,8 @@ export function askedPlace(
   const unsubscribe = session.subscribe(follow)
   return {
     async open(turn: string, chat: string): Promise<PlaceScreen | null> {
+      const held = turns.get(turn)
+      if (held) return { app: held.app, reach: held.reach }
       const opened = await host.open(turn)
       if (!opened) return null
       const { app, near } = opened
