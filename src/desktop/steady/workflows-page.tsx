@@ -7,11 +7,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
 } from "../ui/menu"
+import { DraftList, Pick } from "./draft"
 import * as run from "./run"
-import { DraftList } from "./steady"
+
 import "./steady.css"
 
 const starts: readonly {
@@ -25,9 +24,12 @@ const starts: readonly {
     name: "For new tasks here",
     about: "Agents draft from it by themselves",
   },
-  { id: "time", name: "Weekdays at 9 AM", about: "In a chat of its own each time" },
+  { id: "time", name: "On a schedule", about: "On the days and at the time you set" },
 ]
-const startOf = (flow: run.Flow) => starts.find((each) => each.id === flow.starts)
+const startOf = (flow: run.Flow) =>
+  flow.starts === "time"
+    ? `${run.daysWords(flow.days)}, ${flow.time}`
+    : starts.find((each) => each.id === flow.starts)?.name
 
 function Row({ flow, onOpen }: { flow: run.Flow; onOpen: () => void }) {
   const { steps, phase } = run.useRun(run.flowPlace(flow.id))
@@ -39,7 +41,7 @@ function Row({ flow, onOpen }: { flow: run.Flow; onOpen: () => void }) {
           <small>{flow.about}</small>
         </span>
         <span className="flows-row-side">
-          <span>{startOf(flow)?.name}</span>
+          <span>{startOf(flow)}</span>
           <small>
             {phase === "drafting"
               ? "Drafting"
@@ -51,40 +53,119 @@ function Row({ flow, onOpen }: { flow: run.Flow; onOpen: () => void }) {
   )
 }
 
-function Pick<T extends string>({
-  label,
-  value,
-  options,
-  onPick,
-}: {
-  label: string
-  value: T
-  options: readonly { readonly id: T; readonly name: string; readonly about: string }[]
-  onPick: (value: T) => void
-}) {
+const week = ["M", "T", "W", "T", "F", "S", "S"]
+const weekNames = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+]
+function Schedule({ flow }: { flow: run.Flow }) {
+  const [typed, setTyped] = useState(flow.time)
+  const settle = () => {
+    const time = run.asTime(typed) ?? flow.time
+    setTyped(time)
+    run.changeFlow(flow.id, { time })
+  }
   return (
-    <div className="flows-fact">
-      <span>{label}</span>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="flows-pick" aria-label={label}>
-            {options.find((each) => each.id === value)?.name}
-            <DesktopIcon name="chevronDown" size={12} />
+    <div className="flows-schedule">
+      <div role="group" aria-label="Days">
+        {week.map((letter, at) => {
+          const day = at + 1
+          const on = flow.days.includes(day)
+          return (
+            <button
+              key={day}
+              type="button"
+              aria-label={weekNames[at]}
+              aria-pressed={on}
+              disabled={on && flow.days.length === 1}
+              onClick={() =>
+                run.changeFlow(flow.id, {
+                  days: on
+                    ? flow.days.filter((each) => each !== day)
+                    : [...flow.days, day],
+                })
+              }
+            >
+              {letter}
+            </button>
+          )
+        })}
+      </div>
+      <span>at</span>
+      <input
+        aria-label="Time"
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={settle}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur()
+        }}
+      />
+      <span>in a new chat each time</span>
+    </div>
+  )
+}
+
+function Say({ place }: { place: run.Place }) {
+  const [words, setWords] = useState("")
+  const [told, setTold] = useState<{
+    readonly text: string
+    readonly before: readonly run.Step[]
+  } | null>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="flows-say">
+      {busy ? (
+        <p className="steady-working">Changing the steps</p>
+      ) : told ? (
+        <p className="flows-told" role="status">
+          {told.text}
+          <button
+            type="button"
+            onClick={() => {
+              run.setSteps(place, told.before)
+              setTold(null)
+            }}
+          >
+            Undo
           </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={6} className="steady-menu">
-          <MenuRadioGroup value={value} onValueChange={(next) => onPick(next as T)}>
-            {options.map((each) => (
-              <MenuRadioItem key={each.id} value={each.id}>
-                <span className="desktop-composer-base-words">
-                  <span>{each.name}</span>
-                  <small>{each.about}</small>
-                </span>
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </p>
+      ) : null}
+      <form
+        className="flows-new"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const said = words.trim()
+          if (!said || busy) return
+          setWords("")
+          setBusy(true)
+          setTimeout(() => {
+            const before = run.runOf(place).steps
+            setTold({ text: run.revise(place, said), before })
+            setBusy(false)
+          }, 900)
+        }}
+      >
+        <input
+          aria-label="Say what to change"
+          placeholder="Say what to change, such as “ask me before the last step”"
+          value={words}
+          onChange={(event) => setWords(event.target.value)}
+        />
+        <Button
+          type="submit"
+          variant="inverse"
+          size="28"
+          disabled={!words.trim() || busy}
+        >
+          Change
+        </Button>
+      </form>
     </div>
   )
 }
@@ -137,28 +218,38 @@ function Detail({ flow, onBack }: { flow: run.Flow; onBack: () => void }) {
         </Button>
       </div>
       <div className="flows-facts">
-        <Pick
-          label="Used in"
-          value={flow.everywhere ? "all" : "here"}
-          options={[
-            { id: "here", name: "This project", about: "Only shown here" },
-            { id: "all", name: "All projects", about: "Shown in every project" },
-          ]}
-          onPick={(value) => run.changeFlow(flow.id, { everywhere: value === "all" })}
-        />
-        <Pick
-          label="Starts"
-          value={flow.starts}
-          options={starts}
-          onPick={(value) => run.changeFlow(flow.id, { starts: value })}
-        />
+        <div className="flows-fact">
+          <span>Used in</span>
+          <Pick
+            label="Used in"
+            value={flow.everywhere ? "all" : "here"}
+            options={[
+              { id: "here", name: "This project", about: "Only shown here" },
+              { id: "all", name: "All projects", about: "Shown in every project" },
+            ]}
+            onPick={(value) => run.changeFlow(flow.id, { everywhere: value === "all" })}
+          />
+        </div>
+        <div className="flows-fact">
+          <span>Starts</span>
+          <Pick
+            label="Starts"
+            value={flow.starts}
+            options={starts}
+            onPick={(value) => run.changeFlow(flow.id, { starts: value })}
+          />
+        </div>
       </div>
+      {flow.starts === "time" ? <Schedule flow={flow} /> : null}
       {now.phase === "drafting" ? (
         <p className="steady-working">Drafting the steps</p>
       ) : (
-        <section className="steady-card flows-steps" aria-label="Steps">
-          <DraftList place={place} />
-        </section>
+        <>
+          <section className="flows-steps" aria-label="Steps">
+            <DraftList place={place} />
+          </section>
+          <Say place={place} />
+        </>
       )}
       {flow.runs.length ? (
         <section className="flows-group" aria-label="Last runs">

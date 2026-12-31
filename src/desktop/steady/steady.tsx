@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { PlanStepGlyph } from "@nessa-ui/react/plan-steps"
 import {
@@ -13,55 +13,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
 } from "../ui/menu"
 import { AgentProse } from "../workspace/ui/transcript/rich-text"
 import { ToolSteps } from "../workspace/ui/transcript/tool-steps"
+import { BackTo, DraftList, Loop, hasLoop } from "./draft"
 import * as run from "./run"
 import "./steady.css"
 
-const kinds: readonly {
-  readonly by: run.Proof["by"]
-  readonly name: string
-  readonly about: string
-  readonly make: () => run.Proof
-}[] = [
-  {
-    by: "command",
-    name: "A command says so",
-    about: "Nessa runs it and reads the result",
-    make: () => ({ by: "command", what: "pnpm test", want: "passes" }),
-  },
-  {
-    by: "file",
-    name: "A file is there",
-    about: "Nessa looks for it",
-    make: () => ({ by: "file", what: "notes/result.md" }),
-  },
-  {
-    by: "you",
-    name: "You say yes",
-    about: "The steps wait for you",
-    make: () => ({ by: "you" }),
-  },
-  {
-    by: "second",
-    name: "Another agent says yes",
-    about: "It sees the work, not the chat",
-    make: () => ({ by: "second", what: "Another agent" }),
-  },
-  {
-    by: "agent",
-    name: "The agent says so",
-    about: "Nothing is checked",
-    make: () => ({ by: "agent" }),
-  },
-]
 const icons = {
   command: "terminal",
   file: "file",
@@ -100,279 +61,6 @@ function ProofTag({ step, went }: { step: run.Step; went: run.Went }) {
   )
 }
 
-const Skill = ({ name }: { name: string }) => <span className="steady-skill">{name}</span>
-
-function DoneMenu({ place, step }: { place: run.Place; step: run.Step }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="steady-proof steady-proof-pick"
-          data-by={step.done.by}
-          aria-label={`Done when: ${run.proofWords(step.done)}`}
-        >
-          <DesktopIcon name={icons[step.done.by]} size={12} />
-          <span>{run.proofWords(step.done)}</span>
-          <DesktopIcon name="chevronDown" size={11} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6} className="steady-menu">
-        <MenuLabel>This step is done when</MenuLabel>
-        <MenuRadioGroup
-          value={step.done.by}
-          onValueChange={(by) => {
-            const kind = kinds.find((each) => each.by === by)
-            if (kind) run.changeStep(place, step.id, { done: kind.make() })
-          }}
-        >
-          {kinds.map((kind) => (
-            <MenuRadioItem key={kind.by} value={kind.by}>
-              <DesktopIcon name={icons[kind.by]} />
-              <span className="desktop-composer-base-words">
-                <span>{kind.name}</span>
-                <small>{kind.about}</small>
-              </span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function BackTo({
-  place,
-  steps,
-  step,
-  fixed,
-}: {
-  place: run.Place
-  steps: readonly run.Step[]
-  step: run.Step
-  fixed?: boolean
-}) {
-  const to = steps.findIndex((each) => each.id === step.back?.to)
-  if (!step.back || to < 0) return null
-  const words = (
-    <>
-      <DesktopIcon name="refresh" size={12} />
-      If not, back to step {to + 1}, up to {step.back.most} times
-    </>
-  )
-  if (fixed) return <p className="steady-back">{words}</p>
-  return (
-    <div className="steady-back">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="steady-proof steady-proof-pick">
-            {words}
-            <DesktopIcon name="chevronDown" size={11} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={6} className="steady-menu">
-          <MenuLabel>If this step isn’t done</MenuLabel>
-          <MenuRadioGroup
-            value={step.back.to}
-            onValueChange={(id) => run.setBack(place, step.id, id || null)}
-          >
-            {steps.slice(0, steps.indexOf(step)).map((each, at) => (
-              <MenuRadioItem key={each.id} value={each.id}>
-                Back to {at + 1}, {each.text}
-              </MenuRadioItem>
-            ))}
-            <MenuRadioItem value="">Only do this step again</MenuRadioItem>
-          </MenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
-}
-
-function DraftRow({
-  place,
-  step,
-  at,
-  of,
-}: {
-  place: run.Place
-  step: run.Step
-  at: number
-  of: number
-}) {
-  const field = useRef<HTMLInputElement>(null)
-  const { steps } = run.useRun(place)
-  useEffect(() => {
-    if (step.text === "") field.current?.focus()
-  }, [step.text])
-  return (
-    <li className="steady-row steady-row-draft" data-beside={step.beside || undefined}>
-      <span className="steady-number">{at + 1}</span>
-      <input
-        ref={field}
-        className="steady-field"
-        aria-label={`Step ${at + 1}`}
-        placeholder="What should happen?"
-        value={step.text}
-        onChange={(event) => run.changeStep(place, step.id, { text: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault()
-            run.addStep(place)
-          }
-        }}
-      />
-      {step.skill ? <Skill name={step.skill} /> : null}
-      <DoneMenu place={place} step={step} />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="steady-more"
-            aria-label={`More for step ${at + 1}`}
-          >
-            <DesktopIcon name="moreHorizontal" size={14} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} className="steady-menu">
-          <MenuCheckboxItem
-            checked={step.beside === true}
-            disabled={at === 0}
-            onCheckedChange={(beside) =>
-              run.changeStep(place, step.id, { beside: beside === true })
-            }
-          >
-            At the same time as the one before
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={step.skill === "research"}
-            onCheckedChange={(on) =>
-              run.changeStep(place, step.id, {
-                skill: on === true ? "research" : undefined,
-              })
-            }
-          >
-            Use the skill “research”
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={step.skill === "code-review"}
-            onCheckedChange={(on) =>
-              run.changeStep(place, step.id, {
-                skill: on === true ? "code-review" : undefined,
-              })
-            }
-          >
-            Use the skill “code-review”
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={step.back !== undefined}
-            disabled={at === 0 || step.done.by === "agent"}
-            onCheckedChange={(on) =>
-              run.setBack(
-                place,
-                step.id,
-                on === true ? (steps[at - 1]?.id ?? null) : null,
-              )
-            }
-          >
-            Go back a step if it isn’t done
-          </MenuCheckboxItem>
-          <MenuSeparator />
-          <MenuItem disabled={at === 0} onSelect={() => run.moveStep(place, step.id, -1)}>
-            <DesktopIcon name="moveUp" />
-            Move up
-          </MenuItem>
-          <MenuItem
-            disabled={at === of - 1}
-            onSelect={() => run.moveStep(place, step.id, 1)}
-          >
-            <DesktopIcon name="moveDown" />
-            Move down
-          </MenuItem>
-          <MenuItem disabled={!step.text.trim()} onSelect={() => run.keepBlock(step)}>
-            <DesktopIcon name="add" />
-            Keep as a block
-          </MenuItem>
-          <MenuItem onSelect={() => run.removeStep(place, step.id)}>
-            <DesktopIcon name="delete" />
-            Remove
-          </MenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <BackTo place={place} steps={steps} step={step} />
-    </li>
-  )
-}
-
-function Blocks({ place }: { place: run.Place }) {
-  return run.blocksFor(place).map((group) => (
-    <Fragment key={group.name}>
-      <MenuSeparator />
-      <MenuLabel>{group.name}</MenuLabel>
-      {group.blocks.map((block) => (
-        <MenuItem key={block.name} onSelect={() => run.addBlock(place, block)}>
-          <DesktopIcon name={icons[block.step.done.by]} />
-          {block.name}
-        </MenuItem>
-      ))}
-    </Fragment>
-  ))
-}
-
-function AddStep({ place }: { place: run.Place }) {
-  const own = useRef(false)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="steady-add">
-          <DesktopIcon name="add" size={14} />
-          Add a step
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={6}
-        className="steady-menu"
-        onCloseAutoFocus={(event) => {
-          if (own.current) event.preventDefault()
-          own.current = false
-        }}
-      >
-        <MenuItem
-          onSelect={() => {
-            own.current = true
-            setTimeout(() => run.addStep(place), 60)
-          }}
-        >
-          <DesktopIcon name="edit" />
-          Write your own
-        </MenuItem>
-        <Blocks place={place} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-export function DraftList({ place }: { place: run.Place }) {
-  const now = run.useRun(place)
-  return (
-    <>
-      <ol className="steady-list">
-        {now.steps.map((step, at) => (
-          <DraftRow
-            key={step.id}
-            place={place}
-            step={step}
-            at={at}
-            of={now.steps.length}
-          />
-        ))}
-      </ol>
-      <AddStep place={place} />
-    </>
-  )
-}
-
 function Inspect({
   place,
   step,
@@ -388,11 +76,17 @@ function Inspect({
     <div className="steady-inspect">
       <dl>
         <dt>Done when</dt>
-        <dd>{run.proofWords(step.done)}</dd>
+        <dd>{run.exactWords(step.done)}</dd>
         {over ? (
           <>
             <dt>What was seen</dt>
             <dd>{went.proof}</dd>
+          </>
+        ) : null}
+        {step.skill ? (
+          <>
+            <dt>Skill</dt>
+            <dd>{step.skill}</dd>
           </>
         ) : null}
         {went.note ? (
@@ -447,7 +141,10 @@ export function StepsList({
   const now = run.useRun(place)
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <ol className="steady-list">
+    <ol
+      className="steady-list"
+      data-loops={(now.phase === "draft" && hasLoop(now.steps)) || undefined}
+    >
       {run.groups(now.steps).flatMap((group) =>
         group.map((step, at) => {
           const went = run.wentOf(now, step)
@@ -466,6 +163,9 @@ export function StepsList({
                   : undefined
               }
             >
+              {now.phase === "draft" ? (
+                <Loop steps={now.steps} at={now.steps.indexOf(step)} />
+              ) : null}
               <button
                 type="button"
                 className="steady-row"
@@ -475,12 +175,9 @@ export function StepsList({
               >
                 <Glyph state={went.state} />
                 <span className="steady-text">{step.text}</span>
-                {step.skill ? <Skill name={step.skill} /> : null}
                 {now.held ? <ProofTag step={step} went={went} /> : null}
               </button>
-              {now.phase === "draft" ? (
-                <BackTo fixed place={place} steps={now.steps} step={step} />
-              ) : null}
+              {now.phase === "draft" ? <BackTo steps={now.steps} step={step} /> : null}
               {isOpen ? <Inspect place={place} step={step} now={now} /> : null}
             </li>
           )
@@ -881,7 +578,6 @@ function Chapters({
                 <Glyph state={went.state} />
                 <span className="steady-number">{at + 1}</span>
                 <span className="steady-text">{step.text}</span>
-                {step.skill ? <Skill name={step.skill} /> : null}
                 <ProofTag step={step} went={went} />
               </button>
               {open && !empty ? (
@@ -1046,10 +742,7 @@ export function TaskSteps() {
         >
           <Glyph state={went.state} />
           <span className="steady-node-words">
-            <span className="steady-text">
-              {step.text}
-              {step.skill ? <Skill name={step.skill} /> : null}
-            </span>
+            <span className="steady-text">{step.text}</span>
             <ProofTag step={step} went={went} />
           </span>
         </button>

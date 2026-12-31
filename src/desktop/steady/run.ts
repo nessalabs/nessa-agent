@@ -267,6 +267,14 @@ const generic: readonly Step[] = [
     out: "nothing open",
   },
 ]
+const doneFor = (text: string): Proof =>
+  /\b(ask|show) me\b/i.test(text)
+    ? { by: "you" }
+    : /\b(review|second look)\b/i.test(text)
+      ? { by: "second", what: "Another agent" }
+      : /\btests?\b/i.test(text)
+        ? { by: "command", what: "pnpm test", want: "passes" }
+        : { by: "agent" }
 const spelled = (words: string): readonly Step[] =>
   words
     .replace(/^[^:]*:/, "")
@@ -276,13 +284,7 @@ const spelled = (words: string): readonly Step[] =>
     .map((text, at) => ({
       id: `said-${at}`,
       text,
-      done: /\b(ask|show) me\b/i.test(text)
-        ? { by: "you" }
-        : /\b(review|second look)\b/i.test(text)
-          ? { by: "second", what: "Another agent" }
-          : /\btests?\b/i.test(text)
-            ? { by: "command", what: "pnpm test", want: "passes" }
-            : { by: "agent" },
+      done: doneFor(text),
       ticks: 5,
       says: "This part is done.",
     }))
@@ -322,29 +324,19 @@ const asBlock = (step: Step): Block => {
   const { id: _, beside: _b, back: _k, missedFirst: _m, ...rest } = step
   return { name: step.text, step: rest }
 }
-const mostFromProject = 5
-export const blocksFor = (
-  place: Place,
-): readonly { readonly name: string; readonly blocks: readonly Block[] }[] => {
+export const blocksFor = (place: Place): readonly Block[] => {
   const taken = new Set(runAt(place).steps.map((step) => step.text))
-  const untaken = (blocks: readonly Block[]) =>
-    blocks.filter((block) => {
-      if (!block.name.trim() || taken.has(block.name)) return false
-      taken.add(block.name)
-      return true
-    })
-  const used = flows
-    .filter((flow) => !flow.everywhere && flowPlace(flow.id) !== place)
-    .sort((one, other) => other.runs.length - one.runs.length)
-    .flatMap((flow) => runAt(flowPlace(flow.id)).steps.map(asBlock))
-  return [
-    { name: "Kept by you", blocks: untaken(kept) },
-    {
-      name: "From this project’s workflows",
-      blocks: untaken(used).slice(0, mostFromProject),
-    },
-    { name: "For any work", blocks: untaken(shipped) },
-  ].filter((group) => group.blocks.length > 0)
+  const inFlows = flows
+    .filter((flow) => flowPlace(flow.id) !== place)
+    .flatMap((flow) => runAt(flowPlace(flow.id)).steps)
+  const shared = inFlows.filter(
+    (step, at) => inFlows.findIndex((each) => each.text === step.text) < at,
+  )
+  return [...kept, ...shared.map(asBlock), ...shipped].filter((block) => {
+    if (!block.name.trim() || taken.has(block.name)) return false
+    taken.add(block.name)
+    return true
+  })
 }
 export const keepBlock = (step: Step) => {
   if (!step.text.trim() || kept.some((each) => each.name === step.text)) return
@@ -415,11 +407,21 @@ export const numberOf = (run: Run, id: string) =>
   run.steps.findIndex((step) => step.id === id) + 1
 
 export function proofWords(done: Proof): string {
-  if (done.by === "command") return `${done.what} ${done.want}`
-  if (done.by === "file") return `${done.what} is there`
+  if (done.by === "command") {
+    const fails = done.want === "fails"
+    if (/\btest\b/.test(done.what)) return fails ? "Tests fail first" : "Tests pass"
+    if (/\bpr\b/.test(done.what)) return "The pull request is open"
+    return fails ? "It fails" : "A check passes"
+  }
+  if (done.by === "file")
+    return done.what.endsWith(".md") ? "Notes are written" : "The file is there"
   if (done.by === "you") return "You say yes"
-  if (done.by === "second") return `${done.what} says yes`
+  if (done.by === "second") return "Another agent agrees"
   return "The agent says so"
+}
+export function exactWords(done: Proof): string {
+  if (done.by === "command") return `${done.what} ${done.want}`
+  return done.by === "file" ? `${done.what} is there` : proofWords(done)
 }
 
 const say = (run: Run, line: Line): Run => ({ ...run, log: [...run.log, line] })
@@ -631,11 +633,6 @@ const ownStep = (_: number): Step => ({
   ticks: 5,
   says: "Done, as you asked.",
 })
-export const addStep = (place: Place) =>
-  put(place, {
-    ...runAt(place),
-    steps: [...runAt(place).steps, ownStep(runAt(place).steps.length)],
-  })
 export const changeStep = (place: Place, id: string, change: Partial<Step>) =>
   put(place, {
     ...runAt(place),
@@ -650,25 +647,60 @@ export const changeStep = (place: Place, id: string, change: Partial<Step>) =>
     ),
   })
 export const removeStep = (place: Place, id: string) =>
-  put(place, {
-    ...runAt(place),
-    steps: runAt(place)
-      .steps.filter((step) => step.id !== id)
-      .map((step, at) => (at === 0 && step.beside ? { ...step, beside: false } : step)),
+  setSteps(
+    place,
+    runAt(place).steps.filter((step) => step.id !== id),
+  )
+const inOrder = (steps: readonly Step[]): readonly Step[] =>
+  steps.map((step, at) => {
+    const to = steps.findIndex((each) => each.id === step.back?.to)
+    return {
+      ...step,
+      beside: at > 0 && step.beside === true,
+      back: to >= 0 && to < at ? step.back : undefined,
+    }
   })
-export const moveStep = (place: Place, id: string, by: -1 | 1) => {
-  const steps = [...runAt(place).steps]
-  const at = steps.findIndex((step) => step.id === id)
-  const to = at + by
-  const here = steps[at]
-  const there = steps[to]
-  if (!here || !there) return
-  steps[at] = there
-  steps[to] = here
-  put(place, {
-    ...runAt(place),
-    steps: steps.map((step, index) => (index === 0 ? { ...step, beside: false } : step)),
-  })
+export const placeStep = (place: Place, id: string, index: number) => {
+  const { steps } = runAt(place)
+  const from = steps.findIndex((step) => step.id === id)
+  const moved = steps[from]
+  if (!moved || index < 0 || index > steps.length) return
+  const rest = steps.filter((step) => step.id !== id)
+  const to = index > from ? index - 1 : index
+  setSteps(place, [...rest.slice(0, to), moved, ...rest.slice(to)])
+}
+export const setSteps = (place: Place, steps: readonly Step[]) =>
+  put(place, { ...runAt(place), steps: inOrder(steps) })
+const written = (words: string): Step => {
+  const text = asStep(words.trim())
+  return { ...ownStep(0), text, done: doneFor(text) }
+}
+export const addWritten = (place: Place, words: string) =>
+  setSteps(place, [...runAt(place).steps, written(words)])
+export const revise = (place: Place, words: string): string => {
+  const run = runAt(place)
+  const drop = dropWords.test(words) ? meant(run, words) : undefined
+  if (drop) {
+    setSteps(
+      place,
+      run.steps.filter((step) => step !== drop),
+    )
+    return `Took out “${drop.text}”.`
+  }
+  const [what = words, side, where = ""] = words.split(/\b(before|after)\b/i)
+  const near = !side
+    ? undefined
+    : /\blast\b/i.test(where)
+      ? run.steps.at(-1)
+      : /\bfirst\b/i.test(where)
+        ? run.steps[0]
+        : meant(run, where)
+  const step = written(near ? what : words)
+  const at = near
+    ? run.steps.indexOf(near) + (side?.toLowerCase() === "after" ? 1 : 0)
+    : run.steps.length
+  setSteps(place, [...run.steps.slice(0, at), step, ...run.steps.slice(at)])
+  return `Added “${step.text}” as step ${at + 1}.`
 }
 export const setEvery = (place: Place, every: boolean) =>
   put(place, { ...runAt(place), every })
@@ -758,7 +790,7 @@ const meant = (run: Run, words: string) => {
   return run.steps.find(
     (step) =>
       wentOf(run, step).state === "pending" &&
-      said.some((word) => step.text.toLowerCase().includes(word)),
+      said.some((word) => step.text.toLowerCase().includes(word.slice(0, 5))),
   )
 }
 const asStep = (words: string) => {
@@ -978,6 +1010,8 @@ export interface Flow {
   readonly about: string
   readonly everywhere: boolean
   readonly starts: Starts
+  readonly days: readonly number[]
+  readonly time: string
   readonly last?: string
   readonly runs: readonly {
     readonly where: string
@@ -1026,6 +1060,8 @@ let flows: readonly Flow[] = [
     about: "Look first, plan, build, and back until the review is clean",
     everywhere: false,
     starts: "tasks",
+    days: [1, 2, 3, 4, 5],
+    time: "9:00 AM",
     last: "2 hours ago",
     runs: [
       {
@@ -1057,6 +1093,8 @@ let flows: readonly Flow[] = [
     about: "What came in, what belongs together, what needs work",
     everywhere: false,
     starts: "time",
+    days: [1, 2, 3, 4, 5],
+    time: "9:00 AM",
     last: "Today, 9:00 AM",
     runs: [
       {
@@ -1081,6 +1119,8 @@ let flows: readonly Flow[] = [
     about: "See it fail, say why, fix, second look",
     everywhere: true,
     starts: "picked",
+    days: [1, 2, 3, 4, 5],
+    time: "9:00 AM",
     last: "Yesterday",
     runs: [
       {
@@ -1098,6 +1138,8 @@ let flows: readonly Flow[] = [
     about: "Three sources, the other side, then write",
     everywhere: true,
     starts: "picked",
+    days: [1, 2, 3, 4, 5],
+    time: "9:00 AM",
     runs: [],
   },
 ]
@@ -1122,7 +1164,16 @@ export const newFlow = (words: string): string => {
   const id = `new-${++made}`
   const name = asStep(words.split(/[.,:;]/)[0] ?? words).slice(0, 48)
   flows = [
-    { id, name, about: words, everywhere: false, starts: "picked", runs: [] },
+    {
+      id,
+      name,
+      about: words,
+      everywhere: false,
+      starts: "picked",
+      days: [1, 2, 3, 4, 5],
+      time: "9:00 AM",
+      runs: [],
+    },
     ...flows,
   ]
   put(flowPlace(id), { ...blank([], null), phase: "drafting", wait: 4, seed: words })
@@ -1145,3 +1196,25 @@ export const onOpening = (listener: (opening: Opening) => void) => {
 }
 export const openInMock = (opening: Opening) =>
   openers.forEach((listener) => listener(opening))
+
+const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+export const daysWords = (days: readonly number[]): string => {
+  const has = (list: readonly number[]) =>
+    days.length === list.length && list.every((day) => days.includes(day))
+  if (has([1, 2, 3, 4, 5, 6, 7])) return "Every day"
+  if (has([1, 2, 3, 4, 5])) return "Weekdays"
+  if (has([6, 7])) return "Weekends"
+  return [...days]
+    .sort((one, other) => one - other)
+    .map((day) => dayNames[day - 1])
+    .join(", ")
+}
+export const asTime = (words: string): string | null => {
+  const found = /^\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*$/i.exec(words)
+  if (!found) return null
+  const hour = Number(found[1])
+  const minute = found[2] ?? "00"
+  const half = found[3]?.toUpperCase()
+  if (Number(minute) > 59 || hour > 23 || (half && (hour < 1 || hour > 12))) return null
+  return `${hour % 12 || 12}:${minute} ${half ?? (hour > 11 ? "PM" : "AM")}`
+}

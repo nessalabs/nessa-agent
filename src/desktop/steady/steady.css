@@ -128,18 +128,6 @@ button.steady-row:not(:disabled):hover,
 .steady-field:focus {
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
 }
-.steady-skill {
-  display: inline-block;
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 99px;
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  font-size: 11.5px;
-  color: color-mix(in oklab, var(--foreground) 78%, transparent);
-}
-.steady-text .steady-skill {
-  margin-left: 8px;
-}
 .steady-proof {
   display: inline-flex;
   flex: 0 1 auto;
@@ -488,22 +476,241 @@ button.steady-row:not(:disabled):hover,
   color: var(--foreground);
 }
 
-.steady-row-draft:has(.steady-back) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
 .steady-back {
-  display: flex;
-  flex: 0 0 100%;
-  align-items: center;
-  gap: 6px;
-  margin: -4px 0 4px;
-  padding-inline-start: 17px;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  margin: -5px 0 7px;
+  padding-inline-start: 32px;
+  color: color-mix(in oklab, var(--foreground) 56%, transparent);
   font-size: 12.5px;
 }
-.steady-list > li > .steady-back {
+.steady-list:not(.steady-draft) .steady-back {
   padding-inline-start: 34px;
+}
+.steady-list[data-loops] {
+  padding-inline-start: 14px;
+}
+.steady-loop {
+  position: absolute;
+  inset: 0 auto 0 -8px;
+  width: 9px;
+  border: 0 solid color-mix(in oklab, var(--foreground) 30%, transparent);
+  border-left-width: 1.5px;
+  pointer-events: none;
+}
+.steady-loop[data-part="first"] {
+  top: 16px;
+  border-top-width: 1.5px;
+  border-top-left-radius: 7px;
+}
+.steady-loop[data-part="first"]::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -1px;
+  width: 5px;
+  height: 5px;
+  border: solid color-mix(in oklab, var(--foreground) 52%, transparent);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+.steady-loop[data-part="last"] {
+  bottom: auto;
+  height: 16px;
+  border-bottom-width: 1.5px;
+  border-bottom-left-radius: 7px;
+}
+.steady-draft > li[data-open] {
+  margin-block: 4px;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+.steady-draft > li[data-beside] > .steady-row {
+  padding-inline-start: 30px;
+}
+.steady-draft > li[data-dragged] {
+  opacity: 0.4;
+}
+.steady-draft > li[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 8px;
+  top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--foreground);
+}
+.steady-draft > li[data-drop="after"]::after {
+  top: auto;
+  bottom: -1px;
+}
+.steady-when {
+  flex: none;
+  color: color-mix(in oklab, var(--foreground) 56%, transparent);
+  font-size: 12.5px;
+}
+button.steady-number {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+}
+.steady-settings {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 8px;
+  padding: 0 8px 10px 32px;
+  font-size: 13px;
+}
+.steady-setting,
+.steady-aside {
+  color: color-mix(in oklab, var(--foreground) 56%, transparent);
+}
+.steady-aside {
+  font-size: 12.5px;
+}
+.steady-choice {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: 2px 6px;
+}
+.steady-choice .flows-pick {
+  max-width: 100%;
+}
+.steady-choice .flows-pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steady-exact,
+.flows-schedule input {
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.steady-exact {
+  width: 170px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.steady-exact:focus,
+.flows-schedule input:focus {
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+}
+.steady-settings .steady-settings-acts,
+.steady-settings-acts button {
+  opacity: 1;
+}
+.steady-settings-acts {
+  display: flex;
+  gap: 14px;
+  justify-content: flex-start;
+  margin: 6px 0 0 8px;
+}
+.steady-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 8px 6px 32px;
+}
+.steady-offers button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
+  font: inherit;
+  font-size: 12.5px;
+}
+.steady-offers button:hover {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.steady-list[data-loops] ~ .steady-add,
+.steady-list[data-loops] ~ .steady-new {
+  margin-inline-start: 14px;
+}
+.flows-steps {
+  font-size: 14px;
+}
+.flows-steps .steady-row {
+  min-height: 36px;
+}
+.flows-steps .steady-loop[data-part="first"] {
+  top: 18px;
+}
+.flows-steps .steady-loop[data-part="last"] {
+  height: 18px;
+}
+.flows-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: -6px 0 16px;
+  padding-inline-start: 6px;
+  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  font-size: 13px;
+}
+.flows-schedule > div {
+  display: flex;
+  gap: 3px;
+}
+.flows-schedule button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  font: inherit;
+  font-size: 12px;
+}
+.flows-schedule button:hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+.flows-schedule button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  color: var(--foreground);
+}
+.flows-schedule button:focus-visible,
+.steady-offers button:focus-visible,
+.flows-told button:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+.flows-schedule input {
+  width: 84px;
+  color: var(--foreground);
+}
+.flows-say {
+  margin-top: 12px;
+}
+.flows-told,
+.flows-say .steady-working {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 8px 14px;
+  color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  font-size: 13px;
+}
+.flows-told button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .flows-page {
   height: 100%;
