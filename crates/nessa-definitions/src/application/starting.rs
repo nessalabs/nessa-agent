@@ -141,12 +141,11 @@ impl Definitions {
         &self,
         owner: &Owner,
         skill: &Exact,
-        path: Option<&str>,
+        path: &str,
     ) -> Result<Loaded, StartProblem> {
         let id = id(Kind::Skill, &skill.name);
         let kept = self.store().version(owner, &id, skill.version).await?;
         let files = kept.ok_or_else(damaged)?.files;
-        let path = path.unwrap_or(Kind::Skill.file());
         let others = files
             .iter()
             .map(|(other, _)| other)

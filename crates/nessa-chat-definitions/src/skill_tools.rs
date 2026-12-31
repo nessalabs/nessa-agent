@@ -6,6 +6,7 @@ use nessa_conversation::application::{
     LOAD_SKILL_TOOL,
 };
 use nessa_definitions::application::{Definitions, Loaded};
+use nessa_definitions::domain::Kind;
 use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
@@ -108,7 +109,9 @@ async fn answered(
     };
     let skill = exact(skill).ok_or_else(unavailable)?;
     let owner = owner_of(start);
-    let (text, others) = match definitions.load(&owner, &skill, path.as_deref()).await {
+    let main = Kind::Skill.file();
+    let path = path.as_deref().unwrap_or(main);
+    let (text, others) = match definitions.load(&owner, &skill, path).await {
         Ok(Loaded::File { text, others }) => (text, others),
         Ok(Loaded::NoSuchFile(files)) => {
             return Err(json!({
@@ -123,7 +126,7 @@ async fn answered(
         }
     };
     let mut told = vec![text];
-    if path.is_none() {
+    if path == main {
         if !others.is_empty() {
             told.push(format!(
                 "This skill has more files. Read one with {LOAD} and its path: {}",

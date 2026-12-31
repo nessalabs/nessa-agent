@@ -53,21 +53,21 @@ export default story(
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const load = {
+    const load = (path?: string) => ({
       do: "tool",
       title: "Load a skill",
       call: {
         server: "nessa-skills",
         tool: "load_skill",
-        arguments: { name: "review-changes" },
+        arguments: { name: "review-changes", path },
       },
-    }
+    })
     const told = await runTurn(
       after,
       world.agent("claude"),
       sessionId,
       "review this",
-      [load],
+      [load(), load("SKILL.md")],
       "${session.systemPrompt}",
       abort,
     )
@@ -88,8 +88,10 @@ export default story(
     const { version, turns, finished, turnsLoaded, toolCalls } = items[0]
     assert.deepEqual(
       { version, turns, finished, turnsLoaded, toolCalls },
-      { version: 1, turns: 1, finished: 1, turnsLoaded: 1, toolCalls: 1 },
+      { version: 1, turns: 1, finished: 1, turnsLoaded: 1, toolCalls: 2 },
     )
+    const [read] = (await after.definitions.listTurns(review)).items
+    assert.equal(read.loads, 2, "asking for SKILL.md by its path counts as well")
     const [turn] = (await after.definitions.listTurns(reviewer)).items
     assert.deepEqual([turn.sessionId, turn.outcome], [sessionId, "finished"])
 

@@ -568,16 +568,16 @@ async fn spec_defs_014_a_skill_is_read_in_its_version_with_its_other_files_named
                 .unwrap()
         }
     };
-    let Loaded::File { text, others } = load(1, None).await else {
+    let Loaded::File { text, others } = load(1, SKILL_FILE).await else {
         panic!("no instructions")
     };
     assert!(text.ends_with("one\n"));
     assert_eq!(others, ["notes/more.md"]);
-    let Loaded::File { text, .. } = load(2, Some("notes/more.md")).await else {
+    let Loaded::File { text, .. } = load(2, "notes/more.md").await else {
         panic!("no second file")
     };
     assert_eq!(text, "More two");
-    let missing = load(1, Some("../secret")).await;
+    let missing = load(1, "../secret").await;
     assert_eq!(
         missing,
         Loaded::NoSuchFile(vec![SKILL_FILE.into(), "notes/more.md".into()])
