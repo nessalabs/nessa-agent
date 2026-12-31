@@ -23,7 +23,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "b185a5298c40883fdd0e86771b98d2d63a06dfbc"
+sourceRevision: "46c0f96462ad96263645111c5a1b49ddb8e17eb2"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -44,7 +44,7 @@ model:
     Revoke: The person turns the permission off in System Settings.
     Close: The person closes the guide.
 modelCheck:
-  sourceRevision: "b185a5298c40883fdd0e86771b98d2d63a06dfbc"
+  sourceRevision: "46c0f96462ad96263645111c5a1b49ddb8e17eb2"
   checker: tlc-1.7.4
   date: 2026-12-31T06:01:16.886Z
   config: tla/services/host/permissions/PermissionGrantGuide.cfg
