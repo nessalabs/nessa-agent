@@ -72,6 +72,13 @@ test("[ONSCREEN-025|unit|limits-of-one-owner] the limits of what a card shows co
       "utf8",
     )
     assert.match(rust, /MAX_ROW_CHARS: usize = 33;/)
+    edit(path, "protocol/product/v1.json", ({ $defs }) => {
+      $defs.ScreenAction.properties.name.maxLength = 81
+      $defs.ScreenClicked.properties.name.maxLength = 81
+    })
+    assert.equal(generate(path, "generate-product-protocol").status, 0)
+    const host = readFileSync(join(path, "src-tauri/src/screen_limits.rs"), "utf8")
+    assert.match(host, /MAX_CLICK_NAME_CHARS: usize = 81;/)
     edit(
       path,
       "protocol/product/v1.json",

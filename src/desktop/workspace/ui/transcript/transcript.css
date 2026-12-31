@@ -33,6 +33,11 @@
   animation: workspace-fade-in var(--desktop-base) ease both;
 }
 
+.workspace-transcript-foot {
+  flex: none;
+  margin: -24px 0 -42px;
+}
+
 .workspace-transcript-inner [data-virtual-row] > [data-new] {
   animation: workspace-message-in var(--desktop-slow) var(--desktop-out) both;
 }
@@ -653,4 +658,8 @@
 
 .workspace-conversation .workspace-code {
   box-shadow: none;
+}
+
+.workspace-transcript-frame:has(.nessa-quote-pill) .workspace-jump {
+  visibility: hidden;
 }

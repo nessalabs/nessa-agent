@@ -1,8 +1,8 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use uuid::Uuid;
@@ -13,13 +13,16 @@ use crate::named_secrets::application::{
 
 #[derive(Clone)]
 pub struct DurableSecretAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableSecretAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 
     fn keep(&self, event: &SecretEvent) -> std::io::Result<()> {
@@ -104,13 +107,7 @@ impl DurableSecretAudit {
             "policies": event.policies,
             "initiator": initiator,
         });
-        create_directory(&self.directory)?;
-        let mut file = PrivateTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(file.as_file_mut(), &value)?;
-        file.as_file_mut().write_all(b"\n")?;
-        file.as_file().sync_all()?;
-        file.publish(&self.directory.join(format!("{id}.json")))?;
-        sync_directory(&self.directory)?;
+        self.audit.publish_json(&id, &value)?;
         let fact = Fact::new(fact);
         Run::here().raise(match failure {
             Some(failure) => fact.word("failure", failure),

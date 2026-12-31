@@ -1,15 +1,24 @@
 use super::super::{ConversationError, ConversationService};
 use super::tool_names::SCREEN_TOOLS;
 use crate::application::{
-    AgentToolSource, NotAsked, ScreenAsks, ScreenTurn, ScreenUseAuditRecord, ScreenUseOutcome,
+    AgentToolSource, NotAsked, ScreenAsks, ScreenClickRecord, ScreenTurn, ScreenUseAuditRecord,
+    ScreenUseOutcome,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::OwnerAsk;
-use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenField};
+use nessa_workspace_windows::{ClickFound, ScreenAction, ScreenAnswer, ScreenField};
 use std::{sync::Arc, time::Duration};
 
 pub const SCREEN_READ_TIMEOUT: Duration = Duration::from_secs(10);
 pub const SCREEN_TYPE_TIMEOUT: Duration = Duration::from_secs(30);
+pub const SCREEN_CLICK_TIMEOUT: Duration = Duration::from_secs(55);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ScreenUsed {
+    Field(ScreenField),
+    Shown,
+    Clicked(ClickFound),
+}
 
 #[derive(Debug)]
 pub enum ScreenUseError {
@@ -17,6 +26,11 @@ pub enum ScreenUseError {
     Refused(&'static str),
     Unsure,
     NotSureShown,
+    NotClicked {
+        code: &'static str,
+        found: ClickFound,
+    },
+    NotSureClicked,
 }
 
 impl ConversationService {
@@ -60,7 +74,7 @@ impl ConversationService {
         admitted: &AgentToolSource,
         call: &str,
         action: ScreenAction,
-    ) -> Result<Option<ScreenField>, ScreenUseError> {
+    ) -> Result<ScreenUsed, ScreenUseError> {
         let audit = self.inner.tools.screen_use_audit.clone();
         let audit = audit.ok_or(ScreenUseError::Conversation(ConversationError::Audit))?;
         let asks = &self.inner.tools.screen_asks;
@@ -68,6 +82,7 @@ impl ConversationService {
         let timeout = match &action {
             ScreenAction::Read | ScreenAction::Show { .. } => SCREEN_READ_TIMEOUT,
             ScreenAction::Type { .. } => SCREEN_TYPE_TIMEOUT,
+            ScreenAction::Click(_) => SCREEN_CLICK_TIMEOUT,
         };
         let turn = ScreenTurn {
             conversation: admitted.conversation().clone(),
@@ -83,42 +98,83 @@ impl ConversationService {
             app: offered.map_or_else(String::new, |screen| screen.app),
             action: action.name(),
             letters,
+            click: match &action {
+                ScreenAction::Click(click) => Some(ScreenClickRecord {
+                    name: click.name().into(),
+                    reason: click.reason().into(),
+                    kind: click.kind(),
+                    found: None,
+                }),
+                _ => None,
+            },
             outcome: ScreenUseOutcome::Requested,
         };
         audit
             .record(record.clone())
             .await
             .map_err(ScreenUseError::Conversation)?;
-        let types = matches!(action, ScreenAction::Type { .. });
-        let shows = matches!(action, ScreenAction::Show { .. });
+        let wants = action.name();
+        let changes = matches!(action, ScreenAction::Type { .. } | ScreenAction::Click(_));
         let lost = match &action {
             ScreenAction::Type { .. } => (Err(ScreenUseError::Unsure), "unsure"),
             ScreenAction::Read => (Err(ScreenUseError::Refused("app_silent")), "app_silent"),
             ScreenAction::Show { .. } => (Err(ScreenUseError::NotSureShown), "not_shown"),
+            ScreenAction::Click(_) => (Err(ScreenUseError::NotSureClicked), "unsure"),
         };
         let (done, code) = match asks.ask(&turn, action) {
             Err(NotAsked::Gone) => (Err(ScreenUseError::Refused("over")), "over"),
             Err(NotAsked::Busy) => (Err(ScreenUseError::Refused("busy")), "busy"),
             Ok(answer) => match nessa_timer::clock::timeout(timeout, answer).await {
-                Ok(Ok(ScreenAnswer::Read(field))) if !types && !shows => (Ok(Some(field)), ""),
-                Ok(Ok(ScreenAnswer::Typed(field))) if types => (Ok(Some(field)), ""),
-                Ok(Ok(ScreenAnswer::Shown)) if shows => (Ok(None), ""),
-                Ok(Ok(ScreenAnswer::Refused { code })) => {
-                    (Err(ScreenUseError::Refused(code)), code)
+                Ok(Ok(answer)) => {
+                    let was_found = answer.found().cloned();
+                    if let (Some(click), Some(found)) = (&mut record.click, was_found) {
+                        click.found = Some(found);
+                    }
+                    match answer {
+                        ScreenAnswer::Read(field) if wants == "read" => {
+                            (Ok(ScreenUsed::Field(field)), "")
+                        }
+                        ScreenAnswer::Typed(field) if wants == "type" => {
+                            (Ok(ScreenUsed::Field(field)), "")
+                        }
+                        ScreenAnswer::Shown if wants == "show" => (Ok(ScreenUsed::Shown), ""),
+                        ScreenAnswer::Clicked(found) if wants == "click" => {
+                            (Ok(ScreenUsed::Clicked(found)), "")
+                        }
+                        ScreenAnswer::Refused { code, found } => match found {
+                            Some(found) if wants == "click" => {
+                                (Err(ScreenUseError::NotClicked { code, found }), code)
+                            }
+                            _ => (Err(ScreenUseError::Refused(code)), code),
+                        },
+                        _ => lost,
+                    }
                 }
                 _ => lost,
             },
         };
         record.outcome = match &done {
             Ok(_) => ScreenUseOutcome::Done,
-            Err(ScreenUseError::Unsure | ScreenUseError::NotSureShown) => {
-                ScreenUseOutcome::Unconfirmed { code: code.into() }
-            }
+            Err(
+                ScreenUseError::Unsure
+                | ScreenUseError::NotSureShown
+                | ScreenUseError::NotSureClicked,
+            ) => ScreenUseOutcome::Unconfirmed { code: code.into() },
             Err(_) => ScreenUseOutcome::Refused { code: code.into() },
         };
         match audit.record(record).await {
-            Err(_) if types && !matches!(done, Err(ScreenUseError::Refused(_))) => {
-                Err(ScreenUseError::Unsure)
+            Err(_)
+                if changes
+                    && !matches!(
+                        done,
+                        Err(ScreenUseError::Refused(_) | ScreenUseError::NotClicked { .. })
+                    ) =>
+            {
+                Err(if wants == "click" {
+                    ScreenUseError::NotSureClicked
+                } else {
+                    ScreenUseError::Unsure
+                })
             }
             Err(error) => Err(ScreenUseError::Conversation(error)),
             Ok(()) => done,

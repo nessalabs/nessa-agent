@@ -13,3 +13,4 @@ export {
   type DesktopIconProviderProps,
 } from "./icon-provider"
 export { DesktopIconFamilyProvider, iconFamilyDrawings } from "./icon-families"
+export { agentCursor } from "./agent-cursor"

@@ -255,6 +255,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "sessions.getSetup": {
+    "readOnly": true,
+    "destructive": false
+  },
   "sessions.getWork": {
     "readOnly": true,
     "destructive": false

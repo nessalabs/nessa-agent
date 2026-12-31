@@ -1349,6 +1349,18 @@
     "note": "When each timer ends is in the store, and the alarms are only set from it. A new leader reads the running timers and sets them again, and one that ended meanwhile rings then. A ring is taken in the store once."
   },
   {
+    "id": "A58",
+    "item": "Which worktrees are being set up now (in memory, `Setups.running`)",
+    "sites": ["crates/nessa-away/src/application/setups.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. How far a setup is stands in its own kept file; one that was running when Nessa stopped reads as failed at the next start. See design/features/gateway/worktree-setup.md."
+  },
+  {
     "id": "B26",
     "item": "Reading the `PATH` of the first login-shell capture (`StartupSearchPath`)",
     "sites": ["crates/nessa-server/src/composition/startup_capture.rs"],

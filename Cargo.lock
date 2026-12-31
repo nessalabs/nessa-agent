@@ -4654,6 +4654,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-handover-core",
  "nessa-local-storage",
+ "nessa-processes",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-session-store",
@@ -6625,6 +6626,8 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",

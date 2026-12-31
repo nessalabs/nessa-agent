@@ -34,7 +34,7 @@ function phone() {
   }
   const seen = () =>
     [faces.outside, faces.left, faces.right].map((face) => face && shown.get(face))
-  return { painter, paint, seen }
+  return { painter, paint, seen, faces }
 }
 
 it("[SIMVIEW-014|test|keeps-its-picture] shows no fade while the phone bends, neither of the screen that goes out nor of the one that comes on", () => {
@@ -84,4 +84,23 @@ it("[SIMVIEW-014|test|keeps-its-picture] shows a dark screen after a moment also
     paint("outside", light)
     expect(seen()[0]).toBe(light)
   }
+})
+
+it("[SIMVIEW-014|test|sharp] draws each half as large as it is seen, and again when that changes", () => {
+  const { painter, faces } = phone()
+  let wide = 134
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => wide)
+  vi.stubGlobal("devicePixelRatio", 2)
+  const from = lit(240)
+  from.width = 2_853
+  from.height = 2_007
+  painter.paint(from, "inside")
+  expect([faces.left?.width, faces.left?.height]).toEqual([268, 377])
+  wide = 402
+  painter.sized()
+  expect([faces.right?.width, faces.right?.height]).toEqual([804, 1_131])
+  wide = 2_000
+  painter.sized()
+  expect([faces.left?.width, faces.left?.height]).toEqual([1_427, 2_007])
+  vi.unstubAllGlobals()
 })

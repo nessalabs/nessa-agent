@@ -1,0 +1,104 @@
+.corner-view {
+  --corner-pad: 8px;
+  position: absolute;
+  z-index: 3;
+  right: calc(var(--workspace-dock-gutter) - var(--corner-pad));
+  bottom: calc(100% + 4px);
+  display: flex;
+  visibility: hidden;
+  flex-direction: column;
+  padding: 0 var(--corner-pad) var(--corner-pad);
+  border-radius: var(--desktop-radius-xl);
+  pointer-events: none;
+}
+
+.corner-view[data-shown] {
+  visibility: visible;
+  animation: corner-view-comes var(--desktop-slow) var(--desktop-out);
+  transform-origin: 100% 100%;
+}
+
+.corner-view::before {
+  position: absolute;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--popover) 88%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 32px rgb(0 0 0 / 22%);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  content: "";
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--desktop-fast) ease;
+}
+
+.corner-view-bar {
+  display: flex;
+  width: 0;
+  min-width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--desktop-fast) ease;
+}
+
+.corner-view-title {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  padding-inline-start: 4px;
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.corner-view-picture {
+  position: relative;
+  pointer-events: auto;
+}
+
+.corner-view-open {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  inset: 0;
+}
+
+.corner-view-open:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}
+
+.corner-view:is(:hover, :focus-within) {
+  pointer-events: auto;
+}
+
+.corner-view:is(:hover, :focus-within)::before,
+.corner-view:is(:hover, :focus-within) .corner-view-bar {
+  opacity: 1;
+}
+
+@keyframes corner-view-comes {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .corner-view[data-shown] {
+    animation-name: corner-view-fades;
+  }
+}
+
+@keyframes corner-view-fades {
+  from {
+    opacity: 0;
+  }
+}

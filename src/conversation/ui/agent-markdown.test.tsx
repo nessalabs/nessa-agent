@@ -154,6 +154,7 @@ const transcript = (
         statusLabel=""
         gatewayAvailable
         onOpenPaste={() => {}}
+        onOpenQuote={() => {}}
         onUsageLimitAutoContinue={async () => {}}
       />
     </ClockProvider>
@@ -168,7 +169,11 @@ const hosts: Record<string, () => ReactNode> = {
     />
   ),
   "a sent message": () => (
-    <MessageContentView content={textContent(reply)} onOpenPaste={() => {}} />
+    <MessageContentView
+      content={textContent(reply)}
+      onOpenPaste={() => {}}
+      onOpenQuote={() => {}}
+    />
   ),
 }
 

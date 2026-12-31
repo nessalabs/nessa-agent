@@ -47,6 +47,7 @@ import { LiveRow } from "./live-row"
 import { Message } from "./message"
 import { QuestionCard } from "./question-card"
 import { OwnerAsk } from "./owner-ask"
+import { SetupCard } from "./setup-card"
 import { WorkCard } from "./work-card"
 import {
   drawsNothing,
@@ -202,12 +203,14 @@ export const Transcript = memo(function Transcript({
   onHeadingVisible,
   jumpSlot = null,
   own = true,
+  footRoom = 0,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
   onHeadingVisible: (visible: boolean) => void
   jumpSlot?: HTMLElement | null
   own?: boolean
+  footRoom?: number
 }) {
   const dispatch = useWorkspaceDispatch()
   const transcript = useRememberedTranscript(sessionId)
@@ -864,6 +867,7 @@ export const Transcript = memo(function Transcript({
             />
           ) : null}
           {own && loaded ? <WorkCard sessionId={sessionId} /> : null}
+          {own && loaded ? <SetupCard sessionId={sessionId} /> : null}
           {(own ? (transcript?.questions ?? []) : []).map((question) => (
             <QuestionCard
               key={JSON.stringify([
@@ -896,6 +900,13 @@ export const Transcript = memo(function Transcript({
                 ),
               )
             : null}
+          {footRoom > 0 ? (
+            <div
+              className="workspace-transcript-foot"
+              style={{ height: footRoom }}
+              aria-hidden="true"
+            />
+          ) : null}
         </div>
         {own ? (
           <QuoteSelection key={sessionId} sessionId={sessionId} surface={scrollRef} />

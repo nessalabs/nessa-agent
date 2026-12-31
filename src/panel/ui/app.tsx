@@ -1,5 +1,4 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
-import { ComposerDeliveryMode } from "@nessa-ui/react/composer-queue"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
 import * as React from "react"
@@ -31,6 +30,7 @@ import {
   ConversationQueue,
   ConversationNotification,
   PermissionQuestion,
+  keepsWorking,
   usePermissionAsks,
   OpenNessa,
   Transcript,
@@ -40,6 +40,7 @@ import {
   textContent,
   toEditor,
   AgentMessageMarkdown,
+  writtenContent,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
@@ -61,12 +62,16 @@ import {
   stripOrder,
   tabClosed,
 } from "../application/messages-tab"
+import { keepsUnsent } from "../application/unsent-tab"
 import { tabAfter, tabAt } from "../application/tab-navigation"
 import { UpdateTab } from "./update-tab"
 import { MessagesTab } from "./messages-tab"
 import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
+import { useQuotes } from "./use-quotes"
+import { QuoteSheet } from "./quote-sheet"
+import { QuoteTile } from "./quote-tile"
 import { useFileAttachments } from "./use-file-attachments"
 import { useAttachmentUploads } from "./use-attachment-uploads"
 import { useFolderDrop } from "./use-folder-drop"
@@ -206,7 +211,7 @@ export function App({
     openPaste,
     focusComposer,
     submit,
-    ignoreHeldReturn,
+    takeReturn,
     changeContent,
     pressChip,
     pasteAttachment,
@@ -218,7 +223,13 @@ export function App({
       return true
     },
     attachments.draftSent,
+    modelValue && { ...modelValue, approvalMode: "ask" },
   )
+  const quotes = useQuotes(chat, focusComposer)
+  const closeSheets = () => {
+    closePaste()
+    quotes.close()
+  }
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
     moveMessages("leave")
@@ -256,7 +267,7 @@ export function App({
     refuse: attachments.refuse,
   })
   const showConversation = React.useEffectEvent((show: () => void) => {
-    closePaste()
+    closeSheets()
     update.setViewing(false)
     moveMessages("leave")
     show()
@@ -268,7 +279,7 @@ export function App({
     }),
   )
   const closeActiveTab = React.useEffectEvent(() => {
-    closePaste()
+    closeSheets()
     switch (tabClosed(update.viewing, messages)) {
       case "update":
         return update.close()
@@ -296,13 +307,13 @@ export function App({
   const showTab = React.useEffectEvent((id: string | undefined) => {
     if (id === undefined) return
     if (id === UPDATE_TAB_ID) {
-      closePaste()
+      closeSheets()
       moveMessages("leave")
       update.setViewing(true)
       return
     }
     if (id === MESSAGES_TAB_ID) {
-      closePaste()
+      closeSheets()
       update.setViewing(false)
       moveMessages("show")
       return
@@ -341,7 +352,7 @@ export function App({
   const sayRef = React.useRef(chat.sayBesideDraft)
   sayRef.current = chat.sayBesideDraft
   const handleSendAgain = React.useCallback(
-    (words: string) => sayRef.current(textContent(words)),
+    (words: string) => sayRef.current(writtenContent(words)),
     [],
   )
 
@@ -356,7 +367,10 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
-    ...(item.serverConversationId && waitsOnPerson(asks.get(item.serverConversationId))
+    loading: keepsWorking(item),
+    ...((item.serverConversationId &&
+      waitsOnPerson(asks.get(item.serverConversationId))) ||
+    keepsUnsent(item, chat.active.id)
       ? { badgeCount: 1 }
       : {}),
     icon: (
@@ -364,7 +378,7 @@ export function App({
         seed={item.id}
         hues={AGENT_HUES}
         ground={ground}
-        busy={item.phase !== "idle"}
+        busy={keepsWorking(item)}
         speed={2}
         className="size-5 rounded-full"
       />
@@ -470,7 +484,7 @@ export function App({
               value={selectedId}
               onValueChange={(id) => showTab(id)}
               onClose={(id) => {
-                closePaste()
+                closeSheets()
                 if (id === UPDATE_TAB_ID) {
                   update.close()
                   return
@@ -520,6 +534,8 @@ export function App({
                     statusLabel={session.statusLabel}
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
+                    onOpenQuote={quotes.openSent}
+                    onQuote={quotes.add}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -548,6 +564,15 @@ export function App({
                       </React.Suspense>
                     </SheetBody>
                   </Sheet>
+                )}
+                {!attachments.viewed && viewedPaste === null && quotes.passage && (
+                  <QuoteSheet
+                    passage={quotes.passage}
+                    onComment={quotes.comment}
+                    onRemove={quotes.removeViewed}
+                    onClose={quotes.close}
+                    onReturnFocus={focusComposer}
+                  />
                 )}
                 {!attachments.viewed &&
                   viewedPaste?.conversationId === chat.active.id && (
@@ -657,22 +682,19 @@ export function App({
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
             />
-            {generating && !asking && chat.active.remote?.capabilities.steer && (
-              <ComposerDeliveryMode
-                className="mb-2"
-                value={chat.deliveryMode}
-                onValueChange={chat.setDeliveryMode}
-                disabled={!!chat.active.controlPending}
-              />
-            )}
             <PillComposer
               key={`composer:${chat.active.id}`}
-              expandable={!asking && viewedPaste === null && attachments.viewed === null}
+              expandable={
+                !asking &&
+                viewedPaste === null &&
+                attachments.viewed === null &&
+                quotes.passage === undefined
+              }
               expanded={expanded}
               onExpandedChange={changeExpanded}
               generating={false}
               onSubmit={submit}
-              onKeyDownCapture={ignoreHeldReturn}
+              onKeyDownCapture={takeReturn}
             >
               <PermissionQuestion
                 asks={permissions}
@@ -700,6 +722,14 @@ export function App({
               />
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>
+                {quotes.quotes.map((quote) => (
+                  <QuoteTile
+                    key={quote.id}
+                    quote={quote}
+                    onOpen={() => quotes.open(quote.id)}
+                    onRemove={() => quotes.remove(quote.id)}
+                  />
+                ))}
                 {attachments.pendingFiles.map((file, index) => (
                   <span
                     key={index}

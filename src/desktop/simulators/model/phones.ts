@@ -83,3 +83,11 @@ export function phoneShown(
     phones[0]
   )
 }
+
+export const phoneToWatch = (
+  { phones, missing }: PhonesListed,
+  phoneId: string,
+): Phone | undefined =>
+  missing === "helper"
+    ? undefined
+    : phones.find((phone) => phone.phoneId === phoneId && phone.power === "on")

@@ -102,6 +102,22 @@ export {
 export {
   answerRuns,
   joinedByTurn,
+  joinsRunningAnswer,
+  contentQuotes,
+  writtenContent,
+  QUOTED_SELECTION_LIMITS,
+  quotableEnd,
+  quotedComment,
+  quotedCommentFits,
+  quotedMessageLine,
+  quotedMessageOf,
+  quotedMessageText,
+  quotedPassageOf,
+  quotedSelectionRefusal,
+  type QuotedPassage,
+  type QuotedSelection,
+  type QuotedSelectionRefusal,
+  type QuotePart,
   referencedContent,
   nudgeList,
   nudgeNames,
@@ -171,6 +187,13 @@ export {
   attachmentResourceUsage,
   type AttachmentResourceUsage,
 } from "./application/queries/attachment-resources"
+
+export { selectionPlace } from "./ui/selection-place"
+export { loadQuotePill } from "./ui/quote-selection"
+export type { QuotePillProps } from "./ui/quote-pill"
+export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
+
+export { keepsWorking } from "./application/queries/keeps-working"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 

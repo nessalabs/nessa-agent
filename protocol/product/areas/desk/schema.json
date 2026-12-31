@@ -753,8 +753,40 @@
     },
     "ScreenActionKind": {
       "type": "string",
-      "enum": ["read", "type", "show"],
-      "description": "Read the field, type in it, or show a card."
+      "enum": ["read", "type", "show", "click"],
+      "description": "Read the field, type in it, show a card, or click something."
+    },
+    "ScreenClickKind": {
+      "type": "string",
+      "enum": ["asked", "unsure", "changes"],
+      "description": "Whether a click plainly belongs to what the person asked and changes nothing, may not be what they want, or changes something. Nessa Panel may take it for more than the agent did, never for less."
+    },
+    "ScreenClickBy": {
+      "type": "string",
+      "enum": ["nessa", "time", "person"],
+      "description": "Whether a click was made at once, when the countdown ended, or because the person said yes."
+    },
+    "ScreenClicked": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The thing a click was for, as Nessa Panel found it.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "What is written on it. Text from another app."
+        },
+        "kind": {
+          "$ref": "#/$defs/ScreenClickKind",
+          "description": "What Nessa Panel took the click to be."
+        },
+        "by": {
+          "$ref": "#/$defs/ScreenClickBy",
+          "description": "Who set it off. Absent when it was not clicked."
+        }
+      },
+      "required": ["name", "kind"]
     },
     "ScreenAction": {
       "type": "object",
@@ -785,7 +817,7 @@
         },
         "at": {
           "$ref": "#/$defs/ScreenSpot",
-          "description": "For show: the spot the line is about. Absent points at nothing."
+          "description": "For show: the spot the line is about. Absent points at nothing. For click: where the thing is."
         },
         "copy": {
           "type": "string",
@@ -813,6 +845,22 @@
         "reply": {
           "$ref": "#/$defs/ScreenReply",
           "description": "For show: the person answers in their own words. Not with copy, marks or drawing."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "For click: what is written on the thing."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "For click: why this click serves what the person asked."
+        },
+        "clickKind": {
+          "$ref": "#/$defs/ScreenClickKind",
+          "description": "For click: what the agent takes it to be."
         }
       },
       "required": ["kind"]
@@ -1194,7 +1242,8 @@
           "description": "Its steps."
         },
         "guess": {
-          "$ref": "#/$defs/DrawnGuess"
+          "$ref": "#/$defs/DrawnGuess",
+          "description": "A line the person places before the drawing shows its answer. Absent asks nothing."
         }
       },
       "required": ["parts", "steps"]
@@ -1301,8 +1350,8 @@
     },
     "ScreenOutcome": {
       "type": "string",
-      "enum": ["read", "typed", "shown", "refused", "unsure"],
-      "description": "Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done."
+      "enum": ["read", "typed", "shown", "clicked", "refused", "unsure"],
+      "description": "Read it; typed the words, which the field shows; showed the card; clicked, which the app took; did nothing; or cannot say whether it was done."
     },
     "ScreenRefusal": {
       "type": "string",
@@ -1327,14 +1376,22 @@
         "clipboard_not_allowed",
         "clipboard_not_kept",
         "busy",
-        "over"
+        "over",
+        "nothing_there",
+        "other_name",
+        "other_app",
+        "moved",
+        "no_more_clicks",
+        "stopped",
+        "not_answered",
+        "not_shown"
       ],
-      "description": "Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over."
+      "description": "Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show."
     },
     "WindowAnswerScreenParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither.",
+      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. Any answer to a click carries what was found, if anything was.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -1360,6 +1417,10 @@
         "code": {
           "$ref": "#/$defs/ScreenRefusal",
           "description": "Why, for refused."
+        },
+        "click": {
+          "$ref": "#/$defs/ScreenClicked",
+          "description": "What was found, for a click."
         }
       },
       "required": ["requestId", "commandId", "outcome"]

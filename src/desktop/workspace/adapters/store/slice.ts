@@ -43,7 +43,7 @@ import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
 import type { KeptDraft } from "../../model/kept-draft"
 import type { ChatFate } from "../../model/session-lifecycle"
-import type { QuotedSelection } from "../../model/quoted-selections"
+import type { QuotedSelection } from "../../../../conversation"
 import type {
   DraftsRehomed,
   Initiator,
@@ -78,6 +78,7 @@ import type {
   ChangesMode,
   ChatViewRequest,
   FileTabs,
+  HiddenCompanion,
 } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as speech from "../../application/usecases/composer-speech"
@@ -124,6 +125,8 @@ const workspaceSlice = createSlice({
     openView: (state, { payload }: Payload<ChatViewRequest>) =>
       chatDetails.openView(state, payload),
     closeView: (state) => chatDetails.closeView(state),
+    companionHidden: (state, { payload }: Payload<HiddenCompanion>) =>
+      chatDetails.hideCompanion(state, payload),
     viewSideChatSet: (state, { payload }: Payload<{ shown: boolean }>) =>
       chatDetails.setViewSideChat(state, payload),
     viewSidebarSet: (state, { payload }: Payload<{ hidden: boolean }>) =>

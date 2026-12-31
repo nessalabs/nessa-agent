@@ -7,6 +7,7 @@ import "../styles.css"
 import {
   cardNow,
   cardSized,
+  clickOnCard,
   closeCard,
   copyFromCard,
   onCard,
@@ -31,6 +32,7 @@ const page = cardPage({
   copy: copyFromCard,
   step: stepOnCard,
   guess: guessOnCard,
+  click: clickOnCard,
   takeKeys: takeKeysOnCard,
   reply: replyOnCard,
   holdKeys: readAskKeys,

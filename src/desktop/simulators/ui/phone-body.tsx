@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from "react"
 import type { PictureSize } from "../application/ports"
+import { isLying } from "../model/held"
 import { hasHomeButton, isTablet, shapeOf, type Phone } from "../model/phones"
-
-const isLying = (roll: number) => Math.abs(roll) % 180 === 90
 
 export function PhoneBody({
   phone,

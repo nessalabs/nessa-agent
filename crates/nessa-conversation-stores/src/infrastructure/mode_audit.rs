@@ -5,12 +5,14 @@ use crate::application::{
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_conversation_core::selection::Cause;
-use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_local_storage::{
+    create_directory, open, publish_json_line_unsynced, sync_directory, OpenMode, PublishOutcome,
+};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -238,19 +240,17 @@ pub(super) fn commit_new(
         sync_directory(directory).map_err(|_| ConversationError::Audit)?;
         return Ok(false);
     }
-    let mut file = PrivateTempFile::new_in(directory).map_err(|_| ConversationError::Audit)?;
-    serde_json::to_writer(file.as_file_mut(), value).map_err(|_| ConversationError::Audit)?;
-    file.as_file_mut()
-        .write_all(b"\n")
-        .and_then(|_| file.as_file().sync_all())
-        .map_err(|_| ConversationError::Audit)?;
-    let published = file.publish(&destination);
-    let new = published.is_ok();
-    if let Err(error) = published {
-        if error.kind() != ErrorKind::AlreadyExists || !agrees(&destination, value)? {
-            return Err(ConversationError::Audit);
+    let new = match publish_json_line_unsynced(directory, &destination, value)
+        .map_err(|_| ConversationError::Audit)?
+    {
+        PublishOutcome::Published => true,
+        PublishOutcome::AlreadyExists => {
+            if !agrees(&destination, value)? {
+                return Err(ConversationError::Audit);
+            }
+            false
         }
-    }
+    };
     sync_directory(directory).map_err(|_| ConversationError::Audit)?;
     Ok(new)
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::conversation::domain::SetupTrouble;
 
 #[test]
 fn background_matches_both_current_provider_inputs_and_rejects_contradictions() {
@@ -50,7 +51,9 @@ fn background_matches_both_current_provider_inputs_and_rejects_contradictions() 
 fn background_identity_schema_and_domain_consume_the_product_contract() {
     let product: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let identity = &product["$defs"]["SessionTool"]["properties"]["backgroundTaskId"];
-    for tool in BackgroundTools::new().tools() {
+    let tools = BackgroundTools::new().tools();
+    let about_tasks = |tool: &&Value| tool["name"] != WAIT_FOR_SETUP;
+    for tool in tools.iter().filter(about_tasks) {
         let offered = &tool["inputSchema"]["properties"]["taskId"];
         for key in ["minLength", "maxLength", "pattern"] {
             assert_eq!(offered[key], identity[key]);
@@ -62,6 +65,40 @@ fn background_identity_schema_and_domain_consume_the_product_contract() {
     for invalid in ["", "a/b", "é", "a\n"] {
         assert!(BackgroundTaskId::new(invalid).is_err());
     }
+}
+
+#[test]
+fn spec_wtsetup_003_the_agent_waits() {
+    let commands = vec!["npm ci".to_owned()];
+    let trouble = SetupTrouble::DiskFull;
+    let said = "ENOSPC".to_owned();
+    for (stands, state) in [
+        (SetupStands::Asks, "none"),
+        (SetupStands::Running { at: 0 }, "running"),
+        (SetupStands::Done, "done"),
+        (
+            SetupStands::Failed {
+                at: 0,
+                trouble,
+                said,
+            },
+            "failed",
+        ),
+    ] {
+        let setup = ChatSetup {
+            commands: commands.clone(),
+            folder: None,
+            is_closed: false,
+            stands,
+        };
+        let shown = render_setup(Some(&setup));
+        assert_eq!(
+            (&shown["state"], &shown["commands"]),
+            (&json!(state), &json!(commands))
+        );
+        assert_eq!(shown["about"], json!(setup.told()));
+    }
+    assert_eq!(render_setup(None), json!({"state":"none"}));
 }
 
 #[test]

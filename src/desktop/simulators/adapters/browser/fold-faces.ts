@@ -10,9 +10,17 @@ export interface FacePainter {
   readonly paint: (from: HTMLCanvasElement, side: Side) => void
   readonly look: () => void
   readonly rest: (isAtRest: boolean) => void
+  readonly sized: () => void
 }
 
 const sampled = 16
+const leastDense = 2
+
+const sizeOn = (face: HTMLCanvasElement, width: number, height: number) => {
+  const dots = Math.max(leastDense, devicePixelRatio) * face.offsetWidth
+  const part = dots > 0 ? Math.min(1, dots / width) : 1
+  return { width: Math.round(width * part), height: Math.round(height * part) }
+}
 
 function copy(
   from: HTMLCanvasElement,
@@ -22,11 +30,13 @@ function copy(
 ) {
   const pen = to?.getContext("2d")
   if (!to || !pen) return
-  if (to.width !== width || to.height !== from.height) {
-    to.width = width
-    to.height = from.height
+  const size = sizeOn(to, width, from.height)
+  if (to.width !== size.width || to.height !== size.height) {
+    to.width = size.width
+    to.height = size.height
   }
-  pen.drawImage(from, left, 0, width, from.height, 0, 0, width, from.height)
+  pen.imageSmoothingQuality = "high"
+  pen.drawImage(from, left, 0, width, from.height, 0, 0, size.width, size.height)
 }
 
 function lightMeter() {
@@ -82,6 +92,9 @@ export function facePainter(faces: FoldFaces, elapsed: () => number): FacePainte
     paint,
     look: () => {
       if (latest && darkSince !== undefined) paint(latest.from, latest.side)
+    },
+    sized: () => {
+      if (latest && darkSince === undefined) show(latest.from, latest.side)
     },
     rest: (next) => {
       if (next === isAtRest) return

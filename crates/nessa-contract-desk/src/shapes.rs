@@ -545,6 +545,8 @@ pub enum ScreenActionKind {
     Type,
     #[serde(rename = "show")]
     Show,
+    #[serde(rename = "click")]
+    Click,
 }
 impl ScreenActionKind {
     pub fn as_str(self) -> &'static str {
@@ -552,8 +554,53 @@ impl ScreenActionKind {
             Self::Read => "read",
             Self::Type => "type",
             Self::Show => "show",
+            Self::Click => "click",
         }
     }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenClickKind {
+    #[serde(rename = "asked")]
+    Asked,
+    #[serde(rename = "unsure")]
+    Unsure,
+    #[serde(rename = "changes")]
+    Changes,
+}
+impl ScreenClickKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asked => "asked",
+            Self::Unsure => "unsure",
+            Self::Changes => "changes",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenClickBy {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "time")]
+    Time,
+    #[serde(rename = "person")]
+    Person,
+}
+impl ScreenClickBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Time => "time",
+            Self::Person => "person",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenClicked {
+    pub name: String,
+    pub kind: ScreenClickKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<ScreenClickBy>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -577,6 +624,12 @@ pub struct ScreenAction {
     pub trips: Option<ScreenTrips>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<ScreenReply>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub click_kind: Option<ScreenClickKind>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LineLetters {
@@ -847,6 +900,8 @@ pub enum ScreenOutcome {
     Typed,
     #[serde(rename = "shown")]
     Shown,
+    #[serde(rename = "clicked")]
+    Clicked,
     #[serde(rename = "refused")]
     Refused,
     #[serde(rename = "unsure")]
@@ -858,6 +913,7 @@ impl ScreenOutcome {
             Self::Read => "read",
             Self::Typed => "typed",
             Self::Shown => "shown",
+            Self::Clicked => "clicked",
             Self::Refused => "refused",
             Self::Unsure => "unsure",
         }
@@ -907,6 +963,22 @@ pub enum ScreenRefusal {
     Busy,
     #[serde(rename = "over")]
     Over,
+    #[serde(rename = "nothing_there")]
+    NothingThere,
+    #[serde(rename = "other_name")]
+    OtherName,
+    #[serde(rename = "other_app")]
+    OtherApp,
+    #[serde(rename = "moved")]
+    Moved,
+    #[serde(rename = "no_more_clicks")]
+    NoMoreClicks,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "not_answered")]
+    NotAnswered,
+    #[serde(rename = "not_shown")]
+    NotShown,
 }
 impl ScreenRefusal {
     pub fn as_str(self) -> &'static str {
@@ -932,6 +1004,14 @@ impl ScreenRefusal {
             Self::ClipboardNotKept => "clipboard_not_kept",
             Self::Busy => "busy",
             Self::Over => "over",
+            Self::NothingThere => "nothing_there",
+            Self::OtherName => "other_name",
+            Self::OtherApp => "other_app",
+            Self::Moved => "moved",
+            Self::NoMoreClicks => "no_more_clicks",
+            Self::Stopped => "stopped",
+            Self::NotAnswered => "not_answered",
+            Self::NotShown => "not_shown",
         }
     }
 }
@@ -945,6 +1025,8 @@ pub struct WindowAnswerScreenParams {
     pub field: Option<ScreenField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ScreenRefusal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub click: Option<ScreenClicked>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

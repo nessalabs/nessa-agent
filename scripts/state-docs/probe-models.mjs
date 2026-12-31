@@ -95,6 +95,7 @@ import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
+import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
@@ -181,6 +182,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
 import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
+import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as messageEdit } from "./probes/message-edit.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
@@ -318,6 +320,7 @@ const probes = [
   ...ownCopies,
   ...placeByItself,
   ...sharedFiles,
+  ...worktreeSetup,
   ...chatWork,
   ...chatBaseChoice,
   ...chatWorkCard,
@@ -405,6 +408,7 @@ const probes = [
   ...decisionSettlement,
   ...agentView,
   ...typeWhereAsked,
+  ...clickWhenAsked,
   ...viewTimer,
   ...messageEdit,
   ...decisionExplain,

@@ -625,6 +625,13 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: [],
   },
   "worktrees.setSettings": { changes: true, repeat: "once", requestId: true, errors: [] },
+  "worktrees.listSetups": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "worktrees.setSetup": { changes: true, repeat: "once", requestId: true, errors: [] },
   "machineFolders.listPlaces": {
     changes: false,
     repeat: "safe",

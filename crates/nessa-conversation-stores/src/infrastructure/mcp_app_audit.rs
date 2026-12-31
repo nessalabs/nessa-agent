@@ -5,13 +5,16 @@ use crate::application::{
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_local_storage::{
+    create_directory, open, publish_private_bytes_unsynced, sync_directory, OpenMode,
+    PublishOutcome,
+};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{self, ErrorKind, Read, Write},
+    io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -136,8 +139,9 @@ fn fact(record: &McpAppAuditRecord) -> Fact {
 }
 
 fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, ConversationError> {
-    let bytes = serde_json::to_vec(value).map_err(|_| ConversationError::Audit)?;
-    if bytes.len() + 1 > MAX_RECORD_BYTES {
+    let mut bytes = serde_json::to_vec(value).map_err(|_| ConversationError::Audit)?;
+    bytes.push(b'\n');
+    if bytes.len() > MAX_RECORD_BYTES {
         tracing::error!(record = %id, "an MCP App record is larger than any this stores");
         return Err(ConversationError::Audit);
     }
@@ -146,27 +150,24 @@ fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, Conversation
         sync_directory(directory).map_err(audit("sync a directory"))?;
         return Ok(false);
     }
-    let mut file = PrivateTempFile::new_in(directory).map_err(audit("open a record"))?;
-    file.as_file_mut()
-        .write_all(&bytes)
-        .and_then(|_| file.as_file_mut().write_all(b"\n"))
-        .and_then(|_| file.as_file().sync_all())
-        .map_err(audit("write a record"))?;
-    if let Err(error) = file.publish(&destination) {
-        if error.kind() != ErrorKind::AlreadyExists {
+    match publish_private_bytes_unsynced(directory, &destination, &bytes) {
+        Ok(PublishOutcome::Published) => {}
+        Ok(PublishOutcome::AlreadyExists) => {
+            return match stored_evidence(&destination, value, id)? {
+                Stored::Agrees => {
+                    sync_directory(directory).map_err(audit("sync a directory"))?;
+                    Ok(false)
+                }
+                Stored::Absent => {
+                    tracing::error!(record = %id, "an MCP App record published first is gone");
+                    Err(ConversationError::Audit)
+                }
+            };
+        }
+        Err(error) => {
             tracing::error!(record = %id, %error, "could not publish an MCP App record");
             return Err(ConversationError::Audit);
         }
-        return match stored_evidence(&destination, value, id)? {
-            Stored::Agrees => {
-                sync_directory(directory).map_err(audit("sync a directory"))?;
-                Ok(false)
-            }
-            Stored::Absent => {
-                tracing::error!(record = %id, "an MCP App record published first is gone");
-                Err(ConversationError::Audit)
-            }
-        };
     }
     sync_directory(directory).map_err(audit("sync a directory"))?;
     Ok(true)

@@ -2509,7 +2509,7 @@ async fn conversations(
         Some(machines) => environment.with_other_machines(machines),
         None => environment,
     };
-    let environment = match working_copies {
+    let environment = match working_copies.clone() {
         Some(copies) => environment.with_working_copies(copies),
         None => environment,
     };
@@ -2689,6 +2689,10 @@ async fn conversations(
         Some(sandboxes) => sandboxes.background(background_runner),
         None => background_runner,
     };
+    #[cfg(unix)]
+    if let Some(copies) = &working_copies {
+        copies.runs_with(background_runner.clone());
+    }
     let evaluator = CedarToolPolicyEvaluator::new()
         .map_err(|_| RunError::Agent("the tool policy bundle does not validate".into()))?;
     let drive_audit =

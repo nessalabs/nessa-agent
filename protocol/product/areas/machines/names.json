@@ -1147,6 +1147,18 @@
       "client": "machines.setWorktreeSettings",
       "permission": "machines.manage",
       "right": "machines.change.everywhere"
+    },
+    "worktrees.listSetups": {
+      "area": "machines",
+      "client": "machines.listWorktreeSetups",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "worktrees.setSetup": {
+      "area": "machines",
+      "client": "machines.setWorktreeSetup",
+      "permission": "machines.manage",
+      "right": null
     }
   },
   "events": {

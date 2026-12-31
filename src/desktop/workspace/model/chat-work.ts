@@ -17,6 +17,7 @@ export type WorkObstacle =
   | "branch-in-use"
   | "branch-moving"
   | "project-unfinished"
+  | "being-set-up"
   | "at-work"
   | "not-taken"
   | "unconfirmed"

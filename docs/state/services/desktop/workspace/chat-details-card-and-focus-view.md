@@ -81,6 +81,26 @@ stateDiagram-v2
     WasClosed --> [*]: close, Back to the chat
 ```
 
+A phone that stands beside a chat is also shown small in that chat while no
+view is open. The same state holds which of those the person hid
+(`hidden`, by chat and companion):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Small: it stands beside the chat
+    Small --> Hidden: Hide
+    Small --> View: Open beside the chat
+    Hidden --> View: its button
+    View --> Small: close
+    Small --> [*]: the companion goes
+    Hidden --> [*]: the chat leaves the window
+```
+
+Hiding never closes the companion. Opening its view forgets that it was
+hidden, and so does the chat leaving the window. When it may show is
+SIMVIEW-019 and SIMVIEW-020 in
+[the simulator screen](../../../../../design/features/desktop/simulator-screen.md).
+
 `pane.tsx` keeps no `useState` for either. The pane, the header button and the
 ⌥⌘I shortcut all read the store and dispatch to it (`openView(view)`,
 `closeView()`). The sidebar's hidden flag and the changes view's mode belong

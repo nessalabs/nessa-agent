@@ -3330,6 +3330,90 @@ export interface SessionsStartFreshParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
+/** How far the session's own worktree is with getting ready. Read each time. */
+export interface SessionsGetSetupParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+}
+/** Allow or refuse the commands that get a repository's worktrees ready. The answer holds for the whole repository. A yes holds for worktrees made after it, and for these commands only. */
+export interface SessionsAnswerSetupParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The commands the person was shown. When the repository needs others by now, nothing is kept. */
+  commands: string[]
+  /** Whether they may run. */
+  allows: boolean
+}
+/** Get the session's own worktree ready again after that failed. */
+export interface SessionsRetrySetupParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Close what is said about the setup that failed. Nothing runs. */
+export interface SessionsCloseSetupParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** asks: a person has to allow the commands first. Nothing runs by itself after done or failed. */
+export const SessionWorktreeSetupState = {
+  Asks: "asks",
+  Running: "running",
+  Done: "done",
+  Failed: "failed",
+} as const
+export type SessionWorktreeSetupState =
+  (typeof SessionWorktreeSetupState)[keyof typeof SessionWorktreeSetupState]
+/** Why a command failed. lock_file_old: the lock file doesn't fit the packages the project asks for. nessa_stopped: the gateway stopped while it ran. */
+export const SessionWorktreeSetupCause = {
+  ToolMissing: "tool_missing",
+  LockFileOld: "lock_file_old",
+  NoNetwork: "no_network",
+  DiskFull: "disk_full",
+  TookTooLong: "took_too_long",
+  NessaStopped: "nessa_stopped",
+  Unknown: "unknown",
+} as const
+export type SessionWorktreeSetupCause =
+  (typeof SessionWorktreeSetupCause)[keyof typeof SessionWorktreeSetupCause]
+/** How far a worktree is with getting ready. */
+export interface SessionWorktreeSetup {
+  state: SessionWorktreeSetupState
+  /** What runs, one after the other. */
+  commands: string[]
+  /** Which command runs or failed. Present while running and when failed. */
+  step?: number
+  /** Present when failed. */
+  cause?: SessionWorktreeSetupCause
+  /** The end of what the command that failed said. Present when failed and it said something. */
+  said?: string
+}
+/** How far the session's own worktree is. */
+export interface SessionsGetSetupResult {
+  /** Absent when the session has no worktree of its own on this machine, when nothing is known to get ready, or when a person said no. */
+  setup?: SessionWorktreeSetup
+}
+/** What became of it. Only done changed something. other_commands: the repository needs other commands than the ones answered. turned_off: these commands are not allowed any more. */
+export const SessionWorktreeSetupOutcome = {
+  Done: "done",
+  NothingToAsk: "nothing_to_ask",
+  OtherCommands: "other_commands",
+  NotFailed: "not_failed",
+  TurnedOff: "turned_off",
+} as const
+export type SessionWorktreeSetupOutcome =
+  (typeof SessionWorktreeSetupOutcome)[keyof typeof SessionWorktreeSetupOutcome]
+/** What became of it. */
+export interface SessionsSetupResult {
+  /** The requestId of the command. */
+  requestId: string
+  outcome: SessionWorktreeSetupOutcome
+}
 /** Where the work of a session that has a worktree of its own stands. Read from Git each time. */
 export interface SessionsGetWorkParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
@@ -3363,7 +3447,7 @@ export interface SessionsGetWorkResult {
   /** Absent when the session has no worktree of its own on this machine. */
   work?: SessionWorkStanding
 }
-/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. */
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready. */
 export const SessionWorkOutcome = {
   Done: "done",
   NothingNew: "nothing_new",
@@ -3379,6 +3463,7 @@ export const SessionWorkOutcome = {
   BranchInUse: "branch_in_use",
   BranchMoving: "branch_moving",
   ProjectUnfinished: "project_unfinished",
+  BeingSetUp: "being_set_up",
 } as const
 export type SessionWorkOutcome =
   (typeof SessionWorkOutcome)[keyof typeof SessionWorkOutcome]

@@ -1,12 +1,11 @@
 use std::{
-    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::{PrivateAuditDir, PublishOutcome};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -19,18 +18,21 @@ use crate::nessa_cloud::domain::CloudAccount;
 const RECORD_ID: &str = "recordId";
 const OBSERVED_AT: &str = "observedAtMs";
 
+#[derive(Clone)]
 pub struct DurableNessaCloudAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableNessaCloudAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 
     fn write_sync(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
-        create_directory(&self.directory).map_err(|_| AuditUnavailable)?;
         let told = serialize_record(record);
         let name = format!(
             "nessa-cloud-{}-{}",
@@ -41,30 +43,31 @@ impl DurableNessaCloudAudit {
         let digest = hex::encode(Sha256::digest(content));
         let other_name = format!("{name}-{}", &digest[..16]);
         for record_id in [name, other_name] {
-            let path = self.directory.join(format!("{record_id}.json"));
-            let is_told = match self.publishes(&path, &record_id, &told) {
-                Ok(()) => true,
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => is_told_in(&path, &told)?,
-                Err(_) => return Err(AuditUnavailable),
+            let path = self
+                .audit
+                .record_path(&record_id)
+                .map_err(|_| AuditUnavailable)?;
+            let is_told = match self
+                .publishes(&record_id, &told)
+                .map_err(|_| AuditUnavailable)?
+            {
+                PublishOutcome::Published => true,
+                PublishOutcome::AlreadyExists => is_told_in(&path, &told)?,
             };
             if is_told {
-                return sync_directory(&self.directory).map_err(|_| AuditUnavailable);
+                return self.audit.sync().map_err(|_| AuditUnavailable);
             }
         }
         Err(AuditUnavailable)
     }
 
-    fn publishes(&self, path: &Path, record_id: &str, told: &Value) -> std::io::Result<()> {
+    fn publishes(&self, record_id: &str, told: &Value) -> std::io::Result<PublishOutcome> {
         let mut value = told.clone();
         if let Value::Object(fields) = &mut value {
             fields.insert(RECORD_ID.into(), json!(record_id));
             fields.insert(OBSERVED_AT.into(), json!(self.clock.unix_milliseconds()));
         }
-        let mut file = PrivateTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(file.as_file_mut(), &value)?;
-        file.as_file_mut().write_all(b"\n")?;
-        file.as_file().sync_all()?;
-        file.publish(path)
+        self.audit.publish_json_unsynced(record_id, &value)
     }
 }
 
@@ -81,7 +84,7 @@ fn is_told_in(path: &Path, told: &Value) -> Result<bool, AuditUnavailable> {
 #[async_trait]
 impl CloudAudit for DurableNessaCloudAudit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
-        let writer = Self::new(self.directory.clone(), self.clock.clone());
+        let writer = self.clone();
         let written = record.clone();
         nessa_telemetry::blocking(move || writer.write_sync(&written))
             .await

@@ -11,12 +11,20 @@ interface Screen {
   keysHeld?: boolean
 }
 
+interface Thing {
+  name: string
+  kind: "asked" | "unsure" | "changes"
+}
+
 type AskWindow = Window & {
   __fakeHostHold: (phase: string, seen?: boolean) => number
   __fakeHostAsk: { barDone: number; notSent: number }
   __fakeHostScreen: (field: Screen | null) => void
   __fakeHostScreenNow: () => { text: string | null; turns: number }
   __fakeHostOtherApp: () => void
+  __fakeHostThing: (thing: Thing | null) => void
+  __fakeHostClicked: () => number
+  __fakeHostClickEnds: (by: "time") => void
   __fakeHostCard: {
     copied: string | null
     hasKeys: boolean
@@ -35,6 +43,15 @@ export const showField = (panel: Page, field: Screen | null) =>
 
 export const fieldNow = (panel: Page) =>
   panel.evaluate(() => (window as unknown as AskWindow).__fakeHostScreenNow())
+
+export const showThing = (panel: Page, thing: Thing | null) =>
+  panel.evaluate((next) => (window as unknown as AskWindow).__fakeHostThing(next), thing)
+
+export const clicksMade = (panel: Page) =>
+  panel.evaluate(() => (window as unknown as AskWindow).__fakeHostClicked())
+
+export const countdownEnds = (panel: Page) =>
+  panel.evaluate(() => (window as unknown as AskWindow).__fakeHostClickEnds("time"))
 
 export const cardPlace = (card: Page) =>
   card.evaluate(() => {

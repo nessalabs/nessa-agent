@@ -17,7 +17,19 @@ export interface CardReply {
   readonly longest: number
 }
 
+export interface CardClick {
+  readonly kind: "click"
+  readonly app: string
+  readonly name: string
+  readonly reason: string
+  readonly count: {
+    readonly seconds: number | null
+    readonly keys: "soon" | "taken" | "none"
+  }
+}
+
 export type CardFace =
+  | CardClick
   | {
       readonly kind: "line"
       readonly text: string
@@ -80,6 +92,7 @@ export interface CardPageHost {
   copy(number: number): Promise<void>
   step(number: number, to: "next" | "back"): Promise<void>
   guess(number: number, at: number): Promise<void>
+  click(number: number, isYes: boolean): Promise<void>
   takeKeys(number: number): Promise<boolean>
   reply(number: number, words: string): Promise<void>
   holdKeys(): Promise<string | null>
@@ -183,6 +196,8 @@ export function cardPage(host: CardPageHost) {
       void host.step(number, to).catch(wrong("change its step")),
     guess: (number: number, at: number) =>
       void host.guess(number, at).catch(wrong("take the guess")),
+    click: (number: number, isYes: boolean) =>
+      void host.click(number, isYes).catch(wrong("take the answer to a click")),
     takeKeys: (number: number): Promise<boolean> =>
       host.takeKeys(number).catch((error: unknown) => {
         wrong("take the keyboard")(error)

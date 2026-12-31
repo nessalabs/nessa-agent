@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
-import { QUOTED_SELECTION_LIMITS } from "../../model/quoted-selections"
+import { QUOTED_SELECTION_LIMITS } from "../../../../conversation"
 import { emptyTranscript } from "../../model/transcript"
 import { makeDesktopStore, type DesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"

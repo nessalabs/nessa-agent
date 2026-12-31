@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 import { Provider } from "react-redux"
-import { textContent, Transcript } from "../../conversation"
+import { Transcript, writtenContent } from "../../conversation"
 import { makeStore } from "../../store"
 
 type Conversation = ComponentProps<typeof Transcript>["conversation"]
@@ -36,7 +36,7 @@ const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
       {
         id: "run:user",
         from: "user",
-        content: textContent(asked),
+        content: writtenContent(asked),
         turnId: "run",
         receipt: "delivered",
       },
@@ -66,6 +66,7 @@ export function ChatPreview(props: Chat) {
           gatewayAvailable
           agentName="Claude"
           onOpenPaste={() => {}}
+          onOpenQuote={() => {}}
           onSendAgain={() => {}}
         />
       </div>

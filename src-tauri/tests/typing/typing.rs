@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use super::application::{
     Copied, Field, Fields, Front, Mac, Now, Reading, Request, Typed, LATE_MS, SHOW_MS,
 };
-use super::domain::{around, shown, words, Cannot, Lines, Look, Shown, MOST_NAME, MOST_READ};
+use super::domain::{around, shown, words, Cannot, Lines, Look, Shown};
+use crate::clicking::application::Turns;
+use crate::clicking::domain::Kind;
+use crate::screen_limits::{MAX_CLICK_NAME_CHARS, MAX_FIELD_NAME_CHARS, MAX_READ_CHARS};
 
 const TICK_MS: u64 = 40;
 const APP: i32 = 7;
@@ -750,21 +753,31 @@ fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
         Cannot::ClipboardNotKept,
         Cannot::Busy,
         Cannot::Over,
+        Cannot::NothingThere,
+        Cannot::OtherName,
+        Cannot::OtherApp,
+        Cannot::Moved,
+        Cannot::NoMoreClicks,
+        Cannot::Stopped,
+        Cannot::NotAnswered,
+        Cannot::NotShown,
     ];
     let schema = include_str!("../../../protocol/product/areas/desk/schema.json");
     let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
     let codes: Vec<_> = all.iter().map(|cannot| cannot.code()).collect();
     let defs = &schema["$defs"];
     assert_eq!(defs["ScreenRefusal"]["enum"], serde_json::json!(codes));
+    let thing = &defs["ScreenClicked"]["properties"]["name"];
+    assert_eq!(thing["maxLength"], MAX_CLICK_NAME_CHARS);
     let field = &defs["ScreenField"]["properties"];
-    assert_eq!(field["app"]["maxLength"], MOST_NAME);
+    assert_eq!(field["app"]["maxLength"], MAX_FIELD_NAME_CHARS);
     for part in ["before", "selected", "after"] {
-        assert_eq!(field[part]["maxLength"], MOST_READ);
+        assert_eq!(field[part]["maxLength"], MAX_READ_CHARS);
     }
     let sent = include_str!("../../../protocol/product/areas/sessions/schema.json");
     let sent: serde_json::Value = serde_json::from_str(sent).unwrap();
     let app = &sent["$defs"]["SessionScreen"]["properties"]["app"];
-    assert_eq!(app["maxLength"], MOST_NAME);
+    assert_eq!(app["maxLength"], MAX_FIELD_NAME_CHARS);
 }
 
 #[test]
@@ -810,4 +823,21 @@ fn spec_onscreen_012_an_answer_gets_the_field_of_the_turn_that_asked() {
     at.fields.carry("answer", "answer");
     at.fields.carry("answer", "turn");
     assert!(at.fields.read("turn").is_ok());
+}
+
+#[test]
+fn spec_onscreen_028_a_click_counts_for_the_whole_ask() {
+    let at = desk(World::new("", 0..0));
+    let turns: &dyn Turns = at.fields.as_ref();
+    assert_eq!(turns.click_kind("turn", Kind::Asked), Ok(Kind::Asked));
+    assert_eq!(turns.click_kind("turn", Kind::Unsure), Ok(Kind::Unsure));
+    assert_eq!(turns.click_kind("turn", Kind::Changes), Ok(Kind::Changes));
+    assert_eq!(turns.click_kind("turn", Kind::Asked), Ok(Kind::Changes));
+    at.fields.carry("turn", "answer");
+    assert_eq!(turns.click_kind("turn", Kind::Asked), Err(Cannot::Over));
+    assert_eq!(turns.click_kind("answer", Kind::Asked), Ok(Kind::Changes));
+    turns.no_more_clicks("answer");
+    at.fields.carry("answer", "turn");
+    let refused = turns.click_kind("turn", Kind::Asked);
+    assert_eq!(refused, Err(Cannot::NoMoreClicks));
 }

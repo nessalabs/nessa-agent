@@ -205,6 +205,8 @@ export type AreaShapeName =
   | "VaultState"
   | "VaultStatus"
   | "WorktreeSettings"
+  | "WorktreeSetup"
+  | "WorktreesListSetupsResult"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
@@ -582,6 +584,10 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
   WorktreeSettings:
     '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
+  WorktreeSetup:
+    '{"type":["object"],"additionalProperties":false,"properties":{"folder":{"type":["string"],"minLength":1,"maxLength":4096},"commands":{"type":["array"],"minItems":1,"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":1000,"x-utf8MaxBytes":1000}},"isOn":{"type":["boolean"]}},"required":["folder","commands","isOn"]}',
+  WorktreesListSetupsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1000,"items":{"$ref":"WorktreeSetup"}},"truncated":{"type":["boolean"]}},"required":["items","truncated"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
@@ -684,6 +690,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "boxes.setProvider": ["CloudChoice"],
   "worktrees.getSettings": ["WorktreeSettings"],
   "worktrees.setSettings": ["WorktreeSettings"],
+  "worktrees.listSetups": ["WorktreesListSetupsResult"],
+  "worktrees.setSetup": ["WorktreeSetup"],
   "machineFolders.listPlaces": ["MachineFoldersListPlacesResult"],
   "machineFolders.list": ["MachineFoldersListResult"],
   "machineFolders.search": ["MachineFoldersSearchResult"],
