@@ -30,8 +30,10 @@ export default story(
     world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ people, world, abort }) => {
+    const served = world.gateway
+    assert.ok(served !== undefined)
     const put = (path: string, text: string) => {
-      const file = join(world.gateway.directory, "home", path)
+      const file = join(served.directory, "home", path)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
     }
