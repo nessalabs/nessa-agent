@@ -10,6 +10,7 @@ import {
   sampleReminders,
   windowReminders,
   type ReminderAnswer,
+  type ReminderFollower,
   type RemindersPort,
 } from "../../reminders"
 import { createToasts, ToastsProvider } from "../../toasts"
@@ -230,6 +231,24 @@ it("[CHATREMIND-006|test|cleared-while-asked-stays-open] keeps the chat's tab wh
     await settle()
   })
   expect(opened.hasTab()).toBe(true)
+  expect(opened.toasts.state().toasts).toEqual([])
+  await opened.end()
+})
+
+it("[CHATREMIND-007|test|put-off-elsewhere-takes-the-card] takes the card away when the reminder is put off in another window", async () => {
+  let follower: ReminderFollower | null = null
+  const opened = await windowWithAChat({
+    follow: (each) => (follower = each),
+    change: async () => ({ kind: "unknown" }),
+  })
+  const says = (revision: number, until: number | null) =>
+    act(async () => {
+      follower?.told("home", { revision, items: new Map([[opened.chat.id, until]]) })
+      await settle()
+    })
+  await says(1, 1)
+  expect(opened.toasts.state().toasts.map(({ title }) => title)).toEqual(["Reminder"])
+  await says(2, null)
   expect(opened.toasts.state().toasts).toEqual([])
   await opened.end()
 })

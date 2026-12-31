@@ -39,6 +39,7 @@ import { drawnConversation, leadOf } from "../adapters/store/project-tabs-root"
 import { openReminded, putChatAway } from "../adapters/store/set-aside-commands"
 
 const noticeKey = (sessionId: string) => `reminder:${sessionId}`
+const dueKey = (sessionId: string) => `reminder-due:${sessionId}`
 const chatName = (title: string | undefined) => title?.trim() || "New chat"
 
 function useSetAside(sessionId: string): (until: number | null) => Promise<void> {
@@ -200,14 +201,14 @@ function DueNotices() {
   const now = useNow(5_000)
   const told = useRef(new Map<string, number | null>())
   useEffect(() => {
-    if (inFront !== null && told.current.has(inFront)) resolve(noticeKey(inFront))
+    if (inFront !== null && told.current.has(inFront)) resolve(dueKey(inFront))
   }, [inFront, resolve])
   useEffect(() => {
     const due = new Set(dueNow(reminders, now))
     for (const sessionId of told.current.keys()) {
       if (due.has(sessionId)) continue
       told.current.delete(sessionId)
-      if (!reminders.has(sessionId)) resolve(noticeKey(sessionId))
+      resolve(dueKey(sessionId))
     }
     for (const sessionId of due) {
       const until = reminders.get(sessionId) ?? null
@@ -216,8 +217,9 @@ function DueNotices() {
       if (leadOf({ channels }, session.channelId) === sessionId) continue
       told.current.set(sessionId, until)
       resolve(noticeKey(sessionId))
+      resolve(dueKey(sessionId))
       raise({
-        key: noticeKey(sessionId),
+        key: dueKey(sessionId),
         mark: "timer",
         title: "Reminder",
         body: chatName(session.title),
@@ -225,7 +227,7 @@ function DueNotices() {
         action: {
           label: "Open",
           run: () => {
-            resolve(noticeKey(sessionId))
+            resolve(dueKey(sessionId))
             dispatch(openReminded(sessionId))
           },
         },

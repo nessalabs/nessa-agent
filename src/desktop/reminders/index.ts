@@ -8,6 +8,7 @@ export { useReminderPresets } from "./adapters/reminder-presets"
 export { windowReminders } from "./adapters/window-reminders"
 export type {
   ReminderAnswer,
+  ReminderFollower,
   RemindersPort,
   RemindersStore,
 } from "./application/reminders"
