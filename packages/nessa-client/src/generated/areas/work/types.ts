@@ -705,6 +705,7 @@ export const PluginRight = {
   SimulatorsChangeEverywhere: "simulators.change.everywhere",
   WorkflowsReadEverywhere: "workflows.read.everywhere",
   WorkflowsChangeEverywhere: "workflows.change.everywhere",
+  MessagesReadEverywhere: "messages.read.everywhere",
   Everything: "everything",
 } as const
 export type PluginRight = (typeof PluginRight)[keyof typeof PluginRight]
@@ -3848,6 +3849,7 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
     "workflows.read.everywhere",
     "workflows.change.everywhere",
   ],
+  "messages.read.everywhere": ["messages.read.everywhere"],
   everything: [
     "sessions.read",
     "sessions.change",
@@ -3890,6 +3892,7 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
     "simulators.change.everywhere",
     "workflows.read.everywhere",
     "workflows.change.everywhere",
+    "messages.read.everywhere",
     "everything",
   ],
 }
@@ -3922,6 +3925,7 @@ export const appRightsStartOff: readonly PluginRight[] = [
   "simulators.change.everywhere",
   "workflows.read.everywhere",
   "workflows.change.everywhere",
+  "messages.read.everywhere",
   "everything",
 ]
 export const maxIssueCountsProjects = 1024 as const

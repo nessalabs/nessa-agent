@@ -1,0 +1,88 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+
+const APPLES_FIRST_SECOND = 978_307_200
+
+const MESSAGES = `
+CREATE TABLE handle(ROWID INTEGER PRIMARY KEY, id TEXT NOT NULL, service TEXT NOT NULL);
+CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, guid TEXT UNIQUE NOT NULL, style INTEGER,
+  chat_identifier TEXT, service_name TEXT, display_name TEXT);
+CREATE TABLE message(ROWID INTEGER PRIMARY KEY, guid TEXT UNIQUE NOT NULL, text TEXT,
+  attributedBody BLOB, handle_id INTEGER DEFAULT 0, date INTEGER, is_from_me INTEGER DEFAULT 0,
+  is_read INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0,
+  associated_message_guid TEXT, associated_message_type INTEGER DEFAULT 0,
+  associated_message_emoji TEXT);
+CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER, message_date INTEGER DEFAULT 0,
+  PRIMARY KEY(chat_id, message_id));
+CREATE TABLE chat_handle_join(chat_id INTEGER, handle_id INTEGER, UNIQUE(chat_id, handle_id));
+CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, transfer_name TEXT);
+CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
+`
+
+const CONTACTS = `
+CREATE TABLE ZABCDRECORD(Z_PK INTEGER PRIMARY KEY, ZFIRSTNAME VARCHAR, ZLASTNAME VARCHAR,
+  ZNICKNAME VARCHAR, ZORGANIZATION VARCHAR);
+CREATE TABLE ZABCDPHONENUMBER(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZFULLNUMBER VARCHAR,
+  ZLABEL VARCHAR);
+CREATE TABLE ZABCDEMAILADDRESS(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZADDRESS VARCHAR,
+  ZLABEL VARCHAR);
+`
+
+export type MadeUpMessage = {
+  readonly id: string
+  readonly text: string
+  readonly at: Date
+  readonly fromMe?: boolean
+  readonly unread?: boolean
+}
+
+export function madeUpMac(
+  who: { readonly first: string; readonly last: string; readonly number: string },
+  said: readonly MadeUpMessage[],
+) {
+  const home = mkdtempSync(join(tmpdir(), "nessa-messages-"))
+  const made = (path: string, tables: string) => {
+    const file = join(home, path)
+    mkdirSync(dirname(file), { recursive: true })
+    const database = new DatabaseSync(file)
+    database.exec(tables)
+    return database
+  }
+  const book = made(
+    "Library/Application Support/AddressBook/AddressBook-v22.abcddb",
+    CONTACTS,
+  )
+  book
+    .prepare("insert into ZABCDRECORD(Z_PK, ZFIRSTNAME, ZLASTNAME) values(1, ?, ?)")
+    .run(who.first, who.last)
+  book
+    .prepare("insert into ZABCDPHONENUMBER(ZOWNER, ZFULLNUMBER) values(1, ?)")
+    .run(who.number)
+  book.close()
+
+  const messages = made("Library/Messages/chat.db", MESSAGES)
+  const talkId = `any;-;${who.number}`
+  messages.prepare("insert into handle values(1, ?, 'iMessage')").run(who.number)
+  messages
+    .prepare("insert into chat(ROWID, guid, style, chat_identifier) values(1, ?, 45, ?)")
+    .run(talkId, who.number)
+  messages.exec("insert into chat_handle_join values(1, 1)")
+  const say = messages.prepare(
+    "insert into message(ROWID, guid, text, handle_id, date, is_from_me, is_read) values(?, ?, ?, ?, ?, ?, ?)",
+  )
+  const joins = messages.prepare("insert into chat_message_join values(1, ?, ?)")
+  said.forEach(({ id, text, at, fromMe = false, unread = false }, index) => {
+    const date =
+      BigInt(Math.floor(at.getTime() / 1000) - APPLES_FIRST_SECOND) * 1_000_000_000n
+    say.run(index + 1, id, text, fromMe ? 0 : 1, date, fromMe ? 1 : 0, unread ? 0 : 1)
+    joins.run(index + 1, date)
+  })
+  messages.close()
+  return {
+    talkId,
+    env: { NESSA_MESSAGES_HOME: home },
+    remove: () => rmSync(home, { recursive: true, force: true }),
+  }
+}

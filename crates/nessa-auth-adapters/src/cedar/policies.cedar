@@ -32,6 +32,7 @@ permit (
         Nessa::Action::"copies.read",
         Nessa::Action::"issues.manage",
         Nessa::Action::"machines.manage",
+        Nessa::Action::"messages.manage",
         Nessa::Action::"organization.manage",
         Nessa::Action::"pages.publish",
         Nessa::Action::"pages.read",
@@ -78,6 +79,27 @@ when {
     resource has accountPerson &&
     principal != resource.accountPerson
 };
+
+@id("messages.their_person_only")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"messages.manage",
+    resource is Nessa::Resource
+)
+when {
+    resource has ownerMembershipId &&
+    principal.issuance != "app_issue" &&
+    principal.membershipId != resource.ownerMembershipId &&
+    !(resource has panelMembershipId && principal.membershipId == resource.panelMembershipId)
+};
+
+@id("messages.no_paired_device")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"messages.manage",
+    resource is Nessa::Resource
+)
+when { principal.issuance == "device_pairing" };
 
 @id("app_credential.owner_only")
 forbid (
@@ -157,7 +179,7 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     [
-        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
+        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "messages.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
         "agents.change", "agents.read",
         "artifacts.change", "artifacts.read", "docs.change",
         "docs.read", "issues.change", "issues.read", "machines.read",
@@ -214,7 +236,7 @@ forbid (
 when {
     context.path == "product" &&
     [
-        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
+        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "messages.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
     ].contains(context.action)
 };
 

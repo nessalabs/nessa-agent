@@ -419,6 +419,30 @@
           }
         }
       },
+      "messages.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
       "organization.manage": {
         "appliesTo": {
           "principalTypes": [

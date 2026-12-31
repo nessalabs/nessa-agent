@@ -1,0 +1,60 @@
+use std::{
+    env,
+    ffi::{c_char, c_int, CString},
+    io,
+    os::unix::ffi::OsStrExt,
+    ptr,
+};
+
+const FOR_ITSELF: &str = "NESSA_MESSAGES_FOR_ITSELF";
+
+extern "C" {
+    fn responsibility_spawnattrs_setdisclaim(
+        attributes: *mut libc::posix_spawnattr_t,
+        disclaim: c_int,
+    ) -> c_int;
+}
+
+pub(crate) fn answer_for_itself() -> Result<(), String> {
+    if env::var_os(FOR_ITSELF).is_some() {
+        return Ok(());
+    }
+    let own = env::current_exe().map_err(|error| error.to_string())?;
+    let program = CString::new(own.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
+    let kept =
+        env::vars_os().map(|(name, value)| [name.as_bytes(), b"=", value.as_bytes()].concat());
+    let mark = format!("{FOR_ITSELF}=1").into_bytes();
+    let variables = kept
+        .chain([mark])
+        .map(CString::new)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let mut environment: Vec<*mut c_char> = variables
+        .iter()
+        .map(|each| each.as_ptr().cast_mut())
+        .collect();
+    environment.push(ptr::null_mut());
+    let arguments = [program.as_ptr().cast_mut(), ptr::null_mut()];
+    let flags = libc::POSIX_SPAWN_SETEXEC as libc::c_short;
+    let failed = unsafe {
+        let mut attributes: libc::posix_spawnattr_t = ptr::null_mut();
+        [
+            libc::posix_spawnattr_init(&mut attributes),
+            libc::posix_spawnattr_setflags(&mut attributes, flags),
+            responsibility_spawnattrs_setdisclaim(&mut attributes, 1),
+        ]
+        .into_iter()
+        .find(|&failed| failed != 0)
+        .unwrap_or_else(|| {
+            libc::posix_spawn(
+                ptr::null_mut(),
+                program.as_ptr(),
+                ptr::null(),
+                &attributes,
+                arguments.as_ptr(),
+                environment.as_ptr(),
+            )
+        })
+    };
+    Err(io::Error::from_raw_os_error(failed).to_string())
+}

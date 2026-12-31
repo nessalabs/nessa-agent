@@ -594,5 +594,21 @@
   "simulators.cancelInstall": {
     "readOnly": false,
     "destructive": true
+  },
+  "messages.getAccess": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "messages.findPeople": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "messages.listTalks": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "messages.list": {
+    "readOnly": true,
+    "destructive": false
   }
 }

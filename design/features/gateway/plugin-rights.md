@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `voice`, `usage`, `agents`, `projects`, `workflows`, `simulators` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. `workflows` is the person's workflows and their runs. `simulators` is the iOS simulators of this Mac: which there are, what is on their screens, and using them. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `voice`, `usage`, `agents`, `projects`, `workflows`, `simulators`, `messages` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. `workflows` is the person's workflows and their runs. `simulators` is the iOS simulators of this Mac: which there are, what is on their screens, and using them. `messages` is the person's own text messages on this Mac, and who they are with. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -298,6 +298,8 @@ authorizes by, so it is never handed to that one.
   Required scenarios: plugin-runs-a-workflow, read-changes-nothing, change-is-critical
 - **APPRIGHT-021**: A plugin with `simulators.read.everywhere` sees which iOS simulators this Mac has and what is on the screen of one, also as a live picture, and changes none. One with `simulators.change.everywhere` also starts, stops and uses them; turning one on or off is recorded with the plugin's principal, and a refused change is journaled with the simulator it named.
   Required scenarios: read-changes-nothing, refused-change-names-simulator, plugin-uses-a-simulator
+- **APPRIGHT-022**: A plugin with `messages.read.everywhere` finds people, lists talks and reads the person's text messages on this computer. No other right gives any of it, except `everything` (APPRIGHT-013).
+  Required scenarios: plugin-reads-messages
 
 ## Verification
 
@@ -420,3 +422,7 @@ authorizes by, so it is never handed to that one.
   (refused-change-names-simulator); and eval story
   `verification/eval/desktop/stories/plugin-simulator.ts` over a running gateway
   (plugin-uses-a-simulator).
+- APPRIGHT-022: every row of `spec_appright_002_*` in
+  `crates/nessa-auth-adapters/src/cedar/policy_table_tests.rs`, and eval story
+  `verification/eval/desktop/stories/plugin-reads-messages.ts` over a running
+  gateway and made-up messages.

@@ -582,6 +582,7 @@ async fn dispatch(
         | AppRightGroup::Window
         | AppRightGroup::Compute
         | AppRightGroup::Issues
+        | AppRightGroup::Messages
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Simulators

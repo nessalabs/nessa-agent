@@ -40,7 +40,7 @@ pub const READ: [&str; 8] = [
 ];
 
 /// What administering the gateway asks for.
-pub const MANAGE: [&str; 22] = [
+pub const MANAGE: [&str; 23] = [
     "account.manage",
     "agents.manage",
     "cloud.manage",
@@ -51,6 +51,7 @@ pub const MANAGE: [&str; 22] = [
     "copies.read",
     "issues.manage",
     "machines.manage",
+    "messages.manage",
     "organization.manage",
     "pages.publish",
     "pages.read",
@@ -70,7 +71,7 @@ pub const GATEWAY_READER: [&str; 2] = ["machines.read", "agents.read"];
 
 /// What an owner's phone is given, in the order it is issued: every permission
 /// its owner holds.
-pub const OWNER_PHONE: [&str; 51] = [
+pub const OWNER_PHONE: [&str; 52] = [
     "sessions.history",
     "agents.change",
     "artifacts.change",
@@ -110,6 +111,7 @@ pub const OWNER_PHONE: [&str; 51] = [
     "copies.read",
     "issues.manage",
     "machines.manage",
+    "messages.manage",
     "organization.manage",
     "pages.publish",
     "pages.read",

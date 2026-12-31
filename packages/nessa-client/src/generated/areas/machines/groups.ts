@@ -172,6 +172,12 @@ export const areaProductGroups = {
     install: "simulators.install",
     cancelInstall: "simulators.cancelInstall",
   },
+  messages: {
+    getAccess: "messages.getAccess",
+    findPeople: "messages.findPeople",
+    listTalks: "messages.listTalks",
+    list: "messages.list",
+  },
 } as const
 export const areaPluginGroups = {
   agents: {
@@ -242,6 +248,12 @@ export const areaPluginGroups = {
     repair: "simulators.repair",
     install: "simulators.install",
     cancelInstall: "simulators.cancelInstall",
+  },
+  messages: {
+    getAccess: "messages.getAccess",
+    findPeople: "messages.findPeople",
+    listTalks: "messages.listTalks",
+    list: "messages.list",
   },
 } as const
 export const areaPluginFollows = { agents: { follow: "agents.follow" } } as const

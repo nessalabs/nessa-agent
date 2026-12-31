@@ -1438,6 +1438,30 @@
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150
+    },
+    "messages.getAccess": {
+      "errors": [],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
+    },
+    "messages.findPeople": {
+      "errors": ["messages_failed", "messages_not_ready"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
+    },
+    "messages.listTalks": {
+      "errors": ["messages_failed", "messages_not_ready"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
+    },
+    "messages.list": {
+      "errors": ["messages_failed", "messages_nobody_found", "messages_not_ready"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
     }
   },
   "errorDetails": {
@@ -1475,6 +1499,14 @@
     },
     "agent_executable_invalid": {
       "shape": "AgentExecutableInvalidDetails",
+      "always": true
+    },
+    "messages_not_ready": {
+      "shape": "MessagesNotReadyDetails",
+      "always": true
+    },
+    "messages_failed": {
+      "shape": "MessagesFailedDetails",
       "always": true
     }
   },

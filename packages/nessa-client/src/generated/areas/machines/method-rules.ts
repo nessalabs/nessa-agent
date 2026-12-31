@@ -1472,4 +1472,32 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: ["simulator_failed"],
     answeredWithin: { ms: 130000 },
   },
+  "messages.getAccess": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+    answeredWithin: { ms: 30000 },
+  },
+  "messages.findPeople": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["messages_failed", "messages_not_ready"],
+    answeredWithin: { ms: 30000 },
+  },
+  "messages.listTalks": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["messages_failed", "messages_not_ready"],
+    answeredWithin: { ms: 30000 },
+  },
+  "messages.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["messages_failed", "messages_nobody_found", "messages_not_ready"],
+    answeredWithin: { ms: 30000 },
+  },
 }

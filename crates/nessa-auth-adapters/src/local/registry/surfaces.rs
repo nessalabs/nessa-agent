@@ -2,16 +2,19 @@ use super::{
     validate_registry, windows::live, IssueAdmission, LocalStoreError, Registry, SignInStore,
     SURFACE_PREFIX,
 };
+use crate::cedar::AskingWhose;
 use nessa_auth::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
     dto::{
         CredentialGrantDto, CredentialMetadataDto, IssuanceCauseDto, MembershipRoleDto,
         PrincipalKindDto, ResourceDto, TransitionCauseDto,
     },
-    ports::IssuePath,
+    ports::{IssuePath, PolicyEvaluator},
 };
+use nessa_auth::domain::MembershipId;
 use nessa_types::permissions::{owner, person_and, GATEWAY_READER, MANAGE};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 pub const PANEL_SURFACE: &str = "nessa-panel";
 pub const MCP_SURFACE: &str = "nessa-mcp";
@@ -298,6 +301,25 @@ impl SignInStore {
             expires_at,
             grants,
         })
+    }
+}
+
+impl SignInStore {
+    pub fn asking_whose(
+        &self,
+        policy: Arc<dyn PolicyEvaluator>,
+    ) -> Result<Arc<dyn PolicyEvaluator>, LocalStoreError> {
+        let registry = self.registry()?;
+        let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let Some(owner) = &registry.owner_membership_id else {
+            return Ok(policy);
+        };
+        let membership = |id: &str| MembershipId::new(id).map_err(|_| LocalStoreError::Corrupt);
+        Ok(Arc::new(AskingWhose {
+            owner: membership(owner)?,
+            panel: membership(super::PANEL_PRINCIPAL)?,
+            policy,
+        }))
     }
 }
 

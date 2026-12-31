@@ -108,6 +108,13 @@ import type {
   MachineFoldersSearchParams,
   MachineFoldersSearchResult,
   MachinesGetOverviewResult,
+  MessageEntries,
+  MessagePeople,
+  MessageTalks,
+  MessagesAccess,
+  MessagesFindPeopleParams,
+  MessagesListParams,
+  MessagesListTalksParams,
   ModelAccountChangeResult,
   ModelAccountView,
   ModelKeysDeleteParams,
@@ -1535,6 +1542,26 @@ export interface AreaMethods {
     requestId: true
     errors: "simulator_failed"
   }
+  "messages.getAccess": {
+    params: Record<string, never>
+    result: MessagesAccess
+    errors: never
+  }
+  "messages.findPeople": {
+    params: MessagesFindPeopleParams
+    result: MessagePeople
+    errors: "messages_failed" | "messages_not_ready"
+  }
+  "messages.listTalks": {
+    params: MessagesListTalksParams
+    result: MessageTalks
+    errors: "messages_failed" | "messages_not_ready"
+  }
+  "messages.list": {
+    params: MessagesListParams
+    result: MessageEntries
+    errors: "messages_failed" | "messages_nobody_found" | "messages_not_ready"
+  }
 }
 
 export const areaMethodNames = {
@@ -1702,6 +1729,10 @@ export const areaMethodNames = {
   SimulatorsRepair: "simulators.repair",
   SimulatorsInstall: "simulators.install",
   SimulatorsCancelInstall: "simulators.cancelInstall",
+  MessagesGetAccess: "messages.getAccess",
+  MessagesFindPeople: "messages.findPeople",
+  MessagesListTalks: "messages.listTalks",
+  MessagesList: "messages.list",
 } as const
 export const areaReadyMethods = [
   "agentAccounts.list",
@@ -1868,6 +1899,10 @@ export const areaReadyMethods = [
   "simulators.repair",
   "simulators.install",
   "simulators.cancelInstall",
+  "messages.getAccess",
+  "messages.findPeople",
+  "messages.listTalks",
+  "messages.list",
 ] as const
 export const areaMethodGrants = {
   "agentAccounts.list": "agents.read",
@@ -2034,4 +2069,8 @@ export const areaMethodGrants = {
   "simulators.repair": "simulators.manage",
   "simulators.install": "simulators.manage",
   "simulators.cancelInstall": "simulators.manage",
+  "messages.getAccess": "messages.manage",
+  "messages.findPeople": "messages.manage",
+  "messages.listTalks": "messages.manage",
+  "messages.list": "messages.manage",
 } as const
