@@ -510,7 +510,7 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
 #[tokio::test]
 async fn spec_threadbranch_005_the_first_words_of_a_new_chat() {
     let setup = an_owner();
-    let base = json!({ "ownCopy": true, "about": "Fix the login: key42" });
+    let base = json!({ "ownCopy": true, "about": "Fix the login: v42" });
     let asked = with(CHAT, json!({ "base": base }));
     ask::<SessionsCreate>(&setup.area, &me(), asked)
         .await
