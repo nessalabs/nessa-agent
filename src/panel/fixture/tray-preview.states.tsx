@@ -49,3 +49,15 @@ export const OpenCards = {
 export const TwoOpenCards = {
   render: page("/tray-preview.html?quiet&open=two", { height: 760, ready: "main" }),
 }
+export const WeatherRain = {
+  render: page("/tray-preview.html?weather=rain", { height: 520, ready: "main" }),
+}
+export const WeatherOver = {
+  render: page("/tray-preview.html?weather=over", { height: 520, ready: "main" }),
+}
+export const FlightInTheAir = {
+  render: page("/tray-preview.html?weather=air", { height: 520, ready: "main" }),
+}
+export const FlightLanded = {
+  render: page("/tray-preview.html?weather=landed", { height: 520, ready: "main" }),
+}

@@ -28,6 +28,7 @@ import { createDependencies } from "./composition/dependencies"
 import { startAsks } from "./composition/asks"
 import { panelDictation } from "./composition/panel-dictation"
 import { DictationProvider } from "./dictation/ui/dictation-context"
+import { useMotionInEffect } from "./desktop/adapters/motion-preference"
 import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
@@ -98,8 +99,14 @@ const elapsed = monotonicElapsed()
 const speech = hearsSpeech() && isPanelWindow ? panelDictation(elapsed) : undefined
 const edits = createMessageEdits()
 
+function WindowMotion() {
+  useMotionInEffect()
+  return null
+}
+
 const panel = (
   <Provider store={store}>
+    <WindowMotion />
     <MessageEditsProvider value={edits}>
       <AgentSetupProvider source={agentSetup}>
         <ClipboardProvider write={writeClipboardText}>

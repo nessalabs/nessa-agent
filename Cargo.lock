@@ -7496,6 +7496,7 @@ name = "nessa-session-view"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "nessa-auth-core",
  "nessa-conversation-core",
  "nessa-sync",
