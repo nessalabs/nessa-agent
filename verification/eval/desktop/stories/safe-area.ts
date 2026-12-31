@@ -101,8 +101,7 @@ function installSafeAreaSampler(page: Page): Promise<void> {
             const inHeight = Math.min(box.b, bar) - Math.max(box.t, 0)
             if (inWidth > 1 && inHeight > 1) {
               const said = el.textContent || el.getAttribute("aria-label") || ""
-              const label =
-                said.trim().slice(0, 24) || el.outerHTML.slice(0, 120).trim()
+              const label = said.trim().slice(0, 24) || el.outerHTML.slice(0, 120).trim()
               state.bad.push({ step: state.step, label, safe, bar })
             }
           }

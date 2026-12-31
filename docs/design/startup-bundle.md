@@ -169,7 +169,7 @@ definition's JSON text and parsed the first time that definition is read
 (`protocol/product-shape.ts`), not all at once when the window starts. The
 file itself, which also lists the codes a method may be refused with, is not
 part of the startup: each connection attempt loads it beside opening the
-socket (`protocol/load-product-shapes.ts`), and no answer is read before both
+socket (`entrances/load-product-shapes.ts`), and no answer is read before both
 are there. Reading one earlier throws. What a window asks before it has
 connected, such as the longest page name, is in
 `generated/field-shapes.ts`, from `fieldsReadUnconnected` in

@@ -7,10 +7,7 @@ import { Calls } from "../../../../packages/nessa-client/src/application/calls"
 import { clientChat } from "../../../../packages/nessa-client/src/application/client-chat"
 import { longestWait } from "../../../../packages/nessa-client/src/domain/method-waits"
 import { productMethodRules } from "../../../../packages/nessa-client/src/generated/product-method-rules"
-import {
-  sharedRefusals,
-  type ProductMethods,
-} from "../../../../packages/nessa-client/src/generated/product-methods"
+import { type ProductMethods } from "../../../../packages/nessa-client/src/generated/product-methods"
 import { clientGroups } from "../../../../packages/nessa-client/src/presentation/client-groups"
 import { checkedAnswer } from "../../../../packages/nessa-client/src/protocol/answer-rules"
 import { makeStore } from "../../../store"
@@ -72,7 +69,7 @@ it("uses the configured ordinary deadline when an admitted command never answers
     clock: systemClock,
     ids: { requestId: () => `id-${next++}` },
     rules: productMethodRules,
-    sharedRefusals,
+    listsCode: () => true,
     timeoutMs,
     longestWait,
     readAnswer: checkedAnswer,

@@ -1,5 +1,5 @@
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
-import { holdProductShapes } from "./product-shape.js"
+import { holdProductShapes } from "../protocol/product-shape.js"
 
 export async function loadProductShapes(): Promise<void> {
   try {

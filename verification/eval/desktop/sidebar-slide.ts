@@ -257,21 +257,25 @@ async function atRest(page: Page, abort: AbortSignal, what: string): Promise<voi
     abort,
     `${what}, its panes drawn`,
   )
-  let drawn = ""
-  let since = performance.now()
-  await waitFor(
-    async () => {
-      const now = await page.evaluate(() => {
-        const all = document.querySelectorAll("body *").length
-        return `${all} elements, ${document.body.innerText.length} letters`
-      })
-      if (now !== drawn) since = performance.now()
-      drawn = now
-      return performance.now() - since
-    },
-    (unchangedMs) => unchangedMs >= FILLED_IN_MS,
-    abort,
-    `${what}, nothing more to be filled in`,
+  await page.evaluate(
+    (quietMs) =>
+      new Promise<void>((filledIn) => {
+        const done = () => {
+          observer.disconnect()
+          filledIn()
+        }
+        let timer = setTimeout(done, quietMs)
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer)
+          timer = setTimeout(done, quietMs)
+        })
+        observer.observe(document.body, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+      }),
+    FILLED_IN_MS,
   )
   await motionSettled(page, abort, what)
 }

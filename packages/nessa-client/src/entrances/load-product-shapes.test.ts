@@ -11,7 +11,7 @@ afterEach(() => {
 
 const fresh = async () => ({
   ...(await import("./load-product-shapes.js")),
-  ...(await import("./product-shape.js")),
+  ...(await import("../protocol/product-shape.js")),
   ...(await import("../ports/retryable-connect-error.js")),
 })
 
