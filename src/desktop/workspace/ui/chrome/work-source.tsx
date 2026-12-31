@@ -99,11 +99,11 @@ export function useWork(sessionId: string) {
     reads ? reads.get(sessionId) : noWork,
   )
   const { isWorking } = useFreshReads(sessionId, reads)
-  const waits = isCombining(state) && !isWorking
+  const waits = isCombining(state) && !isWorking && state.over === state.latest
   useEffect(() => {
     if (!waits) return
-    const again = window.setInterval(() => reads?.refresh(sessionId), looksAgainMs)
-    return () => window.clearInterval(again)
+    const again = window.setTimeout(() => reads?.refresh(sessionId), looksAgainMs)
+    return () => window.clearTimeout(again)
   }, [reads, sessionId, waits])
   return useMemo(
     () => ({

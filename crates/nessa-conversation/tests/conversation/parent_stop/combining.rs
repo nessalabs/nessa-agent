@@ -170,10 +170,11 @@ async fn spec_combine_004_added_by_itself() {
 
 #[tokio::test]
 async fn spec_combine_004_a_later_message_waits_for_the_person() {
-    for (by_thread, mode) in [
-        (false, SubmissionMode::Queue),
-        (false, SubmissionMode::Steer),
-        (true, SubmissionMode::Queue),
+    for (by_thread, turn, mode) in [
+        (false, "later", SubmissionMode::Queue),
+        (false, "later", SubmissionMode::Steer),
+        (true, "later", SubmissionMode::Queue),
+        (true, TURN, SubmissionMode::Queue),
     ] {
         let family = Family::new().await;
         let (service, parent) = (&family.service, &family.parent);
@@ -185,7 +186,7 @@ async fn spec_combine_004_a_later_message_waits_for_the_person() {
         family.starts_from(TURN, child.clone()).await;
         let to = if by_thread { &child } else { parent };
         let says = message("wait, don't add it yet");
-        let sent = service.submit(to.clone(), caller("later"), "later".into(), says, mode);
+        let sent = service.submit(to.clone(), caller("later"), turn.into(), says, mode);
         sent.await.unwrap();
         work.send(()).unwrap();
         family.is_over().await;

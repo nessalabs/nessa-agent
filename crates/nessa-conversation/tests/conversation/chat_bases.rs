@@ -77,7 +77,7 @@ impl WorkingCopies for Copies {
     fn person_wrote(
         &self,
         _: ConversationId,
-        _: String,
+        _: AskedTurn,
     ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
         Box::pin(async { Ok(()) })
     }

@@ -292,7 +292,7 @@ impl CarriesWork for GitWorktrees {
         let starts = format!("^<+ {ours}");
         let mut command = self.git(folder);
         command.args(["grep", "--no-color", "--no-recurse-submodules"]);
-        command.args(["--no-line-number", "--no-column", "-I", "-h", "-E"]);
+        command.args(["--no-line-number", "--no-column", "-a", "-h", "-E"]);
         command.args(["-e", "^=+[[:space:]]*$", "-e", &starts]);
         let ran = command.args([commit, "--", ":/"]).output().await;
         let ran = ran.map_err(git_failed)?;

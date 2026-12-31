@@ -11,7 +11,7 @@ sources:
   - src/desktop/workspace/ui/chrome/work-source.tsx
   - src/desktop/workspace/ui/transcript/work-card.tsx
   - design/features/desktop/chat-work-card.md
-sourceRevision: "8e124230c8e36d64a67cb3e72dd016f76aedf952"
+sourceRevision: "9618ecf3cc7ca24b0d051f521c66085be697fedb"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatWorkCard.tla
@@ -66,7 +66,7 @@ A refusal stays under the buttons until the next change, the end of the next tur
 next time the chat is shown, or the gateway is back.
 
 While [the chat's agent combines](../../gateway/chat-work-combine.md) both versions, both
-buttons are shut and the card asks again every second. The unit tests hold that.
+buttons are shut and the card asks again a second after each answer. The unit tests hold that.
 
 ## Rules
 

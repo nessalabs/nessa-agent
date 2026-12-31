@@ -3,7 +3,7 @@ use crate::{
     support::git,
 };
 use nessa_away::{
-    application::{CombineAsks, NotDone, Press, WorkDone},
+    application::{AskedTurn, CombineAsks, NotDone, Press, WorkDone},
     domain::AwayError,
 };
 use std::path::{Path, PathBuf};
@@ -36,6 +36,13 @@ impl Project {
     async fn open(&self) -> Option<Vec<String>> {
         let stands = self.own.work(ONE).await.unwrap().unwrap();
         stands.still_open.map(|open| open.marked)
+    }
+}
+
+fn wrote(turn: &str) -> AskedTurn {
+    AskedTurn {
+        asked_in: press("owner").asked_in,
+        turn: turn.to_owned(),
     }
 }
 
@@ -435,11 +442,23 @@ async fn spec_combine_004_a_later_message_waits_for_the_person() {
     let copy = project.clashes().await;
     let asks = project.asks(&press("owner")).await;
     combined(&copy);
-    project.own.person_wrote(ONE, &asks.turn).await.unwrap();
-    project.own.person_wrote(TWO, "later").await.unwrap();
+    project
+        .own
+        .person_wrote(ONE, &wrote(&asks.turn))
+        .await
+        .unwrap();
+    project
+        .own
+        .person_wrote(TWO, &wrote("later"))
+        .await
+        .unwrap();
     let stands = project.own.work(ONE).await.unwrap().unwrap();
     assert!(!stands.still_open.unwrap().needs_press);
-    project.own.person_wrote(ONE, "later").await.unwrap();
+    project
+        .own
+        .person_wrote(ONE, &wrote("later"))
+        .await
+        .unwrap();
     let by_itself = project.own.add_combined(ONE, &asks.turn).await;
     assert_eq!(by_itself, Ok(WorkDone::NothingNew));
     let done = project.own.add_work(ONE, &after(&asks.turn)).await;
@@ -473,7 +492,7 @@ async fn spec_combine_004_a_divider_that_was_left() {
 async fn spec_combine_004_marks_of_another_width() {
     for (left, lands) in [("", true), ("=======\n", true), ("=========\n", false)] {
         let project = Project::new();
-        project.commits(".gitattributes", "lines.txt conflict-marker-size=9\n");
+        project.commits(".gitattributes", "lines.txt conflict-marker-size=9 -diff\n");
         let copy = project.clashes().await;
         let asks = project.asks(&press("owner")).await;
         assert_eq!(asks.marked, files(&["lines.txt"]));

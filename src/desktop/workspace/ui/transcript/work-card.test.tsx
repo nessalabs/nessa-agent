@@ -85,6 +85,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
     files,
     isBroken: false,
     reads: 0,
+    slow: async () => {},
     counts: 0,
     asked: [] as WorkChange[],
     answer: async (): Promise<WorkAnswer> => "settled",
@@ -92,6 +93,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
   const workSource: WorkSource = {
     async read() {
       git.reads += 1
+      await git.slow()
       if (git.isBroken) throw new Error("no answer")
       return git.work
     },
@@ -143,6 +145,11 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
     await settle()
   })
   return { git, store, works }
+}
+
+const withFakeTimeouts = () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  onTestFinished(() => void vi.useRealTimers())
 }
 
 const card = () => host.querySelector(".work-card")
@@ -237,8 +244,7 @@ it("[WORKCARD-003|test|what-is-in-the-way][WORKCARD-003|test|names-the-files] sa
 })
 
 it("[WORKCARD-006|test|says-that-it-combines][WORKCARD-006|test|looks-until-it-is-over] says that both are combined and looks until it is over", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
-  onTestFinished(() => void vi.useRealTimers())
+  withFakeTimeouts()
   const { git, works } = await shown({ ...notAdded, canUndo: true, combining: true })
   expect(card()?.querySelector('[role="status"]')?.textContent).toBe(
     "The same lines were changed on main",
@@ -251,7 +257,8 @@ it("[WORKCARD-006|test|says-that-it-combines][WORKCARD-006|test|looks-until-it-i
       await settle()
     })
   const before = git.reads
-  await passes(2_000)
+  await passes(1_000)
+  await passes(1_000)
   expect(git.reads).toBe(before + 2)
   await works(1)
   const hidden = git.reads
@@ -263,6 +270,26 @@ it("[WORKCARD-006|test|says-that-it-combines][WORKCARD-006|test|looks-until-it-i
   const over = git.reads
   await passes(2_000)
   expect(git.reads).toBe(over)
+})
+
+it("[WORKCARD-006|test|looks-until-it-is-over] waits for a slow read before it looks again", async () => {
+  withFakeTimeouts()
+  const { git } = await shown({ ...notAdded, combining: true })
+  const answers: (() => void)[] = []
+  git.slow = () => new Promise((resolve) => answers.push(resolve))
+  const before = git.reads
+  for (let second = 0; second < 5; second += 1)
+    await act(async () => {
+      vi.advanceTimersByTime(1_000)
+      await settle()
+    })
+  expect(git.reads).toBe(before + 1)
+  git.work = added
+  await act(async () => {
+    answers[0]?.()
+    await settle()
+  })
+  expect(card()?.textContent).toContain("Added to main")
 })
 
 it("[WORKCARD-006|test|names-what-is-open] names the files that still hold both", async () => {

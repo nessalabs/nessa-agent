@@ -77,14 +77,14 @@ impl OwnCopies {
         Ok(copy.and_then(|copy| copy.taken_in.as_ref().map(asked)))
     }
 
-    pub async fn person_wrote(&self, chat: &str, turn: &str) -> Result<(), AwayError> {
+    pub async fn person_wrote(&self, chat: &str, wrote: &AskedTurn) -> Result<(), AwayError> {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
         let Some(mut copy) = self.made(chat)? else {
             return Ok(());
         };
         match &mut copy.taken_in {
-            Some(taken) if !taken.needs_press && taken.turn() != turn => taken.needs_press = true,
+            Some(taken) if !taken.needs_press && asked(taken) != *wrote => taken.needs_press = true,
             _ => return Ok(()),
         }
         self.records.save(&copy)

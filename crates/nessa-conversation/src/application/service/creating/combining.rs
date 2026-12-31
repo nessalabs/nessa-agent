@@ -140,7 +140,11 @@ impl ConversationService {
         if copies.asked_to_combine(&holder)?.is_none() {
             return Ok(());
         }
-        copies.person_wrote(holder, turn.to_owned()).await
+        let wrote = AskedTurn {
+            asked_in: id.clone(),
+            turn: turn.to_owned(),
+        };
+        copies.person_wrote(holder, wrote).await
     }
 
     async fn finish_combining(&self, id: &ConversationId) {

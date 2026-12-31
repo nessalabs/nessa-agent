@@ -804,10 +804,10 @@ impl WorkingCopies for OneCopy {
     fn person_wrote(
         &self,
         _: ConversationId,
-        turn: String,
+        turn: AskedTurn,
     ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
         if let Some(open) = self.open.lock().unwrap().as_mut() {
-            open.needs_press |= open.asked.turn != turn;
+            open.needs_press |= open.asked != turn;
         }
         Box::pin(async { Ok(()) })
     }

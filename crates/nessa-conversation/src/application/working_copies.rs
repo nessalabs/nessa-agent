@@ -138,7 +138,7 @@ pub trait WorkingCopies: Send + Sync {
     fn person_wrote(
         &self,
         chat: ConversationId,
-        turn: String,
+        turn: AskedTurn,
     ) -> EnvironmentFuture<'_, Result<(), ConversationError>>;
     fn add_combined(
         &self,

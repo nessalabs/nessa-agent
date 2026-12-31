@@ -141,9 +141,13 @@ impl WorkingCopies for ChatWorkingCopies {
     fn person_wrote(
         &self,
         chat: ConversationId,
-        turn: String,
+        turn: AskedTurn,
     ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
         Box::pin(async move {
+            let turn = Asked {
+                asked_in: turn.asked_in.to_string(),
+                turn: turn.turn,
+            };
             let wrote = self.0.person_wrote(&chat.to_string(), &turn).await;
             wrote.map_err(|error| {
                 tracing::warn!(%error, %chat, "that combined work waits for a press was not saved");
