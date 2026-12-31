@@ -342,9 +342,34 @@ fn has_raw_secret_bytes(bytes: &[u8]) -> bool {
         }
         i += 1;
     }
-    SECRET_VALUE_PREFIXES
-        .iter()
-        .any(|prefix| find_bytes(bytes, prefix.as_bytes()).is_some())
+    has_raw_secret_token_prefix(bytes)
+}
+
+const MIN_RAW_TOKEN_TAIL: usize = 16;
+
+fn is_token_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+}
+
+fn has_raw_secret_token_prefix(bytes: &[u8]) -> bool {
+    for prefix in SECRET_VALUE_PREFIXES {
+        let needle = prefix.as_bytes();
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let Some(rel) = find_bytes(&bytes[offset..], needle) else {
+                break;
+            };
+            let start = offset + rel;
+            let left_ok = start == 0 || !is_token_char(bytes[start - 1]);
+            let tail = &bytes[start + needle.len()..];
+            let tail_len = tail.iter().take_while(|&&b| is_token_char(b)).count();
+            if left_ok && tail_len >= MIN_RAW_TOKEN_TAIL {
+                return true;
+            }
+            offset = start + 1;
+        }
+    }
+    false
 }
 
 fn holds_private_key_header(bytes: &[u8]) -> bool {
@@ -391,5 +416,27 @@ fn secret_key(value: &Value) -> bool {
         Value::Array(items) => items.iter().any(secret_key),
         Value::String(text) => value_looks_secret(text),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binary_token_prefix_scan_requires_boundary_and_token_length() {
+        assert!(!has_raw_secret_bytes(
+            b"SQLite format 3\0task-123 completed"
+        ));
+        assert!(!has_raw_secret_bytes(
+            b"SQLite format 3\0task-12345678901234567890 completed"
+        ));
+        assert!(!has_raw_secret_bytes(b"SQLite format 3\0sk-123 short"));
+        assert!(has_raw_secret_bytes(
+            b"SQLite format 3\0sk-ant-api03-secretvalue1234567890\0"
+        ));
+        assert!(has_raw_secret_bytes(
+            b"SQLite format 3\0\"ghp_1234567890abcdef1234567890abcdef\"\0"
+        ));
     }
 }
