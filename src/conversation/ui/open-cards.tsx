@@ -3,12 +3,14 @@ import { AlarmClock, Bell, ChevronRight, KeyRound, ListEnd, Pause } from "lucide
 import { MiniViewTile } from "@nessa-ui/react/mini-view"
 import { useNow } from "../../clock"
 import { isSaid, type AgentView, type Conversation } from "../model"
+import { isTextMessage } from "../model/agent-view"
 import { mostUrgentFirst, waitsForPerson } from "../model/open-views"
 import { leftOf, timeLeftText, type ViewClock } from "../model/view-timer"
 import { initial } from "./agent-view"
 import { ConversationQueue } from "./conversation-queue"
 import { ConversationViews } from "./conversation-views"
 import { OpenNessa } from "./open-nessa"
+import { TextMessagesIcon } from "./text-messages-icon"
 import { useViewsInSight } from "./use-views-in-sight"
 import "./open-cards.css"
 
@@ -58,9 +60,13 @@ function Face({ view }: { view: AgentView }) {
   const to = view.message?.to ?? ""
   return (
     <>
-      <MiniViewTile tone="blue" className="open-card-tile">
-        {initial(to)}
-      </MiniViewTile>
+      {view.message && isTextMessage(view.message) ? (
+        <TextMessagesIcon className="open-card-app" aria-hidden="true" size={22} />
+      ) : (
+        <MiniViewTile tone="blue" className="open-card-tile">
+          {initial(to)}
+        </MiniViewTile>
+      )}
       <b>{to}</b>
       <span>Not sent</span>
     </>

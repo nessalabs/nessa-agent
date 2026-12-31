@@ -25,7 +25,7 @@
     },
     {
       "name": "list-talks",
-      "description": "List iMessage and text message conversations, newest first, with how many messages are unread.",
+      "description": "List iMessage and text message conversations, newest first, with the last message and how many are unread.",
       "call": { "method": "messages.listTalks", "params": {} },
       "input": {
         "unread": {
@@ -86,8 +86,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 11054,
-      "sha256": "bf83c324ce3cc5ab0898eaa335bb6295d18f8764e8c83cbe0d3467b3a338cd0d"
+      "sizeBytes": 18029,
+      "sha256": "9c6abdf515cd9df9ca8dc0f5217a7a5078e450064fd56498741a296259e33f27"
     }
   ]
 }

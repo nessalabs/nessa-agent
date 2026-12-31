@@ -99,7 +99,7 @@ it("[CHATVIEW-044|test|words-shown] sends the words and the number shown, and te
   await press("Don’t send")
   expect(onPress).toHaveBeenCalledTimes(1)
   await becomes({ ...view, state: "answered", pressed: "send", words: "Ten minutes!" })
-  expect(host.textContent).toContain("Sent: “Ten minutes!”")
+  expect(host.textContent).toMatch(/Mia ?Sent.*Ten minutes!$/)
 })
 
 it("[CHATVIEW-044|test|one-record] tells the agent the words that went out before, not the ones shown now", async () => {

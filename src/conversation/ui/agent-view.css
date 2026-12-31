@@ -32,24 +32,6 @@
   min-width: 0;
 }
 
-.agent-view-face {
-  display: flex;
-  flex: none;
-  align-self: stretch;
-  align-items: center;
-  max-height: 38px;
-}
-
-.agent-view-to > .agent-view-face {
-  max-height: 36px;
-}
-
-.agent-view-tile > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .agent-view-name {
   display: flex;
   flex-direction: column;
@@ -71,52 +53,6 @@
   line-height: 16px;
   font-weight: 400;
   color: var(--muted-foreground);
-}
-
-.agent-view-words {
-  display: grid;
-  border-radius: 14px;
-  background: var(--agent-view-bubble, var(--nessa-chat-accent));
-  color: var(--agent-view-bubble-ink, white);
-  font-size: 14px;
-  line-height: var(--agent-view-line, 20px);
-}
-
-.agent-view-words::after {
-  content: attr(data-text) " ";
-  visibility: hidden;
-}
-
-.agent-view-words > textarea {
-  resize: none;
-  overflow: hidden;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  caret-color: currentColor;
-}
-
-.agent-view-words > textarea::placeholder {
-  color: currentColor;
-  opacity: 0.6;
-}
-
-.agent-view-words > textarea,
-.agent-view-words::after {
-  grid-area: 1 / 1;
-  min-width: 0;
-  margin: 0;
-  padding: 7px 12px;
-  font: inherit;
-  letter-spacing: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.agent-view-words:focus-within {
-  outline: 1px solid color-mix(in oklab, var(--foreground) 45%, transparent);
-  outline-offset: 2px;
 }
 
 .agent-view-undo {
@@ -153,16 +89,6 @@
 .agent-view-problem > button {
   flex: none;
   margin-inline: -14px;
-}
-
-.agent-view-sent {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .agent-view-actions {

@@ -323,6 +323,8 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
     assert!(complete);
     let told: Vec<_> = chats.iter().map(|c| (c.name.as_str(), c.unread)).collect();
     assert_eq!(told, [("Satish Kumar", 1), ("Mia Chen", 0)]);
+    let newest = |at: usize| chats[at].newest.as_ref().map(|one| one.id.as_str());
+    assert_eq!([newest(0), newest(1)], [Some("mine"), Some("read")]);
     let (chats, _) = known.read().chats(true, 10).unwrap();
     assert_eq!(chats.len(), 1);
     let told = known.read().messages(&which()).unwrap().items;
@@ -378,6 +380,8 @@ fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
         at: "2026-12-20 12:18",
         ..by_mia
     });
+    let talks = known.read().chats(false, 1).unwrap().0;
+    assert_eq!(talks[0].newest.as_ref().unwrap().id, "party");
     known.mac.say(Said {
         id: "photo",
         text: Some("\u{fffc}Look"),

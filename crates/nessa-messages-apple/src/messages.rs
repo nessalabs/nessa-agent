@@ -317,6 +317,12 @@ const FILES: &str = "select a.transfer_name, a.filename from attachment a
     join message_attachment_join j on j.attachment_id = a.ROWID
     where j.message_id = ?1 order by a.ROWID";
 
+const NEWEST: &str = "select m.ROWID from chat_message_join j
+    join message m on m.ROWID = j.message_id
+    where j.chat_id = ?1 and m.item_type = 0
+      and coalesce(m.associated_message_type, 0) not between 3000 and 3999
+    order by j.message_date desc, m.ROWID desc limit 1";
+
 impl Open {
     fn files(&self, files: &mut Statement<'_>, message: i64) -> rusqlite::Result<Vec<File>> {
         let files = files.query_map([message], |row| {
@@ -532,7 +538,14 @@ impl Library for OnThisMac {
         let mut kept: Vec<_> = kept.filter(|chat| !only_unread || of(chat) > 0).collect();
         kept.sort_by_key(|chat| std::cmp::Reverse(chat.last));
         let (kept, complete) = first(kept, most);
+        let mut newest = open.database.prepare(NEWEST).map_err(failed)?;
+        let mut by_row = message_by_row(&open.database).map_err(failed)?;
+        let mut files = open.database.prepare(FILES).map_err(failed)?;
         let told = kept.into_iter().map(|chat| {
+            let row = newest.query_row([chat.row], |row| row.get::<_, i64>(0));
+            let newest = row
+                .optional()?
+                .map(|row| by_row.query_row([row], |row| open.message(chat.row, row, &mut files)));
             let people = chat.addresses.iter().map(|address| {
                 let name = open.contacts.name_of(address).map(str::to_owned);
                 (address.clone(), name)
@@ -544,6 +557,7 @@ impl Library for OnThisMac {
                 people: people.collect(),
                 unread: of(chat),
                 last: chat.last.map(|last| open.moment(last)).transpose()?,
+                newest: newest.transpose()?,
             })
         });
         let told = told.collect::<rusqlite::Result<_>>().map_err(failed)?;

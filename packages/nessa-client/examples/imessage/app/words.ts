@@ -23,25 +23,72 @@ export function saidIn(entry: MessageEntry): string | undefined {
   return said.length > 0 ? said.join("\n") : undefined
 }
 
+export function glimpse(talk: MessageTalk): string | undefined {
+  const { newest } = talk
+  return newest && (reactionIn(newest) ?? saidIn(newest))
+}
+
+export function isAbout({ name, people }: MessageTalk, words: string): boolean {
+  const wanted = words.trim().toLocaleLowerCase()
+  const bare = (text: string) => text.toLocaleLowerCase().replace(/[\s().-]/g, "")
+  return (
+    [name, ...people.map((one) => one.name ?? "")].some((text) =>
+      text.toLocaleLowerCase().includes(wanted),
+    ) || people.some(({ address }) => bare(address).includes(bare(wanted) || wanted))
+  )
+}
+
+export function initials(name: string): string | undefined {
+  const words = name.split(/\s+/).filter((word) => /^\p{L}/u.test(word))
+  const ends = words.length > 1 ? [words[0], words.at(-1)] : words
+  const letters = ends.map((word) => [...(word ?? "")][0] ?? "").join("")
+  return letters.toLocaleUpperCase() || undefined
+}
+
+const emojis = new Map([
+  ["loved", "❤️"],
+  ["liked", "👍"],
+  ["disliked", "👎"],
+  ["laughed", "😂"],
+  ["emphasized", "‼️"],
+  ["questioned", "❓"],
+])
+
+export function emojiOf({ reaction }: MessageEntry): string {
+  return reaction?.emoji ?? emojis.get(reaction?.kind ?? "") ?? "⭐️"
+}
+
+const weekday = new Intl.DateTimeFormat("en", { weekday: "long" })
 const dayInYear = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" })
 const dayAndYear = new Intl.DateTimeFormat("en", { dateStyle: "medium" })
 
-export function when(here: string, latest = here): string {
+function dayOf(here: string, now: Date) {
   const [, date = "", time = ""] = here.split(" ")
   const at = new Date(`${date}T12:00:00`)
-  if (Number.isNaN(at.getTime())) return here
-  const [, latestDate = ""] = latest.split(" ")
-  const sameYear = date.slice(0, 4) === latestDate.slice(0, 4)
-  return `${(sameYear ? dayInYear : dayAndYear).format(at)}, ${time}`
+  if (Number.isNaN(at.getTime())) return undefined
+  const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12)
+  const ago = Math.round((noon.getTime() - at.getTime()) / 86_400_000)
+  const sameYear = at.getFullYear() === now.getFullYear()
+  const day =
+    ago === 0
+      ? "Today"
+      : ago === 1
+        ? "Yesterday"
+        : ago > 1 && ago < 7
+          ? weekday.format(at)
+          : (sameYear ? dayInYear : dayAndYear).format(at)
+  return { day, time }
 }
 
-export function briefly(here: string, latest = here): string {
-  const [, date = ""] = here.split(" ")
-  const [, latestDate = ""] = latest.split(" ")
-  const words = when(here, latest)
-  return date.slice(0, 4) === latestDate.slice(0, 4)
-    ? words
-    : words.slice(0, words.lastIndexOf(","))
+export function when(here: string, now: Date): string {
+  const told = dayOf(here, now)
+  return told ? `${told.day} ${told.time}` : here
+}
+
+export function briefly(here: string, now: Date): string {
+  const told = dayOf(here, now)
+  if (!told) return here
+  return told.day === "Today" ? told.time : told.day
 }
 
 export function unreadWords(talk: MessageTalk): string | undefined {

@@ -49,7 +49,7 @@ export function openDesk(nessa: {
     try {
       const access = await messages.getAccess()
       if (access.missing) return { kind: "missing", access }
-      return { kind: "talks", talks: (await messages.listTalks({ limit: 50 })).items }
+      return { kind: "talks", talks: (await messages.listTalks({ limit: 100 })).items }
     } catch (cause) {
       return { kind: "failed", code: nessa.refusal(cause) }
     }

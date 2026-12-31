@@ -1,0 +1,145 @@
+.message-card {
+  --message-card-inset: 48px;
+  gap: 8px;
+  border-radius: 22px;
+  background: color-mix(in oklab, var(--foreground) 1%, var(--card));
+  box-shadow: 0 6px 20px -8px rgb(0 0 0 / 0.28);
+}
+
+.dark .message-card {
+  background: color-mix(in oklab, var(--foreground) 9%, var(--card));
+}
+
+.message-card:not(.agent-view) {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 22px;
+}
+
+.message-card > .agent-view-to {
+  position: relative;
+  align-items: flex-start;
+}
+
+.message-card > .agent-view-to > .message-card-face {
+  margin-block-end: -20px;
+}
+
+.message-card > .agent-view-to > .agent-view-undo {
+  position: absolute;
+  inset: -4px -4px auto auto;
+  margin: 0;
+}
+
+.message-card .agent-view-person {
+  padding-inline-end: 28px;
+}
+
+.message-card > :is(.agent-view-problem, .message-card-words) {
+  margin-inline-start: var(--message-card-inset);
+}
+
+.message-card-face {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
+.message-card-tile {
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(#a3a8b5, #747987);
+  color: white;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.message-card-tile > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.message-card-app {
+  position: absolute;
+  inset: auto -3px -2px auto;
+}
+
+.message-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.message-card-mark {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.message-card-words {
+  display: grid;
+  margin-block-start: -8px;
+  margin-inline-end: -6px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.message-card-words::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+}
+
+.message-card-words > textarea {
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  caret-color: currentColor;
+}
+
+.message-card-words > textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.message-card-words > textarea,
+.message-card-words::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 6px;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message-card > .message-card-words {
+  margin-inline-start: calc(var(--message-card-inset) - 6px);
+}
+
+.message-card-words:is(:focus-within, :hover):not(:has(> :read-only)) {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.message-card-ended {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

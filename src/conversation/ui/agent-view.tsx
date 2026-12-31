@@ -8,6 +8,8 @@ import { Undo2 } from "lucide-react"
 import { useId, useRef, useState, type ReactNode } from "react"
 import {
   endedDetail,
+  isTextMessage,
+  wentOut,
   type AgentView,
   type AgentViewAction,
   type MessageDraft,
@@ -21,11 +23,13 @@ import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { NumberCard } from "./number-card"
 import { PageCard } from "./page-card"
+import { TextMessagesIcon } from "./text-messages-icon"
 import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
 import { FlightCard } from "./flight-card"
 import { WeatherCard } from "./weather-card"
 import "./agent-view.css"
+import "./message-card.css"
 
 export const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
@@ -65,27 +69,36 @@ function MessageCard({
       : isSent && pressing !== undefined
         ? undefined
         : sendingSaid(sending.now)
-  const tile = (
-    <span className="agent-view-face">
-      <MiniViewTile tone="blue" className="agent-view-tile">
+  const face = (
+    <span className="message-card-face">
+      <MiniViewTile className="message-card-tile">
         {picture === undefined || picture === broken ? (
           initial(name)
         ) : (
           <img src={picture} alt="" onError={() => setBroken(picture)} />
         )}
       </MiniViewTile>
+      {isTextMessage(draft) ? (
+        <TextMessagesIcon className="message-card-app" aria-hidden="true" size={16} />
+      ) : null}
     </span>
   )
   if (view.state !== "open") {
     const ended = endedDetail(view, draft.text)
+    const sent = wentOut(view)
     return (
       <MiniViewNote
         data-view={view.viewId}
         data-view-state={view.state}
-        className="agent-view-card"
-        leading={tile}
+        className="agent-view-card message-card"
+        leading={face}
         title={
-          <span className="agent-view-title" title={name}>{`Message to ${name}`}</span>
+          <span className="message-card-top">
+            <span className="agent-view-title" title={name}>
+              {sent ? name : `Message to ${name}`}
+            </span>
+            {sent ? <span className="message-card-mark">Sent</span> : null}
+          </span>
         }
         detail={
           <>
@@ -94,7 +107,7 @@ function MessageCard({
                 {whose}
               </span>
             )}
-            <span className="agent-view-sent" title={ended}>
+            <span className="message-card-ended" title={ended}>
               {ended}
             </span>
           </>
@@ -121,10 +134,10 @@ function MessageCard({
       label={`Message to ${name}`}
       data-view={view.viewId}
       data-view-state={view.state}
-      className="agent-view-card agent-view"
+      className="agent-view-card agent-view message-card"
     >
       <header className="agent-view-to">
-        {tile}
+        {face}
         <span className="agent-view-name nessa-text-4">
           <span className="agent-view-person" title={name}>
             {name}
@@ -151,7 +164,7 @@ function MessageCard({
           </MiniViewAction>
         ) : null}
       </header>
-      <div className="agent-view-words" data-text={message.text}>
+      <div className="message-card-words" data-text={message.text}>
         <textarea
           ref={field}
           aria-label={`Message to ${name}`}

@@ -97,15 +97,15 @@ sequenceDiagram
 - **MESSAGES-009** [test]: Unread means sent by somebody else and not read on this Mac. A reaction is never unread.
 - **MESSAGES-010** [test]: A reaction names the message it is about, and a file its name and, while it is on this Mac, where it is.
 - **MESSAGES-011** [test]: Reading changes neither Messages nor Contacts.
-- **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says. An entry says too when its words end early, or how many more numbers, people or files it has than are here.
+- **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says. A talk comes with its last message or reaction: the first 200 letters of its words, and its first file. An entry says too when its words end early, or how many more numbers, people or files it has than are here.
 - **MESSAGES-013** [test]: A request that makes no sense is refused before anything is read: a limit outside 1 to 200, empty words, or a day that is none. A `next` nobody gave is refused too.
 
 - **MESSAGES-014** [test]: Of those who ask Nessa, only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server and a paired phone are refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.
 
 - **MESSAGES-015** [test]: In the Mac app only the helper reads. It is beside the server also in the copy the Mac app runs from, asks macOS in its own name, answers exactly what reading in the server would, and ends after one question. When it can't be started, breaks or takes longer than 20 seconds, which is less than the call itself may take, the call failed and says why; it is never told as access that is missing, and the server never reads instead. `messages.getAccess` names the helper as the program to let in. A server without the helper beside it, as in development, reads by itself.
 
-- **MESSAGES-016** [test]: The iMessage plugin ships with Nessa. Its page lists the talks and reads the one that is pressed, and never sends. While something is missing it says what, and which program to let in, and looks again when the person comes back to it. When it may not read any more, what it had read is gone from the page.
-  Required scenarios: talks, a-talk-is-read, asks-for-what-is-missing, refused-or-failed, earlier-messages, the-last-one-pressed
+- **MESSAGES-016** [test]: The iMessage plugin ships with Nessa. Its page is laid out like Apple's Messages: the talks beside the open one, each with the photo, the last message and a mark when something is unread, and a search by name or number over the talks that are listed. A wide page opens the newest talk by itself. A reaction is drawn on its message, or as its own line when that message is not loaded, and the time stands where more than an hour passed. It never sends. While something is missing it says what, and which program to let in, and looks again when the person comes back to it. When it may not read any more, what it had read is gone from the page.
+  Required scenarios: talks, a-talk-is-read, asks-for-what-is-missing, refused-or-failed, earlier-messages, the-last-one-pressed, laid-out-like-messages, photos-a-few-at-a-time, found-by-name-or-number
 
 - **MESSAGES-018** [test]: `messages.getPerson` says who Contacts has behind a number or address, and gives the person's small picture when it is one person who has one. It says when nobody has it and when several people share it. Somebody saved without a name is told by the number or address itself. When Contacts can't be read it fails, and never says that nobody has it. A picture that can't be read, is no picture or is too large for one answer beside the names is left out, and the names are still told.
 - **MESSAGES-019** [test]: `messages.send` sends the words given to the number or address on an open message card, whose agent asked for a button that sends. It names the card, never a number. The text goes into the talk that is with exactly that number, or else as a new one, and never to a number that only ends the same. It is refused to plugins, paired devices and lent keys, and the command line and the agents' tools don't have it. Every send is written down before it starts, with the number and the words, and is forgotten with its chat. What an agent last wrote on a card goes out at most once, whoever pressed, and a later press is answered with the words that went out. A new text that the agent writes on the card is another text, also when nobody knows whether the one before went out. If Messages doesn't say whether it went out, or that couldn't be written down, the answer is "unknown", and it is never tried again. A text that surely did not go out may be tried again, and the refusal says what stood in the way: not this computer, macOS waits for the person's yes, the person said no, or Messages failed.
@@ -135,7 +135,8 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
   `text_messages.rs`, and `scripts/desktop/messages-bundle.test.mjs` for the app
   it is packed as. What macOS then allows is tried by hand on a Mac.
 
-- MESSAGES-016: `packages/nessa-client/examples/imessage/imessage.test.ts`, and the
+- MESSAGES-016: `imessage.test.ts` and `page.test.ts` in
+  `packages/nessa-client/examples/imessage`, and the
   story `imessage-in-every-chat`, which adds the plugin in a real window.
 
 - MESSAGES-017: `page.test.ts` beside it, and `spec_messages_017_*` in

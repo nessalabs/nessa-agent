@@ -79,9 +79,8 @@ export default story(
         mac.allowSending()
         await kiro.queueTurn({ steps: [{ do: "end" }] })
         await send.click({ timeout: STEP_MS })
-        await shown
-          .getByText(`Sent: “${WORDS}”`, { exact: true })
-          .waitFor({ timeout: STEP_MS })
+        await shown.getByText("Sent", { exact: true }).waitFor({ timeout: STEP_MS })
+        await shown.getByText(WORDS, { exact: true }).waitFor({ timeout: STEP_MS })
         await waitFor(
           async () => (await turns()).length,
           (count) => count > before,
