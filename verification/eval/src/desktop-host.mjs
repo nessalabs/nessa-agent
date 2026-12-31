@@ -273,6 +273,8 @@ export function gatewayHost({
       return { app: screenField.app, near: { x: 200, y: 100 } }
     }
     if (command === "screen_look") return turn ? screenPicture() : Promise.reject("over")
+    if (command === "screen_safe")
+      return { from: { x: 0, y: 40 }, to: { x: 700, y: 930 } }
     const refused = (code) => ({ outcome: "refused", code })
     if (command === "screen_click_ended") return clickWaits.ended
     if (!turn) return refused("over")
@@ -402,8 +404,9 @@ export function gatewayHost({
     switch (command) {
       case "card_draw": {
         cardNow = args.card
-        const isCovered = window.__fakeHostIsCovered && cardNow?.marks.length > 0
-        if (isCovered) cardNow = { ...cardNow, marks: [] }
+        const isPointing = cardNow && (cardNow.marks.length > 0 || cardNow.at)
+        const hidden = isPointing ? window.__fakeHostHidesMarks : undefined
+        if (hidden) cardNow = { ...cardNow, marks: [], at: null }
         if (cardNow?.face.kind === "click") {
           const { face, number } = cardNow
           const seconds = face.counts ? 6 : null
@@ -416,7 +419,7 @@ export function gatewayHost({
           }, 600)
         }
         cardWire.postMessage({ card: cardNow })
-        return Promise.resolve(!isCovered)
+        return Promise.resolve(hidden ?? "shown")
       }
       case "card_takes_clicks":
         return Promise.resolve(true)

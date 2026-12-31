@@ -54,6 +54,13 @@ impl Rect {
         across.max(0.0) * down.max(0.0)
     }
 
+    fn meets(self, other: Self) -> bool {
+        self.x <= other.right()
+            && other.x <= self.right()
+            && self.y <= other.bottom()
+            && other.y <= self.bottom()
+    }
+
     fn spot(self, at: Point) -> Point {
         Point {
             x: self.x + self.width * at.x.clamp(0.0, PARTS) / PARTS,
@@ -100,6 +107,11 @@ pub enum Under {
 }
 
 impl Sight {
+    pub fn panel(&self) -> Option<Rect> {
+        let mut windows = self.windows.iter();
+        windows.find(|window| window.is_panel).map(|it| it.area)
+    }
+
     fn under(&self, screen: Screen, at: Point, with_panel: bool) -> Under {
         let counts = |window: &&SeenWindow| with_panel || !window.is_panel;
         let mut windows = self.windows.iter().filter(counts);
@@ -125,6 +137,130 @@ pub fn is_as_seen(seen: &[Sight], now: &Sight, screen: Screen, spots: &[Point]) 
                 sight.under(screen, at, with_panel) == now.under(screen, at, with_panel)
             })
         })
+}
+
+pub fn safe_area(screen: Screen, panel: Option<Rect>) -> Option<Rect> {
+    let free = screen.free;
+    let panel = panel.map(|panel| panel.grown(EDGE));
+    let Some(panel) = panel.filter(|panel| panel.shared(free) > 0.0) else {
+        return Some(free);
+    };
+    let left = panel.x - free.x;
+    let right = free.right() - panel.right();
+    let above = panel.y - free.y;
+    let below = free.bottom() - panel.bottom();
+    [
+        Rect {
+            width: left,
+            ..free
+        },
+        Rect {
+            x: panel.right(),
+            width: right,
+            ..free
+        },
+        Rect {
+            height: above,
+            ..free
+        },
+        Rect {
+            y: panel.bottom(),
+            height: below,
+            ..free
+        },
+    ]
+    .into_iter()
+    .filter(|side| side.width > 0.0 && side.height > 0.0)
+    .max_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
+}
+
+pub fn parts_of(area: Rect, screen: Screen) -> Option<(Point, Point)> {
+    let all = screen.all;
+    let part = |at: f64, from: f64, length: f64| (at - from) / length * PARTS;
+    let from = Point {
+        x: part(area.x, all.x, all.width).ceil(),
+        y: part(area.y, all.y, all.height).ceil(),
+    };
+    let to = Point {
+        x: part(area.right(), all.x, all.width).floor(),
+        y: part(area.bottom(), all.y, all.height).floor(),
+    };
+    (from.x < to.x && from.y < to.y).then_some((from, to))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ink {
+    Spot(Point),
+    Line(Point, Point),
+    Sides(Point, Point),
+    Round(Point, Point),
+}
+
+impl Ink {
+    fn is_on(self, screen: Screen, panel: Rect) -> bool {
+        let panel = panel.grown(INK);
+        let on = |at: Point| screen.all.spot(at);
+        match self {
+            Self::Spot(at) => panel.holds(on(at)),
+            Self::Line(from, to) => crosses(on(from), on(to), panel),
+            Self::Sides(from, to) => {
+                let area = between(on(from), on(to));
+                let is_within = panel.x > area.x
+                    && panel.y > area.y
+                    && panel.right() < area.right()
+                    && panel.bottom() < area.bottom();
+                area.meets(panel) && !is_within
+            }
+            Self::Round(from, to) => rings(between(on(from), on(to)), panel),
+        }
+    }
+}
+
+pub fn is_on_panel(ink: &[Ink], screen: Screen, panel: Option<Rect>) -> bool {
+    panel.is_some_and(|panel| ink.iter().any(|ink| ink.is_on(screen, panel)))
+}
+
+fn crosses(from: Point, to: Point, area: Rect) -> bool {
+    let (across, down) = (to.x - from.x, to.y - from.y);
+    let mut span = (0.0_f64, 1.0_f64);
+    for (start, length, low, high) in [
+        (from.x, across, area.x, area.right()),
+        (from.y, down, area.y, area.bottom()),
+    ] {
+        if length == 0.0 {
+            if start < low || start > high {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = ((low - start) / length, (high - start) / length);
+        span = (span.0.max(one.min(other)), span.1.min(one.max(other)));
+    }
+    span.0 <= span.1
+}
+
+fn rings(ring: Rect, area: Rect) -> bool {
+    let (wide, high) = (ring.width / 2.0, ring.height / 2.0);
+    if wide == 0.0 || high == 0.0 {
+        return ring.meets(area);
+    }
+    let middle = Point {
+        x: ring.x + wide,
+        y: ring.y + high,
+    };
+    let is_in =
+        |x: f64, y: f64| ((x - middle.x) / wide).powi(2) + ((y - middle.y) / high).powi(2) < 1.0;
+    let nearest = is_in(
+        middle.x.clamp(area.x, area.right()),
+        middle.y.clamp(area.y, area.bottom()),
+    );
+    let corners = [
+        (area.x, area.y),
+        (area.right(), area.y),
+        (area.x, area.bottom()),
+        (area.right(), area.bottom()),
+    ];
+    nearest && !corners.into_iter().all(|(x, y)| is_in(x, y))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -175,13 +311,16 @@ struct OnScreen {
 }
 
 impl Marked {
-    fn on(&self, screen: Rect, free: Rect) -> OnScreen {
+    fn on(&self, screen: Rect, free: Rect, panel: Option<Rect>) -> OnScreen {
         let (from, to) = (screen.spot(self.from), screen.spot(self.to));
         let ink = between(from, to).grown(INK);
         let (label, is_label_turned) = match self.label {
             Some(size) => {
-                let (label, is_turned) = label_beside(ink, size, self.is_underline, free);
-                (Some(label), is_turned)
+                let sides = [false, true]
+                    .map(|is_other| label_beside(ink, size, self.is_underline, free, is_other));
+                let is_clear = |label: Rect| panel.is_none_or(|panel| !label.meets(panel));
+                let clear = sides.into_iter().find(|(label, _)| is_clear(*label));
+                clear.map_or((None, false), |(label, is_turned)| (Some(label), is_turned))
             }
             None => (None, false),
         };
@@ -210,10 +349,16 @@ fn between(from: Point, to: Point) -> Rect {
     }
 }
 
-fn label_beside(ink: Rect, size: Size, is_underline: bool, free: Rect) -> (Rect, bool) {
+fn label_beside(
+    ink: Rect,
+    size: Size,
+    is_underline: bool,
+    free: Rect,
+    is_other: bool,
+) -> (Rect, bool) {
     let Size { width, height } = size;
     let (x, y, is_turned) = if is_underline {
-        let is_turned = ink.bottom() + height > free.bottom();
+        let is_turned = is_other != (ink.bottom() + height > free.bottom());
         let y = if is_turned {
             ink.y - height
         } else {
@@ -221,7 +366,7 @@ fn label_beside(ink: Rect, size: Size, is_underline: bool, free: Rect) -> (Rect,
         };
         (ink.x + INK, y, is_turned)
     } else {
-        let is_turned = ink.right() + BESIDE + width > free.right();
+        let is_turned = is_other != (ink.right() + BESIDE + width > free.right());
         let x = if is_turned {
             ink.x - BESIDE - width
         } else {
@@ -289,13 +434,13 @@ fn beside(mark: Rect, card: Size, free: Rect) -> [Point; 4] {
     ]
 }
 
-fn put_card(spot: Point, marks: &[Rect], size: Size, free: Rect) -> Rect {
+fn put_card(spot: Point, taken: &[Rect], size: Size, free: Rect) -> Rect {
     let lefts = sides(spot.x, size.width, free.x, free.right());
     let tops = sides(spot.y, size.height, free.y, free.bottom());
     let by_the_spot = tops
         .iter()
         .flat_map(|y| lefts.iter().map(|x| Point { x: *x, y: *y }));
-    let by_a_mark = marks.iter().flat_map(|mark| beside(*mark, size, free));
+    let by_what_is_there = taken.iter().flat_map(|mark| beside(*mark, size, free));
     let at_the_spot = Rect {
         x: spot.x,
         y: spot.y,
@@ -305,7 +450,7 @@ fn put_card(spot: Point, marks: &[Rect], size: Size, free: Rect) -> Rect {
     .grown(REACH);
     let covers = |card: Rect| -> f64 {
         let card = card.grown(CROSS);
-        marks.iter().map(|mark| card.shared(*mark)).sum()
+        taken.iter().map(|each| card.shared(*each)).sum()
     };
     let first = Point {
         x: lefts[0],
@@ -319,7 +464,7 @@ fn put_card(spot: Point, marks: &[Rect], size: Size, free: Rect) -> Rect {
     };
     let mut best = card(first);
     let mut least = covers(best);
-    for next in by_the_spot.chain(by_a_mark).map(card) {
+    for next in by_the_spot.chain(by_what_is_there).map(card) {
         if least == 0.0 {
             break;
         }
@@ -348,6 +493,7 @@ pub fn place(
     at: Option<Point>,
     marks: &[Marked],
     card: Size,
+    panel: Option<Rect>,
 ) -> Option<Place> {
     let asked_on = screen_of(screens, near);
     let screen = asked_on.or(screens.first().copied())?;
@@ -365,10 +511,11 @@ pub fn place(
     let marks: Vec<OnScreen> = marks
         .iter()
         .filter(|_| asked_on.is_some())
-        .map(|mark| mark.on(all, free))
+        .map(|mark| mark.on(all, free, panel))
         .collect();
     let taken: Vec<Rect> = marks.iter().map(OnScreen::takes).collect();
-    let card = put_card(spot, &taken, card, free);
+    let kept_clear: Vec<Rect> = taken.iter().copied().chain(panel).collect();
+    let card = put_card(spot, &kept_clear, card, free);
     let tip_takes = tip.map(|tip| between(tip, tip).grown(AROUND));
     let window = taken
         .iter()

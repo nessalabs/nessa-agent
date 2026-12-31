@@ -284,6 +284,11 @@ export interface HostCommands {
     result: ArrayBuffer
     role: "panel"
   }
+  screen_safe: {
+    args: { turn: string; near: HostPoint }
+    result: { from: HostPoint; to: HostPoint } | null
+    role: "panel"
+  }
   screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
   screen_over: { args: { turn: string }; result: void; role: "panel" }
   screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }
@@ -321,7 +326,7 @@ export interface HostCommands {
   }
   screen_click_ended: { args: { click: number }; result: HostClickEnd; role: "panel" }
   card_click: { args: { number: number; isYes: boolean }; result: void; role: "panel" }
-  card_draw: { args: { card: HostCardGiven | null }; result: boolean; role: "panel" }
+  card_draw: { args: { card: HostCardGiven | null }; result: HostDrawn; role: "panel" }
   card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
   card_now: { args: undefined; result: HostCard | null; role: "panel" }
   card_sized: {
@@ -461,6 +466,8 @@ export interface HostClickCount {
   readonly seconds: number | null
   readonly keys: "soon" | "taken" | "none"
 }
+
+export type HostDrawn = "shown" | "moved" | "on_panel"
 
 export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }>
 export type HostCardGiven = CardWith<HostClickFace>

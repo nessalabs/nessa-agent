@@ -21,6 +21,21 @@ impl From<PointWire> for Point {
     }
 }
 
+#[derive(Serialize)]
+pub(crate) struct AreaWire {
+    from: PointWire,
+    to: PointWire,
+}
+
+impl From<(Point, Point)> for AreaWire {
+    fn from((from, to): (Point, Point)) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct SizeWire {
     width: f64,

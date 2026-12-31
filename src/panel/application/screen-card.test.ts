@@ -25,7 +25,7 @@ function bench(
   const card = screenCard({
     draw: async (shown) => {
       drawn.push(shown)
-      return !hides
+      return hides ? "moved" : "shown"
     },
     takesClicks: async () => clicks,
     letGo: async (turn) => void did.push(`let go ${turn}`),
@@ -158,9 +158,9 @@ it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async (
     newTurn: () => "",
     timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
   })
-  await expect(card.said(from, { text: "Here" })).resolves.toBe(true)
+  await expect(card.said(from, { text: "Here" })).resolves.toBe("shown")
   const hiding = bench(undefined, true, true, true).card
-  await expect(hiding.said(from, { text: "Here" })).resolves.toBe(false)
+  await expect(hiding.said(from, { text: "Here" })).resolves.toBe("moved")
   await expect(failing.said(from, { text: "Here" })).rejects.toThrow("no window")
 })
 

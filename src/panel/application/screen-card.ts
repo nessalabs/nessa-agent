@@ -2,6 +2,7 @@ import {
   cardNext,
   leaves,
   noCard,
+  onScreen,
   shownCard,
   type CardAsk,
   type CardEffect,
@@ -9,6 +10,7 @@ import {
   type CardLine,
   type CardShown,
   type HeldTurn,
+  type OnScreen,
 } from "../model/card"
 
 export type AnswerSent = "sent" | "gone" | "refused" | "unsure"
@@ -25,6 +27,7 @@ export type CardPress =
 export interface PlaceScreen {
   readonly app: string
   readonly reach: "point" | "all"
+  readonly shown?: OnScreen
 }
 
 export interface CarriedPlace {
@@ -32,8 +35,10 @@ export interface CarriedPlace {
   readonly chat: string
 }
 
+export type Drawn = "shown" | "moved" | "on_panel"
+
 export interface ScreenCardPorts {
-  draw(card: CardShown | null): Promise<boolean>
+  draw(card: CardShown | null): Promise<Drawn>
   takesClicks(): Promise<boolean>
   letGo(turn: string): Promise<void>
   carry(from: string, to: string): Promise<CarriedPlace | null>
@@ -123,7 +128,7 @@ export function screenCard(ports: ScreenCardPorts) {
     return effect.do === "reply" ? reply(effect) : ports.letGo(effect.turn)
   }
 
-  function step(event: CardEvent): Promise<boolean> {
+  function step(event: CardEvent): Promise<Drawn> {
     const next = cardNext(state, event, timers.now())
     state = next.state
     timers.clearTimeout(timer)
@@ -136,7 +141,7 @@ export function screenCard(ports: ScreenCardPorts) {
     for (const effect of next.effects) void act(effect)
     const card = shownCard(state)
     const wanted = JSON.stringify(card)
-    if (wanted === drawn) return Promise.resolve(true)
+    if (wanted === drawn) return Promise.resolve("shown")
     drawn = wanted
     const done = ports.draw(card)
     done.catch((error: unknown) => console.warn("Ask: the card was not drawn", error))
@@ -171,6 +176,7 @@ export function screenCard(ports: ScreenCardPorts) {
       const { line } = state
       return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
     },
+    shown: () => onScreen(state),
     clickOver: (click: number) => void step({ kind: "click-over", click }),
     spoken: (turn: string) => void step({ kind: "spoken", turn }),
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),

@@ -76,6 +76,7 @@ export {
   screenBegin,
   screenOpen,
   screenLook,
+  screenSafe,
   screenCarry,
   screenOver,
   drawCard,

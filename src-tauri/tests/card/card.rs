@@ -1,11 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use super::application::{
-    Card, Cards, Choice, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface, Told,
-    KEYS_TICKS, LEAVING_TICKS,
+    Card, Cards, Choice, Drawn, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface,
+    Told, KEYS_TICKS, LEAVING_TICKS,
 };
 use super::domain::{
-    is_as_seen, place, Marked, Place, Point, Rect, Screen, SeenWindow, Sight, Size, PARTS, REACH,
+    is_as_seen, is_on_panel, parts_of, place, safe_area, Ink, Marked, Place, Point, Rect, Screen,
+    SeenWindow, Sight, Size, PARTS, REACH,
 };
 use crate::clicking::application::{Count, Keys, Shows};
 
@@ -51,7 +52,8 @@ fn spec_onscreen_013_the_card_stays_on_the_screen_and_off_the_spot() {
             for x in 0..=40 {
                 for y in 0..=40 {
                     let spot = at(f64::from(x) * 25.0, f64::from(y) * 25.0);
-                    let put = place(&all, near, Some(spot), &[], Size { width, height }).unwrap();
+                    let put =
+                        place(&all, near, Some(spot), &[], Size { width, height }, None).unwrap();
                     let Place { card, window, .. } = put.clone();
                     let tip = put.tip.unwrap();
                     let real = at(window.x + tip.x, window.y + tip.y);
@@ -84,13 +86,13 @@ fn spec_onscreen_013_a_card_without_a_spot_opens_by_the_mouse_and_without_a_poin
         width: 200.0,
         height: 60.0,
     };
-    let put = place(&all, at(-400.0, 300.0), None, &[], size).unwrap();
+    let put = place(&all, at(-400.0, 300.0), None, &[], size, None).unwrap();
     assert_eq!((put.card.x, put.card.y), (-400.0 + REACH, 300.0 + REACH));
     assert_eq!(put.tip, None);
-    let gone = place(&all, at(9_000.0, 0.0), Some(at(1.0, 1.0)), &[], size).unwrap();
+    let gone = place(&all, at(9_000.0, 0.0), Some(at(1.0, 1.0)), &[], size, None).unwrap();
     assert_eq!(gone.tip, None);
     assert!(all[0].free.holds(at(gone.card.x, gone.card.y)));
-    assert_eq!(place(&[], at(0.0, 0.0), None, &[], size), None);
+    assert_eq!(place(&[], at(0.0, 0.0), None, &[], size, None), None);
 }
 
 #[derive(Default)]
@@ -149,6 +151,7 @@ impl Surface for Fake {
     fn pictured(&self, turn: &str) -> Vec<Sight> {
         match turn {
             "turn" => vec![Sight::default()],
+            "panel left" => vec![Sight::default(), panel_at(rect(0.0, 0.0, 600.0, 900.0))],
             "busy" => vec![Sight::default(), covered()],
             _ => Vec::new(),
         }
@@ -159,6 +162,9 @@ impl Surface for Fake {
     fn draw(&self, card: Option<&Card>) {
         self.wrote(match card {
             None => "clear".into(),
+            Some(card) if card.marks.is_empty() && card.at.is_some() => {
+                format!("draw {} pointing", card.number)
+            }
             Some(card) if card.marks.is_empty() => format!("draw {}", card.number),
             Some(card) => format!("draw {} marked", card.number),
         });
@@ -475,7 +481,7 @@ fn spec_onscreen_016_marks_leave_for_good_when_a_window_covers_them() {
     assert_eq!(fake.told(), [gone(1)]);
     assert_eq!(fake.did(), ["draw 1 marked", "put", "show", "draw 1"]);
     assert_eq!(cards.shown(), Some(line(1, None)));
-    assert!(!cards.show(marked(2)));
+    assert_eq!(cards.show(marked(2)), Drawn::Moved);
     assert_eq!(fake.did(), ["draw 2"]);
     assert_eq!(fake.told(), [gone(2)]);
     *fake.sight.lock().unwrap() = Sight::default();
@@ -490,14 +496,14 @@ fn spec_onscreen_016_marks_leave_for_good_when_a_window_covers_them() {
         turn: "busy".into(),
         ..marked(4)
     };
-    assert!(!cards.show(changed_while_pictured));
+    assert_eq!(cards.show(changed_while_pictured), Drawn::Moved);
     let off_every_screen = Card {
         near: at(9_000.0, 0.0),
         ..marked(5)
     };
-    assert!(!cards.show(off_every_screen));
+    assert_eq!(cards.show(off_every_screen), Drawn::Moved);
     assert_eq!(fake.told(), [gone(4), gone(5)]);
-    assert!(cards.show(line(6, None)));
+    assert_eq!(cards.show(line(6, None)), Drawn::Shown);
 }
 
 #[test]
@@ -599,8 +605,8 @@ fn spec_onscreen_016_an_arrow_is_about_its_tip_and_any_other_mark_about_its_midd
         card.marks[0].kind = kind;
         card
     };
-    assert!(cards.show(of(1, MarkKind::Arrow)));
-    assert!(!cards.show(of(2, MarkKind::Circle)));
+    assert_eq!(cards.show(of(1, MarkKind::Arrow)), Drawn::Shown);
+    assert_eq!(cards.show(of(2, MarkKind::Circle)), Drawn::Moved);
 }
 
 #[test]
@@ -657,7 +663,7 @@ fn spec_onscreen_017_the_card_and_the_labels_keep_off_the_marks_and_the_spot() {
                         label: Some(label),
                     };
                     let size = Size { width, height };
-                    let put = place(&all, near, Some(to), &[mark], size).unwrap();
+                    let put = place(&all, near, Some(to), &[mark], size, None).unwrap();
                     let real = |spot: Point| at(spot.x + put.window.x, spot.y + put.window.y);
                     let (start, end) = (real(put.marks[0].from), real(put.marks[0].to));
                     let corner = real(put.marks[0].label.unwrap());
@@ -726,7 +732,8 @@ fn spec_onscreen_017_a_card_that_must_cover_a_mark_covers_the_least() {
     let whole = mark(at(0.0, 0.0), at(1_000.0, 1_000.0));
     let small = mark(at(520.0, 520.0), at(600.0, 600.0));
     let spot = at(500.0, 500.0);
-    let put = |marks: &[Marked]| place(&all, at(5.0, 5.0), Some(spot), marks, SIZE.card).unwrap();
+    let put =
+        |marks: &[Marked]| place(&all, at(5.0, 5.0), Some(spot), marks, SIZE.card, None).unwrap();
     assert_eq!(put(&[whole]).card, put(&[]).card);
     let card = put(&[whole, small]).card;
     assert_ne!(card, put(&[]).card);
@@ -742,7 +749,7 @@ fn spec_onscreen_016_marks_are_left_out_when_their_screen_is_gone() {
         is_underline: false,
         label: None,
     }];
-    let put = place(&screens(), at(9_000.0, 0.0), None, &marks, SIZE.card).unwrap();
+    let put = place(&screens(), at(9_000.0, 0.0), None, &marks, SIZE.card, None).unwrap();
     assert_eq!(put.marks, []);
 }
 
@@ -763,7 +770,7 @@ fn spec_onscreen_017_the_card_beside_a_mark_never_covers_a_spot_somewhere_else()
                 is_underline: false,
                 label: None,
             };
-            let put = place(&all, at(5.0, 5.0), Some(spot), &[mark], size).unwrap();
+            let put = place(&all, at(5.0, 5.0), Some(spot), &[mark], size, None).unwrap();
             let tip = put.tip.unwrap();
             let real = at(tip.x + put.window.x, tip.y + put.window.y);
             assert!(!put.card.holds(real), "{put:?}");
@@ -973,4 +980,241 @@ fn spec_onscreen_028_a_click_waits_for_its_own_card_only() {
     cards.show(line(3, None));
     cards.sized(3, SIZE);
     assert_eq!((shown(), cards.click_on(3)), (None, None));
+}
+
+fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
+    Rect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn panel_at(area: Rect) -> Sight {
+    let panel = SeenWindow {
+        id: 7,
+        area,
+        is_panel: true,
+    };
+    Sight {
+        windows: vec![panel],
+        ..Sight::default()
+    }
+}
+
+fn panels_on(screen: Screen) -> impl Iterator<Item = Rect> {
+    (0..9 * 9 * 3_u32).map(move |step| {
+        let x = screen.all.x - 100.0 + f64::from(step % 9) * screen.all.width / 8.0;
+        let y = screen.all.y - 100.0 + f64::from(step / 9 % 9) * screen.all.height / 8.0;
+        let size = f64::from(step / 81);
+        rect(x, y, 200.0 + size * 250.0, 150.0 + size * 300.0)
+    })
+}
+
+#[test]
+fn spec_onscreen_038_the_safe_area_is_the_largest_free_side_of_the_panel() {
+    for screen in screens() {
+        let free = screen.free;
+        assert_eq!(safe_area(screen, None), Some(free));
+        assert_eq!(safe_area(screen, Some(screen.all)), None);
+        let elsewhere = rect(screen.all.right() + 50.0, 0.0, 300.0, 300.0);
+        assert_eq!(safe_area(screen, Some(elsewhere)), Some(free));
+        for panel in panels_on(screen) {
+            let safe = safe_area(screen, Some(panel)).unwrap();
+            assert!(!touch(safe, panel), "{panel:?} {safe:?}");
+            assert!(safe.x >= free.x && safe.right() <= free.right(), "{safe:?}");
+            assert!(safe.y >= free.y && safe.bottom() <= free.bottom());
+            let sides = [
+                (panel.x - 8.0 - free.x) * free.height,
+                (free.right() - panel.right() - 8.0) * free.height,
+                (panel.y - 8.0 - free.y) * free.width,
+                (free.bottom() - panel.bottom() - 8.0) * free.width,
+            ];
+            let area = safe.width * safe.height;
+            assert!(sides.iter().all(|side| *side <= area + 0.01), "{panel:?}");
+            let (from, to) = parts_of(safe, screen).unwrap();
+            for corner in [from, to] {
+                let ink = [Ink::Spot(corner)];
+                assert!(!is_on_panel(&ink, screen, Some(panel)), "{panel:?}");
+                assert!(corner.x.fract() == 0.0 && corner.y.fract() == 0.0);
+                assert!((0.0..=PARTS).contains(&corner.x) && (0.0..=PARTS).contains(&corner.y));
+            }
+        }
+    }
+}
+
+fn dots(ink: Ink) -> Vec<Point> {
+    let line = |from: Point, to: Point| {
+        (0..=400_u32).map(move |step| {
+            let part = f64::from(step) / 400.0;
+            at(
+                from.x + (to.x - from.x) * part,
+                from.y + (to.y - from.y) * part,
+            )
+        })
+    };
+    match ink {
+        Ink::Spot(spot) => vec![spot],
+        Ink::Line(from, to) => line(from, to).collect(),
+        Ink::Sides(from, to) => {
+            let (right, left) = (at(to.x, from.y), at(from.x, to.y));
+            let sides = [(from, right), (right, to), (to, left), (left, from)];
+            sides.into_iter().flat_map(|(a, b)| line(a, b)).collect()
+        }
+        Ink::Round(from, to) => (0..720_u32)
+            .map(|step| {
+                let turn = f64::from(step).to_radians() / 2.0;
+                at(
+                    (from.x + to.x) / 2.0 + (to.x - from.x) / 2.0 * turn.cos(),
+                    (from.y + to.y) / 2.0 + (to.y - from.y) / 2.0 * turn.sin(),
+                )
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn spec_onscreen_038_what_is_drawn_is_on_the_panel_when_a_part_of_its_line_is() {
+    let screen = screens()[0];
+    let real = |spot: Point| {
+        at(
+            screen.all.x + spot.x * screen.all.width / PARTS,
+            screen.all.y + spot.y * screen.all.height / PARTS,
+        )
+    };
+    let (mut on, mut off) = (0, 0);
+    for panel in panels_on(screen) {
+        for (from, to) in [
+            (at(100.0, 100.0), at(900.0, 900.0)),
+            (at(300.0, 350.0), at(420.0, 440.0)),
+            (at(50.0, 600.0), at(950.0, 640.0)),
+        ] {
+            for ink in [
+                Ink::Spot(from),
+                Ink::Line(from, to),
+                Ink::Line(to, at(from.x, to.y)),
+                Ink::Sides(from, to),
+                Ink::Round(from, to),
+            ] {
+                let dots = dots(ink);
+                let touches = |by: f64| {
+                    let wide = 2.0 * by;
+                    let area = rect(
+                        panel.x - by,
+                        panel.y - by,
+                        panel.width + wide,
+                        panel.height + wide,
+                    );
+                    dots.iter().any(|dot| area.holds(real(*dot)))
+                };
+                let is_on = is_on_panel(&[ink], screen, Some(panel));
+                assert!(is_on || !touches(6.0), "{ink:?} {panel:?}");
+                assert!(!is_on || touches(8.0), "{ink:?} {panel:?}");
+                *(if is_on { &mut on } else { &mut off }) += 1;
+            }
+        }
+    }
+    assert!(on > 100 && off > 100, "{on} {off}");
+    assert!(!is_on_panel(&[Ink::Spot(at(1.0, 1.0))], screen, None));
+}
+
+#[test]
+fn spec_onscreen_038_nothing_is_drawn_on_the_panel_and_it_leaves_when_the_panel_comes() {
+    let (fake, cards) = bench();
+    let gone = |number| Told::MovedOn { number };
+    let put_panel = |area| *fake.sight.lock().unwrap() = panel_at(area);
+    let over_the_mark = rect(300.0, 200.0, 200.0, 200.0);
+    put_panel(over_the_mark);
+    assert_eq!(cards.show(marked(1)), Drawn::OnPanel);
+    assert_eq!(cards.shown(), Some(line(1, None)));
+    let pointing = |number| Card {
+        at: Some(at(250.0, 300.0)),
+        ..line(number, None)
+    };
+    assert_eq!(cards.show(pointing(2)), Drawn::OnPanel);
+    assert_eq!(cards.shown(), Some(line(2, None)));
+    assert_eq!(fake.told(), [gone(1), gone(2)]);
+    put_panel(rect(900.0, 500.0, 200.0, 200.0));
+    for (number, card) in [(3, marked(3)), (4, pointing(4))] {
+        assert_eq!(cards.show(card), Drawn::Shown);
+        cards.tick();
+        assert_eq!(fake.told(), []);
+        put_panel(over_the_mark);
+        cards.tick();
+        cards.tick();
+        assert_eq!(fake.told(), [gone(number)]);
+        put_panel(rect(900.0, 500.0, 200.0, 200.0));
+        cards.tick();
+        assert_eq!(cards.shown(), Some(line(number, None)));
+    }
+}
+
+#[test]
+fn spec_onscreen_038_the_pointer_leaves_like_a_mark_and_its_card_stays_where_it_is() {
+    let (fake, cards) = bench();
+    let spot = Some(at(700.0, 700.0));
+    let pointing = |number| Card {
+        at: spot,
+        ..line(number, None)
+    };
+    assert_eq!(cards.show(pointing(1)), Drawn::Shown);
+    let before = cards.sized(1, SIZE).unwrap();
+    assert!(before.tip.is_some());
+    *fake.sight.lock().unwrap() = covered();
+    cards.tick();
+    assert_eq!(fake.told(), [Told::MovedOn { number: 1 }]);
+    assert_eq!(cards.show(line(1, None)), Drawn::Shown);
+    let after = cards.sized(1, SIZE).unwrap();
+    assert_eq!((after.card, after.tip), (before.card, None));
+    assert_eq!(cards.show(pointing(2)), Drawn::Moved);
+    let click = Card {
+        at: spot,
+        ..asks_to_click(3, 9, false)
+    };
+    assert_eq!(cards.show(click), Drawn::Shown);
+    assert_eq!(cards.shown().unwrap().at, spot);
+}
+
+#[test]
+fn spec_onscreen_038_the_card_and_the_labels_keep_off_the_panel() {
+    let all = screens();
+    let label = Size {
+        width: 110.0,
+        height: 24.0,
+    };
+    let near = at(300.0, 300.0);
+    let mut turned = 0;
+    for panel in panels_on(all[0]) {
+        for step in 0..100_u32 {
+            let from = at(f64::from(step % 10) * 90.0, f64::from(step / 10) * 90.0);
+            let to = at(from.x + 60.0, from.y + 40.0);
+            let mark = Marked {
+                from,
+                to,
+                is_underline: step % 2 == 0,
+                label: Some(label),
+            };
+            let put = |panel| place(&all, near, Some(to), &[mark], SIZE.card, panel).unwrap();
+            let (put, alone) = (put(Some(panel)), put(None));
+            assert!(!touch(put.card, panel), "{panel:?} {put:?}");
+            if let Some(Point { x, y }) = put.marks[0].label {
+                let text = rect(x + put.window.x, y + put.window.y, 110.0, 24.0);
+                assert!(!touch(text, panel), "{panel:?} {put:?}");
+            }
+            turned += usize::from(put.marks[0].is_label_turned != alone.marks[0].is_label_turned);
+        }
+    }
+    assert!(turned > 0);
+}
+
+#[test]
+fn spec_onscreen_038_the_safe_area_is_of_the_newest_picture() {
+    let (_, cards) = bench();
+    let near = at(300.0, 300.0);
+    let (from, to) = cards.safe("turn", near).unwrap();
+    let beside_it = Some((at(423.0, from.y), to));
+    assert_eq!((from.x, to.x), (0.0, PARTS));
+    assert_eq!(cards.safe("panel left", near), beside_it);
+    assert_eq!(cards.safe("turn", at(9_000.0, 0.0)), None);
 }

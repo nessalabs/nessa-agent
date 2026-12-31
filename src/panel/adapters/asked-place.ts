@@ -10,7 +10,7 @@ import type {
 } from "@nessa/client/internal"
 
 import type { CarriedPlace, PlaceScreen, ScreenCard } from "../application/screen-card"
-import type { Spot } from "../model/card"
+import type { OnScreen, Spot } from "../model/card"
 
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
 type Answer = Omit<Answered, "commandId">
@@ -49,6 +49,7 @@ export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
   open(turn: string): Promise<{ readonly app: string; readonly near: Spot } | null>
   look(turn: string, near: Spot): Promise<Blob>
+  safe(turn: string, near: Spot): Promise<ScreenPicture["safe"] | null>
   carry(from: string, to: string): Promise<void>
   over(turn: string): Promise<void>
   read(turn: string): Promise<Answer>
@@ -78,6 +79,7 @@ interface Asked {
 }
 
 interface Held extends Asked {
+  readonly shown?: OnScreen | null
   readonly reach: PlaceScreen["reach"]
   readonly hasPicture: Promise<boolean>
 }
@@ -93,12 +95,18 @@ function notPictured(error: unknown): Answer {
   }
 }
 
+const offered = ({ app, reach, shown }: Omit<Held, "hasPicture">): PlaceScreen => ({
+  app,
+  reach,
+  ...(shown ? { shown } : {}),
+})
+
 export type AskedPlace = ReturnType<typeof askedPlace>
 
 export function askedPlace(
   session: ScreenSession,
   host: ScreenHost,
-  card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver">,
+  card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver" | "shown">,
   keepPicture: KeepPicture,
 ) {
   const turns = new Map<string, Held>()
@@ -151,7 +159,14 @@ export function askedPlace(
     turns.set(turn, { ...held, hasPicture: Promise.resolve(false) })
     const seen = await host.look(turn, near)
     if (!turns.has(turn)) return { outcome: "refused", code: "over" }
-    return { outcome: "looked", picture: await keepPicture(chat, seen) }
+    const safe = await host.safe(turn, near).catch((error: unknown) => {
+      console.warn("Ask: the part that is free of the panel is not known", error)
+      return null
+    })
+    return {
+      outcome: "looked",
+      picture: { ...(await keepPicture(chat, seen)), ...(safe ? { safe } : {}) },
+    }
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
@@ -175,8 +190,8 @@ export function askedPlace(
         ...(reply ? { reply } : {}),
       }
       return card.said({ turn, near: held.near }, line).then(
-        (hasMarks) =>
-          hasMarks ? { outcome: "shown" } : { outcome: "refused", code: "moved" },
+        (drawn) =>
+          drawn === "shown" ? { outcome: drawn } : { outcome: "refused", code: drawn },
         () => ({ outcome: "unsure" }),
       )
     }
@@ -234,13 +249,14 @@ export function askedPlace(
   return {
     async open(turn: string, chat: string): Promise<PlaceScreen | null> {
       const held = turns.get(turn)
-      if (held) return { app: held.app, reach: held.reach }
+      if (held) return offered(held)
       const opened = await host.open(turn)
       if (!opened) return null
       const { app, near } = opened
-      const reach = "point"
-      turns.set(turn, { app, near, chat, reach, hasPicture: Promise.resolve(false) })
-      return { app, reach }
+      const shown = card.shown()
+      const place = { app, near, chat, shown, reach: "point" } as const
+      turns.set(turn, { ...place, hasPicture: Promise.resolve(false) })
+      return offered(place)
     },
     async begin(
       ask: number,
@@ -255,14 +271,14 @@ export function askedPlace(
     async carry(from: string, to: string): Promise<CarriedPlace | null> {
       const held = turns.get(from)
       if (!held) return null
+      const carried = { ...held, shown: card.shown() }
       turns.delete(from)
-      turns.set(to, held)
+      turns.set(to, carried)
       await host.carry(from, to).catch((error: unknown) => {
         console.warn("Ask: a turn did not get the field", error)
       })
       if (!turns.has(to)) return null
-      const { app, reach, chat } = held
-      return { screen: { app, reach }, chat }
+      return { screen: offered(carried), chat: held.chat }
     },
     over,
     stop() {

@@ -12,6 +12,7 @@ import {
   screenBegin,
   screenOpen,
   screenLook,
+  screenSafe,
   screenCarry,
   screenOver,
   screenClick,
@@ -126,6 +127,7 @@ export function startAsks(
       open: screenOpen,
       look: async (turn, near) =>
         new Blob([await screenLook(turn, near)], { type: "image/jpeg" }),
+      safe: screenSafe,
       carry: screenCarry,
       over: screenOver,
       read: screenRead,
@@ -156,8 +158,10 @@ export function startAsks(
     timers,
   })
   const asked = sendAsks({ ...source, notSent }, (ask, picture, handedOver) => {
+    const shown = card.shown()
     card.newAsk()
-    return chat(ask, picture, handedOver)
+    const screen = ask.screen && { ...ask.screen, ...(shown ? { shown } : {}) }
+    return chat({ ...ask, screen }, picture, handedOver)
   })
   waiting.follow(card.asks)
   replies.follow(card)

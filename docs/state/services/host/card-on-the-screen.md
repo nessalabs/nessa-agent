@@ -89,11 +89,11 @@ Both are part of the line, so whatever ends the line ends them.
 stateDiagram-v2
     [*] --> Plain: a line alone
     [*] --> Marked: a line with marks, and each has the same thing under it as in the picture
-    [*] --> Plain: a line with marks, and something else is under one / tell the agent
+    [*] --> Plain: a line with marks, and something else is under one, or it would lie on the panel / tell the agent
     [*] --> Step: a line with a drawing / the first step
     [*] --> Asking: a line with a drawing that asks for a guess / the first step, for a minute
     Asking --> Step: the guess is checked / the second step, with what is said about it
-    Marked --> Plain: something else comes under one / the marks don't come back
+    Marked --> Plain: something else comes under one, or the panel comes onto one / the marks don't come back
     Step --> Step: Next, or Back after the first step / the time starts again unless the mouse is on the card
     Step --> Step: Next on the last step / the first step
 ```
@@ -105,8 +105,26 @@ now as it draws the card and on every tick. The panel counts as a window only wh
 menu bar without a window, and one that comes to the front may cover nothing. When
 one differs the host draws the card without the marks and tells the panel, whose card
 forgets them. The panel's page also gets the answer to its draw, and tells the agent
-`moved` instead of `shown`. So a later step, a
+`moved` or `on_panel` instead of `shown`. So a later step, a
 reload of the card's page or a new size can't bring them back.
+
+The pointer is one more mark here: it shows and leaves for the same reasons. The
+host remembers the spot the card was put beside, so the card does not jump when
+the pointer leaves. The pointer of a click is left alone, since a click looks at
+its spot again by itself.
+
+Before it asks what is under a mark, the host asks whether the line of the mark
+would run over the panel, wherever the panel is now. The line counts, not what it
+goes around, so a box around the panel shows.
+
+## What the next message says of the card
+
+As a message is sent, the panel's page reads the card as it shows and sends it
+along: the line, the pointer and marks that are left, the step and the guess. The
+card's model is the only place that knows them all. An ask with the keys held
+reads it right before it takes the card away. The turn keeps what was read, so a
+message sent again says the same. The gateway hands it to the agent with what
+the turn can use, and saves neither.
 
 While a drawing asks for a guess it has no Next, so nothing after the question
 can show. The line is dragged in the card's own page, and only Check my guess
@@ -133,7 +151,7 @@ stateDiagram-v2
     NoPicture --> NoPicture: a spot or a mark is asked for / refused, look first
     NoPicture --> Looking: the agent looks
     Pictured --> Looking: the agent looks
-    Looking --> Pictured: the gateway says the agent got the picture / marks belong to the windows in it
+    Looking --> Pictured: the gateway says the agent got the picture and its safe part / marks belong to the windows in it
     Looking --> NoPicture: it could not be / look again
 ```
 

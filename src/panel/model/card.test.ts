@@ -4,6 +4,7 @@ import {
   GUESS_MS,
   leaves,
   noCard,
+  onScreen,
   LONGEST_REPLY,
   TRIPS_MS,
   QUESTION_MS,
@@ -257,8 +258,38 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
       if (step.kind === "move-on" && !step.old && was) {
         expect(is).toMatchObject({ number: was.number, text: was.text, step: was.step })
         expect(is?.marks).toBeUndefined()
+        expect(is?.at).toBeUndefined()
       }
+      const [asked, still] = [shownCard(before), shownCard(state)]
+      if (step.kind === "move-on" && !step.old && asked?.kind === "question")
+        expect(still).toEqual({ ...asked, at: undefined })
     })
+  })
+
+  it("[ONSCREEN-039|test] what is told of the screen is what the card shows, and nothing without one", () => {
+    const bodies = new Set<string | undefined>()
+    walk((_, __, { state }) => {
+      const card = shownCard(state)
+      const told = onScreen(state)
+      expect(told === null).toBe(card === null)
+      if (!card || !told) return
+      bodies.add(told.body)
+      expect(told.at).toEqual(card.at)
+      if (card.kind === "question")
+        return expect(told).toMatchObject({ body: "question", text: card.ask.question })
+      if (card.kind === "click")
+        return expect(told).toMatchObject({ body: "click", text: card.reason })
+      expect(told).toMatchObject({ text: card.text })
+      expect(told.marks).toEqual(card.marks)
+      expect(told.guess).toBe(card.guess)
+      expect(told.step).toBe(card.drawing ? card.step + 1 : undefined)
+    })
+    expect(bodies).toEqual(new Set([undefined, "drawing", "question", "click"]))
+    const saying = (line: CardLine) =>
+      onScreen(cardNext(noCard, { kind: "said", from: from("one"), line }, 0).state)
+    expect(saying(sign)).toEqual({ text: "Take the 2", body: "trips" })
+    const long = saying({ text: "\u{1f600}".repeat(400) })
+    expect([...(long?.text ?? "")]).toHaveLength(280)
   })
 
   it("[ONSCREEN-019|test] a step shows the same however it was reached, on its own card", () => {

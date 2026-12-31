@@ -136,7 +136,17 @@ agent, so a turn that waited is told what is true then, and it is not saved.
 - A turn from the panel, or from a hold that brought no picture, has none at first, so a card with a spot or marks is
   refused with `look_first` until one was taken. A line alone, a drawing and a
   station sign need none.
-- Marks show while what is under them is what the newest picture showed.
+- Marks and the pointer show while what is under them is what the newest picture showed.
+- With every picture it takes, the agent hears which part of it is safe: the
+  largest rectangle that Nessa's panel, the menu bar and the Dock leave free. It
+  is the largest of the four sides of the panel, or all that is free when the
+  panel is not on that screen.
+- With every message that offers the screen, the agent also hears what is on it:
+  the card as it shows when the person asks, with its pointer, its marks, the
+  step of its drawing and the guess. Its line is cut to 280 characters. A hold
+  takes the card away as always, and this is noted right before. A message
+  without a screen says nothing of it, and neither does one sent while no card
+  shows.
 - The gateway takes every picture it is told of: it reads it once and lets go of
   it, also when the turn ended or the agent stopped waiting meanwhile. The chat
   keeps that the agent looked. The agent's own history has the picture.
@@ -185,6 +195,15 @@ its own. A card with either stays for twenty
   The card's page measures the labels with the card, and the host places both.
 - The agent gives no color and no width of line.
 - The mouse goes through marks. Only the card takes clicks.
+- Nothing is drawn on Nessa's own panel. If the line of a mark, or the tip of the
+  pointer, would lie on it, only the line of text shows, and the agent hears
+  that. A box or a circle around the whole panel is fine, since its line is
+  beside it. When the panel is dragged onto a mark later, the marks leave. What
+  lies under the panel can't be pointed at, so the agent says where it is. The
+  card and the labels are put beside the panel; a label with no room there is
+  left out.
+- The pointer follows the rules of the marks. When it leaves, its card stays
+  where it is.
 - A mark takes up the rectangle of its corners and its label. The host tries a
   fixed list of places for the card, beside the spot and beside each mark, and
   takes the first that covers neither the spot nor a mark. If there is none, as
@@ -421,18 +440,20 @@ gives its reason.
 | Whether a step names a part there is | The tool, before anything is sent |
 | Which windows are on the screen now | macOS, asked by the host while marks show. Of Nessa Panel's own only the panel counts, and only when the picture shows it |
 | How large the card is | The card's page, which measures it |
+| Which part of a picture is safe | The host, from the panel in the newest picture it took |
+| What the agent hears was on the screen when the person asked | The model of the card, read as the message is sent |
 | The clipboard | The person |
 
 ## Contract
 
-- A message may carry `screen: {app, reach}`: the name of the app it was asked from,
-  and `all` or `point`. It is about this moment and is not saved.
+- A message may carry `screen: {app, reach, shown?}`: the name of the app it was asked from,
+  `all` or `point`, and the card that showed: `{text, body?, at?, marks?, step?, guess?}`. It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `look`, `type {text, reading, replace?}`,
   `click {at, name, reason, clickKind}`, or `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {requestId, commandId, answer}` answers it with the field, with
   `shown`, with `clicked`, with `looked` and the kept picture's digest, type and size,
-  at most 2,000,000 bytes of JPEG, or with why not. An answer to a click carries what was found
+  at most 2,000,000 bytes of JPEG, and its safe part, or with why not. An answer to a click carries what was found
   there: its name, its kind and who set it off.
 - `window.screenEnded {turnId, askId?, isTaken?}` says that the turn is over and which question it asked, or that
   the turn goes on without the screen.
@@ -440,7 +461,7 @@ gives its reason.
   the reading's number, marked as text from outside. A long text is cut to 8 KiB around the caret and says so.
 - `type_text` puts words at the caret or over the selection. With `replace` it
   puts them over that exact text, which must be there once.
-- `look_at_screen` gives the picture, marked as from outside.
+- `look_at_screen` gives the picture, marked as from outside, and its safe part.
 - `show_card` shows a line, with its spot and its words to copy.
 - `click` clicks one thing, once it was decided. Its call waits for up to 55 seconds.
 - Every step takes time in line with the length of the text. One request runs at a time on the whole Mac, since there is one clipboard, and
@@ -501,7 +522,10 @@ so that the owner can see later why something was clicked.
 | Another card is shown | the person writes in this one | The newer card shows, the words are gone, and the keyboard goes back |
 | The keys are held | the card has the keyboard | They are heard as always, and the ask is about the app in front |
 | The card takes no clicks on this Mac | a reply is shown | Only the line stays once the turn is over |
-| Another app comes to the front | marks show, or are on their way | Only the line shows, and the marks don't come back, also not after the card's page reloads |
+| Another app comes to the front | marks or the pointer show, or are on their way | They stay unless it covers one. Then only the line shows, and they don't come back, also not after the card's page reloads |
+| The panel opens or is dragged | marks or the pointer show | They stay unless it comes onto one. Then the same |
+| The agent points at something under the panel | | Only the line shows, and the agent hears `on_panel` |
+| The card leaves | the message that tells of it waits its turn | The agent hears of it all the same, and that it may be gone |
 | The card's page reloads | a drawing shows a later step | The same step shows again |
 | Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
 | Another line is shown | the card holds a station sign | It leaves with the card it came with |
@@ -583,6 +607,8 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
   Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
 - **ONSCREEN-037** [test]: The agent is told that its marks show only if they do. When the line shows without them it hears so, and that it can look and point again.
+- **ONSCREEN-038** [test]: Neither a mark nor the pointer is ever drawn on Nessa's own panel, and the card and the labels keep off it. With every picture the agent hears the largest part that is free of it, and when something would lie on it, that it does not show. The pointer leaves for the same reasons as a mark.
+- **ONSCREEN-039** [test]: With a message that offers the screen the agent hears what its card showed as the person asked: the line, the pointer and the marks that are still there, the step and the guess. A retry says the same, and nothing is told when no card shows.
 
 ## Plan
 

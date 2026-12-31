@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
-import type { TurnEnd } from "../application/screen-card"
-import type { HeldTurn, Spot } from "../model/card"
+import type { Drawn, TurnEnd } from "../application/screen-card"
+import type { HeldTurn, OnScreen, Spot } from "../model/card"
 import {
   askedPlace,
   type ClickAnswer,
@@ -73,6 +73,7 @@ const host = () =>
       near: { x: 8, y: 9 },
     })),
     look: vi.fn(async () => new Blob(["picture"], { type: "image/jpeg" })),
+    safe: vi.fn(async (): Promise<Area | null> => null),
     carry: vi.fn(async () => {}),
     over: vi.fn(async () => {}),
     read: vi.fn(async () => ({ outcome: "read" as const, field })),
@@ -90,8 +91,11 @@ const picture = {
 } as const
 const keep = vi.fn(async (_chat: string, _picture: Blob) => picture)
 
+type Area = { from: Spot; to: Spot }
+
 const card = () => ({
-  said: vi.fn(async () => true),
+  shown: vi.fn((): OnScreen | null => null),
+  said: vi.fn(async (): Promise<Drawn> => "shown"),
   ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
   lost: vi.fn(),
   clickOver: vi.fn(),
@@ -203,7 +207,7 @@ it("[ONSCREEN-037|test|says-marks-are-missing] says so when the line shows witho
   const gateway = fakeClient()
   current = gateway.client
   const shown = card()
-  shown.said.mockResolvedValue(false)
+  shown.said.mockResolvedValue("moved")
   const place = askedPlace(session, host(), shown, keep)
   await place.begin(3, "turn", held)
   const corner = { x: 1, y: 2 }
@@ -494,4 +498,59 @@ it("[ONSCREEN-033|test|word-on-its-way] a card that comes before the gateway's w
     await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
     expect(gateway.answers[1]).toMatchObject(expected)
   }
+})
+
+it("[ONSCREEN-038|test|safe-with-each-look] the agent gets the part that is free of the panel with its picture, and without it when it is not known", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const place = askedPlace(session, mac, card(), keep)
+  await place.open("turn", "chat")
+  const safe = { from: { x: 0, y: 40 }, to: { x: 700, y: 930 } }
+  const looks: [() => void, object][] = [
+    [() => mac.safe.mockResolvedValueOnce(safe), { ...picture, safe }],
+    [() => mac.safe.mockResolvedValueOnce(null), picture],
+    [() => mac.safe.mockRejectedValueOnce(new Error("gone")), picture],
+  ]
+  for (const [answers, told] of looks) {
+    answers()
+    gateway.answers.length = 0
+    gateway.ask("turn", { kind: "look" })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    expect(gateway.answers).toEqual([{ commandId: 7, outcome: "looked", picture: told }])
+  }
+})
+
+it("[ONSCREEN-038|test|says-on-panel] the agent hears why nothing points, and which of the two it was", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep)
+  await place.begin(3, "turn", held)
+  for (const code of ["moved", "on_panel"] as const) {
+    shown.said.mockResolvedValueOnce(code)
+    gateway.answers.length = 0
+    gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    expect(gateway.answers).toEqual([{ commandId: 7, outcome: "refused", code }])
+  }
+})
+
+it("[ONSCREEN-039|test|shown-with-the-message] a message says what is on the screen as it is sent, and a retry says the same", async () => {
+  current = fakeClient().client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep)
+  const box = { text: "This one sends it.", at: { x: 820, y: 140 } }
+  shown.shown.mockReturnValueOnce(box)
+  const sent = { app: "Notes", reach: "point", shown: box }
+  expect(await place.open("turn", "chat")).toEqual(sent)
+  expect(await place.open("turn", "chat")).toEqual(sent)
+  const asked = { text: "Which one?", body: "question" } as const
+  shown.shown.mockReturnValueOnce(asked)
+  expect(await place.carry("turn", "answer")).toEqual({
+    screen: { app: "Notes", reach: "point", shown: asked },
+    chat: "chat",
+  })
+  expect(await place.open("bare", "chat")).toEqual({ app: "Notes", reach: "point" })
 })

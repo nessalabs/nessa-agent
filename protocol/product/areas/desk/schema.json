@@ -1302,6 +1302,22 @@
       "enum": ["one", "several", "terminal"],
       "description": "Whether a field takes one line, several, or is a terminal, which takes no line break."
     },
+    "ScreenArea": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An upright rectangle in the picture of the screen.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "Its top left corner."
+        },
+        "to": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "Its bottom right corner, further right and further down."
+        }
+      },
+      "required": ["from", "to"]
+    },
     "ScreenPicture": {
       "type": "object",
       "additionalProperties": false,
@@ -1324,6 +1340,10 @@
           "minimum": 1,
           "maximum": 2000000,
           "description": "Image length in bytes."
+        },
+        "safe": {
+          "$ref": "#/$defs/ScreenArea",
+          "description": "The largest part of the picture that Nessa's panel, the menu bar and the Dock leave free. Absent when there is none, or when it is not known."
         }
       },
       "required": ["digest", "mediaType", "size"]
@@ -1412,9 +1432,10 @@
         "not_answered",
         "not_shown",
         "look_first",
-        "not_pictured"
+        "not_pictured",
+        "on_panel"
       ],
-      "description": "Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click, or before the marks were drawn on it; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; or no picture could be taken."
+      "description": "Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click, or before the marks were drawn on it; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; no picture could be taken; or what was to be drawn would lie on Nessa's own panel."
     },
     "WindowAnswerScreenParams": {
       "type": "object",

@@ -1,3 +1,4 @@
+import type { PlaceScreen } from "./screen-card"
 import type { Spot } from "../model/card"
 
 export interface Ask {
@@ -5,7 +6,7 @@ export interface Ask {
   readonly words: string
   readonly seen: boolean
   readonly near: Spot
-  readonly screen: { readonly app: string } | null
+  readonly screen: Omit<PlaceScreen, "reach"> | null
 }
 
 export interface AskSource {
