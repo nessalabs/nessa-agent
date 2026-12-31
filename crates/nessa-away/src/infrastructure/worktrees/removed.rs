@@ -7,7 +7,11 @@ use crate::{
     domain::{AwayError, SavedWork},
 };
 use async_trait::async_trait;
-use std::{ffi::OsStr, os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    ffi::OsStr,
+    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
+    path::Path,
+};
 
 fn saved_as(name: &str) -> String {
     format!("refs/nessa/removed/{name}")
@@ -44,6 +48,27 @@ fn remove_all(folder: &Path) -> std::io::Result<()> {
         }
     }
     std::fs::remove_dir_all(folder)
+}
+
+const LEFT: &str = "left-";
+
+fn clears(folder: &Path) -> std::io::Result<()> {
+    let Some(place) = folder.parent() else {
+        return remove_all(folder);
+    };
+    for entry in std::fs::read_dir(place)?.flatten() {
+        if entry.file_name().as_bytes().starts_with(LEFT.as_bytes()) {
+            let _ = remove_all(&entry.path());
+        }
+    }
+    let Err(error) = remove_all(folder) else {
+        return Ok(());
+    };
+    let left = tempfile::Builder::new().prefix(LEFT).tempdir_in(place)?;
+    std::fs::rename(folder, left.path().join("folder"))?;
+    let left = left.keep();
+    tracing::warn!(%error, left = %left.display(), "a cleared folder could not be deleted");
+    Ok(())
 }
 
 impl GitWorktrees {
@@ -235,7 +260,7 @@ impl KeepsRemoved for GitWorktrees {
         let home = self.home(project, folder).await;
         if self.is_taken(folder).await? {
             let folder = folder.to_owned();
-            tokio::task::spawn_blocking(move || remove_all(&folder))
+            tokio::task::spawn_blocking(move || clears(&folder))
                 .await
                 .map_err(git_failed)?
                 .map_err(|error| AwayError::Files(error.to_string()))?;

@@ -41,7 +41,7 @@ export function WorktreeListRows() {
   )
 }
 
-function useContents(here: ListHere<Worktrees>, { all }: Worktrees) {
+function useContents(here: ListHere<Worktrees>, list: Worktrees) {
   const [contents, setContents] = useState<Contents>(new Map())
   const gateway = useRef(here.gateways)
   useEffect(() => {
@@ -50,7 +50,7 @@ function useContents(here: ListHere<Worktrees>, { all }: Worktrees) {
   useEffect(() => {
     let isOver = false
     const readAll = async () => {
-      for (const { chat, stands } of all) {
+      for (const { chat, stands } of list.all) {
         if (stands === "removed") continue
         const next = await gateway.current.worktreeSettings
           .contents(chat)
@@ -63,7 +63,7 @@ function useContents(here: ListHere<Worktrees>, { all }: Worktrees) {
     return () => {
       isOver = true
     }
-  }, [all])
+  }, [list])
   return contents
 }
 

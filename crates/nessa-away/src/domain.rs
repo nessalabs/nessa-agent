@@ -152,6 +152,7 @@ pub struct SavedWork {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemovedStep {
     Clears,
+    Builds,
     ComesBack,
     IsClear,
 }

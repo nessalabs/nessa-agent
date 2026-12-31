@@ -147,6 +147,7 @@ fn read(files: &SavedFiles, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
 #[serde(rename_all = "snake_case", remote = "RemovedStep")]
 enum StoredRemovedStep {
     Clears,
+    Builds,
     ComesBack,
     IsClear,
 }

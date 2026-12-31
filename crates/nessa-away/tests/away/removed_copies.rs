@@ -478,6 +478,12 @@ async fn spec_wtlist_004_nessa_stopped_while_the_folder_went_or_came() {
     assert!(kept.is_removed().await && kept.removed().step == RemovedStep::IsClear);
     let last = kept.last_note();
     assert_eq!((&*last.action, &*last.initiator), ("copy_removed", "nessa"));
+    let notes = kept.notes.0.lock().unwrap().len();
+    removed.step = RemovedStep::Builds;
+    kept.records().save_removed(&removed).unwrap();
+    kept.own.look().await;
+    assert_eq!(kept.notes.0.lock().unwrap().len(), notes);
+    assert_eq!(kept.removed().step, RemovedStep::IsClear);
     assert!(!kept.aside().exists());
     assert_eq!(git(project, &["worktree", "list"]).lines().count(), 1);
     kept.own.bring_back(CHAT, "ada").await.unwrap();

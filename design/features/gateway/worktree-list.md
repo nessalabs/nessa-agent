@@ -42,6 +42,8 @@ and after that the folder. Otherwise the folder moves back.
 
 Bringing one back builds it in that same place and moves it to its folder at the end. A move
 never replaces a folder that has something in it. So what Nessa clears is always its own.
+When the disk refuses to delete a folder, such as one that belongs to another user, Nessa puts
+it aside there under another name and tries again the next time it clears one.
 
 After a stop two questions tell what to do. A kept record means the worktree is whole, in its
 folder or in the moving place, from where it goes home. Without one, what was saved counts and

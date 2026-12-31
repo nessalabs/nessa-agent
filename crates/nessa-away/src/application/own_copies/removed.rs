@@ -279,12 +279,16 @@ impl OwnCopies {
         if trees.is_taken(&copy.folder).await? {
             return Err(NotBroughtBack::FolderTaken);
         }
-        removed.step = RemovedStep::ComesBack;
+        removed.step = RemovedStep::Builds;
         self.records.save_removed(&removed)?;
         let aside = self.aside(chat);
         let made = trees
             .make_saved(project, &aside, &removed.saved)
             .await
+            .and_then(|()| {
+                removed.step = RemovedStep::ComesBack;
+                self.records.save_removed(&removed)
+            })
             .and_then(|()| self.note_removal(&removed, "copy_brought_back", true, "asked", who))
             .and_then(|()| self.records.keep(&copy));
         let made = match made {
@@ -361,7 +365,7 @@ impl OwnCopies {
     async fn settle_gone(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
         match removed.step {
             RemovedStep::IsClear => return Ok(()),
-            RemovedStep::Clears => {}
+            RemovedStep::Clears | RemovedStep::Builds => {}
             RemovedStep::ComesBack => {
                 self.note_removal(&removed, "copy_removed", false, STOPPED, NESSA)?;
                 removed.step = RemovedStep::Clears;
