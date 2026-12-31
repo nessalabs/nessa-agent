@@ -22,10 +22,11 @@ it("[PANELAPP-012|test|words-not-sent-are-kept] tells the app at once and then o
   }
   const tell = vi.fn(() => Promise.resolve())
 
-  reportPanelUse(store, createMessageEdits(), tell)
+  const tellAgain = reportPanelUse(store, createMessageEdits(), tell)
   type([{ type: "text", text: "Hi" }])
   type([{ type: "text", text: "Hi there" }])
   type([])
+  tellAgain()
 
-  expect(tell.mock.calls).toEqual([[false], [true], [false]])
+  expect(tell.mock.calls).toEqual([[false], [true], [false], [false]])
 })

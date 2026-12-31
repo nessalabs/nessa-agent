@@ -319,16 +319,20 @@ pub fn nessa_bundle(own: &Path, role: Role) -> Option<PathBuf> {
 pub struct Lineage {
     pub own: u32,
     pub parent: u32,
-    pub responsible: u32,
+    pub responsible: Option<u32>,
 }
 
 #[cfg(any(target_os = "macos", test))]
 impl Lineage {
     pub fn counts_as_nessa(self, role: Role, launch: Launch) -> bool {
-        match role {
-            Role::Nessa => self.responsible == self.own,
-            Role::Panel => launch == Launch::ByNessa && self.responsible == self.parent,
-        }
+        let (may_count, nessa) = match role {
+            Role::Nessa => (true, self.own),
+            Role::Panel => (launch == Launch::ByNessa, self.parent),
+        };
+        may_count
+            && self
+                .responsible
+                .is_none_or(|responsible| responsible == nessa)
     }
 }
 

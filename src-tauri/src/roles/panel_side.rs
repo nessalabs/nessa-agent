@@ -30,6 +30,7 @@ pub trait PanelHost: Send + Sync {
     fn progress(&self, progress: Downloaded);
     fn update_failed(&self, reason: &str);
     fn leave(&self);
+    fn start_itself_again(&self);
     fn is_showing(&self) -> bool;
     fn is_asking(&self) -> bool;
     fn started_by(&self) -> StartedBy;
@@ -41,6 +42,7 @@ type Outbox = mpsc::UnboundedSender<ToNessa>;
 struct Side {
     outbox: Option<(u64, Outbox)>,
     wants_nessa_to_start_it: bool,
+    person_waits: bool,
     is_in_use: bool,
     replica: Replica,
 }
@@ -89,9 +91,12 @@ impl PanelLink {
             .is_some_and(|(_, outbox)| outbox.send(message).is_ok())
     }
 
-    pub fn relaunch(&self, why: RelaunchWhy) -> bool {
+    pub fn relaunch(&self) -> bool {
+        let why = RelaunchWhy::PersonAsked;
         let showing = self.shared.host.is_showing();
-        self.tell(ToNessa::Relaunch { why, showing })
+        self.shared.side().person_waits = true;
+        let is_told = self.tell(ToNessa::Relaunch { why, showing });
+        is_told || !self.shared.took_over_waiting()
     }
 
     pub fn use_changed(&self, is_in_use: bool) {
@@ -194,6 +199,10 @@ impl Shared {
         side.replica.connected(session)
     }
 
+    fn took_over_waiting(&self) -> bool {
+        std::mem::take(&mut self.side().person_waits)
+    }
+
     fn stays_after_all(&self, why: RelaunchWhy) -> bool {
         if why == RelaunchWhy::PersonAsked {
             return false;
@@ -290,6 +299,7 @@ impl Shared {
                     ?why,
                     "Nessa Panel is in use again, and stays for now"
                 );
+                self.start_again_when_free();
             }
             ToPanel::Leave { why } => {
                 tracing::info!(
@@ -297,6 +307,7 @@ impl Shared {
                     ?why,
                     "Nessa starts Nessa Panel again, and this one leaves"
                 );
+                self.took_over_waiting();
                 self.host.leave();
             }
             ToPanel::UpdateProgress { progress } => self.host.progress(progress),
@@ -418,6 +429,10 @@ impl Shared {
         self.start_again_when_free();
         while let Ok(Some(message)) = socket::read_line::<_, ToPanel>(&mut reader).await {
             self.received(generation, message);
+        }
+        if self.took_over_waiting() {
+            tracing::warn!(target: "nessa.launch", "Nessa went away before starting Nessa Panel again");
+            self.host.start_itself_again();
         }
         {
             let _turn = self.publication();

@@ -13,8 +13,8 @@ pub use nessa_side::{NessaHost, NessaLink};
 pub use panel_side::{PanelHost, PanelLink};
 
 use crate::app_link::{
-    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, RelaunchWhy, Role,
-    StartedBy, ToNessa, ToPanel, TrayRect,
+    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, StartedBy, ToNessa,
+    ToPanel, TrayRect,
 };
 use crate::composition::{GatewayDeps, HostComposition, ShellDeps};
 use crate::host::GatewayStartup;
@@ -85,8 +85,16 @@ impl PanelHost for TauriPanel {
         self.0.exit(0);
     }
 
+    fn start_itself_again(&self) {
+        crate::startup::relaunch(&self.0);
+    }
+
     fn is_showing(&self) -> bool {
-        crate::panel_watch::summoned(&self.0)
+        crate::panel_watch::will_show(&self.0).unwrap_or_else(|| {
+            self.0
+                .get_webview_window(panel::MAIN_WINDOW)
+                .is_some_and(|window| window.is_visible().unwrap_or(false))
+        })
     }
 
     fn is_asking(&self) -> bool {
@@ -433,7 +441,7 @@ pub fn relaunched_by_nessa(app: &AppHandle) -> bool {
     cfg!(target_os = "macos")
         && app
             .try_state::<PanelLink>()
-            .is_some_and(|link| link.relaunch(RelaunchWhy::PersonAsked))
+            .is_some_and(|link| link.relaunch())
 }
 
 pub fn ask_ended(app: &AppHandle) {

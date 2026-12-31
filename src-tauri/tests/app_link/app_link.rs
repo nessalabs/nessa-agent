@@ -174,7 +174,7 @@ fn spec_permgrant_013_the_panel_counts_as_nessa_only_under_the_nessa_that_starte
         Lineage {
             own: 50,
             parent,
-            responsible,
+            responsible: Some(responsible),
         }
         .counts_as_nessa(role, launch)
     };
@@ -184,6 +184,13 @@ fn spec_permgrant_013_the_panel_counts_as_nessa_only_under_the_nessa_that_starte
     assert!(!counts(Role::Panel, Launch::Plain, 40, 40));
     assert!(counts(Role::Nessa, Launch::Plain, 1, 50));
     assert!(!counts(Role::Nessa, Launch::Plain, 1, 30));
+    let unknown = Lineage {
+        own: 50,
+        parent: 40,
+        responsible: None,
+    };
+    assert!(unknown.counts_as_nessa(Role::Panel, Launch::ByNessa));
+    assert!(!unknown.counts_as_nessa(Role::Panel, Launch::Plain));
 }
 
 #[test]

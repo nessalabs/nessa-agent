@@ -153,8 +153,8 @@ async function pagesOf(): Promise<AgentPages | undefined> {
     console.warn("Panel pages: this panel is not watched, so it shows none", error)
     return undefined
   } finally {
-    reportPanelUse(store, edits, tellPanelUse)
-    askedPlace = startAsks(store, dependencies)
+    const tellUseAgain = reportPanelUse(store, edits, tellPanelUse)
+    askedPlace = startAsks(store, dependencies, tellUseAgain)
   }
 }
 

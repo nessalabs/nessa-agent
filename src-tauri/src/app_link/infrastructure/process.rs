@@ -61,7 +61,7 @@ pub fn lineage() -> Lineage {
     Lineage {
         own,
         parent: std::os::unix::process::parent_id(),
-        responsible: responsible_for(own).unwrap_or(own),
+        responsible: responsible_for(own),
     }
 }
 

@@ -205,11 +205,14 @@ pub fn restart_nessa(app: AppHandle) {
 }
 
 #[cfg(target_os = "macos")]
-pub fn opens_again_through_macos(launcher: &dyn crate::app_link::AppLauncher) -> bool {
-    use crate::app_link::{infrastructure::process, opens_again, Role};
+pub fn opens_again_through_macos(
+    launcher: &dyn crate::app_link::AppLauncher,
+    macos_counts_children_as_own: impl FnOnce() -> std::io::Result<bool>,
+) -> bool {
+    use crate::app_link::{opens_again, Role};
     use std::io::IsTerminal;
 
-    let answers_for_children = process::macos_counts_children_as_own().unwrap_or_else(|error| {
+    let answers_for_children = macos_counts_children_as_own().unwrap_or_else(|error| {
         tracing::warn!(target: "nessa.launch", %error, "could not tell what macOS counts as Nessa");
         true
     });

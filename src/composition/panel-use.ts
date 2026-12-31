@@ -5,7 +5,7 @@ export function reportPanelUse(
   store: Pick<AppStore, "getState" | "subscribe">,
   edits: Pick<MessageEdits, "held" | "subscribe">,
   tell: (inUse: boolean) => Promise<void>,
-): void {
+): () => void {
   let told: boolean | undefined
   const report = () => {
     const inUse = wouldLoseWork(store.getState().conversation, edits.held())
@@ -18,4 +18,8 @@ export function reportPanelUse(
   store.subscribe(report)
   edits.subscribe(report)
   report()
+  return () => {
+    told = undefined
+    report()
+  }
 }

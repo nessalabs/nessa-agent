@@ -184,9 +184,11 @@ struct Panel {
     asked: Mutex<Vec<(u64, u64, PanelAsk)>>,
     failed: Mutex<Vec<String>>,
     left: AtomicBool,
+    restarted: AtomicBool,
     showing: AtomicBool,
     started_by: AtomicU32,
     asking: AtomicBool,
+    asks_once: AtomicBool,
     shows: AtomicU32,
 }
 
@@ -212,12 +214,16 @@ impl PanelHost for Panel {
         self.left.store(true, Ordering::SeqCst);
     }
 
+    fn start_itself_again(&self) {
+        self.restarted.store(true, Ordering::SeqCst);
+    }
+
     fn is_showing(&self) -> bool {
         self.showing.load(Ordering::SeqCst)
     }
 
     fn is_asking(&self) -> bool {
-        self.asking.load(Ordering::SeqCst)
+        self.asks_once.swap(false, Ordering::SeqCst) || self.asking.load(Ordering::SeqCst)
     }
 
     fn started_by(&self) -> StartedBy {
@@ -504,6 +510,45 @@ async fn spec_panelapp_012_a_replacement_asked_for_while_linking_is_not_forgotte
     drop(stream);
 
     eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_reopen_nessa_never_answers_is_done_by_the_panel() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    eventually(|| panel.relaunch()).await;
+    assert!(!host.restarted.load(Ordering::SeqCst));
+
+    drop(nessa);
+    eventually(|| host.restarted.load(Ordering::SeqCst)).await;
+    assert!(!host.left.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_free_again_while_it_is_told_to_leave_asks_again() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    let _: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+
+    host.asks_once.store(true, Ordering::SeqCst);
+    let leave = ToPanel::Leave {
+        why: RelaunchWhy::NessaDidNotStartIt,
+    };
+    write_line(&mut nessa.writer, &leave).await.unwrap();
+    let told: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert_eq!(told, ToNessa::Stays);
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+    drop(panel);
 }
 
 #[tokio::test]

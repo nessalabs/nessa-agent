@@ -97,7 +97,12 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             .is_some_and(|own| app_link::nessa_bundle(own, role).is_some());
 
     #[cfg(target_os = "macos")]
-    if opens_through_macos && startup::opens_again_through_macos(launcher.as_ref()) {
+    if opens_through_macos
+        && startup::opens_again_through_macos(
+            launcher.as_ref(),
+            app_link::infrastructure::process::macos_counts_children_as_own,
+        )
+    {
         host_log::flush();
         return;
     }

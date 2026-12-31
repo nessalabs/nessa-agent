@@ -62,10 +62,11 @@ impl Surface {
             Surface::Guide => "guide",
             Surface::Target => "target",
         };
-        format!(
-            "grant.html?surface={surface}&app={}",
-            app_name.replace(' ', "+")
-        )
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("surface", surface)
+            .append_pair("app", app_name)
+            .finish();
+        format!("grant.html?{query}")
     }
 }
 
@@ -182,5 +183,21 @@ impl GuideSurface for WindowSurface {
         ) {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not announce the guide view");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Surface;
+
+    #[test]
+    fn spec_permgrant_013_the_card_gets_the_name_of_the_app_as_it_is() {
+        let page = Surface::Guide.page("Nessa+Work & #2");
+        let url = url::Url::parse("app://nessa/")
+            .unwrap()
+            .join(&page)
+            .unwrap();
+        let app = url.query_pairs().find(|(key, _)| key == "app").unwrap().1;
+        assert_eq!(app, "Nessa+Work & #2");
     }
 }
