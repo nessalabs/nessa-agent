@@ -42,6 +42,14 @@ const cards = [
     control: 28,
     buttons: 3,
   },
+  {
+    page: "message=shared",
+    card: "[data-view]",
+    narrowest: 184,
+    narrower: 204,
+    control: 28,
+    buttons: 3,
+  },
 ]
 
 export async function compactCards(

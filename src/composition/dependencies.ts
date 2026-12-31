@@ -1,7 +1,7 @@
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
 import { gatewayKeptPages } from "../conversation/adapters/gateway/kept-pages"
 import { panelPullPlace } from "./pull-place"
-import { createPullChecks } from "../conversation"
+import { createPeople, createPullChecks, readPerson } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
@@ -95,6 +95,11 @@ export function createDependencies(
       checks: createPullChecks({ elapsed: monotonicElapsed(), after: retryAfter }),
       placeOf: panelPullPlace(() => session.get()),
     },
+    people: createPeople(async (address) => {
+      const client = session.get()
+      if (!client) throw new Error("This window is not connected")
+      return readPerson(client, address)
+    }),
     keptPages: gatewayKeptPages(() => session.get(), followAgain),
     followConversationChoices: followAgentChoices(
       () => session.get(),

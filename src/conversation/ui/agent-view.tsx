@@ -14,6 +14,7 @@ import {
 } from "../model/agent-view"
 import type { TimerPress } from "../model/view-timer"
 import { useMessageEdit } from "./message-edits"
+import { useRecipient } from "./use-recipient"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { NumberCard } from "./number-card"
@@ -43,6 +44,7 @@ function MessageCard({
   editable,
   onPress,
 }: MessageCardProps & { draft: MessageDraft }) {
+  const { name, address, note, picture } = useRecipient(draft)
   const { message, type, putBack, press } = useMessageEdit(view)
   const field = useRef<HTMLTextAreaElement>(null)
   const problemId = useId()
@@ -53,9 +55,11 @@ function MessageCard({
       ? "The message changed"
       : undefined
   const tile = (
-    <MiniViewTile tone="blue" className="agent-view-tile">
-      {initial(draft.to)}
-    </MiniViewTile>
+    <span className="agent-view-face">
+      <MiniViewTile tone="blue" className="agent-view-tile">
+        {picture === undefined ? initial(name) : <img src={picture} alt="" />}
+      </MiniViewTile>
+    </span>
   )
   const chosen = pressedLabel(view)
   if (view.state !== "open")
@@ -66,10 +70,7 @@ function MessageCard({
         className="agent-view-card"
         leading={tile}
         title={
-          <span
-            className="agent-view-title"
-            title={draft.to}
-          >{`Message to ${draft.to}`}</span>
+          <span className="agent-view-title" title={name}>{`Message to ${name}`}</span>
         }
         detail={
           chosen === undefined ? (
@@ -93,7 +94,7 @@ function MessageCard({
   }
   return (
     <MiniView
-      label={`Message to ${draft.to}`}
+      label={`Message to ${name}`}
       data-view={view.viewId}
       data-view-state={view.state}
       className="agent-view-card agent-view"
@@ -101,7 +102,14 @@ function MessageCard({
       <header className="agent-view-to">
         {tile}
         <span className="agent-view-name nessa-text-4">
-          <span>{draft.to}</span>
+          <span className="agent-view-person" title={name}>
+            {name}
+          </span>
+          {address === undefined ? null : (
+            <span className="agent-view-subject">
+              {note === undefined ? address : `${address} · ${note}`}
+            </span>
+          )}
           {draft.subject === undefined ? null : (
             <span className="agent-view-subject">{draft.subject}</span>
           )}
@@ -124,7 +132,7 @@ function MessageCard({
       <div className="agent-view-words" data-text={message.text}>
         <textarea
           ref={field}
-          aria-label={`Message to ${draft.to}`}
+          aria-label={`Message to ${name}`}
           aria-describedby={problem === undefined ? undefined : problemId}
           placeholder="Write a message"
           rows={1}

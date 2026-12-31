@@ -24,7 +24,12 @@ export interface DeskState {
 export type Desk = ReturnType<typeof openDesk>
 
 export function openDesk(nessa: {
-  readonly client: Pick<NessaPage["client"], "messages">
+  readonly client: {
+    readonly messages: Pick<
+      NessaPage["client"]["messages"],
+      "getAccess" | "listTalks" | "list"
+    >
+  }
   readonly refusal: NessaPage["refusal"]
 }) {
   const { messages } = nessa.client

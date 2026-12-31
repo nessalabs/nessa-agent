@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nessa_messages::{
-    same_address, Address, Chat, File, From, Library, Message, Missing, Moment, Part, Person,
-    Reaction, ReactionKind, Refused, Time, Which,
+    same_address, Address, Behind, Chat, File, From, Library, Message, Missing, Moment, Part,
+    Person, Reaction, ReactionKind, Refused, Time, Which,
 };
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension, Row, Statement};
@@ -513,6 +513,10 @@ impl Library for OnThisMac {
         });
         let people = people.collect::<rusqlite::Result<_>>().map_err(failed)?;
         Ok((people, complete))
+    }
+
+    fn behind(&self, address: &str) -> Result<Behind, Refused> {
+        Ok(self.open()?.contacts.behind(address))
     }
 
     fn chats(&self, only_unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {

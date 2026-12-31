@@ -107,6 +107,7 @@ fn definition() -> Value {
                     "description": "For kind message.",
                     "properties": {
                         "to": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "Who it is for, and where if that is not clear: Mia, or #launch in Slack."},
+                        "address": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "The number or email address it goes to, exactly as a tool or the person gave it. The card shows it with the name and picture their Contacts have for it. Leave it out rather than guess."},
                         "subject": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "For an email."},
                         "text": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_TEXT_CHARS, "description": "The message exactly as it will be sent."},
                     },

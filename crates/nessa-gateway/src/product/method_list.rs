@@ -261,6 +261,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "simulators.cancelInstall",
     "messages.getAccess",
     "messages.findPeople",
+    "messages.getPerson",
     "messages.listTalks",
     "messages.list",
     "sessions.create",
@@ -1524,6 +1525,16 @@ const META: &[MethodMeta] = &[
         false,
     ),
     meta::<nessa_contract_machines::methods::MessagesFindPeople>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Messages,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Everywhere,
+        }),
+        false,
+        false,
+        false,
+    ),
+    meta::<nessa_contract_machines::methods::MessagesGetPerson>(
         Some(nessa_types::app_rights::AppMethodRight {
             group: nessa_types::app_rights::AppRightGroup::Messages,
             access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3109,6 +3120,7 @@ pub enum ProductMethod {
     SimulatorsCancelInstall,
     MessagesGetAccess,
     MessagesFindPeople,
+    MessagesGetPerson,
     MessagesListTalks,
     MessagesList,
     SessionsCreate,
@@ -3715,6 +3727,7 @@ impl ProductMethod {
         ProductMethod::SimulatorsCancelInstall,
         ProductMethod::MessagesGetAccess,
         ProductMethod::MessagesFindPeople,
+        ProductMethod::MessagesGetPerson,
         ProductMethod::MessagesListTalks,
         ProductMethod::MessagesList,
         ProductMethod::SessionsCreate,
@@ -4321,6 +4334,7 @@ impl ProductMethod {
             "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "messages.getAccess" => Some(ProductMethod::MessagesGetAccess),
             "messages.findPeople" => Some(ProductMethod::MessagesFindPeople),
+            "messages.getPerson" => Some(ProductMethod::MessagesGetPerson),
             "messages.listTalks" => Some(ProductMethod::MessagesListTalks),
             "messages.list" => Some(ProductMethod::MessagesList),
             "sessions.create" => Some(ProductMethod::SessionsCreate),

@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_contract_machines::methods::{
-    MessagesFindPeople, MessagesGetAccess, MessagesList, MessagesListTalks,
+    MessagesFindPeople, MessagesGetAccess, MessagesGetPerson, MessagesList, MessagesListTalks,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_messages::MessagesArea;
 use nessa_messages::{
-    Address, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Reaction,
-    ReactionKind, Refused, Which,
+    Address, Behind, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Picture,
+    PictureKind, Reaction, ReactionKind, Refused, Which,
 };
 use serde_json::{json, Value};
 
@@ -77,6 +77,19 @@ impl Library for Pretend {
             last: Some(at(5)),
         };
         Ok((vec![mia], true))
+    }
+
+    fn behind(&self, address: &str) -> Result<Behind, Refused> {
+        self.ready()?;
+        assert_eq!(address, NUMBER);
+        let picture = Picture {
+            kind: PictureKind::Png,
+            bytes: b"cat".to_vec(),
+        };
+        Ok(Behind {
+            names: vec!["Mia Chen".to_owned(); self.many()],
+            picture: Some(picture),
+        })
     }
 
     fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
@@ -285,6 +298,24 @@ async fn spec_messages_008_the_heaviest_message_never_hides_the_ones_before_it()
         let files = one["files"].as_array().unwrap().len() as u64;
         assert!(files > 0);
         assert_eq!(one["moreFiles"], 60 - files);
+    }
+}
+
+#[tokio::test]
+async fn spec_messages_018_a_number_is_told_with_its_name_and_picture() {
+    for (long, names) in [(false, 1), (true, 5)] {
+        let (area, _) = area(Pretend {
+            long,
+            ..Pretend::default()
+        });
+        let asked = json!({ "address": format!(" {NUMBER} ") });
+        let person = ask::<MessagesGetPerson>(&area, &me(), asked).await;
+        let picture = json!({ "kind": "png", "data": "Y2F0" });
+        let names = vec!["Mia Chen"; names];
+        assert_eq!(
+            person.unwrap(),
+            json!({ "names": names, "complete": !long, "picture": picture })
+        );
     }
 }
 

@@ -9,7 +9,7 @@ really good at just querying the database. The small models might need CLI"
 
 On a made-up copy of the database, Claude Haiku read every time one hour wrong
 when it queried the database itself, and answered well with a helper that told
-names and local times. So Nessa owns four calls that say what a person would
+names and local times. So Nessa owns five calls that say what a person would
 see, and the plugin, a chat and Nessa's own card use the same ones.
 
 This document is reading, and who macOS lets read. Asking for the access, the
@@ -104,6 +104,7 @@ sequenceDiagram
 - **MESSAGES-016** [test]: The iMessage plugin ships with Nessa. Its page lists the talks and reads the one that is pressed, and never sends. While something is missing it says what, and which program to let in, and looks again when the person comes back to it. When it may not read any more, what it had read is gone from the page.
   Required scenarios: talks, a-talk-is-read, asks-for-what-is-missing, refused-or-failed, earlier-messages, the-last-one-pressed
 
+- **MESSAGES-018** [test]: `messages.getPerson` says who Contacts has behind a number or address, and gives the person's small picture when it is one person who has one. It says when nobody has it and when several people share it. A picture that can't be read, is no picture or is larger than 256 KiB is left out.
 - **MESSAGES-017** [test]: The page asks for Full Disk Access with one press, for Nessa Messages alone, and shows the talks once macOS allows it. It says that other programs on the Mac can ask that app too. Where Nessa can't ask, the page says how to do it by hand.
   Required scenarios: asked-with-one-press, by-hand
 
@@ -134,6 +135,10 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
 
 - MESSAGES-017: `page.test.ts` beside it, and `spec_messages_017_*` in
   `crates/nessa-messages-helper`. The drag itself is tried by hand on a Mac.
+
+- MESSAGES-018: `spec_messages_018_*` in `crates/nessa-messages-apple` and in
+  `crates/nessa-gateway-messages`, and the story `person-on-a-message-card`, where
+  a card in a real window shows the picture.
 
 ## Cost
 

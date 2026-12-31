@@ -118,6 +118,10 @@ Sources:
 - **CHATVIEW-041**: In the panel and in the main window against a real gateway, an agent's weather card answers a press on an hour, and its flight card becomes small when the agent says that it landed.
   Required scenarios: weather-and-flight, weather-and-flight-webkit
   Tier: merge
+- **CHATVIEW-042** [test]: A message card always shows the number or address the agent gave for the person. The name and the picture beside it come from the person's own Contacts, never from the agent. It says when that number is not in their Contacts, and names those who share it: up to five, then "or others". Until Contacts answered, and when they can't be read, the card shows what the agent wrote.
+- **CHATVIEW-043**: In the panel and in the main window against a real gateway, a message card shows the picture, the name and the number of the person it goes to, and says when a number is in nobody's card.
+  Required scenarios: person-on-a-message-card
+  Tier: merge
 
 ## Plan
 
@@ -136,6 +140,7 @@ request that builds it.
 - [x] `pull-checks` The [checks of a pull request](../../../docs/state/services/desktop/chat/watch-a-pull-requests-checks-in-its-card.md).
 - [x] `number` One number as a card, and the plan card that turns into it.
 - [x] `more-views` Weather and a flight, with a [moving picture](../../../docs/state/services/desktop/chat/draw-the-moving-picture-behind-a-card.md) behind each.
+- [x] `person` Who a message goes to, from the person's own Contacts.
 
 ## Adversarial review
 

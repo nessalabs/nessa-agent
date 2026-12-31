@@ -8518,6 +8518,67 @@
       },
       "required": ["text"]
     },
+    "MessagePictureKind": {
+      "type": "string",
+      "enum": ["jpeg", "png"],
+      "description": "A kind of picture."
+    },
+    "MessagePicture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A small picture of a person in Contacts.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MessagePictureKind",
+          "description": "What kind of picture it is."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 349528,
+          "description": "The picture in base64. At most 256 KiB before that."
+        }
+      },
+      "required": ["kind", "data"]
+    },
+    "MessageContact": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whom Contacts has behind a number or address (messages.getPerson).",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "maxItems": 5,
+          "description": "Their name. Empty when Contacts does not have it, and more than one when several people share it. At most 5."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more people share it than are named."
+        },
+        "picture": {
+          "$ref": "#/$defs/MessagePicture",
+          "description": "Their picture. There when it is one person who has one."
+        }
+      },
+      "required": ["names", "complete"]
+    },
+    "MessagesGetPersonParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whose number or address it is (messages.getPerson).",
+      "properties": {
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320,
+          "description": "A phone number, however it is written, or an email address."
+        }
+      },
+      "required": ["address"]
+    },
     "MessageMember": {
       "type": "object",
       "additionalProperties": false,

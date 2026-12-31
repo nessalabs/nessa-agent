@@ -23,7 +23,7 @@ CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
 
 const CONTACTS = `
 CREATE TABLE ZABCDRECORD(Z_PK INTEGER PRIMARY KEY, ZFIRSTNAME VARCHAR, ZLASTNAME VARCHAR,
-  ZNICKNAME VARCHAR, ZORGANIZATION VARCHAR);
+  ZNICKNAME VARCHAR, ZORGANIZATION VARCHAR, ZTHUMBNAILIMAGEDATA BLOB);
 CREATE TABLE ZABCDPHONENUMBER(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZFULLNUMBER VARCHAR,
   ZLABEL VARCHAR);
 CREATE TABLE ZABCDEMAILADDRESS(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZADDRESS VARCHAR,
@@ -39,7 +39,12 @@ export type MadeUpMessage = {
 }
 
 export function madeUpMac(
-  who: { readonly first: string; readonly last: string; readonly number: string },
+  who: {
+    readonly first: string
+    readonly last: string
+    readonly number: string
+    readonly picture?: Uint8Array
+  },
   said: readonly MadeUpMessage[],
 ) {
   const home = mkdtempSync(join(tmpdir(), "nessa-messages-"))
@@ -55,8 +60,10 @@ export function madeUpMac(
     CONTACTS,
   )
   book
-    .prepare("insert into ZABCDRECORD(Z_PK, ZFIRSTNAME, ZLASTNAME) values(1, ?, ?)")
-    .run(who.first, who.last)
+    .prepare(
+      "insert into ZABCDRECORD(Z_PK, ZFIRSTNAME, ZLASTNAME, ZTHUMBNAILIMAGEDATA) values(1, ?, ?, ?)",
+    )
+    .run(who.first, who.last, who.picture ? Uint8Array.of(1, ...who.picture) : null)
   book
     .prepare("insert into ZABCDPHONENUMBER(ZOWNER, ZFULLNUMBER) values(1, ?)")
     .run(who.number)

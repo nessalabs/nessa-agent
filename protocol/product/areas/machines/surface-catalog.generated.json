@@ -1120,6 +1120,13 @@
       "destructive": false
     },
     {
+      "name": "messages.getPerson",
+      "params": "MessagesGetPersonParams",
+      "grant": "messages.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "messages.listTalks",
       "params": "MessagesListTalksParams",
       "grant": "messages.manage",

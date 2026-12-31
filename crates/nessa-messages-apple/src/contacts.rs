@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nessa_messages::{same_address, Address};
-use rusqlite::Connection;
+use nessa_messages::{same_address, Address, Behind};
 
 use crate::messages::open;
+use crate::picture;
 
 const BOOK: &str = "AddressBook-v22.abcddb";
 
@@ -13,6 +13,13 @@ pub(crate) struct Contact {
     pub name: String,
     pub also: String,
     pub addresses: Vec<Address>,
+    pub cards: Vec<Card>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Card {
+    pub book: PathBuf,
+    pub row: i64,
 }
 
 impl Contact {
@@ -43,10 +50,23 @@ impl Contacts {
             .then_some(first.name.as_str())
     }
 
+    pub(crate) fn behind(&self, address: &str) -> Behind {
+        let found: Vec<_> = self.0.iter().filter(|one| one.has(address)).collect();
+        let mut names: Vec<_> = found.iter().map(|one| one.name.clone()).collect();
+        names.sort();
+        names.dedup();
+        let mut cards = found.iter().flat_map(|one| &one.cards);
+        let picture = (names.len() == 1).then(|| cards.find_map(picture::of));
+        Behind {
+            names,
+            picture: picture.flatten(),
+        }
+    }
+
     pub(crate) fn read(folder: &Path) -> rusqlite::Result<Self> {
         let mut all: Vec<Contact> = Vec::new();
         for book in books(folder) {
-            for contact in in_book(&open(&book)?)? {
+            for contact in in_book(&book)? {
                 let known = all.iter_mut().find(|known| {
                     known.name == contact.name
                         && contact.addresses.iter().any(|one| known.has(&one.address))
@@ -56,6 +76,7 @@ impl Contacts {
                         let new = contact.addresses.into_iter();
                         let new: Vec<_> = new.filter(|one| !known.has(&one.address)).collect();
                         known.addresses.extend(new);
+                        known.cards.extend(contact.cards);
                     }
                     None => all.push(contact),
                 }
@@ -79,7 +100,8 @@ fn books(folder: &Path) -> Vec<PathBuf> {
     books
 }
 
-fn in_book(book: &Connection) -> rusqlite::Result<Vec<Contact>> {
+fn in_book(path: &Path) -> rusqlite::Result<Vec<Contact>> {
+    let book = open(path)?;
     let mut people = book
         .prepare("select Z_PK, ZFIRSTNAME, ZLASTNAME, ZNICKNAME, ZORGANIZATION from ZABCDRECORD")?;
     let mut addresses = book.prepare(
@@ -99,7 +121,11 @@ fn in_book(book: &Connection) -> rusqlite::Result<Vec<Contact>> {
             .flatten()
             .find(|name| !name.trim().is_empty());
         let Some(name) = name else { continue };
-        let own = addresses.query_map([row.get::<_, i64>(0)?], |row| {
+        let card = Card {
+            book: path.to_owned(),
+            row: row.get(0)?,
+        };
+        let own = addresses.query_map([card.row], |row| {
             Ok(Address {
                 address: row.get(0)?,
                 label: row.get::<_, Option<String>>(1)?.map(plain_label),
@@ -114,6 +140,7 @@ fn in_book(book: &Connection) -> rusqlite::Result<Vec<Contact>> {
             name,
             also: also.collect::<Vec<_>>().join(" "),
             addresses,
+            cards: vec![card],
         });
     }
     Ok(contacts)

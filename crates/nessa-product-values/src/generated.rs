@@ -262,6 +262,7 @@ impl TimeLimit {
             "simulators.cancelInstall" => Self::Always(Duration::from_millis(130000)),
             "messages.getAccess"
             | "messages.findPeople"
+            | "messages.getPerson"
             | "messages.listTalks"
             | "messages.list" => Self::Always(Duration::from_millis(30000)),
             "sessions.create"
