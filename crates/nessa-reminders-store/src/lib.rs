@@ -290,6 +290,17 @@ impl ReminderStore for SqlReminders {
         .await
     }
 
+    async fn chats(&self) -> Result<Vec<String>, StoreProblem> {
+        self.run(|connection| {
+            let mut rows = connection
+                .prepare_cached("SELECT DISTINCT chat FROM reminders")
+                .map_err(unavailable)?;
+            let chats = rows.query_map([], |row| row.get(0)).map_err(unavailable)?;
+            chats.collect::<Result<_, _>>().map_err(unavailable)
+        })
+        .await
+    }
+
     async fn change(
         &self,
         owner: &Owner,

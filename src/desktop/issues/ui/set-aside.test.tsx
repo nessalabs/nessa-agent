@@ -14,14 +14,29 @@ import {
   type RemindersPort,
 } from "../../reminders"
 import { createToasts, ToastsProvider } from "../../toasts"
-import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
+import {
+  loadWorkspace,
+  openBeside,
+  openSession,
+} from "../../workspace/adapters/store/commands"
 import { fakeSource, settle, testIndex, testStore } from "../../workspace/testing"
 import { showProject } from "../adapters/store/project-tabs-commands"
-import { tabsOf } from "../adapters/store/places-slice"
+import {
+  placesActions,
+  shownTab,
+  tabsOf,
+  type PlacesState,
+} from "../adapters/store/places-slice"
+import { paneShowingSession } from "../../workspace/application/workspace-state"
 import { putChatAway } from "../adapters/store/set-aside-commands"
 import { RemindItem, SetAsideHost } from "./set-aside"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+function shownSession(places: PlacesState): string | null {
+  const tab = shownTab(places)?.tab
+  return tab?.kind === "chat" ? tab.sessionId : null
+}
 
 async function windowWithAChat(
   port: RemindersPort = sampleReminders("home"),
@@ -280,5 +295,50 @@ it("[CHATREMIND-007|test|a-refusal-leaves-the-card] keeps the card while a due c
   })
   expect(titles()).not.toContain("Reminder")
   expect(titles()).toContain("Set aside until tomorrow, 9:00 AM")
+  await opened.end()
+})
+
+it("[CHATREMIND-006|test|a-parked-chat-closes-too] closes a parked chat that is on screen, and Undo opens it again", async () => {
+  const opened = await windowWithAChat()
+  const { chat, store } = opened
+  const project = chat.channelId
+  const tab = tabsOf(store.getState().issues.places, project).front
+  await act(async () => {
+    store.dispatch(placesActions.tabParked({ project, tab }))
+    store.dispatch(placesActions.parkedShown({ key: `${project}/${tab}` }))
+    await settle()
+  })
+  const parked = () => store.getState().issues.places.parking.parked
+  const isDrawn = () => Object.is(shownSession(store.getState().issues.places), chat.id)
+  expect(parked()).toHaveLength(1)
+  expect(isDrawn()).toBe(true)
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  expect(parked()).toEqual([])
+  expect(isDrawn()).toBe(false)
+  await act(async () => {
+    opened.toasts.state().toasts[0]?.action?.run()
+    await settle()
+  })
+  expect(isDrawn()).toBe(true)
+  await opened.end()
+})
+
+it("[CHATREMIND-006|test|a-chat-beside-another-closes-too] closes only the pane of a chat that is beside another", async () => {
+  const opened = await windowWithAChat()
+  const { store } = opened
+  await act(async () => {
+    await store.dispatch(openSession({ sessionId: "a" }))
+    store.dispatch(openBeside({ sessionId: opened.chat.id }))
+    await settle()
+  })
+  const showing = (id: string) => {
+    const { panes } = store.getState().workspace
+    return panes ? paneShowingSession(panes, id) !== undefined : false
+  }
+  expect([showing("a"), showing(opened.chat.id)]).toEqual([true, true])
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  expect([showing("a"), showing(opened.chat.id)]).toEqual([true, false])
   await opened.end()
 })

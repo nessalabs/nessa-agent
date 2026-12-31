@@ -75,6 +75,8 @@ pub trait ReminderStore: Send + Sync {
 
     async fn whose(&self, chat: &str) -> Result<Vec<Owner>, StoreProblem>;
 
+    async fn chats(&self) -> Result<Vec<String>, StoreProblem>;
+
     async fn change(
         &self,
         owner: &Owner,

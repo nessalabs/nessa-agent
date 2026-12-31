@@ -4,8 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_conversation::application::{
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationError,
-    ConversationFuture,
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationFuture,
 };
 use nessa_conversation_stores::infrastructure::DurableConversationDeletionAudit;
 use nessa_gateway_desk::{whose_reminders, ReminderFollows};
@@ -82,7 +81,7 @@ impl SetAside for KeptReminders {
     }
 }
 
-pub(super) fn deletions(
+pub(super) async fn deletions(
     root: &Path,
     clock: Arc<dyn Clock>,
     reminders: Option<Arc<PeoplesReminders>>,
@@ -90,9 +89,32 @@ pub(super) fn deletions(
     let audit = DurableConversationDeletionAudit::new(root.join("audit").join("deletion"), clock)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     Ok(match reminders {
-        Some(reminders) => Arc::new(ForgetsReminders { audit, reminders }),
+        Some(reminders) => {
+            told(forget_deleted(&reminders, &audit).await);
+            Arc::new(ForgetsReminders { audit, reminders })
+        }
         None => Arc::new(audit),
     })
+}
+
+async fn forget_deleted(
+    reminders: &PeoplesReminders,
+    audit: &DurableConversationDeletionAudit,
+) -> Result<(), ChangeProblem> {
+    for chat in reminders.chats().await? {
+        let Ok(id) = ConversationId::new(&chat) else {
+            continue;
+        };
+        match audit.asked_by(&id) {
+            Ok(Some(ask)) => {
+                let who = &ask.initiator.principal_id;
+                told(reminders.forget(&chat, who, &ask.correlation_id).await);
+            }
+            Ok(None) => {}
+            Err(why) => tracing::warn!(?why, "a chat's deletion record could not be read"),
+        }
+    }
+    Ok(())
 }
 
 struct ForgetsReminders<Audit> {
@@ -107,13 +129,8 @@ impl<Audit: ConversationDeletionAudit> ConversationDeletionAudit for ForgetsRemi
             let who = record.initiator_principal_id.as_str();
             let request = &record.correlation_id;
             self.audit.record(record.clone()).await?;
-            self.reminders
-                .forget(&chat, who, request)
-                .await
-                .map_err(|why| {
-                    tracing::warn!(?why, "a deleted chat's reminders could not be cleared");
-                    ConversationError::Audit
-                })
+            told(self.reminders.forget(&chat, who, request).await);
+            Ok(())
         })
     }
 }

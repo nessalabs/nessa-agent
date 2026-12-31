@@ -1,5 +1,11 @@
 import type { WorkspaceCommand } from "../../../workspace/adapters/store/commands"
-import { openSession, showContent } from "../../../workspace/adapters/store/commands"
+import {
+  closePane,
+  openSession,
+  showContent,
+} from "../../../workspace/adapters/store/commands"
+import { paneShowingSession } from "../../../workspace/application/workspace-state"
+import { paneCount } from "../../../split-panes/model/pane-layout"
 import { isGeneral } from "../../model/general-tabs"
 import { placesActions, tabsOf, type PlacesState } from "./places-slice"
 import { pickChat } from "./project-tabs-commands"
@@ -22,9 +28,20 @@ export function putChatAway(sessionId: string): WorkspaceCommand<() => void> {
       } else if (tabs.some((each) => each.kind === "chats" && each.peek === sessionId))
         dispatch(placesActions.chatPeeked({ project, sessionId: null, draftId: newId() }))
     }
+    const parked = places.parking.parked.filter(
+      ({ tab }) => tab.kind === "chat" && tab.sessionId === sessionId,
+    )
+    for (const { key } of parked) dispatch(placesActions.parkedClosed({ key }))
+    const { panes } = getState().workspace
+    const beside =
+      panes && paneCount(panes) > 1 ? paneShowingSession(panes, sessionId) : undefined
+    if (beside) dispatch(closePane({ pane: beside.key }))
     return () => {
       const [project] = closed
-      if (project === undefined) return
+      if (project === undefined) {
+        if (parked.length > 0 || beside) void dispatch(openSession({ sessionId }))
+        return
+      }
       const { places: now } = (getState() as unknown as Placed).issues
       if (tabsOf(now, project).front === "chats")
         dispatch(pickChat(project, sessionId, true))

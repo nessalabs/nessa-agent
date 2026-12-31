@@ -2398,7 +2398,7 @@ async fn conversations(
         DurableConversationTurnOriginAudit::new(root.join("audit").join("turn-origins"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    let deletion_audit = super::reminders::deletions(&root, clock.clone(), reminders)?;
+    let deletion_audit = super::reminders::deletions(&root, clock.clone(), reminders).await?;
     let fixed_probe = LocalAgentProbe::from_environment(
         launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()

@@ -84,6 +84,10 @@ impl PeoplesReminders {
         self.store.change(owner, chat, by, Box::new(decides)).await
     }
 
+    pub async fn chats(&self) -> Result<Vec<String>, ChangeProblem> {
+        Ok(self.store.chats().await?)
+    }
+
     pub async fn forget(&self, chat: &str, who: &str, request: &str) -> Result<(), ChangeProblem> {
         let by = By {
             who: who.into(),
