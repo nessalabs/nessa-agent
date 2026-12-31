@@ -23,7 +23,7 @@ impl Family {
             },
             marked: asks.marked.clone(),
             bare: asks.bare.clone(),
-            is_tried: false,
+            needs_press: false,
         });
         asks
     }
@@ -70,6 +70,15 @@ impl Family {
         });
         added.await.unwrap();
         assert_eq!(*self.copies.combined.lock().unwrap(), [TURN]);
+    }
+
+    async fn rests(&self) {
+        let idle = async {
+            while self.service.holds_work(&self.parent).await.unwrap() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(TURN_HOLD_HANG, idle).await.unwrap();
     }
 
     fn says(&self) -> Vec<String> {
@@ -152,6 +161,7 @@ async fn spec_combine_004_added_by_itself() {
     let work = family.presses(&[]).await;
     assert_eq!(family.looks().await, (true, Vec::new()));
     assert!(family.copies.combined.lock().unwrap().is_empty());
+    family.solves();
     work.send(()).unwrap();
     family.adds_by_itself().await;
     assert_eq!(family.looks().await, (false, Vec::new()));
@@ -160,32 +170,34 @@ async fn spec_combine_004_added_by_itself() {
 
 #[tokio::test]
 async fn spec_combine_004_a_later_message_waits_for_the_person() {
-    let family = Family::new().await;
-    let (service, parent) = (&family.service, &family.parent);
-    let work = family.presses(&[]).await;
-    let sent = service.submit(
-        parent.clone(),
-        caller("later"),
-        "later".into(),
-        message("one more thing"),
-        SubmissionMode::Queue,
-    );
-    sent.await.unwrap();
-    work.send(()).unwrap();
-    family.is_over().await;
-    family.solves();
-    let idle = async {
-        while service.holds_work(parent).await.unwrap() {
-            tokio::task::yield_now().await;
-        }
-    };
-    tokio::time::timeout(TURN_HOLD_HANG, idle).await.unwrap();
-    assert_eq!(family.looks().await, (false, Vec::new()));
-    assert!(family.copies.combined.lock().unwrap().is_empty());
-    family.adds_when_all_are_idle(parent).await;
-    let asked = family.copies.asked.lock().unwrap().clone();
-    assert_eq!(asked.last().unwrap().over.as_deref(), Some(TURN));
-    family.end().await;
+    for (by_thread, mode) in [
+        (false, SubmissionMode::Queue),
+        (false, SubmissionMode::Steer),
+        (true, SubmissionMode::Queue),
+    ] {
+        let family = Family::new().await;
+        let (service, parent) = (&family.service, &family.parent);
+        let steers = &family.provider;
+        steers.inject_steers.store(true, Ordering::SeqCst);
+        steers.native_steering.store(true, Ordering::SeqCst);
+        let work = family.presses(&[]).await;
+        let child = id();
+        family.starts_from(TURN, child.clone()).await;
+        let to = if by_thread { &child } else { parent };
+        let says = message("wait, don't add it yet");
+        let sent = service.submit(to.clone(), caller("later"), "later".into(), says, mode);
+        sent.await.unwrap();
+        work.send(()).unwrap();
+        family.is_over().await;
+        family.solves();
+        family.rests().await;
+        assert_eq!(family.looks().await, (false, Vec::new()));
+        assert!(family.copies.combined.lock().unwrap().is_empty());
+        family.adds_when_all_are_idle(parent).await;
+        let asked = family.copies.asked.lock().unwrap().clone();
+        assert_eq!(asked.last().unwrap().over.as_deref(), Some(TURN));
+        family.end().await;
+    }
 }
 
 #[tokio::test]
@@ -197,25 +209,21 @@ async fn spec_combine_004_looked_at_when_read() {
     assert!(family.copies.combined.lock().unwrap().is_empty());
     family.asks(TURN, &[]);
     assert_eq!(family.looks().await, (false, vec!["lines.txt".to_owned()]));
+    let needs_press = || {
+        let open = family.copies.open.lock().unwrap();
+        open.as_ref().unwrap().needs_press
+    };
+    let tried = async {
+        while !needs_press() {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(TURN_HOLD_HANG, tried).await.unwrap();
     family.solves();
-    family
-        .copies
-        .open
-        .lock()
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .is_tried = true;
     assert_eq!(family.looks().await, (false, Vec::new()));
     assert!(family.copies.combined.lock().unwrap().is_empty());
-    family
-        .copies
-        .open
-        .lock()
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .is_tried = false;
+    family.asks(TURN, &[]);
+    family.solves();
     assert_eq!(family.looks().await, (true, Vec::new()));
     family.adds_by_itself().await;
     family.end().await;
@@ -243,18 +251,24 @@ async fn spec_combine_006_still_combines_while_a_thread_works() {
     let work = family.presses(&[]).await;
     let child = id();
     family.starts_from(TURN, child.clone()).await;
-    let helps = hold_turn(&family.service, &family.provider, &child, "helps").await;
-    work.send(()).unwrap();
+    let gate = family
+        .service
+        .inner
+        .records
+        .mode_changes()
+        .lock(&child)
+        .await;
     family.solves();
-    let ends = async {
-        while family.service.holds_work(&family.parent).await.unwrap() {
-            tokio::task::yield_now().await;
-        }
-    };
-    tokio::time::timeout(TURN_HOLD_HANG, ends).await.unwrap();
+    work.send(()).unwrap();
+    family.rests().await;
     assert_eq!(family.looks().await, (true, Vec::new()));
     assert!(family.copies.combined.lock().unwrap().is_empty());
-    helps.send(()).unwrap();
-    family.adds_by_itself().await;
+    drop(gate);
+    let added = async {
+        while family.copies.combined.lock().unwrap().is_empty() {
+            family.looks().await;
+        }
+    };
+    tokio::time::timeout(TURN_HOLD_HANG, added).await.unwrap();
     family.end().await;
 }

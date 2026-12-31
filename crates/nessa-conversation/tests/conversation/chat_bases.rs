@@ -74,6 +74,13 @@ impl WorkingCopies for Copies {
     fn asked_to_combine(&self, _: &ConversationId) -> Result<Option<AskedTurn>, ConversationError> {
         Ok(None)
     }
+    fn person_wrote(
+        &self,
+        _: ConversationId,
+        _: String,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        Box::pin(async { Ok(()) })
+    }
     fn add_combined(
         &self,
         _: ConversationId,

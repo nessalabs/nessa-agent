@@ -1,7 +1,7 @@
 use super::super::{
     load_conversation, sending::turn_standing::TurnStanding, supervised, ConversationCaller,
     ConversationError, ConversationId, ConversationService, LiveConversation, SubmissionMode,
-    SubmittedMessage,
+    SubmitFailure, SubmittedMessage, Writer,
 };
 use crate::application::{AskedTurn, AsksToCombine, StillOpen, WorkOutcome};
 use std::sync::Arc;
@@ -53,7 +53,7 @@ impl ConversationService {
             asked,
             marked,
             bare,
-            is_tried,
+            needs_press,
         } = open;
         let standing = self
             .turn_standing(&asked.asked_in, caller, &asked.turn)
@@ -61,13 +61,13 @@ impl ConversationService {
         Ok(match standing {
             Ok(TurnStanding::Working { .. }) => (true, Vec::new()),
             Ok(TurnStanding::Ended { turn, outcome, .. }) if outcome == ENDED_WELL => {
-                let is_solved = marked.is_empty() && bare.is_empty() && !is_tried;
-                let comes = is_solved && self.is_last(&asked.asked_in, &turn, caller).await?;
-                if comes {
+                let is_tried = needs_press || !self.is_last(&asked.asked_in, &turn, caller).await?;
+                if !is_tried {
                     let (service, id) = (self.clone(), id.clone());
                     self.spawn_task(async move { service.finish_combining(&id).await });
                 }
-                (comes, marked)
+                let is_solved = marked.is_empty() && bare.is_empty();
+                (is_solved && !is_tried, marked)
             }
             Ok(TurnStanding::Ended { .. } | TurnStanding::NoSuchTurn)
             | Err(ConversationError::NotFound | ConversationError::Deleted) => {
@@ -120,6 +120,25 @@ impl ConversationService {
         self.after_settle(id, live).await;
         let (service, id) = (self.clone(), id.clone());
         self.spawn_task(async move { service.finish_combining(&id).await });
+    }
+
+    pub(in crate::application::service) async fn goes_on(
+        &self,
+        id: &ConversationId,
+        turn: &str,
+        writer: &Writer,
+    ) -> Result<(), SubmitFailure> {
+        let told = async {
+            let (Writer::Person(..), Some(copies)) = (writer, self.copies_here(id)?) else {
+                return Ok(());
+            };
+            let holder = self.copy_holder(id)?;
+            if copies.asked_to_combine(&holder)?.is_none() {
+                return Ok(());
+            }
+            copies.person_wrote(holder, turn.to_owned()).await
+        };
+        told.await.map_err(SubmitFailure::NotAsked)
     }
 
     async fn finish_combining(&self, id: &ConversationId) {
@@ -237,7 +256,8 @@ fn in_words(asks: &AsksToCombine) -> String {
         ));
     }
     said.push(
-        "Remove every mark, then run the checks that fit. Don't commit, merge or push: Nessa \
+        "Remove every mark, the `=======` line between the two versions too, then run the \
+         checks that fit. Don't commit, merge or push: Nessa \
          adds the result. If you can't tell what is right, leave that place as it is and ask me."
             .to_owned(),
     );

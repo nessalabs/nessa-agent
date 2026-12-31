@@ -93,7 +93,7 @@ impl WorkingCopies for ChatWorkingCopies {
                     asked: asked_turn(open.asked)?,
                     marked: open.marked,
                     bare: open.bare,
-                    is_tried: open.is_tried,
+                    needs_press: open.needs_press,
                 })
             });
             Ok(Some(WorkInCopy {
@@ -136,6 +136,20 @@ impl WorkingCopies for ChatWorkingCopies {
             ConversationError::PlacementUnreadable
         })?;
         asked.map(asked_turn).transpose()
+    }
+
+    fn person_wrote(
+        &self,
+        chat: ConversationId,
+        turn: String,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        Box::pin(async move {
+            let wrote = self.0.person_wrote(&chat.to_string(), &turn).await;
+            wrote.map_err(|error| {
+                tracing::warn!(%error, %chat, "that combined work waits for a press was not saved");
+                ConversationError::Unavailable
+            })
+        })
     }
 
     fn add_combined(

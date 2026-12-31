@@ -309,15 +309,15 @@ impl ConversationService {
         selection: Option<Arc<SubmissionPermit>>,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmissionReceipt, SubmitFailure> {
+        self.goes_on(&id, &execution_id, &writer).await?;
         let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
         let hand_off = SpanHandOff::default();
         let mut is_retry = false;
         let (asked, outcome) = loop {
-            if selection.is_none() && !writer.is_app() {
-                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
-                    self.align_to_profile(&id, &caller, &execution, held).await;
-                }
+            let is_direct = selection.is_none() && !writer.is_app();
+            if let (true, Ok(execution)) = (is_direct, ExecutionId::new(execution_id.as_str())) {
+                self.align_to_profile(&id, &caller, &execution, held).await;
             }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),

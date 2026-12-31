@@ -51,8 +51,9 @@ AgentCombines ==
 TurnEnds ==
   /\ ask = "runs" /\ ask' \in {"well", "badly"}
   /\ UNCHANGED <<project, copy, later, presses, asks, landed, how>>
+Rewrites == ask = "runs" /\ taken /\ UNCHANGED vars
 PersonGoesOn ==
-  /\ ~landed /\ ask \in {"well", "badly", "lost"} /\ ~later
+  /\ ~landed /\ ask \in {"runs", "well", "badly", "lost"} /\ ~later
   /\ later' = TRUE /\ marks' \in {marks, FALSE}
   /\ UNCHANGED <<project, taken, bare, ask, presses, asks, landed, how>>
 ProjectMoves ==
@@ -60,6 +61,15 @@ ProjectMoves ==
   /\ moved' = TRUE /\ clash' \in Clashes
   /\ UNCHANGED <<copy, ask, later, presses, asks, landed, how>>
 
+PersonEdits ==
+  /\ ~landed /\ ask \in {"well", "badly", "lost"} /\ marks /\ marks' = FALSE
+  /\ UNCHANGED <<project, taken, bare, ask, later, presses, asks, landed, how>>
+
+IsTried ==
+  /\ ~landed /\ taken /\ ask = "well" /\ ~later
+  /\ marks \/ bare \/ clash # "none"
+  /\ later' = TRUE
+  /\ UNCHANGED <<project, copy, ask, presses, asks, landed, how>>
 AddsByItself ==
   /\ ~landed /\ taken /\ ask = "well" /\ ~later /\ ~marks /\ ~bare
   /\ clash = "none"
@@ -68,7 +78,8 @@ AddsByItself ==
 
 Next ==
   \/ Press \/ IsAsked \/ IsNotAsked \/ AgentCombines \/ TurnEnds
-  \/ PersonGoesOn \/ ProjectMoves \/ AddsByItself
+  \/ Rewrites \/ PersonGoesOn \/ PersonEdits \/ ProjectMoves
+  \/ IsTried \/ AddsByItself
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
@@ -82,5 +93,7 @@ OpenFilesAreRead == landed /\ bare => ask = "well" /\ how = "press"
 OnlyTheAskedTurnAdds == how = "itself" => ask = "well" /\ ~later
 OneAskForAPress == asks <= presses
 NothingIsLeftOut == landed => clash = "none"
+NoWaitForNothing ==
+  ~landed /\ taken /\ ask = "well" /\ ~later => ENABLED IsTried \/ ENABLED AddsByItself
 AlwaysAWayOn == ~landed /\ presses < MostPresses => ENABLED Press \/ ~AtRest
 =============================================================================

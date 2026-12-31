@@ -43,27 +43,12 @@ export default story(
 
       await claude.queueTurn({
         steps: [
-          { do: "text", chunks: ["I can't tell which one is right."] },
-          { do: "end" },
-        ],
-      })
-      await button("Add to project").click()
-      await page.getByText("I can't tell which one is right.").waitFor()
-      await cardReads(card, "Both versions are still in these files", abort)
-      await cardReads(card, "a.txt", abort)
-      const both = readFileSync(join(worktree, "a.txt"), "utf8")
-      assert.match(both, /^<{7} \w+\nthe chat's\n={7}\nsomebody's\n>{7} \w+\n$/)
-      assert.equal(reads("a.txt"), "somebody's\n")
-      assert.equal(existsSync(inProject("made.txt")), false)
-
-      await claude.queueTurn({
-        steps: [
           { do: "write", path: "a.txt", text: "both\n" },
           { do: "text", chunks: ["Both are in now."] },
           { do: "end" },
         ],
       })
-      await button("Combine again").click()
+      await button("Add to project").click()
       await page.getByText("Both are in now.").waitFor()
       await cardReads(card, "Added to main", abort)
       assert.equal(reads("a.txt"), "both\n")

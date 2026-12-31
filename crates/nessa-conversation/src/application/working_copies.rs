@@ -55,7 +55,7 @@ pub struct StillOpen {
     pub asked: AskedTurn,
     pub marked: Vec<String>,
     pub bare: Vec<String>,
-    pub is_tried: bool,
+    pub needs_press: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +135,11 @@ pub trait WorkingCopies: Send + Sync {
         &self,
         chat: &ConversationId,
     ) -> Result<Option<AskedTurn>, ConversationError>;
+    fn person_wrote(
+        &self,
+        chat: ConversationId,
+        turn: String,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>>;
     fn add_combined(
         &self,
         chat: ConversationId,

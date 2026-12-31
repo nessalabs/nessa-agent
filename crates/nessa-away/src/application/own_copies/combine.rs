@@ -1,5 +1,5 @@
 use super::{
-    work::{NotDone, WorkDone},
+    work::{By, NotDone, WorkDone},
     OwnCopies,
 };
 use crate::{
@@ -35,7 +35,7 @@ pub struct StillOpen {
     pub asked: AskedTurn,
     pub marked: Vec<String>,
     pub bare: Vec<String>,
-    pub is_tried: bool,
+    pub needs_press: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -51,7 +51,7 @@ impl Adds<'_> {
             Self::ByItself { over } => copy
                 .taken_in
                 .as_ref()
-                .filter(|taken| !taken.is_tried && taken.bare.is_empty() && taken.turn() == over)
+                .filter(|taken| !taken.needs_press && taken.bare.is_empty() && taken.turn() == over)
                 .map(|taken| taken.who.clone()),
         }
     }
@@ -77,17 +77,32 @@ impl OwnCopies {
         Ok(copy.and_then(|copy| copy.taken_in.as_ref().map(asked)))
     }
 
-    async fn is_still_taken_in(&self, copy: &OwnCopy, taken: &TakenIn) -> Result<bool, AwayError> {
-        let (trees, project) = (&self.worktrees, &copy.project);
-        let Some(work) = trees.tip(project, &copy.branch).await? else {
-            return Ok(false);
+    pub async fn person_wrote(&self, chat: &str, turn: &str) -> Result<(), AwayError> {
+        let lock = self.locks.of(chat);
+        let _held = lock.lock().await;
+        let Some(mut copy) = self.made(chat)? else {
+            return Ok(());
         };
-        if !trees.has_commit(project, &work, &taken.commit).await? {
-            return Ok(false);
+        match &mut copy.taken_in {
+            Some(taken) if !taken.needs_press && taken.turn() != turn => taken.needs_press = true,
+            _ => return Ok(()),
+        }
+        self.records.save(&copy)
+    }
+
+    async fn is_over(
+        &self,
+        copy: &OwnCopy,
+        taken: &TakenIn,
+        work: &str,
+    ) -> Result<bool, AwayError> {
+        let (trees, project) = (&self.worktrees, &copy.project);
+        if !trees.has_commit(project, work, &taken.target).await? {
+            return Ok(true);
         }
         Ok(match trees.tip(project, &copy.from).await? {
-            Some(tip) => !trees.has_commit(project, &tip, &taken.commit).await?,
-            None => true,
+            Some(tip) => trees.has_commit(project, &tip, &taken.commit).await?,
+            None => false,
         })
     }
 
@@ -95,17 +110,23 @@ impl OwnCopies {
         let Some(taken) = &copy.taken_in else {
             return Ok(None);
         };
-        if !self.worktrees.is_there(&copy.folder).await?
-            || !self.is_still_taken_in(copy, taken).await?
-        {
+        let trees = &self.worktrees;
+        if !trees.is_there(&copy.folder).await? {
             return Ok(None);
         }
+        let Some(work) = trees.tip(&copy.project, &copy.branch).await? else {
+            return Ok(None);
+        };
         let sides = [taken.work.as_str(), taken.target.as_str()];
+        let marked = trees.marked(&copy.folder, None, sides).await?;
+        if marked.is_empty() && self.is_over(copy, taken, &work).await? {
+            return Ok(None);
+        }
         Ok(Some(StillOpen {
             asked: asked(taken),
-            marked: self.worktrees.marked(&copy.folder, None, sides).await?,
+            marked,
             bare: taken.bare.clone(),
-            is_tried: taken.is_tried,
+            needs_press: taken.needs_press,
         }))
     }
 
@@ -117,18 +138,20 @@ impl OwnCopies {
         let Some(mut taken) = copy.taken_in.clone() else {
             return Ok(None);
         };
-        if !self.is_still_taken_in(copy, &taken).await? {
-            copy.taken_in = None;
-            self.records.save(copy)?;
-            return Ok(matches!(adds, Adds::ByItself { .. }).then_some(WorkDone::NothingNew));
-        }
         let trees = &self.worktrees;
         let work = trees.tip(&copy.project, &copy.branch).await?;
         let work = work.ok_or(NotDone::OnOtherBranch)?;
         let sides = [taken.work.as_str(), taken.target.as_str()];
         let left = trees.marked(&copy.folder, Some(&work), sides).await?;
-        if left.is_empty() && adds.over() == Some(taken.turn()) {
-            return Ok(None);
+        if left.is_empty() {
+            if self.is_over(copy, &taken, &work).await? {
+                copy.taken_in = None;
+                self.records.save(copy)?;
+                return Ok(matches!(adds, Adds::ByItself { .. }).then_some(WorkDone::NothingNew));
+            }
+            if adds.over() == Some(taken.turn()) {
+                return Ok(None);
+            }
         }
         let Adds::Pressed(press) = adds else {
             return Ok(Some(WorkDone::NothingNew));
@@ -136,7 +159,7 @@ impl OwnCopies {
         taken.presses += 1;
         taken.who.clone_from(&press.who);
         taken.asked_in.clone_from(&press.asked_in);
-        taken.is_tried = false;
+        taken.needs_press = false;
         let asks = CombineAsks {
             marked: left,
             ..asks(copy, &taken)
@@ -185,9 +208,13 @@ impl OwnCopies {
             who: press.who.clone(),
             asked_in: press.asked_in.clone(),
             presses: 1,
-            is_tried: false,
+            needs_press: false,
         });
-        let known = self.writes_down(copy, StepKind::TakeIn, (work, &commit), &press.who)?;
+        let by = By {
+            who: &press.who,
+            itself: false,
+        };
+        let known = self.writes_down(copy, StepKind::TakeIn, (work, &commit), by)?;
         let moved = trees
             .move_branch(&copy.folder, &copy.branch, work, &commit)
             .await?;
@@ -217,16 +244,14 @@ impl OwnCopies {
     pub(super) async fn not_added(
         &self,
         copy: &mut OwnCopy,
-        adds: Adds<'_>,
         done: &Result<WorkDone, NotDone>,
-        who: &str,
+        by: By<'_>,
     ) -> Result<(), AwayError> {
-        let is_refused = done.is_err();
-        if let (Adds::ByItself { .. }, true, Some(taken)) = (adds, is_refused, &mut copy.taken_in) {
-            taken.is_tried = true;
+        if let (true, Some(taken)) = (by.itself, &mut copy.taken_in) {
+            taken.needs_press = true;
             self.records.save(copy)?;
         }
-        self.note_refused(copy, "work_added", done, who).await
+        self.note_refused(copy, "work_added", done, by).await
     }
 }
 

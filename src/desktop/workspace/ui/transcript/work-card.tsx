@@ -44,8 +44,10 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
     pressed.current = asked
     change(asked)
   }
+  const combines = isCombining(state)
   useEffect(() => {
     if (pressed.current === null || doing !== null || over !== latest) return
+    if (isWorking || combines) return
     const again = `button[data-chat-work-asks="${pressed.current}"]`
     pressed.current = null
     const focused = document.activeElement
@@ -54,9 +56,8 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
       acts.current?.querySelector<HTMLElement>(again) ??
       acts.current?.querySelector<HTMLElement>("button[data-chat-work-asks]")
     left?.focus({ preventScroll: true })
-  }, [doing, over, latest])
+  }, [doing, over, latest, isWorking, combines])
   if (isWorking || work === null || !hasWork(state)) return null
-  const combines = isCombining(state)
   const isBusy = doing !== null || combines
   return (
     <div

@@ -154,7 +154,7 @@ pub struct TakenIn {
     pub who: String,
     pub asked_in: String,
     pub presses: u32,
-    pub is_tried: bool,
+    pub needs_press: bool,
 }
 
 impl TakenIn {
@@ -252,6 +252,7 @@ pub struct WorkStep {
     pub before: String,
     pub after: String,
     pub who: String,
+    pub by_itself: bool,
     pub state: StepState,
 }
 

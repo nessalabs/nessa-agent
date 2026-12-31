@@ -39,7 +39,7 @@ struct StoredTakenIn {
     who: String,
     asked_in: String,
     presses: u32,
-    is_tried: bool,
+    needs_press: bool,
 }
 
 impl From<TakenIn> for StoredTakenIn {
@@ -53,7 +53,7 @@ impl From<TakenIn> for StoredTakenIn {
             who,
             asked_in,
             presses,
-            is_tried,
+            needs_press,
         } = taken;
         Self {
             commit,
@@ -64,7 +64,7 @@ impl From<TakenIn> for StoredTakenIn {
             who,
             asked_in,
             presses,
-            is_tried,
+            needs_press,
         }
     }
 }
@@ -80,7 +80,7 @@ impl From<StoredTakenIn> for TakenIn {
             who: stored.who,
             asked_in: stored.asked_in,
             presses: stored.presses,
-            is_tried: stored.is_tried,
+            needs_press: stored.needs_press,
         }
     }
 }
@@ -109,6 +109,8 @@ struct StoredStep {
     before: String,
     after: String,
     who: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    by_itself: bool,
     state: StoredState,
 }
 
@@ -119,6 +121,7 @@ impl From<WorkStep> for StoredStep {
             before,
             after,
             who,
+            by_itself,
             state,
         } = step;
         Self {
@@ -131,6 +134,7 @@ impl From<WorkStep> for StoredStep {
             before,
             after,
             who,
+            by_itself,
             state: match state {
                 StepState::Written => StoredState::Written,
                 StepState::Landed => StoredState::Landed,
@@ -152,6 +156,7 @@ impl From<StoredStep> for WorkStep {
             before: stored.before,
             after: stored.after,
             who: stored.who,
+            by_itself: stored.by_itself,
             state: match stored.state {
                 StoredState::Written => StepState::Written,
                 StoredState::Landed => StepState::Landed,

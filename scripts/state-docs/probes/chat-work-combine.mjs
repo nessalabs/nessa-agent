@@ -63,4 +63,18 @@ export const probes = [
     `AtRest /\\ presses < MostPresses`,
     `ask \\notin {"sending", "runs", "lost"} /\\ presses < MostPresses`,
   ),
+  control(
+    "Forget the clash when the agent writes its commit again",
+    ["MarksStayOut"],
+    `Rewrites == ask = "runs" /\\ taken /\\ UNCHANGED vars`,
+    `Rewrites ==
+  /\\ ask = "runs" /\\ taken /\\ taken' = FALSE /\\ ask' = "none"
+  /\\ UNCHANGED <<project, marks, bare, later, presses, asks, landed, how>>`,
+  ),
+  control(
+    "Keep waiting after a try that added nothing",
+    ["NoWaitForNothing"],
+    `marks \\/ bare \\/ clash # "none"\n  /\\ later' = TRUE`,
+    `marks \\/ bare\n  /\\ later' = TRUE`,
+  ),
 ]

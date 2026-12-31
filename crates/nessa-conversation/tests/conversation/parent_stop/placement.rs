@@ -801,14 +801,31 @@ impl WorkingCopies for OneCopy {
         let open = open.as_ref().filter(|_| *chat == self.chat);
         Ok(open.map(|open| open.asked.clone()))
     }
+    fn person_wrote(
+        &self,
+        _: ConversationId,
+        turn: String,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        if let Some(open) = self.open.lock().unwrap().as_mut() {
+            open.needs_press |= open.asked.turn != turn;
+        }
+        Box::pin(async { Ok(()) })
+    }
     fn add_combined(
         &self,
         _: ConversationId,
         over: String,
     ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
         Box::pin(async move {
+            let mut open = self.open.lock().unwrap();
+            if let Some(open) = open.as_mut() {
+                if open.needs_press || !open.marked.is_empty() || !open.bare.is_empty() {
+                    open.needs_press = true;
+                    return Ok(WorkOutcome::NothingNew);
+                }
+            }
             self.combined.lock().unwrap().push(over);
-            *self.open.lock().unwrap() = None;
+            *open = None;
             Ok(WorkOutcome::Done)
         })
     }

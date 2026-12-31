@@ -474,6 +474,7 @@ async fn spec_chatwork_006_steps_that_never_landed_push_nothing_out() {
             before: before.clone(),
             after: "0123456789012345678901234567890123456789".into(),
             who: "owner".into(),
+            by_itself: false,
             state: StepState::Written,
         });
     }

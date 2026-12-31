@@ -12,18 +12,19 @@ sources:
   - crates/nessa-away/src/application/own_copies/work.rs
   - crates/nessa-away/src/application/own_copies/combine.rs
   - crates/nessa-conversation/src/application/service/creating/chat_work.rs
+  - crates/nessa-conversation/src/application/service/creating/combining.rs
 sourceRevision: "c4a3dcf113acf91f4576ff2f44404dc189c32058"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWorkCombine.tla
   config: tla/services/gateway/ChatWorkCombine.cfg
 modelCheck:
-  sourceRevision: "f83afb28cdd5a55fada7803eb131af954c4c53da"
+  sourceRevision: "c4a3dcf113acf91f4576ff2f44404dc189c32058"
   checker: tlc-1.7.4
-  date: 2026-12-31T10:26:21.776Z
+  date: 2026-12-31T11:24:58.696Z
   config: tla/services/gateway/ChatWorkCombine.cfg
-  modelDigest: 70964c97036c3ba9adf822dbe6229404a1269a3f1539ebb8392bcf933866b564
-  states: 991
+  modelDigest: 0f9515101a9f371d3b7a6115c1139d503748608d7ff47f5d9726159a8214b7c1
+  states: 1116
   held:
     - TypeOK
     - MarksStayOut
@@ -32,6 +33,7 @@ modelCheck:
     - OneAskForAPress
     - NothingIsLeftOut
     - AlwaysAWayOn
+    - NoWaitForNothing
   broke: []
   unchecked: []
 ---
@@ -58,8 +60,10 @@ stateDiagram-v2
     Open --> Asked: a press asks again
 ```
 
-"By itself" needs four things: the turn that was asked is the last one in the chat, each of
-the files had marks, no mark is left, and the target has no new clash. A file that one side
+"By itself" needs five things: the turn that was asked is the last one in the chat, no person
+wrote since the press to any chat that shares the folder, each of the files had marks, no mark
+is left, and the target has no new clash. Nessa tries once. A try that adds nothing leaves the
+rest to a press. A file that one side
 deleted, or a picture, has no marks. There the agent may have ended its turn with a
 question, so the person reads the answer and presses.
 
@@ -73,12 +77,13 @@ question, so the person reads the answer and presses.
 | `OneAskForAPress` | The agent is never asked more often than the person pressed. |
 | `NothingIsLeftOut` | Work lands only on a target it doesn't clash with. |
 | `AlwaysAWayOn` | Until it landed, the person can press, or a turn is under way. |
+| `NoWaitForNothing` | While the card says that Nessa will add it, Nessa can add it or find out that it can't. |
 
 ## Scenario
 
 One chat, one target that clashes in each of the ways Git tells apart, and three presses. The
-message can get lost, the turn can end well or badly with or without marks left, the person
-can write in the chat, and the target can move once with a new clash. Undo is left out: it is
+message can get lost, the agent can write its commit again, the turn can end well or badly with
+or without marks left, the person can write while it runs or later and edit the files, and the target can move once with a new clash. Undo is left out: it is
 the same as for [other work](chat-work.md).
 
 ## Negative controls
@@ -93,3 +98,5 @@ the same as for [other work](chat-work.md).
 | Ask again by itself when the turn failed | `OneAskForAPress` |
 | Leave the project's new changes out | `NothingIsLeftOut` |
 | Wait for an answer that was never asked for | `AlwaysAWayOn` |
+| Forget the clash when the agent writes its commit again | `MarksStayOut` |
+| Keep waiting after a try that added nothing | `NoWaitForNothing` |

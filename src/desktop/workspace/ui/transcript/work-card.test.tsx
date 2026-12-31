@@ -395,6 +395,20 @@ it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-
   expect(document.activeElement).not.toBe(button("Add to project"))
 })
 
+it("[WORKCARD-005|test|focus-stays-on-the-card][WORKCARD-006|test|nothing-is-asked-meanwhile] gives the focus back when both are combined", async () => {
+  const { git, works } = await shown(notAdded)
+  git.work = { ...notAdded, combining: true }
+  git.answer = async () => "settled"
+  button("Add to project")?.focus()
+  await press("Add to project")
+  expect(button("Combining…")?.disabled).toBe(true)
+  await works(1)
+  expect(card()).toBeNull()
+  git.work = { ...notAdded, unsolved: ["a.txt"] }
+  await works(null)
+  expect(document.activeElement).toBe(button("Combine again"))
+})
+
 async function withShop(isThere = true) {
   changeFeatures({ kind: "mode", mode: "advanced" })
   onTestFinished(() => changeFeatures({ kind: "mode", mode: "simple" }))

@@ -8,7 +8,14 @@ use std::path::{Path, PathBuf};
 
 const NESSA_MADE_IT: [&str; 4] = ["-c", "user.name=Nessa", "-c", "user.email=nessa@localhost"];
 
-const AS_NESSA_MERGES: [&str; 4] = ["-c", "merge.default=text", "-c", "pull.twohead=ort"];
+const AS_NESSA_MERGES: [&str; 6] = [
+    "-c",
+    "merge.default=text",
+    "-c",
+    "merge.conflictStyle=merge",
+    "-c",
+    "pull.twohead=ort",
+];
 
 const QUIETLY: [&str; 6] = [
     "-c",
@@ -257,7 +264,8 @@ impl CarriesWork for GitWorktrees {
     ) -> Result<Vec<String>, AwayError> {
         let marks = format!("^(<+|>+) ({ours}|{theirs})");
         let mut command = self.git(folder);
-        command.args(["grep", "--no-color", "--full-name", "-l", "-z"]);
+        command.args(["grep", "--no-color", "--no-recurse-submodules"]);
+        command.args(["--full-name", "-l", "-z"]);
         if saved.is_none() {
             command.arg("--untracked");
         }

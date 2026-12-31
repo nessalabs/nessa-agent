@@ -119,7 +119,7 @@ async fn spec_combine_001_each_step_is_written_down() {
         ("target_taken_in", "it conflicts"),
         ("combining_asked", asked.as_str()),
         ("work_saved", "it is added"),
-        ("work_added", "asked, and combined since"),
+        ("work_added", "both versions are combined"),
     ];
     assert_eq!(said[said.len() - 5..], expected);
     assert!(notes.iter().all(|event| event.initiator == "owner"));
@@ -259,8 +259,11 @@ async fn spec_combine_004_a_new_clash_waits_for_the_person() {
     let by_itself = project.own.add_combined(ONE, &asks.turn).await;
     let clash = Err(NotDone::Conflict(files(&["lines.txt"])));
     assert_eq!(by_itself, clash);
+    let last = project.notes.0.lock().unwrap().last().cloned().unwrap();
+    let refused = (last.action.as_ref(), last.cause.as_str());
+    assert_eq!(refused, ("work_added", "both versions are combined"));
     let stands = project.own.work(ONE).await.unwrap().unwrap();
-    assert!(stands.still_open.unwrap().is_tried);
+    assert!(stands.still_open.unwrap().needs_press);
     let again = project.own.add_combined(ONE, &asks.turn).await;
     assert_eq!(again, Ok(WorkDone::NothingNew));
     assert_eq!(project.tip("main"), before);
@@ -341,4 +344,104 @@ async fn spec_combine_005_two_that_combine_with_each_other() {
     write(&two, "more.txt", "more\n");
     project.adds(TWO).await;
     assert_eq!(project.reads("more.txt").as_deref(), Some("more\n"));
+}
+
+#[tokio::test]
+async fn spec_combine_003_a_commit_that_was_written_again() {
+    for squashed in [false, true] {
+        let project = Project::new();
+        let copy = project.clashes().await;
+        let before = project.tip("main");
+        let asks = project.asks(&press("owner")).await;
+        if squashed {
+            git(&copy, &["reset", "-q", "--soft", &asks.work]);
+            git(&copy, &["commit", "-qm", "Combined"]);
+        } else {
+            git(&copy, &["commit", "-q", "--amend", "-m", "Combined"]);
+        }
+        assert_eq!(project.open().await, Some(files(&["lines.txt"])));
+        let by_itself = project.own.add_combined(ONE, &asks.turn).await;
+        assert_eq!(by_itself, Ok(WorkDone::NothingNew));
+        let mut next = project.asks(&after(&asks.turn)).await;
+        assert_eq!(project.tip("main"), before);
+        let both = combined(&copy);
+        if squashed {
+            next = project.asks(&after(&next.turn)).await;
+            assert_eq!(next.target, before);
+            combined(&copy);
+        }
+        let done = project.own.add_work(ONE, &after(&next.turn)).await;
+        assert_eq!(done, Ok(WorkDone::Done));
+        assert_eq!(project.reads("lines.txt"), Some(both));
+        assert_eq!(project.own.asked_to_combine(ONE), Ok(None));
+    }
+}
+
+#[tokio::test]
+async fn spec_combine_003_a_combination_that_was_thrown_away() {
+    let project = Project::new();
+    let copy = project.clashes().await;
+    let asks = project.asks(&press("owner")).await;
+    git(&copy, &["reset", "-q", "--hard", &asks.work]);
+    assert_eq!(project.open().await, None);
+    let by_itself = project.own.add_combined(ONE, &asks.turn).await;
+    assert_eq!(by_itself, Ok(WorkDone::NothingNew));
+    let next = project.asks(&after(&asks.turn)).await;
+    assert_eq!(next.marked, files(&["lines.txt"]));
+}
+
+#[tokio::test]
+async fn spec_combine_003_settings_of_the_person() {
+    let project = Project::new();
+    let copy = project.clashes().await;
+    for (name, value) in [
+        ("merge.conflictStyle", "diff3"),
+        ("submodule.recurse", "true"),
+        ("color.ui", "always"),
+        ("grep.lineNumber", "true"),
+    ] {
+        project.git(&["config", name, value]);
+    }
+    let asks = project.asks(&press("owner")).await;
+    let marks = std::fs::read_to_string(copy.join("lines.txt")).unwrap();
+    assert!(!marks.contains("|||"), "{marks}");
+    assert_eq!(project.open().await, Some(files(&["lines.txt"])));
+    combined(&copy);
+    let done = project.own.add_combined(ONE, &asks.turn).await;
+    assert_eq!(done, Ok(WorkDone::Done));
+}
+
+#[tokio::test]
+async fn spec_combine_004_tried_once() {
+    let project = Project::new();
+    let copy = project.clashes().await;
+    let before = project.tip("main");
+    let asks = project.asks(&press("owner")).await;
+    let early = project.own.add_combined(ONE, &asks.turn).await;
+    assert_eq!(early, Ok(WorkDone::NothingNew));
+    combined(&copy);
+    let stands = project.own.work(ONE).await.unwrap().unwrap();
+    assert!(stands.still_open.unwrap().needs_press);
+    let late = project.own.add_combined(ONE, &asks.turn).await;
+    assert_eq!(late, Ok(WorkDone::NothingNew));
+    assert_eq!(project.tip("main"), before);
+    let done = project.own.add_work(ONE, &after(&asks.turn)).await;
+    assert_eq!(done, Ok(WorkDone::Done));
+}
+
+#[tokio::test]
+async fn spec_combine_004_a_later_message_waits_for_the_person() {
+    let project = Project::new();
+    let copy = project.clashes().await;
+    let asks = project.asks(&press("owner")).await;
+    combined(&copy);
+    project.own.person_wrote(ONE, &asks.turn).await.unwrap();
+    project.own.person_wrote(TWO, "later").await.unwrap();
+    let stands = project.own.work(ONE).await.unwrap().unwrap();
+    assert!(!stands.still_open.unwrap().needs_press);
+    project.own.person_wrote(ONE, "later").await.unwrap();
+    let by_itself = project.own.add_combined(ONE, &asks.turn).await;
+    assert_eq!(by_itself, Ok(WorkDone::NothingNew));
+    let done = project.own.add_work(ONE, &after(&asks.turn)).await;
+    assert_eq!(done, Ok(WorkDone::Done));
 }
