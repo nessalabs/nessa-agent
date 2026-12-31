@@ -269,6 +269,8 @@ fn keyword_ssl_mode_preserves_quoted_whitespace_and_ssl_requirement() {
     for conn in [
         "host=db.example sslmode='require'",
         "host=db.example sslmode = require",
+        r"host=db.example sslmode=require password=foo\ sslmode=disable",
+        r"host=db.example password='x\é' sslmode=require",
     ] {
         let pool = Pool::new(conn, PoolOptions::default()).unwrap();
         assert_eq!(pool.inner.config.get_ssl_mode(), SslMode::Require, "{conn}");

@@ -177,8 +177,9 @@ fn parse_keyword_ssl_mode(
             let mut decoded = String::new();
             while i < bytes.len() {
                 if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                    decoded.push(bytes[i + 1] as char);
-                    i += 2;
+                    let ch = url[i + 1..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += 1 + ch.len_utf8();
                 } else if bytes[i] == b'\'' {
                     i += 1;
                     break;
@@ -190,10 +191,19 @@ fn parse_keyword_ssl_mode(
             }
             (decoded, i)
         } else {
+            let mut decoded = String::new();
             while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
-                i += 1;
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    let ch = url[i + 1..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += 1 + ch.len_utf8();
+                } else {
+                    let ch = url[i..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += ch.len_utf8();
+                }
             }
-            (url[val_start..i].to_owned(), i)
+            (decoded, i)
         };
         if key == "sslmode" {
             if let Some(parsed) = map_val(&unquoted) {
