@@ -131,8 +131,18 @@ impl FillsDatabases for GitWorktrees {
     }
 
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {
-        fs::remove_dir_all(room).map_err(git_failed)
+        clears(room).map_err(git_failed)
     }
+}
+
+fn clears(room: &Path) -> std::io::Result<()> {
+    for copy in fs::read_dir(room)? {
+        let copy = copy?;
+        if copy.file_name() != ".gitignore" {
+            fs::remove_file(copy.path())?;
+        }
+    }
+    fs::remove_dir_all(room)
 }
 
 fn clears_old_rooms(folder: &Path) {
@@ -143,7 +153,7 @@ fn clears_old_rooms(folder: &Path) {
             && fs::read(one.path().join(".gitignore")).is_ok_and(|said| said == OF_NESSA.as_bytes())
     };
     for room in all.filter(is_room) {
-        if let Err(error) = fs::remove_dir_all(room.path()) {
+        if let Err(error) = clears(&room.path()) {
             tracing::warn!(%error, "what an earlier copy left in a worktree is not cleared");
         }
     }
