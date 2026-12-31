@@ -647,5 +647,5 @@ impl Front {
 }
 
 #[cfg(test)]
-#[path = "front_tests.rs"]
+#[path = "../../tests/unit/front_tests.rs"]
 mod tests;

@@ -128,9 +128,7 @@ fn key_of(provider: EgressProvider) -> EgressProviderKey {
     })
 }
 
-#[path = "proxy_headers.rs"]
-mod headers;
-use headers::{answered, bearer, forwarded};
+use super::proxy_headers::{answered, bearer, forwarded};
 
 pub fn now_ms() -> u64 {
     nessa_timer::clock::wall_now()
@@ -498,16 +496,16 @@ enum SettleWrite {
 }
 
 #[derive(Clone)]
-struct Settle {
-    work: Arc<Work>,
-    store: Arc<dyn EgressStore>,
-    attribution: Attribution,
-    run: RunRef,
-    request_id: RequestId,
+pub(super) struct Settle {
+    pub(super) work: Arc<Work>,
+    pub(super) store: Arc<dyn EgressStore>,
+    pub(super) attribution: Attribution,
+    pub(super) run: RunRef,
+    pub(super) request_id: RequestId,
 }
 
 impl Settle {
-    fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
+    pub(super) fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
         self.later(outcome, CostMicros::ZERO, reserved);
     }
 
@@ -766,7 +764,3 @@ fn recorded_model(named: &str) -> String {
     }
     named[..end].to_owned()
 }
-
-#[cfg(test)]
-#[path = "proxy_tests.rs"]
-mod tests;
