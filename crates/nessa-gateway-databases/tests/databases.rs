@@ -1,11 +1,15 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_contract_databases::methods::{DatabasesList, DatabasesListRows, DatabasesListTables};
+use nessa_contract_databases::methods::{
+    DatabasesList, DatabasesListRows, DatabasesListTables, DatabasesSetBack,
+};
+use nessa_conversation::application::{ConversationError, DatabaseOutcome};
+use nessa_conversation::domain::{ChatDatabase, ChatDatabases, MissingDatabase};
 use nessa_conversation_core::ConversationId;
 use nessa_databases::answer;
 use nessa_databases_talk::{
@@ -15,7 +19,7 @@ use nessa_databases_talk::{
 use nessa_gateway_databases::agent_tools::{AgentAsk, AgentTurn};
 use nessa_gateway_databases::infrastructure::RecordFiles;
 use nessa_gateway_databases::reading::{Asking, Entry, NotKept, Reading, Record, Who};
-use nessa_gateway_databases::DatabasesArea;
+use nessa_gateway_databases::{CopiesOfChats, DatabasesArea};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_readers::{FoldersOfChats, NoAnswer, NoFolder, Reader, Stop, MOST_READERS};
@@ -33,6 +37,39 @@ struct HerChats {
     folder: PathBuf,
     is_slow: AtomicBool,
     goes_on: Notify,
+    own: Mutex<Option<ChatDatabases>>,
+    ends: Mutex<Option<Result<DatabaseOutcome, ConversationError>>>,
+    set_back: Mutex<Vec<(String, bool)>>,
+    is_unreadable: AtomicBool,
+}
+
+#[async_trait]
+impl CopiesOfChats for HerChats {
+    async fn copies(
+        &self,
+        _: &Caller,
+        _: &ConversationId,
+    ) -> Result<Option<ChatDatabases>, ConversationError> {
+        match self.is_unreadable.load(Ordering::SeqCst) {
+            true => Err(ConversationError::PlacementUnreadable),
+            false => Ok(self.own.lock().unwrap().clone()),
+        }
+    }
+
+    async fn set_back(
+        &self,
+        caller: &Caller,
+        chat: &ConversationId,
+        asked: (String, bool),
+        _: String,
+    ) -> Result<DatabaseOutcome, ConversationError> {
+        if (caller.principal().as_str(), chat.to_string().as_str()) != ("ada", HERS) {
+            return Err(ConversationError::NotFound);
+        }
+        self.set_back.lock().unwrap().push(asked);
+        let ends = self.ends.lock().unwrap().take();
+        ends.unwrap_or(Ok(DatabaseOutcome::Done))
+    }
 }
 
 #[async_trait]
@@ -138,9 +175,13 @@ fn desk_that_keeps(most: usize) -> Desk {
         folder: project,
         is_slow: AtomicBool::default(),
         goes_on: Notify::new(),
+        own: Mutex::default(),
+        ends: Mutex::default(),
+        set_back: Mutex::default(),
+        is_unreadable: AtomicBool::default(),
     });
     Desk {
-        area: DatabasesArea::new(Some(reading.clone()), chats.clone()),
+        area: DatabasesArea::new(Some(reading.clone()), chats.clone(), Some(chats.clone())),
         chats,
         folder,
         reader,
@@ -316,7 +357,7 @@ fn area(file: &str) -> Value {
 fn spec_database_005_plugin_refused() {
     let names = area("names.json");
     let methods = names["methods"].as_object().expect("methods");
-    assert_eq!(methods.len(), 3);
+    assert_eq!(methods.len(), 4);
     for (name, method) in methods {
         assert_eq!(method["right"], Value::Null, "{name}");
         assert_eq!(method["permission"], "terminals.manage", "{name}");
@@ -610,4 +651,99 @@ async fn an_agent_goes_on_where_a_part_ended() {
         (&rest["hasMore"], rest.get("goOnFrom")),
         (&json!(false), None)
     );
+}
+
+fn copy(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
+    ChatDatabase {
+        path: path.into(),
+        source: Some(path.into()),
+        missing,
+        can_be_set_back: missing.is_none(),
+        set_back: None,
+    }
+}
+
+#[tokio::test]
+async fn spec_owndata_008_what_has_no_copy_is_listed() {
+    let desk = desk();
+    let list = || desk.ask::<DatabasesList>("ada", json!({"sessionId": HERS}));
+    assert_eq!(list().await.expect("found").get("copies"), None);
+    let items = vec![
+        copy("dev.db", None),
+        copy("big.db", Some(MissingDatabase::TooLarge)),
+    ];
+    *desk.chats.own.lock().unwrap() = Some(ChatDatabases {
+        items,
+        is_all: true,
+    });
+    let found = list().await.expect("found");
+    assert_eq!(
+        found["copies"],
+        json!({
+            "items": [
+                {"path": "big.db", "source": "big.db", "missing": "too_large", "canSetBack": false},
+                {"path": "dev.db", "source": "dev.db", "canSetBack": true},
+            ],
+            "hasMore": false,
+        })
+    );
+    let many = (0..80).map(|at| copy(&format!("{at}{}.db", "a".repeat(200)), None));
+    *desk.chats.own.lock().unwrap() = Some(ChatDatabases {
+        items: many.collect(),
+        is_all: true,
+    });
+    let found = list().await.expect("found");
+    assert_eq!(found["copies"]["hasMore"], true);
+    assert!(found["copies"].to_string().len() <= 5 * 1024);
+    let long = copy(&"\u{1}".repeat(500), None);
+    *desk.chats.own.lock().unwrap() = Some(ChatDatabases {
+        items: vec![long, copy("dev.db", None)],
+        is_all: true,
+    });
+    let found = list().await.expect("found");
+    assert_eq!(found["copies"]["items"][0]["path"], "dev.db");
+    assert_eq!(found["copies"]["hasMore"], true);
+    desk.chats.is_unreadable.store(true, Ordering::SeqCst);
+    let found = list().await.expect("found");
+    assert_eq!(found["copies"], json!({"items": [], "hasMore": true}));
+}
+
+#[tokio::test]
+async fn spec_owndata_006_each_refusal_has_its_name() {
+    let desk = desk();
+    let asks = |who, chat| {
+        let asked =
+            json!({"requestId": "one", "sessionId": chat, "path": "dev.db", "replaces": true});
+        desk.ask::<DatabasesSetBack>(who, asked)
+    };
+    assert_eq!(asks("ada", HERS).await.expect("done"), json!({}));
+    assert_eq!(code(asks("bob", HERS).await), "session_not_found");
+    assert_eq!(code(asks("ada", HIS).await), "session_not_found");
+    for (ends, wanted) in [
+        (Err(ConversationError::TurnRunning), "session_is_working"),
+        (Ok(DatabaseOutcome::BeingSetUp), "session_is_working"),
+        (Ok(DatabaseOutcome::NoCopy), "database_copy_not_found"),
+        (Ok(DatabaseOutcome::ThereNow), "database_there_now"),
+        (
+            Ok(DatabaseOutcome::Missing(MissingDatabase::InUse)),
+            "database_in_use",
+        ),
+        (
+            Ok(DatabaseOutcome::Missing(MissingDatabase::TooLarge)),
+            "database_too_large",
+        ),
+        (
+            Ok(DatabaseOutcome::Missing(MissingDatabase::NoRoom)),
+            "database_no_room",
+        ),
+    ] {
+        *desk.chats.ends.lock().unwrap() = Some(ends);
+        assert_eq!(code(asks("ada", HERS).await), wanted);
+    }
+    let slow = DatabaseOutcome::Missing(MissingDatabase::TooSlow);
+    *desk.chats.ends.lock().unwrap() = Some(Ok(slow));
+    let (happened, code, _) = asks("ada", HERS).await.expect_err("nobody can tell");
+    assert_eq!((happened, code), (Happened::Unknown, "database_too_slow"));
+    let asked = desk.chats.set_back.lock().unwrap();
+    assert_eq!((asked.len(), &asked[0]), (9, &("dev.db".into(), true)));
 }

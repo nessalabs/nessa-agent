@@ -60,3 +60,17 @@ it("[DATABASE-009|test|made-during-the-chat] shows the button for what the page 
   expect(await page).toEqual(found(shop))
   expect(chat.snapshot()).toBe(true)
 })
+
+it("[OWNDATA-008|test|what-has-no-copy] shows the button when all it knows is missing", async () => {
+  const { chat, next } = asked()
+  chat.subscribe(() => {})
+  const missing = {
+    path: "dev.db",
+    source: "dev.db",
+    missing: "in_use",
+    canSetBack: true,
+  } as const
+  const copies = { items: [missing], hasMore: false }
+  await next({ told: "found", databases: { items: [], hasMore: false, copies } })
+  await vi.waitFor(() => expect(chat.snapshot()).toBe(true))
+})

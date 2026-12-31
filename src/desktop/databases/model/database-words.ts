@@ -2,12 +2,14 @@ import type {
   Cell,
   Column,
   Database,
+  DatabaseCopy,
   DatabaseRefusal,
   Filter,
   Query,
   Rows,
   Table,
   Test,
+  WhyMissing,
 } from "./database"
 import type { Failed } from "./page"
 
@@ -42,13 +44,42 @@ const why: Readonly<Record<DatabaseRefusal, string>> = {
   too_much: "This is too much to ask at once. Use shorter SQL, or fewer filters.",
   not_allowed: "You need permission to use terminals in this project.",
   unavailable: "Databases can’t be read in this chat.",
+  chat_works: "The chat is at work. Try again when it’s done.",
+  no_copy: "This chat has no copy of it.",
+  there_now: "The chat has made this database itself by now.",
+  in_use: "Another program is using it, or didn’t close it properly.",
+  too_large: "It is larger than 1 GB.",
+  no_room: "The disk is full.",
+  not_ignored: "Git doesn’t ignore it, so a copy would be added with this chat’s work.",
 }
+
+const whyMissing: Readonly<Record<WhyMissing, string>> = {
+  in_use: "Another program was using it.",
+  too_large: why.too_large,
+  too_slow: "Copying it took too long.",
+  no_room: "The disk was full.",
+  not_ignored: why.not_ignored,
+  not_looked_for: "It is in a place where Nessa doesn’t look.",
+  address: "An address in it names the project’s own data, and Nessa can’t change it.",
+  failed: "It couldn’t be read.",
+}
+
+export const missingWords = ({ missing }: DatabaseCopy): string =>
+  missing === undefined ? why.gone : whyMissing[missing]
+
+export const copyName = ({ path }: DatabaseCopy): string =>
+  path.slice(path.lastIndexOf("/") + 1)
 
 export const refusalWords = ({ why: code, message }: Failed): string =>
   code === "query" && message ? message : why[code]
 
-export const canTryAgain = ({ why: code }: Failed) =>
-  code !== "query" && code !== "too_much"
+const wouldLose = ({ asked }: Failed) => asked.about === "set_back" && asked.replaces
+
+export const canTryAgain = (failed: Failed) =>
+  failed.why !== "query" &&
+  failed.why !== "too_much" &&
+  failed.why !== "there_now" &&
+  !wouldLose(failed)
 
 export const rowTitle = (
   title: string,

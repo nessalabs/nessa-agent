@@ -9,6 +9,7 @@ pub enum NotCopied {
     TooLarge,
     TooSlow,
     NoRoom,
+    NotThere,
     Failed,
 }
 
@@ -26,6 +27,13 @@ pub trait ProjectDatabases: Send + Sync {
         project: &Path,
         path: &str,
         to: &Path,
+        longest: Duration,
+    ) -> Result<(), NotCopied>;
+    async fn put_back(
+        &self,
+        worktree: &Path,
+        path: &str,
+        from: &Path,
         longest: Duration,
     ) -> Result<(), NotCopied>;
 }
