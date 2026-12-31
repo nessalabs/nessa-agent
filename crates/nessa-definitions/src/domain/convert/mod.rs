@@ -1,25 +1,41 @@
-mod claude;
-mod codex;
+mod vendors;
 
+pub(super) use vendors::named as tool;
+pub use vendors::Tool;
+
+use super::agent::aside_key;
 use super::{Agent, Invalid, Name, Why, AGENT_FILE};
 
+const NESSA: &str = "nessa";
 pub const MAX_REPORTED: usize = 64;
 pub const MAX_FIELD_CHARACTERS: usize = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub enum Format {
     Nessa,
-    Claude,
-    Codex,
+    Tool(&'static Tool),
 }
 
 impl Format {
     pub fn file(self) -> &'static str {
         match self {
             Self::Nessa => AGENT_FILE,
-            Self::Claude => claude::FILE,
-            Self::Codex => codex::FILE,
+            Self::Tool(tool) => tool.file,
         }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => NESSA,
+            Self::Tool(tool) => tool.name,
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        if name == NESSA {
+            return Some(Self::Nessa);
+        }
+        vendors::named(name).map(Self::Tool)
     }
 }
 
@@ -55,11 +71,10 @@ pub struct Converted {
 pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invalid> {
     let (agent, mut report) = match from {
         Format::Nessa => (Agent::read(text)?, Vec::new()),
-        Format::Claude => claude::read(text)?,
-        Format::Codex => codex::read(text)?,
+        Format::Tool(tool) => (tool.read)(text)?,
     };
-    if from == to {
-        if from == Format::Nessa {
+    if from.as_str() == to.as_str() {
+        if matches!(from, Format::Nessa) {
             report = nessa_fields(&agent);
         }
         for told in &mut report {
@@ -72,11 +87,10 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
     }
     let (text, written) = match to {
         Format::Nessa => (written(&agent)?, Vec::new()),
-        Format::Claude => claude::write(&agent)?,
-        Format::Codex => codex::write(&agent)?,
+        Format::Tool(tool) => (tool.write)(&agent)?,
     };
     for told in &mut report {
-        if told.fate == Fate::KeptAside && to != Format::Nessa {
+        if told.fate == Fate::KeptAside && matches!(to, Format::Tool(_)) {
             told.fate = Fate::Dropped;
         }
     }
@@ -84,7 +98,7 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
         match report.iter_mut().find(|known| known.field == told.field) {
             Some(known) if told.fate != Fate::Same => known.fate = told.fate,
             Some(_) => {}
-            None if from == Format::Nessa => report.push(told),
+            None if matches!(from, Format::Nessa) => report.push(told),
             None => {}
         }
     }
@@ -113,14 +127,12 @@ fn nessa_fields(agent: &Agent) -> Vec<Reported> {
         ("model", agent.model.is_some()),
         ("effort", agent.effort.is_some()),
         ("skills", !agent.skills.is_empty()),
-        ("x-claude", agent.claude.is_some()),
-        ("x-codex", agent.codex.is_some()),
-        ("instructions", true),
     ];
     let there = fields.into_iter().filter(|(_, there)| *there);
-    there
-        .map(|(field, _)| Reported::new(field, Fate::Same))
-        .collect()
+    let there = there.map(|(field, _)| field.to_owned());
+    let asides = agent.aside.keys().map(|tool| aside_key(tool));
+    let all = there.chain(asides).chain(["instructions".to_owned()]);
+    all.map(|field| Reported::new(&field, Fate::Same)).collect()
 }
 
 fn written(agent: &Agent) -> Result<String, Invalid> {
@@ -132,13 +144,23 @@ fn written(agent: &Agent) -> Result<String, Invalid> {
     }
 }
 
-fn runs_on(agent: &Agent, tool: &str) -> bool {
-    agent.agent.as_deref().is_none_or(|named| named == tool)
+fn asides<'a>(agent: &'a Agent, tool: &'a Tool) -> impl Iterator<Item = Reported> + 'a {
+    agent.aside.keys().map(|kept| {
+        let its_own = *kept == tool.name;
+        let fate = if its_own { Fate::Same } else { Fate::Dropped };
+        Reported::new(&aside_key(kept), fate)
+    })
 }
 
-fn takes_model(agent: &Agent, tool: &str) -> bool {
-    let claudes = agent.model.as_deref().is_some_and(claude::is_claudes);
-    agent.agent.is_some() || claudes == (tool == claude::TOOL)
+fn runs_on(agent: &Agent, tool: &Tool) -> bool {
+    agent
+        .agent
+        .as_deref()
+        .is_none_or(|named| named == tool.name)
+}
+
+fn takes_model(agent: &Agent, tool: &Tool) -> bool {
+    agent.agent.is_some() || agent.model.as_deref().is_some_and(tool.is_its_model)
 }
 
 fn plain_name(name: &str) -> Option<Name> {

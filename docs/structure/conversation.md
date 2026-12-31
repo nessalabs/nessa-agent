@@ -707,7 +707,7 @@ A person's saved agents and skills ([definitions](../../design/features/gateway/
 `crates/nessa-definitions-core/` decides which version is newest and in use, with no
 I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
 `SKILL.md` may hold, turns an agent into Claude's or Codex's file and back
-(`src/domain/convert/`, one file for each tool), and owns the ports `DefinitionStore`
+(`src/domain/convert/vendors/`, one file for each tool), and owns the ports `DefinitionStore`
 and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
 and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
 policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,

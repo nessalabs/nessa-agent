@@ -1,7 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use nessa_agent_domain::mcp_skills::FrontmatterValue;
 
+use super::convert::tool;
 use super::header::{kept_word_for_word, name_word, quoted, Fields, Header};
 use super::skill::described;
 use super::{Files, Invalid, Name, Why, MAX_AGENT_DESCRIPTION_CHARACTERS, MAX_VERSIONS};
@@ -9,7 +11,7 @@ use super::{Files, Invalid, Name, Why, MAX_AGENT_DESCRIPTION_CHARACTERS, MAX_VER
 pub const AGENT_FILE: &str = "AGENT.md";
 const MAX_SKILLS: usize = 32;
 const MAX_WORD_BYTES: usize = 256;
-const KEPT_ASIDE: [&str; 2] = ["x-claude", "x-codex"];
+const KEPT_ASIDE: &str = "x-";
 const FIELDS: [&str; 6] = ["name", "description", "agent", "model", "effort", "skills"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,8 +52,7 @@ pub struct Agent {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub skills: Vec<SkillRef>,
-    pub claude: Option<String>,
-    pub codex: Option<String>,
+    pub aside: BTreeMap<&'static str, String>,
     pub instructions: String,
 }
 
@@ -67,13 +68,22 @@ impl Agent {
 
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let header = Header::split(AGENT_FILE, text)?;
+        let mut kept_for = BTreeSet::new();
         for entry in &header.entries {
             let key = entry.key.as_str();
-            if !FIELDS.contains(&key) && !KEPT_ASIDE.contains(&key) {
+            if let Some(tool) = key.strip_prefix(KEPT_ASIDE).and_then(tool) {
+                kept_for.insert(tool.name());
+            } else if !FIELDS.contains(&key) {
                 return Err(Invalid::field(AGENT_FILE, key, Why::Unknown));
             }
         }
         let fields = header.fields(AGENT_FILE, |_| true)?;
+        let mut asides = BTreeMap::new();
+        for tool in kept_for {
+            if let Some(kept) = aside(&fields, &aside_key(tool))? {
+                asides.insert(tool, kept);
+            }
+        }
         Ok(Self {
             name: name(AGENT_FILE, &fields)?,
             description: description(AGENT_FILE, &fields)?,
@@ -81,10 +91,13 @@ impl Agent {
             model: word(AGENT_FILE, &fields, "model")?,
             effort: word(AGENT_FILE, &fields, "effort")?,
             skills: skills(AGENT_FILE, &fields)?,
-            claude: aside(&fields, "x-claude")?,
-            codex: aside(&fields, "x-codex")?,
+            aside: asides,
             instructions: header.body,
         })
+    }
+
+    pub(super) fn aside_for(&self, tool: &str) -> &str {
+        self.aside.get(tool).map_or("", String::as_str)
     }
 
     pub fn written(&self) -> String {
@@ -109,15 +122,18 @@ impl Agent {
                 let _ = writeln!(out, "  - {}", name_word(&skill.written()));
             }
         }
-        for (key, kept) in [("x-claude", &self.claude), ("x-codex", &self.codex)] {
-            if let Some(kept) = kept {
-                let _ = write!(out, "{key}: {}", kept_word_for_word(AGENT_FILE, kept));
-            }
+        for (tool, kept) in &self.aside {
+            let kept = kept_word_for_word(AGENT_FILE, kept);
+            let _ = write!(out, "{}: {kept}", aside_key(tool));
         }
         out.push_str("---\n\n");
         out.push_str(&self.instructions);
         out
     }
+}
+
+pub(super) fn aside_key(tool: &str) -> String {
+    format!("{KEPT_ASIDE}{tool}")
 }
 
 pub(super) fn name(file: &str, fields: &Fields) -> Result<Name, Invalid> {

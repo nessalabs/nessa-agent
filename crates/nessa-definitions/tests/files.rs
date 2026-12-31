@@ -3,6 +3,10 @@ use nessa_definitions::domain::{
     Why, AGENT_FILE, MAX_FILES, MAX_FILES_JSON_BYTES, SKILL_FILE,
 };
 
+fn tool(name: &str) -> Format {
+    Format::named(name).unwrap()
+}
+
 const REVIEWER: &str = r#"---
 name: code-reviewer
 description: "Reviews a change: finds bugs, not style"
@@ -62,7 +66,7 @@ fn fate(converted: &Converted, field: &str) -> Option<Fate> {
 
 #[test]
 fn spec_defs_006_a_claude_agent_comes_back_with_everything_it_had() {
-    let ours = convert(REVIEWER, Format::Claude, Format::Nessa).unwrap();
+    let ours = convert(REVIEWER, tool("claude"), Format::Nessa).unwrap();
     let agent = Agent::read(&ours.text).unwrap();
     assert_eq!(agent.name.as_str(), "code-reviewer");
     assert_eq!(agent.agent.as_deref(), Some("claude"));
@@ -73,7 +77,7 @@ fn spec_defs_006_a_claude_agent_comes_back_with_everything_it_had() {
     assert_eq!(fate(&ours, "hooks"), Some(Fate::KeptAside));
     assert_eq!(fate(&ours, "skills"), Some(Fate::Same));
 
-    let theirs = convert(&ours.text, Format::Nessa, Format::Claude).unwrap();
+    let theirs = convert(&ours.text, Format::Nessa, tool("claude")).unwrap();
     for line in REVIEWER.lines().filter(|line| {
         ![
             "skills:",
@@ -92,13 +96,13 @@ fn spec_defs_006_a_claude_agent_comes_back_with_everything_it_had() {
     ] {
         assert!(theirs.text.lines().any(|kept| kept == line), "{line}");
     }
-    let again = convert(&theirs.text, Format::Claude, Format::Nessa).unwrap();
+    let again = convert(&theirs.text, tool("claude"), Format::Nessa).unwrap();
     assert_eq!(again.text, ours.text);
 }
 
 #[test]
 fn spec_defs_006_a_codex_agent_comes_back_with_everything_it_had() {
-    let ours = convert(EXPLORER, Format::Codex, Format::Nessa).unwrap();
+    let ours = convert(EXPLORER, tool("codex"), Format::Nessa).unwrap();
     let agent = Agent::read(&ours.text).unwrap();
     assert_eq!(agent.name.as_str(), "pr-explorer");
     assert_eq!(agent.agent.as_deref(), Some("codex"));
@@ -106,7 +110,7 @@ fn spec_defs_006_a_codex_agent_comes_back_with_everything_it_had() {
     assert_eq!(fate(&ours, "name"), Some(Fate::Changed));
     assert_eq!(fate(&ours, "features"), Some(Fate::KeptAside));
 
-    let theirs = convert(&ours.text, Format::Nessa, Format::Codex).unwrap();
+    let theirs = convert(&ours.text, Format::Nessa, tool("codex")).unwrap();
     let before: toml::Table = EXPLORER.parse().unwrap();
     let after: toml::Table = theirs.text.parse().unwrap();
     assert_eq!(after, before);
@@ -114,7 +118,7 @@ fn spec_defs_006_a_codex_agent_comes_back_with_everything_it_had() {
 
 #[test]
 fn spec_defs_007_what_the_other_tool_has_no_place_for_is_told_as_dropped() {
-    let codex = convert(REVIEWER, Format::Claude, Format::Codex).unwrap();
+    let codex = convert(REVIEWER, tool("claude"), tool("codex")).unwrap();
     for field in ["tools", "model", "effort", "skills", "hooks", "color"] {
         assert_eq!(fate(&codex, field), Some(Fate::Dropped), "{field}");
     }
@@ -122,27 +126,27 @@ fn spec_defs_007_what_the_other_tool_has_no_place_for_is_told_as_dropped() {
     assert_eq!(fate(&codex, "instructions"), Some(Fate::Same));
     assert!(!codex.text.contains("sonnet"));
 
-    let claude = convert(EXPLORER, Format::Codex, Format::Claude).unwrap();
+    let claude = convert(EXPLORER, tool("codex"), tool("claude")).unwrap();
     for field in ["model", "effort", "nickname_candidates", "features"] {
         assert_eq!(fate(&claude, field), Some(Fate::Dropped), "{field}");
     }
     assert_eq!(fate(&claude, "name"), Some(Fate::Changed));
 
     let pinned = "---\nname: a\ndescription: b\nskills: [c@3, d]\n---\nGo.";
-    let claude = convert(pinned, Format::Nessa, Format::Claude).unwrap();
+    let claude = convert(pinned, Format::Nessa, tool("claude")).unwrap();
     assert_eq!(fate(&claude, "skills"), Some(Fate::Changed));
     assert!(claude.text.contains("skills: c, d\n"));
 }
 
 #[test]
 fn spec_defs_006_a_file_turned_into_its_own_format_loses_nothing() {
-    let same = convert(REVIEWER, Format::Claude, Format::Claude).unwrap();
+    let same = convert(REVIEWER, tool("claude"), tool("claude")).unwrap();
     assert!(same.report.iter().all(|told| told.fate == Fate::Same));
-    let same = convert(EXPLORER, Format::Codex, Format::Codex).unwrap();
+    let same = convert(EXPLORER, tool("codex"), tool("codex")).unwrap();
     assert!(same.report.iter().all(|told| told.fate == Fate::Same));
     assert_eq!(fate(&same, "features"), Some(Fate::Same));
     assert_eq!(same.text, EXPLORER);
-    let ours = convert(REVIEWER, Format::Claude, Format::Nessa).unwrap();
+    let ours = convert(REVIEWER, tool("claude"), Format::Nessa).unwrap();
     let same = convert(&ours.text, Format::Nessa, Format::Nessa).unwrap();
     assert_eq!(same.text, ours.text);
     assert_eq!(fate(&same, "x-claude"), Some(Fate::Same));
@@ -150,10 +154,10 @@ fn spec_defs_006_a_file_turned_into_its_own_format_loses_nothing() {
 
 #[test]
 fn spec_defs_006_a_model_chosen_in_nessa_wins_over_the_one_kept_aside() {
-    let ours = convert(REVIEWER, Format::Claude, Format::Nessa).unwrap();
+    let ours = convert(REVIEWER, tool("claude"), Format::Nessa).unwrap();
     let mut agent = Agent::read(&ours.text).unwrap();
     agent.model = Some("claude-opus-5-6".into());
-    let theirs = convert(&agent.written(), Format::Nessa, Format::Claude).unwrap();
+    let theirs = convert(&agent.written(), Format::Nessa, tool("claude")).unwrap();
     let models = theirs
         .text
         .lines()
@@ -255,12 +259,12 @@ fn spec_defs_006_kept_text_survives_blank_lines_and_tabs() {
         "hooks: |\n  if x; then\n  \ty\n  fi\n",
     ] {
         let claude = format!("---\nname: a\ndescription: b\n{aside}---\nGo.");
-        let ours = convert(&claude, Format::Claude, Format::Nessa).unwrap();
+        let ours = convert(&claude, tool("claude"), Format::Nessa).unwrap();
         assert!(Agent::read(&ours.text).is_ok(), "{aside:?}");
-        let theirs = convert(&ours.text, Format::Nessa, Format::Claude).unwrap();
+        let theirs = convert(&ours.text, Format::Nessa, tool("claude")).unwrap();
         let first = aside.lines().next().unwrap();
         assert!(theirs.text.contains(first), "{aside:?}");
-        let again = convert(&theirs.text, Format::Claude, Format::Nessa).unwrap();
+        let again = convert(&theirs.text, tool("claude"), Format::Nessa).unwrap();
         assert_eq!(again.text, ours.text, "{aside:?}");
     }
 }
@@ -268,15 +272,15 @@ fn spec_defs_006_kept_text_survives_blank_lines_and_tabs() {
 #[test]
 fn spec_defs_006_a_name_changed_in_nessa_wins_over_the_one_kept_aside() {
     let claude = "---\nname: Code Reviewer\ndescription: \"caf\\u00e9\"\n---\nGo.";
-    let ours = convert(claude, Format::Claude, Format::Nessa).unwrap();
+    let ours = convert(claude, tool("claude"), Format::Nessa).unwrap();
     assert_eq!(Agent::read(&ours.text).unwrap().description, "café");
     for (ours, format) in [
-        (ours.text, Format::Claude),
+        (ours.text, tool("claude")),
         (
-            convert(EXPLORER, Format::Codex, Format::Nessa)
+            convert(EXPLORER, tool("codex"), Format::Nessa)
                 .unwrap()
                 .text,
-            Format::Codex,
+            tool("codex"),
         ),
     ] {
         let kept = convert(&ours, Format::Nessa, format).unwrap();
@@ -294,10 +298,10 @@ fn spec_defs_006_a_name_changed_in_nessa_wins_over_the_one_kept_aside() {
 fn spec_defs_007_a_model_goes_only_to_the_tool_that_runs_it() {
     let with = |model: &str| format!("---\nname: a\ndescription: b\nmodel: {model}\n---\n");
     for (model, format, told) in [
-        ("claude-sonnet-5-6", Format::Claude, Fate::Same),
-        ("claude-sonnet-5-6", Format::Codex, Fate::Dropped),
-        ("gpt-5.6-sol", Format::Claude, Fate::Dropped),
-        ("gpt-5.6-sol", Format::Codex, Fate::Same),
+        ("claude-sonnet-5-6", tool("claude"), Fate::Same),
+        ("claude-sonnet-5-6", tool("codex"), Fate::Dropped),
+        ("gpt-5.6-sol", tool("claude"), Fate::Dropped),
+        ("gpt-5.6-sol", tool("codex"), Fate::Same),
     ] {
         let turned = convert(&with(model), Format::Nessa, format).unwrap();
         assert_eq!(fate(&turned, "model"), Some(told), "{model}");
@@ -311,7 +315,7 @@ fn spec_defs_006_a_name_that_reads_as_something_else_is_still_a_name() {
         let ours = format!("---\nname: \"{name}\"\ndescription: b\nskills: [\"{name}\"]\n---\n");
         let agent = Agent::read(&ours).unwrap();
         assert_eq!(Agent::read(&agent.written()).unwrap(), agent);
-        for format in [Format::Claude, Format::Codex] {
+        for format in [tool("claude"), tool("codex")] {
             let theirs = convert(&ours, Format::Nessa, format).unwrap();
             let back = convert(&theirs.text, format, Format::Nessa).unwrap();
             assert_eq!(Agent::read(&back.text).unwrap().name.as_str(), name);

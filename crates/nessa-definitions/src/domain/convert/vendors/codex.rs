@@ -1,15 +1,22 @@
 use toml::{Table, Value};
 
-use super::super::skill::described;
-use super::super::{Agent, Invalid, Why, AGENT_FILE, MAX_AGENT_DESCRIPTION_CHARACTERS};
-use super::{plain_name, runs_on, takes_model, Fate, Reported};
+use super::super::super::skill::described;
+use super::super::super::{Agent, Invalid, Why, AGENT_FILE, MAX_AGENT_DESCRIPTION_CHARACTERS};
+use super::super::{asides, plain_name, runs_on, takes_model, Fate, Reported};
+use super::Tool;
 
-pub(super) const FILE: &str = "Codex agent";
-const TOOL: &str = "codex";
+const FILE: &str = "Codex agent";
+pub(super) const TOOL: Tool = Tool {
+    name: "codex",
+    file: FILE,
+    read,
+    write,
+    is_its_model: |model| !(super::claude::TOOL.is_its_model)(model),
+};
 const INSTRUCTIONS: &str = "developer_instructions";
 const EFFORT: &str = "model_reasoning_effort";
 
-pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
+fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
     let mut table: Table = text
         .parse()
         .map_err(|_| Invalid::file(FILE, Why::Unreadable))?;
@@ -43,20 +50,19 @@ pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
     let agent = Agent {
         name: plain,
         description,
-        agent: Some(TOOL.into()),
+        agent: Some(TOOL.name.into()),
         model,
         effort,
         skills: Vec::new(),
-        claude: None,
-        codex: (!table.is_empty()).then(|| table.to_string()),
+        aside: super::kept(TOOL.name, table.to_string()),
         instructions,
     };
     Ok((agent, report))
 }
 
-pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
+fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     let unreadable = || Invalid::field(AGENT_FILE, "x-codex", Why::Unreadable);
-    let aside = agent.codex.as_deref().unwrap_or_default();
+    let aside = agent.aside_for(TOOL.name);
     let mut table: Table = aside.parse().map_err(|_| unreadable())?;
     let mut report = Vec::new();
     let text = |text: &str| Value::String(text.to_owned());
@@ -70,7 +76,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     }
     table.insert("description".into(), text(&agent.description));
     report.push(Reported::new("description", Fate::Same));
-    let ours = runs_on(agent, TOOL);
+    let ours = runs_on(agent, &TOOL);
     if agent.agent.is_some() {
         let fate = if ours { Fate::Same } else { Fate::Dropped };
         report.push(Reported::new("agent", fate));
@@ -80,7 +86,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
         ("effort", EFFORT, &agent.effort),
     ] {
         match value {
-            Some(value) if ours && (field != "model" || takes_model(agent, TOOL)) => {
+            Some(value) if ours && (field != "model" || takes_model(agent, &TOOL)) => {
                 table.insert(key.into(), text(value));
                 report.push(Reported::new(field, Fate::Same));
             }
@@ -88,17 +94,10 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
             None => {}
         }
     }
-    for (field, there) in [
-        ("skills", !agent.skills.is_empty()),
-        ("x-claude", agent.claude.is_some()),
-    ] {
-        if there {
-            report.push(Reported::new(field, Fate::Dropped));
-        }
+    if !agent.skills.is_empty() {
+        report.push(Reported::new("skills", Fate::Dropped));
     }
-    if agent.codex.is_some() {
-        report.push(Reported::new("x-codex", Fate::Same));
-    }
+    report.extend(asides(agent, &TOOL));
     table.insert(INSTRUCTIONS.into(), text(&agent.instructions));
     report.push(Reported::new("instructions", Fate::Same));
     let out = table.to_string();

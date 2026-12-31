@@ -2,16 +2,23 @@ use std::fmt::Write as _;
 
 use nessa_agent_domain::mcp_skills::FrontmatterValue;
 
-use super::super::agent::{description, skills};
-use super::super::header::{name_word, quoted, Entry, Fields, Header};
-use super::super::{Agent, Invalid, SkillRef, Why};
-use super::{plain_name, runs_on, takes_model, Fate, Reported};
+use super::super::super::agent::{description, skills};
+use super::super::super::header::{name_word, quoted, Entry, Fields, Header};
+use super::super::super::{Agent, Invalid, SkillRef, Why, AGENT_FILE};
+use super::super::{asides, plain_name, runs_on, takes_model, Fate, Reported};
+use super::Tool;
 
-pub(super) const FILE: &str = "Claude agent";
-pub(super) const TOOL: &str = "claude";
+const FILE: &str = "Claude agent";
+pub(super) const TOOL: Tool = Tool {
+    name: "claude",
+    file: FILE,
+    read,
+    write,
+    is_its_model: is_claudes,
+};
 const READ: [&str; 5] = ["name", "description", "model", "effort", "skills"];
 
-pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
+fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
     let header = Header::split(FILE, text)?;
     let named = |key: &str| header.entries.iter().find(|entry| entry.key == key);
     let mut aside = String::new();
@@ -74,20 +81,19 @@ pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
     let agent = Agent {
         name: plain,
         description,
-        agent: Some(TOOL.into()),
+        agent: Some(TOOL.name.into()),
         model,
         effort,
         skills,
-        claude: (!aside.is_empty()).then_some(aside),
-        codex: None,
+        aside: super::kept(TOOL.name, aside),
         instructions: header.body,
     };
     Ok((agent, report))
 }
 
-pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
-    let unreadable = || Invalid::field(super::AGENT_FILE, "x-claude", Why::Unreadable);
-    let aside = agent.claude.as_deref().unwrap_or_default();
+fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
+    let unreadable = || Invalid::field(AGENT_FILE, "x-claude", Why::Unreadable);
+    let aside = agent.aside_for(TOOL.name);
     let kept = Header::split(FILE, &format!("---\n{aside}---\n")).map_err(|_| unreadable())?;
     let kept = kept.entries;
     let named = kept.iter().find(|entry| entry.key == "name");
@@ -111,7 +117,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     let _ = writeln!(out, "description: {}", quoted(&agent.description));
     report.push(Reported::new("description", Fate::Same));
 
-    let ours = runs_on(agent, TOOL);
+    let ours = runs_on(agent, &TOOL);
     if agent.agent.is_some() {
         let fate = if ours { Fate::Same } else { Fate::Dropped };
         report.push(Reported::new("agent", fate));
@@ -119,7 +125,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     let mut written = vec!["name", "description"];
     for (key, value) in [("model", &agent.model), ("effort", &agent.effort)] {
         match value {
-            Some(value) if ours && (key != "model" || takes_model(agent, TOOL)) => {
+            Some(value) if ours && (key != "model" || takes_model(agent, &TOOL)) => {
                 let _ = writeln!(out, "{key}: {}", quoted(value));
                 report.push(Reported::new(key, Fate::Same));
                 written.push(key);
@@ -146,12 +152,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
             out.push_str(&entry.raw);
         }
     }
-    if agent.claude.is_some() {
-        report.push(Reported::new("x-claude", Fate::Same));
-    }
-    if agent.codex.is_some() {
-        report.push(Reported::new("x-codex", Fate::Dropped));
-    }
+    report.extend(asides(agent, &TOOL));
     out.push_str("---\n\n");
     out.push_str(&agent.instructions);
     report.push(Reported::new("instructions", Fate::Same));
@@ -169,7 +170,7 @@ fn fields(entries: &[Entry]) -> Result<Fields, Invalid> {
         key == "description" || key == "skills"
     });
     let raw: String = known.map(|entry| entry.raw.as_str()).collect();
-    super::super::header::read(FILE, &format!("---\nname: agent\n{raw}---\n"))
+    super::super::super::header::read(FILE, &format!("---\nname: agent\n{raw}---\n"))
 }
 
 fn scalar(entry: Option<&Entry>, key: &str) -> Result<Option<String>, Invalid> {
@@ -180,7 +181,7 @@ fn scalar(entry: Option<&Entry>, key: &str) -> Result<Option<String>, Invalid> {
         "---\nname: agent\ndescription: agent\nvalue:{}---\n",
         entry.raw.split_once(':').map_or("\n", |(_, value)| value)
     );
-    let read = super::super::header::read(FILE, &text)?;
+    let read = super::super::super::header::read(FILE, &text)?;
     match read.get("value") {
         None | Some(FrontmatterValue::Null) => Ok(None),
         Some(FrontmatterValue::String(value)) => Ok(Some(value.trim().to_owned())),

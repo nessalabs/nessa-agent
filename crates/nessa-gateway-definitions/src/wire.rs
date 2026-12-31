@@ -27,12 +27,8 @@ pub fn kind(kind: DefinitionKind) -> Kind {
     }
 }
 
-pub fn format(format: DefinitionFormat) -> Format {
-    match format {
-        DefinitionFormat::Nessa => Format::Nessa,
-        DefinitionFormat::Claude => Format::Claude,
-        DefinitionFormat::Codex => Format::Codex,
-    }
+pub fn format(format: DefinitionFormat) -> Result<Format, SharedRefusal> {
+    Format::named(format.as_str()).ok_or(SharedRefusal::InvalidRequest)
 }
 
 pub fn id(of: DefinitionKind, name: &str) -> Result<DefinitionId, SharedRefusal> {

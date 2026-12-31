@@ -147,8 +147,9 @@ impl Handle<DefinitionsConvert> for DefinitionsArea {
         DefinitionsConvertParams { from, to, text }: DefinitionsConvertParams,
     ) -> Result<DefinitionsConvertResult, Refused<DefinitionsConvertError>> {
         self.open(caller).map_err(Refused::Shared)?;
-        let to = wire::format(to);
-        let turned = convert(&text, wire::format(from), to);
+        let from = wire::format(from).map_err(Refused::Shared)?;
+        let to = wire::format(to).map_err(Refused::Shared)?;
+        let turned = convert(&text, from, to);
         let turned = turned.and_then(|turned| wire::turned(turned, to));
         turned.map_err(|why| {
             Refused::Because(DefinitionsConvertError::DefinitionInvalid(wire::invalid(
