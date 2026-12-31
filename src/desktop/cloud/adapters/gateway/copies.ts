@@ -236,13 +236,13 @@ async function statesAt(
 }
 
 function byGateway(artifacts: readonly ArtifactRef[]): Map<string, string[]> {
-  const found = new Map<string, string[]>()
+  const found = new Map<string, Set<string>>()
   for (const { gatewayId, artifactId } of artifacts) {
     const own = found.get(gatewayId)
-    if (own) own.push(artifactId)
-    else found.set(gatewayId, [artifactId])
+    if (own) own.add(artifactId)
+    else found.set(gatewayId, new Set([artifactId]))
   }
-  return found
+  return new Map([...found].map(([gatewayId, ids]) => [gatewayId, [...ids]]))
 }
 
 function copyId({ computerId, artifactId, version }: CopyKey): string {
@@ -277,6 +277,7 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
 
 const beforeTheCopies: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
   ["not_allowed", { kind: "not_your_account" }],
+  ["not_supported", { kind: "not_available" }],
   ["invalid_request", { kind: "malformed" }],
   ["busy", { kind: "unavailable" }],
 ])

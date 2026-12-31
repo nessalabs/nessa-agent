@@ -3,13 +3,13 @@ import {
   FileMismatch,
   refusalCode,
   type ClientFiles,
-  type SessionErrorCode,
 } from "@nessa/client/internal"
 import { HeldFileReadError } from "../../application/ports"
 import type { HeldFile, HeldFileFailure } from "../../model"
 
-const refusals: Partial<Record<SessionErrorCode, HeldFileFailure>> = {
+const refusals: Readonly<Record<string, HeldFileFailure>> = {
   attachment_not_found: "not-held",
+  artifact_not_found: "not-held",
   session_deleted: "deleted",
 }
 
@@ -17,7 +17,7 @@ function failureOf(error: unknown): HeldFileFailure {
   if (error instanceof CallFailed && error.cause instanceof FileMismatch) return "damaged"
   const code = refusalCode(error)
   return code !== undefined && Object.hasOwn(refusals, code)
-    ? (refusals[code as SessionErrorCode] ?? "unavailable")
+    ? (refusals[code] ?? "unavailable")
     : "unavailable"
 }
 

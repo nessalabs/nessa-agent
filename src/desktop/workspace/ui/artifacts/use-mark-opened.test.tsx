@@ -117,3 +117,33 @@ it("reads a document once when only the chat's own copy of it can be read", asyn
   expect(host.textContent).toBe("# Plan")
   expect(reading.count).toBe(1)
 })
+
+it("reports failed with no stale text when a newer version fails to load", async () => {
+  const key = artifactIn("chat", "plan")
+  const v1 = {
+    artifactId: "plan",
+    version: 1,
+    name: "plan.md",
+    digest: "d1",
+    mediaType: "text/markdown",
+    size: 6,
+    author: { kind: "agent" as const, person: "a" },
+    recordedAt: 1,
+  }
+  const v2 = { ...v1, version: 2, digest: "d2" }
+  reading.read = async () => new Blob(["# v1"])
+  let latest: { text: string | undefined; failed: boolean } = {
+    text: undefined,
+    failed: false,
+  }
+  function Reader({ version }: { version: typeof v1 }) {
+    const { text, failed } = useArtifactText(key, version)
+    latest = { text, failed }
+    return null
+  }
+  await act(async () => root.render(<Reader version={v1} />))
+  expect(latest).toEqual({ text: "# v1", failed: false })
+  reading.read = async () => Promise.reject(new Error("not held"))
+  await act(async () => root.render(<Reader version={v2} />))
+  expect(latest).toEqual({ text: undefined, failed: true })
+})

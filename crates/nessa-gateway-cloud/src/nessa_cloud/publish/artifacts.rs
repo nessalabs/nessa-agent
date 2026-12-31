@@ -23,9 +23,10 @@ fn unavailable<Error>(_: Error) -> ArtifactProblem {
 
 fn problem(error: ChatPortError) -> ArtifactProblem {
     match error {
-        ChatPortError::ArtifactNotFound | ChatPortError::NotFound | ChatPortError::Deleted => {
-            ArtifactProblem::NotFound
-        }
+        ChatPortError::ArtifactNotFound
+        | ChatPortError::NotFound
+        | ChatPortError::Deleted
+        | ChatPortError::Unauthorized => ArtifactProblem::NotFound,
         _ => ArtifactProblem::Unavailable,
     }
 }
