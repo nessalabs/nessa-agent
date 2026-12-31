@@ -11,7 +11,7 @@ sources:
   - src/desktop/workspace/ui/chrome/work-source.tsx
   - src/desktop/workspace/ui/transcript/work-card.tsx
   - design/features/desktop/chat-work-card.md
-sourceRevision: "9d7a25fbd82e292305bda52a2ac752574bd12f9a"
+sourceRevision: "8e124230c8e36d64a67cb3e72dd016f76aedf952"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatWorkCard.tla

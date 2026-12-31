@@ -13,7 +13,7 @@ sources:
   - crates/nessa-away/src/application/own_copies/combine.rs
   - crates/nessa-conversation/src/application/service/creating/chat_work.rs
   - crates/nessa-conversation/src/application/service/creating/combining.rs
-sourceRevision: "9d7a25fbd82e292305bda52a2ac752574bd12f9a"
+sourceRevision: "8e124230c8e36d64a67cb3e72dd016f76aedf952"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWorkCombine.tla
