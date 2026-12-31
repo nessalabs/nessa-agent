@@ -8,13 +8,6 @@ use nessa_auth_pairing::{
     application::pairing::{ClientPendingStore, PairingStore},
     domain::pairing::{DeviceKey, IntroductionRefusal, PairingPhase},
 };
-use nessa_client_core::{
-    nessa_cloud::{
-        sign_in_page, CloudAccount, CloudBrowser, CloudFailure, CloudKeychain, CloudSetup,
-        DeviceKind, NessaCloud,
-    },
-    pairing::{NativeClientError, NativeEnrollmentClient, PhoneIntroduction},
-};
 use nessa_cloud_client::{
     contract::{Device, DeviceList, Refusal},
     stand_in::{refusal, StandInCloud, StandInSignIn},
@@ -28,6 +21,13 @@ use nessa_protocol::{
     clock::Clock as ElapsedClock, pairing::wire::NativePairingStatus, relay::RelayAddress,
 };
 use nessa_server::app::dependencies::RuntimeDependencies;
+use nessa_sync_client::{
+    nessa_cloud::{
+        sign_in_page, CloudAccount, CloudBrowser, CloudFailure, CloudKeychain, CloudSetup,
+        DeviceKind, NessaCloud,
+    },
+    pairing::{NativeClientError, NativeEnrollmentClient, PhoneIntroduction},
+};
 use nessa_timer::{Moment, Sleep, Timer, TokioTimer};
 use std::sync::{Arc, Mutex};
 use url::Url;

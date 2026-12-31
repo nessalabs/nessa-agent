@@ -21,7 +21,6 @@ use nessa_auth_pairing::{
         PairingRecord, PublicIntent, TerminalCause,
     },
 };
-use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::alerts::application::{
     AlertChange, AlertKind, DeviceToken, PushService, WantedAlerts,
@@ -44,6 +43,7 @@ use nessa_server::{
     app::dependencies::RuntimeDependencies,
     conversation::domain::{PairedReceiver, ReceiverBinding},
 };
+use nessa_sync_client::pairing::{NativeClientError, NativeEnrollmentClient};
 use std::{
     net::{SocketAddr, TcpStream},
     sync::{

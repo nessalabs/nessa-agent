@@ -9,13 +9,13 @@ use nessa_auth_pairing::{
     },
 };
 use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
-use nessa_client_core::pairing::IntroducingKey;
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::wire::{
     decode_request, encode_introduction_refused, encode_status, NativePairingRequest,
 };
 use nessa_protocol::pairing::{DevicePairingStatus, EnrollmentChannel};
 use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
+use nessa_sync_client::pairing::IntroducingKey;
 use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 use zeroize::Zeroizing;

@@ -1,5 +1,5 @@
 use crate::core::RunError;
-use nessa_client_core::local_product::{LocalProduct, LocalProductError};
+use nessa_sync_client::local_product::{LocalProduct, LocalProductError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{

@@ -66,13 +66,13 @@ impl RetainedPurge {
 /// One admitted physical status operation's immutable outcome and purge effect.
 /// A successful purge and a failed/uncertain credential removal are independent.
 /// ```compile_fail
-/// use nessa_client_core::{pairing::NativeClientError, retained::RetainedEnrollmentStatus};
+/// use nessa_sync_client::{pairing::NativeClientError, retained::RetainedEnrollmentStatus};
 /// fn replace(mut status: RetainedEnrollmentStatus) {
 ///     *status.enrollment() = Err(NativeClientError::NoPending);
 /// }
 /// ```
 /// ```compile_fail
-/// use nessa_client_core::retained::RetainedEnrollmentStatus;
+/// use nessa_sync_client::retained::RetainedEnrollmentStatus;
 /// fn erase(mut status: RetainedEnrollmentStatus) {
 ///     status.purge = None;
 /// }

@@ -9,6 +9,7 @@ import {
   crateSizeFailures,
   parseCrateSizeBudgets,
 } from "./crate-size.mjs"
+import { crateRenamesFromLayers } from "./size-budget.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
@@ -357,4 +358,100 @@ test("checked-in crate-size-budgets.json parses cleanly with sorted keys and pos
     assert.equal(typeof limit, "number")
     assert.ok(Number.isSafeInteger(limit) && limit > 0)
   }
+})
+
+test("[SIZE-003] a renamed crate carries over its previous limit and cannot raise it", () => {
+  const sizes = new Map([
+    ["nessa-app", 80_000],
+    ["nessa-renamed", 25_000],
+  ])
+  const manifests = new Map([
+    ["nessa-app", "src-tauri/Cargo.toml"],
+    ["nessa-renamed", "crates/nessa-renamed/Cargo.toml"],
+  ])
+  const base = {
+    ref: "origin/main",
+    table: { "nessa-app": 80_000, "nessa-big": 25_000 },
+  }
+  const renames = new Map([["nessa-renamed", "nessa-big"]])
+
+  assert.deepEqual(
+    crateSizeFailures(
+      sizes,
+      { "nessa-app": 80_000, "nessa-renamed": 25_000 },
+      manifests,
+      base,
+      renames,
+    ),
+    [],
+  )
+
+  const raised = crateSizeFailures(
+    sizes,
+    { "nessa-app": 80_000, "nessa-renamed": 25_001 },
+    manifests,
+    base,
+    renames,
+  )
+  assert.equal(raised.length, 1)
+  assert.match(raised[0], /nessa-renamed limit rose from 25,000 to 25,001/)
+
+  const droppedSubDefault = crateSizeFailures(
+    new Map([
+      ["nessa-app", 80_000],
+      ["nessa-uncapped", 18_000],
+    ]),
+    { "nessa-app": 80_000 },
+    new Map([
+      ["nessa-app", "src-tauri/Cargo.toml"],
+      ["nessa-uncapped", "crates/nessa-uncapped/Cargo.toml"],
+    ]),
+    {
+      ref: "origin/main",
+      table: { "nessa-app": 80_000, "nessa-capped": 15_000 },
+    },
+    new Map([["nessa-uncapped", "nessa-capped"]]),
+  )
+  assert.equal(droppedSubDefault.length, 1)
+  assert.match(droppedSubDefault[0], /nessa-uncapped.*cannot be removed/)
+})
+
+test("[SIZE-003] crateRenamesFromLayers admits only unique new-from-deleted base renames", () => {
+  const inherited = Object.create({ movedFrom: "nessa-deleted" })
+  const crates = {
+    "nessa-valid": { movedFrom: "nessa-old" },
+    "nessa-dup-a": { movedFrom: "nessa-dup" },
+    "nessa-dup-b": { movedFrom: "nessa-dup" },
+    "nessa-self": { movedFrom: "nessa-self" },
+    "nessa-live-old": { movedFrom: "nessa-still-here" },
+    "nessa-still-here": {},
+    "nessa-already-on-base": { movedFrom: "nessa-deleted-a" },
+    "nessa-from-missing": { movedFrom: "nessa-never-existed" },
+    "nessa-absent-now": { movedFrom: "nessa-deleted-b" },
+    "nessa-inherited": inherited,
+  }
+  const currentCrates = new Set([
+    "nessa-valid",
+    "nessa-dup-a",
+    "nessa-dup-b",
+    "nessa-self",
+    "nessa-live-old",
+    "nessa-still-here",
+    "nessa-already-on-base",
+    "nessa-from-missing",
+    "nessa-inherited",
+  ])
+  const baseCrates = new Set([
+    "nessa-old",
+    "nessa-dup",
+    "nessa-self",
+    "nessa-still-here",
+    "nessa-already-on-base",
+    "nessa-deleted-a",
+    "nessa-deleted-b",
+    "nessa-deleted",
+  ])
+
+  const renames = crateRenamesFromLayers(crates, currentCrates, baseCrates)
+  assert.deepEqual([...renames.entries()], [["nessa-valid", "nessa-old"]])
 })

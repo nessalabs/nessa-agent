@@ -120,7 +120,7 @@ at their current line counts, and those limits may only fall.
 | --- | --- | --- |
 | SIZE-001 | Every workspace crate stays at or under 20,000 lines of Rust under `src`, except those listed in `crate-size-budgets.json`, each held to its own limit. | `[SIZE-001]` in `crate-size.test.mjs` |
 | SIZE-002 | `crate-size-budgets.json` is a non-empty JSON object mapping workspace crate names to positive whole-number limits; a crate no longer in the workspace must be taken off, and missing or malformed JSON fails closed. | `[SIZE-002]` |
-| SIZE-003 | Limits only fall against the base branch: no existing limit may rise, no new limit above 20,000 may be added, a missing or corrupt base fails closed, and a crate still in the workspace may leave the list only if it was grandfathered above 20,000 and is now at or under 20,000. | `[SIZE-003]`, compared with the base of the pull request |
+| SIZE-003 | Limits only fall against the base branch: no existing limit may rise, no new limit above 20,000 may be added (except a crate renamed via `movedFrom` in `crate-layers.json`, which carries over its previous limit and still may not raise it), a missing or corrupt base fails closed, and a crate still in the workspace may leave the list only if it was grandfathered above 20,000 and is now at or under 20,000. | `[SIZE-003]`, compared with the base of the pull request |
 | SIZE-004 | Failure messages name the crate's manifest (such as `src-tauri/Cargo.toml`) or `crate-size-budgets.json`, actual and allowed line counts, and tell the author to split code out instead of raising the limit. | `[SIZE-004]` |
 
 ## When it fails
@@ -162,12 +162,13 @@ at their current line counts, and those limits may only fall.
   `#[cfg(test)]` modules), not `tests/`, `benches/`, or `examples/`.
 - A crate given an explicit cap at or under 20,000 lines in
   `crate-size-budgets.json` cannot have that entry removed in a later PR while
-  it stays in the workspace (SIZE-003 closes the delete-to-loosen loophole), so
-  lowering a cap to 20,000 or below is a one-way ratchet unless the crate is
-  removed.
-- Renaming a grandfathered crate over 20,000 lines has no `movedFrom` escape
-  hatch; split it below 20,000 or coordinate the rename with the lead of issue
-  2634.
+  it stays in the workspace (SIZE-003 closes the delete-to-loosen loophole,
+  including across a `movedFrom` rename), so lowering a cap to 20,000 or below
+  is a one-way ratchet unless the crate is removed.
+- Renaming a crate via `movedFrom` in `crate-layers.json` carries over its
+  previous crate and file size limits only when the old crate existed on base
+  and is gone now and the new crate did not exist on base; the carried-over
+  limit may only stay the same or fall.
 - JavaScript's `JSON.parse` keeps the last value when a JSON object repeats a
   key; reviewers and formatters catch duplicate keys in
   `crate-size-budgets.json`.

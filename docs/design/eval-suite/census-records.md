@@ -191,8 +191,8 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 |---|---|---|---|---|---|
 | paired receiver + access epoch | `receivers.access_epoch`, `receiver_transitions.sequence` `nessa-conversation-stores/src/infrastructure/receiver_authority.sql:3-30`; `receiver_policy.revision` :33 | receiver authority sqlite | `sequence`; `access_epoch` | commit | `machines.getOverview`; `sessions.getRecordsHead` / `recordsPage` take `access_epoch` (socket.rs:5411-5416) |
 | pairing / credential | `Registry.pairings`, `credentials` registry.rs:308-310 | registry JSON | registry `revision` | whole-file replace | `pairings.get`, `pairings.list` |
-| phone outbox | `phone_intent`, `phone_intent_event` `nessa-client-core/src/outbox/infrastructure/schema.sql:1,22` | client sqlite | (unverified) | — | phone side only |
-| paired reader cache | `transcript_records`, `catalogue_entries`, `grant_rows`, … `nessa-client-core/src/read_only_sync/infrastructure/cache/schema.sql:1-143` | client cache | source positions | after sync | `lib/stress-paired-catalogue.mjs` |
+| phone outbox | `phone_intent`, `phone_intent_event` `nessa-sync-client/src/outbox/infrastructure/schema.sql:1,22` | client sqlite | (unverified) | — | phone side only |
+| paired reader cache | `transcript_records`, `catalogue_entries`, `grant_rows`, … `nessa-sync-client/src/read_only_sync/infrastructure/cache/schema.sql:1-143` | client cache | source positions | after sync | `lib/stress-paired-catalogue.mjs` |
 
 ## Window-visible state (what the desktop reads)
 

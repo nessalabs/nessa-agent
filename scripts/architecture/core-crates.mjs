@@ -1,13 +1,6 @@
 import { posix, relative } from "node:path"
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
-export const LEGACY_CORE_EXEMPTIONS = new Map([
-  [
-    "nessa-client-core",
-    "pre-existing stateful client library with I/O dependencies; shrinking legacy exemption",
-  ],
-])
-
 const CORE_CRATE = /^nessa-.+-core$/
 const CORE_PROOF_FILE = /^crates\/(nessa-[^/]+-core)\/src\/.*_proofs\.rs$/
 const ATTRIBUTES = String.raw`((?:#\[[^\]]*\]\s*)*)`
@@ -99,7 +92,7 @@ function manifestPath(pkg, root) {
 export function coreCrateDependencyViolations(packages, root) {
   const violations = []
   for (const pkg of packages) {
-    if (!isCoreCrate(pkg.name) || LEGACY_CORE_EXEMPTIONS.has(pkg.name)) continue
+    if (!isCoreCrate(pkg.name)) continue
     const normalDeps = (pkg.dependencies ?? [])
       .filter((dep) => dep.kind == null)
       .map((dep) => dep.name)

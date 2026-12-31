@@ -18,7 +18,7 @@ per-crate `tests/support/` directories (or feature-local `support.rs` modules):
 - `crates/nessa-gateway-people/tests/support/`
 - `crates/nessa-github-provider/tests/support/`
 - `crates/nessa-github-access/tests/support/`
-- `crates/nessa-client-core/tests/support/`
+- `crates/nessa-sync-client/tests/support/`
 - `crates/nessa-device-client/tests/support/`
 - `crates/nessa-catalog/tests/support/`
 - `crates/nessa-local-storage/tests/support/`

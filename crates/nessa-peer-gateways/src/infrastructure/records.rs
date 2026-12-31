@@ -16,10 +16,10 @@ use nessa_auth_ports::{
     application::ports::Clock,
     domain::{AudienceId, CredentialId, ResourceId},
 };
-use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::limits::MAX_PEERS;
 use nessa_local_storage::{is_unsafe_file, OpenMode, PrivateDirectory, PrivateFileType};
 use nessa_protocol::relay::RelayAddress;
+use nessa_sync_client::retained::FollowRule;
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::{OsStr, OsString},
