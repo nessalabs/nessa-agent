@@ -60,7 +60,7 @@ import {
 } from "./settings-controls"
 import { McpServersContext } from "./settings-wiring"
 import { serverIcons, useMcpServers, type McpServersDispatch } from "./use-mcp-servers"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 export function IntegrationsTab() {
   const { gateway } = useContext(McpServersContext)

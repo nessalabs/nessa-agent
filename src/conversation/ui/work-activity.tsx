@@ -1,9 +1,5 @@
 import * as React from "react"
-import {
-  AgentActivity,
-  AgentActivityCue,
-  AgentActivityTrigger,
-} from "@nessa-ui/react/agent-activity"
+import { AgentActivity, AgentActivityTrigger } from "@nessa-ui/react/agent-activity"
 import {
   Sheet,
   SheetHandle,
@@ -46,21 +42,17 @@ export function WorkActivity({
   onOpen: () => void
 }) {
   const label = workSummary({ work, running })
-  if (!label) return null
+  if (running || !label) return null
   return (
-    <AgentActivity status={running ? "running" : "complete"}>
-      {running ? (
-        <AgentActivityCue>{label}</AgentActivityCue>
-      ) : (
-        <AgentActivityTrigger
-          icon={<RandomAvatar seed={seed} className="size-4" />}
-          aria-expanded={expanded}
-          aria-controls={expanded ? sheetId : undefined}
-          onClick={onOpen}
-        >
-          {label}
-        </AgentActivityTrigger>
-      )}
+    <AgentActivity status="complete">
+      <AgentActivityTrigger
+        icon={<RandomAvatar seed={seed} className="size-4" />}
+        aria-expanded={expanded}
+        aria-controls={expanded ? sheetId : undefined}
+        onClick={onOpen}
+      >
+        {label}
+      </AgentActivityTrigger>
     </AgentActivity>
   )
 }

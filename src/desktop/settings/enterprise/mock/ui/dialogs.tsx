@@ -5,7 +5,7 @@ import { Input } from "@nessa-ui/react/input"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { PersonMark, RadioList } from "../../../../teams"
 import type { Person } from "../model/enterprise-mock"
-import { composing } from "../../../../ui/composing"
+import { composing } from "../../../../../dom/composing"
 
 function Step({
   title,

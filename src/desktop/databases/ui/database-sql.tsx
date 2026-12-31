@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 export function DatabaseSql({
   sql,

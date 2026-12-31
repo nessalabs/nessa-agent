@@ -35,7 +35,7 @@ import {
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { withLink } from "./project-links"
 import "./new-project-dialog.css"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 
 const createChord = isMac ? "⌘↩" : "Ctrl ↩"
 

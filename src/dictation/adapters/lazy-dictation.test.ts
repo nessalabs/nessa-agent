@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import type { DictationSnapshot } from "../../../dictation/application/dictation-controller"
-import { nothingHeard, type ToldModel } from "../../../dictation/model/dictation"
+import type { DictationSnapshot } from "../application/dictation-controller"
+import { nothingHeard, type ToldModel } from "../model/dictation"
 import { lazyDictation } from "./lazy-dictation"
 
 function fakeController() {
@@ -50,6 +50,7 @@ function fakeController() {
         }
       }),
       leave: vi.fn(),
+      away: vi.fn(),
     },
   }
 }

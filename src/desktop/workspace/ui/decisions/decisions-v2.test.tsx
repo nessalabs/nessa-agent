@@ -38,7 +38,7 @@ import type { MachineFoldersSource } from "../../../folder-picker/application/po
 import { sampleMachineFolders } from "../../../folder-picker/testing"
 import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
 import { DictationProvider } from "../../../dictation"
-import { sampleDictation } from "../../../dictation/fixture/sample-dictation"
+import { sampleDictation } from "../../../../dictation/fixture/sample-dictation"
 import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"

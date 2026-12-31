@@ -108,7 +108,8 @@ What a composer holds is the workspace store's; `workspace/application/draft-kee
 keeps it on this device, in the webview's IndexedDB, and a restart brings it back
 ([kept drafts](state/services/desktop/workspace/composer-draft-keep.md)).
 In the desktop app its microphone writes what the person says into the draft
-(`src/dictation/` holds the attempt, one in a window, and `src/desktop/dictation/` ties it to the workspace). The host recognizes speech on
+(`src/dictation/` holds the attempt, one in a window, and the small boxes a person
+can speak into, which the panel uses too; `src/desktop/dictation/` ties it to the workspace). The host recognizes speech on
 the computer (`src-tauri/src/speech/`, with the engine in `vendor/tinyasr`), and
 `src/capture/` keeps dictation and voice calls from holding the microphone
 together ([dictation](state/services/desktop/chat/dictate-into-the-composer.md)).

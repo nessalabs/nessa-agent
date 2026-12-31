@@ -6,7 +6,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { ChoiceMenu } from "../../ui/choice-menu"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import type { RequestText } from "../model/request"
 import { hindranceWords, targetWords } from "../model/request-words"
 import { readyToSend } from "../application/sendable"

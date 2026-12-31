@@ -90,6 +90,7 @@ const HOST_EVENTS = {
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
   speechModel: "nessa://speech-model",
+  speechElsewhere: "nessa://speech-elsewhere",
   askHold: "nessa://ask-hold",
   asked: "nessa://asked",
   card: "nessa://card",
@@ -676,6 +677,11 @@ export async function onSpeechModel(
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
   return listenHost(HOST_EVENTS.speechModel, handler)
+}
+
+export async function onSpeechElsewhere(handler: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.speechElsewhere, handler)
 }
 
 export function openSpeech(token: string): Promise<void> {

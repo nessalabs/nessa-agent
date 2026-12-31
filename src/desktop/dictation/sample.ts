@@ -1,1 +1,1 @@
-export { sampleHearing } from "./fixture/sample-dictation"
+export { sampleHearing } from "../../dictation/fixture/sample-dictation"

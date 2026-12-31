@@ -75,6 +75,7 @@ import {
   uploadFailureSummary,
   worthRetrying,
   joinsRunningAnswer,
+  isSaid,
 } from "../../../../conversation"
 import type { Channel, SessionSummary, WorkspaceIndex } from "../../model/workspace-index"
 import { isScreeningAsk } from "../../model/waiting-decisions"
@@ -1589,8 +1590,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         joinsRunningAnswer({
           running: known.messages.some((turn) => turn.status === "running"),
           waiting:
-            known.pending.length +
-            known.messages.filter((turn) => turn.status === "queued").length,
+            known.pending.filter(isSaid).length +
+            known.messages.filter(
+              (turn) =>
+                turn.status === "queued" && isSaid({ ...turn, text: turn.userText }),
+            ).length,
         })
           ? "steering"
           : "queued"

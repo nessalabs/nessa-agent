@@ -561,6 +561,7 @@ export interface HostEvents {
   "nessa://call-pill-picture": unknown
   "nessa://call-pill-press": unknown
   "nessa://speech-model": unknown
+  "nessa://speech-elsewhere": unknown
   "nessa://ask-hold": unknown
   "nessa://asked": void
   "nessa://card": HostCard | null

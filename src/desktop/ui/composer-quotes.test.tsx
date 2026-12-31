@@ -9,7 +9,7 @@ import {
   type QuotedSelection,
 } from "../../conversation"
 import { DictationProvider } from "../dictation"
-import { sampleDictation } from "../dictation/fixture/sample-dictation"
+import { sampleDictation } from "../../dictation/fixture/sample-dictation"
 import { ComposerQuoteChips } from "./composer-quotes"
 import QuoteCard from "./quote-card"
 

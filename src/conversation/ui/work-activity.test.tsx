@@ -111,13 +111,8 @@ describe("the rendered line and sheet", () => {
     expect(markup).not.toContain('data-status="error"')
   })
 
-  it("shows one working status with no interim count and nothing to open", () => {
-    const markup = line(true)
-    expect(markup.match(/data-slot="agent-activity"/g)).toHaveLength(1)
-    expect(markup).toContain("Running")
-    expect(markup).toContain('aria-busy="true"')
-    expect(markup).not.toContain("tool")
-    expect(markup).not.toContain("<button")
+  it("[PANELSEND-006|ui|dots-say-it-works] draws no line while the turn works", () => {
+    expect(line(true)).toBe("")
   })
 
   it("keeps the thought and the failed call, in order, inside the sheet", () => {

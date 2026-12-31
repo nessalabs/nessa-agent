@@ -143,6 +143,16 @@ fn no_published_field_may_be_null_or_unknown() {
 }
 
 #[test]
+fn spec_chatview_024_a_message_without_a_button_is_refused() {
+    let mut none = draft();
+    none.as_object_mut().unwrap().remove("actions");
+    let change = json!({"viewId": VIEW, "ifRevision": 2, "actions": []});
+    for arguments in [none, with(json!({"actions": []})), with(change)] {
+        assert_eq!(checked(arguments).err().as_deref(), Some(NO_BUTTONS));
+    }
+}
+
+#[test]
 fn spec_chatview_020_an_agent_names_a_page_but_not_its_file() {
     let page = json!({"artifactId": "a1", "title": "Tapper", "height": "tall"});
     let ask = |page: &Value| json!({"kind": "page", "page": page, "fallback": "A tapper."});

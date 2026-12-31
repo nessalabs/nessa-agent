@@ -19,7 +19,7 @@ import { said } from "../../../ui/composer"
 import { ComposerSpoken } from "../../../ui/composer-spoken"
 import { useSecretStep } from "../../../secrets"
 import { useUnsendable } from "../panes/composer-unsendable"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 
 export const ReplyCaret = createContext<MutableRefObject<string | null> | null>(null)
 
