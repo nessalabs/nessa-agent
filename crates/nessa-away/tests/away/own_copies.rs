@@ -4,7 +4,7 @@ use nessa_away::{
         AskForStart, Cleared, CopyRecords, Filling, HeldWork, NotStarted, OwnCopies, StartsFrom,
         ThreadStands, Worktrees,
     },
-    domain::AwayError,
+    domain::{AwayError, OwnCopy},
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use std::{

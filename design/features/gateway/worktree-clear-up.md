@@ -9,6 +9,7 @@ elsewhere complain most about old copies that pile up on the disk, or that go wi
 
 A worktree whose chat was deleted while it had work [stays](worktree-list.md), and a person can
 remove it. This feature removes it by itself after a while. It can be brought back the same way.
+Issue: [#3440](https://github.com/nessalabs/nessa-agent/issues/3440).
 
 ## Requirements
 
