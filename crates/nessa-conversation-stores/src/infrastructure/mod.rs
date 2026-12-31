@@ -129,7 +129,7 @@ mod browser_policy;
 pub use browser_policy::CedarBrowserPolicyEvaluator;
 
 mod deletion_audit;
-pub use deletion_audit::DurableConversationDeletionAudit;
+pub use deletion_audit::{DeletionAsk, DeletionInitiator, DurableConversationDeletionAudit};
 mod review_notice_audit;
 pub use review_notice_audit::DurableReviewNoticeAudit;
 

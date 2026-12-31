@@ -20,7 +20,9 @@ use nessa_conversation_stores::conversation_test_support::{
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Said, SignedIn};
 use nessa_gateway_sessions::stand_ins::{StandInDoor, StandInTimes};
-use nessa_gateway_sessions::{RunningArea, SendingArea, ServiceRunning, ServiceSending, Standings};
+use nessa_gateway_sessions::{
+    NothingSetAside, RunningArea, SendingArea, ServiceRunning, ServiceSending, Standings,
+};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -38,6 +40,7 @@ fn sending(service: &ConversationService) -> SendingArea {
     let sending = Arc::new(ServiceSending(service.clone()));
     let person = || Arc::new(SignedIn::now("person", "org", MembershipRole::Admin));
     SendingArea {
+        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         standings: Standings {
             access: person(),

@@ -19,8 +19,8 @@ use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
     AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
-    LocalPagesArea, NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn,
-    TerminalPlaces, TerminalsArea, WindowsArea,
+    LocalPagesArea, NoPlace, NoProject, ReferencesArea, RemindersArea, RunningChats, SeesProjects,
+    StartsIn, TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_readers::{FoldersOfChats, NoFolder};
@@ -28,6 +28,7 @@ use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
+use nessa_reminders::PeoplesReminders;
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::SystemWallClock;
 
@@ -57,7 +58,7 @@ pub(super) fn desk(
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
-    bookmarks: Option<Arc<PeoplesBookmarks>>,
+    (bookmarks, reminders): (Option<Arc<PeoplesBookmarks>>, Option<Arc<PeoplesReminders>>),
     project_tools: ProjectTools,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemWallClock)));
@@ -78,7 +79,9 @@ pub(super) fn desk(
     let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
     let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
-    let references = ReferencesArea::new(Arc::new(ReadableChats(chats.clone())));
+    let readable = Arc::new(ReadableChats(chats.clone()));
+    let reminders = RemindersArea::new(reminders, readable.clone());
+    let references = ReferencesArea::new(readable);
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats.clone())));
     let browser_pages = BrowserPagesArea::new(Arc::new(Projects(chats.clone())));
     let ProjectTools {
@@ -106,6 +109,7 @@ pub(super) fn desk(
             .join(databases.routes())
             .join(apis.routes())
             .join(BookmarksArea::new(bookmarks).routes())
+            .join(reminders.routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
         terminals,

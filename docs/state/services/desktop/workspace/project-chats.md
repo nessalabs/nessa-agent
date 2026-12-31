@@ -47,9 +47,12 @@ is only ever one per project.
 
 The tab is a list, with no composer. Its header reads "Chats", then a search
 field, a sort button and a **New chat** button. The project's coordinator sits
-alone at the top; the rest are grouped as **Needs you**, **Working** and
-**Earlier**. A row is the agent's mark on a tile, the chat's title, the last
-thing it said, and how long ago.
+alone at the top; the rest are grouped as **Reminders**, **Needs you**,
+**Working**, **Set aside** and **Earlier**. A row is the agent's mark on a tile,
+the chat's title, the last thing it said, and how long ago. A chat the person set
+aside is only in Set aside, and in Reminders from its time on
+([reminders](../../../../../design/features/desktop/chat-reminders.md)); its row
+says when. Pointing at a row shows a button to set a reminder, and no card.
 
 - **Click: peek.** The chat opens over the list in the focus view, live: the
   workspace's focused pane draws it there, so the person can read it and
@@ -78,6 +81,7 @@ in the window.
 | The list's sort, per project | Issues places slice (`sorts`) | `selectChatsSort` |
 | The search text | the Chats page itself, while it shows | component state |
 | Each row's title, preview, status and agent | the workspace's session summaries | `selectSession` |
+| Which chats are set aside, and until when | the gateway, for each person | `useReminders` |
 | Which conversation is drawn | the workspace's focused pane | `selectInFront` |
 
 The list keeps no copy of a session. It groups and sorts the summaries the

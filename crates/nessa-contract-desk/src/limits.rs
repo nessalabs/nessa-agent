@@ -8,3 +8,4 @@ pub const MAX_BOOKMARK_FOLDERS_DEEP: usize = 8;
 pub const MAX_BOOKMARK_ID_CHARACTERS: usize = 64;
 pub const MAX_BOOKMARK_NAME_CHARACTERS: usize = 200;
 pub const MAX_BOOKMARK_ADDRESS_CHARACTERS: usize = 2048;
+pub const MAX_REMINDERS: usize = 500;
