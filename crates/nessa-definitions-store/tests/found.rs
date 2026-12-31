@@ -148,7 +148,7 @@ const AGENT: &str = "---\nname: Lead\ndescription: Leads\nskills: review\n---\nG
 #[tokio::test]
 async fn spec_defs_021_what_lies_there_is_listed_in_pages_with_how_it_stands() {
     let mut desk = desk();
-    desk.elsewhere.unread = vec![Source::Codex];
+    desk.elsewhere.unread = vec![Source::named("codex").unwrap()];
     desk.skill("claude/skill/review", "review", "one");
     desk.skill("shared/skill/review", "review", "two");
     desk.lay("claude/agent/lead.md", AGENT);
@@ -167,7 +167,7 @@ async fn spec_defs_021_what_lies_there_is_listed_in_pages_with_how_it_stands() {
     );
     assert_eq!(
         (first.page.more, &first.unread[..]),
-        (true, &[Source::Codex][..])
+        (true, &[Source::named("codex").unwrap()][..])
     );
     let lead = first.page.rows[0].read.as_ref().unwrap();
     assert_eq!(lead.needs[0].name.as_str(), "review");

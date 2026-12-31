@@ -15,12 +15,7 @@ fn put(folder: &TempDir, path: &str, text: impl AsRef<[u8]>) {
 }
 
 fn folders(folder: &TempDir) -> AgentFolders {
-    let at = |name: &str| Some(folder.path().join(name));
-    AgentFolders {
-        claude: at("claude"),
-        codex: at("codex"),
-        shared: at("shared"),
-    }
+    AgentFolders::new(Source::all().map(|source| (source, folder.path().join(source.as_str()))))
 }
 
 async fn ids(folders: &AgentFolders) -> Vec<String> {
@@ -203,7 +198,7 @@ async fn spec_defs_021_a_folder_that_cannot_be_read_is_told() {
     put(&folder, "claude/agents", "a file, not a folder");
     put(&folder, "claude/skills/one/SKILL.md", "main");
     let places = folders(&folder).places().await;
-    assert_eq!(places.unread, [Source::Claude]);
+    assert_eq!(places.unread, [Source::named("claude").unwrap()]);
     assert_eq!(places.found.len(), 1);
 }
 
@@ -218,6 +213,6 @@ async fn spec_defs_021_what_lies_too_deep_or_is_named_too_long_is_told() {
     assert_eq!((places.found.len(), &places.unread[..]), (2, &[][..]));
     put(&folder, "claude/agents/1/2/3/4/b.md", "x");
     let places = folders.places().await;
-    assert_eq!(places.unread, [Source::Claude]);
+    assert_eq!(places.unread, [Source::named("claude").unwrap()]);
     assert_eq!(places.found.len(), 2);
 }

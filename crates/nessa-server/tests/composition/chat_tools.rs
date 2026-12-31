@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use super::*;
 use nessa_conversation::application::{ExactVersion, SavedStart};
+use nessa_definitions::domain::Source;
 
 fn started(skills: &[&str]) -> ToldStart {
     let skills = skills.iter().map(|name| ExactVersion {
@@ -42,6 +43,10 @@ async fn spec_defs_014_only_a_chat_with_skills_has_the_tool() {
     }
 }
 
+fn folder(folders: &AgentFolders, source: &str) -> Option<PathBuf> {
+    folders.folder(Source::named(source)?).cloned()
+}
+
 #[test]
 fn spec_defs_021_the_folders_are_the_ones_the_agent_programs_use() {
     let set = |pairs: &[(&str, &str)]| {
@@ -55,14 +60,23 @@ fn spec_defs_021_the_folders_are_the_ones_the_agent_programs_use() {
     };
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     let plain = set(&[(home, "/home/dana")]);
-    assert_eq!(plain.claude, Some(PathBuf::from("/home/dana/.claude")));
-    assert_eq!(plain.codex, Some(PathBuf::from("/home/dana/.codex")));
-    assert_eq!(plain.shared, Some(PathBuf::from("/home/dana/.agents")));
+    assert_eq!(
+        folder(&plain, "claude"),
+        Some(PathBuf::from("/home/dana/.claude"))
+    );
+    assert_eq!(
+        folder(&plain, "codex"),
+        Some(PathBuf::from("/home/dana/.codex"))
+    );
+    assert_eq!(
+        folder(&plain, "shared"),
+        Some(PathBuf::from("/home/dana/.agents"))
+    );
     let moved = set(&[
         (home, "/home/dana"),
         ("CLAUDE_CONFIG_DIR", "/a"),
         ("CODEX_HOME", "/b"),
     ]);
-    assert_eq!(moved.claude, Some(PathBuf::from("/a")));
-    assert_eq!(moved.codex, Some(PathBuf::from("/b")));
+    assert_eq!(folder(&moved, "claude"), Some(PathBuf::from("/a")));
+    assert_eq!(folder(&moved, "codex"), Some(PathBuf::from("/b")));
 }

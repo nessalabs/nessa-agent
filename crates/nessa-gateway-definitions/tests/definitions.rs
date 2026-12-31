@@ -11,7 +11,7 @@ use nessa_definitions::application::{
     Admission, Decision, DefinitionPolicyEvaluator, Definitions, Outcome, PolicyUnavailable, Turn,
     Used,
 };
-use nessa_definitions::domain::{Exact, Name, Owner, MAX_FILES, MAX_FILE_BYTES};
+use nessa_definitions::domain::{Exact, Name, Owner, Source, MAX_FILES, MAX_FILE_BYTES};
 use nessa_definitions_folders::AgentFolders;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
@@ -49,12 +49,7 @@ fn desk_under(policy: Arc<dyn DefinitionPolicyEvaluator>) -> Desk {
 }
 
 fn folders(folder: &TempDir) -> AgentFolders {
-    let at = |name: &str| Some(folder.path().join(name));
-    AgentFolders {
-        claude: at("claude"),
-        codex: at("codex"),
-        shared: at("shared"),
-    }
+    AgentFolders::new(Source::all().map(|source| (source, folder.path().join(source.as_str()))))
 }
 
 struct Silent;

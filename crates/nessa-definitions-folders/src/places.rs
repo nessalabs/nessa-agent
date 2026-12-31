@@ -3,7 +3,7 @@ use std::fs::{self, DirEntry};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use nessa_definitions::domain::{Kind, Place, Source, SKILL_FILE};
+use nessa_definitions::domain::{AgentFiles, Kind, Place, Source, SKILL_FILE};
 
 use crate::AgentFolders;
 
@@ -30,7 +30,7 @@ pub struct Shown {
 pub fn all(folders: &AgentFolders) -> All {
     let mut all = All::default();
     let mut seen = BTreeSet::new();
-    for source in Source::ALL {
+    for source in Source::all() {
         let mut whole = true;
         for kind in [Kind::Agent, Kind::Skill] {
             let found = one_kind(folders, source, kind);
@@ -70,12 +70,12 @@ fn one_kind(folders: &AgentFolders, source: Source, kind: Kind) -> Lies {
     let Some(folder) = folders.folder(source) else {
         return lies;
     };
-    let read = match (kind, source) {
-        (Kind::Agent, Source::Claude) => {
-            agents(&folder.join("agents"), "", "md", DEEPEST, &mut lies)
+    let read = match (kind, source.tool()) {
+        (Kind::Agent, Some(tool)) => {
+            let files = tool.agents();
+            agents(&folder.join("agents"), "", files, DEEPEST, &mut lies)
         }
-        (Kind::Agent, Source::Codex) => agents(&folder.join("agents"), "", "toml", 1, &mut lies),
-        (Kind::Agent, Source::Shared) => Ok(()),
+        (Kind::Agent, None) => Ok(()),
         (Kind::Skill, _) => skills(&folder.join("skills"), &mut lies),
     };
     lies.whole &= read.is_ok();
@@ -108,7 +108,7 @@ pub fn shown(folder: &Path) -> io::Result<Shown> {
 fn agents(
     folder: &Path,
     under: &str,
-    ending: &str,
+    files: AgentFiles,
     deepest: usize,
     lies: &mut Lies,
 ) -> io::Result<()> {
@@ -116,11 +116,11 @@ fn agents(
     lies.whole &= shown.unnamed == 0;
     for (name, entry) in shown.entries {
         let at = entry.path();
-        if at.is_dir() && ending == "md" {
+        if at.is_dir() && files.in_subfolders {
             let deeper = deepest > 1
-                && agents(&at, &format!("{under}{name}/"), ending, deepest - 1, lies).is_ok();
+                && agents(&at, &format!("{under}{name}/"), files, deepest - 1, lies).is_ok();
             lies.whole &= deeper;
-        } else if at.is_file() && at.extension().is_some_and(|its| its == ending) {
+        } else if at.is_file() && at.extension().is_some_and(|its| its == files.ending) {
             lies.places.push((format!("{under}{name}"), at));
         }
     }

@@ -3857,13 +3857,8 @@ export interface DefinitionsSetLookParams {
   /** How it is drawn from now on. */
   look: DefinitionLook
 }
-/** Whose folder. claude: Claude's own, ~/.claude. codex: Codex's own, ~/.codex. shared: ~/.agents, which several tools read. */
-export const DefinitionSource = {
-  Claude: "claude",
-  Codex: "codex",
-  Shared: "shared",
-} as const
-export type DefinitionSource = (typeof DefinitionSource)[keyof typeof DefinitionSource]
+/** Whose folder. The name of an agent, such as claude: that agent's own, such as ~/.claude. shared: ~/.agents, which several tools read. */
+export type DefinitionSource = string
 /** Whether it is saved. new: nothing of that name is. changed: it is, but no version says the same. same: one of its versions says the same. */
 export const DefinitionStanding = {
   New: "new",

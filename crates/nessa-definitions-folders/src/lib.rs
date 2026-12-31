@@ -15,31 +15,27 @@ use nessa_types::agents::AgentId;
 pub type Process = BTreeMap<OsString, OsString>;
 
 #[derive(Clone, Debug, Default)]
-pub struct AgentFolders {
-    pub claude: Option<PathBuf>,
-    pub codex: Option<PathBuf>,
-    pub shared: Option<PathBuf>,
-}
+pub struct AgentFolders(BTreeMap<Source, PathBuf>);
 
 impl AgentFolders {
+    pub fn new(folders: impl IntoIterator<Item = (Source, PathBuf)>) -> Self {
+        Self(folders.into_iter().collect())
+    }
+
     pub fn of(
         home: Option<PathBuf>,
         process: &Process,
         account: fn(AgentId, &Process) -> Option<PathBuf>,
     ) -> Self {
-        Self {
-            claude: account(AgentId::CLAUDE, process),
-            codex: account(AgentId::CODEX, process),
-            shared: home.map(|home| home.join(".agents")),
-        }
+        let folder = |source: Source| match source.tool() {
+            Some(tool) => account(AgentId::parse(tool.name())?, process),
+            None => home.as_ref().map(|home| home.join(".agents")),
+        };
+        Self::new(Source::all().filter_map(|source| Some((source, folder(source)?))))
     }
 
-    fn folder(&self, source: Source) -> Option<&PathBuf> {
-        match source {
-            Source::Claude => self.claude.as_ref(),
-            Source::Codex => self.codex.as_ref(),
-            Source::Shared => self.shared.as_ref(),
-        }
+    pub fn folder(&self, source: Source) -> Option<&PathBuf> {
+        self.0.get(&source)
     }
 }
 
@@ -54,10 +50,10 @@ impl Elsewhere for AgentFolders {
                 unread: found.unread,
             },
             Err(why) => {
-                tracing::warn!(%why, "the folders of Claude and Codex could not be read");
+                tracing::warn!(%why, "the folders of other tools could not be read");
                 Places {
                     found: Vec::new(),
-                    unread: Source::ALL.to_vec(),
+                    unread: Source::all().collect(),
                 }
             }
         }

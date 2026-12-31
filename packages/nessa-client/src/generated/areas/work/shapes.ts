@@ -285,7 +285,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"effort":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"skills":{"type":["array"],"maxItems":32,"items":{"$ref":"DefinitionSkill"}}},"required":["skills"]}',
   DefinitionSkill:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"version":{"type":["integer"],"minimum":1,"maximum":1000}},"required":["name"]}',
-  DefinitionSource: '{"type":["string"],"enum":["claude","codex","shared"]}',
+  DefinitionSource:
+    '{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}',
   DefinitionStanding: '{"type":["string"],"enum":["new","changed","same"]}',
   DefinitionSummary:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"description":{"type":["string"],"maxLength":4096},"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"look":{"$ref":"DefinitionLook"},"turns":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"runs":{"$ref":"DefinitionRuns"}},"required":["name","description","latest","inUse","archived","changedAtMs","turns"]}',

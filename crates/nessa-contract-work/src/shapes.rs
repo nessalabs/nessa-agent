@@ -4485,24 +4485,7 @@ pub struct DefinitionsSetLookParams {
     pub name: String,
     pub look: DefinitionLook,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum DefinitionSource {
-    #[serde(rename = "claude")]
-    Claude,
-    #[serde(rename = "codex")]
-    Codex,
-    #[serde(rename = "shared")]
-    Shared,
-}
-impl DefinitionSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Shared => "shared",
-        }
-    }
-}
+pub type DefinitionSource = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum DefinitionStanding {
     #[serde(rename = "new")]

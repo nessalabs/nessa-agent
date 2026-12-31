@@ -1,27 +1,34 @@
-use super::convert::{convert, plain_name, Fate, Format, Reported};
+use super::convert::{convert, plain_name, tool, Fate, Format, Reported, Tool, TOOLS};
 use super::header::{name_word, replaced};
 use super::{
     Agent, DefinitionId, Files, Invalid, Kind, Name, Skill, SkillRef, Why, AGENT_FILE, SKILL_FILE,
 };
 
 pub const MAX_PLACE_BYTES: usize = 512;
+pub const MAX_SOURCES: usize = 3;
+const _: () = assert!(TOOLS.len() < MAX_SOURCES);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Source {
-    Claude,
-    Codex,
-    Shared,
-}
+pub struct Source(&'static str);
 
 impl Source {
-    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Shared];
+    pub const SHARED: Self = Self("shared");
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        let tools = TOOLS.into_iter().map(|tool| Self(tool.name()));
+        tools.chain([Self::SHARED])
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::all().find(|one| one.0 == name)
+    }
 
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Shared => "shared",
-        }
+        self.0
+    }
+
+    pub fn tool(self) -> Option<&'static Tool> {
+        tool(self.0)
     }
 }
 
@@ -36,7 +43,7 @@ impl Place {
     pub fn read(written: &str) -> Option<Self> {
         let (source, rest) = written.split_once('/')?;
         let (kind, path) = rest.split_once('/')?;
-        let source = Source::ALL.into_iter().find(|one| one.as_str() == source)?;
+        let source = Source::named(source)?;
         let kind = Kind::read(kind)?;
         (!path.is_empty() && written.len() <= MAX_PLACE_BYTES).then(|| Self {
             source,
@@ -68,7 +75,7 @@ pub fn brought(place: &Place, files: Files) -> Result<Brought, Invalid> {
 }
 
 fn agent(place: &Place, files: &Files) -> Result<Brought, Invalid> {
-    let from = Format::named(place.source.as_str());
+    let from = place.source.tool().map(Format::Tool);
     let from = from.ok_or_else(|| Invalid::file(&place.path, Why::Unknown))?;
     let (_, text) = files
         .iter()

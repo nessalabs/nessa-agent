@@ -495,7 +495,11 @@ fn spec_defs_021_what_is_found_becomes_what_nessa_keeps() {
     let claude =
         "---\nname: Code Reviewer\ndescription: Reads\nmodel: opus\nskills: review\n---\nGo.\n";
     let file = files(&[(AGENT_FILE, claude)]).unwrap();
-    let found = brought(&place(Source::Claude, Kind::Agent, "team/r.md"), file).unwrap();
+    let found = brought(
+        &place(Source::named("claude").unwrap(), Kind::Agent, "team/r.md"),
+        file,
+    )
+    .unwrap();
     assert_eq!(found.id, id(Kind::Agent, "code-reviewer"));
     assert_eq!(found.skills, [SkillRef::read("review").unwrap()]);
     let fate = |field: &str| {
@@ -507,29 +511,33 @@ fn spec_defs_021_what_is_found_becomes_what_nessa_keeps() {
     let codex = "name = 'lead'\ndescription = 'Leads'\ndeveloper_instructions = 'Go.'\n";
     let file = files(&[(AGENT_FILE, codex)]).unwrap();
     let found = brought(
-        &place(Source::Codex, Kind::Agent, "lead.toml"),
+        &place(Source::named("codex").unwrap(), Kind::Agent, "lead.toml"),
         file.clone(),
     );
     assert_eq!(found.unwrap().id, id(Kind::Agent, "lead"));
-    let refused = brought(&place(Source::Shared, Kind::Agent, "lead.toml"), file);
+    let refused = brought(&place(Source::SHARED, Kind::Agent, "lead.toml"), file);
     assert_eq!(refused.unwrap_err().why, Why::Unknown);
 
     for header in ["", "name: My Skill\n"] {
         let text = format!("---\n{header}description: d\n---\nGo.\n");
         let file = files(&[(SKILL_FILE, &text), ("more.md", "x")]).unwrap();
-        let found = brought(&place(Source::Shared, Kind::Skill, "Write_Well"), file).unwrap();
+        let found = brought(&place(Source::SHARED, Kind::Skill, "Write_Well"), file).unwrap();
         assert_eq!(found.id, id(Kind::Skill, "write-well"));
         assert_eq!(found.files.len(), 2);
         assert_eq!(found.report.len(), 1);
     }
     let file = files(&[(SKILL_FILE, "---\ndescription: d\n---\n")]).unwrap();
-    let refused = brought(&place(Source::Claude, Kind::Skill, "語"), file).unwrap_err();
+    let refused = brought(
+        &place(Source::named("claude").unwrap(), Kind::Skill, "語"),
+        file,
+    )
+    .unwrap_err();
     assert_eq!(refused.field.as_deref(), Some("name"));
 }
 
 #[test]
 fn spec_defs_021_the_id_of_a_found_one_reads_back() {
-    let one = place(Source::Codex, Kind::Skill, "a/b c");
+    let one = place(Source::named("codex").unwrap(), Kind::Skill, "a/b c");
     assert_eq!(Place::read(&one.written()), Some(one));
     for wrong in [
         "",

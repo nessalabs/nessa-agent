@@ -10294,8 +10294,10 @@
     },
     "DefinitionSource": {
       "type": "string",
-      "enum": ["claude", "codex", "shared"],
-      "description": "Whose folder. claude: Claude's own, ~/.claude. codex: Codex's own, ~/.codex. shared: ~/.agents, which several tools read."
+      "minLength": 1,
+      "maxLength": 32,
+      "x-utf8MaxBytes": 32,
+      "description": "Whose folder. The name of an agent, such as claude: that agent's own, such as ~/.claude. shared: ~/.agents, which several tools read."
     },
     "DefinitionStanding": {
       "type": "string",
@@ -10440,7 +10442,7 @@
             "$ref": "#/$defs/DefinitionSource"
           },
           "description": "Folders that could not be read in full, so something that lies there may be missing from the list.",
-          "x-whole": "crates/nessa-definitions/src/domain/found.rs#Source"
+          "x-whole": "crates/nessa-definitions/src/domain/found.rs#MAX_SOURCES"
         }
       },
       "required": ["items", "more", "unread"]

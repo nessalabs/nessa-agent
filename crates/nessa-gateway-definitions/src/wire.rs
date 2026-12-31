@@ -8,9 +8,9 @@ use nessa_contract_work::shapes::{
     DefinitionChanged, DefinitionErrorCode, DefinitionFieldFate, DefinitionFieldReport,
     DefinitionFileAbout, DefinitionFileChange, DefinitionFormat, DefinitionFound,
     DefinitionFoundReady, DefinitionInvalidDetails, DefinitionKind, DefinitionLook,
-    DefinitionNumbers, DefinitionProblem, DefinitionRuns, DefinitionSkill, DefinitionSource,
-    DefinitionStanding, DefinitionSummary, DefinitionTurn, DefinitionTurnOutcome,
-    DefinitionVersion, DefinitionsConvertResult, DefinitionsGetResult, DefinitionsListFoundResult,
+    DefinitionNumbers, DefinitionProblem, DefinitionRuns, DefinitionSkill, DefinitionStanding,
+    DefinitionSummary, DefinitionTurn, DefinitionTurnOutcome, DefinitionVersion,
+    DefinitionsConvertResult, DefinitionsGetResult, DefinitionsListFoundResult,
     DefinitionsListNumbersResult, DefinitionsListResult, DefinitionsListTurnsResult,
     DefinitionsListVersionsResult, DefinitionsReadFileResult,
 };
@@ -20,7 +20,7 @@ use nessa_definitions::application::{
 };
 use nessa_definitions::domain::{
     Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Look, Name, Piece, Refusal,
-    Reported, Runs, SkillRef, Source, Why, MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
+    Reported, Runs, SkillRef, Why, MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -265,14 +265,6 @@ pub fn file_read(read: FileRead) -> DefinitionsReadFileResult {
     }
 }
 
-fn source(source: Source) -> DefinitionSource {
-    match source {
-        Source::Claude => DefinitionSource::Claude,
-        Source::Codex => DefinitionSource::Codex,
-        Source::Shared => DefinitionSource::Shared,
-    }
-}
-
 fn one_found(Found { place, read }: Found) -> DefinitionFound {
     let (ready, problem) = match read {
         Err(why) => (None, Some(invalid(why))),
@@ -300,7 +292,7 @@ fn one_found(Found { place, read }: Found) -> DefinitionFound {
             Kind::Agent => DefinitionKind::Agent,
             Kind::Skill => DefinitionKind::Skill,
         },
-        source: source(place.source),
+        source: place.source.as_str().into(),
         ready,
         problem,
     }
@@ -311,7 +303,10 @@ pub fn found(FoundPage { page, unread }: FoundPage) -> DefinitionsListFoundResul
     DefinitionsListFoundResult {
         items,
         more,
-        unread: unread.into_iter().map(source).collect(),
+        unread: unread
+            .into_iter()
+            .map(|source| source.as_str().into())
+            .collect(),
     }
 }
 

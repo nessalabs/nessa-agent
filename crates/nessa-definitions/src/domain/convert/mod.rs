@@ -1,7 +1,7 @@
 mod vendors;
 
-pub(super) use vendors::named as tool;
-pub use vendors::Tool;
+pub(super) use vendors::{named as tool, TOOLS};
+pub use vendors::{AgentFiles, Tool};
 
 use super::agent::aside_key;
 use super::{Agent, Invalid, Name, Why, AGENT_FILE};
