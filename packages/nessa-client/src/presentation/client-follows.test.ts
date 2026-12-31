@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { describe, expect, it } from "vitest"
 import { clientFollows } from "./client-follows.js"
 import type { IssueCard } from "../generated/product.js"

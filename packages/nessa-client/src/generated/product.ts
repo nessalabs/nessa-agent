@@ -55,16 +55,16 @@ import {
   areaMethodNames as apisMethodNames,
   areaReadyMethods as apisReadyMethods,
 } from "./areas/apis/methods.js"
-import { areaEventNames as sharedEventNames } from "./areas/shared/shapes.js"
-import { areaEventNames as peopleEventNames } from "./areas/people/shapes.js"
-import { areaEventNames as machinesEventNames } from "./areas/machines/shapes.js"
-import { areaEventNames as sessionsEventNames } from "./areas/sessions/shapes.js"
-import { areaEventNames as workEventNames } from "./areas/work/shapes.js"
-import { areaEventNames as cloudEventNames } from "./areas/cloud/shapes.js"
-import { areaEventNames as deskEventNames } from "./areas/desk/shapes.js"
-import { areaEventNames as servicesEventNames } from "./areas/services/shapes.js"
-import { areaEventNames as databasesEventNames } from "./areas/databases/shapes.js"
-import { areaEventNames as apisEventNames } from "./areas/apis/shapes.js"
+import { areaEventNames as sharedEventNames } from "./areas/shared/methods.js"
+import { areaEventNames as peopleEventNames } from "./areas/people/methods.js"
+import { areaEventNames as machinesEventNames } from "./areas/machines/methods.js"
+import { areaEventNames as sessionsEventNames } from "./areas/sessions/methods.js"
+import { areaEventNames as workEventNames } from "./areas/work/methods.js"
+import { areaEventNames as cloudEventNames } from "./areas/cloud/methods.js"
+import { areaEventNames as deskEventNames } from "./areas/desk/methods.js"
+import { areaEventNames as servicesEventNames } from "./areas/services/methods.js"
+import { areaEventNames as databasesEventNames } from "./areas/databases/methods.js"
+import { areaEventNames as apisEventNames } from "./areas/apis/methods.js"
 
 export const ProductMethod = {
   ...peopleMethodNames,

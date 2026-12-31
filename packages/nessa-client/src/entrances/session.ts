@@ -17,8 +17,9 @@ import {
 import { productMethodRules } from "../generated/product-method-rules.js"
 import type { Requester } from "../ports/requester.js"
 import { longestWait } from "../domain/method-waits.js"
-import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import type { ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
+import { productListsCode } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
 import { gatewayFollows } from "../application/gateway-follows.js"
 import type { ConnectionReady } from "../protocol/product-types.js"
@@ -32,6 +33,7 @@ import { openLiveFeed } from "../transport/live-feed.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
+import { loadProductShapes } from "./load-product-shapes.js"
 import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
@@ -89,10 +91,12 @@ async function establishAttempt(
     wire.close()
   }
   signal?.addEventListener("abort", abort, { once: true })
+  const offClose = wire.onClose((error) => opening.abort(error))
   try {
     const [, challenge] = await Promise.all([
       socket.opened(opening.signal),
       challengePromise,
+      loadProductShapes(systemClock, opening.signal),
     ])
     const ready = await runProductHandshake(wire, resolved, challenge)
     signal?.throwIfAborted()
@@ -104,6 +108,7 @@ async function establishAttempt(
     throw error
   } finally {
     signal?.removeEventListener("abort", abort)
+    offClose()
     opening.abort()
   }
 }
@@ -135,7 +140,7 @@ export async function establishManagedSession(
     clock: systemClock,
     ids: systemIds,
     rules: productMethodRules,
-    sharedRefusals,
+    listsCode: productListsCode,
     timeoutMs: config.requestTimeoutMs,
     longestWait,
     readAnswer: checkedAnswer,

@@ -1,4 +1,4 @@
-import { listsCode, methodRules, type MethodTable } from "../domain/method-rules.js"
+import type { ListsCode } from "../domain/method-rules.js"
 import type { Clock } from "../ports/clock.js"
 import type { Connection, RequestSender, Sent } from "../ports/connection.js"
 import type {
@@ -34,8 +34,7 @@ export type FollowsParts = {
   readonly connection: Connection
   readonly clock: Clock
   readonly chance: () => number
-  readonly rules: MethodTable
-  readonly sharedRefusals: readonly string[]
+  readonly listsCode: ListsCode
   readonly answerWithinMs: number
   readonly words: FollowWords
   readonly readChanged: (payload: unknown) => FollowChanged
@@ -281,9 +280,8 @@ class Serving<Change> implements Open {
     code: string,
     facts: { message: string; details?: unknown; runId?: string; cause?: unknown },
   ): Refusal {
-    const { rules, sharedRefusals } = this.parts
     const { method } = this.call
-    const listed = listsCode(methodRules(rules, method), sharedRefusals, code)
+    const listed = this.parts.listsCode(method, code)
     return new Refusal(method, code, "no", { ...facts, listed })
   }
 }

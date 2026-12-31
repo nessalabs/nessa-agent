@@ -4,7 +4,6 @@ export type MethodRules = {
   readonly changes: boolean
   readonly repeat: Repeat
   readonly requestId: boolean
-  readonly errors?: readonly string[]
 }
 
 export type MethodTable = { readonly [method: string]: MethodRules }
@@ -15,14 +14,17 @@ const unlisted: MethodRules = Object.freeze({
   requestId: false,
 })
 
-export const listsCode = (
-  rules: MethodRules,
-  sharedRefusals: readonly string[],
-  code: string,
-): boolean =>
-  rules.errors === undefined ||
-  rules.errors.includes(code) ||
-  sharedRefusals.includes(code)
+export type ListsCode = (method: string, code: string) => boolean
+
+export const codesListed =
+  (
+    errors: { readonly [method: string]: readonly string[] },
+    sharedRefusals: readonly string[],
+  ): ListsCode =>
+  (method, code) =>
+    !Object.hasOwn(errors, method) ||
+    errors[method].includes(code) ||
+    sharedRefusals.includes(code)
 
 export function methodRules(table: MethodTable, method: string): MethodRules {
   return Object.hasOwn(table, method) ? table[method] : unlisted

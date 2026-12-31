@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
-import type { MethodTable } from "../domain/method-rules.js"
+import { codesListed, type MethodTable } from "../domain/method-rules.js"
 import { MAX_SENDS } from "../domain/model/call.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
@@ -32,7 +32,6 @@ const rules: MethodTable = {
     changes: true,
     repeat: "remembered",
     requestId: true,
-    errors: ["name_taken", "group_not_found"],
   },
   "group.leave": { changes: true, repeat: "once", requestId: false },
 }
@@ -52,7 +51,10 @@ function client(connection = new FakeConnection(), readAnswer = readable) {
     clock,
     ids: countedIds(),
     rules,
-    sharedRefusals: ["not_allowed", "busy"],
+    listsCode: codesListed({ "groups.rename": ["name_taken", "group_not_found"] }, [
+      "not_allowed",
+      "busy",
+    ]),
     timeoutMs: TIME_LIMIT,
     longestWait: (method) => waits[method],
     readAnswer,

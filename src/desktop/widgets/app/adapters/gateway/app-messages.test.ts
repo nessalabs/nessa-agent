@@ -1,3 +1,4 @@
+import "../../../../../../packages/nessa-client/src/protocol/product-shapes-at-once"
 import {
   CallFailed,
   SessionErrorCode,

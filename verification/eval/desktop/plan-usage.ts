@@ -112,9 +112,18 @@ export async function planUsageInWindow(
         )
 
         await page.setViewportSize({ width: NARROW_PX, height: 900 })
-        const edge = await cardRight(page)
-        for (const { id, right } of await figures(page))
-          assert.ok(right <= edge, `${id} ends at ${right}, past the card's ${edge}`)
+        await waitFor(
+          async () => {
+            const edge = await cardRight(page)
+            const all = await figures(page)
+            return all
+              .filter(({ right }) => right > edge)
+              .map(({ id, right }) => `${id} ends at ${right}, past the card's ${edge}`)
+          },
+          (past) => past.length === 0,
+          within(abort),
+          "every figure to fit the narrow card",
+        )
         const spill = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
         )

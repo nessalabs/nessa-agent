@@ -186,7 +186,7 @@ describe("tier matrix", () => {
     assert.match(job, /^evals:\n/)
     assert.doesNotMatch(job.split("\n    steps:")[0], /outputs\.stress\b/)
     const shards = /^ {8}shard: \[([\d, ]+)\]$/m.exec(job)?.[1].split(", ")
-    assert.deepEqual(shards, ["1", "2", "3", "4"])
+    assert.deepEqual(shards, ["1", "2", "3", "4", "5"])
     assert.ok(step.includes(`--shard "\${{ matrix.shard }}/${shards?.length}"`))
   })
 

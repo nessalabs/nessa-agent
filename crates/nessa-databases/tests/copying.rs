@@ -3,6 +3,7 @@ use nessa_databases_talk::{Answer, Question, Refusal, MOST_BYTES_OF_A_COPY};
 use rusqlite::Connection;
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +82,7 @@ fn spec_owndata_001_one_moment_while_written() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_001_at_the_same_place() {
     let folder = tempfile::tempdir().expect("folder");
@@ -148,6 +150,7 @@ fn spec_owndata_003_too_large() {
     assert_eq!(answered, refused(Refusal::TooLarge));
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_001_into_a_folder_by_another_name() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -164,6 +167,7 @@ fn spec_owndata_001_into_a_folder_by_another_name() {
     assert_eq!(number(&to, "SELECT n FROM a"), 7);
 }
 
+#[cfg(unix)]
 fn put_back(folder: &Path, source: &str, from: &Path) -> Answer {
     answer(&Question::PutBack {
         folder: folder.display().to_string(),
@@ -172,6 +176,7 @@ fn put_back(folder: &Path, source: &str, from: &Path) -> Answer {
     })
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_006_while_another_program_has_it_open() {
     for (theirs, own) in [
@@ -204,6 +209,7 @@ fn spec_owndata_006_while_another_program_has_it_open() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_006_as_it_was_when_refused() {
     let folder = tempfile::tempdir().expect("folder");
@@ -236,6 +242,7 @@ fn spec_owndata_006_as_it_was_when_refused() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_006_never_the_projects_file() {
     let folder = tempfile::tempdir().expect("folder");
@@ -275,6 +282,7 @@ fn spec_owndata_006_never_the_projects_file() {
     assert_eq!(put_back(at, "own.db", &at.join("from.db")), Answer::Copied);
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_006_with_pages_of_another_size() {
     let folder = tempfile::tempdir().expect("folder");

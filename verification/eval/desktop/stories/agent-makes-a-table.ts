@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { advancedMode, gateway, mock, story } from "../../src/index.ts"
+import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { runTurn } from "../artifacts.ts"
 import { projectChatInWindow } from "../linked-pages.ts"
 
@@ -51,6 +51,21 @@ export default story(
     assert.ok(!make.includes("18630"))
     assert.match(told, /18630/, "the agent read what it made")
 
+    const found = await owner.databases.list({ sessionId })
+    assert.deepEqual(
+      found.items.map(({ source }) => source),
+      ["shop.db"],
+      "the gateway finds what the agent made",
+    )
+    await waitFor(
+      () =>
+        page
+          .locator("[data-companion], [data-companions]")
+          .evaluateAll((all) => all.map((one) => one.ariaLabel)),
+      (labels) => labels.includes("Open Database"),
+      abort,
+      "the button that opens the database beside the chat",
+    )
     await beside.click()
     const big = page.locator('[data-companion-view="database"]')
     const rows = big.locator("tbody tr")

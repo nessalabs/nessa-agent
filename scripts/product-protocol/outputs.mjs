@@ -20,6 +20,7 @@ export const productOutputs = {
   pairingSchema: "protocol/product/pairing-values.generated.json",
   typescript: "packages/nessa-client/src/generated/product.ts",
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
+  earlyShapes: "packages/nessa-client/src/generated/early-shapes.ts",
   methodMap: "packages/nessa-client/src/generated/product-methods.ts",
   methodRules: "packages/nessa-client/src/generated/product-method-rules.ts",
   methodGroups: "packages/nessa-client/src/generated/product-groups.ts",

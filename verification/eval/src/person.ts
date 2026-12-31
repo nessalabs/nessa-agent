@@ -65,6 +65,7 @@ export async function loadClient() {
 
 export async function loadProductShapes() {
   productShapes ??= registerTsx().then(async () => ({
+    ...(await import("../../../packages/nessa-client/src/protocol/product-shapes-at-once.ts")),
     ...(await import("../../../packages/nessa-client/src/protocol/product-shape.ts")),
     productMethodResults: (
       await import("../../../packages/nessa-client/src/generated/product-shapes.ts")

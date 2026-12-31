@@ -1,17 +1,49 @@
 use std::{
+    env,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use nessa_messages::{Library, Refused, Which};
 use nessa_messages_apple::OnThisMac;
-use nessa_messages_helper::{ByHelper, LONGEST};
+use nessa_messages_helper::{helper_beside, ByHelper, LONGEST};
 use nessa_product_values::TimeLimit;
 
+const AS_NESSA: &str = "NESSA_MESSAGES_TEST_RUNS_AS_NESSA";
+
+#[cfg(unix)]
+fn copied_by_another_program(from: &Path, to: &Path) {
+    let copied = std::process::Command::new("cp").args([from, to]).status();
+    assert!(copied.unwrap().success());
+}
+
+#[cfg(unix)]
+fn runs_as_nessa(test: &str) {
+    let folder = tempfile::tempdir().unwrap();
+    let server = folder.path().join("nessa");
+    let beside = helper_beside(&server);
+    std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
+    copied_by_another_program(env!("CARGO_BIN_EXE_nessa-messages").as_ref(), &beside);
+    copied_by_another_program(&env::current_exe().unwrap(), &server);
+    let ran = std::process::Command::new(&server)
+        .args(["--exact", test, "--nocapture"])
+        .env(AS_NESSA, "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout);
+    let why = String::from_utf8_lossy(&ran.stderr);
+    assert!(ran.status.success(), "{said}{why}");
+    assert!(said.contains("1 passed"), "{said}{why}");
+}
+
+#[cfg(unix)]
 #[test]
 fn spec_messages_015_the_helper_answers_as_reading_in_the_server_does() {
+    if env::var_os(AS_NESSA).is_none() {
+        return runs_as_nessa("spec_messages_015_the_helper_answers_as_reading_in_the_server_does");
+    }
     let home = tempfile::tempdir().unwrap();
-    let program = env!("CARGO_BIN_EXE_nessa-messages").into();
+    let program = helper_beside(&env::current_exe().unwrap());
     let helper = ByHelper::new(program, home.path().into(), LONGEST);
     let itself = OnThisMac::new(home.path().into());
     assert!(matches!(helper.missing(), Ok(Some(_))));
@@ -54,6 +86,13 @@ fn spec_messages_017_the_helper_says_whether_it_may_read() {
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
     assert_eq!(may_read(), !refused(access()));
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn spec_messages_019_the_helper_refuses_a_program_that_is_not_nessa() {
+    let why = failure(Path::new(env!("CARGO_BIN_EXE_nessa-messages")), LONGEST);
+    assert!(why.contains("only Nessa may ask"), "{why}");
 }
 
 fn failure(program: &Path, longest: Duration) -> String {

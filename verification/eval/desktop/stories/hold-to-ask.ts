@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { STEP_MS } from "../../turns/turns.ts"
-import { openMicrophones, say } from "../pages/dictation.ts"
+import { openMicrophones, say, soundHeard } from "../pages/dictation.ts"
 import { askAloud, askHost, hold, openPanelPage } from "../pages/hold-to-ask.ts"
 
 export default story(
@@ -84,6 +84,19 @@ export default story(
 
       await hold(bar, "held")
       await bar.getByText("Listening…").waitFor({ timeout: STEP_MS })
+      await waitFor(
+        () => openMicrophones(bar),
+        (open) => open > 0,
+        abort,
+        "the microphone to open",
+      )
+      const heardBefore = await soundHeard(bar)
+      await waitFor(
+        () => soundHeard(bar),
+        (heard) => heard !== heardBefore,
+        abort,
+        "sound to arrive",
+      )
       await hold(bar, "let-go")
       await bar.getByText("Nessa didn’t hear anything").waitFor({ timeout: STEP_MS })
 

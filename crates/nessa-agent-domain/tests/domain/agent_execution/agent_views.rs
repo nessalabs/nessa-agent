@@ -299,3 +299,13 @@ fn a_saved_conversation_holds_its_views_in_order() {
         assert_eq!(check_views(&views, &held), Err(wrong));
     }
 }
+
+#[test]
+fn an_ended_view_shows_what_its_last_change_wrote() {
+    assert_eq!(record(1, 2).written_at(), 2);
+    let ended = ViewRecord {
+        ended: true,
+        ..record(1, 3)
+    };
+    assert_eq!(ended.written_at(), 2);
+}
