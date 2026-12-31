@@ -110,9 +110,16 @@
   opacity: 1;
 }
 
+.nessa-composer:has(.open-cards-room[data-open]) .nessa-composer-notices {
+  max-height: calc(var(--nessa-window-height, 100vh) / 6);
+}
+
 .open-cards-room > div {
   min-height: 0;
-  max-height: calc(var(--nessa-window-height, 100vh) / 2);
+  max-height: min(
+    var(--nessa-window-height, 100vh) / 2,
+    var(--nessa-window-height, 100vh) * 5 / 6 - 160px
+  );
   margin-inline: -16px;
   overflow: hidden auto;
   overscroll-behavior: contain;
