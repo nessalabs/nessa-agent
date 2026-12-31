@@ -636,6 +636,8 @@ export function gatewayEffects(
         wait,
       }),
     readHeldFile: heldFileReader(() => connected().files),
+    readArtifactFile: (artifactId, file, signal) =>
+      heldFileReader(() => connected().files)({ artifactId }, file, signal),
     async reorder(conversationId, executionIds) {
       try {
         return (

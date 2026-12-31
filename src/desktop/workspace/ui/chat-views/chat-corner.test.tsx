@@ -105,6 +105,7 @@ async function open({ isOn = true, missing = false, shows = standing } = {}) {
     draw: ((_, { onSize }) => ({
       draw: async () => onSize(shows),
       photo: async () => undefined,
+      film: () => undefined,
       close: () => {},
     })) as NonNullable<React.ContextType<typeof SimulatorsContext>>["draw"],
   }

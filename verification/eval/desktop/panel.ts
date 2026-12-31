@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { gatewayHost } from "../src/desktop-host.mjs"
+import { serveAppSandbox } from "../src/host-window.ts"
 import { STEP_MS } from "../turns/turns.ts"
 
 const MESSAGES = '[data-slot="chat-tabs-messages"]'
@@ -17,6 +18,7 @@ export async function openPanel(
   const errors: string[] = []
   panel.on("pageerror", (error) => errors.push(error.message))
   await panel.setViewportSize({ width: 420, height: 760 })
+  await serveAppSandbox(panel)
   await panel.addInitScript(gatewayHost, {
     endpoint: served.url.replace(/^http/, "ws"),
     credential: readFileSync(served.appTokenFile, "utf8").trim(),

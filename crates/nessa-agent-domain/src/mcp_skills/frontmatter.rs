@@ -282,7 +282,8 @@ fn scan_quotes(input: &str) -> (Vec<&str>, bool) {
 fn unescape_double_quoted(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut escaped = false;
-    for ch in input.chars() {
+    let mut chars = input.chars();
+    while let Some(ch) = chars.next() {
         if !escaped {
             if ch == '\\' {
                 escaped = true;
@@ -299,13 +300,32 @@ fn unescape_double_quoted(input: &str) -> String {
             'r' => out.push('\r'),
             't' => out.push('\t'),
             '/' => out.push('/'),
-            other => {
-                out.push('\\');
-                out.push(other);
-            }
+            other => match numbered(other, chars.as_str()) {
+                Some((letter, rest)) => {
+                    out.push(letter);
+                    chars = rest.chars();
+                }
+                None => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            },
         }
     }
     out
+}
+
+fn numbered(kind: char, rest: &str) -> Option<(char, &str)> {
+    let digits = match kind {
+        'x' => 2,
+        'u' => 4,
+        'U' => 8,
+        _ => return None,
+    };
+    let (number, rest) = rest.split_at_checked(digits)?;
+    let whole = number.bytes().all(|digit| digit.is_ascii_hexdigit());
+    let number = whole.then(|| u32::from_str_radix(number, 16).ok())??;
+    Some((char::from_u32(number)?, rest))
 }
 
 fn strip_inline_comment(raw: &str) -> &str {

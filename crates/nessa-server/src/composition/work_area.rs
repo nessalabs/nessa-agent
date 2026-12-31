@@ -11,10 +11,12 @@ use nessa_contract_work::shapes::{
     IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_conversation::application::ConversationCaller;
+use nessa_definitions::application::Definitions;
 use nessa_gateway::product::{
     ArtifactAccess, BoardAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState,
     TrackerAccess, WhoseLibrary,
 };
+use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::artifacts::{
     AppSaves, ArtifactDoor, Artifacts, ArtifactsArea, AskedRange, Closed, Contents, ContentsArea,
@@ -58,6 +60,7 @@ pub(super) fn work(
     vault: Arc<nessa_vault::application::Vault>,
     github: Option<Github>,
     workflows: Option<Arc<Workflows>>,
+    definitions: Option<Arc<Definitions>>,
 ) -> Work {
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
@@ -189,7 +192,8 @@ pub(super) fn work(
         .join(issues.routes())
         .join(apps.routes())
         .join(trusted.routes())
-        .join(WorkflowsArea { workflows }.routes());
+        .join(WorkflowsArea { workflows }.routes())
+        .join(DefinitionsArea::new(definitions).routes());
     Work {
         routes,
         transfers: Arc::new(transfers),

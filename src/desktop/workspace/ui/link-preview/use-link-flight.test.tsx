@@ -24,7 +24,7 @@ function PopUp() {
   const flight = useLinkFlight({ id: "a", panel, coverPage, close })
   askClose = flight.askClose
   return (
-    <div data-slot="dialog-overlay">
+    <div data-slot="focus-view-overlay">
       <div
         ref={setPanel}
         style={{
@@ -33,14 +33,14 @@ function PopUp() {
           ["--link-flight-wait" as string]: "300ms",
         }}
       >
-        <div data-slot="dialog-surface" />
+        <div data-slot="focus-view-surface" />
       </div>
     </div>
   )
 }
 
 const overlay = () =>
-  document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement
+  document.querySelector('[data-slot="focus-view-overlay"]') as HTMLElement
 const copies = () => document.querySelectorAll("[data-link-flight]").length
 const land = () => act(async () => finish.splice(0).forEach((done) => done()))
 const open = async () => {

@@ -228,6 +228,7 @@ export interface TurnMessage {
   readonly plugin?: string
   readonly nudge?: readonly string[]
   readonly localImages?: readonly DraftImage[]
+  readonly quotePictures?: readonly (string | null)[]
   readonly note?: never
 }
 

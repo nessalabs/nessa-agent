@@ -73,6 +73,7 @@ export interface ConversationEffects {
     signal: AbortSignal,
   ): Promise<ImageReference>
   readHeldFile: HeldFileReader
+  readArtifactFile: HeldFileReader
   reorder(
     conversationId: string,
     executionIds: readonly string[],

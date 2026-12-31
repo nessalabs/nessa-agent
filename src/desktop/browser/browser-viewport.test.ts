@@ -92,7 +92,7 @@ it("[POPWIN-004|unit|stacking] a site's own window is covered by a list its tab 
   slot.getBoundingClientRect = full
   frame.append(slot)
   const linkPopUp = document.createElement("div")
-  linkPopUp.dataset.slot = "dialog-overlay"
+  linkPopUp.dataset.slot = "focus-view-overlay"
   const under = document.createElement("div")
   under.getBoundingClientRect = full
   try {

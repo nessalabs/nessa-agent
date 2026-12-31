@@ -5,6 +5,7 @@ import { repoRoot } from "../../src/capabilities.ts"
 import { freePort, gatewayExecutable } from "../../src/gateway-env.ts"
 import { systemProcesses, waitFor } from "../../src/index.ts"
 import { nativeAppDirectory, nativePackages } from "../../src/native-app.ts"
+import { type InspectedPage, inspectPage } from "./inspector.ts"
 import { type NativePage, openNativePage } from "./webdriver.ts"
 
 export const NESSA = "Nessa"
@@ -20,6 +21,7 @@ export type BuiltApp = {
   binary(name: string): string
   start(name: string, args?: readonly string[]): ChildProcessHandle
   drive(name: string): Promise<NativePage>
+  inspected(name: string): Promise<(title: string) => Promise<InspectedPage>>
   running(name: string): readonly number[]
   output(): string
   stop(): Promise<readonly string[]>
@@ -161,6 +163,11 @@ export async function builtApp(world: World, abort: AbortSignal): Promise<BuiltA
         "WebKitWebDriver to answer",
       )
       return openNativePage(origin, binary(name), abort)
+    },
+    inspected: async (name) => {
+      const at = `127.0.0.1:${await freePort()}`
+      spawn(binary(name), [], { WEBKIT_INSPECTOR_HTTP_SERVER: at })
+      return (title) => inspectPage(`http://${at}/`, title, abort)
     },
     running: (name) =>
       left()
