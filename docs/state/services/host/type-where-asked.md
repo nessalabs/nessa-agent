@@ -18,7 +18,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "4a11c2f85896fc34dafca47800879f66641f3789"
+sourceRevision: "e38feab65b8ee102fec9783e13c5a557d2ec0506"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
