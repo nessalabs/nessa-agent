@@ -88,7 +88,9 @@ function RungTimer({
       </MiniViewTile>
       <span className="timer-card-words">
         <strong className="nessa-text-4">Time’s up</strong>
-        <span className="nessa-text-3">{facts.label}</span>
+        <span className="nessa-text-3" title={facts.label}>
+          {facts.label}
+        </span>
       </span>
       <MiniViewAction
         aria-label="5 more minutes"
