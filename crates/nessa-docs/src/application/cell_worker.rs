@@ -230,7 +230,7 @@ impl CellWorker {
         let mut evicted = Vec::new();
         for (doc, epoch, releasing) in snapshot {
             if releasing {
-                let _ = self.release_room_epoch(&doc, epoch).await;
+                let _ = self.release_room_inner(&doc, Some(epoch), true).await;
                 continue;
             }
             match self
@@ -260,7 +260,7 @@ impl CellWorker {
     }
 
     pub async fn release_room(&self, doc: &DocId) -> Result<(), CellRouteError> {
-        self.release_room_inner(doc, None).await
+        self.release_room_inner(doc, None, false).await
     }
 
     pub async fn release_room_epoch(
@@ -268,13 +268,14 @@ impl CellWorker {
         doc: &DocId,
         expected: LeaseEpoch,
     ) -> Result<(), CellRouteError> {
-        self.release_room_inner(doc, Some(expected)).await
+        self.release_room_inner(doc, Some(expected), false).await
     }
 
     async fn release_room_inner(
         &self,
         doc: &DocId,
         expected: Option<LeaseEpoch>,
+        only_if_releasing: bool,
     ) -> Result<(), CellRouteError> {
         let gate = {
             let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -289,6 +290,9 @@ impl CellWorker {
             let Some(slot) = held.get_mut(doc) else {
                 return Ok(());
             };
+            if only_if_releasing && !slot.releasing {
+                return Ok(());
+            }
             let Some(epoch) = slot.grant.as_ref().map(DocLeaseGrant::epoch) else {
                 if Arc::strong_count(&slot.gate) == 2 {
                     held.remove(doc);

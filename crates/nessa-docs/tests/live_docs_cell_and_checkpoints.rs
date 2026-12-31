@@ -442,3 +442,118 @@ async fn live_docs_evict_room_schedules_unsettled_recovery_for_unversioned_edits
 
     assert_eq!(versions.newest(&doc).await.unwrap().text, "seed saved");
 }
+
+struct PausedRenewLeases {
+    inner: MemoryDocLeases,
+    fail_release: AtomicBool,
+    pause_renew: AtomicBool,
+    renew_entered: tokio::sync::Notify,
+    allow_renew: tokio::sync::Notify,
+}
+
+#[async_trait]
+impl DocLeases for PausedRenewLeases {
+    async fn acquire(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        self.inner.acquire(doc, worker, now_ms, ttl_ms).await
+    }
+
+    async fn renew(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        if self.pause_renew.swap(false, Ordering::SeqCst) {
+            self.renew_entered.notify_one();
+            self.allow_renew.notified().await;
+        }
+        self.inner.renew(doc, worker, epoch, now_ms, ttl_ms).await
+    }
+
+    async fn release(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+    ) -> Result<(), LeaseRefusal> {
+        if self.fail_release.load(Ordering::SeqCst) {
+            return Err(LeaseRefusal::Unavailable("transient db failure".into()));
+        }
+        self.inner.release(doc, worker, epoch).await
+    }
+
+    async fn verify(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+    ) -> Result<(), LeaseRefusal> {
+        self.inner.verify(doc, worker, epoch, now_ms).await
+    }
+}
+
+#[tokio::test]
+async fn queued_release_retry_does_not_release_concurrently_reclaimed_same_epoch() {
+    let doc = DocId::new("doc-reclaim-race");
+    let clock = Arc::new(ManualClock::default());
+    let leases = Arc::new(PausedRenewLeases {
+        inner: MemoryDocLeases::new(),
+        fail_release: AtomicBool::new(false),
+        pause_renew: AtomicBool::new(false),
+        renew_entered: tokio::sync::Notify::new(),
+        allow_renew: tokio::sync::Notify::new(),
+    });
+    let worker = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-a").unwrap(),
+            0,
+            1,
+            10_000,
+            leases.clone(),
+            clock,
+        )
+        .unwrap(),
+    );
+
+    let grant = worker.claim_room(&doc).await.unwrap();
+    let epoch = grant.epoch();
+
+    leases.fail_release.store(true, Ordering::SeqCst);
+    assert!(worker.release_room(&doc).await.is_err());
+    assert_eq!(worker.held_count(), 0);
+
+    leases.fail_release.store(false, Ordering::SeqCst);
+    leases.pause_renew.store(true, Ordering::SeqCst);
+
+    let claim_worker = worker.clone();
+    let claim_doc = doc.clone();
+    let claim_task = tokio::spawn(async move { claim_worker.claim_room(&claim_doc).await });
+
+    leases.renew_entered.notified().await;
+
+    let renew_worker = worker.clone();
+    let renew_task = tokio::spawn(async move { renew_worker.renew_all_with_epochs().await });
+
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    leases.allow_renew.notify_one();
+
+    let reclaimed = claim_task.await.unwrap().unwrap();
+    assert_eq!(reclaimed.epoch(), epoch);
+    let (renewed, evicted) = renew_task.await.unwrap();
+    assert_eq!(renewed, 0);
+    assert!(evicted.is_empty());
+
+    assert_eq!(worker.held_count(), 1);
+    assert_eq!(worker.verify_held(&doc).await, Ok(epoch));
+}
