@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { useClock } from "../../../clock"
+import { useClock, useNow } from "../../../clock"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { useReminderPresets } from "../adapters/reminder-presets"
 import {
@@ -29,7 +29,7 @@ export function PickTime({
   onClose: () => void
 }) {
   const clock = useClock()
-  const now = clock()
+  const now = useNow(1_000)
   const [start] = useState(() => {
     return new Date(until && until > now ? until : morningIn(1, now))
   })
@@ -45,7 +45,7 @@ export function PickTime({
   const isAhead = at !== null && at > now
   const away = at === null ? 0 : daysAway(at, now)
   const save = () => {
-    if (!isAhead) return
+    if (at === null || at <= clock()) return
     onClose()
     onSet(at)
   }

@@ -143,7 +143,7 @@ describe("reminders asked for in the window", () => {
     expect(await newer).toBe(true)
     told("box", 1, [["a", 20]])
     sent[0]?.answer({ kind: "changed", revision: 1 })
-    expect(await older).toBe(true)
+    expect(await older).toBe(false)
     await settle()
     expect(sent.map(({ ask }) => [ask.gatewayId, ask.change.kind])).toEqual([
       ["home", "set"],

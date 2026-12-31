@@ -4,7 +4,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_conversation::application::{
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationFuture,
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationError,
+    ConversationFuture,
 };
 use nessa_conversation_stores::infrastructure::DurableConversationDeletionAudit;
 use nessa_gateway_desk::{whose_reminders, ReminderFollows};
@@ -104,12 +105,15 @@ impl<Audit: ConversationDeletionAudit> ConversationDeletionAudit for ForgetsRemi
         Box::pin(async move {
             let chat = record.conversation_id.to_string();
             let who = record.initiator_principal_id.as_str();
-            told(
-                self.reminders
-                    .forget(&chat, who, &record.correlation_id)
-                    .await,
-            );
-            self.audit.record(record).await
+            let request = &record.correlation_id;
+            self.audit.record(record.clone()).await?;
+            self.reminders
+                .forget(&chat, who, request)
+                .await
+                .map_err(|why| {
+                    tracing::warn!(?why, "a deleted chat's reminders could not be cleared");
+                    ConversationError::Audit
+                })
         })
     }
 }

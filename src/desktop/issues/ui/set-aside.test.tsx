@@ -215,3 +215,21 @@ it("[CHATREMIND-006|test|closed-only-once-it-is-kept] keeps the chat's tab and s
   expect(opened.hasTab()).toBe(false)
   await opened.end()
 })
+
+it("[CHATREMIND-006|test|cleared-while-asked-stays-open] keeps the chat's tab when the reminder was cleared before the gateway answered", async () => {
+  let answer: (kept: ReminderAnswer) => void = () => {}
+  const opened = await windowWithAChat({
+    follow: (follower) => follower.told("home", { revision: 0, items: new Map() }),
+    change: () => new Promise((done) => (answer = done)),
+  })
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  await act(async () => {
+    opened.reminders.clear(opened.chat.id)
+    answer({ kind: "changed", revision: 1 })
+    await settle()
+  })
+  expect(opened.hasTab()).toBe(true)
+  expect(opened.toasts.state().toasts).toEqual([])
+  await opened.end()
+})

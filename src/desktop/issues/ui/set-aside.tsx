@@ -82,7 +82,7 @@ function useCanRemind(sessionId: string): boolean {
 }
 
 function RemindChoices({ sessionId }: { sessionId: string }) {
-  const now = useClock()()
+  const now = useNow(1_000)
   const { store, reminders, openDialog } = useReminders()
   const [presets] = useReminderPresets()
   const setAside = useSetAside(sessionId)
