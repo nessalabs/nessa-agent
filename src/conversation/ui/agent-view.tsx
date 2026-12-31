@@ -20,6 +20,8 @@ import { NumberCard } from "./number-card"
 import { PageCard } from "./page-card"
 import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
+import { FlightCard } from "./flight-card"
+import { WeatherCard } from "./weather-card"
 import "./agent-view.css"
 
 export const initial = (name: string): string =>
@@ -184,6 +186,8 @@ export function AgentViewCard({
   if (view.checks)
     return <PullChecksCard view={view} pull={view.checks} sessionId={sessionId} />
   if (view.figure) return <NumberCard viewId={view.viewId} figure={view.figure} />
+  if (view.weather) return <WeatherCard view={view} weather={view.weather} />
+  if (view.flight) return <FlightCard view={view} flight={view.flight} />
   if (view.page?.file)
     return (
       <PageCard
