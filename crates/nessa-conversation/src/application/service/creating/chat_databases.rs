@@ -38,7 +38,10 @@ impl ConversationService {
         };
         let telling = Telling {
             key: KEY,
-            current: databases.and_then(|own| own.told()).or(told.clone()),
+            current: match databases {
+                Some(databases) => databases.told_after(told.as_deref()),
+                None => told.clone(),
+            },
             told,
         };
         if let Err(error) = self

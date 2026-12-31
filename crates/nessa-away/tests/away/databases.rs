@@ -410,7 +410,9 @@ async fn spec_owndata_003_nessa_stopped_meanwhile() {
 
 #[tokio::test]
 async fn spec_owndata_004_on_record() {
-    let setting = Setting::with(&["dev.db"]);
+    let setting = Setting::with(&["dev.db", "locked.db"]);
+    let locked = ("locked.db".to_owned(), NotCopied::InUse);
+    setting.reader.fails.lock().unwrap().extend([locked]);
     *setting.notes.1.lock().unwrap() = Some("database_copied");
     let base = StartsFrom::Branch {
         branch: "main".into(),
@@ -420,6 +422,9 @@ async fn spec_owndata_004_on_record() {
     assert!(matches!(started, Err(NotStarted::Failed(_))), "{started:?}");
     assert!(!setting.root.join("folders").join(CHAT).exists());
     assert_eq!(setting.own.of(CHAT).unwrap(), None);
+    let noted = setting.noted();
+    let failed: Vec<_> = noted.iter().map(|one| one.0.as_str()).collect();
+    assert_eq!(failed, ["database_not_copied"]);
 }
 
 #[tokio::test]
@@ -638,4 +643,54 @@ async fn spec_owndata_002_what_is_no_readable_env_file_holds_nothing_up() {
     assert_eq!(text(&folder, ".env"), own);
     assert!(!folder.join(".env.pipe").exists());
     assert!(!folder.join(".env.large").exists());
+}
+
+#[tokio::test]
+async fn spec_owndata_002_what_the_worktrees_branch_says() {
+    let setting = Setting::with(&["dev.db"]);
+    let project = &setting.world.project;
+    setting.has(".env.shared", &format!("ROOT='{}'\n", project.display()));
+    git(project, &["add", "-f", ".env.shared"]);
+    git(project, &["commit", "-qm", "Share"]);
+    git(project, &["switch", "-qc", "other"]);
+    setting.has(".env.shared", "ROOT=/elsewhere\n");
+    git(project, &["commit", "-qam", "Elsewhere"]);
+    setting.has(".env", "DB=\"$ROOT/dev.db\"\n");
+    let folder = setting.starts().await;
+    let own = format!("DB=\"{}\"\n", folder.join("dev.db").display());
+    assert_eq!(text(&folder, ".env"), own);
+}
+
+#[tokio::test]
+async fn spec_owndata_002_a_shared_file_too_large_to_read() {
+    let setting = Setting::with(&["dev.db"]);
+    let project = &setting.world.project;
+    setting.has(".env.shared", &"#\n".repeat(600 * 1024));
+    git(project, &["add", "-f", ".env.shared"]);
+    git(project, &["commit", "-qm", "Share"]);
+    setting.has(".env", "DB=$ROOT/dev.db\n");
+    setting.has(".env.plain", "PORT=3000\n");
+    let folder = setting.starts().await;
+    assert!(!folder.join(".env").exists());
+    assert_eq!(text(&folder, ".env.plain"), "PORT=3000\n");
+    let left_out = missing(".env", WhyMissing::Address);
+    assert!(setting.databases().found.contains(&left_out));
+}
+
+#[tokio::test]
+async fn spec_owndata_001_a_name_that_is_no_text_is_kept_as_work() {
+    let setting = Setting::with(&["dev.db"]);
+    let folder = setting.starts().await;
+    let name = std::ffi::OsStr::from_bytes(b"caf\xe9.db-wal");
+    std::fs::write(folder.join(name), "odd").unwrap();
+    std::fs::write(folder.join("dev.db-wal"), "own").unwrap();
+    git(&folder, &["add", "-A"]);
+    *setting.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    setting.own.look().await;
+    assert!(folder.exists());
+    setting.own.clear_kept(CHAT, "ada").await.unwrap();
+    assert!(!folder.exists());
+    setting.own.bring_back(CHAT, "ada").await.unwrap();
+    assert_eq!(std::fs::read(folder.join(name)).unwrap(), b"odd");
+    assert!(!folder.join("dev.db-wal").exists());
 }

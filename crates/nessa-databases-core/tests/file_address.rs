@@ -38,6 +38,14 @@ fn spec_owndata_002_an_absolute_address() {
             "DB=sqlite:////copies/one%20two/caf%C3%A9.db",
         ),
         (
+            "DB=file:%2Fhome%2fsam%2Fmy%20app%2Fdev.db",
+            "DB=file:/copies/one%20two/dev.db",
+        ),
+        (
+            "DB=file:%2F%2F%2Fhome%2Fsam/my%20app/dev.db",
+            "DB=file:%2F%2F/copies/one%20two/dev.db",
+        ),
+        (
             "DB=jdbc:sqlite:/home/sam/my app/a.db;busy=1\t# local\r\n",
             "DB=\"jdbc:sqlite:/copies/one two/a.db;busy=1\"\t# local\r\n",
         ),
@@ -230,7 +238,7 @@ fn spec_owndata_002_a_value_that_is_known_late_is_not_crowded_out() {
     let mut text: String = (0..8).map(|at| format!("A=$B-{at}\n")).collect();
     text.push_str("DB=$A\nA=$C\nC='/home/sam/my app/dev.db'\n");
     let mut known = home();
-    known.learn_fixed(&[text.clone()]);
+    known.learn_fixed(std::slice::from_ref(&text));
     known.learn(&[text]);
     let now = from_project("/home/sam/my app", "URL='$DB'\n", known).unwrap();
     assert_eq!(now, "URL='/copies/one two/dev.db'\n");
@@ -245,4 +253,77 @@ fn spec_owndata_002_a_file_that_grows_too_large_is_refused() {
     assert_eq!(from_project("/home/sam/my app", &deep, home()), None);
     let many = format!("A=/{}\n", ",a".repeat(30_000));
     assert_eq!(from_project("/home/sam/my app", &many, home()), Some(many));
+}
+
+#[test]
+fn spec_owndata_002_no_value_is_forgotten() {
+    let project = "/home/sam/my app";
+    let database = "DB_PATH='/home/sam/my app/dev.db'\n";
+    let others = |many: usize| -> String {
+        let one = |at| format!("DB_PATH=/elsewhere/{at}.db\n");
+        (0..many).map(one).collect()
+    };
+    let url = "URL='file:${DB_PATH}'\n";
+    let with = |many| {
+        let mut known = home();
+        let text = format!("{}{database}", others(many));
+        known.learn_fixed(std::slice::from_ref(&text));
+        known.learn(&[text]);
+        from_project(project, url, known)
+    };
+    let now = "URL='file:/copies/one two/dev.db'\n";
+    assert_eq!(with(8).as_deref(), Some(now));
+    assert_eq!(with(63).as_deref(), Some(now));
+    assert_eq!(with(64), None);
+
+    let mut unsure = home();
+    unsure.knows_not_all();
+    assert_eq!(from_project(project, url, unsure.clone()), None);
+    let plain = "PORT=3000\nDB=/home/sam/my app/dev.db\n";
+    let now = "PORT=3000\nDB=\"/copies/one two/dev.db\"\n";
+    assert_eq!(from_project(project, plain, unsure).as_deref(), Some(now));
+}
+
+#[test]
+fn spec_owndata_002_what_is_put_together_in_too_many_ways_is_refused() {
+    let project = "/home/sam/my app";
+    let files = |many: usize| -> Vec<String> {
+        let one = |at| format!("U=u{at}\nP=p{at}\nH=h{at}\nO={at}\nD=d{at}\nE=e{at}\n");
+        (0..many).map(one).collect()
+    };
+    let url = "URL=postgres://$U:$P@$H:$O/$D\n";
+    let mut usual = home();
+    usual.learn(&files(5));
+    assert_eq!(
+        from_project(project, url, usual.clone()).as_deref(),
+        Some(url)
+    );
+    let long = "URL=postgres://$U:$P@$H:$O/$D$E\n";
+    assert_eq!(from_project(project, long, usual), None);
+
+    let grows = "FLAGS=\"$FLAGS --one\"\nRUN=\"$FLAGS /home/sam/my app/a.db\"\n";
+    let mut known = home();
+    known.learn(&["FLAGS=--none\n".to_owned()]);
+    let now = "FLAGS=\"$FLAGS --one\"\nRUN=\"$FLAGS /copies/one two/a.db\"\n";
+    assert_eq!(from_project(project, grows, known).as_deref(), Some(now));
+}
+
+#[test]
+fn spec_owndata_002_a_database_beside_something_unknown_stays_known() {
+    let mut known = home();
+    let fixed = "OPTS=\"--key=$KEY --db='/home/sam/my app/dev.db'\"\n".to_owned();
+    known.learn_fixed(std::slice::from_ref(&fixed));
+    known.learn(&[fixed]);
+    let now = from_project("/home/sam/my app", "RUN=\"tool $OPTS\"\n", known);
+    assert_ne!(now.as_deref(), Some("RUN=\"tool $OPTS\"\n"));
+}
+
+#[test]
+fn spec_owndata_002_an_empty_value_and_one_that_is_not_there() {
+    let project = "/home/sam/my app";
+    for (sign, is_named) in [("-", true), ("=", true), (":-", false), (":=", false)] {
+        let text = format!("ROOT=\nDB=\"${{ROOT{sign}/elsewhere}}/home/sam/my app/a.db\"\n");
+        let now = from_project(project, &text, home()).unwrap();
+        assert_eq!(!now.contains("/home/sam"), is_named, "{sign}");
+    }
 }

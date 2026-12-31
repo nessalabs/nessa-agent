@@ -10,7 +10,7 @@ use nessa_databases_talk::{
 use nessa_gateway_databases::copying::Copying;
 use nessa_gateway_databases::infrastructure::LIMITS;
 use nessa_gateway_readers::infrastructure::{Limits, ProgramReader};
-use nessa_gateway_readers::{NoAnswer, Reader};
+use nessa_gateway_readers::{NoAnswer, Reader, MOST_READERS};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
@@ -149,13 +149,26 @@ async fn spec_owndata_003_too_slow() {
 
 #[tokio::test]
 async fn spec_owndata_003_many_chats_wait_for_each_other() {
-    let script = r#"sleep 0.2; printf '%s' '{"answer":"copied"}'"#;
-    let copying = Copying::new(Arc::new(shell(script)));
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path().display();
+    let script = format!(
+        r#"mkdir -p '{at}/busy'; touch '{at}/busy/'$$; ls '{at}/busy' | wc -l >> '{at}/counts'
+           sleep 0.3; rm '{at}/busy/'$$; printf '%s' '{{"answer":"copied"}}'"#
+    );
+    let copying = Copying::new(Arc::new(shell(&script)));
     let place = Path::new("/project");
     let copies = (0..12).map(|_| copying.copy(place, "dev.db", place, Duration::from_secs(20)));
     for copied in futures_util::future::join_all(copies).await {
         assert_eq!(copied, Ok(()));
     }
+    let counts = std::fs::read_to_string(folder.path().join("counts")).expect("counts");
+    let counts: Vec<usize> = counts
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect();
+    assert_eq!(counts.len(), 12);
+    let most = counts.into_iter().max().expect("a count");
+    assert!((2..=MOST_READERS).contains(&most), "{most} at once");
 }
 
 #[tokio::test]

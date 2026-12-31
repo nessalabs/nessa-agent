@@ -1,3 +1,6 @@
+const MOST_BYTES_OF_A_LIST: usize = 3 * 1024;
+const NONE_NOW: &str = "What Nessa said before about SQLite data in this worktree no longer holds: it has no copies here now.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissingDatabase {
     InUse,
@@ -18,17 +21,34 @@ pub struct ChatDatabases {
 }
 
 impl ChatDatabases {
+    pub fn told_after(&self, told: Option<&str>) -> Option<String> {
+        self.told().or_else(|| told.map(|_| NONE_NOW.to_owned()))
+    }
+
     pub fn told(&self) -> Option<String> {
         let mut parts = Vec::new();
         if !self.own.is_empty() {
-            let named: Vec<_> = self.own.iter().map(|path| format!("`{path}`")).collect();
+            let named = self.own.iter().map(|path| format!("`{path}`"));
+            let (named, more) = within(named, ", ");
+            let named = match (named.is_empty(), more) {
+                (_, 0) => named,
+                (true, _) => format!("{more} files"),
+                (false, _) => format!("{named} and {more} more"),
+            };
             parts.push(format!(
-                "This worktree has its own copy of the project's SQLite data: {}. Change it as you need. The project's own data and other chats don't see that. Never commit the `-wal`, `-shm` or `-journal` files beside it.",
-                named.join(", ")
+                "This worktree has its own copy of the project's SQLite data: {named}. Change it as you need. The project's own data and other chats don't see that. Never commit the `-wal`, `-shm` or `-journal` files beside it."
             ));
         }
-        for (path, why) in &self.missing {
-            parts.push(format!("`{path}` has no copy here: {}.", why.words()));
+        let missing = self
+            .missing
+            .iter()
+            .map(|(path, why)| format!("`{path}` has no copy here: {}.", why.words()));
+        let (missing, more) = within(missing, "\n");
+        if !missing.is_empty() {
+            parts.push(missing);
+        }
+        if more > 0 {
+            parts.push(format!("{more} more have no copy here."));
         }
         if !self.is_all {
             parts.push(
@@ -42,6 +62,22 @@ impl ChatDatabases {
         }
         (!parts.is_empty()).then(|| parts.join("\n"))
     }
+}
+
+fn within(parts: impl Iterator<Item = String>, between: &str) -> (String, usize) {
+    let mut text = String::new();
+    let mut more = 0;
+    for part in parts {
+        if text.len() + between.len() + part.len() > MOST_BYTES_OF_A_LIST {
+            more += 1;
+            continue;
+        }
+        if !text.is_empty() {
+            text.push_str(between);
+        }
+        text.push_str(&part);
+    }
+    (text, more)
 }
 
 impl MissingDatabase {

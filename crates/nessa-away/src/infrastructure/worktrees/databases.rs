@@ -55,6 +55,7 @@ impl FillsDatabases for GitWorktrees {
         found.extend(left_out.into_iter().map(|path| FoundDatabase {
             stays_away: Some(ignored_files::why_left_out(
                 project,
+                folder,
                 lands,
                 (&path, &secrets),
             )),

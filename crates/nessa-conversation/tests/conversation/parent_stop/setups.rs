@@ -122,6 +122,20 @@ async fn spec_owndata_003_the_agent_is_told_before_it_works() {
     assert_eq!(family.told("first").await, [told]);
     family.adds_when_all_are_idle(&family.parent).await;
     assert_eq!(family.told("second").await, Vec::<String>::new());
+    *family.copies.databases.lock().unwrap() = None;
+    family.adds_when_all_are_idle(&family.parent).await;
+    assert_eq!(family.told("third").await, Vec::<String>::new());
+    *family.copies.databases.lock().unwrap() = Some(ChatDatabases {
+        own: Vec::new(),
+        missing: Vec::new(),
+        is_all: true,
+    });
+    family.adds_when_all_are_idle(&family.parent).await;
+    let told = family.told("fourth").await;
+    assert!(
+        told.len() == 1 && told[0].contains("no longer holds"),
+        "{told:?}"
+    );
     family.end().await;
 }
 

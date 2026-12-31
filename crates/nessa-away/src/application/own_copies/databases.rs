@@ -1,4 +1,4 @@
-use super::OwnCopies;
+use super::{super::in_time::in_time, OwnCopies};
 use crate::{
     application::FoundDatabase,
     domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases, WhyMissing},
@@ -31,11 +31,11 @@ impl OwnCopies {
         let ends = until.map_or(ends, |until| until.min(ends));
         let left = || ends.saturating_duration_since(clock::now());
         let (trees, project) = (&self.worktrees, &copy.project);
-        let searched = databases.of(project, left()).await;
+        let searched = databases.of(project, left() / 2).await;
         let no_search = searched.as_ref().err().map(|why| WhyMissing::from(*why));
         let files = searched.unwrap_or_default();
         let there = trees.databases_missing(project, folder, &copy.folder, &files.paths);
-        let there = match there.await {
+        let there = match in_time(Some(ends), there).await {
             Ok(there) => there,
             Err(error) => {
                 tracing::warn!(%error, chat = copy.chat, "a worktree's databases can't be told");
@@ -73,12 +73,14 @@ impl OwnCopies {
             .buffered(AT_ONCE)
             .collect()
             .await;
-        if let Some(Ok(room)) = &room {
-            trees.clears_room(room).await?;
-        }
-        for database in &found {
-            self.note_database(copy, database, why)?;
-        }
+        let cleared = match &room {
+            Some(Ok(room)) => trees.clears_room(room).await,
+            _ => Ok(()),
+        };
+        let noted = found.iter().map(|one| self.note_database(copy, one, why));
+        let noted: Vec<_> = noted.collect();
+        noted.into_iter().collect::<Result<(), _>>()?;
+        cleared?;
         Ok(Some(OwnDatabases { found, is_all }))
     }
 

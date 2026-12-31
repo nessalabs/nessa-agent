@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, writeFileSync } from "node:fs"
+import { readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { gateway, mock, story } from "../../src/index.ts"
@@ -79,7 +79,13 @@ export default story(
         statuses,
       )
       assert.equal(statusIn(folder), "new")
-      assert.equal(existsSync(join(chats[0]!.folder, ".nessa-copying")), false)
+      for (const { folder: worktree } of chats) {
+        const left = readdirSync(worktree)
+        assert.deepEqual(
+          left.filter((name) => name.startsWith(".nessa-copying-")),
+          [],
+        )
+      }
     } finally {
       project.close()
       remove()

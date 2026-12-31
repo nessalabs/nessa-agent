@@ -82,6 +82,7 @@ pub(crate) fn rows(
 
 pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Refusal> {
     let source = opened(file, most)?;
+    source.execute_batch("BEGIN").map_err(not_copied)?;
     let number = |name: &str| source.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
     let pages = number("page_count").map_err(not_copied)?;
     let bytes = pages.saturating_mul(number("page_size").map_err(not_copied)?);

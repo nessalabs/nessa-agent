@@ -1,11 +1,15 @@
-use crate::env_entries::{entries, is_before_a_path, name_in, spelled_out, Known, Letter, UNKNOWN};
+use crate::env_entries::{
+    entries, is_before_a_path, name_in, spelled_out, Known, Letter, MOST_WORK, UNKNOWN,
+};
+use std::cell::Cell;
 use std::iter::once;
 use std::ops::Range;
 
 pub const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
 pub const BESIDE_SQLITE: [&str; 3] = ["-wal", "-shm", "-journal"];
-const MOST_BYTES_OF_A_PATH: usize = 4096;
+const MOST_BYTES_OF_A_PATH: usize = 3 * 4096;
+const WORK_OF_A_LOOK: usize = 64;
 const MOST_IN_A_VALUE: usize = 64;
 const ENDS_A_VALUE: [char; 5] = ['"', '\'', '`', '$', '\\'];
 
@@ -29,12 +33,13 @@ pub fn with_files_elsewhere(
     for entry in entries(text) {
         known.goes_by(&entry);
     }
+    let mut work = MOST_WORK;
     let mut out = String::with_capacity(text.len());
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
         let mut quote = entry.quote;
         let mut left = MOST_IN_A_VALUE;
-        while let Some(Found { written, now }) = found(&value, &known, &elsewhere)? {
+        while let Some(Found { written, now }) = found(&value, &known, &elsewhere, &mut work)? {
             let needs_quotes = |letter: char| letter.is_whitespace() || letter == '#';
             if now.contains(ENDS_A_VALUE) {
                 return None;
@@ -63,13 +68,22 @@ fn found(
     value: &str,
     known: &Known,
     elsewhere: &impl Fn(&str) -> Option<String>,
+    work: &mut usize,
 ) -> Option<Option<Found>> {
-    for picked in known.readings(value) {
+    for picked in known.readings(value)? {
         let is_named_there = |written: &Range<usize>| {
             let named = value[written.clone()].strip_prefix('$').and_then(name_in);
             named.is_some_and(|named| !known.is_fixed(named.name))
         };
-        let found = found_in(&spelled_out(value, &picked)?, &is_named_there, elsewhere);
+        let letters = spelled_out(value, &picked)?;
+        *work = work.checked_sub(letters.len() + 1)?;
+        let looks = Cell::new(0);
+        let elsewhere = |path: &str| {
+            looks.set(looks.get() + WORK_OF_A_LOOK);
+            elsewhere(path)
+        };
+        let found = found_in(&letters, &is_named_there, &elsewhere);
+        *work = work.checked_sub(looks.get())?;
         if found.is_some() {
             return Some(found);
         }
@@ -82,14 +96,32 @@ struct Found {
     now: String,
 }
 
+fn slash_at(letters: &[Letter]) -> usize {
+    let is = |at: usize| letters.get(at).map(|letter| letter.is);
+    match (is(0), is(1), is(2)) {
+        (Some('/'), _, _) => 1,
+        (Some('%'), Some('2'), Some('F' | 'f')) => 3,
+        _ => 0,
+    }
+}
+
+fn without_a_slash(letters: &[Letter]) -> Option<&[Letter]> {
+    let ends = [1, 3].into_iter().filter_map(|length| {
+        let at = letters.len().checked_sub(length)?;
+        (slash_at(&letters[at..]) == length).then(|| &letters[..at])
+    });
+    ends.into_iter().next()
+}
+
 fn begins_a_path(letters: &[Letter], at: usize) -> bool {
-    let next = letters.get(at + 1).map(|next| next.is);
-    if letters[at].is != '/' || next == Some('/') {
+    let length = slash_at(&letters[at..]);
+    if length == 0 || slash_at(&letters[at + length..]) > 0 {
         return false;
     }
-    let before = &letters[..at];
-    let slashes = before.iter().rev().take_while(|letter| letter.is == '/');
-    let before = &before[..before.len() - slashes.count()];
+    let mut before = &letters[..at];
+    while let Some(shorter) = without_a_slash(before) {
+        before = shorter;
+    }
     let ends_with = |text: &str| {
         let length = text.chars().count();
         let last = before.len().checked_sub(length).map(|from| &before[from..]);
