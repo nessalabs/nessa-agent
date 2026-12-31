@@ -14,6 +14,7 @@ import {
 import { quotedMessageOf } from "../../../../conversation"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, useId, type ReactNode } from "react"
+import { StepsInChat } from "../../../steady/steady"
 import { PlanInChat } from "./plan-in-chat"
 import { AgentViews } from "./agent-views"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
@@ -359,6 +360,7 @@ function MessageRow({
         {message.plan !== undefined && message.working !== true ? (
           <PlanInChat sessionId={sessionId} executionId={message.plan} />
         ) : null}
+        {message.id.endsWith("-2") ? <StepsInChat sessionId={sessionId} /> : null}
         {message.views ? (
           <AgentViews sessionId={sessionId} views={message.views} />
         ) : null}

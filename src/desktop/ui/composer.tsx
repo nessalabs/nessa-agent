@@ -89,6 +89,7 @@ export function Composer({
   settings = true,
   profile,
   companions,
+  stepsChip,
 }: {
   page: boolean
   onPageChange?: (page: boolean) => void
@@ -114,6 +115,7 @@ export function Composer({
   settings?: boolean
   profile?: ComposerProfile
   companions?: ReactNode
+  stepsChip?: ReactNode
 }) {
   const draft = text
   const onSend = unsendable ? undefined : offeredSend
@@ -400,6 +402,7 @@ export function Composer({
       </div>
       {below && settings ? (
         <div className="desktop-composer-strip">
+          {stepsChip}
           {base ? (
             <>
               <ComposerBasePicker base={base} side={opens} />

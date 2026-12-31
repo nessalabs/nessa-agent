@@ -52,6 +52,8 @@ import { useSendWaits } from "../use-send-waits"
 import { HandoverBar, HandoverNote } from "../handover/handover-bar"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
+import { StepsChip, StepsPill, StepsSheet } from "../../../steady/steady"
+import { placeOf, tell } from "../../../steady/run"
 import "./conversation.css"
 
 const nothing = () => {}
@@ -74,14 +76,15 @@ function useComposerActions(sessionId: string) {
   )
   const canChangeModel = useRememberedValue(sessionId, canChangeLive)
   const send = useCallback(
-    (selection: ComposerSelection) =>
-      void dispatch(
-        sendMessage({
-          sessionId,
-          initiator: "person",
-          selection,
-        }),
-      ),
+    (selection: ComposerSelection) => {
+      const place = placeOf(sessionId)
+      if (place) {
+        tell(place, selection.draft?.text ?? "")
+        dispatch(setComposerText({ sessionId, text: "" }))
+        return
+      }
+      void dispatch(sendMessage({ sessionId, initiator: "person", selection }))
+    },
     [dispatch, sessionId],
   )
   const changeModel = useCallback(
@@ -225,6 +228,7 @@ export const Conversation = memo(function Conversation({
           ) : null}
           {given.own ? (
             <>
+              <StepsPill sessionId={sessionId} />
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
               {isTaking ? (
                 <>
@@ -315,7 +319,9 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
     <>
       <WorkspaceSendRecovery sessionId={sessionId} />
       {secrets.panel}
+      <StepsSheet sessionId={sessionId} />
       <Composer
+        stepsChip={<StepsChip sessionId={sessionId} />}
         text={draft?.text ?? ""}
         onTextChange={onTextChange}
         page={false}

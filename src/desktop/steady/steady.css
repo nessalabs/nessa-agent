@@ -1,0 +1,96 @@
+.steady-feed { display: flex; flex-direction: column; gap: 18px; padding-top: 14px; }
+.steady-end { height: 1px; scroll-margin-bottom: 28px; }
+.steady-card { border-radius: var(--desktop-radius-lg); padding: 8px; background: color-mix(in oklab, var(--foreground) 4%, transparent); font-size: 13.5px; }
+.steady-card > header, .steady-card > footer { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+.steady-card > footer { padding-top: 8px; min-height: 28px; }
+.steady-gap { flex: 1; }
+.steady-foot, .steady-note, .steady-working, .steady-count { margin: 0; color: color-mix(in oklab, var(--foreground) 56%, transparent); font-size: 12.5px; }
+.steady-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.steady-list > li { position: relative; }
+.steady-row { display: flex; width: 100%; min-height: 32px; box-sizing: border-box; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: var(--desktop-radius-sm); background: none; color: inherit; font: inherit; text-align: start; }
+button.steady-row:not(:disabled):hover, .steady-node-face:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.steady-row:focus-visible, .steady-node-face:focus-visible, .steady-more:focus-visible, .steady-add:focus-visible, .steady-acts button:focus-visible, .steady-proof-pick:focus-visible { outline: var(--desktop-focus-outline); outline-offset: -1px; }
+.steady-text { min-width: 0; flex: 1 1 auto; }
+[data-state="pending"] > .steady-row .steady-text, [data-state="pending"] .steady-node-words > .steady-text { color: color-mix(in oklab, var(--foreground) 74%, transparent); }
+.steady-list > li[data-together]::before { content: ""; position: absolute; left: 1px; width: 2px; background: color-mix(in oklab, var(--foreground) 22%, transparent); top: 0; bottom: 0; }
+.steady-list > li[data-together="first"]::before { top: 8px; }
+.steady-list > li[data-together="last"]::before { bottom: 8px; }
+.steady-row-draft[data-beside] { padding-inline-start: 30px; }
+.steady-number { flex: none; width: 14px; color: color-mix(in oklab, var(--foreground) 50%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.steady-field { min-width: 60px; flex: 1; height: 26px; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; outline: none; text-overflow: ellipsis; }
+.steady-field:hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+.steady-field:focus { background: color-mix(in oklab, var(--foreground) 7%, transparent); }
+.steady-skill { display: inline-block; flex: none; padding: 1px 7px; border-radius: 99px; background: color-mix(in oklab, var(--foreground) 8%, transparent); font-size: 11.5px; color: color-mix(in oklab, var(--foreground) 78%, transparent); }
+.steady-text .steady-skill { margin-left: 8px; }
+.steady-proof { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 46%; align-items: center; gap: 5px; border: 0; padding: 0; background: none; color: color-mix(in oklab, var(--foreground) 56%, transparent); font: inherit; font-size: 12px; }
+.steady-proof > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steady-proof svg { flex: none; }
+.steady-proof[data-state="done"]:not([data-by="agent"]) { color: color-mix(in oklab, var(--foreground) 82%, transparent); }
+.steady-proof-pick { height: 24px; padding: 0 7px; border-radius: 99px; }
+.steady-proof-pick:hover, .steady-proof-pick[data-state="open"], .steady-more:hover, .steady-more[data-state="open"], .steady-add:hover { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.steady-more { display: inline-grid; flex: none; width: 24px; height: 24px; place-items: center; border: 0; border-radius: 6px; background: none; color: color-mix(in oklab, var(--foreground) 60%, transparent); }
+.steady-add { display: inline-flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px 0 8px; border: 0; border-radius: var(--desktop-radius-sm); background: none; color: color-mix(in oklab, var(--foreground) 60%, transparent); font: inherit; }
+.steady-menu { min-width: 250px; }
+.steady-menu .desktop-composer-base-words { display: flex; flex-direction: column; padding-block: 2px; }
+.steady-menu .desktop-composer-base-words small { color: color-mix(in oklab, var(--foreground) 56%, transparent); font-size: 12px; }
+.steady-inspect { margin: 2px 8px 8px 34px; font-size: 12.5px; }
+.steady-inspect dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
+.steady-inspect dt { color: color-mix(in oklab, var(--foreground) 56%, transparent); }
+.steady-inspect dd { margin: 0; overflow-wrap: anywhere; }
+.steady-inspect-acts { display: flex; gap: 4px; margin: 8px 0 0 -10px; }
+.steady-inspect-acts > :only-child, .steady-inspect-acts > :first-child { margin-left: 10px; }
+.steady-mark { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; }
+.steady-mark svg { align-self: center; }
+.steady-mark-text { flex: none; max-width: 60%; }
+.steady-mark-proof { min-width: 0; color: color-mix(in oklab, var(--foreground) 56%, transparent); font-size: 12.5px; overflow-wrap: anywhere; }
+.steady-working { animation: steady-breathe 1.8s ease-in-out infinite alternate; }
+@keyframes steady-breathe { from { opacity: 1 } to { opacity: .55 } }
+.steady-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 10px 10px 14px; border-radius: var(--desktop-radius-md); background: color-mix(in oklab, var(--foreground) 7%, transparent); font-size: 13.5px; }
+.steady-ask p { flex: 1 1 260px; margin: 0; line-height: 1.45; }
+.steady-ask b { font-weight: 550; }
+.steady-ask > span { display: flex; gap: 4px; margin-left: auto; }
+.steady-ask[data-quiet] { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+.steady-chapters { list-style: none; margin: 0 -8px; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.steady-chapter[data-open] > .steady-row { font-weight: 550; }
+.steady-chapter-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 10px 58px; }
+.steady-chapter-body .steady-note { font-size: 12.5px; }
+.steady-chapter[data-state="in_progress"] .steady-acts, .steady-chapter[data-state="checking"] .steady-acts { position: absolute; right: 8px; bottom: 10px; }
+.steady-chapter { position: relative; }
+.steady-acts { margin: 0; opacity: 0; transition: opacity .15s; }
+.steady-chapter:is(:hover, :focus-within) .steady-acts { opacity: 1; }
+@media (hover: none) { .steady-acts { opacity: 1; } }
+.steady-acts button { padding: 0; border: 0; background: none; color: color-mix(in oklab, var(--foreground) 60%, transparent); font: inherit; font-size: 12.5px; }
+.steady-acts button:hover { color: var(--foreground); }
+.steady-sheet { margin-bottom: 8px; background: color-mix(in oklab, var(--foreground) 6%, var(--background)); max-height: 46vh; overflow-y: auto; }
+.steady-every { display: inline-flex; align-items: center; gap: 8px; color: color-mix(in oklab, var(--foreground) 72%, transparent); font-size: 12.5px; }
+.steady-every input { accent-color: var(--foreground); margin: 0; }
+.desktop-composer-strip:has(> .desktop-composer-base) > .desktop-composer-base:first-child { margin-right: auto; }
+.steady-task { display: flex; flex-direction: column; gap: 12px; padding: 22px 0 26px; font-size: 13.5px; }
+.steady-task > header { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.steady-task h3 { margin: 0; font-size: 14px; font-weight: 550; }
+.steady-thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.steady-thread > li { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding-block: 1px; }
+.steady-thread > li:not(:last-child)::after { content: ""; position: absolute; z-index: 0; left: 15px; top: 34px; bottom: -10px; width: 2px; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 13%, transparent); transition: background .6s, box-shadow .6s; }
+.steady-thread > li[data-lit="done"]:not(:last-child)::after { background: color-mix(in oklab, var(--foreground) 42%, transparent); }
+.steady-thread > li[data-lit="live"]:not(:last-child)::after { background: linear-gradient(var(--nessa-step-live), color-mix(in oklab, var(--nessa-step-live) 10%, transparent)); box-shadow: 0 0 10px color-mix(in oklab, var(--nessa-step-live) 45%, transparent); }
+.steady-node { min-width: 0; position: relative; z-index: 1; }
+.steady-node-face { display: flex; width: 100%; gap: 12px; padding: 7px 8px; border: 0; border-radius: var(--desktop-radius-sm); background: none; color: inherit; font: inherit; text-align: start; }
+.steady-node-face > svg { margin-top: 2px; flex: none; }
+.steady-node-words { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.steady-node-words .steady-proof { max-width: 100%; }
+@media (max-width: 760px) { .steady-thread > li { grid-auto-flow: row; } }
+@media (prefers-reduced-motion: reduce) { .steady-working { animation: none } }
+.steady-node-words-said { padding: 2px 8px 6px 36px; }
+.steady-node-ask { padding: 4px 0 12px 36px; }
+.steady-node-ask:empty { display: none; }
+.steady-new { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px 14px; font-size: 13.5px; max-height: 50vh; overflow-y: auto; }
+.steady-new > header { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 28px; }
+.steady-new > header b { font-weight: 550; }
+.steady-new > .steady-working { padding: 0 8px; }
+.steady-blocks { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 0; }
+.steady-blocks button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 99px; background: color-mix(in oklab, var(--foreground) 7%, transparent); color: color-mix(in oklab, var(--foreground) 82%, transparent); font: inherit; font-size: 12.5px; }
+.steady-blocks button:hover { background: color-mix(in oklab, var(--foreground) 12%, transparent); }
+.steady-blocks button:focus-visible { outline: var(--desktop-focus-outline); }
+.issues-new-form:has(> .steady-new) textarea { min-height: 76px; }
+.steady-new { max-height: 60vh; }
+.steady-new .steady-count { white-space: nowrap; }

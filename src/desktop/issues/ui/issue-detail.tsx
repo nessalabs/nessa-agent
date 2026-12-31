@@ -55,6 +55,8 @@ import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
 import { ThreadAvatar } from "./thread-avatar"
 import { inNewTab, type OpenIssue } from "./open-issue"
+import { TaskSteps } from "../../steady/steady"
+import { madeTitle } from "../../steady/run"
 import "./issues.css"
 
 function useCopy(project: string) {
@@ -262,6 +264,7 @@ export function IssueDetail({
         title={card.title}
         clamp={variant === "page"}
       />
+      {card.title === madeTitle ? <TaskSteps /> : null}
       {given.own ? (
         <ProviderSlotHere project={project} issueId={issueId} version={card.revision} />
       ) : null}

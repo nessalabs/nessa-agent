@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nessa</title>
+    <script>
+      try {
+        localStorage.clear()
+        const place = new URLSearchParams(location.hash.slice(1)).get("place") || "ahead"
+        const theme = new URLSearchParams(location.hash.slice(1)).get("theme") || "dark"
+        localStorage.setItem("nessa.desktop.color-scheme", theme)
+        localStorage.setItem("nessa.desktop.workspace-layout", "issues")
+        localStorage.setItem("nessa.desktop.open-tabs", JSON.stringify({ places: [{ place: "desktop-app", front: place === "task" ? 0 : 1, tabs: place === "task" ? [{ kind: "tasks" }, { kind: "chats" }] : [{ kind: "chats" }, { kind: "chat", sessionId: "steps-ahead" }] }], parked: [], pinned: [], opened: 2 }))
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/desktop/main.tsx"></script>
+  </body>
+</html>

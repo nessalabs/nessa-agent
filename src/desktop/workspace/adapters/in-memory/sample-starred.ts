@@ -165,6 +165,19 @@ export const starredSamples: readonly SampleSession[] = [
     ],
   },
   {
+    id: "steps-ahead",
+    channelId: "desktop-app",
+    title: "How exports work",
+    model: models.opus,
+    updated: 3,
+    preview: "The server builds the file.",
+    messages: exchange(
+      "How do exports work today?",
+      "The server builds the file and the app downloads it. That is why an export needs a connection, also when all the rows are on your computer.",
+      3,
+    ),
+  },
+  {
     id: "traffic-lights",
     channelId: "desktop-app",
     title: "Titlebar traffic-light inset",
