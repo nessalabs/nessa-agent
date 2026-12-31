@@ -2,7 +2,14 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { freePort } from "../../src/gateway-env.ts"
-import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import {
   chatThatSaysItsFolder,
   projectOf,
@@ -64,6 +71,7 @@ export default story(
 
       const { page, errors } = await people.owner.window("chromium", { host: "desktop" })
       await advancedMode(page, abort)
+      await closeSettings(page, abort)
       await installLivePages(page)
       const card = await workCardOf(page, "Base eval", "where are you?")
       await card.getByRole("button", { name: "Run app" }).click()
