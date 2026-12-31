@@ -621,3 +621,21 @@ async fn spec_owndata_001_a_folder_of_the_project_with_the_same_name_stays() {
     assert_eq!(text(&folder, "dev.db"), "dev.db");
     assert!(is_clean(&folder));
 }
+
+#[tokio::test]
+async fn spec_owndata_002_what_is_no_readable_env_file_holds_nothing_up() {
+    let setting = Setting::with(&["dev.db"]);
+    let project = &setting.world.project;
+    setting.has(".gitignore", "*.db\n.env*\n");
+    setting.has(".env", &format!("DB={}/dev.db\n", project.display()));
+    setting.has(".env.large", &"#\n".repeat(600 * 1024));
+    let pipe = std::process::Command::new("mkfifo")
+        .arg(project.join(".env.pipe"))
+        .status();
+    assert!(pipe.unwrap().success());
+    let folder = setting.starts().await;
+    let own = format!("DB={}\n", folder.join("dev.db").display());
+    assert_eq!(text(&folder, ".env"), own);
+    assert!(!folder.join(".env.pipe").exists());
+    assert!(!folder.join(".env.large").exists());
+}

@@ -14,6 +14,7 @@ use std::{
 };
 
 const OWNER_ONLY: u32 = 0o600;
+const MOST_BYTES_OF_AN_ENV_FILE: u64 = 1024 * 1024;
 
 impl GitWorktrees {
     async fn nobodys_work(
@@ -131,6 +132,16 @@ pub(super) fn put_secret(
     }
 }
 
+fn env_text(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    if !fs::metadata(file)?.is_file() {
+        return Ok(None);
+    }
+    let mut text = Vec::new();
+    let most = MOST_BYTES_OF_AN_ENV_FILE;
+    File::open(file)?.take(most + 1).read_to_end(&mut text)?;
+    Ok((text.len() as u64 <= most).then_some(text))
+}
+
 fn put_env(
     (path, secrets): (&str, &[String]),
     place: &Path,
@@ -138,10 +149,11 @@ fn put_env(
     lands: &Path,
 ) -> std::io::Result<()> {
     let from = &project.join(path);
-    let text = fs::read(from)?;
+    let text = env_text(from)?;
     let rights = fs::metadata(from)?.permissions().mode();
-    let Some(text) = naming_own_places(text, &known_beside(project, path, secrets), project, lands)
-    else {
+    let known = || known_beside(project, path, secrets);
+    let named = text.and_then(|text| naming_own_places(text, &known(), project, lands));
+    let Some(text) = named else {
         tracing::warn!(file = %from.display(), "a file's addresses can't name the worktree");
         return Ok(());
     };
@@ -188,7 +200,7 @@ pub(super) fn databases_named(
     lands: &Path,
     (path, secrets): (&str, &[String]),
 ) -> Vec<String> {
-    let Ok(text) = fs::read(folder.join(path)) else {
+    let Ok(Some(text)) = env_text(&folder.join(path)) else {
         return Vec::new();
     };
     let named = RefCell::new(Vec::new());
@@ -222,7 +234,7 @@ fn known_beside(project: &Path, path: &str, secrets: &[String]) -> Known {
     let mut beside: Vec<_> = beside.collect();
     beside.sort();
     let text = |path: PathBuf| {
-        let text = fs::read(project.join(&path)).ok()?;
+        let text = env_text(&project.join(&path)).ok()??;
         let is_put = secrets.iter().any(|secret| Path::new(secret) == path);
         Some((String::from_utf8_lossy(&text).into_owned(), is_put))
     };
@@ -242,9 +254,9 @@ pub(super) fn why_left_out(
     (path, secrets): (&str, &[String]),
 ) -> WhyMissing {
     let known = known_beside(project, path, secrets);
-    let text = fs::read(project.join(path));
+    let text = env_text(&project.join(path)).ok().flatten();
     match text.map(|text| naming_own_places(text, &known, project, lands)) {
-        Ok(None) => WhyMissing::Address,
+        Some(None) => WhyMissing::Address,
         _ => WhyMissing::Failed,
     }
 }
