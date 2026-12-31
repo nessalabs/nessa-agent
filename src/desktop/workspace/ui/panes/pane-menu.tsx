@@ -33,6 +33,7 @@ import { HandoverItems } from "../handover/handover-items"
 import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { useOpenTerminal } from "../terminals/use-open-terminal"
+import { RemindItem } from "../../../issues/ui/set-aside"
 import { SideChatItem } from "./side-chat"
 import { PaneParkingContext } from "./pane-parking"
 import { useWorkspaceFrame, type ShortcutCommand } from "../workspace-frame"
@@ -98,6 +99,12 @@ export function PaneMenuItems({
       <HandoverItems sessionId={sessionId}>
         <MenuSeparator />
       </HandoverItems>
+      {listed ? (
+        <>
+          <RemindItem sessionId={sessionId} />
+          <MenuSeparator />
+        </>
+      ) : null}
       <MenuItem disabled={!fits("right")} onSelect={() => split("right")}>
         <DesktopIcon name="splitRight" />
         Split right

@@ -26,6 +26,8 @@ export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard } from "./ui/agent-view"
 export { stackWhenCrowded } from "./ui/view-actions"
+export { AnsweredCard } from "./ui/answered-card"
+export type { AnsweredAsk } from "./model/answered-ask"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -187,7 +189,15 @@ export {
   type PageFrame,
   type PageLeft,
   type PageReader,
-} from "./ui/page-card"
+} from "./ui/use-live-page"
+export { KeptPageView } from "./ui/kept-page"
+export { useKeptPages } from "./ui/use-kept-pages"
+export {
+  createKeptPages,
+  type KeptPage,
+  type KeptPages,
+  type KeptPagesSource,
+} from "./application/kept-pages"
 export {
   createLivePage,
   type DrawAnswer,

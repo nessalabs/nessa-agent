@@ -33,6 +33,11 @@ export type AreaShapeName =
   | "LocalPagesRequestParams"
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
+  | "Reminder"
+  | "RemindersDeleteResult"
+  | "RemindersFollowed"
+  | "RemindersListResult"
+  | "RemindersSetResult"
   | "ScreenAction"
   | "ScreenActionKind"
   | "ScreenAsk"
@@ -149,6 +154,16 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"leftOut":{"type":["array"],"maxItems":64,"items":{"type":["string"],"maxLength":256}}},"required":["status","headers","size","truncated","body","leftOut"]}',
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
+  Reminder:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["sessionId"]}',
+  RemindersDeleteResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["revision"]}',
+  RemindersFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":500,"items":{"$ref":"Reminder"}}},"required":["revision","items"]}',
+  RemindersListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":500,"items":{"$ref":"Reminder"}}},"required":["revision","items"]}',
+  RemindersSetResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["revision"]}',
   ScreenAction:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"trips":{"$ref":"ScreenTrips"},"reply":{"$ref":"ScreenReply"},"name":{"type":["string"],"minLength":1,"maxLength":80},"reason":{"type":["string"],"minLength":1,"maxLength":140},"clickKind":{"$ref":"ScreenClickKind"}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type","show","click","look"]}',
@@ -312,5 +327,12 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "bookmarks.list": ["BookmarksListResult"],
   "bookmarks.follow": ["EmptyResult"],
   "bookmarks.change": ["BookmarksChangeResult"],
+  "reminders.list": ["RemindersListResult"],
+  "reminders.follow": ["EmptyResult"],
+  "reminders.set": ["RemindersSetResult"],
+  "reminders.delete": ["RemindersDeleteResult"],
 }
-export const areaMethodChanges = { "bookmarks.follow": "BookmarksFollowed" } as const
+export const areaMethodChanges = {
+  "bookmarks.follow": "BookmarksFollowed",
+  "reminders.follow": "RemindersFollowed",
+} as const

@@ -7,10 +7,12 @@ use crate::{
     domain::ProviderSessionErasure,
 };
 use nessa_auth_ports::application::ports::Clock;
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{
     create_directory, open, publish_json_line_unsynced, sync_directory, OpenMode, PublishOutcome,
 };
 use nessa_telemetry::{Fact, Run};
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     io::Read,
@@ -28,11 +30,41 @@ impl DurableConversationDeletionAudit {
         create_directory(&directory).map_err(|_| ConversationError::Audit)?;
         Ok(Self { directory, clock })
     }
+
+    pub fn asked_by(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<Option<DeletionAsk>, ConversationError> {
+        let path = self.directory.join(format!("{}.json", record_id(chat)));
+        let Some(stored) = read_stored(&path)? else {
+            return Ok(None);
+        };
+        serde_json::from_value(stored)
+            .map(Some)
+            .map_err(|_| ConversationError::Audit)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletionAsk {
+    pub initiator: DeletionInitiator,
+    pub correlation_id: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletionInitiator {
+    pub principal_id: String,
+}
+
+fn record_id(chat: &ConversationId) -> String {
+    format!("conversation-deleted-{chat}")
 }
 
 impl ConversationDeletionAudit for DurableConversationDeletionAudit {
     fn record(&self, record: ConversationDeletionAuditRecord) -> ConversationFuture<'_, ()> {
-        let id = format!("conversation-deleted-{}", record.conversation_id);
+        let id = record_id(&record.conversation_id);
         let value = json!({
             "recordId": id,
             "kind": "conversation_deleted",
@@ -92,14 +124,10 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
     }
 }
 
-fn matches_stored(
-    destination: &Path,
-    id: &str,
-    value: &serde_json::Value,
-) -> Result<bool, ConversationError> {
+fn read_stored(destination: &Path) -> Result<Option<serde_json::Value>, ConversationError> {
     let mut file = match open(destination, OpenMode::Read) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(ConversationError::Audit),
     };
     let mut bytes = Vec::new();
@@ -110,8 +138,19 @@ fn matches_stored(
     if bytes.len() > 16_384 {
         return Err(ConversationError::Audit);
     }
-    let mut stored: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| ConversationError::Audit)?;
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| ConversationError::Audit)
+}
+
+fn matches_stored(
+    destination: &Path,
+    id: &str,
+    value: &serde_json::Value,
+) -> Result<bool, ConversationError> {
+    let Some(mut stored) = read_stored(destination)? else {
+        return Ok(false);
+    };
     let mut expected = value.clone();
     for document in [&mut stored, &mut expected] {
         if let Some(fields) = document.as_object_mut() {

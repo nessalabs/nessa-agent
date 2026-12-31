@@ -122,6 +122,10 @@ import type {
   IssuesSyncSourceResult,
   IssuesUpdateParams,
   IssuesUpdateResult,
+  KeptPagesAddParams,
+  KeptPagesFollowParams,
+  KeptPagesFollowed,
+  KeptPagesRemoveParams,
   LibraryChangeResult,
   McpAppsCallToolParams,
   McpAppsCallToolResult,
@@ -1102,6 +1106,24 @@ export interface AreaMethods {
     change: ArtifactsFollowed
     errors: "follow_limit_reached" | "artifact_not_found"
   }
+  "keptPages.add": {
+    params: Omit<KeptPagesAddParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "artifact_not_found" | "kept_page_limit_reached"
+  }
+  "keptPages.remove": {
+    params: Omit<KeptPagesRemoveParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
+  "keptPages.follow": {
+    params: KeptPagesFollowParams
+    result: EmptyResult
+    change: KeptPagesFollowed
+    errors: "follow_limit_reached"
+  }
   "folders.list": { params: FoldersListParams; result: FoldersListResult; errors: never }
   "folders.create": {
     params: Omit<FoldersCreateParams, "requestId">
@@ -1384,6 +1406,9 @@ export const areaMethodNames = {
   ArtifactsLinkSession: "artifacts.linkSession",
   ArtifactsUnlinkSession: "artifacts.unlinkSession",
   ArtifactsFollow: "artifacts.follow",
+  KeptPagesAdd: "keptPages.add",
+  KeptPagesRemove: "keptPages.remove",
+  KeptPagesFollow: "keptPages.follow",
   FoldersList: "folders.list",
   FoldersCreate: "folders.create",
   FoldersRename: "folders.rename",
@@ -1512,6 +1537,9 @@ export const areaReadyMethods = [
   "artifacts.linkSession",
   "artifacts.unlinkSession",
   "artifacts.follow",
+  "keptPages.add",
+  "keptPages.remove",
+  "keptPages.follow",
   "folders.list",
   "folders.create",
   "folders.rename",
@@ -1640,6 +1668,9 @@ export const areaMethodGrants = {
   "artifacts.linkSession": "artifacts.change",
   "artifacts.unlinkSession": "artifacts.change",
   "artifacts.follow": "artifacts.read",
+  "keptPages.add": "artifacts.read",
+  "keptPages.remove": "artifacts.read",
+  "keptPages.follow": "artifacts.read",
   "folders.list": "artifacts.read",
   "folders.create": "artifacts.change",
   "folders.rename": "artifacts.change",

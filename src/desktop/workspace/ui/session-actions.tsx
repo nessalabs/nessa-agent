@@ -30,6 +30,7 @@ import { ChatCommandItems } from "./chat-commands"
 import { OpenSimulatorItem } from "./chat-views/open-simulator-item"
 import { SideChatItem } from "./panes/side-chat"
 import { CopyLinkItem } from "./copy-link"
+import { RemindItem } from "../../issues/ui/set-aside"
 import { sharedHere, useSharePeople } from "./share-people"
 
 export function useBesideKey(): {
@@ -135,6 +136,7 @@ export function SessionMenuItems({
         <DesktopIcon name={pinned ? "unpin" : "pin"} />
         {pinned ? "Unpin" : "Pin"}
       </MenuItem>
+      <RemindItem sessionId={sessionId} />
       <MenuItem
         disabled={!begun || !isTaking}
         onSelect={() => void dispatch(forkSession({ sessionId, initiator: "person" }))}

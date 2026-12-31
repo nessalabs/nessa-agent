@@ -14,6 +14,7 @@ use crate::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use crate::agent_execution::tools::ToolReviewInput;
 use nessa_agent_domain::agent_execution::{
     executions::{Initiation, MessageKind},
+    questions::QuestionChoice,
     tools::{ToolCallId, ToolStatus},
 };
 use std::fmt;
@@ -74,7 +75,9 @@ impl ObservationKind {
             ExecutionUpdate::DeadlineAnswered { .. } => Self::DeadlineAnswered,
             ExecutionUpdate::ReviewDeclined(_) => Self::ReviewDeclined,
             ExecutionUpdate::QuestionAsked { .. } => Self::Question,
-            ExecutionUpdate::QuestionClosed { .. } => Self::QuestionClosed,
+            ExecutionUpdate::QuestionClosed { .. } | ExecutionUpdate::QuestionAnswered { .. } => {
+                Self::QuestionClosed
+            }
             ExecutionUpdate::Plan(_) => Self::Plan,
             ExecutionUpdate::Finished(_) => Self::Finished,
         }
@@ -569,6 +572,11 @@ fn payload_bytes(event: &ExecutionEvent) -> usize {
             .saturating_add(review.rule_bytes()),
         ExecutionUpdate::DeadlineAnswered { reason, .. } => reason.as_str().len(),
         ExecutionUpdate::QuestionAsked { question, .. } => question.payload_bytes(),
+        ExecutionUpdate::QuestionAnswered { choices, .. } => choices
+            .iter()
+            .flatten()
+            .map(QuestionChoice::payload_bytes)
+            .fold(0usize, usize::saturating_add),
     }
 }
 

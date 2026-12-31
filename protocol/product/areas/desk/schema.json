@@ -3001,6 +3001,174 @@
       "type": "string",
       "enum": ["add", "rename", "move", "delete"],
       "description": "What a step of bookmarks.change does."
+    },
+    "Reminder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A chat the person set aside. It is due once untilMs has passed; the gateway sends nothing at that moment.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the person wants to see it again, in milliseconds since 1970. Left out when they gave no time."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ReminderErrorCode": {
+      "type": "string",
+      "enum": ["reminder_session_not_found", "reminders_full"],
+      "description": "Why reminders.set changed nothing. reminder_session_not_found: no such chat, or not one the caller may read. reminders_full: 500 chats are set aside."
+    },
+    "RemindersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the chats the caller set aside (reminders.list).",
+      "properties": {},
+      "required": []
+    },
+    "RemindersListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats the caller set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "x-whole": "crates/nessa-reminders-core/src/decide.rs#MAX_REMINDERS",
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "description": "The chats set aside, the longest ago first."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "RemindersFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the chats the caller set aside: what reminders.list answers, told whole at once and each time it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "RemindersFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats the caller set aside, as they are now.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "x-whole": "crates/nessa-reminders-core/src/decide.rs#MAX_REMINDERS",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "description": "The chats set aside, the longest ago first."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "RemindersSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Set a chat aside (reminders.set). One that is set aside already gets the new time. It is cleared by itself when the caller writes in the chat, and when the chat is deleted.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat, one the caller may read."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When to be reminded, in milliseconds since 1970. Leave it out to set the chat aside with no time."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "RemindersSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat is set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        }
+      },
+      "required": ["revision"]
+    },
+    "RemindersDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bring a chat back (reminders.delete). A yes too when it was not set aside.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "RemindersDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat is not set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        }
+      },
+      "required": ["revision"]
     }
   }
 }

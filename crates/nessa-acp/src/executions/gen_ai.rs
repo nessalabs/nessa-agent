@@ -93,7 +93,9 @@ pub(super) fn observe_event(recorder: &mut TraceRecorder, at: Duration, event: &
                 },
             );
         }
-        ExecutionUpdate::QuestionAsked { .. } | ExecutionUpdate::QuestionClosed { .. } => {}
+        ExecutionUpdate::QuestionAsked { .. }
+        | ExecutionUpdate::QuestionAnswered { .. }
+        | ExecutionUpdate::QuestionClosed { .. } => {}
     }
 }
 

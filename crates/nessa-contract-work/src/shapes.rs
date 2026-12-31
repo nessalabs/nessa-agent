@@ -3264,6 +3264,8 @@ pub enum LibraryErrorCode {
     ArtifactStorageFull,
     #[serde(rename = "link_limit_reached")]
     LinkLimitReached,
+    #[serde(rename = "kept_page_limit_reached")]
+    KeptPageLimitReached,
     #[serde(rename = "request_reused")]
     RequestReused,
     #[serde(rename = "unavailable")]
@@ -3284,6 +3286,7 @@ impl LibraryErrorCode {
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinkLimitReached => "link_limit_reached",
+            Self::KeptPageLimitReached => "kept_page_limit_reached",
             Self::RequestReused => "request_reused",
             Self::Unavailable => "unavailable",
         }
@@ -3293,6 +3296,39 @@ impl nessa_product_values::ErrorCode for LibraryErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesAddParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesRemoveParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesFollowParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPage {
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub title: String,
+    pub digest: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesFollowed {
+    pub pages: Vec<KeptPage>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

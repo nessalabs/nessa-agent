@@ -107,6 +107,8 @@ export type AreaShapeName =
   | "IssuesSetStatusResult"
   | "IssuesSyncSourceResult"
   | "IssuesUpdateResult"
+  | "KeptPage"
+  | "KeptPagesFollowed"
   | "LibraryChangeResult"
   | "McpAppsCallToolResult"
   | "McpAppsGetResourceResult"
@@ -422,6 +424,10 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["status"],"properties":{"status":{"$ref":"IssueSyncStatus"}}}',
   IssuesUpdateResult:
     '{"type":["object"],"additionalProperties":false,"required":["issue"],"properties":{"issue":{"$ref":"Issue"}}}',
+  KeptPage:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"title":{"type":["string"],"minLength":1,"maxLength":60,"x-utf8MaxBytes":240},"digest":{"type":["string"],"pattern":"^sha256:[0-9a-f]{64}$","minLength":71,"maxLength":71},"size":{"type":["integer"],"minimum":1,"maximum":262144}},"required":["artifactId","version","title","digest","size"]}',
+  KeptPagesFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pages":{"type":["array"],"maxItems":8,"items":{"$ref":"KeptPage"}}},"required":["pages"]}',
   LibraryChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]}},"required":["requestId","applied"]}',
   McpAppsCallToolResult:
@@ -721,6 +727,9 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "artifacts.linkSession": ["LibraryChangeResult"],
   "artifacts.unlinkSession": ["LibraryChangeResult"],
   "artifacts.follow": ["EmptyResult"],
+  "keptPages.add": ["EmptyResult"],
+  "keptPages.remove": ["EmptyResult"],
+  "keptPages.follow": ["EmptyResult"],
   "folders.list": ["FoldersListResult"],
   "folders.create": ["FolderChangeResult"],
   "folders.rename": ["FolderChangeResult"],
@@ -755,6 +764,7 @@ export const areaMethodChanges = {
   "records.follow": "PluginRecord",
   "issues.follow": "IssuesFollowed",
   "artifacts.follow": "ArtifactsFollowed",
+  "keptPages.follow": "KeptPagesFollowed",
   "workflows.followList": "WorkflowsListResult",
   "workflowRuns.followList": "WorkflowRunsListResult",
   "workflowRuns.followView": "WorkflowRun",

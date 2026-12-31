@@ -1,0 +1,74 @@
+.answered-card {
+  --answered-surface: 5%;
+  --answered-option: 3%;
+  --answered-picked: 16%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-self: stretch;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border-radius: var(--desktop-radius-lg, 18px);
+  background: color-mix(in oklab, var(--foreground) var(--answered-surface), transparent);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.dark .answered-card {
+  --answered-surface: 7%;
+  --answered-option: 6%;
+  --answered-picked: 20%;
+}
+.answered-card p {
+  margin: 0;
+}
+.answered-card .answered-card-framing,
+.answered-card .answered-card-skipped {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.answered-card .answered-card-prompt {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.answered-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.answered-card li {
+  display: flex;
+  gap: 5px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 11px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--foreground) var(--answered-option), transparent);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+.answered-card li > span {
+  min-width: 0;
+}
+.answered-card li[data-picked] {
+  background: color-mix(in oklab, var(--foreground) var(--answered-picked), transparent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.answered-card li[data-own-words] {
+  white-space: pre-wrap;
+}
+.answered-card li svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 3px 0 0 -2px;
+}
+.answered-card .answered-card-skipped {
+  margin-top: 6px;
+}

@@ -78,6 +78,7 @@ export {
   type IssueSourceResult,
   type IssueSourceState,
   IssueStatus,
+  type KeptPagesFollowed,
   LibraryErrorCode,
   type McpAppReference,
   type McpAppsCallToolResult,

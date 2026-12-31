@@ -19,6 +19,15 @@ pub const PAGE_MEDIA_TYPE: &str = "text/html";
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
+pub fn is_page(media_type: &str) -> bool {
+    let kind = media_type.split(';').next().unwrap_or_default();
+    kind.trim().eq_ignore_ascii_case(PAGE_MEDIA_TYPE)
+}
+
+pub fn page_title(title: &str) -> Option<String> {
+    line(title, MAX_TIMER_LABEL_CHARS)
+}
+
 fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -293,7 +302,7 @@ fn key_ask(ask: KeyAsk) -> Option<KeyAsk> {
 
 fn page_ask(page: PageAsk) -> Option<PageAsk> {
     Some(PageAsk {
-        title: line(&page.title, MAX_TIMER_LABEL_CHARS)?,
+        title: page_title(&page.title)?,
         ..page
     })
 }

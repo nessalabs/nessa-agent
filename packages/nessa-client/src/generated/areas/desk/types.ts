@@ -1281,3 +1281,62 @@ export const BookmarkStepKind = {
   Delete: "delete",
 } as const
 export type BookmarkStepKind = (typeof BookmarkStepKind)[keyof typeof BookmarkStepKind]
+/** A chat the person set aside. It is due once untilMs has passed; the gateway sends nothing at that moment. */
+export interface Reminder {
+  /** The chat. */
+  sessionId: string
+  /** When the person wants to see it again, in milliseconds since 1970. Left out when they gave no time. */
+  untilMs?: number
+}
+/** Why reminders.set changed nothing. reminder_session_not_found: no such chat, or not one the caller may read. reminders_full: 500 chats are set aside. */
+export const ReminderErrorCode = {
+  ReminderSessionNotFound: "reminder_session_not_found",
+  RemindersFull: "reminders_full",
+} as const
+export type ReminderErrorCode = (typeof ReminderErrorCode)[keyof typeof ReminderErrorCode]
+/** List the chats the caller set aside (reminders.list). */
+export interface RemindersListParams {}
+/** The chats the caller set aside. */
+export interface RemindersListResult {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** The chats set aside, the longest ago first. */
+  items: Reminder[]
+}
+/** Follow the chats the caller set aside: what reminders.list answers, told whole at once and each time it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface RemindersFollowParams {
+  followId: FollowId
+}
+/** The chats the caller set aside, as they are now. */
+export interface RemindersFollowed {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** The chats set aside, the longest ago first. */
+  items: Reminder[]
+}
+/** Set a chat aside (reminders.set). One that is set aside already gets the new time. It is cleared by itself when the caller writes in the chat, and when the chat is deleted. */
+export interface RemindersSetParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat, one the caller may read. */
+  sessionId: string
+  /** When to be reminded, in milliseconds since 1970. Leave it out to set the chat aside with no time. */
+  untilMs?: number
+}
+/** The chat is set aside. */
+export interface RemindersSetResult {
+  /** The revision now. */
+  revision: number
+}
+/** Bring a chat back (reminders.delete). A yes too when it was not set aside. */
+export interface RemindersDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+}
+/** The chat is not set aside. */
+export interface RemindersDeleteResult {
+  /** The revision now. */
+  revision: number
+}

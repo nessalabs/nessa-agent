@@ -2428,11 +2428,12 @@ export interface SessionRuntime {
   /** Catalog reasoning capability. */
   reasoning: boolean
 }
-/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id. */
+/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. question is a question of the agent's that a person answered or declined. The four may share one decimal id. */
 export const SessionNoticeKind = {
   Review: "review",
   Hook: "hook",
   Deadline: "deadline",
+  Question: "question",
 } as const
 export type SessionNoticeKind = (typeof SessionNoticeKind)[keyof typeof SessionNoticeKind]
 /** The question nobody answered in time, which the deadline refused. */
@@ -2441,6 +2442,15 @@ export interface SessionSkippedAsk {
   toolId: string
   /** The tool as the review named it. */
   toolName: string
+}
+/** A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis. */
+export interface SessionAnsweredAsk {
+  /** The agent's own framing of why it asked. */
+  message: string
+  /** What was asked, with every option it offered, in the order the agent asked it. */
+  questions: SessionAsked[]
+  /** What the person chose. A question with no entry here, or with an empty one, was skipped; none at all is a person declining to answer. */
+  choices: SessionQuestionChoice[]
 }
 /** One ordered observation fragment in a bounded execution projection; offsets may have gaps. */
 export interface SessionPart {
@@ -2452,12 +2462,14 @@ export interface SessionPart {
   text: string
   /** The tool call's identity, which names its entry in tools; empty otherwise. */
   toolId: string
-  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
+  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
   noticeKind?: SessionNoticeKind
   /** What was asked, on a deadline notice whose deadline refused it. Absent on every other part. */
   skipped?: SessionSkippedAsk
+  /** What was asked and what was chosen, on a question notice. Absent on every other part. */
+  answered?: SessionAnsweredAsk
   /** Opaque provider message identity; only fragments with the same identity may be combined. */
   messageId?: string
 }

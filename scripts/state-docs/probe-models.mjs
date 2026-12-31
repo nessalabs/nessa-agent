@@ -54,6 +54,7 @@ import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
 import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
+import { probes as keptPages } from "./probes/kept-pages.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
@@ -275,6 +276,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...keptPages,
   ...cloudArea,
   ...cloudCall,
   ...cloudSignIn,

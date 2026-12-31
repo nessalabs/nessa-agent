@@ -7580,10 +7580,124 @@
         "library_limit_reached",
         "artifact_storage_full",
         "link_limit_reached",
+        "kept_page_limit_reached",
         "request_reused",
         "unavailable"
       ],
-      "description": "Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and session_not_found also answer for one the caller may not reach. revision_moved: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. link_limit_reached: the chat links as many artifacts as it may. request_reused: the request id was already used for something else. unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it."
+      "description": "Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and session_not_found also answer for one the caller may not reach. revision_moved: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. link_limit_reached: the chat links as many artifacts as it may. kept_page_limit_reached: the person keeps as many pages in the panel as they may. request_reused: the request id was already used for something else. unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it."
+    },
+    "KeptPagesAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep one version of a page an agent made in the caller's own panel. It goes after the pages kept before it; a page that is kept already stays in its place and shows this version and title from now on. The artifact must be an HTML page a view could show, and one the caller may read. Only a connection signed in as a person on their own gateway may ask.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact the page is."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version to keep."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What the page is called where it is kept."
+        }
+      },
+      "required": ["requestId", "artifactId", "version", "title"]
+    },
+    "KeptPagesRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a page out of the caller's own panel. The artifact stays. A page that is not kept changes nothing. Only a connection signed in as a person on their own gateway may ask.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact the page is."
+        }
+      },
+      "required": ["requestId", "artifactId"]
+    },
+    "KeptPagesFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the pages the caller keeps in their panel: all of them at once, and again after each change. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. Only a connection signed in as a person on their own gateway may ask.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "KeptPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page the person keeps in their panel.",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact the page is."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version that is kept."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What it is called here."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "minLength": 71,
+          "maxLength": 71,
+          "description": "What that version is read by."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144,
+          "description": "Its bytes."
+        }
+      },
+      "required": ["artifactId", "version", "title", "digest", "size"]
+    },
+    "KeptPagesFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every page the caller keeps now, in the order they were kept.",
+      "properties": {
+        "pages": {
+          "x-whole": "crates/nessa-chat-artifacts/src/kept_pages.rs#MAX_KEPT_PAGES",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/KeptPage"
+          },
+          "description": "The pages."
+        }
+      },
+      "required": ["pages"]
     },
     "ArtifactPlacement": {
       "type": "object",

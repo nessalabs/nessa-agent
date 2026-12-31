@@ -493,7 +493,13 @@ async fn gateway_child() {
         Some(listener) => prepared.on_socket(listener),
         None => prepared,
     };
-    let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None, None);
+    let (sessions, follows) = crate::composition::sessions_area::sessions(
+        &state,
+        None,
+        None,
+        Arc::new(nessa_gateway_sessions::NothingSetAside),
+        None,
+    );
     let state = state.with_areas(sessions).with_follow_openers(
         nessa_gateway_frame::FollowOpeners::new()
             .and(Arc::new(follows))

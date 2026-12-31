@@ -109,6 +109,7 @@
   "phoneAlerts.set": "A phone's own push token, which only that phone has.",
   "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
   "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream.",
+  "reminders.follow": "Follows the chats a person set aside by a stream of events after the answer. One call would drop the stream.",
   "services.list": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.start": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
@@ -118,5 +119,8 @@
   "apiRequests.get": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.list": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.listTables": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
-  "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
+  "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
+  "keptPages.add": "The person's own panel, which only they arrange.",
+  "keptPages.remove": "The person's own panel, which only they arrange.",
+  "keptPages.follow": "Follows the pages in the person's own panel by a stream of events after the answer. One call would drop the stream."
 }
