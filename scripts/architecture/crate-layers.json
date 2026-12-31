@@ -557,11 +557,7 @@
     },
     "nessa-definitions": {
       "layer": "use cases",
-      "only": [
-        "nessa-agent-domain",
-        "nessa-definitions-core",
-        "nessa-product-values"
-      ]
+      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-product-values"]
     },
     "nessa-bookmarks": {
       "layer": "use cases",
