@@ -2,10 +2,9 @@ import {
   answeredOf,
   isBrowserTool,
   lineDelta,
+  shellReason,
   jsonObject,
   mcpInput,
-  nessaShellNames,
-  reasonIn,
 } from "../../../../conversation"
 import {
   clientDueAtMs,
@@ -55,18 +54,6 @@ export function stepDiff(changes: readonly SessionToolChange[]): StepDiff | unde
       ...(first.cut ? { cut: true } : {}),
     }
   )
-}
-
-function isNessaShell(tool: SessionTool): boolean {
-  return tool.mcp
-    ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
-    : nessaShellNames.has(tool.title)
-}
-
-export function shellReason(tool: SessionTool): string | undefined {
-  if (!isNessaShell(tool)) return undefined
-  const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
-  return reasonIn(args)
 }
 
 const threadTools: ReadonlySet<string> = new Set([

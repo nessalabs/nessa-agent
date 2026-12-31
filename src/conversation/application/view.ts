@@ -98,7 +98,12 @@ export type ConversationView = {
     status: string
     input: string
     details: string
-    mcp?: { server: string; tool: string; resourceUri?: string }
+    mcp?: {
+      server: string
+      tool: string
+      argumentsJson?: string
+      resourceUri?: string
+    }
     structuredContent?: string
   }[]
   capabilities: ConversationCapabilities

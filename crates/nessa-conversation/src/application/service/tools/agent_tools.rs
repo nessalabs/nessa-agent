@@ -33,7 +33,7 @@ pub use super::tool_names::{
     READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT,
     SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL,
-    SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -777,7 +777,7 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
-                SHOW_VIEW_TOOL | SET_TIMER_TOOL => AccessAction::ViewShow,
+                SHOW_VIEW_TOOL | SET_TIMER_TOOL | SHOW_NUMBER_TOOL => AccessAction::ViewShow,
                 tool if POINT_TOOLS.contains(&tool) => AccessAction::ScreenPoint,
                 tool if SCREEN_TOOLS.contains(&tool) => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,

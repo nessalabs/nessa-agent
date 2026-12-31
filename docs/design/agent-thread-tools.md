@@ -106,10 +106,14 @@ person who pressed. Showing a card sends nothing and allows nothing.
 `set_timer {label, seconds}` puts a timer in the chat, which is a card too: it
 answers its `viewId` and `revision`, and `show_view` with `end: true` cancels it.
 
+`show_number {value, label, period, source}` puts one number in the chat as a card
+without buttons. It answers `viewId` and `revision`, which change it when passed
+back. In the panel, the card of a turn's finished plan turns into that number.
+
 Claude Code shows an agent the bare names of most tools and lets it look one up
 ([tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)).
 So a tool is named for what the person asks for, and `ask_owner`, `show_view`,
-`set_timer`, `show_card` and `look_at_screen` carry `anthropic/alwaysLoad`: the agent has their
+`set_timer`, `show_number`, `show_card` and `look_at_screen` carry `anthropic/alwaysLoad`: the agent has their
 descriptions from its first message.
 
 `read_field {}` and `type_text {text, reading, replace}` use the text field the

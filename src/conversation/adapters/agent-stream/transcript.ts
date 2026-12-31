@@ -13,6 +13,7 @@ import {
   joinedByTurn,
   type Turn,
   type UserTurn,
+  unmarked,
 } from "../../model"
 import type { ConversationView } from "../../application/view"
 
@@ -199,13 +200,23 @@ export function agentTranscript(
       activityRunning:
         turn.status === undefined || ["queued", "running"].includes(turn.status),
     }
-    const flush = () => {
-      if (buffered)
+    const flush = (writing = false) => {
+      const { text: words, notes } =
+        bufferKind === "text"
+          ? unmarked(buffered, writing)
+          : { text: buffered, notes: [] }
+      if (notes.length)
+        push(
+          `${turn.id}:${bufferOffset}:notes`,
+          { type: "reasoning", text: `${notes.join("\n\n")}\n\n`, block: null },
+          execution,
+        )
+      if (words && (words === buffered || words.trim()))
         push(
           `${turn.id}:${bufferOffset}`,
           {
             type: bufferKind === "text" ? "assistant_text" : "reasoning",
-            text: buffered,
+            text: words,
             block: bufferMessageId
               ? { messageId: bufferMessageId, index: bufferOffset }
               : null,
@@ -304,7 +315,7 @@ export function agentTranscript(
           })
       }
     }
-    flush()
+    flush(execution.activityRunning)
     if (turn.status && !["running", "queued"].includes(turn.status)) {
       push(
         `${turn.id}:end`,

@@ -15,6 +15,7 @@ import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
 import { PermissionPreview } from "./permission-preview"
 import { QuestionPreview } from "./question-preview"
+import { WorkPreview } from "./work-preview"
 import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
@@ -41,6 +42,7 @@ const page = new URLSearchParams(window.location.search).get("page")
 const kept = new URLSearchParams(window.location.search).get("kept")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
 const open = new URLSearchParams(window.location.search).get("open")
+const work = new URLSearchParams(window.location.search).has("work")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
@@ -52,7 +54,7 @@ if (new URLSearchParams(window.location.search).has("layout")) {
   element.dataset.compositor = "layout"
 }
 createRoot(element).render(
-  <main className="nessa-composer bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
+  <main className="bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
     {answered ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <AnsweredPreview name={answered} />
@@ -88,6 +90,11 @@ createRoot(element).render(
         <OpenCardsPreview name={open} />
       </ClockProvider>
     ) : null}
+    {work ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <WorkPreview />
+      </ClockProvider>
+    ) : null}
     {plan ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <PlanPreview name={plan} />
@@ -98,58 +105,60 @@ createRoot(element).render(
         <TimerPreview name={timer} />
       </ClockProvider>
     ) : null}
-    {ask ? (
-      <PanelOwnerAsk
-        ask={{
-          askId: "preview",
-          question: "Retry failed payment events in place, or through a queue?",
-          summary: "About 40 events a day fail while the database is busy.",
-          choices: [
-            {
-              label: "Retry in place",
-              consequence: "Tries three times, then logs it.",
-              undo: "easy",
-            },
-            {
-              label: "Add a retry queue",
-              consequence: "Failed events wait and replay in order.",
-              undo: "costly",
-            },
-          ],
-          recommended: 1,
-          reason: "A refund must not arrive before its charge.",
-          ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
-        }}
-        submit={async () => "sent"}
-      />
-    ) : null}
-    {question ? <QuestionPreview name={question} /> : null}
-    <PillComposer hidden={question !== null} generating={false} onSubmit={() => {}}>
-      {permission ? (
-        <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
-          <PermissionPreview name={permission} />
-        </ClockProvider>
+    <div className="nessa-composer -mx-4 -mb-3">
+      {ask ? (
+        <PanelOwnerAsk
+          ask={{
+            askId: "preview",
+            question: "Retry failed payment events in place, or through a queue?",
+            summary: "About 40 events a day fail while the database is busy.",
+            choices: [
+              {
+                label: "Retry in place",
+                consequence: "Tries three times, then logs it.",
+                undo: "easy",
+              },
+              {
+                label: "Add a retry queue",
+                consequence: "Failed events wait and replay in order.",
+                undo: "costly",
+              },
+            ],
+            recommended: 1,
+            reason: "A refund must not arrive before its charge.",
+            ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
+          }}
+          submit={async () => "sent"}
+        />
       ) : null}
-      <PillComposerRow>
-        <ComposerTray
-          disabled={false}
-          onChoose={() => {}}
-          onSignOut={() => {}}
-          onOpenNessa={() => {}}
-          approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
-        />
-        <ChatComposerMarkdownEditor
-          placeholder={permission ? "Or say what to do instead" : "Ask me anything"}
-          aria-label="Message"
-        />
-        <ChatComposerAction
-          className="nessa-composer-control"
-          aria-label="Start voice input"
-          title="Start voice input"
-        >
-          <WaveformIcon className="size-[18px]" />
-        </ChatComposerAction>
-      </PillComposerRow>
-    </PillComposer>
+      {question ? <QuestionPreview name={question} /> : null}
+      <PillComposer hidden={question !== null} generating={false} onSubmit={() => {}}>
+        {permission ? (
+          <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+            <PermissionPreview name={permission} />
+          </ClockProvider>
+        ) : null}
+        <PillComposerRow>
+          <ComposerTray
+            disabled={false}
+            onChoose={() => {}}
+            onSignOut={() => {}}
+            onOpenNessa={() => {}}
+            approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
+          />
+          <ChatComposerMarkdownEditor
+            placeholder={permission ? "Or say what to do instead" : "Ask me anything"}
+            aria-label="Message"
+          />
+          <ChatComposerAction
+            className="nessa-composer-control"
+            aria-label="Start voice input"
+            title="Start voice input"
+          >
+            <WaveformIcon className="size-[18px]" />
+          </ChatComposerAction>
+        </PillComposerRow>
+      </PillComposer>
+    </div>
   </main>,
 )

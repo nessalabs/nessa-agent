@@ -464,7 +464,7 @@ so that the owner can see later why something was clicked.
 | The agent looks | an earlier picture is there | From then on only the new one counts. If it fails, the agent has to look again before it points |
 | The agent looks | an earlier look of the same turn is on its way | Refused as busy |
 | Another app comes to the front | the picture is being taken | It counts as not taken, since nobody knows which app it shows |
-| The agent looks | the picture can't be taken, kept and read in 20 seconds | It hears so and answers in words. A picture that comes too late is let go of all the same |
+| The agent looks | the picture can't be taken, kept and read in 20 seconds | It hears so and answers in words. A picture that comes too late is let go of all the same, and gives the agent nothing to point in |
 | The connection drops | a picture is being uploaded | The gateway is never told of it, so what arrived stays with the chat's files until the chat is deleted, as any upload that was never sent |
 | The gateway lets go of a picture | that fails, or can't be recorded | The look counts as failed, and the picture stays with the chat's files until the chat is deleted |
 | Another app comes to the front | between the look and the card | Only the line shows, as with a hold |
@@ -568,7 +568,7 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
   Required scenarios: before-a-click
 - **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent. The screen is let go of when the message was surely not taken, and kept while that is not known.
-- **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. It is counted in the newest picture that was really taken, and marks belong to the app in that one.
+- **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. The gateway's answer that the agent got the picture is what counts, so one that came too late gives nothing to point in. A spot is counted in the newest picture the agent got, and marks belong to the app in that one.
 - **ONSCREEN-034** [test]: The agent is told just before the person's words what this turn can use, as it is when the turn is given, and nothing in a turn that has no screen. It is never saved, and it fits in what a message is measured at.
 - **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it, the turn ended, or the agent stopped waiting. If it can't be let go of, the agent does not get it and the look is not recorded as done.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.

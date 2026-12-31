@@ -129,7 +129,7 @@ stateDiagram-v2
     NoPicture --> NoPicture: a spot or a mark is asked for / refused, look first
     NoPicture --> Looking: the agent looks
     Pictured --> Looking: the agent looks
-    Looking --> Pictured: the picture was taken and kept / marks belong to the app in it
+    Looking --> Pictured: the gateway says the agent got the picture / marks belong to the app in it
     Looking --> NoPicture: it could not be, or another app came to the front meanwhile / look again
 ```
 

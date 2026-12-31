@@ -23,8 +23,14 @@ const field: ScreenField = {
 function fakeClient() {
   const handlers = new Map<string, (event: never) => void>()
   const answers: unknown[] = []
+  const settles = vi.fn(() => true)
   const client: ScreenClient = {
-    window: { answerScreen: async (answer) => void answers.push(answer) },
+    window: {
+      answerScreen: async (answer) => {
+        answers.push(answer)
+        return { settled: settles() }
+      },
+    },
     on(event: string, handler: (event: never) => void) {
       handlers.set(event, handler)
       return () => void handlers.delete(event)
@@ -33,6 +39,7 @@ function fakeClient() {
   return {
     client,
     answers,
+    settles,
     handlers,
     ask: (turnId: string, action: ScreenAsk["action"]) =>
       handlers.get("window.screenAsked")?.({
@@ -427,4 +434,27 @@ it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhil
   gateway.ask("next", { kind: "look" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
   expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
+})
+
+it("[ONSCREEN-033|test|only-a-picture-it-got] a picture that comes too late for the agent, after a retry failed, leaves nothing to point in", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const place = askedPlace(session, mac, card(), keep)
+  await place.open("turn", "chat")
+  let upload = (_: typeof picture) => {}
+  keep.mockImplementationOnce(() => new Promise((done) => void (upload = done)))
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(mac.look).toHaveBeenCalledOnce())
+  mac.look.mockRejectedValueOnce("failed")
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  gateway.settles.mockReturnValueOnce(false)
+  upload(picture)
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
+  gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
+  expect(gateway.answers[2]).toMatchObject({ code: "look_first" })
 })

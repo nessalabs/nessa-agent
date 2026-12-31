@@ -532,17 +532,15 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
     let release_fails = &fixture.attachments.release_fails;
     for (answer, is_kept, seen) in answers {
         release_fails.store(is_kept, std::sync::atomic::Ordering::SeqCst);
+        let is_handed_on = seen.is_some();
         let look = admit(service, chat, "look", LOOK_TOOL).await.unwrap();
         let (used, ()) = tokio::join!(
             service.use_screen(&look, "look", ScreenAction::Look),
             async {
                 let id = asked(told.recv().await);
                 let answer = ScreenAnswer::Looked(answer);
-                assert!(
-                    service
-                        .answer_screen(caller("look"), &panel, id, answer)
-                        .await
-                );
+                let settled = service.answer_screen(caller("look"), &panel, id, answer);
+                assert_eq!(settled.await, is_handed_on);
             }
         );
         match (used, seen) {

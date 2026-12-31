@@ -26,6 +26,7 @@ export {
 } from "./types"
 
 export { nudgeList, nudgeNames } from "./named-file-nudge"
+export { endsInWords, unmarked } from "./answer-markers"
 export { wordsAlone } from "./words-alone"
 export {
   isViewCall,
@@ -40,6 +41,7 @@ export {
   type AgentView,
   type AgentViewAction,
   type ViewPress,
+  type FigureView,
 } from "./agent-view"
 export type { TimerControl, TimerFacts, TimerPress, ViewClock } from "./view-timer"
 export {

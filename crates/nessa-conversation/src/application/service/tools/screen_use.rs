@@ -104,14 +104,15 @@ impl ConversationService {
         };
         let service = self.clone();
         let taking = tokio::spawn(async move { service.take_picture(caller, turn, picture).await });
-        let taken = taking.await.ok().flatten();
-        panel.answer(
-            id,
-            taken.unwrap_or(ScreenAnswer::Refused {
+        let Some(pictured) = taking.await.ok().flatten() else {
+            let refused = ScreenAnswer::Refused {
                 code: NOT_PICTURED,
                 found: None,
-            }),
-        )
+            };
+            panel.answer(id, refused);
+            return false;
+        };
+        panel.answer(id, pictured)
     }
 
     async fn take_picture(

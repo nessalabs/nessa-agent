@@ -8570,8 +8570,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page."
+          "enum": ["message", "timer", "key", "page", "figure"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; figure carries figure."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8593,6 +8593,10 @@
           "$ref": "#/$defs/SessionPageAsk",
           "description": "For kind page."
         },
+        "figure": {
+          "$ref": "#/$defs/SessionFigureFacts",
+          "description": "For kind figure."
+        },
         "actions": {
           "type": "array",
           "items": {
@@ -8610,6 +8614,42 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionFigureFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One number that answers the person, in the agent's words.",
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "x-utf8MaxBytes": 96,
+          "description": "The number with its unit, as people write it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What the number is."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "When it holds."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "Who says so."
+        }
+      },
+      "required": ["value", "label"]
     },
     "SessionPageAsk": {
       "type": "object",

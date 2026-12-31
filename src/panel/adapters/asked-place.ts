@@ -6,6 +6,7 @@ import type {
   ScreenEnded,
   ScreenPicture,
   WindowAnswerScreenParams,
+  WindowAnswerScreenResult,
 } from "@nessa/client/internal"
 
 import type { CarriedPlace, PlaceScreen, ScreenCard } from "../application/screen-card"
@@ -60,7 +61,7 @@ export interface ScreenHost {
 }
 
 export interface ScreenClient {
-  readonly window: { answerScreen(params: Answered): Promise<unknown> }
+  readonly window: { answerScreen(params: Answered): Promise<WindowAnswerScreenResult> }
   on(event: "window.screenAsked", handler: (ask: ScreenAsk) => void): () => void
   on(event: "window.screenEnded", handler: (ended: ScreenEnded) => void): () => void
 }
@@ -144,9 +145,7 @@ export function askedPlace(
     pictured(turn, false)
     const seen = await host.look(turn, near)
     if (!turns.has(turn)) return { outcome: "refused", code: "over" }
-    const picture = await keepPicture(chat, seen)
-    pictured(turn, true)
-    return { outcome: "looked", picture }
+    return { outcome: "looked", picture: await keepPicture(chat, seen) }
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
@@ -203,7 +202,10 @@ export function askedPlace(
     }
     const asked = client.on("window.screenAsked", ({ commandId, turnId, action }) => {
       void answered(turnId, action)
-        .then((answer) => client.window.answerScreen({ commandId, ...answer }))
+        .then(async (answer) => {
+          const { settled } = await client.window.answerScreen({ commandId, ...answer })
+          if (settled && answer.outcome === "looked") pictured(turnId, true)
+        })
         .catch((error: unknown) =>
           console.warn("Ask: the agent was not told about the field", error),
         )

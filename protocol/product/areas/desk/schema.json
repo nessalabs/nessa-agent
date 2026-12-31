@@ -1460,7 +1460,7 @@
     "WindowAnswerScreenResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The answer to window.answerScreen: whether an agent was still waiting for it.",
+      "description": "The answer to window.answerScreen: whether the agent got what was answered. It is false when nobody waited any more, and for a picture that could not be handed on.",
       "properties": {
         "settled": {
           "type": "boolean",

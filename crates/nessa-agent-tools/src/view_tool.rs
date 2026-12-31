@@ -6,13 +6,14 @@ use nessa_conversation::application::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::agent_view::{
-    self, PageHeight, ViewContent, ViewKind, ViewRefusal, MAX_PAGE_BYTES, MAX_TIMER_LABEL_CHARS,
+    self, FigureFacts, PageHeight, ViewContent, ViewKind, ViewRefusal, FIGURE_TOOL,
+    MAX_FIGURE_LINE_CHARS, MAX_FIGURE_VALUE_CHARS, MAX_PAGE_BYTES, MAX_TIMER_LABEL_CHARS,
     MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
     MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
 const NO_BUTTONS: &str =
@@ -21,11 +22,11 @@ const KINDS: [ViewKind; 2] = [ViewKind::Message, ViewKind::Page];
 const PAGE_WIDTH: &str = "about 360 pixels";
 
 pub(super) fn is_view_tool(tool: &str) -> bool {
-    [VIEW_TOOL, TIMER_TOOL].contains(&tool)
+    [VIEW_TOOL, TIMER_TOOL, FIGURE_TOOL].contains(&tool)
 }
 
-pub(super) fn definitions() -> [Value; 2] {
-    [definition(), timer_definition()]
+pub(super) fn definitions() -> [Value; 3] {
+    [definition(), timer_definition(), figure_definition()]
 }
 
 fn timer_definition() -> Value {
@@ -39,6 +40,27 @@ fn timer_definition() -> Value {
                 "seconds": {"type": "integer", "minimum": 1, "maximum": MAX_TIMER_SECONDS},
             },
             "required": ["label", "seconds"],
+            "additionalProperties": false,
+        },
+        "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
+    })
+}
+
+fn figure_definition() -> Value {
+    json!({
+        "name": FIGURE_TOOL,
+        "description": "Show the number that answers the person as a card they read at a glance: a rate, a price, a score, a total, a distance, how long something takes. It fits whenever what they asked comes down to one number, looked up or worked out, such as \"what is inflation in the US\" or \"how much did we spend in May\". When you kept a plan with update_plan for it, the plan's card turns into this number once every step is done. Then write only what the card does not say: what moved it, or what to be careful about. Several numbers to compare read better as a table in your answer. The answer gives viewId and revision: pass them back as viewId and ifRevision, with every field again, if the number changes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "value": {"type": "string", "minLength": 1, "maxLength": MAX_FIGURE_VALUE_CHARS, "description": "The number with its unit, as people write it: 3.7%, $1,240, 42 km, 5-1."},
+                "label": {"type": "string", "minLength": 1, "maxLength": MAX_FIGURE_LINE_CHARS, "description": "What the number is: US annual inflation."},
+                "period": {"type": "string", "minLength": 1, "maxLength": MAX_FIGURE_LINE_CHARS, "description": "When it holds, if that matters: November 2026."},
+                "source": {"type": "string", "minLength": 1, "maxLength": MAX_FIGURE_LINE_CHARS, "description": "Who says so, when you looked it up: Bureau of Labor Statistics."},
+                "viewId": {"type": "string", "description": "The number to change. Leave it out to show a new one."},
+                "ifRevision": {"type": "integer", "minimum": 1, "description": "The revision you were last given for viewId."},
+            },
+            "required": ["value", "label"],
             "additionalProperties": false,
         },
         "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
@@ -113,25 +135,51 @@ struct Target {
     end: bool,
 }
 
+fn refused() -> String {
+    "invalid_request".to_owned()
+}
+
+impl Target {
+    fn taken_from(fields: &mut Map<String, Value>, names: &[&str]) -> Result<Self, String> {
+        let named: Map<_, _> = names
+            .iter()
+            .filter_map(|name| fields.remove_entry(*name))
+            .collect();
+        serde_json::from_value(Value::Object(named)).map_err(|_| refused())
+    }
+
+    fn view(self) -> Result<Option<(ViewId, u32)>, String> {
+        match (self.view_id, self.if_revision) {
+            (None, None) if !self.end => Ok(None),
+            (Some(view), Some(if_revision)) => ViewId::read(&view)
+                .map(|view| Some((view, if_revision)))
+                .ok_or_else(|| "view_not_found".to_owned()),
+            _ => Err(refused()),
+        }
+    }
+}
+
+fn written(view: Option<(ViewId, u32)>, content: &ViewContent) -> Result<ViewWrite, String> {
+    let encoded = serde_json::to_string(content).map_err(|_| refused())?;
+    let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
+    Ok(match view {
+        Some((view, if_revision)) => ViewWrite::Change {
+            view,
+            if_revision,
+            body,
+        },
+        None => ViewWrite::Show(body),
+    })
+}
+
 pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
-    let refused = || "invalid_request".to_owned();
     let Value::Object(mut fields) = arguments else {
         return Err(refused());
     };
-    let named: serde_json::Map<_, _> = ["viewId", "ifRevision", "end"]
-        .into_iter()
-        .filter_map(|name| fields.remove_entry(name))
-        .collect();
-    let target: Target = serde_json::from_value(Value::Object(named)).map_err(|_| refused())?;
-    let view = match (target.view_id, target.if_revision) {
-        (None, None) if !target.end => None,
-        (Some(view), Some(if_revision)) => {
-            let view = ViewId::read(&view).ok_or_else(|| "view_not_found".to_owned())?;
-            Some((view, if_revision))
-        }
-        _ => return Err(refused()),
-    };
-    if let (Some((view, if_revision)), true) = (view, target.end) {
+    let target = Target::taken_from(&mut fields, &["viewId", "ifRevision", "end"])?;
+    let end = target.end;
+    let view = target.view()?;
+    if let (Some((view, if_revision)), true) = (view, end) {
         return fields
             .is_empty()
             .then_some(ViewWrite::End { view, if_revision })
@@ -151,30 +199,32 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     if content.kind == ViewKind::Message && content.actions.is_empty() {
         return Err(NO_BUTTONS.to_owned());
     }
-    let encoded = serde_json::to_string(&content).map_err(|_| refused())?;
-    let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
-    Ok(match view {
-        Some((view, if_revision)) => ViewWrite::Change {
-            view,
-            if_revision,
-            body,
-        },
-        None => ViewWrite::Show(body),
-    })
+    written(view, &content)
+}
+
+pub(super) fn figure_checked(arguments: Value) -> Result<ViewWrite, String> {
+    let Value::Object(mut fields) = arguments else {
+        return Err(refused());
+    };
+    let view = Target::taken_from(&mut fields, &["viewId", "ifRevision"])?.view()?;
+    let facts: FigureFacts =
+        serde_json::from_value(Value::Object(fields)).map_err(|_| refused())?;
+    let kind = ViewKind::Figure.name();
+    let figure = json!({"kind": kind, "figure": facts, "fallback": facts.in_words()});
+    let content = agent_view::checked(figure).map_err(|error| error.code())?;
+    written(view, &content)
 }
 
 pub(super) fn timer_checked(arguments: Value) -> Result<ViewWrite, String> {
     if !arguments.is_object() {
-        return Err("invalid_request".to_owned());
+        return Err(refused());
     }
     let label = arguments.get("label").and_then(Value::as_str);
     let label = label.unwrap_or_default().trim();
     let fallback = format!("A timer is running: {label}");
     let timer = json!({"kind": ViewKind::Timer.name(), "timer": arguments, "fallback": fallback});
     let content = agent_view::checked(timer).map_err(|error| error.code())?;
-    let encoded = serde_json::to_string(&content).map_err(|_| "invalid_request".to_owned())?;
-    let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
-    Ok(ViewWrite::Show(body))
+    written(None, &content)
 }
 
 pub(super) async fn run(
@@ -185,10 +235,10 @@ pub(super) async fn run(
     arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
-    let write = if tool == TIMER_TOOL {
-        timer_checked(arguments)?
-    } else {
-        checked(arguments)?
+    let write = match tool.as_str() {
+        TIMER_TOOL => timer_checked(arguments)?,
+        FIGURE_TOOL => figure_checked(arguments)?,
+        _ => checked(arguments)?,
     };
     let ends = matches!(write, ViewWrite::End { .. });
     let command = super::conversation_tools::identity(&source, &call, &tool);

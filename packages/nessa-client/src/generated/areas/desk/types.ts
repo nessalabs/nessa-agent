@@ -688,7 +688,7 @@ export interface WindowAnswerScreenParams {
   /** The picture taken, for looked. */
   picture?: ScreenPicture
 }
-/** The answer to window.answerScreen: whether an agent was still waiting for it. */
+/** The answer to window.answerScreen: whether the agent got what was answered. It is false when nobody waited any more, and for a picture that could not be handed on. */
 export interface WindowAnswerScreenResult {
   /** False when the request was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
