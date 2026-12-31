@@ -127,6 +127,8 @@ pub mod names {
     pub const DEFINITIONS_LIST: &str = "definitions.list";
     pub const DEFINITIONS_GET: &str = "definitions.get";
     pub const DEFINITIONS_LIST_VERSIONS: &str = "definitions.listVersions";
+    pub const DEFINITIONS_LIST_NUMBERS: &str = "definitions.listNumbers";
+    pub const DEFINITIONS_LIST_TURNS: &str = "definitions.listTurns";
     pub const DEFINITIONS_CONVERT: &str = "definitions.convert";
     pub const DEFINITIONS_SAVE: &str = "definitions.save";
     pub const DEFINITIONS_SET_IN_USE: &str = "definitions.setInUse";
@@ -252,6 +254,8 @@ pub mod names {
         DEFINITIONS_LIST,
         DEFINITIONS_GET,
         DEFINITIONS_LIST_VERSIONS,
+        DEFINITIONS_LIST_NUMBERS,
+        DEFINITIONS_LIST_TURNS,
         DEFINITIONS_CONVERT,
         DEFINITIONS_SAVE,
         DEFINITIONS_SET_IN_USE,
@@ -2774,6 +2778,30 @@ impl ErrorCode for DefinitionsListVersionsError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListNumbersError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsListNumbersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListTurnsError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsListTurnsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DefinitionsConvertError {
     DefinitionInvalid(shapes::DefinitionInvalidDetails),
@@ -4171,6 +4199,28 @@ impl Method for DefinitionsListVersions {
     type Params = shapes::DefinitionsListVersionsParams;
     type Answer = shapes::DefinitionsListVersionsResult;
     type Error = DefinitionsListVersionsError;
+}
+pub struct DefinitionsListNumbers;
+impl Method for DefinitionsListNumbers {
+    const NAME: &'static str = names::DEFINITIONS_LIST_NUMBERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListNumbersParams;
+    type Answer = shapes::DefinitionsListNumbersResult;
+    type Error = DefinitionsListNumbersError;
+}
+pub struct DefinitionsListTurns;
+impl Method for DefinitionsListTurns {
+    const NAME: &'static str = names::DEFINITIONS_LIST_TURNS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListTurnsParams;
+    type Answer = shapes::DefinitionsListTurnsResult;
+    type Error = DefinitionsListTurnsError;
 }
 pub struct DefinitionsConvert;
 impl Method for DefinitionsConvert {

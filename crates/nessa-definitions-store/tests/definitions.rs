@@ -2,9 +2,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_data::local::rusqlite::{params, Connection};
-use nessa_definitions::application::{By, ChangeProblem, Definitions, Done, Save, MAX_DEFINITIONS};
+use nessa_definitions::application::{
+    By, ChangeProblem, Definitions, Done, KeptTurn, Loaded, Numbers, Outcome, Save, StartProblem,
+    Turn, TurnsAsked, Used, MAX_DEFINITIONS,
+};
 use nessa_definitions::domain::{
-    DefinitionId, Files, Kind, Name, Owner, Refusal, AGENT_FILE, MAX_VERSIONS, SKILL_FILE,
+    DefinitionId, Exact, Files, Kind, Name, Owner, Refusal, SkillRef, AGENT_FILE, MAX_VERSIONS,
+    SKILL_FILE,
 };
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use tempfile::TempDir;
@@ -22,7 +26,7 @@ fn opened(folder: TempDir) -> Kept {
     let store = SqlDefinitions::open(&file(&folder)).unwrap();
     let policy = CedarDefinitionPolicy::new().unwrap();
     Kept {
-        definitions: Definitions::new(Arc::new(store), Arc::new(policy)),
+        definitions: Definitions::new(Arc::new(store.clone()), Arc::new(store), Arc::new(policy)),
         folder,
     }
 }
@@ -417,4 +421,339 @@ async fn spec_defs_011_a_thousand_versions_are_kept_and_no_more() {
     assert_eq!(refused, Err(ChangeProblem::Refused(Refusal::Full)));
     let same = kept.save(&review, "3", MAX_VERSIONS, "one").await.unwrap();
     assert_eq!(same.version, MAX_VERSIONS);
+}
+
+fn asked(text: &str) -> SkillRef {
+    SkillRef::read(text).unwrap()
+}
+
+fn exact(name: &str, version: u32) -> Exact {
+    Exact {
+        name: Name::new(name).unwrap(),
+        version,
+    }
+}
+
+async fn with_a_reviewer() -> Kept {
+    let kept = kept();
+    for name in ["review", "write"] {
+        kept.save(&skill(name), &format!("{name} 1"), 0, "one")
+            .await
+            .unwrap();
+        kept.save(&skill(name), &format!("{name} 2"), 1, "two")
+            .await
+            .unwrap();
+    }
+    let files = text(
+        &agent("reviewer"),
+        "skills:\n  - review@2\n  - write\n",
+        "Look twice",
+    );
+    let saved = kept.save_with(&agent("reviewer"), "agent", 0, files).await;
+    saved.unwrap();
+    kept
+}
+
+#[tokio::test]
+async fn spec_defs_012_no_version_means_the_one_in_use_then() {
+    let kept = with_a_reviewer().await;
+    let dana = owner("dana");
+    let start = || async {
+        let wanted = asked("reviewer");
+        let chosen = kept.definitions.choose(&dana, Some(&wanted), &[]).await;
+        chosen.unwrap()
+    };
+    let before = start().await;
+    assert_eq!(before.agent.as_ref().unwrap().0, exact("reviewer", 1));
+    assert_eq!(before.skills, [exact("review", 2), exact("write", 1)]);
+    let (write, use_two) = (skill("write"), by("use 2"));
+    let moved = kept.definitions.use_version(&dana, &write, &use_two, 2, 1);
+    moved.await.unwrap();
+    assert_eq!(
+        start().await.skills,
+        [exact("review", 2), exact("write", 2)]
+    );
+    let told = kept.definitions.told(&dana, None, &before.skills).await;
+    assert!(told.unwrap().contains("- write: About one"));
+}
+
+#[tokio::test]
+async fn spec_defs_012_a_skill_asked_for_wins_over_the_agents_own() {
+    let kept = with_a_reviewer().await;
+    let (dana, reviewer) = (owner("dana"), asked("reviewer"));
+    let skills = [asked("review@1")];
+    let chosen = kept.definitions.choose(&dana, Some(&reviewer), &skills);
+    let chosen = chosen.await.unwrap();
+    assert_eq!(chosen.skills, [exact("write", 1), exact("review", 1)]);
+    let agent = chosen.agent.map(|(agent, _)| agent);
+    let told = kept.definitions.told(&dana, agent.as_ref(), &chosen.skills);
+    let told = told.await.unwrap();
+    assert_eq!(
+        told,
+        "Look twice\n\n\
+         Skills are written instructions for one kind of task. When a task matches one of these, \
+         read it with the Nessa load_skill tool before you start, and work the way it says:\n\
+         - write: About one\n\
+         - review: About one\n",
+        "other words here start every such chat's program anew, without what it knew"
+    );
+}
+
+#[tokio::test]
+async fn spec_defs_013_what_is_put_away_or_missing_starts_nothing() {
+    let kept = with_a_reviewer().await;
+    let dana = owner("dana");
+    let refused = |person: Owner, name: &'static str| {
+        let definitions = kept.definitions.clone();
+        async move {
+            let skills = [asked(name)];
+            definitions
+                .choose(&person, None, &skills)
+                .await
+                .unwrap_err()
+        }
+    };
+    assert_eq!(
+        refused(dana.clone(), "review@3").await,
+        StartProblem::NotFound
+    );
+    assert_eq!(
+        refused(dana.clone(), "nothing").await,
+        StartProblem::NotFound
+    );
+    assert_eq!(
+        refused(owner("eve"), "review").await,
+        StartProblem::NotFound
+    );
+    let (away, review) = (by("away"), skill("review"));
+    let away = kept.definitions.put_away(&dana, &review, &away, true);
+    away.await.unwrap();
+    assert_eq!(
+        refused(dana.clone(), "review").await,
+        StartProblem::NotFound
+    );
+    let told = kept
+        .definitions
+        .told(&dana, None, &[exact("review", 1)])
+        .await;
+    assert!(told.is_ok(), "a chat already started keeps it");
+}
+
+#[tokio::test]
+async fn spec_defs_014_a_skill_is_read_in_its_version_with_its_other_files_named() {
+    let kept = kept();
+    let dana = owner("dana");
+    let files = |body: &str| {
+        let main = text(&skill("review"), "", body);
+        let main = main.get(SKILL_FILE).unwrap().to_owned();
+        Files::new([
+            (SKILL_FILE.to_owned(), main),
+            ("notes/more.md".into(), format!("More {body}")),
+        ])
+        .unwrap()
+    };
+    kept.save_with(&skill("review"), "1", 0, files("one"))
+        .await
+        .unwrap();
+    kept.save_with(&skill("review"), "2", 1, files("two"))
+        .await
+        .unwrap();
+    let load = |version, path| {
+        let definitions = kept.definitions.clone();
+        let dana = dana.clone();
+        async move {
+            definitions
+                .load(&dana, &exact("review", version), path)
+                .await
+                .unwrap()
+        }
+    };
+    let Loaded::File { text, others } = load(1, None).await else {
+        panic!("no instructions")
+    };
+    assert!(text.ends_with("one\n"));
+    assert_eq!(others, ["notes/more.md"]);
+    let Loaded::File { text, .. } = load(2, Some("notes/more.md")).await else {
+        panic!("no second file")
+    };
+    assert_eq!(text, "More two");
+    let missing = load(1, Some("../secret")).await;
+    assert_eq!(
+        missing,
+        Loaded::NoSuchFile(vec![SKILL_FILE.into(), "notes/more.md".into()])
+    );
+}
+
+fn turn(chat: &str, turn: &str, outcome: Outcome) -> Turn {
+    Turn {
+        chat: chat.into(),
+        turn: turn.into(),
+        ended_at_ms: 1_000,
+        duration_ms: 20,
+        outcome,
+        error: (outcome == Outcome::Failed).then(|| "output_limit".into()),
+        model: Some("claude-sonnet-5-6".into()),
+        input_tokens: (outcome != Outcome::Stopped).then_some(100),
+        output_tokens: (outcome != Outcome::Stopped).then_some(10),
+        tool_calls: 3,
+        tool_failures: 1,
+        tool_denials: 1,
+    }
+}
+
+async fn with_turns() -> Kept {
+    let kept = with_a_reviewer().await;
+    let dana = owner("dana");
+    let used = |version| Used {
+        agent: Some(exact("reviewer", 1)),
+        skills: vec![exact("review", version)],
+    };
+    let turns = [
+        ("a", "1", Outcome::Finished, 1),
+        ("a", "2", Outcome::Failed, 1),
+        ("b", "1", Outcome::Stopped, 2),
+        ("a", "1", Outcome::Failed, 1),
+    ];
+    let review = exact("review", 1);
+    for _ in 0..2 {
+        kept.definitions.loaded("a", "1", &review).await.unwrap();
+    }
+    for (chat, id, outcome, version) in turns {
+        let ended = kept
+            .definitions
+            .ended(&dana, used(version), turn(chat, id, outcome));
+        ended.await.unwrap();
+    }
+    kept
+}
+
+#[tokio::test]
+async fn spec_defs_017_each_version_has_its_own_sums_and_a_turn_counts_once() {
+    let kept = opened(with_turns().await.folder);
+    let dana = owner("dana");
+    let (review, write, reviewer) = (skill("review"), skill("write"), agent("reviewer"));
+    let page = kept.definitions.numbers(&dana, &review, None, 10);
+    let page = page.await.unwrap().unwrap();
+    let first = Numbers {
+        version: 1,
+        turns: 2,
+        finished: 1,
+        stopped: 0,
+        failed: 1,
+        turns_loaded: 1,
+        duration_ms: 40,
+        turns_with_tokens: 2,
+        input_tokens: 200,
+        output_tokens: 20,
+        tool_calls: 6,
+        tool_failures: 2,
+        tool_denials: 2,
+        last_at_ms: 1_000,
+    };
+    let second = Numbers {
+        version: 2,
+        turns: 1,
+        stopped: 1,
+        duration_ms: 20,
+        tool_calls: 3,
+        tool_failures: 1,
+        tool_denials: 1,
+        last_at_ms: 1_000,
+        ..Numbers::default()
+    };
+    assert_eq!(page.rows, [second, first.clone()]);
+    let older = kept.definitions.numbers(&dana, &review, Some(2), 10);
+    assert_eq!(older.await.unwrap().unwrap().rows, [first]);
+    let agents = kept.definitions.numbers(&dana, &reviewer, None, 10);
+    let agents = agents.await.unwrap().unwrap().rows;
+    assert_eq!((agents[0].turns, agents[0].turns_loaded), (3, 0));
+    let unused = kept.definitions.numbers(&dana, &write, None, 10);
+    assert!(unused.await.unwrap().unwrap().rows.is_empty());
+    let eve = owner("eve");
+    let eves = kept.definitions.numbers(&eve, &review, None, 10);
+    assert!(eves.await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn spec_defs_017_turns_come_newest_first_in_pages_and_by_version() {
+    let kept = with_turns().await;
+    let dana = owner("dana");
+    let list = |version, before, most| {
+        let asked = TurnsAsked {
+            version,
+            before,
+            most,
+        };
+        let (definitions, dana) = (kept.definitions.clone(), dana.clone());
+        async move {
+            definitions
+                .turns(&dana, &skill("review"), asked)
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    let said = |rows: &[KeptTurn]| {
+        let said = rows
+            .iter()
+            .map(|kept| (kept.turn.chat.clone(), kept.turn.turn.clone(), kept.loads));
+        said.collect::<Vec<_>>()
+    };
+    let page = list(None, None, 2).await;
+    assert!(page.more);
+    assert_eq!(
+        said(&page.rows),
+        [("b".into(), "1".into(), 0), ("a".into(), "2".into(), 0)]
+    );
+    assert_eq!(page.rows[1].turn, turn("a", "2", Outcome::Failed));
+    let page = list(None, Some(page.rows[1].number), 2).await;
+    assert!(!page.more);
+    assert_eq!(said(&page.rows), [("a".into(), "1".into(), 2)]);
+    let page = list(Some(2), None, 10).await;
+    assert_eq!(said(&page.rows), [("b".into(), "1".into(), 0)]);
+}
+
+#[tokio::test]
+async fn spec_defs_017_a_store_from_before_the_numbers_opens_and_keeps_what_it_had() {
+    let kept = with_a_reviewer().await;
+    let raw = Connection::open(file(&kept.folder)).unwrap();
+    raw.execute_batch(
+        "DROP TABLE turn_uses; DROP TABLE turns; DROP TABLE skill_loads; PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    drop(raw);
+    let folder = kept.folder;
+    drop(kept.definitions);
+    let kept = opened(folder);
+    assert_eq!(kept.body(&skill("review"), Some(2)).await, "two");
+    let dana = owner("dana");
+    let ended = kept.definitions.ended(
+        &dana,
+        Used {
+            agent: None,
+            skills: vec![exact("review", 2)],
+        },
+        turn("a", "1", Outcome::Finished),
+    );
+    ended.await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_defs_013_a_text_over_the_limit_is_not_told() {
+    let kept = kept();
+    let dana = owner("dana");
+    let about = "語".repeat(1_024);
+    let mut skills = Vec::new();
+    for n in 0..32 {
+        let name = format!("long-{n}");
+        let header = format!("---\nname: {name}\ndescription: {about}\n---\nb\n");
+        let files = Files::new([(SKILL_FILE.to_owned(), header)]).unwrap();
+        let saved = kept.save_with(&skill(&name), &name, 0, files).await;
+        saved.unwrap();
+        skills.push(exact(&name, 1));
+    }
+    let told = kept.definitions.told(&dana, None, &skills).await;
+    assert_eq!(told, Err(StartProblem::TooMuch));
+    let told = kept.definitions.told(&dana, None, &skills[..31]).await;
+    assert!(told.is_ok());
 }

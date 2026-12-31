@@ -67,6 +67,7 @@ export const cleanRust = [
   "crates/nessa-bookmarks-store/",
   "crates/nessa-definitions/",
   "crates/nessa-definitions-store/",
+  "crates/nessa-chat-definitions/",
   "crates/nessa-browser-sessions/",
   "crates/nessa-device-client/",
   "crates/nessa-browser-session-store/",

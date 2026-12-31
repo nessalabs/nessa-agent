@@ -250,6 +250,26 @@ async fn a_codex_deletion_launch_keeps_hooks_suppressed_when_the_switch_is_on() 
 }
 
 #[tokio::test]
+async fn spec_defs_015_such_a_chat_hides_the_programs_own_skills_from_codex() {
+    let _process_slot = process_test_slot().await;
+    for (hides, sent) in [
+        (false, Value::Null),
+        (true, json!({"include_instructions": false})),
+    ] {
+        let (root, mut config, model) = codex_configuration("advertised", 16);
+        handler(&mut config, "advertised", "codex");
+        config.provider_settings.hides_own_skills = hides;
+        let limits = TokenLimits::new(900, 100).unwrap();
+        let audit = Arc::new(RecordingAudit::default());
+        let provider = AcpBinding::<Codex>::new(config, &model, limits, audit).unwrap();
+        provider.delete_session(session()).await.unwrap();
+        let launched = std::fs::read_to_string(root.path().join("codex-config")).unwrap();
+        let launched: Value = serde_json::from_str(&launched).unwrap();
+        assert_eq!(launched["skills"], sent);
+    }
+}
+
+#[tokio::test]
 async fn opencode_claims_nothing_about_a_successful_delete_but_that_it_was_acknowledged() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = opencode_configuration("advertised", 16);

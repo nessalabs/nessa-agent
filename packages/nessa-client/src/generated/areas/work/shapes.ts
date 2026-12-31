@@ -22,11 +22,16 @@ export type AreaShapeName =
   | "DefinitionFieldFate"
   | "DefinitionFieldReport"
   | "DefinitionFile"
+  | "DefinitionNumbers"
   | "DefinitionSummary"
+  | "DefinitionTurn"
+  | "DefinitionTurnOutcome"
   | "DefinitionVersion"
   | "DefinitionsConvertResult"
   | "DefinitionsGetResult"
+  | "DefinitionsListNumbersResult"
   | "DefinitionsListResult"
+  | "DefinitionsListTurnsResult"
   | "DefinitionsListVersionsResult"
   | "FolderChangeResult"
   | "FolderPlacement"
@@ -249,16 +254,25 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"field":{"type":["string"],"minLength":1,"maxLength":64},"fate":{"$ref":"DefinitionFieldFate"}},"required":["field","fate"]}',
   DefinitionFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"text":{"type":["string"],"maxLength":55296}},"required":["path","text"]}',
+  DefinitionNumbers:
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"minimum":1,"maximum":1000},"turns":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"finished":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"stopped":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"failed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnsLoaded":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"durationMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnsWithTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"inputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"outputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolCalls":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolFailures":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolDenials":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["version","turns","finished","stopped","failed","turnsLoaded","durationMs","turnsWithTokens","inputTokens","outputTokens","toolCalls","toolFailures","toolDenials","lastAtMs"]}',
   DefinitionSummary:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"description":{"type":["string"],"maxLength":4096},"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","description","latest","inUse","archived","changedAtMs"]}',
+  DefinitionTurn:
+    '{"type":["object"],"additionalProperties":false,"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"version":{"type":["integer"],"minimum":1,"maximum":1000},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"outcome":{"$ref":"DefinitionTurnOutcome"},"error":{"type":["string"],"maxLength":128},"model":{"type":["string"],"maxLength":256},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"durationMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"inputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"outputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolCalls":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolFailures":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolDenials":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"loads":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["number","version","sessionId","turnId","outcome","endedAtMs","durationMs","toolCalls","toolFailures","toolDenials","loads"]}',
+  DefinitionTurnOutcome: '{"type":["string"],"enum":["finished","stopped","failed"]}',
   DefinitionVersion:
     '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"minimum":1,"maximum":1000},"digest":{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"},"note":{"type":["string"],"maxLength":500},"savedBy":{"type":["string"],"maxLength":256},"savedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["version","digest","note","savedBy","savedAtMs"]}',
   DefinitionsConvertResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"maxLength":55296},"fields":{"type":["array"],"maxItems":64,"items":{"$ref":"DefinitionFieldReport"}}},"required":["text","fields"]}',
   DefinitionsGetResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]},"version":{"$ref":"DefinitionVersion"},"files":{"type":["array"],"minItems":1,"maxItems":64,"items":{"$ref":"DefinitionFile"}}},"required":["latest","inUse","archived","version","files"]}',
+  DefinitionsListNumbersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":100,"items":{"$ref":"DefinitionNumbers"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
   DefinitionsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":100,"items":{"$ref":"DefinitionSummary"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
+  DefinitionsListTurnsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"DefinitionTurn"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
   DefinitionsListVersionsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":20,"items":{"$ref":"DefinitionVersion"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
   FolderChangeResult:
@@ -730,6 +744,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "definitions.list": ["DefinitionsListResult"],
   "definitions.get": ["DefinitionsGetResult"],
   "definitions.listVersions": ["DefinitionsListVersionsResult"],
+  "definitions.listNumbers": ["DefinitionsListNumbersResult"],
+  "definitions.listTurns": ["DefinitionsListTurnsResult"],
   "definitions.convert": ["DefinitionsConvertResult"],
   "definitions.save": ["DefinitionChanged"],
   "definitions.setInUse": ["DefinitionChanged"],

@@ -1260,6 +1260,23 @@ pub struct SessionsCreateParams {
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<SessionBase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_with: Option<SessionStart>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionStart {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<SavedVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Vec<SavedVersion>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedVersion {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2100,6 +2117,8 @@ pub struct SessionCommandReceipt {
 pub struct SessionsGetReceiptParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<SessionBase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_with: Option<SessionStart>,
     pub session_id: String,
     pub of_request_id: String,
     pub operation: SessionCommandOperation,

@@ -122,7 +122,7 @@ impl ConversationService {
         self.refuse_hosted_person_work(&made, caller)?;
         self.access().admit(&made, caller)?;
         self.place_in_channel(id, channel.as_ref()).await?;
-        self.pin_reply_style(id, caller, channel.as_ref(), None)
+        self.pin_reply_style(id, caller, channel.as_ref(), None, None)
             .await?;
         let saved = self.inner.metadata.create(made).await?;
         drop(steady);

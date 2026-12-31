@@ -711,7 +711,14 @@ I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
 and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
 and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
 policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,
-and `nessa-server/src/composition/definitions.rs` opens the store.
+and `nessa-server/src/composition/chat_tools.rs` opens the store.
+
+A chat can start with saved versions. `nessa-conversation/src/application/saved_start.rs`
+has the port `SavedStarts`, and `crates/nessa-chat-definitions/src/saved_starts.rs` answers it
+from `nessa-definitions`. The exact versions are kept with the chat's pinned start.
+`skill_tools.rs` beside it is the built-in `nessa-skills` server with `load_skill`, given
+only to chats with skills, and `turn_numbers.rs` reads the spans of such a chat's turns
+and keeps one row for each in `definitions.sqlite3`.
 
 An app's records ([plugin records](../../design/features/gateway/plugin-records.md))
 follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits

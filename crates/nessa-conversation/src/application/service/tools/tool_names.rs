@@ -3,6 +3,7 @@ pub const ASK_OWNER_TOOL: &str = "ask_owner";
 pub const REQUEST_ACCESS_TOOL: &str = "request_access";
 pub const READ_BOOKMARKS_TOOL: &str = "bookmarks.read";
 pub const CHANGE_BOOKMARKS_TOOL: &str = "bookmarks.change";
+pub const LOAD_SKILL_TOOL: &str = "load_skill";
 pub const READ_CHANGES_TOOL: &str = "read_changes";
 pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";

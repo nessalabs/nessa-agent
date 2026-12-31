@@ -1207,6 +1207,22 @@ export interface SessionsCreateParams {
   projectId?: string
   /** Where the session works, from a branch or as the gateway decides. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
   base?: SessionBase
+  /** The caller's own saved agent and skills the session runs on for its whole life. Ignored when the session already exists. */
+  startsWith?: SessionStart
+}
+/** A saved agent, saved skills, or both, from definitions.list. The gateway settles each on one exact version when it creates the session, and the session keeps those whatever is saved or used later. The agent's coding agent, model and effort are taken where the request names none. A skill named here replaces the agent's own skill of that name. Works on Claude and Codex, where the session then loads no skills but these. A person's own requests only: not_allowed for an app, a grant or a share. definition_not_found when one is not saved, has no such version or is put away. definition_not_usable when the coding agent can't be told a saved agent, or the instructions and the list of skills are together over 98304 bytes. */
+export interface SessionStart {
+  /** The saved agent. */
+  agent?: SavedVersion
+  /** Saved skills, each name once. With the agent's own at most 32. */
+  skills?: SavedVersion[]
+}
+/** One saved agent or skill. */
+export interface SavedVersion {
+  /** Its name among the caller's own. */
+  name: string
+  /** Exactly this version. Omitted takes the one in use now. */
+  version?: number
 }
 /** Where a new session works. With ownCopy and no branch the gateway decides: the agent works in a copy of its own from the branch the project's folder is on when that folder is a Git repository with nothing uncommitted, no submodules and at most 50,000 files and 1 GiB, and otherwise, or when the copy can't be made within 30 seconds, in the project's folder. A project's coordinator, and a session in no project, always work in the folder. own_copy_not_made then means only that a copy a try left behind can't be cleared yet. With a branch the session starts from it. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
 export interface SessionBase {
@@ -2084,6 +2100,8 @@ export interface SessionCommandReceipt {
 export interface SessionsGetReceiptParams {
   /** Creation hint: the base the create named. */
   base?: SessionBase
+  /** Creation hint: what the create started the session with. */
+  startsWith?: SessionStart
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */

@@ -1236,10 +1236,10 @@
   },
   {
     "id": "S27",
-    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, who changed what, and the policy's answers)",
+    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, who changed what, the policy's answers, and one row for each finished turn of a chat that started with them)",
     "sites": [
       "crates/nessa-definitions-store/src/lib.rs",
-      "crates/nessa-server/src/composition/definitions.rs"
+      "crates/nessa-server/src/composition/chat_tools.rs"
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
