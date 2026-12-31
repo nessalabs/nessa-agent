@@ -259,6 +259,15 @@ impl CellWorker {
         (renewed, evicted)
     }
 
+    pub fn mark_releasing_epoch(&self, doc: &DocId, expected: LeaseEpoch) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = held.get_mut(doc) {
+            if slot.grant.as_ref().map(DocLeaseGrant::epoch) == Some(expected) {
+                slot.releasing = true;
+            }
+        }
+    }
+
     pub async fn release_room(&self, doc: &DocId) -> Result<(), CellRouteError> {
         self.release_room_inner(doc, None, false).await
     }

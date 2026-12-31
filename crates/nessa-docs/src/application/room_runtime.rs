@@ -164,6 +164,20 @@ impl CheckpointTracker {
     }
 }
 
+struct PendingOpenLease<'a> {
+    runtime: &'a RoomRuntime,
+    doc: &'a DocId,
+    epoch: Option<LeaseEpoch>,
+}
+
+impl Drop for PendingOpenLease<'_> {
+    fn drop(&mut self) {
+        if let (Some(worker), Some(epoch)) = (&self.runtime.worker, self.epoch) {
+            worker.mark_releasing_epoch(self.doc, epoch);
+        }
+    }
+}
+
 pub(super) async fn opened<'a>(
     ports: &DocPorts,
     runtime: &RoomRuntime,
@@ -178,10 +192,19 @@ pub(super) async fn opened<'a>(
         Some(open) => Ok(open),
         None => {
             let epoch = runtime.claim_room(doc).await?;
+            let mut pending = PendingOpenLease {
+                runtime,
+                doc,
+                epoch,
+            };
             match Session::open(ports, runtime, doc, epoch).await {
-                Ok(open) => Ok(session.insert(open)),
+                Ok(open) => {
+                    pending.epoch = None;
+                    Ok(session.insert(open))
+                }
                 Err(refusal) => {
                     runtime.release_room_epoch(doc, epoch).await;
+                    pending.epoch = None;
                     if refusal == DocRefusal::NotFound {
                         forget(ports, doc, slot).await?;
                     }

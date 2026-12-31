@@ -557,3 +557,121 @@ async fn queued_release_retry_does_not_release_concurrently_reclaimed_same_epoch
     assert_eq!(worker.held_count(), 1);
     assert_eq!(worker.verify_held(&doc).await, Ok(epoch));
 }
+
+struct PausedVersions {
+    inner: MemoryVersions,
+    pause_newest: AtomicBool,
+    newest_entered: tokio::sync::Notify,
+    allow_newest: tokio::sync::Notify,
+}
+
+#[async_trait]
+impl DocVersions for PausedVersions {
+    async fn newest(
+        &self,
+        doc: &DocId,
+    ) -> Result<nessa_docs::application::NewestVersion, nessa_docs::application::VersionRefusal>
+    {
+        if self.pause_newest.swap(false, Ordering::SeqCst) {
+            self.newest_entered.notify_one();
+            self.allow_newest.notified().await;
+        }
+        self.inner.newest(doc).await
+    }
+
+    async fn left(
+        &self,
+        doc: &DocId,
+    ) -> Result<nessa_docs::application::VersionsLeft, nessa_docs::application::VersionRefusal>
+    {
+        self.inner.left(doc).await
+    }
+
+    async fn has_thread(
+        &self,
+        doc: &DocId,
+        thread: &nessa_docs::domain::ThreadId,
+    ) -> Result<bool, nessa_docs::application::VersionRefusal> {
+        self.inner.has_thread(doc, thread).await
+    }
+
+    async fn record(
+        &self,
+        doc: &DocId,
+        version: nessa_docs::application::NewVersion,
+    ) -> Result<u32, nessa_docs::application::VersionRefusal> {
+        self.inner.record(doc, version).await
+    }
+}
+
+#[tokio::test]
+async fn cancelled_room_open_marks_lease_releasing_and_releases_on_renew() {
+    let doc = DocId::new("doc-cancel-open");
+    let ana = PersonId::new("ana");
+    let log = Arc::new(MemoryDocLog::default());
+    let inner_versions = MemoryVersions::new(200);
+    inner_versions.publish(&doc, "seed");
+    let versions = Arc::new(PausedVersions {
+        inner: inner_versions,
+        pause_newest: AtomicBool::new(true),
+        newest_entered: tokio::sync::Notify::new(),
+        allow_newest: tokio::sync::Notify::new(),
+    });
+    let access = Arc::new(MemoryAccess::default());
+    access.allow(&doc, &ana, Some(AccessAsk::Write));
+    let clock = Arc::new(ManualClock::default());
+    let leases = Arc::new(MemoryDocLeases::new());
+
+    let worker_a = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-a").unwrap(),
+            0,
+            1,
+            10_000,
+            leases.clone(),
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+    let worker_b = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-b").unwrap(),
+            0,
+            1,
+            10_000,
+            leases,
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+
+    let docs_a = Arc::new(
+        LiveDocs::new(DocPorts {
+            merge: Arc::new(YrsMerge),
+            log,
+            versions: versions.clone(),
+            access,
+            clock,
+            document_bytes: 1024 * 1024,
+        })
+        .with_cell_worker(worker_a.clone()),
+    );
+
+    let join_docs = docs_a.clone();
+    let join_doc = doc.clone();
+    let join_task =
+        tokio::spawn(async move { join_docs.join(&join_doc, caller("ana"), None).await });
+
+    versions.newest_entered.notified().await;
+    assert_eq!(worker_a.held_count(), 1);
+
+    join_task.abort();
+    let _ = join_task.await;
+    assert_eq!(worker_a.held_count(), 0);
+
+    let (renewed, evicted) = worker_a.renew_all_with_epochs().await;
+    assert_eq!(renewed, 0);
+    assert!(evicted.is_empty());
+
+    assert!(worker_b.claim_room(&doc).await.is_ok());
+}
