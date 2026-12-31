@@ -43,6 +43,15 @@ Saurav (2026-12-19):
   `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager moving it) does
   not count as lost. The list's area is
   estimated from that frame.
+- macOS decides which app a permission is for, and it is Nessa for all of them
+  as long as Nessa started Nessa Panel. Screen Recording and the microphone go
+  to the app that holds the panel, Nessa.app. Accessibility goes to the
+  process responsible for the panel: the Nessa that started it, while that one
+  runs, and only when no other process started that Nessa. Read from `tccd`'s log on
+  macOS 26.6 (Saurav's Mac, 2026-12-30), and from an experiment there with
+  throwaway processes.
+- System Settings can lose a drop while it reloads its list, as it does after
+  an entry is cleared. macOS then never ends the drag and refuses the next one.
 - Showing a guide window must not bring Nessa forward: under Stage Manager
   that swaps the stage and pushes Settings aside mid-drag.
 
@@ -64,7 +73,7 @@ Saurav (2026-12-19):
   Checked by `spec_permgrant_006_off_macos_opening_does_nothing`, `permissions.test.ts` ("offers nothing off macOS") and `permission-grant-rows.test.tsx` ("shows nothing where the host wires no grants").
 - **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, how it is allowed, its name and its granted sentence. The host reads the id, list, check, timing and way of allowing; the page reads the id, timing and words. Adding a permission is one entry, plus one native check only when no existing check fits. The host refuses a duplicate id, a pane that is not a `Privacy_` list an unknown check, timing or way of allowing; the page refuses an entry without its timing or words.
   Checked by the `spec_permgrant_007_*` tests and the catalog tests in `permission-grant.test.ts`.
-- **PERMGRANT-008**: When the person presses Allow and macOS says no, Nessa first clears its own entry for that permission, so one left by an earlier install cannot stand in the way. It does so once per permission in each run of the app, and never for a permission macOS says is allowed. Screen Recording switched on by hand reads as refused until the app reopens, so pressing Allow for the first time after that clears it, and the guide asks for the drag. When clearing fails the guide opens all the same, and the failure is logged. Only the asking app's own entry, for that one permission, is touched.
+- **PERMGRANT-008**: When the person presses Allow and macOS says no, Nessa first clears its own entry for that permission, so one left by an earlier install cannot stand in the way. It does so once per permission in each run of the app, and never for a permission macOS says is allowed. Screen Recording switched on by hand reads as refused until the app reopens, so pressing Allow for the first time after that clears it, and the guide asks for the drag. For a permission given by dragging, System Settings is closed before that, so it comes back with a list that is ready for the drop. When clearing fails the guide opens all the same, and the failure is logged. Only Nessa's entry, and one Nessa Panel was given before PERMGRANT-013, are touched, for that one permission. Nessa Panel, the app that asks today, is the only one that clears, so two apps never clear the one entry they share.
   Checked by the `spec_permgrant_008_*` tests.
 - **PERMGRANT-009**: The catalog says how a permission is allowed. One allowed by a prompt closes any open guide and asks through macOS's own prompt; when macOS will not ask again, its list in System Settings opens instead.
   Checked by the `spec_permgrant_009_*` tests.
@@ -72,9 +81,13 @@ Saurav (2026-12-19):
   Checked by `spec_permgrant_010_what_counts_after_reopening_says_so_once_added`.
 - **PERMGRANT-011**: Clearing an entry and waiting on macOS's prompt take time. A request that a newer Allow or a close overtook in that time opens no guide, no prompt and no System Settings. A repeated Allow waits for the clearing it overlaps, so a late clearing cannot remove what was just allowed; clearing that takes over 5 s is stopped.
   Checked by the `spec_permgrant_011_*` tests.
+- **PERMGRANT-012**: When the mouse button is up and macOS has not said for about 0.6 s where the icon landed, the card takes the icon back and the target goes. A drop macOS reports after that still counts. When macOS refuses a new drag because the last one never ended, the guide closes System Settings and opens the list again; until then no other drag starts, and a drop reported in the meantime leaves System Settings open.
+  Checked by the `spec_permgrant_012_*` tests.
+- **PERMGRANT-013**: Every permission is asked for Nessa, once, whichever of the two apps asks. The card names and hands over the Nessa.app that holds the asking app. Nessa Panel asks for no Accessibility while it does not count as Nessa (Nessa quit, or did not start it), since no entry could help then, and an open card for it closes.
+  Checked by the `spec_permgrant_013_*` tests. That Nessa starts the panel is [PANELAPP-012](menu-bar-panel-app.md).
 
 ## Verification
 
-- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1378 states, 6 invariants). Six negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all six are caught.
+- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1645 states, 6 invariants). Six negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all six are caught.
 - Look: the `permission-guide` coherence screen (`grant-preview.html`) shows every stage, the drag picture and both target states; `settings-privacy-grants` shows the Settings rows through a fake access port.
 - Tried by hand on Saurav's Mac in a trial build (2026-12-19); not tried on Windows or Linux.

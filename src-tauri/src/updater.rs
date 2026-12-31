@@ -556,8 +556,7 @@ impl Restarter for RestartsTheApp {
             "outcome"
         );
         crate::host_log::flush();
-        crate::review_notices::infrastructure::leave_before_exit(&self.0);
-        self.0.restart();
+        crate::startup::relaunch(&self.0);
     }
 }
 

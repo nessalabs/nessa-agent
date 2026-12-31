@@ -23,18 +23,14 @@ describe("permission guide words", () => {
   })
 
   it("mentions reopening only for a permission that takes effect after relaunch", () => {
-    expect(guideSentence("screen-recording", "dropped", "Nessa Panel")).toContain(
-      "Reopen",
-    )
-    expect(guideSentence("accessibility", "dropped", "Nessa Panel")).not.toContain(
-      "Reopen",
-    )
+    expect(guideSentence("screen-recording", "dropped", "Nessa")).toContain("Reopen")
+    expect(guideSentence("accessibility", "dropped", "Nessa")).not.toContain("Reopen")
   })
 
   it("has one short sentence for every stage", () => {
     for (const permission of PERMISSIONS)
       for (const stage of GUIDE_STAGES) {
-        const sentence = guideSentence(permission, stage, "Nessa Panel")
+        const sentence = guideSentence(permission, stage, "Nessa")
         expect(sentence.length).toBeGreaterThan(0)
         expect(sentence.length).toBeLessThanOrEqual(46)
       }
@@ -42,7 +38,7 @@ describe("permission guide words", () => {
 
   it("names each permission and its granted sentence from the catalog", () => {
     expect(permissionName("screen-recording")).toBe("Screen & System Audio Recording")
-    expect(guideSentence("accessibility", "granted", "Nessa Panel")).toBe(
+    expect(guideSentence("accessibility", "granted", "Nessa")).toBe(
       "Nessa can use Accessibility",
     )
   })

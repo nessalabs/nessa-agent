@@ -37,7 +37,7 @@ const timers = {
 
 const KEEP_PICTURE_MS = 10_000
 
-const source: AskSource = {
+const source: Omit<AskSource, "notSent"> = {
   next: nextAsk,
   picture: async (id) => {
     try {
@@ -49,7 +49,6 @@ const source: AskSource = {
     }
   },
   taken: askTaken,
-  notSent: askNotSent,
 }
 
 function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
@@ -97,7 +96,12 @@ export function startAsks(
     digest,
     session,
   }: Pick<AppDependencies, "attachments" | "conversation" | "digest" | "session">,
+  tellUseAgain: () => void,
 ): AskedPlace {
+  const notSent = () => {
+    tellUseAgain()
+    return askNotSent()
+  }
   let takesClicks: Promise<boolean> | null = null
   const waiting = cardAsks(store)
   const replies = cardReplies(store)
@@ -151,7 +155,7 @@ export function startAsks(
     storage: window.localStorage,
     timers,
   })
-  const asked = sendAsks(source, (ask, picture, handedOver) => {
+  const asked = sendAsks({ ...source, notSent }, (ask, picture, handedOver) => {
     card.newAsk()
     return chat(ask, picture, handedOver)
   })

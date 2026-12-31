@@ -1,43 +1,21 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-pub(crate) fn enclosing_app(executable: &Path) -> Option<PathBuf> {
-    let macos = executable.parent()?;
-    let contents = macos.parent()?;
-    let app = contents.parent()?;
-    let is_bundle = macos.file_name()? == "MacOS"
-        && contents.file_name()? == "Contents"
-        && app.extension()? == "app";
-    is_bundle.then(|| app.to_path_buf())
+pub(crate) fn name_of(bundle: Option<&Path>) -> String {
+    bundle.and_then(Path::file_stem).map_or_else(
+        || "Nessa".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
-    use super::enclosing_app;
-
-    #[test]
-    fn an_executable_inside_an_app_names_the_app() {
-        assert_eq!(
-            enclosing_app(Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa")),
-            Some(PathBuf::from("/Applications/Nessa.app"))
-        );
-    }
+    use super::name_of;
 
     #[test]
-    fn a_development_build_has_no_app_to_drag() {
-        assert_eq!(
-            enclosing_app(Path::new("/work/target/debug/nessa-app")),
-            None
-        );
-    }
-
-    #[test]
-    fn a_lookalike_folder_is_not_a_bundle() {
-        assert_eq!(
-            enclosing_app(Path::new("/tmp/Nessa/Contents/MacOS/Nessa")),
-            None
-        );
-        assert_eq!(enclosing_app(Path::new("Nessa")), None);
+    fn spec_permgrant_013_the_card_names_the_app_it_hands_over() {
+        assert_eq!(name_of(Some(Path::new("/Applications/Nessa.app"))), "Nessa");
+        assert_eq!(name_of(None), "Nessa");
     }
 }

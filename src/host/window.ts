@@ -165,6 +165,11 @@ export async function openNessaApp(): Promise<void> {
   await invokeHost("open_nessa_app")
 }
 
+export async function tellPanelUse(inUse: boolean): Promise<void> {
+  if (!inTauri) return
+  await invokeHost("panel_use_changed", { inUse })
+}
+
 export async function quitNessa(): Promise<void> {
   if (!inTauri) return
   await invokeHost("quit_nessa")

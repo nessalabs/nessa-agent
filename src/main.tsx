@@ -32,6 +32,7 @@ import { useMotionInEffect } from "./desktop/adapters/motion-preference"
 import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
+import { reportPanelUse } from "./composition/panel-use"
 import { BrowserApplication } from "./composition/browser"
 import { pageReads } from "./composition/page-reads"
 import {
@@ -45,6 +46,7 @@ import {
   observeNessaInstall,
   quitNessa,
   openNessaApp,
+  tellPanelUse,
   restartNessa,
   saveFile,
   writeClipboardText,
@@ -158,7 +160,8 @@ async function pagesOf(): Promise<AgentPages | undefined> {
     console.warn("Panel pages: this panel is not watched, so it shows none", error)
     return undefined
   } finally {
-    askedPlace = startAsks(store, dependencies)
+    const tellUseAgain = reportPanelUse(store, edits, tellPanelUse)
+    askedPlace = startAsks(store, dependencies, tellUseAgain)
   }
 }
 

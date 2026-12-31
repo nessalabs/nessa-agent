@@ -1,21 +1,102 @@
 #![allow(clippy::disallowed_types)]
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::app_link::{other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA};
+#[cfg(target_os = "macos")]
+use crate::app_link::Lineage;
+use crate::app_link::{
+    bundle_macos_opens, other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+    OPENED_BY_MACOS,
+};
+
+const OPEN: &str = "/usr/bin/open";
+#[cfg(target_os = "macos")]
+const WAITS: &str = "/bin/cat";
 
 pub struct SpawnedApp {
     own: Option<PathBuf>,
+    role: Role,
 }
 
 impl SpawnedApp {
-    pub fn new(own: Option<PathBuf>) -> Self {
-        Self { own }
+    pub fn new(own: Option<PathBuf>, role: Role) -> Self {
+        Self { own, role }
     }
+}
+
+struct HandedToMacos;
+
+impl LaunchedApp for HandedToMacos {
+    fn running(&self) -> bool {
+        false
+    }
+}
+
+fn open_through_macos(bundle: &Path) -> io::Result<Box<dyn LaunchedApp>> {
+    let output = Command::new(OPEN)
+        .arg("-n")
+        .arg(bundle)
+        .env(OPENED_BY_MACOS, "yes")
+        .stdin(Stdio::null())
+        .output()?;
+    if output.status.success() {
+        Ok(Box::new(HandedToMacos))
+    } else {
+        let said = String::from_utf8_lossy(&output.stderr);
+        Err(io::Error::other(format!(
+            "macOS did not open it ({}): {}",
+            output.status,
+            said.trim()
+        )))
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn lineage() -> Lineage {
+    let own = std::process::id();
+    Lineage {
+        own,
+        parent: std::os::unix::process::parent_id(),
+        responsible: responsible_for(own),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn macos_counts_children_as_own() -> io::Result<bool> {
+    let mut child = Command::new(WAITS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let responsible = responsible_for(child.id());
+    drop(child.stdin.take());
+    child.wait()?;
+    Ok(responsible.is_none_or(|responsible| responsible == std::process::id()))
+}
+
+#[cfg(target_os = "macos")]
+fn responsible_for(process: u32) -> Option<u32> {
+    type ResponsibleFor = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
+    let found = unsafe {
+        libc::dlsym(
+            libc::RTLD_DEFAULT,
+            c"responsibility_get_pid_responsible_for_pid".as_ptr(),
+        )
+    };
+    if found.is_null() {
+        tracing::warn!(target: "nessa.launch", "macOS does not say which app answers for a process");
+        return None;
+    }
+    let responsible_for =
+        unsafe { std::mem::transmute::<*mut libc::c_void, ResponsibleFor>(found) };
+    let process = libc::pid_t::try_from(process).ok()?;
+    u32::try_from(unsafe { responsible_for(process) })
+        .ok()
+        .filter(|responsible| *responsible > 0)
 }
 
 struct SpawnedProcess {
@@ -30,7 +111,11 @@ impl LaunchedApp for SpawnedProcess {
 
 impl AppLauncher for SpawnedApp {
     fn executable(&self, to: Role) -> Option<PathBuf> {
-        let candidates = other_executables(self.own.as_deref()?, to);
+        let own = self.own.as_deref()?;
+        let candidates = match (to, self.role) {
+            (Role::Nessa, Role::Nessa) => return Some(own.to_path_buf()),
+            _ => other_executables(own, to),
+        };
         candidates
             .iter()
             .find(|candidate| candidate.is_file())
@@ -48,6 +133,9 @@ impl AppLauncher for SpawnedApp {
                     "the other Nessa app is not installed",
                 )
             })?;
+        if let Some(bundle) = bundle_macos_opens(&executable, to) {
+            return open_through_macos(&bundle);
+        }
         let mut command = Command::new(executable);
         if to == Role::Panel {
             command.arg(LAUNCHED_BY_NESSA);
@@ -78,7 +166,7 @@ mod tests {
     async fn a_launched_app_is_running_until_its_process_ends() {
         let root = tempfile::tempdir().unwrap();
         let own = root.path().join("nessa-app");
-        let launcher = SpawnedApp::new(Some(own));
+        let launcher = SpawnedApp::new(Some(own), Role::Nessa);
         let panel = launcher.executable(Role::Panel).unwrap();
         std::fs::create_dir_all(panel.parent().unwrap()).unwrap();
         let script = "#!/bin/sh\nwhile [ ! -e \"$0.end\" ]; do sleep 0.05; done\n";

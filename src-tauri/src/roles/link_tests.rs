@@ -7,13 +7,13 @@ use std::time::Duration;
 use tokio::io::BufReader;
 use tokio::sync::mpsc;
 
-use super::nessa_side::{NessaHost, NessaLink, Reach};
+use super::nessa_side::{NessaHost, NessaLink, Reach, Replacing};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
     proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkFiles,
     LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer, PanelAsk, Peer,
-    Proof, Role, ToNessa, ToPanel, TrayRect, Welcome,
+    Proof, RelaunchWhy, Role, StartedBy, ToNessa, ToPanel, TrayRect, Welcome,
 };
 use crate::updater::Downloaded;
 
@@ -80,9 +80,8 @@ struct Network {
 }
 
 fn pair() -> (LinkStream, LinkStream) {
-    let (near, far) = tokio::io::duplex(64 * 1024);
-    let (near_reader, near_writer) = tokio::io::split(near);
-    let (far_reader, far_writer) = tokio::io::split(far);
+    let (near_reader, far_writer) = tokio::io::duplex(64 * 1024);
+    let (far_reader, near_writer) = tokio::io::duplex(64 * 1024);
     (
         LinkStream {
             reader: Box::new(BufReader::new(near_reader)),
@@ -184,6 +183,12 @@ struct Panel {
     asked: Mutex<Vec<(u64, u64, PanelAsk)>>,
     failed: Mutex<Vec<String>>,
     left: AtomicBool,
+    restarted: AtomicBool,
+    showing: AtomicBool,
+    started_by: AtomicU32,
+    asking: AtomicBool,
+    asks_once: AtomicBool,
+    shows: AtomicU32,
 }
 
 impl PanelHost for Panel {
@@ -192,6 +197,9 @@ impl PanelHost for Panel {
     }
 
     fn asked(&self, generation: u64, id: u64, ask: PanelAsk) {
+        if ask == PanelAsk::Show {
+            self.shows.fetch_add(1, Ordering::SeqCst);
+        }
         self.asked.lock().unwrap().push((generation, id, ask));
     }
 
@@ -204,8 +212,32 @@ impl PanelHost for Panel {
     fn leave(&self) {
         self.left.store(true, Ordering::SeqCst);
     }
+
+    fn start_itself_again(&self) {
+        self.restarted.store(true, Ordering::SeqCst);
+    }
+
+    fn is_showing(&self) -> bool {
+        self.showing.load(Ordering::SeqCst)
+    }
+
+    fn is_asking(&self) -> bool {
+        self.asks_once.swap(false, Ordering::SeqCst) || self.asking.load(Ordering::SeqCst)
+    }
+
+    fn started_by(&self) -> StartedBy {
+        match self.started_by.load(Ordering::SeqCst) {
+            0 => StartedBy::Anyone,
+            process => StartedBy::Process(process),
+        }
+    }
 }
 
+const REOPEN: ToNessa = ToNessa::Relaunch {
+    why: RelaunchWhy::PersonAsked,
+    showing: false,
+};
+const NESSA: u32 = 5;
 const HOME: &str = "main";
 
 struct World {
@@ -246,6 +278,7 @@ impl World {
                 version: version.to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session: 1,
+                process: NESSA,
             },
         );
         (link, host)
@@ -416,6 +449,266 @@ async fn a_panel_replaced_on_disk_leaves_and_the_new_build_links() {
 }
 
 #[tokio::test]
+async fn spec_panelapp_012_a_replaced_panel_that_was_showing_is_shown_again() {
+    let world = Arc::new(World::new());
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    let launched = launch_answering_panels(&world);
+
+    let showing = ToNessa::Relaunch {
+        why: RelaunchWhy::NessaDidNotStartIt,
+        showing: true,
+    };
+    write_line(&mut stream.writer, &showing).await.unwrap();
+    let _: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    let told: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert!(matches!(told, ToPanel::Leave { .. }));
+    drop(accepted);
+    drop(stream);
+
+    eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+    let shown = launched.lock().unwrap()[0].1.clone();
+    eventually(|| shown.shows.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_in_use_stays_linked_until_it_is_free() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    host.asking.store(true, Ordering::SeqCst);
+    panel.use_changed(true);
+    world.listening().await;
+    answer_tray_asks(panel.clone(), host.clone());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let answer = nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await;
+    assert!(answer.is_ok(), "{answer:?}");
+    panel.use_changed(false);
+    nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+    assert!(!host.left.load(Ordering::SeqCst), "keys are still held");
+
+    host.asking.store(false, Ordering::SeqCst);
+    panel.start_again_when_free();
+    eventually(|| host.left.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_an_older_link_does_not_replace_the_panel_on_a_newer_one() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut older = accepted.recv().await.unwrap();
+    act_as_panel(&mut older).await;
+    let LinkStream { reader, mut writer } = older;
+    drop(reader);
+    let mut newer = nessa_timer::clock::timeout(WAIT, async {
+        loop {
+            nessa.publish();
+            nessa_timer::clock::sleep(Duration::from_millis(10)).await;
+            if let Ok(stream) = accepted.try_recv() {
+                return stream;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    act_as_panel(&mut newer).await;
+    let _: ToPanel = read_line(&mut newer.reader).await.unwrap().unwrap();
+
+    write_line(&mut writer, &REOPEN).await.unwrap();
+    nessa_timer::clock::sleep(Duration::from_millis(100)).await;
+    nessa.publish();
+    let told: ToPanel = read_line(&mut newer.reader).await.unwrap().unwrap();
+    assert!(matches!(told, ToPanel::State { .. }), "{told:?}");
+    drop((newer, writer, accepted));
+    nessa_timer::clock::sleep(Duration::from_millis(100)).await;
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_replacement_asked_for_while_linking_is_not_forgotten() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    write_line(&mut stream.writer, &REOPEN).await.unwrap();
+    drop(accepted);
+    drop(stream);
+
+    eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_reopen_nessa_never_answers_is_done_by_the_panel() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    eventually(|| panel.relaunch()).await;
+    assert!(!host.restarted.load(Ordering::SeqCst));
+
+    drop(nessa);
+    eventually(|| host.restarted.load(Ordering::SeqCst)).await;
+    assert!(!host.left.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_an_older_link_that_ends_leaves_a_reopen_to_nessa() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut older = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut older.reader).await.unwrap().unwrap();
+    eventually(|| panel.tell(ToNessa::Stays)).await;
+    let mut newer = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut newer.reader).await.unwrap().unwrap();
+    nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+    assert!(panel.relaunch());
+    let asked: ToNessa = read_line(&mut newer.reader).await.unwrap().unwrap();
+    assert_eq!(asked, REOPEN);
+
+    drop(older);
+    nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+    assert!(!host.restarted.load(Ordering::SeqCst));
+    drop(newer);
+    eventually(|| host.restarted.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_free_again_while_it_is_told_to_leave_asks_again() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    let _: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+
+    host.asks_once.store(true, Ordering::SeqCst);
+    let leave = ToPanel::Leave {
+        why: RelaunchWhy::NessaDidNotStartIt,
+    };
+    write_line(&mut nessa.writer, &leave).await.unwrap();
+    let told: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert_eq!(told, ToNessa::Stays);
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+    drop(panel);
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_used_again_before_it_leaves_stays_and_asks_later() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    let leave = ToPanel::Leave {
+        why: RelaunchWhy::NessaDidNotStartIt,
+    };
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+
+    panel.use_changed(true);
+    write_line(&mut nessa.writer, &leave).await.unwrap();
+    let told: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert_eq!(told, ToNessa::Stays);
+    assert!(!host.left.load(Ordering::SeqCst));
+
+    panel.use_changed(false);
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+    write_line(&mut nessa.writer, &leave).await.unwrap();
+    eventually(|| host.left.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_stays_when_the_app_on_disk_was_replaced() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    panel.use_changed(true);
+    world.listening().await;
+    answer_tray_asks(panel.clone(), host.clone());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let ask = || nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT);
+    assert!(ask().await.is_ok());
+
+    world.files.before_update.store(true, Ordering::SeqCst);
+    panel.use_changed(false);
+
+    assert!(ask().await.is_ok());
+    assert!(!host.left.load(Ordering::SeqCst));
+}
+
+#[test]
+fn spec_panelapp_012_a_replacement_that_does_not_start_is_tried_a_few_times_and_still_shows() {
+    let mut replacing = Some(Replacing::asked(None, true));
+    replacing = Some(Replacing::asked(replacing, false));
+    let mut tries = 0;
+    while let Some(now) = replacing {
+        assert!(now.was_showing);
+        tries += 1;
+        replacing = now.after_a_failed_try();
+    }
+    assert_eq!(tries, 3);
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_quit_after_a_replacement_that_did_not_link_stays_quit() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    write_line(&mut stream.writer, &REOPEN).await.unwrap();
+    drop(stream);
+
+    let mut other = accepted.recv().await.unwrap();
+    welcome_as_panel(&mut other, Welcome::OtherVersion).await;
+    drop(other);
+    world.files.link.lock().unwrap().take();
+    nessa_timer::clock::sleep(Duration::from_millis(2_500)).await;
+
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_that_asks_to_reopen_is_started_by_nessa() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    let first: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert!(matches!(first, ToPanel::State { .. }));
+
+    write_line(&mut stream.writer, &REOPEN).await.unwrap();
+    let told: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert!(matches!(told, ToPanel::Leave { .. }));
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
+    drop(accepted);
+    drop(stream);
+
+    eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
 async fn spec_gwhome_005_a_panel_left_by_a_run_of_another_home_is_replaced() {
     let world = Arc::new(World::new());
     let (_old, old_host) = world.panel_of(ON_DISK, "other");
@@ -515,6 +808,10 @@ async fn a_failed_handshake_is_retried_and_a_dropped_link_fails_its_ask_then_rel
 }
 
 async fn act_as_panel(stream: &mut LinkStream) -> Hello {
+    welcome_as_panel(stream, Welcome::Accepted).await
+}
+
+async fn welcome_as_panel(stream: &mut LinkStream, welcome: Welcome) -> Hello {
     let hello: Hello = read_line(&mut stream.reader).await.unwrap().unwrap();
     write_line(
         &mut stream.writer,
@@ -527,9 +824,7 @@ async fn act_as_panel(stream: &mut LinkStream) -> Hello {
     .unwrap();
     let offered: Proof = read_line(&mut stream.reader).await.unwrap().unwrap();
     assert!(proven("raw", Role::Nessa, "panel-nonce", &offered.proof));
-    write_line(&mut stream.writer, &Welcome::Accepted)
-        .await
-        .unwrap();
+    write_line(&mut stream.writer, &welcome).await.unwrap();
     hello
 }
 
@@ -545,6 +840,7 @@ async fn raw_hello(world: &World, token: &str, session: u64) -> LinkStream {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session,
+                process: NESSA,
             },
         },
     )
@@ -773,6 +1069,7 @@ async fn the_panel_proves_itself_for_the_nonce_it_was_given() {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session: 1,
+                process: NESSA,
             },
         },
     )

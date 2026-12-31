@@ -86,37 +86,36 @@ fn service(permission: Permission) -> &'static str {
 }
 
 pub(crate) struct Records {
-    identifier: Option<String>,
+    identifiers: Vec<String>,
 }
 
 impl Records {
-    pub(crate) fn new(identifier: Option<String>) -> Self {
-        Self { identifier }
+    pub(crate) fn new(identifiers: Vec<String>) -> Self {
+        Self { identifiers }
     }
 }
 
 impl SystemRecords for Records {
     fn forget(&self, permission: Permission) {
-        let Some(identifier) = &self.identifier else {
-            return;
-        };
-        let cleared = Command::new(TCCUTIL)
-            .args(["reset", service(permission), identifier])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| error.to_string())
-            .and_then(finish);
-        let Err(failure) = cleared else {
-            return;
-        };
-        tracing::warn!(
-            target: "nessa.permission_grant",
-            permission = permission.id(),
-            %failure,
-            "could not clear the old entry; the person may have to switch it off and on"
-        );
+        for identifier in &self.identifiers {
+            let cleared = Command::new(TCCUTIL)
+                .args(["reset", service(permission), identifier])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|error| error.to_string())
+                .and_then(finish);
+            if let Err(failure) = cleared {
+                tracing::warn!(
+                    target: "nessa.permission_grant",
+                    permission = permission.id(),
+                    %identifier,
+                    %failure,
+                    "could not clear the old entry; the person may have to switch it off and on"
+                );
+            }
+        }
     }
 
     fn prompt(&self, permission: Permission) -> Prompted {

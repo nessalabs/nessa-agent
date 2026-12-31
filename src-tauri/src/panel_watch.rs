@@ -56,6 +56,10 @@ pub fn toggled(app: &AppHandle) -> Option<bool> {
     app.try_state::<PanelWatch>()?.change(Standing::toggled)
 }
 
+pub fn will_show(app: &AppHandle) -> Option<bool> {
+    app.try_state::<PanelWatch>()?.change(|standing| standing)
+}
+
 pub fn summoned(app: &AppHandle) -> bool {
     app.try_state::<PanelWatch>()
         .is_some_and(|state| state.change(Standing::summoned).is_some())

@@ -75,6 +75,7 @@ fn alphabet() -> Vec<Event> {
             events.push(Event::SettingsSeen { attempt, window });
         }
         events.push(Event::DragBegan { attempt });
+        events.push(Event::LetGo { attempt });
         for at in [ON_LIST, OFF_LIST] {
             events.push(Event::DragMoved { attempt, at });
         }
@@ -122,6 +123,7 @@ fn event_attempt(event: Event) -> Option<Attempt> {
         Event::SettingsSeen { attempt, .. }
         | Event::DragBegan { attempt }
         | Event::DragMoved { attempt, .. }
+        | Event::LetGo { attempt }
         | Event::DragEnded { attempt, .. }
         | Event::Probed { attempt, .. }
         | Event::Settle { attempt } => Some(attempt),
@@ -324,6 +326,28 @@ fn spec_permgrant_003_drop_hands_over_to_macos_and_leaves() {
     ]);
     let (reopened, _) = run(&reopening);
     assert!(matches!(reopened.guide(), Guide::Guiding(_)));
+}
+
+#[test]
+fn spec_permgrant_012_letting_go_rests_until_macos_says_where_it_landed() {
+    let mut events = drag_onto_list(samples::SCREEN_RECORDING);
+    events.push(Event::LetGo {
+        attempt: attempt(1),
+    });
+    let (let_go, effects) = run(&events);
+    assert_eq!(hand(let_go), Some(Hand::Resting));
+    assert!(effects.is_empty());
+    for (accepted_at, expected) in [
+        (Some(ON_LIST), Hand::Dropped),
+        (Some(OFF_LIST), Hand::Resting),
+        (None, Hand::Resting),
+    ] {
+        let (ended, _) = let_go.apply(Event::DragEnded {
+            attempt: attempt(1),
+            accepted_at,
+        });
+        assert_eq!(hand(ended), Some(expected));
+    }
 }
 
 #[test]

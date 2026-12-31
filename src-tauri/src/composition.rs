@@ -463,6 +463,7 @@ impl HostComposition {
                 permission_grants: crate::permission_grant::infrastructure::assemble(
                     app,
                     std::env::current_exe().ok().as_deref(),
+                    role,
                 ),
                 linger,
             },

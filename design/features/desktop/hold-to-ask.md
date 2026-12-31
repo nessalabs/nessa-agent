@@ -23,8 +23,9 @@ Sources:
 
 - macOS only. The system tells which modifier keys are down and counts key
   presses; neither says which key was typed.
-- macOS asks once to let Nessa Panel record the screen and once for the
-  microphone. The permissions belong to Nessa Panel, not to Nessa.
+- macOS asks once to let Nessa record the screen and once for the
+  microphone. Nessa Panel uses Nessa's entry
+  ([PERMGRANT-013](../host/permission-grant.md)).
 - While VoiceOver is on, Control and Option are its own keys, so holding those
   two asks nothing then. Another choice still works.
 - The keys count as held after 200 ms. A shortcut that uses both of them and a

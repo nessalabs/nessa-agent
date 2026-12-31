@@ -8,7 +8,8 @@ import {
   textContent,
   type UserTurn,
 } from "../model"
-import { heldWork, readHeldWork, restoreHeldWork } from "./held-work"
+import { heldWork, readHeldWork, restoreHeldWork, wouldLoseWork } from "./held-work"
+import type { MessageEdit } from "../model/message-edit"
 import { emptyLocalTabs, type LocalTabs } from "./local-tabs"
 
 const server = "0b8f1c2e-1111-4a4a-8b8b-000000000001"
@@ -200,4 +201,22 @@ it("puts late words beside what the person has begun since (PANELWATCH-002)", ()
 it("starts plainly when the copy cannot be read", () => {
   for (const text of ["", "{", "null", "[]", '{"chats":[]}'])
     expect(readHeldWork(text)).toBeUndefined()
+})
+
+it("[PANELAPP-012|test|words-not-sent-are-kept] says what only the page holds would be lost", () => {
+  const chat = conversation("c1")
+  const holds = (...conversations: LocalTabs["conversations"]) =>
+    wouldLoseWork({ ...emptyLocalTabs(), conversations }, [])
+  const settled = {
+    ...chat,
+    serverConversationId: server,
+    turns: [sent("a", "accepted")],
+  }
+  expect(holds(chat, settled)).toBe(false)
+  expect(holds(chat, { ...chat, draft: textContent("Half a th") })).toBe(true)
+  for (const receipt of ["sending", "unknown", "failed"] as const)
+    expect(holds({ ...chat, turns: [sent("a", receipt)] })).toBe(true)
+  expect(holds({ ...chat, phase: "starting", pending: "hello" })).toBe(true)
+  const edit = { text: "Better" } as unknown as MessageEdit
+  expect(wouldLoseWork(emptyLocalTabs(), [["view", edit]])).toBe(true)
 })

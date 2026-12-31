@@ -162,6 +162,7 @@ export {
   onSetupRecorded,
   quitNessa,
   openNessaApp,
+  tellPanelUse,
   retrySetupRecord,
   retryGatewayStartup,
   saveAgentApiKey,

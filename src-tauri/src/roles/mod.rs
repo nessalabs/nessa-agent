@@ -13,8 +13,8 @@ pub use nessa_side::{NessaHost, NessaLink};
 pub use panel_side::{PanelHost, PanelLink};
 
 use crate::app_link::{
-    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa, ToPanel,
-    TrayRect,
+    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, StartedBy, ToNessa,
+    ToPanel, TrayRect,
 };
 use crate::composition::{GatewayDeps, HostComposition, ShellDeps};
 use crate::host::GatewayStartup;
@@ -84,6 +84,38 @@ impl PanelHost for TauriPanel {
     fn leave(&self) {
         self.0.exit(0);
     }
+
+    fn start_itself_again(&self) {
+        crate::startup::relaunch(&self.0);
+    }
+
+    fn is_showing(&self) -> bool {
+        crate::panel_watch::will_show(&self.0).unwrap_or_else(|| {
+            self.0
+                .get_webview_window(panel::MAIN_WINDOW)
+                .is_some_and(|window| window.is_visible().unwrap_or(false))
+        })
+    }
+
+    fn is_asking(&self) -> bool {
+        self.0
+            .try_state::<crate::ask::infrastructure::AskDeps>()
+            .is_some_and(|ask| ask.asks.is_busy())
+    }
+
+    fn started_by(&self) -> StartedBy {
+        started_by()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn started_by() -> StartedBy {
+    StartedBy::Process(std::os::unix::process::parent_id())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn started_by() -> StartedBy {
+    StartedBy::Anyone
 }
 
 pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings, links: Links) {
@@ -110,6 +142,7 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings,
         version: app.package_info().version.to_string(),
         gateway_home: deps.gateway.gateway_home.as_deref().map(str::to_owned),
         session,
+        process: std::process::id(),
     };
     app.manage(NessaLink::new(
         links.ports,
@@ -329,7 +362,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
                 .and_then(|deps| deps.gateway.clone());
             tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
         }
-        ToNessa::Answer { .. } => {}
+        ToNessa::Relaunch { .. } | ToNessa::Stays | ToNessa::Answer { .. } => {}
     }
 }
 
@@ -402,6 +435,24 @@ pub fn tell_nessa(app: &AppHandle, message: ToNessa) {
     if let Some(link) = app.try_state::<PanelLink>() {
         link.tell(message);
     }
+}
+
+pub fn relaunched_by_nessa(app: &AppHandle) -> bool {
+    cfg!(target_os = "macos")
+        && app
+            .try_state::<PanelLink>()
+            .is_some_and(|link| link.relaunch())
+}
+
+pub fn ask_ended(app: &AppHandle) {
+    if let Some(link) = app.try_state::<PanelLink>() {
+        link.start_again_when_free();
+    }
+}
+
+#[tauri::command]
+pub fn panel_use_changed(link: tauri::State<'_, PanelLink>, in_use: bool) {
+    link.use_changed(in_use);
 }
 
 #[tauri::command]

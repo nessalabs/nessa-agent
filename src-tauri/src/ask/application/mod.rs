@@ -135,6 +135,11 @@ impl Asks {
         self.desk().keys
     }
 
+    pub fn is_busy(&self) -> bool {
+        let desk = self.desk();
+        desk.open.is_some() || !desk.waiting.is_empty()
+    }
+
     pub fn is_open(&self) -> bool {
         self.desk().open.is_some()
     }
@@ -280,6 +285,13 @@ impl Asks {
             Some(picture) => picture.await,
             None => Err(NoPicture::Failed),
         }
+    }
+
+    pub fn is_waiting(&self, id: u64) -> bool {
+        self.desk()
+            .waiting
+            .iter()
+            .any(|waiting| waiting.asked.id == id)
     }
 
     pub fn taken(&self, id: u64) {

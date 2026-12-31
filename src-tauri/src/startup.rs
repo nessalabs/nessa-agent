@@ -3,6 +3,7 @@ use crate::host;
 use crate::platform::{InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION};
 #[cfg(target_os = "macos")]
 use install::{FileInstallReceipt, InstallOffer, ReceiptCheckpoint, ReceiptFailure};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, io};
 #[cfg(target_os = "macos")]
 use std::{path::Path, sync::Arc};
@@ -197,8 +198,78 @@ pub fn restart_nessa(app: AppHandle) {
         "outcome"
     );
     crate::host_log::flush();
-    crate::review_notices::infrastructure::leave_before_exit(&app);
-    app.restart();
+    if !crate::roles::relaunched_by_nessa(&app) {
+        relaunch(&app);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn opens_again_through_macos(
+    launcher: &dyn crate::app_link::AppLauncher,
+    macos_counts_children_as_own: impl FnOnce() -> std::io::Result<bool>,
+) -> bool {
+    use crate::app_link::{opens_again, Role};
+    use std::io::IsTerminal;
+
+    let answers_for_children = macos_counts_children_as_own().unwrap_or_else(|error| {
+        tracing::warn!(target: "nessa.launch", %error, "could not tell what macOS counts as Nessa");
+        true
+    });
+    let is_first_try = std::env::var_os(crate::app_link::OPENED_BY_MACOS).is_none();
+    std::env::remove_var(crate::app_link::OPENED_BY_MACOS);
+    if !opens_again(
+        answers_for_children,
+        is_first_try,
+        std::io::stdin().is_terminal(),
+    ) {
+        return false;
+    }
+    match launcher.launch(Role::Nessa) {
+        Ok(_) => {
+            tracing::info!(
+                target: "nessa.launch",
+                "macOS would not count Nessa Panel as Nessa; opening Nessa again through macOS"
+            );
+            true
+        }
+        Err(error) => {
+            tracing::warn!(
+                target: "nessa.launch",
+                %error,
+                "Nessa could not open again through macOS and goes on"
+            );
+            false
+        }
+    }
+}
+
+pub struct Relaunch {
+    through_macos: bool,
+    is_asked: AtomicBool,
+}
+
+impl Relaunch {
+    pub fn new(through_macos: bool) -> Self {
+        Self {
+            through_macos,
+            is_asked: AtomicBool::new(false),
+        }
+    }
+
+    pub fn is_asked(&self) -> bool {
+        self.is_asked.load(Ordering::SeqCst)
+    }
+}
+
+pub fn relaunch(app: &AppHandle) {
+    crate::review_notices::infrastructure::leave_before_exit(app);
+    match app.try_state::<Relaunch>() {
+        Some(relaunch) if relaunch.through_macos => {
+            relaunch.is_asked.store(true, Ordering::SeqCst);
+            app.exit(0);
+        }
+        Some(_) | None => app.restart(),
+    }
 }
 
 #[tauri::command]

@@ -30,13 +30,13 @@ export function askNotice(problem: DictationProblem, isSent: boolean): AskNotice
       }
     case "microphone-refused":
       return {
-        title: "Nessa Panel can’t use the microphone",
+        title: "Nessa can’t use the microphone",
         body: "Allow it in System Settings › Privacy & Security › Microphone.",
       }
     case "microphone-unanswered":
       return {
         title: "The microphone didn’t answer",
-        body: "Allow Nessa Panel to use it, then hold the keys again.",
+        body: "Allow Nessa to use it, then hold the keys again.",
       }
     case "microphone-unreadable":
       return { title: "Nessa can’t hear the microphone", body: "Hold the keys again." }
