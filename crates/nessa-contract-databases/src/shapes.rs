@@ -29,6 +29,18 @@ pub enum DatabaseErrorCode {
     DatabaseQuestionReplaced,
     #[serde(rename = "databases_busy")]
     DatabasesBusy,
+    #[serde(rename = "session_is_working")]
+    SessionIsWorking,
+    #[serde(rename = "database_copy_not_found")]
+    DatabaseCopyNotFound,
+    #[serde(rename = "database_not_ignored")]
+    DatabaseNotIgnored,
+    #[serde(rename = "database_in_use")]
+    DatabaseInUse,
+    #[serde(rename = "database_too_large")]
+    DatabaseTooLarge,
+    #[serde(rename = "database_no_room")]
+    DatabaseNoRoom,
 }
 impl DatabaseErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -46,6 +58,12 @@ impl DatabaseErrorCode {
             Self::DatabaseNotAnswered => "database_not_answered",
             Self::DatabaseQuestionReplaced => "database_question_replaced",
             Self::DatabasesBusy => "databases_busy",
+            Self::SessionIsWorking => "session_is_working",
+            Self::DatabaseCopyNotFound => "database_copy_not_found",
+            Self::DatabaseNotIgnored => "database_not_ignored",
+            Self::DatabaseInUse => "database_in_use",
+            Self::DatabaseTooLarge => "database_too_large",
+            Self::DatabaseNoRoom => "database_no_room",
         }
     }
 }
@@ -163,6 +181,55 @@ pub struct DatabaseOrder {
     pub column: String,
     pub is_down: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DatabaseCopyMissing {
+    #[serde(rename = "in_use")]
+    InUse,
+    #[serde(rename = "too_large")]
+    TooLarge,
+    #[serde(rename = "too_slow")]
+    TooSlow,
+    #[serde(rename = "no_room")]
+    NoRoom,
+    #[serde(rename = "not_ignored")]
+    NotIgnored,
+    #[serde(rename = "not_looked_for")]
+    NotLookedFor,
+    #[serde(rename = "address")]
+    Address,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl DatabaseCopyMissing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InUse => "in_use",
+            Self::TooLarge => "too_large",
+            Self::TooSlow => "too_slow",
+            Self::NoRoom => "no_room",
+            Self::NotIgnored => "not_ignored",
+            Self::NotLookedFor => "not_looked_for",
+            Self::Address => "address",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabaseCopy {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<DatabaseCopyMissing>,
+    pub can_set_back: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabaseCopies {
+    pub items: Vec<DatabaseCopy>,
+    pub has_more: bool,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DatabasesListParams {
@@ -173,6 +240,8 @@ pub struct DatabasesListParams {
 pub struct DatabasesListResult {
     pub items: Vec<Database>,
     pub has_more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<DatabaseCopies>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -214,3 +283,12 @@ pub struct DatabasesListRowsResult {
     pub can_go_on: bool,
     pub sql: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabasesSetBackParams {
+    pub session_id: String,
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabasesSetBackResult {}

@@ -3,7 +3,7 @@ use crate::{
     application::{CopyRecords, SharingChoice},
     domain::{
         AwayError, OwnCopy, OwnDatabase, OwnDatabases, RemovedCopy, RemovedStep, SavedWork,
-        StepKind, StepState, TakenIn, WhyMissing, WorkStep,
+        SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -181,6 +181,15 @@ struct StoredDatabase {
     path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missing: Option<StoredWhyMissing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    set_back: Option<StoredSetBack>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredSetBack {
+    times: u32,
+    is_over: bool,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -198,9 +207,13 @@ enum StoredWhyMissing {
 
 impl From<OwnDatabases> for StoredDatabases {
     fn from(OwnDatabases { found, is_all }: OwnDatabases) -> Self {
-        let stored = |OwnDatabase { path, missing }| StoredDatabase {
-            path,
-            missing: missing.map(|why| match why {
+        let stored = |database: OwnDatabase| StoredDatabase {
+            path: database.path,
+            set_back: database.set_back.map(|back| StoredSetBack {
+                times: back.times,
+                is_over: back.is_over,
+            }),
+            missing: database.missing.map(|why| match why {
                 WhyMissing::InUse => StoredWhyMissing::InUse,
                 WhyMissing::TooLarge => StoredWhyMissing::TooLarge,
                 WhyMissing::TooSlow => StoredWhyMissing::TooSlow,
@@ -220,9 +233,13 @@ impl From<OwnDatabases> for StoredDatabases {
 
 impl From<StoredDatabases> for OwnDatabases {
     fn from(StoredDatabases { found, is_all }: StoredDatabases) -> Self {
-        let kept = |StoredDatabase { path, missing }| OwnDatabase {
-            path,
-            missing: missing.map(|why| match why {
+        let kept = |stored: StoredDatabase| OwnDatabase {
+            path: stored.path,
+            set_back: stored.set_back.map(|back| SetBack {
+                times: back.times,
+                is_over: back.is_over,
+            }),
+            missing: stored.missing.map(|why| match why {
                 StoredWhyMissing::InUse => WhyMissing::InUse,
                 StoredWhyMissing::TooLarge => WhyMissing::TooLarge,
                 StoredWhyMissing::TooSlow => WhyMissing::TooSlow,

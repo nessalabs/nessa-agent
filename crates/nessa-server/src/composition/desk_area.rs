@@ -14,7 +14,7 @@ use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_apis::ApisArea;
-use nessa_gateway_databases::DatabasesArea;
+use nessa_gateway_databases::{CopiesOfChats, DatabasesArea};
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
@@ -81,6 +81,9 @@ pub(super) fn desk(
     }));
     let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
+    let copies = chats
+        .clone()
+        .map(|chats| chats as Arc<dyn CopiesOfChats>);
     let gateway = GatewayArea::new(Arc::new(about), work.clone(), hub.clone());
     let readable = Arc::new(ReadableChats(chats.clone()));
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats)));
@@ -98,7 +101,7 @@ pub(super) fn desk(
             .join(local_pages.routes())
             .join(browser_pages.routes())
             .join(ServicesArea::new(project_tools.services, work.clone()).routes())
-            .join(DatabasesArea::new(project_tools.databases, work.clone()).routes())
+            .join(DatabasesArea::new(project_tools.databases, work.clone(), copies).routes())
             .join(ApisArea::new(project_tools.apis, work.clone()).routes())
             .join(BookmarksArea::new(bookmarks).routes())
             .join(RemindersArea::new(reminders, readable).routes())

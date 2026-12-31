@@ -2,10 +2,11 @@ use crate::support::*;
 use async_trait::async_trait;
 use nessa_away::{
     application::{
-        AskForStart, CarriesWork, Filling, FillsDatabases, FoundDatabase, NotStarted, OwnCopies,
-        Ran, RanTo, RunsCommands, StartsFrom, ThreadStands, Worktrees, MOST_DATABASES_COPIED,
+        AskForStart, CarriesWork, Filling, FillsDatabases, FoundDatabase, NotSetBack, NotStarted,
+        OwnCopies, Ran, RanTo, RunsCommands, StartsFrom, ThreadStands, Worktrees,
+        MOST_DATABASES_COPIED,
     },
-    domain::{AwayError, OwnDatabase, OwnDatabases, WhyMissing},
+    domain::{AwayError, OwnDatabase, OwnDatabases, SetBack, WhyMissing},
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use nessa_databases_talk::{NotCopied, ProjectDatabases, SqliteFiles};
@@ -26,13 +27,28 @@ const FILLS: Filling = Filling {
 
 const CHAT: &str = "99999999-2222-4333-8444-777777777777";
 
-#[derive(Default)]
 struct Reader {
     files: Mutex<Option<SqliteFiles>>,
     fails: Mutex<HashMap<String, NotCopied>>,
     holds: Mutex<bool>,
     began: Notify,
     most: Mutex<Vec<Duration>>,
+    puts: Mutex<Puts>,
+}
+
+type Puts = Result<(), NotCopied>;
+
+impl Default for Reader {
+    fn default() -> Self {
+        Self {
+            files: Mutex::default(),
+            fails: Mutex::default(),
+            holds: Mutex::default(),
+            began: Notify::default(),
+            most: Mutex::default(),
+            puts: Mutex::new(Ok(())),
+        }
+    }
 }
 
 #[async_trait]
@@ -60,6 +76,20 @@ impl ProjectDatabases for Reader {
         }
         std::fs::copy(project.join(path), to).unwrap();
         Ok(())
+    }
+
+    async fn put_back(
+        &self,
+        worktree: &Path,
+        path: &str,
+        from: &Path,
+        _: Duration,
+    ) -> Result<(), NotCopied> {
+        let puts = *self.puts.lock().unwrap();
+        if !matches!(puts, Err(NotCopied::InUse)) {
+            std::fs::copy(from, worktree.join(path)).unwrap();
+        }
+        puts
     }
 }
 
@@ -193,6 +223,7 @@ fn copied(path: &str) -> OwnDatabase {
     OwnDatabase {
         path: path.into(),
         missing: None,
+        set_back: None,
     }
 }
 
@@ -200,6 +231,7 @@ fn missing(path: &str, why: WhyMissing) -> OwnDatabase {
     OwnDatabase {
         path: path.into(),
         missing: Some(why),
+        set_back: None,
     }
 }
 
@@ -643,6 +675,101 @@ async fn spec_owndata_002_what_is_no_readable_env_file_holds_nothing_up() {
     assert_eq!(text(&folder, ".env"), own);
     assert!(!folder.join(".env.pipe").exists());
     assert!(!folder.join(".env.large").exists());
+}
+
+fn times(times: u32, is_over: bool) -> Option<SetBack> {
+    Some(SetBack { times, is_over })
+}
+
+#[tokio::test]
+async fn spec_owndata_006_the_projects_data_of_now() {
+    let setting = Setting::with(&["dev.db"]);
+    let folder = setting.starts().await;
+    std::fs::write(folder.join("dev.db"), "the chat's").unwrap();
+    setting.has("dev.db", "newer");
+    let back = || setting.own.set_back_database(CHAT, "dev.db", "owner");
+    back().await.unwrap();
+    assert_eq!(text(&folder, "dev.db"), "newer");
+    assert_eq!(setting.databases().found[0].set_back, times(1, true));
+    back().await.unwrap();
+    assert_eq!(setting.databases().found[0].set_back, times(2, true));
+    assert!(is_clean(&folder));
+    let last = setting.noted().pop().unwrap();
+    let after = "database=dev.db; the project's data".to_owned();
+    let wanted = ("database_set_back".into(), after, None, "owner".into());
+    assert_eq!(last, wanted);
+}
+
+#[tokio::test]
+async fn spec_owndata_006_a_missing_one_is_tried_again() {
+    let setting = Setting::with(&["dev.db"]);
+    let fails = |why| {
+        setting
+            .reader
+            .fails
+            .lock()
+            .unwrap()
+            .insert("dev.db".into(), why)
+    };
+    fails(NotCopied::InUse);
+    let folder = setting.starts().await;
+    assert_eq!(
+        setting.databases().found,
+        [missing("dev.db", WhyMissing::InUse)]
+    );
+    let back = || setting.own.set_back_database(CHAT, "dev.db", "owner");
+    fails(NotCopied::TooLarge);
+    assert_eq!(back().await, Err(NotSetBack::Missing(WhyMissing::TooLarge)));
+    assert_eq!(
+        setting.databases().found,
+        [missing("dev.db", WhyMissing::InUse)]
+    );
+    assert!(!folder.join("dev.db").exists());
+    setting.reader.fails.lock().unwrap().clear();
+    std::fs::write(folder.join("dev.db-wal"), "left").unwrap();
+    back().await.unwrap();
+    assert_eq!(text(&folder, "dev.db"), "dev.db");
+    assert!(!folder.join("dev.db-wal").exists());
+    let now = OwnDatabase {
+        set_back: times(1, true),
+        ..copied("dev.db")
+    };
+    assert_eq!(setting.databases().found, [now]);
+}
+
+#[tokio::test]
+async fn spec_owndata_006_only_a_copy_of_the_chat() {
+    let setting = Setting::with(&["dev.db"]);
+    setting.has(".gitignore", ".env\n");
+    setting.has("open.db", "open");
+    setting.finds(&["dev.db", "open.db"]);
+    git(&setting.world.project, &["add", ".gitignore"]);
+    git(&setting.world.project, &["commit", "-qm", "Ignore less"]);
+    let folder = setting.starts().await;
+    for path in ["open.db", "other.db", "../dev.db", ".env"] {
+        let back = setting.own.set_back_database(CHAT, path, "owner").await;
+        assert_eq!(back, Err(NotSetBack::NoCopy), "{path}");
+    }
+    assert!(!folder.join("open.db").exists());
+    let other = setting.own.set_back_database("other", "dev.db", "owner");
+    assert_eq!(other.await, Err(NotSetBack::NoCopy));
+}
+
+#[tokio::test]
+async fn spec_owndata_007_told_when_nobody_can_tell() {
+    let setting = Setting::with(&["dev.db"]);
+    let folder = setting.starts().await;
+    let back = || setting.own.set_back_database(CHAT, "dev.db", "owner");
+    *setting.reader.puts.lock().unwrap() = Err(NotCopied::InUse);
+    assert_eq!(back().await, Err(NotSetBack::Missing(WhyMissing::InUse)));
+    assert_eq!(setting.databases().found, [copied("dev.db")]);
+    *setting.reader.puts.lock().unwrap() = Err(NotCopied::TooSlow);
+    assert_eq!(back().await, Err(NotSetBack::Missing(WhyMissing::TooSlow)));
+    assert_eq!(setting.databases().found[0].set_back, times(1, false));
+    let last = setting.noted().pop().unwrap();
+    assert_eq!(last.1, "database=dev.db; not set back");
+    assert_eq!(last.2.as_deref(), Some("too slow"));
+    assert!(is_clean(&folder));
 }
 
 #[tokio::test]

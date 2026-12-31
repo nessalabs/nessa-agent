@@ -4,8 +4,10 @@ use crate::{
     domain::{AwayError, WhyMissing},
 };
 use async_trait::async_trait;
+use nessa_databases_core::BESIDE_SQLITE;
 use std::{
     fs,
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -67,7 +69,11 @@ impl FillsDatabases for GitWorktrees {
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {
         let mut room = tempfile::Builder::new();
         let room = room.prefix(BESIDE).tempdir_in(folder);
-        room.map(tempfile::TempDir::keep).map_err(|error| {
+        let nobodys_work = |room: tempfile::TempDir| {
+            fs::write(room.path().join(".gitignore"), "*\n")?;
+            Ok(room.keep())
+        };
+        room.and_then(nobodys_work).map_err(|error| {
             tracing::warn!(%error, "a worktree has no place to make copies in");
             WhyMissing::Failed
         })
@@ -80,6 +86,19 @@ impl FillsDatabases for GitWorktrees {
             tracing::warn!(%error, path, "a database was copied and can't be put in its place");
             WhyMissing::Failed
         })
+    }
+
+    async fn clears_beside(&self, folder: &Path, path: &str) -> Result<(), WhyMissing> {
+        for ending in BESIDE_SQLITE {
+            match fs::remove_file(folder.join(format!("{path}{ending}"))) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    tracing::warn!(%error, path, "what was left of a database can't be cleared");
+                    return Err(WhyMissing::Failed);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {

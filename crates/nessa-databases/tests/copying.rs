@@ -163,3 +163,87 @@ fn spec_owndata_001_into_a_folder_by_another_name() {
     assert_eq!(copy(at, "dev.db", &to), Answer::Copied);
     assert_eq!(number(&to, "SELECT n FROM a"), 7);
 }
+
+fn put_back(folder: &Path, source: &str, from: &Path) -> Answer {
+    answer(&Question::PutBack {
+        folder: folder.display().to_string(),
+        source: source.into(),
+        from: from.display().to_string(),
+    })
+}
+
+#[test]
+fn spec_owndata_006_while_another_program_has_it_open() {
+    for (theirs, own) in [
+        ("wal", "wal"),
+        ("wal", "delete"),
+        ("delete", "wal"),
+        ("delete", "delete"),
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let at = folder.path();
+        let project = format!(
+            "PRAGMA journal_mode = {theirs}; CREATE TABLE a (n); INSERT INTO a VALUES (1);"
+        );
+        drop(made(at, "project.db", &project));
+        let from = at.join("aside");
+        assert_eq!(copy(at, "project.db", &from), Answer::Copied);
+        let chats = format!(
+            "PRAGMA journal_mode = {own}; CREATE TABLE a (n); CREATE TABLE more (n);
+             INSERT INTO a VALUES (2);"
+        );
+        let open = made(at, "dev.db", &chats);
+        let seen = || open.query_row("SELECT n FROM a", [], |row| row.get::<_, i64>(0));
+        assert_eq!(seen().expect("read"), 2);
+        assert_eq!(put_back(at, "dev.db", &from), Answer::Copied, "{own}");
+        assert_eq!(seen().expect("read"), 1, "{theirs} into {own}");
+        open.execute_batch("INSERT INTO a VALUES (3)")
+            .expect("goes on");
+        let tables = "SELECT count(*) FROM sqlite_schema";
+        assert_eq!(number(&at.join("dev.db"), tables), 1);
+    }
+}
+
+#[test]
+fn spec_owndata_006_as_it_was_when_refused() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    drop(made(
+        at,
+        "from.db",
+        "CREATE TABLE a (n); INSERT INTO a VALUES (1);",
+    ));
+    let from = at.join("from.db");
+    let writer = made(
+        at,
+        "dev.db",
+        "CREATE TABLE a (n); INSERT INTO a VALUES (2);",
+    );
+    writer
+        .execute_batch("BEGIN IMMEDIATE; UPDATE a SET n = 3")
+        .expect("open");
+    assert_eq!(put_back(at, "dev.db", &from), refused(Refusal::InUse));
+    writer.execute_batch("COMMIT").expect("closed");
+    assert_eq!(number(&at.join("dev.db"), "SELECT n FROM a"), 3);
+
+    std::os::unix::fs::symlink(at.join("dev.db"), at.join("link.db")).expect("linked");
+    for source in ["link.db", "gone.db", "../dev.db", "notes.txt"] {
+        assert_eq!(
+            put_back(at, source, &from),
+            refused(Refusal::Gone),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn spec_owndata_006_with_pages_of_another_size() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let project = "PRAGMA page_size = 8192; CREATE TABLE a (n); INSERT INTO a VALUES (1);";
+    drop(made(at, "from.db", project));
+    let own = "PRAGMA journal_mode = wal; CREATE TABLE a (n); INSERT INTO a VALUES (2);";
+    drop(made(at, "dev.db", own));
+    assert_eq!(put_back(at, "dev.db", &at.join("from.db")), Answer::Copied);
+    assert_eq!(number(&at.join("dev.db"), "SELECT n FROM a"), 1);
+}

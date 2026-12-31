@@ -43,6 +43,13 @@ impl Copying {
             Err(why) => Err(failed(&format!("{why:?}"))),
         }
     }
+
+    async fn copied(&self, question: Question, longest: Duration) -> Result<(), NotCopied> {
+        match self.ask(question, longest).await? {
+            Answer::Copied => Ok(()),
+            _ => Err(failed("another answer")),
+        }
+    }
 }
 
 #[async_trait]
@@ -74,10 +81,22 @@ impl ProjectDatabases for Copying {
             source: path.into(),
             to: named(to)?,
         };
-        match self.ask(question, longest).await? {
-            Answer::Copied => Ok(()),
-            _ => Err(failed("another answer")),
-        }
+        self.copied(question, longest).await
+    }
+
+    async fn put_back(
+        &self,
+        worktree: &Path,
+        path: &str,
+        from: &Path,
+        longest: Duration,
+    ) -> Result<(), NotCopied> {
+        let question = Question::PutBack {
+            folder: named(worktree)?,
+            source: path.into(),
+            from: named(from)?,
+        };
+        self.copied(question, longest).await
     }
 }
 

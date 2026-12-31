@@ -10,6 +10,13 @@ pub struct OwnDatabases {
 pub struct OwnDatabase {
     pub path: String,
     pub missing: Option<WhyMissing>,
+    pub set_back: Option<SetBack>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetBack {
+    pub times: u32,
+    pub is_over: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +44,13 @@ impl From<NotCopied> for WhyMissing {
 }
 
 impl WhyMissing {
+    pub fn may_pass(self) -> bool {
+        match self {
+            Self::InUse | Self::TooLarge | Self::TooSlow | Self::NoRoom | Self::Failed => true,
+            Self::NotIgnored | Self::NotLookedFor | Self::Address => false,
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Self::InUse => "in use",

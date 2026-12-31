@@ -2,6 +2,7 @@
 
 pub mod agent_tools;
 mod conversation_service;
+mod copies;
 pub mod copying;
 pub mod infrastructure;
 pub mod reading;
@@ -13,11 +14,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_contract_databases::methods::{
     DatabasesList, DatabasesListError, DatabasesListRows, DatabasesListRowsError,
-    DatabasesListTables, DatabasesListTablesError,
+    DatabasesListTables, DatabasesListTablesError, DatabasesSetBack, DatabasesSetBackError,
 };
 use nessa_contract_databases::shapes::{
     DatabaseQueryRefusedDetails, DatabasesListParams, DatabasesListResult, DatabasesListRowsParams,
     DatabasesListRowsResult, DatabasesListTablesParams, DatabasesListTablesResult,
+    DatabasesSetBackParams, DatabasesSetBackResult,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_databases_talk::Refusal;
@@ -27,17 +29,27 @@ use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
 pub use conversation_service::DatabaseTools;
+pub use copies::CopiesOfChats;
 
 use reading::{Asking, NotRead, Reading, Until, View, Who};
 
 pub struct DatabasesArea {
     reading: Option<Arc<Reading>>,
     chats: Arc<dyn FoldersOfChats>,
+    copies: Option<Arc<dyn CopiesOfChats>>,
 }
 
 impl DatabasesArea {
-    pub fn new(reading: Option<Arc<Reading>>, chats: Arc<dyn FoldersOfChats>) -> Arc<Self> {
-        Arc::new(Self { reading, chats })
+    pub fn new(
+        reading: Option<Arc<Reading>>,
+        chats: Arc<dyn FoldersOfChats>,
+        copies: Option<Arc<dyn CopiesOfChats>>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            reading,
+            chats,
+            copies,
+        })
     }
 
     pub fn routes(self: &Arc<Self>) -> Routes {
@@ -45,6 +57,7 @@ impl DatabasesArea {
             .on::<DatabasesList, _>(self)
             .on::<DatabasesListTables, _>(self)
             .on::<DatabasesListRows, _>(self)
+            .on::<DatabasesSetBack, _>(self)
     }
 
     fn reading(&self) -> Result<&Reading, SharedRefusal> {
@@ -142,10 +155,41 @@ impl Handle<DatabasesList> for DatabasesArea {
                 Refused::Because(DatabasesListError::DatabaseNotAnswered)
             }
         })?;
+        let copies = match &self.copies {
+            Some(copies) => copies.copies(caller, &chat).await.unwrap_or_else(|error| {
+                tracing::warn!(%error, %chat, "how a chat's own databases stand can't be told");
+                None
+            }),
+            None => None,
+        };
         Ok(DatabasesListResult {
+            copies: copies.map(copies::shown),
             items: found.databases.into_iter().map(wire::database).collect(),
             has_more: found.has_more,
         })
+    }
+}
+
+#[async_trait]
+impl Handle<DatabasesSetBack> for DatabasesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        asked: DatabasesSetBackParams,
+    ) -> Result<DatabasesSetBackResult, Refused<DatabasesSetBackError>> {
+        let chat = chat(&asked.session_id).map_err(Refused::Shared)?;
+        if let Err(why) = self.folder(caller, &chat).await {
+            return Err(match why {
+                NotRead::NoSuchChat => Refused::Because(DatabasesSetBackError::SessionNotFound),
+                NotRead::ChatIsElsewhere => {
+                    Refused::Because(DatabasesSetBackError::SessionWorksElsewhere)
+                }
+                _ => Refused::Shared(SharedRefusal::Unavailable),
+            });
+        }
+        let copies = self.copies.as_ref();
+        let copies = copies.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
+        copies::answered(copies.set_back(caller, &chat, asked.path).await)
     }
 }
 

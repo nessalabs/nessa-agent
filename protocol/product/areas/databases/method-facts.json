@@ -49,6 +49,23 @@
         "databases_busy"
       ],
       "answeredWithin": 40
+    },
+    "databases.setBack": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "session_not_found",
+        "session_works_elsewhere",
+        "session_is_working",
+        "database_copy_not_found",
+        "database_not_ignored",
+        "database_in_use",
+        "database_too_large",
+        "database_no_room",
+        "database_too_slow",
+        "database_unreachable"
+      ],
+      "answeredWithin": 60
     }
   },
   "errorDetails": {

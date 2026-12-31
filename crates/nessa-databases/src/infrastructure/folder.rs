@@ -84,6 +84,11 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
     is_sqlite(folder, source).then(|| (of_file(source), Source::Sqlite(file)))
 }
 
+pub(crate) fn file_inside(folder: &Path, source: &str) -> Option<PathBuf> {
+    let name = source.rsplit('/').next()?;
+    inside(folder, source).filter(|_| is_named_as_sqlite(name))
+}
+
 fn fits(one: &Database) -> bool {
     one.source.chars().nth(MAX_SOURCE_CHARS).is_none()
         && is_a_name(&one.name)

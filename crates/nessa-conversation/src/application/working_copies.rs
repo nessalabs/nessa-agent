@@ -1,5 +1,5 @@
 use super::{background_tasks::BackgroundRunner, ChatSetups, ConversationError, EnvironmentFuture};
-use crate::domain::{BranchWords, ChatDatabases};
+use crate::domain::{BranchWords, ChatDatabases, MissingDatabase};
 use nessa_conversation_core::ConversationId;
 use std::{path::PathBuf, sync::Arc};
 
@@ -115,6 +115,21 @@ pub enum WorkOutcome {
     BeingSetUp,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskToSetBack {
+    pub chat: ConversationId,
+    pub path: String,
+    pub initiator: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabaseOutcome {
+    Done,
+    NoCopy,
+    BeingSetUp,
+    Missing(MissingDatabase),
+}
+
 pub trait WorkingCopies: Send + Sync {
     fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>>;
     fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError>;
@@ -147,6 +162,12 @@ pub trait WorkingCopies: Send + Sync {
     ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>>;
     fn databases(&self, _: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
         Ok(None)
+    }
+    fn set_database_back(
+        &self,
+        _: AskToSetBack,
+    ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
+        Box::pin(async { Ok(DatabaseOutcome::NoCopy) })
     }
     fn setups(&self) -> Option<&dyn ChatSetups> {
         None

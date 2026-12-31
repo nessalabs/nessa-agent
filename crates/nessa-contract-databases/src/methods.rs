@@ -10,7 +10,13 @@ pub mod names {
     pub const DATABASES_LIST: &str = "databases.list";
     pub const DATABASES_LIST_TABLES: &str = "databases.listTables";
     pub const DATABASES_LIST_ROWS: &str = "databases.listRows";
-    pub const ALL: &[&str] = &[DATABASES_LIST, DATABASES_LIST_TABLES, DATABASES_LIST_ROWS];
+    pub const DATABASES_SET_BACK: &str = "databases.setBack";
+    pub const ALL: &[&str] = &[
+        DATABASES_LIST,
+        DATABASES_LIST_TABLES,
+        DATABASES_LIST_ROWS,
+        DATABASES_SET_BACK,
+    ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatabasesListError {
@@ -111,6 +117,36 @@ impl ErrorCode for DatabasesListRowsError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabasesSetBackError {
+    SessionNotFound,
+    SessionWorksElsewhere,
+    SessionIsWorking,
+    DatabaseCopyNotFound,
+    DatabaseNotIgnored,
+    DatabaseInUse,
+    DatabaseTooLarge,
+    DatabaseNoRoom,
+    DatabaseTooSlow,
+    DatabaseUnreachable,
+}
+impl ErrorCode for DatabasesSetBackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionWorksElsewhere => "session_works_elsewhere",
+            Self::SessionIsWorking => "session_is_working",
+            Self::DatabaseCopyNotFound => "database_copy_not_found",
+            Self::DatabaseNotIgnored => "database_not_ignored",
+            Self::DatabaseInUse => "database_in_use",
+            Self::DatabaseTooLarge => "database_too_large",
+            Self::DatabaseNoRoom => "database_no_room",
+            Self::DatabaseTooSlow => "database_too_slow",
+            Self::DatabaseUnreachable => "database_unreachable",
+        }
+    }
+}
 pub struct DatabasesList;
 impl Method for DatabasesList {
     const NAME: &'static str = names::DATABASES_LIST;
@@ -143,4 +179,15 @@ impl Method for DatabasesListRows {
     type Params = shapes::DatabasesListRowsParams;
     type Answer = shapes::DatabasesListRowsResult;
     type Error = DatabasesListRowsError;
+}
+pub struct DatabasesSetBack;
+impl Method for DatabasesSetBack {
+    const NAME: &'static str = names::DATABASES_SET_BACK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("terminals.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::DatabasesSetBackParams;
+    type Answer = shapes::DatabasesSetBackResult;
+    type Error = DatabasesSetBackError;
 }

@@ -94,9 +94,32 @@ pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Ref
         _ => Refusal::query(&error.to_string()),
     })?;
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let mut target = Connection::open_with_flags(to, flags).map_err(not_copied)?;
+    let target = Connection::open_with_flags(to, flags).map_err(not_copied)?;
+    copied_into(&source, target)
+}
+
+pub(crate) fn put_back(from: &Path, to: &Path, most: Duration) -> Result<Answer, Refusal> {
+    let source = opened(from, most)?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let target = Connection::open_with_flags(to, flags).map_err(not_copied)?;
+    let ready = || -> Result<(), Error> {
+        target.busy_timeout(WAITS_TO_COPY)?;
+        target.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+        let size =
+            |of: &Connection| of.pragma_query_value(None, "page_size", |row| row.get::<_, i64>(0));
+        if size(&source)? != size(&target)? {
+            target.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
+        }
+        Ok(())
+    };
+    ready().map_err(not_copied)?;
+    copied_into(&source, target)
+}
+
+fn copied_into(source: &Connection, mut target: Connection) -> Result<Answer, Refusal> {
     source.busy_timeout(Duration::ZERO).map_err(not_copied)?;
-    let backup = Backup::new(&source, &mut target).map_err(not_copied)?;
+    target.busy_timeout(Duration::ZERO).map_err(not_copied)?;
+    let backup = Backup::new(source, &mut target).map_err(not_copied)?;
     let ends = clock::os::now() + WAITS_TO_COPY;
     while backup.step(ALL_AT_ONCE).map_err(not_copied)? != StepResult::Done {
         if clock::os::now() >= ends {
