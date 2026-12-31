@@ -49,7 +49,7 @@ export const probes = [
     "Ask again by itself when the turn failed",
     ["OneAskForAPress"],
     `ask = "sending" /\\ ask' = "runs"`,
-    `ask \\in {"sending", "badly"} /\\ asks < MostPresses /\\ ask' = "runs"`,
+    `ask \\in {"sending", "badly"} /\\ asks < 2 /\\ ask' = "runs"`,
   ),
   control(
     "Leave the project's new changes out",
@@ -74,7 +74,7 @@ export const probes = [
   control(
     "Keep waiting after a try that added nothing",
     ["NoWaitForNothing"],
-    `marks \\/ bare \\/ clash # "none"\n  /\\ later' = TRUE`,
-    `marks \\/ bare\n  /\\ later' = TRUE`,
+    `(marks \\/ clash # "none")\n  /\\ later' = TRUE`,
+    `marks\n  /\\ later' = TRUE`,
   ),
 ]

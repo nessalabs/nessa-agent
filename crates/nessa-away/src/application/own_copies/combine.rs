@@ -90,6 +90,19 @@ impl OwnCopies {
         self.records.save(&copy)
     }
 
+    async fn keeps_a_divider(
+        &self,
+        copy: &OwnCopy,
+        taken: &TakenIn,
+        work: &str,
+    ) -> Result<bool, AwayError> {
+        let sides = [taken.work.as_str(), taken.target.as_str()];
+        let (trees, folder) = (&self.worktrees, &copy.folder);
+        let both = trees.dividers(folder, &taken.commit, sides).await?;
+        let now = trees.dividers(folder, work, sides).await?;
+        Ok(now.all + both.of_marks > both.all)
+    }
+
     async fn is_over(
         &self,
         copy: &OwnCopy,
@@ -150,7 +163,9 @@ impl OwnCopies {
                 return Ok(matches!(adds, Adds::ByItself { .. }).then_some(WorkDone::NothingNew));
             }
             if adds.over() == Some(taken.turn()) {
-                return Ok(None);
+                let waits = matches!(adds, Adds::ByItself { .. })
+                    && self.keeps_a_divider(copy, &taken, &work).await?;
+                return Ok(waits.then_some(WorkDone::NothingNew));
             }
         }
         let Adds::Pressed(press) = adds else {

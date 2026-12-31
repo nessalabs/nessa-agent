@@ -1,6 +1,6 @@
 use super::{git_failed, refused, unless_absent, words, GitWorktrees};
 use crate::{
-    application::{CarriesWork, Combined, HeldWork, Merge, Moved, Worktrees},
+    application::{CarriesWork, Combined, Dividers, HeldWork, Merge, Moved, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -281,6 +281,32 @@ impl CarriesWork for GitWorktrees {
         let files = said.split('\0').filter(|file| !file.is_empty());
         let files = files.map(|file| file.strip_prefix(&before).unwrap_or(file).to_owned());
         Ok(files.collect())
+    }
+
+    async fn dividers(
+        &self,
+        folder: &Path,
+        commit: &str,
+        [ours, _]: [&str; 2],
+    ) -> Result<Dividers, AwayError> {
+        let starts = format!("^<+ {ours}");
+        let mut command = self.git(folder);
+        command.args(["grep", "--no-color", "--no-recurse-submodules"]);
+        command.args(["--no-line-number", "--no-column", "-I", "-h", "-E"]);
+        command.args(["-e", "^=======[[:space:]]*$", "-e", &starts]);
+        let ran = command.args([commit, "--", ":/"]).output().await;
+        let ran = ran.map_err(git_failed)?;
+        if !matches!(ran.status.code(), Some(0 | 1)) || !ran.stderr.is_empty() {
+            return Err(refused(&ran.stderr));
+        }
+        let lines = ran.stdout.split(|byte| *byte == b'\n');
+        let (all, starts): (Vec<_>, Vec<_>) = lines
+            .filter(|line| !line.is_empty())
+            .partition(|line| line.starts_with(b"="));
+        Ok(Dividers {
+            all: all.len(),
+            of_marks: starts.len(),
+        })
     }
 
     async fn commit(

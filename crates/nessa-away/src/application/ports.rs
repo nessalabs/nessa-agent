@@ -159,6 +159,12 @@ pub struct Merge<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dividers {
+    pub all: usize,
+    pub of_marks: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Combined {
     Tree(String),
     Conflict { tree: String, files: Vec<String> },
@@ -200,6 +206,12 @@ pub trait CarriesWork: Send + Sync {
         saved: Option<&str>,
         sides: [&str; 2],
     ) -> Result<Vec<String>, AwayError>;
+    async fn dividers(
+        &self,
+        folder: &Path,
+        commit: &str,
+        sides: [&str; 2],
+    ) -> Result<Dividers, AwayError>;
     async fn commit(
         &self,
         project: &Path,

@@ -309,7 +309,6 @@ impl ConversationService {
         selection: Option<Arc<SubmissionPermit>>,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmissionReceipt, SubmitFailure> {
-        self.goes_on(&id, &execution_id, &writer).await?;
         let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
         let hand_off = SpanHandOff::default();
@@ -835,6 +834,7 @@ impl ConversationService {
             let origin = if known {
                 None
             } else {
+                service.goes_on(&id, &execution_id, &sent_by).await?;
                 service
                     .inner
                     .sending

@@ -52,8 +52,12 @@ TurnEnds ==
   /\ ask = "runs" /\ ask' \in {"well", "badly"}
   /\ UNCHANGED <<project, copy, later, presses, asks, landed, how>>
 Rewrites == ask = "runs" /\ taken /\ UNCHANGED vars
+ThrowsAway ==
+  /\ ask = "runs" /\ taken /\ taken' = FALSE
+  /\ marks' = FALSE /\ bare' = FALSE /\ clash' \in Clashes \ {"none"}
+  /\ UNCHANGED <<moved, ask, later, presses, asks, landed, how>>
 PersonGoesOn ==
-  /\ ~landed /\ ask \in {"runs", "well", "badly", "lost"} /\ ~later
+  /\ ~landed /\ ask # "none" /\ ~later
   /\ later' = TRUE /\ marks' \in {marks, FALSE}
   /\ UNCHANGED <<project, taken, bare, ask, presses, asks, landed, how>>
 ProjectMoves ==
@@ -67,7 +71,7 @@ PersonEdits ==
 
 IsTried ==
   /\ ~landed /\ taken /\ ask = "well" /\ ~later
-  /\ marks \/ bare \/ clash # "none"
+  /\ ~bare /\ (marks \/ clash # "none")
   /\ later' = TRUE
   /\ UNCHANGED <<project, copy, ask, presses, asks, landed, how>>
 AddsByItself ==
@@ -78,7 +82,7 @@ AddsByItself ==
 
 Next ==
   \/ Press \/ IsAsked \/ IsNotAsked \/ AgentCombines \/ TurnEnds
-  \/ Rewrites \/ PersonGoesOn \/ PersonEdits \/ ProjectMoves
+  \/ Rewrites \/ ThrowsAway \/ PersonGoesOn \/ PersonEdits \/ ProjectMoves
   \/ IsTried \/ AddsByItself
 Spec == Init /\ [][Next]_vars
 
@@ -94,6 +98,6 @@ OnlyTheAskedTurnAdds == how = "itself" => ask = "well" /\ ~later
 OneAskForAPress == asks <= presses
 NothingIsLeftOut == landed => clash = "none"
 NoWaitForNothing ==
-  ~landed /\ taken /\ ask = "well" /\ ~later => ENABLED IsTried \/ ENABLED AddsByItself
+  ~landed /\ taken /\ ask = "well" /\ ~later /\ ~bare => ENABLED IsTried \/ ENABLED AddsByItself
 AlwaysAWayOn == ~landed /\ presses < MostPresses => ENABLED Press \/ ~AtRest
 =============================================================================

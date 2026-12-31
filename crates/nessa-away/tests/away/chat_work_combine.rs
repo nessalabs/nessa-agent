@@ -445,3 +445,26 @@ async fn spec_combine_004_a_later_message_waits_for_the_person() {
     let done = project.own.add_work(ONE, &after(&asks.turn)).await;
     assert_eq!(done, Ok(WorkDone::Done));
 }
+
+#[tokio::test]
+async fn spec_combine_004_a_divider_that_was_left() {
+    for (left, lands) in [(1, true), (2, false)] {
+        let project = Project::new();
+        let copy = project.chat(ONE, "main").await;
+        write(&copy, "lines.txt", "Title\n=======\nthe chat's\n");
+        project.commits("lines.txt", "somebody's\n");
+        let before = project.tip("main");
+        let asks = project.asks(&press("owner")).await;
+        let text = "Title\n=======\nboth\n".to_owned() + &"=======\n".repeat(left - 1);
+        write(&copy, "lines.txt", &text);
+        let by_itself = project.own.add_combined(ONE, &asks.turn).await;
+        if lands {
+            assert_eq!(by_itself, Ok(WorkDone::Done));
+            continue;
+        }
+        assert_eq!(by_itself, Ok(WorkDone::NothingNew));
+        assert_eq!(project.tip("main"), before);
+        let pressed = project.own.add_work(ONE, &after(&asks.turn)).await;
+        assert_eq!(pressed, Ok(WorkDone::Done));
+    }
+}

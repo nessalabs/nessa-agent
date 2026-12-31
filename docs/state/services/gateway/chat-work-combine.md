@@ -19,12 +19,12 @@ model:
   spec: tla/services/gateway/ChatWorkCombine.tla
   config: tla/services/gateway/ChatWorkCombine.cfg
 modelCheck:
-  sourceRevision: "c4a3dcf113acf91f4576ff2f44404dc189c32058"
+  sourceRevision: "9d7a25fbd82e292305bda52a2ac752574bd12f9a"
   checker: tlc-1.7.4
-  date: 2026-12-31T11:24:58.696Z
+  date: 2026-12-31T11:48:06.934Z
   config: tla/services/gateway/ChatWorkCombine.cfg
-  modelDigest: 0f9515101a9f371d3b7a6115c1139d503748608d7ff47f5d9726159a8214b7c1
-  states: 1116
+  modelDigest: 8a4840c2ddd0e4852b3a170719fccaa5cf5abbe5e450ac4e2c493dada750c5c5
+  states: 1452
   held:
     - TypeOK
     - MarksStayOut
@@ -82,7 +82,8 @@ question, so the person reads the answer and presses.
 ## Scenario
 
 One chat, one target that clashes in each of the ways Git tells apart, and three presses. The
-message can get lost, the agent can write its commit again, the turn can end well or badly with
+message can get lost, the agent can write its commit again or throw the
+combination away, the turn can end well or badly with
 or without marks left, the person can write while it runs or later and edit the files, and the target can move once with a new clash. Undo is left out: it is
 the same as for [other work](chat-work.md).
 

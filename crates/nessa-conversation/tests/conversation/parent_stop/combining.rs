@@ -272,3 +272,71 @@ async fn spec_combine_006_still_combines_while_a_thread_works() {
     tokio::time::timeout(TURN_HOLD_HANG, added).await.unwrap();
     family.end().await;
 }
+
+#[tokio::test]
+async fn spec_combine_004_a_later_message_that_waited_for_the_press() {
+    let family = Family::new().await;
+    let parent = family.parent.clone();
+    let work = hold_turn(&family.service, &family.provider, &parent, TURN).await;
+    let gate = family
+        .service
+        .inner
+        .records
+        .mode_changes()
+        .lock(&parent)
+        .await;
+    let says = message("wait, don't add it yet");
+    let service = family.service.clone();
+    let sent = service.submit(
+        parent.clone(),
+        caller("later"),
+        "later".into(),
+        says,
+        SubmissionMode::Queue,
+    );
+    let mut sent = Box::pin(sent);
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(50), &mut sent);
+    assert!(waited.await.is_err());
+    family.asks(TURN, &[]);
+    drop(gate);
+    sent.await.unwrap();
+    let needs_press = family
+        .copies
+        .open
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .needs_press;
+    assert!(needs_press);
+    drop(work);
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_combine_004_an_event_is_no_message_from_a_person() {
+    let family = Family::new().await;
+    let work = family.presses(&[]).await;
+    let child = id();
+    family.starts_from(TURN, child.clone()).await;
+    let from = ConversationCaller {
+        surface_id: "event:deploys".into(),
+        ..caller("event")
+    };
+    let says = message("deployed");
+    let sent = family
+        .service
+        .submit(child, from, "event".into(), says, SubmissionMode::Queue);
+    sent.await.unwrap();
+    let needs_press = family
+        .copies
+        .open
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .needs_press;
+    assert!(!needs_press);
+    drop(work);
+    family.end().await;
+}

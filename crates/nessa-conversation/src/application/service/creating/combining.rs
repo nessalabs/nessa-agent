@@ -1,7 +1,8 @@
 use super::super::{
-    load_conversation, sending::turn_standing::TurnStanding, supervised, ConversationCaller,
-    ConversationError, ConversationId, ConversationService, LiveConversation, SubmissionMode,
-    SubmitFailure, SubmittedMessage, Writer,
+    load_conversation,
+    sending::{turn_origins::TurnOrigin, turn_standing::TurnStanding},
+    supervised, ConversationCaller, ConversationError, ConversationId, ConversationService,
+    LiveConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::application::{AskedTurn, AsksToCombine, StillOpen, WorkOutcome};
 use std::sync::Arc;
@@ -61,13 +62,14 @@ impl ConversationService {
         Ok(match standing {
             Ok(TurnStanding::Working { .. }) => (true, Vec::new()),
             Ok(TurnStanding::Ended { turn, outcome, .. }) if outcome == ENDED_WELL => {
-                let is_tried = needs_press || !self.is_last(&asked.asked_in, &turn, caller).await?;
+                let is_tried = needs_press
+                    || !bare.is_empty()
+                    || !self.is_last(&asked.asked_in, &turn, caller).await?;
                 if !is_tried {
                     let (service, id) = (self.clone(), id.clone());
                     self.spawn_task(async move { service.finish_combining(&id).await });
                 }
-                let is_solved = marked.is_empty() && bare.is_empty();
-                (is_solved && !is_tried, marked)
+                (marked.is_empty() && !is_tried, marked)
             }
             Ok(TurnStanding::Ended { .. } | TurnStanding::NoSuchTurn)
             | Err(ConversationError::NotFound | ConversationError::Deleted) => {
@@ -126,19 +128,19 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         turn: &str,
-        writer: &Writer,
-    ) -> Result<(), SubmitFailure> {
-        let told = async {
-            let (Writer::Person(..), Some(copies)) = (writer, self.copies_here(id)?) else {
-                return Ok(());
-            };
-            let holder = self.copy_holder(id)?;
-            if copies.asked_to_combine(&holder)?.is_none() {
-                return Ok(());
-            }
-            copies.person_wrote(holder, turn.to_owned()).await
+        sent_by: &Option<TurnOrigin>,
+    ) -> Result<(), ConversationError> {
+        if sent_by.as_ref().is_some_and(|origin| !origin.is_a_person()) {
+            return Ok(());
+        }
+        let Some(copies) = self.copies_here(id)? else {
+            return Ok(());
         };
-        told.await.map_err(SubmitFailure::NotAsked)
+        let holder = self.copy_holder(id)?;
+        if copies.asked_to_combine(&holder)?.is_none() {
+            return Ok(());
+        }
+        copies.person_wrote(holder, turn.to_owned()).await
     }
 
     async fn finish_combining(&self, id: &ConversationId) {
