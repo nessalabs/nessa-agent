@@ -60,6 +60,7 @@ import { PanelAccessAsk } from "./access-ask"
 import { AccessView } from "./access-view"
 import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
+import { useToldPanelUse } from "./use-told-panel-use"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -135,6 +136,7 @@ export function App({
   digest,
   onSignOut,
   onOpenNessa,
+  onUseChanged,
   sessionError,
   followConversationChoices,
   onProviderSignIn,
@@ -147,6 +149,7 @@ export function App({
   digest: (bytes: Blob) => Promise<string>
   onSignOut?: () => void
   onOpenNessa?: () => void
+  onUseChanged?: ((inUse: boolean) => Promise<void>) | undefined
   sessionError?: string
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
@@ -219,6 +222,7 @@ export function App({
     attachments.addFiles,
     attachments.refuse,
   )
+  useToldPanelUse(chat.conversations, onUseChanged)
   const session = useSession()
   const startup = usePanelStartup(session)
   const update = useUpdate()

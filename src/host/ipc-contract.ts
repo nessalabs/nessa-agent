@@ -78,6 +78,7 @@ export interface HostCommands {
   flush_compositor: { args: undefined; result: void; role: "both" }
   desktop_zoom: { args: { zoom: number }; result: void; role: "nessa" }
   open_nessa_app: { args: undefined; result: void; role: "panel" }
+  panel_use_changed: { args: { inUse: boolean }; result: void; role: "panel" }
   record_window_failure: {
     args: { failure: { message: string; details: string } }
     result: void

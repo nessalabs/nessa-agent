@@ -43,6 +43,7 @@ import {
   observeNessaInstall,
   quitNessa,
   openNessaApp,
+  tellPanelUse,
   restartNessa,
   saveFile,
   writeClipboardText,
@@ -110,6 +111,7 @@ const panel = (
                   canChoosePaths={dependencies.canChoosePaths}
                   digest={dependencies.digest}
                   followConversationChoices={dependencies.followConversationChoices}
+                  onUseChanged={isPanelWindow ? tellPanelUse : undefined}
                   onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
                   speechNotices={speech?.notices}
                 />

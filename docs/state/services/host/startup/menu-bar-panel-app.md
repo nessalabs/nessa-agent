@@ -47,7 +47,9 @@ model:
       because another already does.
     PanelLaunchedAlone: The panel app is opened on its own (login, Finder) after setup is done.
     Connect: Nessa connects, names the panel build on disk, and sends its state as
-      it is now. A panel it did not start leaves instead, on macOS.
+      it is now. On macOS a panel it did not start leaves instead, unless it is
+      in use.
+    PanelIsFree: The panel is no longer in use, and leaves if this Nessa did not start it.
     PanelReads: The panel applies the next state, numbering gateway startup itself.
     PanelAsksInstall: The panel asks Nessa to install the update it offers.
     QuitNessa: Nessa quits or crashes; the panel keeps running.
@@ -63,10 +65,10 @@ model:
 modelCheck:
   sourceRevision: "ff5a2574322e4a98fd6671ada3163f27aea6c894"
   checker: tlc-1.7.4
-  date: 2026-12-31T06:02:12.157Z
+  date: 2026-12-31T06:35:27.744Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
-  modelDigest: e75ad2ef7e62485b83990013fda96d74276d993d29341c1631f30b9974c8d85c
-  states: 1830
+  modelDigest: ba0f1ec599867d0a0d5f7562592ddc859644b97c2ad16b2e82e1a5c93b81d9a2
+  states: 1978
   held:
     - TypeOK
     - OnePanel
@@ -138,17 +140,30 @@ Nessa.
 
 macOS counts the panel's access as Nessa's only while the Nessa that started it
 runs. So on macOS the hello carries Nessa's process id, and a panel whose parent
-is another process says it is leaving, and whether it was on screen. Nessa then
-starts the panel and, if it was, asks it to show. This replaces the panel after
-Nessa restarted, after macOS's Quit & Reopen and after it was opened by hand.
-A panel that has to reopen asks Nessa for it, is told to leave, and Nessa
-starts it once the link closes. The model covers macOS; elsewhere a panel stays with
-the next run of Nessa.
+is another process links and then asks that Nessa to start it again, saying
+whether it is on screen. Nessa tells it to leave, starts the panel once the link
+closes, and asks it to show if it was. This replaces the panel after Nessa
+restarted, after macOS's Quit & Reopen and after it was opened by hand. A panel
+the person wants reopened takes the same way.
 
-The same rule holds one step up: a Nessa that another process started as its
-child is not responsible for its own children once that process ends. So a
-bundled Nessa is always opened through macOS (`open -n`), also when it restarts
-itself after an update, with its `NESSA_*` settings and home folder passed on.
+A panel in use does not ask yet: while a chat has words not sent or an answer on
+its way, or the keys to ask are held, leaving would lose them. The page says when
+that changes. After the app was replaced on disk the panel does not ask either,
+because Nessa would start the new build, which cannot link to it.
+
+Both sides log who asked, why, and what came of it. The model covers macOS;
+elsewhere a panel stays with the next run of Nessa. The model replaces a free
+panel in one step, and leaves the reopening a person asks for to the tests.
+
+The same rule holds one step up: macOS does not count what Nessa starts as
+Nessa's when another process started Nessa as its child, even after that process
+ended. So a bundled Nessa is opened through macOS (`open -n`), also when it
+restarts itself after an update; `open` passes its environment on. An older
+Nessa's update still starts the new one as its child. So a bundled Nessa first
+starts a small process, asks macOS who answers for it, and opens itself again
+once when the answer is not Nessa. One started from a terminal stays. macOS
+answers only through `responsibility_get_pid_responsible_for_pid`, which it does
+not document; when it is missing, Nessa goes on as it is.
 
 ## What crosses the link
 
@@ -236,6 +251,7 @@ stateDiagram-v2
         Running --> Running: Nessa's state changes / take the new state
         Running --> Running: Connection closes / not connected: below setup, no update, unmanaged startup
         Running --> PanelOff: Nessa names another build or gateway home / say leaving, exit
+        Running --> PanelOff: This Nessa did not start it and it is free, or the person reopens it / Nessa starts it again
         Running --> PanelOff: Quit Nessa Panel
     }
 ```

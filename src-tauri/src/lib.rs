@@ -96,6 +96,12 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             .as_deref()
             .is_some_and(|own| app_link::nessa_bundle(own, role).is_some());
 
+    #[cfg(target_os = "macos")]
+    if opens_through_macos && startup::opens_again_through_macos(launcher.as_ref()) {
+        host_log::flush();
+        return;
+    }
+
     let stage = match local_data::process_stage() {
         Ok(stage) => stage,
         Err(error) => {
@@ -277,6 +283,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             startup::host_startup,
             startup::restart_nessa,
             startup::quit_nessa,
+            roles::panel_use_changed,
         ]),
     };
 

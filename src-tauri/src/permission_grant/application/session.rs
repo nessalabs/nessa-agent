@@ -20,6 +20,7 @@ struct Shown {
     view: ShownView,
     settings_misses: (Attempt, u32),
     looks_let_go: u32,
+    is_reopening: bool,
     added: Vec<Permission>,
     cleared: Vec<Permission>,
     clearing: Vec<Permission>,
@@ -56,6 +57,7 @@ impl GrantSession {
                 },
                 settings_misses: (Attempt::default(), 0),
                 looks_let_go: 0,
+                is_reopening: false,
                 added: Vec::new(),
                 cleared: Vec::new(),
                 clearing: Vec::new(),
@@ -105,7 +107,9 @@ impl GrantSession {
                 permission = permission.id(),
                 "a person asked to allow this again; its unused entry is cleared first"
             );
-            self.settings.quit();
+            if permission.allowed_by() == AllowedBy::Dragging {
+                self.settings.quit();
+            }
             self.records.forget(permission);
             self.lock().clearing.retain(|each| *each != permission);
             self.clear_ended.notify_all();
@@ -192,12 +196,16 @@ impl GrantSession {
     }
 
     fn open_settings_afresh(&self, attempt: Attempt) {
+        self.lock().is_reopening = true;
         let me = self.me.clone();
         self.scheduler.after(
             Duration::ZERO,
             Box::new(move || {
                 let Some(session) = me.upgrade() else { return };
-                if let Some(guiding) = session.guiding(attempt) {
+                let guiding = session
+                    .guiding(attempt)
+                    .filter(|guiding| guiding.hand == Hand::Resting);
+                if let Some(guiding) = guiding {
                     tracing::warn!(
                         target: "nessa.permission_grant",
                         permission = guiding.permission.id(),
@@ -208,6 +216,7 @@ impl GrantSession {
                         session.open_settings(guiding.permission);
                     }
                 }
+                session.lock().is_reopening = false;
             }),
         );
     }
@@ -220,13 +229,16 @@ impl GrantSession {
     }
 
     pub(crate) fn begin_drag(&self) -> Option<Attempt> {
-        let attempt = match self.lock().guide.guide() {
-            Guide::Guiding(guiding) if !matches!(guiding.hand, Hand::Dragging { .. }) => {
+        let shown = self.lock();
+        let attempt = match shown.guide.guide() {
+            Guide::Guiding(guiding)
+                if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
+            {
                 guiding.attempt
             }
             Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => return None,
         };
-        self.dispatch(Event::DragBegan { attempt });
+        self.apply(shown, Event::DragBegan { attempt });
         Some(attempt)
     }
 
@@ -257,7 +269,17 @@ impl GrantSession {
         if self.reports_settings(attempt, window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
-        let granted = self.probe.status(permission) == GrantStatus::Granted;
+        let status = self.probe.status(permission);
+        if status == GrantStatus::NotApplicable {
+            tracing::info!(
+                target: "nessa.permission_grant",
+                permission = permission.id(),
+                "this app no longer counts as Nessa, so nothing can be allowed here; closing"
+            );
+            self.close();
+            return false;
+        }
+        let granted = status == GrantStatus::Granted;
         self.dispatch(Event::Probed { attempt, granted });
         true
     }
@@ -763,12 +785,42 @@ mod tests {
             Err(DragFailure::EarlierDragUnfinished)
         );
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+        assert_eq!(world.session.begin_drag(), None);
         world.scheduler.settle();
+        assert!(world.session.begin_drag().is_some());
         assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits + 1);
         assert_eq!(
             *world.settings.opened.lock().unwrap(),
             vec![samples::ACCESSIBILITY; 2]
         );
+    }
+
+    #[test]
+    fn spec_permgrant_012_a_drop_reported_late_keeps_settings_open() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let Guide::Guiding(super::Guiding { attempt, .. }) = world.session.guide().guide() else {
+            panic!("the guide is open");
+        };
+        let quits = world.settings.quits.load(Ordering::SeqCst);
+        let _ = world.session.drag(&UnfinishedDrag, None);
+        world
+            .session
+            .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
+        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
+        world.scheduler.settle();
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits);
+    }
+
+    #[test]
+    fn spec_permgrant_013_the_guide_closes_when_nothing_can_be_allowed_here() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.probe.0.lock().unwrap() = GrantStatus::NotApplicable;
+        world.scheduler.tick();
+        assert_eq!(last(&world), None);
     }
 
     #[test]
@@ -822,6 +874,7 @@ mod tests {
             GrantStatus::Granted
         );
         assert_eq!(world.records.prompted.lock().unwrap().len(), 2);
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), 1);
     }
 
     #[test]

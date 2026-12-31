@@ -1,5 +1,5 @@
 use super::records::may_hear;
-use crate::app_link::{counts_as_nessa, Role};
+use crate::app_link::{infrastructure::process, read_arguments, Launch, Role};
 use crate::permission_grant::application::{GrantStatus, PermissionProbe, Pointer};
 use nessa_permission_grant_core::{Permission, Probe};
 
@@ -27,23 +27,20 @@ impl Pointer for Mouse {
 
 pub(crate) struct SystemProbe {
     role: Role,
-    arguments: Vec<String>,
+    launch: Launch,
 }
 
 impl SystemProbe {
     pub(crate) fn new(role: Role) -> Self {
+        let arguments: Vec<String> = std::env::args().skip(1).collect();
         Self {
             role,
-            arguments: std::env::args().skip(1).collect(),
+            launch: read_arguments(role, &arguments).unwrap_or(Launch::Plain),
         }
     }
 
     fn is_answered_for_nessa(&self) -> bool {
-        counts_as_nessa(
-            self.role,
-            &self.arguments,
-            std::os::unix::process::parent_id(),
-        )
+        process::lineage().counts_as_nessa(self.role, self.launch)
     }
 }
 

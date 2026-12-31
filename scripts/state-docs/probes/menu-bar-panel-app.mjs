@@ -35,7 +35,7 @@ export const probes = [
     document,
     name: "A panel from the old bundle stays linked to an updated Nessa",
     expectedRules: ["CheckedPanelIsCurrent"],
-    mutate: off("StaleLeaves"),
+    mutate: noDrops(steadyGateway(off("StaleLeaves"))),
   },
   {
     document,
@@ -96,6 +96,12 @@ export const probes = [
     name: "A Nessa that restarted keeps the panel an earlier one started",
     expectedRules: ["PanelCountsAsNessa"],
     mutate: noDrops(steadyGateway(off("OwnPanelOnly"))),
+  },
+  {
+    document,
+    name: "Witness: a panel in use stays linked to a Nessa that did not start it",
+    expectedRules: ["Witness"],
+    mutate: witness('~(connected /\\ inUse /\\ nessa = "ready" /\\ panelOf # launches)'),
   },
   {
     document,

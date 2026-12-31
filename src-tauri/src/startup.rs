@@ -204,6 +204,42 @@ pub fn restart_nessa(app: AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn opens_again_through_macos(launcher: &dyn crate::app_link::AppLauncher) -> bool {
+    use crate::app_link::{infrastructure::process, opens_again, Role};
+    use std::io::IsTerminal;
+
+    let answers_for_children = process::macos_counts_children_as_own().unwrap_or_else(|error| {
+        tracing::warn!(target: "nessa.launch", %error, "could not tell what macOS counts as Nessa");
+        true
+    });
+    let is_first_try = std::env::var_os(crate::app_link::OPENED_BY_MACOS).is_none();
+    if !opens_again(
+        answers_for_children,
+        is_first_try,
+        std::io::stdin().is_terminal(),
+    ) {
+        return false;
+    }
+    match launcher.launch(Role::Nessa) {
+        Ok(_) => {
+            tracing::info!(
+                target: "nessa.launch",
+                "macOS would not count Nessa Panel as Nessa; opening Nessa again through macOS"
+            );
+            true
+        }
+        Err(error) => {
+            tracing::warn!(
+                target: "nessa.launch",
+                %error,
+                "Nessa could not open again through macOS and goes on"
+            );
+            false
+        }
+    }
+}
+
 pub struct Relaunch {
     through_macos: bool,
     is_asked: AtomicBool,

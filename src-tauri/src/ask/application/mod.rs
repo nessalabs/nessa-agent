@@ -135,6 +135,11 @@ impl Asks {
         self.desk().keys
     }
 
+    pub fn is_busy(&self) -> bool {
+        let desk = self.desk();
+        desk.open.is_some() || !desk.waiting.is_empty()
+    }
+
     pub fn is_open(&self) -> bool {
         self.desk().open.is_some()
     }

@@ -7,7 +7,6 @@ pub use ports::{
 };
 pub use replica::{Applied, Replica};
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -136,8 +135,22 @@ pub enum ToNessa {
     Summoned { showing: bool },
     InstallUpdate { version: String },
     RetryGateway,
-    Relaunch,
+    Relaunch { why: RelaunchWhy, showing: bool },
     Answer { id: u64, answer: PanelAnswer },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RelaunchWhy {
+    PersonAsked,
+    NessaDidNotStartIt,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LeaveWhy {
+    AnotherGateway,
+    ReplacedOnDisk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,14 +198,14 @@ pub struct Peer {
 #[serde(rename_all = "camelCase")]
 pub enum Welcome {
     Accepted,
-    Leaving { showing: bool },
+    Leaving { why: LeaveWhy, showing: bool },
     OtherVersion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Greeting {
     Accept,
-    Leave,
+    Leave(LeaveWhy),
     OtherVersion,
 }
 
@@ -211,21 +224,22 @@ pub enum StartedBy {
     Process(u32),
 }
 
-pub fn greet(
-    own: Build,
-    gateway_home: Option<&str>,
-    started_by: StartedBy,
-    hello: &Hello,
-) -> Greeting {
-    if hello.nessa.gateway_home.as_deref() != gateway_home {
-        Greeting::Leave
-    } else if hello.came_with == Some(own) {
-        match started_by {
-            StartedBy::Process(parent) if parent != hello.nessa.process => Greeting::Leave,
-            StartedBy::Process(_) | StartedBy::Anyone => Greeting::Accept,
+impl StartedBy {
+    pub fn is_other_than(self, nessa: u32) -> bool {
+        match self {
+            StartedBy::Anyone => false,
+            StartedBy::Process(parent) => parent != nessa,
         }
+    }
+}
+
+pub fn greet(own: Build, gateway_home: Option<&str>, hello: &Hello) -> Greeting {
+    if hello.nessa.gateway_home.as_deref() != gateway_home {
+        Greeting::Leave(LeaveWhy::AnotherGateway)
+    } else if hello.came_with == Some(own) {
+        Greeting::Accept
     } else if hello.panel != own {
-        Greeting::Leave
+        Greeting::Leave(LeaveWhy::ReplacedOnDisk)
     } else {
         Greeting::OtherVersion
     }
@@ -262,6 +276,8 @@ fn same_token(expected: &str, offered: &str) -> bool {
             == 0
 }
 
+pub const OPENED_BY_MACOS: &str = "NESSA_OPENED_BY_MACOS";
+
 pub const LAUNCHED_BY_NESSA: &str = "--nessa=launched";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,28 +294,16 @@ pub fn read_arguments(role: Role, arguments: &[String]) -> Result<Launch, String
     }
 }
 
-pub fn through_launch_services(
-    executable: &Path,
-    to: Role,
-    environment: impl Iterator<Item = (OsString, OsString)>,
-) -> Option<Vec<OsString>> {
-    let bundle = (to == Role::Nessa)
-        .then(|| executable.parent().and_then(mac_contents)?.parent())
-        .flatten()?;
-    let mut arguments = vec![OsString::from("-n")];
-    for (name, value) in environment {
-        let is_ours = name
-            .to_str()
-            .is_some_and(|name| name == "HOME" || name.starts_with("NESSA_"));
-        if is_ours {
-            let mut set = name;
-            set.push("=");
-            set.push(value);
-            arguments.extend([OsString::from("--env"), set]);
-        }
+#[cfg(any(target_os = "macos", test))]
+pub fn opens_again(answers_for_children: bool, is_first_try: bool, is_in_a_terminal: bool) -> bool {
+    !answers_for_children && is_first_try && !is_in_a_terminal
+}
+
+pub fn bundle_macos_opens(executable: &Path, to: Role) -> Option<PathBuf> {
+    match to {
+        Role::Nessa => nessa_bundle(executable, Role::Nessa),
+        Role::Panel => None,
     }
-    arguments.push(bundle.as_os_str().to_owned());
-    Some(arguments)
 }
 
 pub fn nessa_bundle(own: &Path, role: Role) -> Option<PathBuf> {
@@ -310,13 +314,20 @@ pub fn nessa_bundle(own: &Path, role: Role) -> Option<PathBuf> {
 }
 
 #[cfg(any(target_os = "macos", test))]
-const LAUNCHD: u32 = 1;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lineage {
+    pub own: u32,
+    pub parent: u32,
+    pub responsible: u32,
+}
 
 #[cfg(any(target_os = "macos", test))]
-pub fn counts_as_nessa(role: Role, arguments: &[String], parent: u32) -> bool {
-    match role {
-        Role::Nessa => true,
-        Role::Panel => read_arguments(role, arguments) == Ok(Launch::ByNessa) && parent != LAUNCHD,
+impl Lineage {
+    pub fn counts_as_nessa(self, role: Role, launch: Launch) -> bool {
+        match role {
+            Role::Nessa => self.responsible == self.own,
+            Role::Panel => launch == Launch::ByNessa && self.responsible == self.parent,
+        }
     }
 }
 
@@ -463,7 +474,10 @@ mod tests {
                 version: "1.2.0".into(),
             },
             ToNessa::RetryGateway,
-            ToNessa::Relaunch,
+            ToNessa::Relaunch {
+                why: RelaunchWhy::NessaDidNotStartIt,
+                showing: true,
+            },
             ToNessa::Answer {
                 id: 7,
                 answer: PanelAnswer::Shown { error: None },
@@ -521,94 +535,64 @@ mod tests {
                 process: 5,
             },
         };
+        assert_eq!(greet(build(7), None, &hello(7, Some(7))), Greeting::Accept);
         assert_eq!(
-            greet(build(7), None, StartedBy::Anyone, &hello(7, Some(7))),
-            Greeting::Accept
-        );
-        assert_eq!(
-            greet(build(7), None, StartedBy::Anyone, &hello(8, Some(7))),
+            greet(build(7), None, &hello(8, Some(7))),
             Greeting::Accept,
             "an old Nessa keeps its old panel after the app is replaced"
         );
         assert_eq!(
-            greet(build(7), None, StartedBy::Anyone, &hello(8, Some(8))),
-            Greeting::Leave,
+            greet(build(7), None, &hello(8, Some(8))),
+            Greeting::Leave(LeaveWhy::ReplacedOnDisk),
             "a new build with the same version number is another build"
         );
         assert_eq!(
-            greet(build(8), None, StartedBy::Anyone, &hello(8, Some(7))),
+            greet(build(8), None, &hello(8, Some(7))),
             Greeting::OtherVersion
         );
         assert_eq!(
-            greet(build(7), None, StartedBy::Anyone, &hello(7, None)),
+            greet(build(7), None, &hello(7, None)),
             Greeting::OtherVersion
         );
     }
 
     #[test]
-    fn spec_panelapp_012_a_panel_another_process_started_leaves() {
-        let hello = Hello {
-            nonce: "n".into(),
-            panel: build(7),
-            came_with: Some(build(7)),
-            nessa: Peer {
-                version: "1.0".into(),
-                gateway_home: None,
-                session: 1,
-                process: 5,
-            },
-        };
-        for (started_by, expected) in [
-            (StartedBy::Process(5), Greeting::Accept),
-            (StartedBy::Process(1), Greeting::Leave),
-            (StartedBy::Anyone, Greeting::Accept),
-        ] {
-            assert_eq!(greet(build(7), None, started_by, &hello), expected);
-        }
+    fn spec_panelapp_013_nessa_opens_again_once_when_macos_does_not_count_its_panel_as_nessa() {
+        assert!(opens_again(false, true, false));
+        assert!(!opens_again(true, true, false));
+        assert!(!opens_again(false, false, false));
+        assert!(!opens_again(false, true, true));
     }
 
     #[test]
-    fn spec_panelapp_013_a_bundled_nessa_is_opened_by_macos_and_keeps_its_surroundings() {
-        let surroundings = || {
-            [
-                ("NESSA_DATA_DIR", "/data"),
-                ("PATH", "/bin"),
-                ("HOME", "/me"),
-            ]
-            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
-            .into_iter()
-        };
+    fn spec_panelapp_013_only_a_bundled_nessa_is_opened_by_macos() {
         let nessa = Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa");
-        assert_eq!(
-            through_launch_services(nessa, Role::Nessa, surroundings()).unwrap(),
-            [
-                "-n",
-                "--env",
-                "NESSA_DATA_DIR=/data",
-                "--env",
-                "HOME=/me",
-                "/Applications/Nessa.app"
-            ]
-        );
         let panel = &other_executables(nessa, Role::Panel)[0];
         assert_eq!(
-            through_launch_services(panel, Role::Panel, surroundings()),
-            None
+            bundle_macos_opens(nessa, Role::Nessa),
+            Some(PathBuf::from("/Applications/Nessa.app"))
         );
+        assert_eq!(bundle_macos_opens(panel, Role::Panel), None);
         let bare = Path::new("/work/target/debug/nessa-app");
-        assert_eq!(
-            through_launch_services(bare, Role::Nessa, surroundings()),
-            None
-        );
+        assert_eq!(bundle_macos_opens(bare, Role::Nessa), None);
     }
 
     #[test]
     fn spec_permgrant_013_the_panel_counts_as_nessa_only_under_the_nessa_that_started_it() {
-        let by_nessa = [LAUNCHED_BY_NESSA.to_owned()];
-        assert!(counts_as_nessa(Role::Panel, &by_nessa, 40));
-        assert!(!counts_as_nessa(Role::Panel, &by_nessa, LAUNCHD));
-        assert!(!counts_as_nessa(Role::Panel, &[], 40));
-        assert!(counts_as_nessa(Role::Nessa, &[], LAUNCHD));
+        let counts = |role, launch, parent, responsible| {
+            Lineage {
+                own: 50,
+                parent,
+                responsible,
+            }
+            .counts_as_nessa(role, launch)
+        };
+        assert!(counts(Role::Panel, Launch::ByNessa, 40, 40));
+        assert!(!counts(Role::Panel, Launch::ByNessa, 40, 30));
+        assert!(!counts(Role::Panel, Launch::ByNessa, 1, 50));
+        assert!(!counts(Role::Panel, Launch::Plain, 40, 40));
+        assert!(counts(Role::Nessa, Launch::Plain, 1, 50));
+        assert!(!counts(Role::Nessa, Launch::Plain, 1, 30));
     }
 
     #[test]
@@ -635,13 +619,10 @@ mod tests {
                 process: 5,
             },
         };
+        assert_eq!(greet(build(7), Some("main"), &hello), Greeting::Accept);
         assert_eq!(
-            greet(build(7), Some("main"), StartedBy::Anyone, &hello),
-            Greeting::Accept
-        );
-        assert_eq!(
-            greet(build(7), Some("other"), StartedBy::Anyone, &hello),
-            Greeting::Leave
+            greet(build(7), Some("other"), &hello),
+            Greeting::Leave(LeaveWhy::AnotherGateway)
         );
         let unnamed: Peer = serde_json::from_str(r#"{"version":"0.9","session":1}"#).unwrap();
         let older = Hello {
@@ -649,10 +630,7 @@ mod tests {
             nessa: unnamed,
             ..hello
         };
-        assert_eq!(
-            greet(build(7), None, StartedBy::Anyone, &older),
-            Greeting::OtherVersion
-        );
+        assert_eq!(greet(build(7), None, &older), Greeting::OtherVersion);
     }
 
     #[test]

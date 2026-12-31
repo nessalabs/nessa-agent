@@ -13,8 +13,8 @@ pub use nessa_side::{NessaHost, NessaLink};
 pub use panel_side::{PanelHost, PanelLink};
 
 use crate::app_link::{
-    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, StartedBy, ToNessa,
-    ToPanel, TrayRect,
+    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, RelaunchWhy, Role,
+    StartedBy, ToNessa, ToPanel, TrayRect,
 };
 use crate::composition::{GatewayDeps, HostComposition, ShellDeps};
 use crate::host::GatewayStartup;
@@ -87,6 +87,12 @@ impl PanelHost for TauriPanel {
 
     fn is_showing(&self) -> bool {
         crate::panel_watch::summoned(&self.0)
+    }
+
+    fn is_asking(&self) -> bool {
+        self.0
+            .try_state::<crate::ask::infrastructure::AskDeps>()
+            .is_some_and(|ask| ask.asks.is_busy())
     }
 
     fn started_by(&self) -> StartedBy {
@@ -348,7 +354,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
                 .and_then(|deps| deps.gateway.clone());
             tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
         }
-        ToNessa::Relaunch | ToNessa::Answer { .. } => {}
+        ToNessa::Relaunch { .. } | ToNessa::Answer { .. } => {}
     }
 }
 
@@ -427,7 +433,18 @@ pub fn relaunched_by_nessa(app: &AppHandle) -> bool {
     cfg!(target_os = "macos")
         && app
             .try_state::<PanelLink>()
-            .is_some_and(|link| link.tell(ToNessa::Relaunch))
+            .is_some_and(|link| link.relaunch(RelaunchWhy::PersonAsked))
+}
+
+pub fn ask_ended(app: &AppHandle) {
+    if let Some(link) = app.try_state::<PanelLink>() {
+        link.start_again_when_free();
+    }
+}
+
+#[tauri::command]
+pub fn panel_use_changed(link: tauri::State<'_, PanelLink>, in_use: bool) {
+    link.use_changed(in_use);
 }
 
 #[tauri::command]

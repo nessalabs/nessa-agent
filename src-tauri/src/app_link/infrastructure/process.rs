@@ -1,16 +1,21 @@
 #![allow(clippy::disallowed_types)]
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
+use crate::app_link::Lineage;
 use crate::app_link::{
-    other_executables, through_launch_services, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+    bundle_macos_opens, other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+    OPENED_BY_MACOS,
 };
 
 const OPEN: &str = "/usr/bin/open";
+#[cfg(target_os = "macos")]
+const WAITS: &str = "/bin/cat";
 
 pub struct SpawnedApp {
     own: Option<PathBuf>,
@@ -21,6 +26,77 @@ impl SpawnedApp {
     pub fn new(own: Option<PathBuf>, role: Role) -> Self {
         Self { own, role }
     }
+}
+
+struct HandedToMacos;
+
+impl LaunchedApp for HandedToMacos {
+    fn running(&self) -> bool {
+        false
+    }
+}
+
+fn open_through_macos(bundle: &Path) -> io::Result<Box<dyn LaunchedApp>> {
+    let output = Command::new(OPEN)
+        .arg("-n")
+        .arg(bundle)
+        .env(OPENED_BY_MACOS, "yes")
+        .stdin(Stdio::null())
+        .output()?;
+    if output.status.success() {
+        Ok(Box::new(HandedToMacos))
+    } else {
+        let said = String::from_utf8_lossy(&output.stderr);
+        Err(io::Error::other(format!(
+            "macOS did not open it ({}): {}",
+            output.status,
+            said.trim()
+        )))
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn lineage() -> Lineage {
+    let own = std::process::id();
+    Lineage {
+        own,
+        parent: std::os::unix::process::parent_id(),
+        responsible: responsible_for(own).unwrap_or(own),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn macos_counts_children_as_own() -> io::Result<bool> {
+    let mut child = Command::new(WAITS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let responsible = responsible_for(child.id());
+    drop(child.stdin.take());
+    child.wait()?;
+    Ok(responsible.is_none_or(|responsible| responsible == std::process::id()))
+}
+
+#[cfg(target_os = "macos")]
+fn responsible_for(process: u32) -> Option<u32> {
+    type ResponsibleFor = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
+    let found = unsafe {
+        libc::dlsym(
+            libc::RTLD_DEFAULT,
+            c"responsibility_get_pid_responsible_for_pid".as_ptr(),
+        )
+    };
+    if found.is_null() {
+        tracing::warn!(target: "nessa.launch", "macOS does not say which app answers for a process");
+        return None;
+    }
+    let responsible_for =
+        unsafe { std::mem::transmute::<*mut libc::c_void, ResponsibleFor>(found) };
+    let process = libc::pid_t::try_from(process).ok()?;
+    u32::try_from(unsafe { responsible_for(process) })
+        .ok()
+        .filter(|responsible| *responsible > 0)
 }
 
 struct SpawnedProcess {
@@ -57,15 +133,10 @@ impl AppLauncher for SpawnedApp {
                     "the other Nessa app is not installed",
                 )
             })?;
-        let opened = through_launch_services(&executable, to, std::env::vars_os());
-        let mut command = match opened {
-            Some(arguments) => {
-                let mut open = Command::new(OPEN);
-                open.args(arguments);
-                open
-            }
-            None => Command::new(executable),
-        };
+        if let Some(bundle) = bundle_macos_opens(&executable, to) {
+            return open_through_macos(&bundle);
+        }
+        let mut command = Command::new(executable);
         if to == Role::Panel {
             command.arg(LAUNCHED_BY_NESSA);
         }

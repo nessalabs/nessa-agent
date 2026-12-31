@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -46,6 +46,11 @@ enum Opened {
     OtherVersion,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Replacing {
+    was_showing: bool,
+}
+
 struct Shared {
     ports: LinkPorts,
     came_with: Option<Build>,
@@ -57,8 +62,7 @@ struct Shared {
     generation: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     next_ask: AtomicU64,
-    replaces: AtomicBool,
-    shows_again: AtomicBool,
+    replacing: Mutex<Option<Replacing>>,
 }
 
 pub struct NessaLink {
@@ -92,8 +96,7 @@ impl NessaLink {
                 generation: AtomicU64::new(0),
                 pending: Mutex::new(HashMap::new()),
                 next_ask: AtomicU64::new(0),
-                replaces: AtomicBool::new(false),
-                shows_again: AtomicBool::new(false),
+                replacing: Mutex::new(None),
             }),
         }
     }
@@ -169,6 +172,18 @@ impl Shared {
         self.pending
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn replacing(&self) -> MutexGuard<'_, Option<Replacing>> {
+        self.replacing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn replace(&self, showing: bool) {
+        let mut replacing = self.replacing();
+        let was_showing = showing || replacing.is_some_and(|replacing| replacing.was_showing);
+        *replacing = Some(Replacing { was_showing });
     }
 
     fn snapshot(&self) -> ToPanel {
@@ -248,8 +263,14 @@ impl Shared {
                     let _ = pending.answer.send(answer);
                 }
             }
-            ToNessa::Relaunch => {
-                self.replaces.store(true, Ordering::SeqCst);
+            ToNessa::Relaunch { why, showing } => {
+                tracing::info!(
+                    target: "nessa.launch",
+                    ?why,
+                    showing,
+                    "Nessa Panel asked to be started again; telling it to leave"
+                );
+                self.replace(showing);
                 if let Some(connection) = self.connection().as_ref() {
                     let _ = connection.outbox.send(ToPanel::Leave);
                 }
@@ -269,7 +290,7 @@ impl Shared {
         drop(connection);
         self.pending()
             .retain(|_, pending| pending.generation != generation);
-        if self.replaces.load(Ordering::SeqCst) {
+        if self.replacing().is_some() {
             let shared = self.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(reason) = shared.ready(Reach::Start).await {
@@ -291,6 +312,23 @@ impl Shared {
     }
 
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
+        let outcome = self.connect_or_replace(reach).await;
+        let replaced = self.replacing().take();
+        if let Some(Replacing { was_showing }) = replaced {
+            tracing::info!(
+                target: "nessa.launch",
+                was_showing,
+                linked = outcome.is_ok(),
+                "Nessa Panel was replaced"
+            );
+            if was_showing && outcome.is_ok() {
+                self.show_again();
+            }
+        }
+        outcome
+    }
+
+    async fn connect_or_replace(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
         if !self.ports.files.has_folder() {
             return Err("there is no folder for the link to Nessa Panel".to_owned());
         }
@@ -308,34 +346,24 @@ impl Shared {
                 .map_err(|error| format!("could not read Nessa Panel's executable: {error}"))?;
             if let Ok(link) = self.ports.files.read() {
                 match self.open(&link, build).await {
-                    Ok(Opened::Linked) => {
-                        self.replaces.store(false, Ordering::SeqCst);
-                        if self.shows_again.swap(false, Ordering::SeqCst) {
-                            self.show_again();
-                        }
-                        return Ok(());
-                    }
+                    Ok(Opened::Linked) => return Ok(()),
                     Ok(Opened::OtherVersion) => {
                         return Err(
                             "Nessa Panel is another build; restart Nessa to finish the update"
                                 .to_owned(),
                         )
                     }
-                    Ok(Opened::Leaving { showing }) => {
-                        self.replaces.store(true, Ordering::SeqCst);
-                        self.shows_again.fetch_or(showing, Ordering::SeqCst);
-                    }
+                    Ok(Opened::Leaving { showing }) => self.replace(showing),
                     Err(_) => {}
                 }
             }
-            let starts = reach == Reach::Start || self.replaces.load(Ordering::SeqCst);
+            let starts = reach == Reach::Start || self.replacing().is_some();
             if starts && attempt % LAUNCH_EVERY == 0 {
                 self.launch_unless_running()
                     .map_err(|error| format!("could not start Nessa Panel: {error}"))?;
             }
             attempt += 1;
             if !starts || attempt >= ATTEMPTS {
-                self.replaces.store(false, Ordering::SeqCst);
                 return Err("Nessa Panel did not start".to_owned());
             }
             nessa_timer::clock::sleep(BETWEEN_ATTEMPTS).await;
@@ -385,7 +413,15 @@ impl Shared {
         .await?;
         let welcome: Welcome = socket::expect_line(&mut reader, HELLO_WAIT).await?;
         match welcome {
-            Welcome::Leaving { showing } => return Ok(Opened::Leaving { showing }),
+            Welcome::Leaving { why, showing } => {
+                tracing::info!(
+                    target: "nessa.launch",
+                    ?why,
+                    showing,
+                    "Nessa Panel leaves and is started again"
+                );
+                return Ok(Opened::Leaving { showing });
+            }
             Welcome::OtherVersion => return Ok(Opened::OtherVersion),
             Welcome::Accepted => {}
         }
