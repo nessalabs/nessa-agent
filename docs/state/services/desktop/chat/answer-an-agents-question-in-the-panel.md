@@ -1,0 +1,58 @@
+---
+id: desktop-chat-answer-an-agents-question-in-the-panel
+title: Answer an agent's question in the panel
+kind: statechart
+status: implemented
+summary: An agent's own question sits on top of the panel's message box, one card
+  at a time. Presses and typed words fill the cards, Enter goes on, and the whole
+  answer is sent once.
+parent: desktop-chat
+sources:
+  - src/conversation/model/question-deck.ts
+  - src/conversation/model/questions.ts
+  - src/conversation/ui/use-question-asks.ts
+  - src/conversation/ui/ask-card.tsx
+  - src/conversation/application/queries/waits-for-answer.ts
+  - src/conversation/adapters/store/slice.ts
+  - src/panel/ui/use-composer.ts
+  - src/panel/ui/app.tsx
+diagramLinks: {}
+---
+# Answer an agent's question in the panel
+
+An agent can ask up to sixteen questions at once. The panel shows one card on the
+message box and tucks the rest behind it. It takes the same place as
+[a permission question](answer-a-permission-question-in-the-panel.md), after it.
+
+## Who owns what
+
+| Fact | Owner | How others learn it |
+| --- | --- | --- |
+| Which questions wait, and what became of each | the gateway | the conversation view the panel follows |
+| Which card is in front, what each holds, and when the whole is answered | `deckAfter` in `question-deck.ts` | `AskCard` draws it |
+| Which picks a question needs | `questions.ts` | the deck asks it before it calls a card done |
+| Which question set is in front, and that it was drawn long enough | `QuestionDesk`, held by `useQuestionAsks` | the buttons rest until then |
+| Whether typed words are an answer or a message | `say` in `useQuestionAsks` | the message box asks before it sends |
+| That something waits for the person | `waitsForAnswer` | the chat, its tab, and Ask again |
+
+```mermaid
+stateDiagram-v2
+    [*] --> None
+    None --> Loading: listed, not read yet
+    Loading --> Drawn: read
+    None --> Drawn: view lists a question
+    Drawn --> Open: drawn for half a second
+    Open --> Drawn: window or tab hidden
+    Open --> Open: pick, words, skip or move, cards still open
+    Open --> Done: every card is settled
+    Done --> Open: a pick is taken back
+    Done --> Sending: Send or Enter, or the press itself when there is one card
+    Open --> Sending: a required question is skipped / declines the whole
+    Sending --> None: taken, or ended elsewhere / unsent words go back to the box
+    Sending --> Done: refused / the reason is shown, the cards keep what they hold
+    Open --> None: ended elsewhere / unsent words go back to the box
+```
+
+Every order of presses, words, skips and moves is explored on the real reducer in
+`question-deck.test.ts`. The half second, the chat that is not in view and words
+that come back are tested in `ask-card.test.tsx`.

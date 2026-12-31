@@ -455,14 +455,20 @@ it("shows queued input before an assistant row without inventing activity or dup
   expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
 })
 
+const unasked = (conversation: Conversation): Conversation => ({
+  ...conversation,
+  remote: conversation.remote ? { ...conversation.remote, permissions: [] } : undefined,
+})
+
 it("renders one working status and leaves the permission question to the composer", async () => {
   await render(workingConversation("first"))
+  expect(container.textContent).not.toContain("Approve shell")
+  await render(unasked(workingConversation("first")))
 
   const activities = container.querySelectorAll('[data-slot="agent-activity"]')
   expect(activities).toHaveLength(1)
   expect(activities.item(0).textContent).toBe("Running")
   expect(activities.item(0).querySelector("button")).toBeNull()
-  expect(container.textContent).not.toContain("Approve shell")
 })
 
 it("opens a finished turn's working in order, and clears a stale or foreign selection", async () => {
@@ -801,3 +807,29 @@ it("hides an authentication diagnostic beside sign-in unless required work faile
   expect(container.textContent).not.toContain("Internal error: OAuth session expired")
   expect(container.querySelector("[data-slot=transcript-divider]")).toBeNull()
 })
+
+it.each([
+  [
+    "a permission",
+    { reviewsWaiting: [{ reviewId: "r", toolName: "Bash", failed: false }] },
+  ],
+  [
+    "a question",
+    { questionsWaiting: [{ questionSetId: "q", message: "Which?", failed: false }] },
+  ],
+])(
+  "[PANELASK-014|test|nothing-runs-while-it-waits] %s that waits is said once, and nothing looks at work",
+  async (_, waiting) => {
+    const working = unasked(workingConversation("waits"))
+    const remote = working.remote
+    if (!remote) throw new Error("The conversation has no view")
+    await render({ ...working, phase: "thinking" })
+    expect(container.querySelector("[data-slot=chat-typing-indicator]")).not.toBeNull()
+    await render({ ...working, phase: "thinking", remote: { ...remote, ...waiting } })
+    expect(container.textContent).toContain("Waiting for your answer")
+    expect(container.querySelector("[data-slot=chat-typing-indicator]")).toBeNull()
+    expect(container.textContent).not.toContain("Running")
+    await render({ ...working, phase: "thinking" })
+    expect(container.textContent).not.toContain("Waiting for your answer")
+  },
+)

@@ -1,6 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { ChatMessageReceipt } from "@nessa-ui/react/chat-bubbles"
 import type { Conversation } from "../model"
+import { waitsForAnswer } from "../application/queries/waits-for-answer"
 import {
   askAgainWords,
   offersAskAgain,
@@ -38,13 +39,7 @@ export function SkippedQuestion({
   const line = skippedLine(called(skipped), agentName)
   const offered = offersAskAgain({
     newest: missed !== undefined,
-    waiting: remote
-      ? remote.permissions.length +
-        remote.reviewsWaiting.length +
-        remote.questions.length +
-        remote.questionsWaiting.length +
-        (ownerAsked ? 1 : 0)
-      : 0,
+    waiting: (waitsForAnswer(conversation) ? 1 : 0) + (ownerAsked ? 1 : 0),
     reachable,
   })
   return (

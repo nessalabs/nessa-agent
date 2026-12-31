@@ -1,0 +1,219 @@
+.nessa-composer:has(.ask-deck-behind) {
+  isolation: isolate;
+}
+.ask-deck-behind {
+  position: absolute;
+  z-index: -1;
+  height: 40px;
+  cursor: pointer;
+  border-radius: 20px 20px 0 0;
+  transition:
+    top 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 160ms ease;
+}
+.ask-deck-behind[data-depth="1"] {
+  top: -8px;
+  inset-inline: 14px;
+  background: color-mix(in oklab, var(--foreground) 9%, var(--card));
+}
+.ask-deck-behind[data-depth="2"] {
+  top: -15px;
+  inset-inline: 28px;
+  z-index: -2;
+  background: color-mix(in oklab, var(--foreground) 16%, var(--card));
+}
+@starting-style {
+  .ask-deck-behind {
+    top: 6px;
+    opacity: 0;
+  }
+}
+@media (hover: hover) {
+  .ask-deck-behind:hover {
+    top: -11px;
+  }
+  .ask-deck-behind[data-depth="2"]:hover {
+    top: -18px;
+  }
+}
+
+.ask-card {
+  --ask-fill: 5%;
+  --ask-picked: 14%;
+  overflow: hidden;
+}
+.dark .ask-card {
+  --ask-fill: 8%;
+  --ask-picked: 20%;
+}
+.ask-card-face {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  transition:
+    opacity 200ms var(--dock-ease),
+    transform 220ms var(--dock-ease);
+}
+@starting-style {
+  .ask-card-face[data-step="next"] {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  .ask-card-face[data-step="back"] {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+.ask-card .ask-card-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+.question-dock .ask-card-option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--foreground) var(--ask-fill), var(--card));
+  text-align: left;
+}
+.ask-card-option > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask-card-option b {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.ask-card-option small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dock-quiet);
+}
+.ask-card-option svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.question-dock .ask-card-option[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--foreground) var(--ask-picked), var(--card));
+}
+.ask-card-option[aria-pressed="true"] svg {
+  opacity: 1;
+}
+.ask-card-words {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 0 4px;
+}
+.question-dock .ask-card-words p {
+  flex: 1;
+  min-width: 0;
+  max-height: 57px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--dock-quiet);
+  overflow-wrap: anywhere;
+}
+.ask-card .question-dock-row {
+  margin-top: 10px;
+}
+.ask-card-pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--dock-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.ask-card-pager button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 34px;
+  border-radius: 10px;
+}
+.ask-card-pager svg {
+  width: 16px;
+  height: 16px;
+}
+.ask-card .ask-card-send {
+  min-width: 74px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .question-dock .ask-card-option:hover {
+    background: color-mix(
+      in oklab,
+      var(--foreground) calc(var(--ask-fill) + 4%),
+      var(--card)
+    );
+  }
+  .question-dock .ask-card-option[aria-pressed="true"]:hover {
+    background: color-mix(
+      in oklab,
+      var(--foreground) calc(var(--ask-picked) + 3%),
+      var(--card)
+    );
+  }
+  .ask-card-pager button:not(:disabled):hover {
+    color: var(--foreground);
+    background: var(--dock-inset);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-card-face,
+  .ask-deck-behind {
+    transition: none;
+  }
+}
+.question-dock .ask-card-skip,
+.question-dock .ask-card-words button {
+  flex: none;
+  align-self: flex-start;
+  height: 28px;
+  margin: -4px -4px -3px 0;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: var(--dock-quiet);
+  font-size: 13px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .question-dock .ask-card-skip:hover,
+  .question-dock .ask-card-words button:hover {
+    color: var(--foreground);
+    background: var(--dock-raised);
+  }
+}
+.ask-card button:not(.ask-card-send button):focus-visible {
+  outline-offset: -2px;
+}
+.nessa-panel[data-compositor="layout"] :is(.ask-card-face, .ask-deck-behind) {
+  transform: none;
+  transition: none;
+}
+.ask-card .question-dock-head {
+  max-height: max(42px, var(--nessa-window-height, 100vh) * 0.2);
+}
+.ask-card-face > .question-dock-detail {
+  flex: none;
+  max-height: 57px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.question-dock .ask-card-options {
+  min-height: 60px;
+}

@@ -6,6 +6,7 @@ export {
   questionChoices,
   questionChoicesReady,
   questionFieldReady,
+  contentText,
   textContent,
   personName,
   UNNAMED_PERSON,
@@ -194,6 +195,9 @@ export type { QuotePillProps } from "./ui/quote-pill"
 export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"
+export { waitsForAnswer } from "./application/queries/waits-for-answer"
+export { AskCard } from "./ui/ask-card"
+export { useQuestionAsks } from "./ui/use-question-asks"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 
