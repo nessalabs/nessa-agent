@@ -368,9 +368,10 @@ export function createPeople(options: PeopleOptions): People {
                   url: gateway.url,
                   credential,
                   engine: chosen,
+                  keepsPagePolicy: windowOptions.keepsPagePolicy,
                 }),
               {
-                bypassCSP: true,
+                bypassCSP: !windowOptions.keepsPagePolicy,
                 ...(windowOptions.userAgent
                   ? { userAgent: windowOptions.userAgent }
                   : {}),
