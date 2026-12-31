@@ -1,7 +1,7 @@
 import { request, type IncomingMessage, type ServerResponse } from "node:http"
 
 import { headersOf, type Reach } from "./wire"
-import type { Pose } from "./turned"
+import type { Pose, Turn } from "./turned"
 
 const stillKind = 4
 const poseKind = 5
@@ -19,6 +19,7 @@ const silentMs = 1_000
 export class Poses {
   #now: Pose | undefined
   #last: Pose | undefined
+  #sideways: Turn | undefined
   #heard = 0
   #asking = 0
   readonly #told = new Set<() => void>()
@@ -29,8 +30,13 @@ export class Poses {
     return this.#now
   }
 
+  get sideways(): Turn | undefined {
+    return this.#sideways
+  }
+
   hear(pose: Pose | undefined) {
     if (!pose) return
+    if (pose.orientation.startsWith("landscape")) this.#sideways = pose.turn
     this.#last = pose
     this.#heard += 1
     const hinge = this.#now?.hinge

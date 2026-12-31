@@ -142,7 +142,13 @@ export default story(
       assert.match(said, /"label":"General"/)
       assert.match(said, /\ntapped\n/)
       assert.match(said, /simulator_element_gone[^\n]*\nrefused/)
-      assert.deepEqual(phone.did(), [{ tapped: "@e2" }])
+      assert.deepEqual(
+        phone.did().map(({ type, x, y }) => [type, x, y]),
+        [
+          ["begin", 0.5, 0.275],
+          ["end", 0.5, 0.275],
+        ],
+      )
 
       const plugin = app.productSession.principalId
       await app.simulators.stop({ simulatorId }, { requestId: randomUUID() })
