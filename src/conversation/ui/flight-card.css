@@ -1,4 +1,5 @@
 .flight-card {
+  container-type: inline-size;
   gap: 10px;
   padding: 12px 14px;
   background: linear-gradient(oklch(0.48 0.13 250), oklch(0.6 0.13 246));
@@ -6,7 +7,7 @@
 
 .flight-card-route {
   display: grid;
-  grid-template-columns: 1fr 116px 1fr;
+  grid-template-columns: minmax(66px, 1fr) minmax(0, 116px) minmax(66px, 1fr);
   align-items: center;
   gap: 4px;
 }
@@ -39,7 +40,7 @@
 
 .flight-card-arc {
   overflow: visible;
-  width: 116px;
+  width: 100%;
   fill: white;
 }
 
@@ -62,6 +63,7 @@
 .flight-card-foot {
   display: grid;
   grid-template-columns: 1fr auto;
+  align-items: baseline;
   gap: 0 12px;
   padding-top: 10px;
   border-top: 1px solid rgb(255 255 255 / 0.28);
@@ -87,4 +89,14 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
+}
+
+@container (max-width: 250px) {
+  .flight-card-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flight-card-foot > :nth-child(even) {
+    text-align: left;
+  }
 }

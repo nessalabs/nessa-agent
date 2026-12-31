@@ -48,7 +48,10 @@ export function FlightCard({ view, flight }: { view: AgentView; flight: Flight }
         data-flight={said.how}
         className="agent-view-card"
         leading={
-          <MiniViewTile tone={said.how === "cancelled" ? "red" : "blue"}>
+          <MiniViewTile
+            tone={said.how === "cancelled" ? "red" : "blue"}
+            className="agent-view-tile"
+          >
             <Icon />
           </MiniViewTile>
         }

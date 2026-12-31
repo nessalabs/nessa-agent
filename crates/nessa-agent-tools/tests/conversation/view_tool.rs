@@ -245,9 +245,10 @@ fn spec_chatview_037_the_tool_and_the_wire_take_the_same_weather_and_flight() {
         match at {
             Value::Object(fields) => fields
                 .iter()
-                .filter(|(name, _)| {
-                    !["description", "minLength", "maxLength", "x-utf8MaxBytes"]
-                        .contains(&name.as_str())
+                .filter(|(name, _)| match name.as_str() {
+                    "description" | "x-utf8MaxBytes" => false,
+                    "minLength" | "maxLength" => !fields.contains_key("pattern"),
+                    _ => true,
                 })
                 .map(|(name, value)| (name.clone(), limits(value)))
                 .collect(),

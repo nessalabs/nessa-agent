@@ -67,7 +67,7 @@ const show = (view: Partial<AgentView>) =>
 const later = (ms: number) =>
   act(async () => {
     nowMs += ms
-    await vi.advanceTimersByTimeAsync(ms)
+    await vi.advanceTimersByTimeAsync(60_000)
   })
 
 const HOUR = 3_600_000
@@ -93,13 +93,13 @@ it("stands on the hour that is now until the person picks one, then gets small (
   await show(weather)
   expect(shown()).toMatch(/^Cloudy at 5/)
   await later(HOUR)
-  expect(shown()).toMatch(/^Drizzle at 6/)
+  expect(shown()).toMatch(/^A few drops at 6/)
   await act(async () => host.querySelectorAll("button")[2]?.click())
   expect(shown()).toMatch(/^Heavy rain at 7/)
   expect(pressed()).toEqual([false, false, true])
   expect(host.textContent).toContain("7°")
   await show({ ...weather, version: "2.0" })
-  expect(shown()).toMatch(/^Drizzle at 6/)
+  expect(shown()).toMatch(/^A few drops at 6/)
   await later(2 * HOUR)
   expect(host.querySelector("[data-weather=over]")).not.toBeNull()
   expect(host.textContent).toMatch(/^Weather in Vancouver5.*to 7/)

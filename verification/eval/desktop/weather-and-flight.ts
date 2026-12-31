@@ -18,6 +18,7 @@ export async function weatherAndFlight(
   engine: "chromium" | "webkit",
 ) {
   const now = context.world.clock.wallNow()
+  const thisHour = now - (now % HOUR_MS)
   const chat = await openPageChat(context, engine)
   const { window, panel, errors, ask } = chat
   const both = (check: (page: typeof panel) => Promise<unknown>) =>
@@ -30,7 +31,7 @@ export async function weatherAndFlight(
           place: "Vancouver",
           unit: "C",
           hours: ["cloudy", "drizzle", "rain", "heavy_rain"].map((sky, index) => ({
-            at: placeTime(now + (index - 0.5) * HOUR_MS),
+            at: placeTime(thisHour + index * HOUR_MS),
             temperature: 9 - index,
             sky,
           })),
@@ -42,6 +43,9 @@ export async function weatherAndFlight(
     await both(async (page) => {
       const card = page.locator("[data-weather=open]")
       await card.getByText(/^Cloudy at /).waitFor({ timeout: STEP_MS })
+      const pictures = card.locator("canvas")
+      if (engine === "chromium") await pictures.waitFor({ timeout: STEP_MS })
+      else assert.ok((await pictures.count()) <= 1)
       const hours = card.getByRole("button")
       assert.equal(await hours.count(), 4)
       await hours.nth(3).click()
@@ -86,6 +90,9 @@ export async function weatherAndFlight(
         .locator("[data-flight=landed]")
         .getByText("Maya landed", { exact: true })
         .waitFor({ timeout: STEP_MS }),
+    )
+    await both(async (page) =>
+      assert.equal(await page.locator("[data-flight] canvas").count(), 0),
     )
     assert.deepEqual(errors, [])
   } finally {

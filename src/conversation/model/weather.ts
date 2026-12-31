@@ -42,6 +42,15 @@ export function weatherLine({ hours }: Weather): number[] {
   )
 }
 
+export function smoothSlopes(line: readonly number[]): number[] {
+  const steps = line.slice(1).map((to, index) => to - (line[index] ?? to))
+  return line.map((_, index) => {
+    const before = steps[index - 1] ?? steps[index] ?? 0
+    const after = steps[index] ?? before
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after)
+  })
+}
+
 export const isNight = ({ at }: WeatherHour): boolean =>
   hourThere(at) >= 20 || hourThere(at) < 6
 

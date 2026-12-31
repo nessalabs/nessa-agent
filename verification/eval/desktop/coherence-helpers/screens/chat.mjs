@@ -1529,6 +1529,7 @@ export const screens = [
     "snow",
     "long",
     "over",
+    "tomorrow",
     "waiting",
     "air",
     "delayed",

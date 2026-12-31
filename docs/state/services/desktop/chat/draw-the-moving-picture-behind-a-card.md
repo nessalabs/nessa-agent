@@ -13,6 +13,7 @@ sources:
   - src/conversation/ui/webgl-canvas.ts
   - src/conversation/ui/moving-picture.tsx
   - src/conversation/ui/use-on-screen.ts
+  - src/conversation/ui/use-less-motion.ts
 diagramLinks: {}
 ---
 
@@ -51,6 +52,7 @@ stateDiagram-v2
 | The weather and the flight | The agent, in the chat's record |
 | Which hour is now, how far a flight is, whether a card is over | Worked out in `src/conversation/model` from those facts and the clock |
 | Which hour the person picked | The card, for this version of it |
+| Whether to move less | The person's choice in Settings where the window publishes it as `data-motion`, else the computer's |
 | Whether a picture has a surface and moves | `src/conversation/model/moving-picture.ts` |
 
 ## How it is checked
@@ -58,6 +60,10 @@ stateDiagram-v2
 `run-picture.test.ts` plays every order of six events out of eight against a
 pretend browser: at most one surface and one loop, none off screen, no drawing on
 a surface that is gone, and a still picture that shows the newest facts.
+
+`moving-picture.test.tsx` plays the same with the real card part and a pretend
+WebGL: a surface comes and goes with the screen, less motion stops the loop, and a
+lost surface is not asked for again until the card comes back.
 
 Not checked: battery use on a Mac, and whether the hidden panel there reports
 itself as hidden.

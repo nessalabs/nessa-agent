@@ -3092,7 +3092,7 @@ export interface SessionWeather {
 }
 /** One time of a weather card. */
 export interface SessionWeatherHour {
-  /** When, on the clock of the place, with its offset. */
+  /** A whole hour on the clock of the place, with its offset. */
   at: string
   /** In whole degrees of the card's unit. */
   temperature: number

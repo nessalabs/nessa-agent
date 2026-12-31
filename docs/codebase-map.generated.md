@@ -19,7 +19,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-apis-talk` | 75 | 3 | 44,171 |  |
 | `nessa-apps-core` | 1,452 | 8 | 218,995 |  |
 | `nessa-artifacts-core` | 762 | 27 | 382,178 |  |
-| `nessa-auth-core` | 1,432 | 68 | 738,005 |  |
+| `nessa-auth-core` | 1,432 | 68 | 738,015 |  |
 | `nessa-away-core` | 664 | 2 | 59,375 |  |
 | `nessa-bookmarks-core` | 276 | 5 | 70,634 |  |
 | `nessa-browser-policy-core` | 1,863 | 2 | 93,237 |  |
@@ -38,7 +38,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-contract-services` | 301 | 5 | 104,057 |  |
 | `nessa-contract-sessions` | 10,161 | 32 | 456,683 |  |
 | `nessa-contract-work` | 8,908 | 18 | 271,408 |  |
-| `nessa-conversation-core` | 2,966 | 47 | 584,825 |  |
+| `nessa-conversation-core` | 2,966 | 47 | 584,835 |  |
 | `nessa-copies-core` | 86 | 3 | 66,087 |  |
 | `nessa-databases-core` | 443 | 4 | 46,480 |  |
 | `nessa-databases-talk` | 320 | 3 | 46,037 |  |
@@ -64,10 +64,10 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-routing-core` | 1,522 | 15 | 250,789 |  |
 | `nessa-sandbox-core` | 1,957 | 5 | 83,617 |  |
 | `nessa-services-core` | 351 | 4 | 46,702 |  |
-| `nessa-session-view` | 3,974 | 35 | 547,566 |  |
+| `nessa-session-view` | 3,984 | 35 | 547,576 |  |
 | `nessa-shared-docs-core` | 107 | 3 | 65,077 |  |
 | `nessa-terminal-core` | 3,227 | 3 | 72,585 |  |
-| `nessa-types` | 3,689 | 94 | 918,740 |  |
+| `nessa-types` | 3,689 | 94 | 918,750 |  |
 | `nessa-vault-core` | 314 | 8 | 147,284 |  |
 | `nessa-workflows-core` | 737 | 4 | 65,554 |  |
 | `nessa-workspace-windows` | 1,440 | 24 | 384,909 |  |
@@ -253,7 +253,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/clock` | 5 |
 | `src/composition` | 15 |
 | `src/contrast` | 1 |
-| `src/conversation` | 305 |
+| `src/conversation` | 308 |
 | `src/desktop` | 2702 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 26 |

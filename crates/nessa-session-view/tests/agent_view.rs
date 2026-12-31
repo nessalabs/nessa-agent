@@ -237,6 +237,9 @@ fn spec_chatview_037_weather_is_two_to_eight_hours_in_order() {
         vec![six, five],
         vec![five, same_moment],
         vec![five, ("2026-12-30T18:00:00Z", 8, "rain")],
+        vec![five, ("2026-12-31T04:00:00.0000Z", 8, "rain")],
+        vec![five, ("2026-12-30T18:30:00-08:00", 8, "rain")],
+        vec![five, ("2026-12-30T18:00:01-08:00", 8, "rain")],
         vec![five, ("2026-12-30T25:00:00-08:00", 8, "rain")],
         vec![five, ("2026-12-30T18:00:00-08:00", 151, "rain")],
     ] {
@@ -283,6 +286,7 @@ fn spec_chatview_037_a_flight_lands_after_it_leaves() {
         json!({"lands": "2026-12-30T14:05:00-05:00"}),
         json!({"lands": "2026-12-31T14:06:00-05:00"}),
         json!({"departs": "11:05"}),
+        json!({"departs": "2026-12-30T11:05:60-08:00"}),
         json!({"from": {"code": "yvr", "city": "Vancouver"}}),
         json!({"to": {"code": "YYZ", "city": " "}}),
         json!({"number": "a number too long"}),

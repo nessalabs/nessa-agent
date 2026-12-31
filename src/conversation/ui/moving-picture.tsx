@@ -1,16 +1,9 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef } from "react"
 import { runPicture, type Aim, type RunningPicture } from "./run-picture"
+import { useLessMotion } from "./use-less-motion"
 import { useOnScreen } from "./use-on-screen"
 import { openCanvas } from "./webgl-canvas"
 import "./moving-picture.css"
-
-const CALM = "(prefers-reduced-motion: reduce)"
-const followCalm = (changed: () => void) => {
-  const asked = window.matchMedia(CALM)
-  asked.addEventListener("change", changed)
-  return () => asked.removeEventListener("change", changed)
-}
-const isCalmNow = () => window.matchMedia(CALM).matches
 
 const nextFrame = (draw: (nowMs: number) => void) => {
   const id = requestAnimationFrame(draw)
@@ -28,7 +21,7 @@ export function MovingPicture({
   const running = useRef<RunningPicture>(null)
   const start = useRef<Aim>([first, second])
   const isOnScreen = useOnScreen(place)
-  const isCalm = useSyncExternalStore(followCalm, isCalmNow)
+  const isCalm = useLessMotion()
   useEffect(() => {
     const host = place.current
     if (!host) return

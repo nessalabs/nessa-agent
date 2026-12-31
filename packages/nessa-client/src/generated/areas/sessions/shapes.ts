@@ -702,7 +702,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionWeather:
     '{"type":["object"],"additionalProperties":false,"properties":{"place":{"type":["string"],"minLength":1,"maxLength":40,"x-utf8MaxBytes":160},"unit":{"type":["string"],"enum":["C","F"]},"hours":{"type":["array"],"items":{"$ref":"SessionWeatherHour"},"minItems":2,"maxItems":8}},"required":["place","unit","hours"]}',
   SessionWeatherHour:
-    '{"type":["object"],"additionalProperties":false,"properties":{"at":{"type":["string"],"minLength":25,"maxLength":25,"pattern":"^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"},"temperature":{"type":["integer"],"minimum":-150,"maximum":150},"sky":{"type":["string"],"enum":["clear","cloudy","drizzle","rain","heavy_rain","snow"]}},"required":["at","temperature","sky"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"at":{"type":["string"],"minLength":25,"maxLength":25,"pattern":"^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00[+-][0-9]{2}:[0-9]{2}$"},"temperature":{"type":["integer"],"minimum":-150,"maximum":150},"sky":{"type":["string"],"enum":["clear","cloudy","drizzle","rain","heavy_rain","snow"]}},"required":["at","temperature","sky"]}',
   SessionWorkOutcome:
     '{"type":["string"],"enum":["done","nothing_new","nothing_to_undo","no_worktree","other_repository","worktree_unfinished","worktree_unreadable","worktree_on_other_branch","conflict","open_edits","branch_gone","branch_in_use","branch_moving","project_unfinished","being_set_up"]}',
   SessionWorkStanding:

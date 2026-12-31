@@ -29,14 +29,17 @@ const skies: Readonly<Record<string, readonly Sky[]>> = {
   snow: ["snow", "snow", "cloudy"],
   long: wet,
   over: wet,
+  tomorrow: wet,
   "weather-ended": wet,
 }
+
+const starts: Readonly<Record<string, number>> = { over: -20, tomorrow: 16 }
 
 const weatherOf = (name: string, now: number) => ({
   place: name === "long" ? "Llanfairpwllgwyngyll, Isle of Anglesey" : "Vancouver",
   unit: "C" as const,
   hours: (skies[name] ?? wet).map((sky, index) => ({
-    at: thereAt(now + (index - (name === "over" ? 20 : 0.5)) * HOUR_MS),
+    at: thereAt(now - (now % HOUR_MS) + (index + (starts[name] ?? 0)) * HOUR_MS),
     temperature: name === "snow" ? -12 - index : 9 - index,
     sky,
   })),

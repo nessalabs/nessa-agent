@@ -16,7 +16,7 @@ use nessa_session_view::agent_view::{
 use nessa_session_view::flight::{FlightStatus, AIRPORT_PATTERN, MAX_FLIGHT_WORD_CHARS};
 use nessa_session_view::place_time::PLACE_TIME_PATTERN;
 use nessa_session_view::weather::{
-    Sky, TemperatureUnit, MAX_WEATHER_HOURS, MIN_WEATHER_HOURS, MOST_DEGREES,
+    Sky, TemperatureUnit, MAX_WEATHER_HOURS, MIN_WEATHER_HOURS, MOST_DEGREES, PLACE_HOUR_PATTERN,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
@@ -148,7 +148,7 @@ fn definition() -> Value {
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "at": {"type": "string", "pattern": PLACE_TIME_PATTERN, "description": format!("When, {PLACE_TIME}.")},
+                                    "at": {"type": "string", "pattern": PLACE_HOUR_PATTERN, "description": format!("A whole hour, {PLACE_TIME}.")},
                                     "temperature": {"type": "integer", "minimum": -MOST_DEGREES, "maximum": MOST_DEGREES},
                                     "sky": {"type": "string", "enum": Sky::ALL},
                                 },

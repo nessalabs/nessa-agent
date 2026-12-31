@@ -12,7 +12,7 @@ const falls: Readonly<Partial<Record<Sky, string>>> = {
 export function SkyGlyph({ sky, isNight }: { sky: Sky; isNight: boolean }) {
   const falling = falls[sky]
   return (
-    <svg aria-hidden="true" viewBox="0 0 40 36" className="sky-glyph">
+    <svg aria-hidden="true" viewBox="0 0 40 36" className="sky-glyph" data-sky={sky}>
       {sky === "clear" ? (
         isNight ? (
           <path d="M29 23.5A12.5 12.5 0 0 1 16.500 6a12.500 12.500 0 1 0 12.500 17.500z" />

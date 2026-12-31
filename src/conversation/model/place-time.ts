@@ -12,6 +12,12 @@ export function clockThere(
   return new Intl.DateTimeFormat(locale, { ...shown, timeZone: "UTC" }).format(wall)
 }
 
+export function dayThere(at: string, nowMs: number): string | undefined {
+  const today = momentOf(`${at.slice(0, 19)}Z`) - momentOf(at) + nowMs
+  if (new Date(today).toISOString().slice(0, 10) === at.slice(0, 10)) return undefined
+  return clockThere(at, { weekday: "short" })
+}
+
 export const hourThere = (at: string): number => Number(at.slice(11, 13))
 
 export function inWords(ms: number): string {
