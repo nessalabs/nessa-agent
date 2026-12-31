@@ -7,4 +7,4 @@ mod picture;
 mod sending;
 
 pub use messages::OnThisMac;
-pub use sending::{ThroughMessages, OSASCRIPT, WAITS_FOR_A_YES, WAITS_FOR_MESSAGES};
+pub use sending::{finished, ThroughMessages, OSASCRIPT, WAITS_FOR_A_YES, WAITS_FOR_MESSAGES};

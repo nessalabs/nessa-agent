@@ -16,6 +16,11 @@ const whys: Record<MessagesNotSentWhy, NotSentWhy> = {
   [MessagesNotSentWhy.Failed]: "failed",
 }
 
+function whyNotSent(details: unknown): NotSentWhy {
+  const { why } = (details ?? {}) as Partial<MessagesNotSentDetails>
+  return why !== undefined && Object.hasOwn(whys, why) ? whys[why] : "failed"
+}
+
 export async function sendText(
   { messages }: SendsTexts,
   { sessionId, viewId, version, text }: Text,
@@ -31,8 +36,7 @@ export async function sendText(
   } catch (cause) {
     if (!(cause instanceof Refusal)) throw cause
     if (cause.code === MessagesErrorCode.MessagesNotSent) {
-      const { why } = cause.details as MessagesNotSentDetails
-      return { kind: "notSent", why: whys[why] }
+      return { kind: "notSent", why: whyNotSent(cause.details) }
     }
     if (cause.code === "not_allowed" || cause.code === "not_supported")
       return { kind: "notSent", why: "elsewhere" }

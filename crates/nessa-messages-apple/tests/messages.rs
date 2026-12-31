@@ -539,11 +539,11 @@ fn spec_messages_019_a_text_goes_into_the_talk_there_is_or_else_to_the_address()
     let known = known();
     let (satish, chat) = (known.satish, known.satish_chat);
     known.said("s1", chat, Some(satish), "2026-12-30 09:00", "Hi");
-    let (outcome, said) = sent_by(&known.mac, "+1 (604) 555-0142", "true", "true");
+    let (outcome, said) = sent_by(&known.mac, "+1 (604) 555-0142", "echo 0", "echo 0");
     assert_eq!(outcome, Outcome::Sent);
     let words = "On my \"way\" 🚲\n-e";
     assert_eq!(said, Some(format!("iMessage;-;+16045550142|{words}")));
-    let (outcome, said) = sent_by(&known.mac, "+16045550199", "true", "true");
+    let (outcome, said) = sent_by(&known.mac, "+16045550199", "echo 0", "echo 0");
     assert_eq!(
         (outcome, said),
         (Outcome::Sent, Some(format!("+16045550199|{words}")))
@@ -552,11 +552,11 @@ fn spec_messages_019_a_text_goes_into_the_talk_there_is_or_else_to_the_address()
         ("604 555-0142", "6045550142"),
         ("+44 604 555 0142", "+446045550142"),
     ] {
-        let (_, said) = sent_by(&known.mac, near, "true", "true");
+        let (_, said) = sent_by(&known.mac, near, "echo 0", "echo 0");
         assert_eq!(said, Some(format!("{whom}|{words}")), "{near}");
     }
     let nowhere = Mac::new();
-    let (outcome, said) = sent_by(&nowhere, "-e", "true", "true");
+    let (outcome, said) = sent_by(&nowhere, "-e", "echo 0", "echo 0");
     assert!(matches!(outcome, Outcome::NotSent(NotSent::Failed(_))));
     assert_eq!(said, None);
 }
@@ -565,14 +565,25 @@ fn spec_messages_019_a_text_goes_into_the_talk_there_is_or_else_to_the_address()
 #[test]
 fn spec_messages_019_it_says_not_sent_only_when_that_is_sure() {
     let mac = Mac::new();
-    let ended = |allowed, sending| sent_by(&mac, "+16045550199", allowed, sending);
+    let ended = |allowed: &str, sending: &str| sent_by(&mac, "+16045550199", allowed, sending);
     let not = Outcome::NotSent;
-    let denied = "echo 'Not authorized to send Apple events to Messages. (-1743)' >&2; exit 1";
-    assert_eq!(ended(denied, "true"), (not(NotSent::NotAllowed), None));
-    let waits = ended("exec /bin/sleep 60", "true");
-    assert_eq!(waits, (not(NotSent::WaitsForTheirYes), None));
-    let (outcome, _) = ended("true", "echo 'No participant. (-1728)' >&2; exit 1");
-    assert!(matches!(outcome, Outcome::NotSent(NotSent::Failed(_))));
-    let (outcome, _) = ended("true", "echo 'AppleEvent timed out. (-1712)' >&2; exit 1");
-    assert_eq!(outcome, Outcome::Unknown);
+    let denied = "printf '%s\\n' -1743 'Not authorized to send Apple events to Messages.'";
+    assert_eq!(ended(denied, "echo 0"), (not(NotSent::NotAllowed), None));
+    for stalls in ["", "exec >&- 2>&-; ", "echo 0; exec >&- 2>&-; "] {
+        let stalled = format!("{stalls}exec /bin/sleep 60");
+        let waits = ended(&stalled, "echo 0");
+        assert_eq!(waits, (not(NotSent::WaitsForTheirYes), None), "{stalls}");
+    }
+    let (outcome, _) = ended("echo 0", "printf '%s\\n' -1728 'No participant.'");
+    assert_eq!(outcome, not(NotSent::Failed("No participant.".to_owned())));
+    for unsure in [
+        "printf '%s\\n' -1712 'AppleEvent timed out.'",
+        "printf '%s\\n' -1712 'Timed out after (-1728) and (-1743).'",
+        "echo 'It said (-1728).' >&2; exit 1",
+        "echo 'It said (-1743).'",
+        "true",
+    ] {
+        let (outcome, _) = ended("echo 0", unsure);
+        assert_eq!(outcome, Outcome::Unknown, "{unsure}");
+    }
 }

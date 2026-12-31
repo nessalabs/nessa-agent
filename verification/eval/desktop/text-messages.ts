@@ -98,8 +98,9 @@ export function madeUpMac(
   writeFileSync(
     join(home, "osascript"),
     `#!/bin/sh
-if [ ! -e '${allowed}' ]; then echo 'Not authorized to send Apple events to Messages. (-1743)' >&2; exit 1; fi
+if [ ! -e '${allowed}' ]; then printf '%s\\n' -1743 'Not authorized to send Apple events to Messages.'; exit; fi
 if [ $# -gt 2 ]; then printf '%s\\t%s\\0' "$3" "$4" >> '${sent}'; fi
+echo 0
 `,
     { mode: 0o700 },
   )

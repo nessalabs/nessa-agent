@@ -24,6 +24,12 @@ it.each<[Refusal, SendingEnded]>([
     }),
     { kind: "notSent", why: "refused" },
   ],
+  ...[undefined, null, {}, { why: "toString" }, { why: "__proto__" }, { why: "new" }].map(
+    (details): [Refusal, SendingEnded] => [
+      refusal(MessagesErrorCode.MessagesNotSent, "no", details),
+      { kind: "notSent", why: "failed" },
+    ],
+  ),
 ])("[CHATVIEW-044|test|not-sent] says what a refusal means: %s", async (cause, ended) => {
   const messages = { send: vi.fn().mockRejectedValue(cause) }
   expect(await sendText({ messages }, text)).toEqual(ended)

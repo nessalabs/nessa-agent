@@ -4,14 +4,13 @@ use std::{
     io::{self, Read, Write},
     path::PathBuf,
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio},
-    sync::mpsc,
-    thread,
     time::Duration,
 };
 
 use nessa_messages::{
     Behind, Chat, Library, Message, Missing, NotSent, Outcome, Part, Person, Refused, Sender, Which,
 };
+use nessa_messages_apple::finished;
 
 use super::{Answer, Ask, LONGEST_SENDING, MOST_ANSWERED};
 
@@ -51,16 +50,10 @@ impl ByHelper {
 fn answered(mut child: Child, ask: &Ask, longest: Duration) -> Result<Answer, String> {
     let asked = serde_json::to_vec(ask).map_err(|error| error.to_string())?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
-    let (told, heard) = mpsc::channel();
-    thread::spawn(move || told.send(talk(pipes, &asked)));
-    let talked = heard.recv_timeout(longest);
-    if talked.is_err() {
-        let _ = child.kill();
-    }
-    let ended = child.wait().map_err(|error| error.to_string())?;
-    let (answered, why) = talked
-        .map_err(|_| "the messages helper took too long".to_owned())?
-        .map_err(|error| format!("the messages helper broke off: {error}"))?;
+    let (ended, talked) = finished(child, move || talk(pipes, &asked), longest)
+        .ok_or_else(|| "the messages helper took too long".to_owned())?;
+    let (answered, why) =
+        talked.map_err(|error| format!("the messages helper broke off: {error}"))?;
     if !ended.success() {
         return Err(format!("the messages helper ended with {ended}: {why}"));
     }
