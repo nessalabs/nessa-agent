@@ -1111,6 +1111,63 @@
         "workflow_run_not_failed",
         "workflow_run_limit_reached"
       ]
+    },
+    "definitions.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "definitions.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["definition_not_found", "definition_version_not_found"]
+    },
+    "definitions.listVersions": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["definition_not_found"]
+    },
+    "definitions.convert": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["definition_invalid"]
+    },
+    "definitions.save": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-definitions-store/tests/definitions.rs::spec_defs_008_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": [
+        "definition_not_found",
+        "definition_skill_not_found",
+        "definition_invalid",
+        "definition_changed",
+        "definition_archived",
+        "definitions_full",
+        "definition_versions_full"
+      ]
+    },
+    "definitions.setInUse": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-definitions-store/tests/definitions.rs::spec_defs_008_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": [
+        "definition_not_found",
+        "definition_version_not_found",
+        "definition_changed",
+        "definition_archived"
+      ]
+    },
+    "definitions.setArchived": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-definitions-store/tests/definitions.rs::spec_defs_008_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": ["definition_not_found"]
     }
   },
   "errorDetails": {
@@ -1140,6 +1197,10 @@
     },
     "workflow_invalid": {
       "shape": "WorkflowInvalidDetails",
+      "always": true
+    },
+    "definition_invalid": {
+      "shape": "DefinitionInvalidDetails",
       "always": true
     }
   },

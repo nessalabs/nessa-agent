@@ -32,6 +32,18 @@ import type {
   ArtifactsReadResult,
   ArtifactsRenameParams,
   ArtifactsResolveCommentParams,
+  DefinitionChanged,
+  DefinitionsConvertParams,
+  DefinitionsConvertResult,
+  DefinitionsGetParams,
+  DefinitionsGetResult,
+  DefinitionsListParams,
+  DefinitionsListResult,
+  DefinitionsListVersionsParams,
+  DefinitionsListVersionsResult,
+  DefinitionsSaveParams,
+  DefinitionsSetArchivedParams,
+  DefinitionsSetInUseParams,
   FolderChangeResult,
   FoldersCreateParams,
   FoldersDeleteParams,
@@ -1209,6 +1221,55 @@ export interface AreaMethods {
     errors:
       "workflow_run_not_found" | "workflow_run_not_failed" | "workflow_run_limit_reached"
   }
+  "definitions.list": {
+    params: DefinitionsListParams
+    result: DefinitionsListResult
+    errors: never
+  }
+  "definitions.get": {
+    params: DefinitionsGetParams
+    result: DefinitionsGetResult
+    errors: "definition_not_found" | "definition_version_not_found"
+  }
+  "definitions.listVersions": {
+    params: DefinitionsListVersionsParams
+    result: DefinitionsListVersionsResult
+    errors: "definition_not_found"
+  }
+  "definitions.convert": {
+    params: DefinitionsConvertParams
+    result: DefinitionsConvertResult
+    errors: "definition_invalid"
+  }
+  "definitions.save": {
+    params: Omit<DefinitionsSaveParams, "requestId">
+    result: DefinitionChanged
+    requestId: true
+    errors:
+      | "definition_not_found"
+      | "definition_skill_not_found"
+      | "definition_invalid"
+      | "definition_changed"
+      | "definition_archived"
+      | "definitions_full"
+      | "definition_versions_full"
+  }
+  "definitions.setInUse": {
+    params: Omit<DefinitionsSetInUseParams, "requestId">
+    result: DefinitionChanged
+    requestId: true
+    errors:
+      | "definition_not_found"
+      | "definition_version_not_found"
+      | "definition_changed"
+      | "definition_archived"
+  }
+  "definitions.setArchived": {
+    params: Omit<DefinitionsSetArchivedParams, "requestId">
+    result: DefinitionChanged
+    requestId: true
+    errors: "definition_not_found"
+  }
 }
 
 export const areaMethodNames = {
@@ -1329,6 +1390,13 @@ export const areaMethodNames = {
   WorkflowRunsAnswer: "workflowRuns.answer",
   WorkflowRunsStop: "workflowRuns.stop",
   WorkflowRunsRetry: "workflowRuns.retry",
+  DefinitionsList: "definitions.list",
+  DefinitionsGet: "definitions.get",
+  DefinitionsListVersions: "definitions.listVersions",
+  DefinitionsConvert: "definitions.convert",
+  DefinitionsSave: "definitions.save",
+  DefinitionsSetInUse: "definitions.setInUse",
+  DefinitionsSetArchived: "definitions.setArchived",
 } as const
 export const areaReadyMethods = [
   "issueProviders.closeIssue",
@@ -1448,6 +1516,13 @@ export const areaReadyMethods = [
   "workflowRuns.answer",
   "workflowRuns.stop",
   "workflowRuns.retry",
+  "definitions.list",
+  "definitions.get",
+  "definitions.listVersions",
+  "definitions.convert",
+  "definitions.save",
+  "definitions.setInUse",
+  "definitions.setArchived",
 ] as const
 export const areaMethodGrants = {
   "issueProviders.closeIssue": "issues.change",
@@ -1567,4 +1642,11 @@ export const areaMethodGrants = {
   "workflowRuns.answer": "workflows.change",
   "workflowRuns.stop": "workflows.change",
   "workflowRuns.retry": "workflows.change",
+  "definitions.list": "agents.read",
+  "definitions.get": "agents.read",
+  "definitions.listVersions": "agents.read",
+  "definitions.convert": "agents.read",
+  "definitions.save": "agents.change",
+  "definitions.setInUse": "agents.change",
+  "definitions.setArchived": "agents.change",
 } as const

@@ -1,0 +1,29 @@
+[package]
+name = "nessa-gateway-definitions"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for a person's saved agents and skills"
+
+[dependencies]
+nessa-contract-work = { path = "../nessa-contract-work" }
+nessa-definitions = { path = "../nessa-definitions" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+async-trait = "0.1"
+serde_json = "1"
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-definitions-store = { path = "../nessa-definitions-store" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-types = { path = "../nessa-types" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

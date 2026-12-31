@@ -1,0 +1,167 @@
+use async_trait::async_trait;
+
+use crate::domain::{DefinitionId, Files, Invalid, Kind, Name, Owner, Refusal, Versions};
+
+use super::service::By;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreProblem(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub versions: Versions,
+    pub latest_digest: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub id: DefinitionId,
+    pub description: String,
+    pub versions: Versions,
+    pub changed_at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Made {
+    pub version: u32,
+    pub digest: String,
+    pub note: String,
+    pub by: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    pub made: Made,
+    pub files: Files,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page<Row> {
+    pub rows: Vec<Row>,
+    pub more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewVersion {
+    pub description: String,
+    pub digest: String,
+    pub note: String,
+    pub files: Files,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Save,
+    Use,
+    Archive,
+    Restore,
+}
+
+impl Asked {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Save => "save",
+            Self::Use => "use",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Done {
+    pub versions: Versions,
+    pub version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub after: Versions,
+    pub version: u32,
+    pub add: Option<Box<NewVersion>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChangeProblem {
+    NotFound,
+    SkillNotFound,
+    Invalid(Invalid),
+    Refused(Refusal),
+    TooManyDefinitions,
+    RequestReused,
+    Unavailable(String),
+}
+
+impl From<StoreProblem> for ChangeProblem {
+    fn from(StoreProblem(why): StoreProblem) -> Self {
+        Self::Unavailable(why)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    Owner,
+    Grant,
+    Share,
+    Visitor,
+    App,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decision {
+    pub allowed: bool,
+    pub policies: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PolicyUnavailable;
+
+pub trait DefinitionPolicyEvaluator: Send + Sync {
+    fn may_use(
+        &self,
+        owner: &Owner,
+        who: &str,
+        admission: Admission,
+    ) -> Result<Decision, PolicyUnavailable>;
+}
+
+pub type Decides = Box<dyn FnOnce(Option<&Kept>, usize) -> Result<Change, ChangeProblem> + Send>;
+
+#[async_trait]
+pub trait DefinitionStore: Send + Sync {
+    async fn list(
+        &self,
+        owner: &Owner,
+        kind: Kind,
+        after: Option<&Name>,
+        most: usize,
+    ) -> Result<Page<Listed>, StoreProblem>;
+
+    async fn one(&self, owner: &Owner, id: &DefinitionId) -> Result<Option<Listed>, StoreProblem>;
+
+    async fn version(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        version: u32,
+    ) -> Result<Option<Saved>, StoreProblem>;
+
+    async fn versions(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        before: Option<u32>,
+        most: usize,
+    ) -> Result<Page<Made>, StoreProblem>;
+
+    async fn change(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        by: &By,
+        asked: Asked,
+        digest: String,
+        decides: Decides,
+    ) -> Result<Done, ChangeProblem>;
+}

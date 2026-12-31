@@ -67,6 +67,13 @@
       "area": "work",
       "client": "workflows",
       "permission": "workflows"
+    },
+    "definitions": {
+      "one": "definition",
+      "many": "definitions",
+      "area": "work",
+      "client": "definitions",
+      "permission": "agents"
     }
   },
   "methods": {
@@ -789,6 +796,48 @@
       "permission": "workflows.change",
       "right": "workflows.change.everywhere",
       "calledBy": ["workflows"]
+    },
+    "definitions.list": {
+      "area": "work",
+      "client": "definitions.list",
+      "permission": "agents.read",
+      "right": null
+    },
+    "definitions.get": {
+      "area": "work",
+      "client": "definitions.get",
+      "permission": "agents.read",
+      "right": null
+    },
+    "definitions.listVersions": {
+      "area": "work",
+      "client": "definitions.listVersions",
+      "permission": "agents.read",
+      "right": null
+    },
+    "definitions.convert": {
+      "area": "work",
+      "client": "definitions.convert",
+      "permission": "agents.read",
+      "right": null
+    },
+    "definitions.save": {
+      "area": "work",
+      "client": "definitions.save",
+      "permission": "agents.change",
+      "right": null
+    },
+    "definitions.setInUse": {
+      "area": "work",
+      "client": "definitions.setInUse",
+      "permission": "agents.change",
+      "right": null
+    },
+    "definitions.setArchived": {
+      "area": "work",
+      "client": "definitions.setArchived",
+      "permission": "agents.change",
+      "right": null
     }
   },
   "events": {}

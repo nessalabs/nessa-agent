@@ -1,0 +1,33 @@
+{
+  "NessaDefinitions": {
+    "entityTypes": {
+      "Person": {
+        "shape": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+      },
+      "Definitions": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner": { "type": "Entity", "name": "Person", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Definitions"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "admittedAs": { "type": "String", "required": true }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

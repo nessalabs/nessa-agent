@@ -1,0 +1,274 @@
+use std::sync::Arc;
+
+use nessa_auth_ports::domain::PrincipalId;
+use nessa_contract_work::methods::{
+    DefinitionsConvert, DefinitionsGet, DefinitionsList, DefinitionsListVersions, DefinitionsSave,
+    DefinitionsSetArchived, DefinitionsSetInUse,
+};
+use nessa_definitions::application::Definitions;
+use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
+use nessa_gateway_definitions::DefinitionsArea;
+use nessa_gateway_frame::testing::{admitted, ask, owner, person, Said};
+use nessa_gateway_frame::{AdmittedAs, Caller, Handle};
+use nessa_product_values::Method;
+use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+use nessa_types::app_identity::ExtensionAppId;
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+const FRAME_BYTES: usize = MAX_PAYLOAD_BYTES as usize;
+
+struct Desk {
+    _folder: TempDir,
+    area: Arc<DefinitionsArea>,
+}
+
+fn desk() -> Desk {
+    let folder = tempfile::tempdir().unwrap();
+    let private = folder.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = SqlDefinitions::open(&private.join("definitions.sqlite3")).unwrap();
+    let policy = CedarDefinitionPolicy::new().unwrap();
+    let definitions = Definitions::new(Arc::new(store), Arc::new(policy));
+    Desk {
+        area: DefinitionsArea::new(Some(definitions)),
+        _folder: folder,
+    }
+}
+
+fn dana() -> Caller {
+    owner(person("dana", "acme"))
+}
+
+fn skill(name: &str, description: &str, body: &str) -> Value {
+    let text = format!("---\nname: {name}\ndescription: {description}\n---\n{body}");
+    json!([{ "path": "SKILL.md", "text": text }])
+}
+
+fn save(name: &str, if_latest: u32, files: &Value) -> Value {
+    json!({
+        "requestId": format!("{name}-{if_latest}"),
+        "kind": "skill",
+        "name": name,
+        "files": files,
+        "note": "n",
+        "ifLatest": if_latest,
+    })
+}
+
+impl Desk {
+    async fn ask<M: Method>(&self, asked: Value) -> Result<Value, Said>
+    where
+        DefinitionsArea: Handle<M>,
+    {
+        ask::<M>(&*self.area, &dana(), asked).await
+    }
+}
+
+#[tokio::test]
+async fn spec_defs_003_a_new_version_is_tried_before_it_is_used() {
+    let desk = desk();
+    let one = skill("plainly", "Writes plainly", "one");
+    let two = skill("plainly", "Writes more plainly", "two");
+    let first = desk.ask::<DefinitionsSave>(save("plainly", 0, &one)).await;
+    let told = json!({ "version": 1, "latest": 1, "inUse": 1, "archived": false });
+    assert_eq!(first.unwrap(), told);
+    let second = desk.ask::<DefinitionsSave>(save("plainly", 1, &two)).await;
+    let told = json!({ "version": 2, "latest": 2, "inUse": 1, "archived": false });
+    assert_eq!(second.unwrap(), told);
+
+    let named = json!({ "kind": "skill", "name": "plainly" });
+    let read = desk.ask::<DefinitionsGet>(named.clone()).await.unwrap();
+    assert_eq!(
+        (&read["version"]["version"], &read["files"]),
+        (&json!(1), &one)
+    );
+    let asked = json!({ "kind": "skill", "name": "plainly", "version": 2 });
+    let read = desk.ask::<DefinitionsGet>(asked).await.unwrap();
+    assert_eq!(
+        (&read["version"]["savedBy"], &read["files"]),
+        (&json!("dana"), &two)
+    );
+
+    let moves = |seen: u32| json!({ "requestId": format!("use-{seen}"), "kind": "skill", "name": "plainly", "version": 2, "ifInUse": seen });
+    let stale = desk.ask::<DefinitionsSetInUse>(moves(2)).await;
+    assert_eq!(stale.unwrap_err().1, "definition_changed");
+    let used = desk.ask::<DefinitionsSetInUse>(moves(1)).await.unwrap();
+    assert_eq!(used["inUse"], 2);
+    let listed = desk
+        .ask::<DefinitionsList>(json!({ "kind": "skill" }))
+        .await;
+    let listed = listed.unwrap();
+    assert_eq!(listed["items"][0]["description"], "Writes more plainly");
+    let versions = desk.ask::<DefinitionsListVersions>(named).await.unwrap();
+    let numbers = versions["items"].as_array().unwrap().iter();
+    let numbers: Vec<_> = numbers.map(|version| version["version"].clone()).collect();
+    assert_eq!(
+        (numbers, &versions["more"]),
+        (vec![json!(2), json!(1)], &json!(false))
+    );
+}
+
+#[tokio::test]
+async fn spec_defs_005_a_refusal_says_which_file_and_field() {
+    let desk = desk();
+    let files = json!([{ "path": "SKILL.md", "text": "---\nname: plainly\n---\n" }]);
+    let refused = desk
+        .ask::<DefinitionsSave>(save("plainly", 0, &files))
+        .await;
+    let (_, code, details) = refused.unwrap_err();
+    let why = json!({ "problem": "missing", "file": "SKILL.md", "field": "description" });
+    assert_eq!((code, details), ("definition_invalid", Some(why)));
+
+    let long = "é".repeat(400);
+    let files = json!([{ "path": long, "text": "" }]);
+    let refused = desk
+        .ask::<DefinitionsSave>(save("plainly", 0, &files))
+        .await;
+    let details = refused.unwrap_err().2.unwrap();
+    assert_eq!(details["problem"], "path");
+    assert_eq!(details["file"].as_str().unwrap().chars().count(), 200);
+
+    let mut noted = save("plainly", 0, &skill("plainly", "d", "b"));
+    noted["note"] = json!("n".repeat(501));
+    let refused = desk.ask::<DefinitionsSave>(noted).await;
+    assert_eq!(refused.unwrap_err().1, "invalid_request");
+}
+
+#[tokio::test]
+async fn spec_defs_007_a_turned_agent_is_told_field_by_field() {
+    let desk = desk();
+    let text = "---\nname: Code Reviewer\ndescription: Reads a change\nmodel: opus\ntools: Read, Grep\n---\nRead all of it.\n";
+    let asked = |to: &str| json!({ "from": "claude", "to": to, "text": text });
+    let turned = desk
+        .ask::<DefinitionsConvert>(asked("nessa"))
+        .await
+        .unwrap();
+    let fate = |told: &Value, field: &str| {
+        let fields = told["fields"].as_array().unwrap().iter();
+        let mut found = fields.filter(|told| told["field"] == field);
+        found.next().map(|told| told["fate"].clone())
+    };
+    assert_eq!(fate(&turned, "name"), Some(json!("changed")));
+    assert_eq!(fate(&turned, "description"), Some(json!("same")));
+    assert_eq!(fate(&turned, "tools"), Some(json!("kept_aside")));
+    let codex = desk
+        .ask::<DefinitionsConvert>(asked("codex"))
+        .await
+        .unwrap();
+    assert_eq!(fate(&codex, "tools"), Some(json!("dropped")));
+
+    let agent = json!({
+        "requestId": "a",
+        "kind": "agent",
+        "name": "code-reviewer",
+        "files": [{ "path": "AGENT.md", "text": turned["text"] }],
+        "ifLatest": 0,
+    });
+    assert_eq!(
+        desk.ask::<DefinitionsSave>(agent).await.unwrap()["version"],
+        1
+    );
+
+    let many: String = (0..65).map(|n| format!("f{n}: 1\n")).collect();
+    let text = format!("---\nname: a\ndescription: b\n{many}---\n");
+    let asked = json!({ "from": "claude", "to": "nessa", "text": text });
+    let refused = desk.ask::<DefinitionsConvert>(asked).await.unwrap_err();
+    assert_eq!(refused.2.unwrap()["problem"], "too_many");
+}
+
+#[tokio::test]
+async fn spec_defs_009_only_the_person_themselves_is_answered() {
+    let desk = desk();
+    let dana = PrincipalId::new("dana").unwrap();
+    let others = [
+        AdmittedAs::Grant {
+            receiver: "alex".into(),
+            policy_revision: 1,
+        },
+        AdmittedAs::Share {
+            person: "alex".into(),
+        },
+        AdmittedAs::Visitor {
+            person: dana.clone(),
+        },
+        AdmittedAs::App {
+            app: ExtensionAppId::new("notes").unwrap(),
+            person: dana.clone(),
+            project: None,
+        },
+    ];
+    for other in others {
+        let caller = admitted(person("dana", "acme"), other);
+        let area = &*desk.area;
+        let named = json!({ "kind": "skill", "name": "plainly" });
+        let files = skill("plainly", "d", "b");
+        let turns = json!({ "from": "claude", "to": "codex", "text": "" });
+        let uses = json!({ "requestId": "u", "kind": "skill", "name": "plainly", "version": 1, "ifInUse": 1 });
+        let away =
+            json!({ "requestId": "z", "kind": "skill", "name": "plainly", "archived": true });
+        let told = [
+            ask::<DefinitionsList>(area, &caller, json!({ "kind": "skill" })).await,
+            ask::<DefinitionsGet>(area, &caller, named.clone()).await,
+            ask::<DefinitionsListVersions>(area, &caller, named).await,
+            ask::<DefinitionsConvert>(area, &caller, turns).await,
+            ask::<DefinitionsSave>(area, &caller, save("plainly", 0, &files)).await,
+            ask::<DefinitionsSetInUse>(area, &caller, uses).await,
+            ask::<DefinitionsSetArchived>(area, &caller, away).await,
+        ];
+        for told in told {
+            assert_eq!(told.unwrap_err().1, "not_allowed");
+        }
+    }
+    let listed = desk
+        .ask::<DefinitionsList>(json!({ "kind": "skill" }))
+        .await;
+    assert_eq!(listed.unwrap(), json!({ "items": [], "more": false }));
+}
+
+#[tokio::test]
+async fn spec_defs_011_an_answer_fits_one_frame() {
+    let desk = desk();
+    let long = "é".repeat(1_000);
+    let mut names = Vec::new();
+    for n in 0..40 {
+        let name = format!("skill-{n:02}");
+        let files = skill(&name, &long, "b");
+        let saved = desk.ask::<DefinitionsSave>(save(&name, 0, &files)).await;
+        saved.unwrap();
+        names.push(name);
+    }
+    let (mut read, mut asked) = (Vec::new(), json!({ "kind": "skill" }));
+    let mut pages = 0;
+    loop {
+        let page = desk.ask::<DefinitionsList>(asked).await.unwrap();
+        assert!(page.to_string().len() < FRAME_BYTES);
+        let items = page["items"].as_array().unwrap();
+        read.extend(
+            items
+                .iter()
+                .map(|item| item["name"].as_str().unwrap().to_owned()),
+        );
+        pages += 1;
+        if page["more"] == json!(false) {
+            break;
+        }
+        asked = json!({ "kind": "skill", "after": read.last() });
+    }
+    assert!(pages > 1);
+    assert_eq!(read, names);
+
+    let mut whole = save("whole", 0, &skill("whole", "d", &"\n".repeat(27_000)));
+    whole["note"] = json!("\u{1}".repeat(500));
+    desk.ask::<DefinitionsSave>(whole).await.unwrap();
+    let read = json!({ "kind": "skill", "name": "whole" });
+    let read = desk.ask::<DefinitionsGet>(read).await.unwrap();
+    assert!((55_000..FRAME_BYTES - 1_024).contains(&read.to_string().len()));
+}
+
+#[tokio::test]
+async fn a_gateway_without_a_store_says_so() {
+    let area = DefinitionsArea::new(None);
+    let told = ask::<DefinitionsList>(&*area, &dana(), json!({ "kind": "agent" })).await;
+    assert_eq!(told.unwrap_err().1, "not_supported");
+}

@@ -1235,6 +1235,17 @@
     "note": "A service is a program on the gateway's own computer that Shepherd keeps running, as the terminals are (A22). Another replica could neither see nor end it."
   },
   {
+    "id": "S27",
+    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, and who changed what)",
+    "sites": [
+      "crates/nessa-definitions-store/src/lib.rs",
+      "crates/nessa-server/src/composition/definitions.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "The first version is for a person's own gateway. A Postgres adapter behind the same `DefinitionStore` port would lift this."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
