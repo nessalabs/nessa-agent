@@ -160,8 +160,7 @@ impl Open {
         let titled = who.to_lowercase();
         let called: Vec<_> = self
             .contacts
-            .0
-            .iter()
+            .named()
             .filter(|one| one.is_called(who))
             .collect();
         rows(&|chat| {
@@ -208,7 +207,7 @@ impl Open {
         let mut found: Vec<Person> = Vec::new();
         for address in self.chats.iter().flat_map(|chat| &chat.addresses) {
             let fits = same_address(address, &words) || address.to_lowercase().contains(&words);
-            let known = self.contacts.0.iter().any(|contact| contact.has(address))
+            let known = self.contacts.named().any(|contact| contact.has(address))
                 || found.iter().any(|one| one.name == *address);
             if fits && !known {
                 found.push(Person {
@@ -495,7 +494,7 @@ impl Library for OnThisMac {
 
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {
         let open = self.open()?;
-        let contacts = open.contacts.0.iter();
+        let contacts = open.contacts.named();
         let contacts = contacts.filter(|contact| contact.is_called(words) || contact.has(words));
         let contacts = contacts.map(|contact| Person {
             name: contact.name.clone(),

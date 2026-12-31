@@ -39,11 +39,15 @@ impl Contact {
 }
 
 #[derive(Default)]
-pub(crate) struct Contacts(pub(crate) Vec<Contact>);
+pub(crate) struct Contacts(Vec<Contact>);
 
 impl Contacts {
+    pub(crate) fn named(&self) -> impl Iterator<Item = &Contact> {
+        self.0.iter().filter(|contact| !contact.name.is_empty())
+    }
+
     pub(crate) fn name_of(&self, address: &str) -> Option<&str> {
-        let mut found = self.0.iter().filter(|contact| contact.has(address));
+        let mut found = self.named().filter(|contact| contact.has(address));
         let first = found.next()?;
         found
             .all(|other| other.name == first.name)
@@ -52,7 +56,11 @@ impl Contacts {
 
     pub(crate) fn behind(&self, address: &str) -> Behind {
         let found: Vec<_> = self.0.iter().filter(|one| one.has(address)).collect();
-        let mut names: Vec<_> = found.iter().map(|one| one.name.clone()).collect();
+        let shown = |one: &&Contact| match one.name.as_str() {
+            "" => address.to_owned(),
+            name => name.to_owned(),
+        };
+        let mut names: Vec<_> = found.iter().map(shown).collect();
         names.sort();
         names.dedup();
         let mut cards = found.iter().flat_map(|one| &one.cards);
@@ -123,8 +131,8 @@ fn in_book(path: &Path) -> rusqlite::Result<Vec<Contact>> {
         let name = [Some(full.join(" ")), nickname.clone(), company.clone()]
             .into_iter()
             .flatten()
-            .find(|name| !name.trim().is_empty());
-        let Some(name) = name else { continue };
+            .find(|name| !name.trim().is_empty())
+            .unwrap_or_default();
         let card = Card {
             book: path.to_owned(),
             row: row.get(0)?,

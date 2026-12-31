@@ -479,6 +479,21 @@ fn spec_messages_018_a_number_has_a_name_and_a_picture() {
 }
 
 #[test]
+fn spec_messages_018_somebody_saved_without_a_name_is_told_by_the_number() {
+    const JPEG: &[u8] = b"\xff\xd8\xffmia";
+    let known = known();
+    let book = known.mac.book(Some("B2"));
+    let unnamed = contact(&book, "", "", None);
+    phone(&book, unnamed, "604 555 0177");
+    picture(&book, unnamed, &[&[1], JPEG].concat());
+    let library = OnThisMac::new(known.mac.home());
+    let behind = library.behind("+16045550177").unwrap();
+    assert_eq!(behind.names, ["+16045550177"]);
+    assert_eq!(behind.picture.unwrap().bytes, JPEG);
+    assert!(library.people("0177", 20).unwrap().0.is_empty());
+}
+
+#[test]
 fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
     let mac = Mac::new();
     let book = mac.book(None);

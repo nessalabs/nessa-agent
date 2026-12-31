@@ -25,6 +25,8 @@ export function recipientOf(
   if (!known) return shown
   const [name, ...others] = known.names
   if (name === undefined) return { ...shown, note: "Not in your Contacts" }
+  if (known.names.length === 1 && name === address.trim())
+    return { ...shown, note: "No name in your Contacts", picture: known.picture }
   if (others.length > 0)
     return {
       ...shown,

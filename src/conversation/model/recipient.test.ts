@@ -17,6 +17,13 @@ describe("who a message goes to", () => {
   it("[CHATVIEW-042|test|nobody-has-it] says when Contacts has nobody or several people", () => {
     const { name, note } = recipientOf(satish, { complete: true, names: [] })
     expect([name, note]).toEqual(["Satish", "Not in your Contacts"])
+    const unnamed = { complete: true, names: [satish.address], picture: "data:," }
+    expect(recipientOf(satish, unnamed)).toEqual({
+      name: "Satish",
+      address: "+1 (604) 555-0142",
+      note: "No name in your Contacts",
+      picture: "data:,",
+    })
     expect(recipientOf(satish, { complete: true, names: ["Di Lee", "Ed Lee"] })).toEqual({
       name: "Satish",
       address: "+1 (604) 555-0142",
