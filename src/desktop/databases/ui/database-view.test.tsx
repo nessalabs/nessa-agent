@@ -11,6 +11,7 @@ import {
 import type { DatabasesSource } from "../application/ports"
 import type { Question, Told } from "../model/page"
 import { DatabaseView } from "./database-view"
+import { lackingIn } from "../model/database"
 import { useDatabasePage } from "./use-database-page"
 
 const orders = sampleTables[1] as SampleTable
@@ -323,7 +324,7 @@ it("[OWNDATA-008|test|not-while-the-chat-works] waits for the turn, and says why
   await show(source, false)
   await press("Set back…")
   await inDialog("Set back")
-  await says("Another program is using it, or left its files beside it.")
+  await says("Another program is using it, or didn’t close it properly.")
   await says("200 rows")
   const labels = [...document.querySelectorAll("button")].map((one) => one.textContent)
   expect(labels).not.toContain("Try again")
@@ -379,6 +380,27 @@ it("[OWNDATA-008|test|what-has-no-copy] offers a copy whose file is gone", async
   await press("Try again")
   await says("200 rows")
   expect(back()).toMatchObject([{ replaces: false }])
+})
+
+it("[OWNDATA-008|test|what-has-no-copy] says why it failed this time", async () => {
+  const lost = { ...own, missing: "too_slow" } as const
+  const rest = sampleDatabases([], [orders], [lost])
+  await show({
+    ask: async (chat, view, question) =>
+      question.about === "set_back"
+        ? { told: "refused", why: "no_room" }
+        : rest.ask(chat, view, question),
+  })
+  await says("Copying it took too long.")
+  await press("Try again")
+  await says("The disk is full.")
+})
+
+it("[OWNDATA-008|test|what-has-no-copy] leaves out a copy it can’t look at", () => {
+  const { source: _source, ...elsewhere } = own
+  const copies = { items: [elsewhere, own], hasMore: false }
+  expect(lackingIn({ items: [], hasMore: false, copies })).toEqual([own])
+  expect(lackingIn({ items: [], hasMore: true, copies })).toEqual([])
 })
 
 it("[OWNDATA-008|test|says-when-more-are-missing] says so when not each copy is listed", async () => {

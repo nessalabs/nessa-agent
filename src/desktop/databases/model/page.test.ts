@@ -80,6 +80,7 @@ interface World {
   readonly late: readonly Question[]
   readonly lost: boolean
   readonly unasked: boolean
+  readonly silenced: boolean
 }
 type Step = { readonly do: Did } | { readonly to: Question; readonly told: Told }
 type Rule = typeof databasePage
@@ -230,10 +231,16 @@ const played =
         next.waiting?.about === "set_back" &&
         next.waiting.replaces &&
         !("do" in step && step.do.did === "set_back"),
+      silenced:
+        "to" in step &&
+        step.told.told === "found" &&
+        waited?.ask === step.to.ask &&
+        page.failed?.asked.about === "set_back" &&
+        next.failed !== page.failed,
     }
   }
 
-const keyOf = ({ page, late, lost, unasked }: World) =>
+const keyOf = ({ page, late, lost, unasked, silenced }: World) =>
   JSON.stringify([
     {
       ...page,
@@ -248,6 +255,7 @@ const keyOf = ({ page, late, lost, unasked }: World) =>
     late.map((one) => ({ ...one, ask: 0 })),
     lost,
     unasked,
+    silenced,
   ])
 
 const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
@@ -279,6 +287,7 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
     check: ({ late }) => late.every(({ about }) => about !== "set_back"),
   },
   { name: "loses-nothing-unasked", check: ({ unasked }) => !unasked },
+  { name: "says-why-it-was-refused", check: ({ silenced }) => !silenced },
   {
     name: "can-go-on",
     check: ({ page }) =>
@@ -298,7 +307,7 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
 
 const explore = (rule: Rule, asked: Asked = whole): CheckReachableResult<World, Step> =>
   checkReachable<World, Step>({
-    initial: { page: newPage, late: [], lost: false, unasked: false },
+    initial: { page: newPage, late: [], lost: false, unasked: false, silenced: false },
     actions: steps(asked),
     step: played(rule),
     key: keyOf,
@@ -360,6 +369,13 @@ it("[DATABASE-008|test|every-order] stops by itself, whatever is answered", () =
   expect(longest(newPage)).toBeLessThanOrEqual(6)
 })
 
+it("[OWNDATA-008|test|what-has-no-copy] opens what is there before what is missing", () => {
+  const env: DatabaseCopy = { path: ".env", missing: "address", canSetBack: false }
+  const databases = { ...all(file), copies: all(env) }
+  const page = databasePage(newPage, { told: "found", databases, ask: 1 })
+  expect([page.open, page.lacks]).toEqual([file, undefined])
+})
+
 it("[OWNDATA-008|test|every-order] shows a copy or says it is missing, and waits until it is set back", () => {
   const seen = explore(databasePage, withCopies)
   expect(seen.violation).toBeUndefined()
@@ -374,6 +390,13 @@ it("[OWNDATA-008|test|every-order] shows a copy or says it is missing, and waits
       const { waiting, ...rest } = page
       const isLook = "did" in event && event.did === "look"
       return databasePage(isLook && waiting?.about === "set_back" ? rest : page, event)
+    },
+    "says-why-it-was-refused": (page, event) => {
+      const next = databasePage(page, event)
+      const { failed, ...silent } = next
+      return "told" in event && event.told === "found" && next.lacks && failed
+        ? silent
+        : next
     },
     "loses-nothing-unasked": (page, event) => {
       const asked = page.failed?.asked

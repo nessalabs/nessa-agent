@@ -126,15 +126,26 @@ const setBack = (page: Page, copy: DatabaseCopy, replaces: boolean): Page => ({
 })
 
 const finds = (page: Page, databases: FoundHere): Page => {
+  const { failed } = page
+  const refusedCopy = failed?.asked.about === "set_back" ? failed.asked.copy : undefined
+  const looksFor = refusedCopy ?? page.lacks ?? page.open
   const here = databases.items.filter(({ isHere }) => isHere)
   const missing = lackingIn(databases)
-  const source = page.lacks ? page.lacks.source : page.open?.source
-  const stays = missing.find(({ path }) => path === page.lacks?.path)
-  const next = here.find((one) => one.source === source) ?? (stays ? undefined : here[0])
+  const isIt = (one: DatabaseCopy) =>
+    looksFor !== undefined &&
+    ("path" in looksFor ? one.path === looksFor.path : one.source === looksFor.source)
+  const stays = missing.find(isIt)
+  const next =
+    here.find((one) => one.source === looksFor?.source) ?? (stays ? undefined : here[0])
   if (next) return openOne({ ...page, databases }, next)
   const lacks = stays ?? missing[0]
   const none = { ...without(page, "open", "lacks", "failed"), databases }
-  return lacks ? { ...none, lacks } : none
+  if (lacks === undefined) return none
+  return {
+    ...none,
+    lacks,
+    ...(failed && lacks.path === refusedCopy?.path ? { failed } : {}),
+  }
 }
 
 const refused = (page: Page, asked: Question, failed: Failed): Page => {

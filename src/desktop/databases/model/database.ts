@@ -123,7 +123,8 @@ export const lackingIn = ({
 }: FoundHere): readonly DatabaseCopy[] =>
   (copies?.items ?? []).filter(
     ({ missing, source }) =>
-      !items.some((one) => one.source === source) && (missing !== undefined || !hasMore),
+      !items.some((one) => one.source === source) &&
+      (missing !== undefined || (source !== undefined && !hasMore)),
   )
 
 export const isTable = (a: Table, b: Table) => a.name === b.name && a.schema === b.schema
