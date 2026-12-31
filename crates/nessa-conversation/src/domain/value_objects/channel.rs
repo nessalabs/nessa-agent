@@ -300,7 +300,7 @@ impl Channel {
         }
     }
     pub fn own_branches(&self) -> bool {
-        self.own_branches && self.may_have_own_branches()
+        self.own_branches && !self.id.is_default()
     }
     pub fn may_have_own_branches(&self) -> bool {
         !self.id.is_default() && self.twin_of.is_none()
@@ -320,6 +320,7 @@ impl Channel {
             .cloned()
             .unwrap_or_else(|| self.coordinator.clone());
         Self {
+            own_branches: self.own_branches && twin_of.is_none(),
             twin_of,
             coordinator,
             ..self.clone()

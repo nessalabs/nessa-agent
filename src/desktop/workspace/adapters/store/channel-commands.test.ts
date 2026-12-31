@@ -84,6 +84,13 @@ function channels() {
       listed.push(channel)
       return channel
     },
+    change: (channelId, next) => {
+      const at = listed.findIndex(({ id }) => id === channelId)
+      const change = at < 0 ? undefined : next(listed[at])
+      if (!change) return undefined
+      listed[at] = { ...listed[at], ...change }
+      return listed[at]
+    },
   })
 }
 

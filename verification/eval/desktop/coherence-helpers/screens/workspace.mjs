@@ -154,9 +154,12 @@ export const screens = [
       await advancedMode(page)
       await projectSettings(page, "desktop-app")
       await page.locator("[data-thread-branches]").waitFor()
-      await page.getByRole("switch", { name: "New branch for each task" }).focus()
-      await page.keyboard.press("Shift+Tab")
-      await page.keyboard.press("Tab")
+      const control = page.getByRole("switch", { name: "New branch for each task" })
+      await control.focus()
+      await page.keyboard.press("Space")
+      await page
+        .locator('[data-thread-branches] [role="switch"][aria-checked="false"]')
+        .waitFor()
     },
     sources: [
       "src/desktop/workspace/ui/channel-settings/thread-branches.tsx",

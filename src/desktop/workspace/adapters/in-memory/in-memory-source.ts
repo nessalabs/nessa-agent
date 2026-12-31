@@ -1,6 +1,7 @@
 import { companionKey, withCompanion } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import type { ChannelChange } from "./in-memory-channels"
 import { fixtureCatalog } from "./fixture-catalog"
 import { catalogModels } from "../../../model/model-catalog"
 import { agentForProvider } from "../../../model/composer-options"
@@ -97,6 +98,7 @@ export interface InMemorySource extends WorkspaceSource {
   audit(): readonly AuditEntry[]
   dispose(): void
   addChannel(channel: Omit<Channel, "sectionId">): Channel
+  changeChannel(channelId: string, next: ChannelChange): Channel | undefined
   ownerDecisions(sessionId: string): readonly Decision[]
   onFollowUp(listener: (askId: string) => void): void
   onAnswered(listener: (asked: string) => void): void
@@ -536,6 +538,14 @@ export function inMemorySource(
       const channel = { ...made, sectionId: seed.index.sections[0]?.id ?? "" }
       channels = [...channels, channel]
       return channel
+    },
+    changeChannel: (channelId, next) => {
+      const held = channels.find((channel) => channel.id === channelId)
+      const change = held && next(held)
+      if (!held || !change) return undefined
+      const kept = { ...held, ...change }
+      channels = channels.map((channel) => (channel === held ? kept : channel))
+      return kept
     },
     index: () =>
       live(() => ({

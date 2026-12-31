@@ -18,14 +18,18 @@ export interface InMemoryChannels extends ChannelSource {
   refuse(failure: ChannelFailure): void
 }
 
+export type ChannelChange = (held: Channel) => Partial<Channel> | undefined
+
 export function inMemoryChannels({
   add,
+  change = () => undefined,
   icons = {},
   suggested = [],
   branches = {},
   owners,
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
+  change?: (channelId: string, next: ChannelChange) => Channel | undefined
   icons?: Readonly<Record<string, string>>
   suggested?: readonly StepAgent[]
   branches?: Readonly<Record<string, ProjectBranches>>
@@ -35,17 +39,9 @@ export function inMemoryChannels({
   const made = new Map<string, Channel>()
   let refusal: ChannelFailure | null = null
   const steps = new Map<string, readonly StepAgent[]>()
-  const changed = (
-    channelId: string,
-    change: (held: Channel) => Partial<Channel> | undefined,
-  ): Promise<Channel> => {
-    for (const [requestId, channel] of made) {
-      const next = channel.id === channelId ? change(channel) : undefined
-      if (!next) continue
-      const kept: Channel = { ...channel, ...next }
-      made.set(requestId, kept)
-      return Promise.resolve(kept)
-    }
+  const changed = (channelId: string, next: ChannelChange): Promise<Channel> => {
+    const kept = change(channelId, next)
+    if (kept) return Promise.resolve(kept)
     return Promise.reject(new ChannelCreationError("not_allowed"))
   }
   return {
