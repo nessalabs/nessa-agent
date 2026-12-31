@@ -8,27 +8,46 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::agent_view::{
     self, PageHeight, ViewKind, ViewRefusal, MAX_PAGE_BYTES, MAX_TIMER_LABEL_CHARS,
     MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
-    MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, VIEW_TOOL,
+    MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
+const KINDS: [ViewKind; 2] = [ViewKind::Message, ViewKind::Page];
 const PAGE_WIDTH: &str = "about 360 pixels";
 
 pub(super) fn is_view_tool(tool: &str) -> bool {
-    tool == VIEW_TOOL
+    [VIEW_TOOL, TIMER_TOOL].contains(&tool)
 }
 
-pub(super) fn definition() -> Value {
-    let kinds: Vec<_> = ViewKind::SHOWN_BY_AGENTS
-        .iter()
-        .map(|kind| kind.name())
-        .collect();
+pub(super) fn definitions() -> [Value; 2] {
+    [definition(), timer_definition()]
+}
+
+fn timer_definition() -> Value {
+    json!({
+        "name": TIMER_TOOL,
+        "description": "Set a timer the person asked for, such as \"set a timer for 1 hour\" or \"tell me when 20 minutes are up\". They see it count down in the chat and can pause it, cancel it or add time. When it ends their computer shows one notice, also if the chat is closed or Nessa was away. You are not told when it ends: when you have work to do at a later time, schedule_message wakes you. Its length is fixed once it is set. To cancel it, call show_view with end true and the viewId and revision given here as viewId and ifRevision.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "label": {"type": "string", "minLength": 1, "maxLength": MAX_TIMER_LABEL_CHARS, "description": "What it is for: Pasta, or 20 minute timer."},
+                "seconds": {"type": "integer", "minimum": 1, "maximum": MAX_TIMER_SECONDS},
+            },
+            "required": ["label", "seconds"],
+            "additionalProperties": false,
+        },
+        "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
+    })
+}
+
+fn definition() -> Value {
+    let kinds = KINDS.map(ViewKind::name);
     json!({
         "name": VIEW_TOOL,
-        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. timer: a countdown the person asked for. It runs by itself, rings once and tells them, and they can pause it, cancel it or add time; you are not told when it rings, so use schedule_message instead when you have something to do then. A timer takes no actions, and its length cannot be changed: end it, which cancels it, and show a new one. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -45,16 +64,6 @@ pub(super) fn definition() -> Value {
                         "text": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_TEXT_CHARS, "description": "The message exactly as it will be sent."},
                     },
                     "required": ["to", "text"],
-                    "additionalProperties": false,
-                },
-                "timer": {
-                    "type": "object",
-                    "description": "For kind timer.",
-                    "properties": {
-                        "label": {"type": "string", "minLength": 1, "maxLength": MAX_TIMER_LABEL_CHARS, "description": "What it is for: Pasta, or 20 minute timer."},
-                        "seconds": {"type": "integer", "minimum": 1, "maximum": MAX_TIMER_SECONDS},
-                    },
-                    "required": ["label", "seconds"],
                     "additionalProperties": false,
                 },
                 "page": {
@@ -134,7 +143,7 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     {
         return Err(refused());
     }
-    if !ViewKind::SHOWN_BY_AGENTS.contains(&content.kind) {
+    if !KINDS.contains(&content.kind) {
         return Err(ViewRefusal::Kind.code().to_owned());
     }
     let encoded = serde_json::to_string(&content).map_err(|_| refused())?;
@@ -149,21 +158,40 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     })
 }
 
+pub(super) fn timer_checked(arguments: Value) -> Result<ViewWrite, String> {
+    if !arguments.is_object() {
+        return Err("invalid_request".to_owned());
+    }
+    let label = arguments.get("label").and_then(Value::as_str);
+    let label = label.unwrap_or_default().trim();
+    let fallback = format!("A timer is running: {label}");
+    let timer = json!({"kind": ViewKind::Timer.name(), "timer": arguments, "fallback": fallback});
+    let content = agent_view::checked(timer).map_err(|error| error.code())?;
+    let encoded = serde_json::to_string(&content).map_err(|_| "invalid_request".to_owned())?;
+    let body = ViewBody::new(encoded).map_err(|_| "view_too_long".to_owned())?;
+    Ok(ViewWrite::Show(body))
+}
+
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,
     call: String,
+    tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
-    let write = checked(arguments)?;
+    let write = if tool == TIMER_TOOL {
+        timer_checked(arguments)?
+    } else {
+        checked(arguments)?
+    };
     let ends = matches!(write, ViewWrite::End { .. });
-    let command = super::conversation_tools::identity(&source, &call, VIEW_TOOL);
+    let command = super::conversation_tools::identity(&source, &call, &tool);
     let admitted = service
         .admit_agent_tool(
             source,
             call.clone(),
-            VIEW_TOOL.to_owned(),
+            tool,
             None,
             AgentToolRequest {
                 logical: call.clone(),
