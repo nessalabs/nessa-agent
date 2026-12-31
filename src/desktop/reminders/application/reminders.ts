@@ -54,6 +54,7 @@ export function createReminders(options: RemindersOptions): RemindersStore {
   const { port, places, newId } = options
   const listeners = new Set<() => void>()
   const sending = new Set<string>()
+  const newest = new Map<string, object>()
   const settling = new Map<string, (isTaken: boolean) => void>()
   let state: ReminderChanges = nothingKnown
   let view: Reminders = new Map()
@@ -140,10 +141,18 @@ export function createReminders(options: RemindersOptions): RemindersStore {
     async set(sessionId, until) {
       const { gatewayId, rawId } = places.runsOn(sessionId)
       if (!state.kept.has(gatewayId)) return false
+      const change = {}
+      newest.set(sessionId, change)
       const isTaken = await ask(gatewayId, rawId, { kind: "set", until })
-      if (isTaken) clearWhereKept(sessionId, gatewayId)
+      if (newest.get(sessionId) === change) {
+        newest.delete(sessionId)
+        if (isTaken) clearWhereKept(sessionId, gatewayId)
+      }
       return isTaken
     },
-    clear: (sessionId) => clearWhereKept(sessionId),
+    clear(sessionId) {
+      newest.delete(sessionId)
+      clearWhereKept(sessionId)
+    },
   }
 }

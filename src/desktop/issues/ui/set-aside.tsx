@@ -50,7 +50,7 @@ function useSetAside(sessionId: string): (until: number | null) => void {
   const title = useWorkspaceSelector((root) => selectSession(root, sessionId)?.title)
   return (until) => {
     const before = reminders.get(sessionId)
-    const reopen = dispatch(putChatAway(sessionId))
+    const { reopen, hasMovedOn } = dispatch(putChatAway(sessionId))
     resolve(noticeKey(sessionId))
     raise({
       key: noticeKey(sessionId),
@@ -69,7 +69,9 @@ function useSetAside(sessionId: string): (until: number | null) => void {
       },
     })
     void store.set(sessionId, until).then((isTaken) => {
-      if (!isTaken) resolve(noticeKey(sessionId))
+      if (isTaken) return
+      resolve(noticeKey(sessionId))
+      if (!hasMovedOn()) reopen()
     })
   }
 }

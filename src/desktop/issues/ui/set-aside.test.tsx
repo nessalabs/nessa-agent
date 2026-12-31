@@ -15,7 +15,7 @@ import { createToasts, ToastsProvider } from "../../toasts"
 import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
 import { fakeSource, settle, testIndex, testStore } from "../../workspace/testing"
 import { showProject } from "../adapters/store/project-tabs-commands"
-import { tabsOf } from "../adapters/store/places-slice"
+import { placesActions, tabsOf } from "../adapters/store/places-slice"
 import { putChatAway } from "../adapters/store/set-aside-commands"
 import { RemindItem, SetAsideHost } from "./set-aside"
 
@@ -189,7 +189,7 @@ it("[CHATREMIND-007|test|none-for-the-coordinator] shows no card for a chat that
   await opened.end()
 })
 
-it("[CHATREMIND-006|test|refused-is-not-said-to-be-set] takes the notice back when the reminder was refused", async () => {
+it("[CHATREMIND-006|test|refused-is-not-said-to-be-set] takes the notice back and brings the tab back when the reminder was refused", async () => {
   const opened = await windowWithAChat({
     follow: (follower) => follower.told("home", { revision: 0, items: new Map() }),
     change: async () => ({ kind: "refused", code: "reminders_full" }),
@@ -198,5 +198,27 @@ it("[CHATREMIND-006|test|refused-is-not-said-to-be-set] takes the notice back wh
   await opened.choose("Tomorrow")
   const titles = opened.toasts.state().toasts.map(({ title }) => title)
   expect(titles).toEqual(["Couldn’t change the reminder"])
+  expect(opened.hasTab()).toBe(true)
+  await opened.end()
+})
+
+it("[CHATREMIND-006|test|refused-late-takes-nobody-back] leaves the person where they went when the refusal comes late", async () => {
+  let refuse = () => {}
+  const opened = await windowWithAChat({
+    follow: (follower) => follower.told("home", { revision: 0, items: new Map() }),
+    change: () =>
+      new Promise((answer) => {
+        refuse = () => answer({ kind: "refused", code: "reminders_full" })
+      }),
+  })
+  await opened.choose("Remind me")
+  await opened.choose("Tomorrow")
+  await act(async () => {
+    opened.store.dispatch(placesActions.allShown())
+    refuse()
+    await settle()
+  })
+  expect(opened.hasTab()).toBe(false)
+  expect(opened.store.getState().issues.places.shown.kind).toBe("all")
   await opened.end()
 })

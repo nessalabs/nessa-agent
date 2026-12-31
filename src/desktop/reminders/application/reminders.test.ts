@@ -131,4 +131,25 @@ describe("reminders asked for in the window", () => {
     refusesToBeFollowed("box")
     expect(store.offers("a")).toBe(false)
   })
+
+  it("[CHATREMIND-003|test|a-late-answer-leaves-the-newer-one] keeps the newer reminder of a chat that moved while an older one was on its way", async () => {
+    const { store, sent, told, move } = desk()
+    told("home", 0)
+    told("box", 0)
+    const older = store.set("a", 10)
+    move("box")
+    const newer = store.set("a", 20)
+    sent[1]?.answer({ kind: "changed", revision: 1 })
+    expect(await newer).toBe(true)
+    told("box", 1, [["a", 20]])
+    sent[0]?.answer({ kind: "changed", revision: 1 })
+    expect(await older).toBe(true)
+    await settle()
+    expect(sent.map(({ ask }) => [ask.gatewayId, ask.change.kind])).toEqual([
+      ["home", "set"],
+      ["box", "set"],
+      ["home", "clear"],
+    ])
+    expect(store.view().get("a")).toBe(20)
+  })
 })
