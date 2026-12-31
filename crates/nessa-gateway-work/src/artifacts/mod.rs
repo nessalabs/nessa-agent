@@ -1,6 +1,7 @@
 mod changes;
 mod contents;
 mod files;
+mod kept_pages;
 mod library;
 mod refusals;
 mod saved;
@@ -32,6 +33,7 @@ pub use contents::{
     Failed as ContentsFailed, ServiceContents,
 };
 pub use files::{AskedRange, FilesArea, HeldBy, HeldFiles, NoRange};
+pub use kept_pages::KeptPagesArea;
 pub use saved::{AppSaves, SavedArea, SavedFile, ServiceAppSaves};
 pub use service::ServiceArtifacts;
 

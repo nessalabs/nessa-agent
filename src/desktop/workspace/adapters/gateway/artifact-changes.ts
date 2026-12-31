@@ -11,7 +11,7 @@ import { withOrWithoutChat } from "./without-chat"
 type Listener = (change: ArtifactChange) => void
 
 export interface ArtifactFollowClient {
-  readonly artifacts: ClientFollows["artifacts"]
+  readonly artifacts: Pick<ClientFollows["artifacts"], "follow">
 }
 
 export interface ArtifactFollowPorts {

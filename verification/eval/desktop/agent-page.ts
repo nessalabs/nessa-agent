@@ -2,13 +2,11 @@ import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import type { Locator, Page } from "playwright"
-import { sendText } from "../src/client-steps.ts"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
-import { openChat } from "../turns/pages/chat.ts"
-import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns/turns.ts"
-import { openPanel } from "./panel.ts"
-import { editArtifact, end, publish, say, writeFile } from "./steps/artifacts.ts"
+import { openPageChat, showPage } from "./page-chat.ts"
+import { STEP_MS, replyText, waitForTurn } from "../turns/turns.ts"
+import { editArtifact, publish, say, writeFile } from "./steps/artifacts.ts"
 
 const pageThatActs = (outside: string) => `<!doctype html>
 <h1>Tap counter</h1>
@@ -44,41 +42,14 @@ const isDarkInk = (color: string) => {
   return color.startsWith("rgb") ? lightness < 128 : lightness < 0.5
 }
 
-const showPage = (artifactId: string) => ({
-  do: "tool" as const,
-  title: "Show a view",
-  call: {
-    server: "nessa-agents",
-    tool: "show_view",
-    arguments: {
-      kind: "page",
-      page: { artifactId, title: "Tap counter", height: "medium" },
-      actions: [{ id: "done", label: "Done", answer: "I am done counting." }],
-      fallback: "A counter to tap.",
-    },
-  },
-})
-
 export async function pageShowsAndCannotAct(
-  { world, people, abort }: CheckContext,
+  context: CheckContext,
   engine: "chromium" | "webkit",
 ) {
-  const client = await people.owner.app()
-  const kiro = world.agent("kiro")
-  const { conversationId } = await seedConversation(
-    client,
-    (turn) => kiro.queueTurn(turn),
-    "kiro",
-    "seed page chat",
-    abort,
-  )
-  const title = "Page chat"
-  await client.sessions.rename({ sessionId: conversationId, title })
-  const hostWindow = await people.owner.window(engine, { host: "desktop" })
-  const window = hostWindow.page
-  await openChat(window, conversationId)
-  const { panel, errors } = await openPanel(window, world.gateway, title)
-
+  const chat = await openPageChat(context, engine)
+  const { abort } = context
+  const { client, kiro, conversationId, window, panel, errors } = chat
+  const { view, turnsNow, ask } = chat
   const reached: string[] = []
   const outside = createServer((request, response) => {
     reached.push(request.url ?? "")
@@ -90,23 +61,6 @@ export async function pageShowsAndCannotAct(
   for (const page of [panel, window])
     page.on("download", (file) => saves.push(file.suggestedFilename()))
 
-  const view = () => client.sessions.get({ sessionId: conversationId })
-  const turnsNow = async () => new Set((await view()).messages.map((each) => each.turnId))
-  const ask = async (text: string, steps: readonly unknown[]) => {
-    await kiro.queueTurn({ steps: [...steps, end] } as Parameters<
-      typeof kiro.queueTurn
-    >[0])
-    const known = await turnsNow()
-    await sendText(client, conversationId, text)
-    return waitForTurn(
-      client,
-      conversationId,
-      known,
-      text,
-      abort,
-      `the turn for “${text}”`,
-    )
-  }
   const card = (page: Page) =>
     page.locator("[data-view]").filter({ hasText: "Tap counter" })
   const typedIn = async (field: Locator) =>
@@ -129,7 +83,10 @@ export async function pageShowsAndCannotAct(
     ])
     const artifactId = (await view()).artifacts[0]?.artifactId
     assert.ok(artifactId, JSON.stringify(made.turn))
-    const shown = await ask("show it", [showPage(artifactId), say("There it is.")])
+    const shown = await ask("show it", [
+      showPage(artifactId, "Tap counter"),
+      say("There it is."),
+    ])
     const [shownView] = shown.turn.views ?? []
     assert.equal(shownView?.page?.file?.version, 1, JSON.stringify(shown.turn))
 
@@ -174,7 +131,7 @@ export async function pageShowsAndCannotAct(
       await inside(page).locator("#grab").click({ timeout: STEP_MS })
       await composer.click({ timeout: STEP_MS })
       await card(page)
-        .getByText("Closed because it kept taking the keyboard")
+        .getByText("It kept taking the keyboard")
         .waitFor({ timeout: STEP_MS })
       await page.keyboard.type("still mine", { delay: 20 })
       assert.match(await typedIn(composer), /still mine/)
@@ -210,7 +167,6 @@ export async function pageShowsAndCannotAct(
     assert.deepEqual(errors, [])
   } finally {
     outside.close()
-    await panel.close()
-    await hostWindow.close()
+    await chat.close()
   }
 }

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import type { ApprovalModeChoice } from "../../conversation"
 import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MessagePreview } from "./message-preview"
+import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
 import { MissedPreview } from "./missed-preview"
 import { PlanPreview } from "./plan-preview"
@@ -34,6 +35,7 @@ const missed = new URLSearchParams(window.location.search).get("missed")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
 const page = new URLSearchParams(window.location.search).get("page")
+const kept = new URLSearchParams(window.location.search).get("kept")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
@@ -56,6 +58,11 @@ createRoot(element).render(
     {page ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <PagePreview name={page} />
+      </ClockProvider>
+    ) : null}
+    {kept ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <KeptPagePreview name={kept} />
       </ClockProvider>
     ) : null}
     {quotes ? (

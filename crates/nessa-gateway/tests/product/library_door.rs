@@ -6,8 +6,8 @@ use nessa_auth::domain::Owner;
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_frame::{Caller, FollowOpeners};
 use nessa_gateway_work::artifacts::{
-    ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, ServiceArtifacts,
-    ServiceContents,
+    ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, KeptPagesArea,
+    ServiceArtifacts, ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::following::{
@@ -224,6 +224,10 @@ pub(crate) fn with_library_areas(state: ProductRouteState) -> ProductRouteState 
             }),
         people: state.accounts.people.clone(),
     };
+    let kept_pages = KeptPagesArea {
+        door: door.clone(),
+        artifacts: state.conversation.artifacts.clone(),
+    };
     let folders = FoldersArea {
         door,
         library: state
@@ -236,7 +240,8 @@ pub(crate) fn with_library_areas(state: ProductRouteState) -> ProductRouteState 
         folders
             .routes()
             .join(artifacts.routes())
-            .join(contents.routes()),
+            .join(contents.routes())
+            .join(kept_pages.routes()),
     )
 }
 

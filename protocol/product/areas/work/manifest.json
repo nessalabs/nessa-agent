@@ -630,6 +630,25 @@
       "result": "EmptyResult",
       "change": "ArtifactsFollowed"
     },
+    "keptPages.add": {
+      "params": "KeptPagesAddParams",
+      "grant": "artifacts.read",
+      "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "keptPages.remove": {
+      "params": "KeptPagesRemoveParams",
+      "grant": "artifacts.read",
+      "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "keptPages.follow": {
+      "params": "KeptPagesFollowParams",
+      "grant": "artifacts.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "KeptPagesFollowed"
+    },
     "folders.list": {
       "params": "FoldersListParams",
       "grant": "artifacts.read",

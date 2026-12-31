@@ -84,9 +84,30 @@ PRAGMA user_version = 6;",
 ALTER TABLE comment_threads ADD COLUMN IF NOT EXISTS anchor_end_relpos bytea;",
 };
 
+const TO_SEVENTH: SqlStep = SqlStep {
+    from: 6,
+    sqlite: "CREATE TABLE IF NOT EXISTS kept_pages(
+    person TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK(version > 0),
+    title TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX IF NOT EXISTS kept_pages_by_artifact ON kept_pages(artifact);
+PRAGMA user_version = 7;",
+    postgres: "CREATE TABLE IF NOT EXISTS kept_pages(
+    person text NOT NULL,
+    artifact text NOT NULL,
+    version bigint NOT NULL CHECK(version > 0),
+    title text NOT NULL,
+    place bigint NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX IF NOT EXISTS kept_pages_by_artifact ON kept_pages(artifact);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 6;
+    sqlite: "PRAGMA user_version = 7;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -195,6 +216,14 @@ CREATE TABLE opened(
     PRIMARY KEY(person, artifact));
 CREATE INDEX opened_by_time ON opened(person, at);
 CREATE INDEX opened_by_artifact ON opened(artifact);
+CREATE TABLE kept_pages(
+    person TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK(version > 0),
+    title TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX kept_pages_by_artifact ON kept_pages(artifact);
 CREATE TABLE comment_threads(
     artifact TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -397,6 +426,14 @@ CREATE TABLE opened(
     PRIMARY KEY(person, artifact));
 CREATE INDEX opened_by_time ON opened(person, at);
 CREATE INDEX opened_by_artifact ON opened(artifact);
+CREATE TABLE kept_pages(
+    person text NOT NULL,
+    artifact text NOT NULL,
+    version bigint NOT NULL CHECK(version > 0),
+    title text NOT NULL,
+    place bigint NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX kept_pages_by_artifact ON kept_pages(artifact);
 CREATE TABLE comment_threads(
     artifact text NOT NULL,
     id text NOT NULL,
@@ -491,5 +528,7 @@ CREATE TABLE owner_quotas(
 CREATE TABLE chat_quotas(
     conversation text PRIMARY KEY,
     held bigint NOT NULL CHECK(held >= 0));",
-    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH],
+    steps: &[
+        TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH, TO_SEVENTH,
+    ],
 };
