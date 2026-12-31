@@ -1,7 +1,7 @@
 use super::OwnCopies;
 use crate::{
     application::FoundDatabase,
-    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases},
+    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases, WhyMissing},
 };
 use futures_util::StreamExt;
 use nessa_timer::clock;
@@ -31,7 +31,9 @@ impl OwnCopies {
         let ends = until.map_or(ends, |until| until.min(ends));
         let left = || ends.saturating_duration_since(clock::now());
         let (trees, project) = (&self.worktrees, &copy.project);
-        let files = databases.of(project, left()).await.unwrap_or_default();
+        let searched = databases.of(project, left()).await;
+        let no_search = searched.as_ref().err().map(|why| WhyMissing::from(*why));
+        let files = searched.unwrap_or_default();
         let there = trees.databases_missing(project, folder, &copy.folder, &files.paths);
         let there = match there.await {
             Ok(there) => there,
@@ -55,6 +57,7 @@ impl OwnCopies {
                 trees.put_database(&aside, folder, &path).await
             };
             let missing = match stays_away {
+                Some(WhyMissing::NotLookedFor) => no_search.or(stays_away),
                 Some(why) => Some(why),
                 None => copies().await.err(),
             };

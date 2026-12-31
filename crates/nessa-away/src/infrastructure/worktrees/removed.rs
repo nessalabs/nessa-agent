@@ -107,7 +107,8 @@ impl GitWorktrees {
     }
 
     async fn staged_in(&self, folder: &Path) -> Result<Vec<u8>, AwayError> {
-        let lists = words(["ls-files", "-z", "--stage"]);
+        let mut lists = words(["ls-files", "-z", "--stage", "--", ":/"]);
+        lists.extend(without(&self.what_does_not_count(folder).await?));
         self.told(None, folder, &lists, &[]).await
     }
 
@@ -157,6 +158,7 @@ impl KeepsRemoved for GitWorktrees {
         let branch = self.branch_there(folder).await?;
         let scratch = tempfile::tempdir().map_err(git_failed)?;
         let index = self.index_in(folder, scratch.path()).await?;
+        self.unstages(folder, Some(&index)).await?;
         let staged = self
             .run(folder, Some(&index), words(["write-tree"]))
             .await?;

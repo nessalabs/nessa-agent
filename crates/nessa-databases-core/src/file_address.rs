@@ -1,6 +1,4 @@
-use crate::env_entries::{
-    entries, is_before_a_path, learn_one, spelled_out, Known, Letter, UNKNOWN,
-};
+use crate::env_entries::{entries, is_before_a_path, spelled_out, Known, Letter, UNKNOWN};
 use std::iter::once;
 use std::ops::Range;
 
@@ -23,7 +21,7 @@ pub fn database_it_is_beside(path: &str) -> Option<&str> {
 
 pub fn with_files_elsewhere(
     text: &str,
-    mut known: Vec<Known>,
+    known: &Known,
     elsewhere: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let mut out = String::with_capacity(text.len());
@@ -32,8 +30,8 @@ pub fn with_files_elsewhere(
         let mut quote = entry.quote;
         let mut left = MOST_IN_A_VALUE;
         let found = |value: &str| {
-            let mut known = known.iter();
-            known.find_map(|known| found_in(value, known, &elsewhere))
+            let mut each = 0..known.most();
+            each.find_map(|one| found_in(&spelled_out(value, known, one), &elsewhere))
         };
         while let Some(Found { written, now }) = found(&value) {
             let needs_quotes = |letter: char| letter.is_whitespace() || letter == '#';
@@ -45,9 +43,6 @@ pub fn with_files_elsewhere(
             }
             value.replace_range(written, &now);
             left = left.checked_sub(1)?;
-        }
-        for known in &mut known {
-            learn_one(&entry, &value, known);
         }
         let new = quote.filter(|_| entry.quote.is_none()).map(String::from);
         if new.is_some() && value.contains('"') {
@@ -80,13 +75,8 @@ fn begins_a_path(letters: &[Letter], at: usize) -> bool {
     before.last().is_none_or(|last| is_before_a_path(last.is)) || ends_with("file://localhost")
 }
 
-fn found_in(
-    value: &str,
-    known: &Known,
-    elsewhere: &impl Fn(&str) -> Option<String>,
-) -> Option<Found> {
-    let letters = spelled_out(value, known);
-    let begins = (0..letters.len()).filter(|at| begins_a_path(&letters, *at));
+fn found_in(letters: &[Letter], elsewhere: &impl Fn(&str) -> Option<String>) -> Option<Found> {
+    let begins = (0..letters.len()).filter(|at| begins_a_path(letters, *at));
     let begins: Vec<_> = begins.collect();
     let ends = begins.iter().skip(1).copied().chain(once(letters.len()));
     begins.iter().zip(ends).find_map(|(from, most)| {
@@ -104,7 +94,7 @@ fn found_in(
                 continue;
             }
             if let Some(now) = moved(&path, elsewhere) {
-                return Some(replaced(&letters, *from..at + 1, &now));
+                return Some(replaced(letters, *from..at + 1, &now));
             }
         }
         None

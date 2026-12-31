@@ -575,3 +575,37 @@ async fn spec_owndata_001_what_sqlite_left_does_not_keep_the_worktree() {
     assert!(!folder.exists());
     assert_eq!(setting.own.of(CHAT).unwrap(), None);
 }
+
+#[tokio::test]
+async fn spec_owndata_001_what_sqlite_left_and_an_agent_staged_is_not_kept_either() {
+    for has_work in [false, true] {
+        let setting = Setting::with(&["dev.db"]);
+        let folder = setting.starts().await;
+        std::fs::write(folder.join("dev.db-wal"), "own").unwrap();
+        git(&folder, &["add", "-A"]);
+        if has_work {
+            std::fs::write(folder.join("new.txt"), "work").unwrap();
+        }
+        *setting.chat.0.lock().unwrap() = ThreadStands::Deleted;
+        setting.own.look().await;
+        assert_eq!(folder.exists(), has_work);
+        if has_work {
+            setting.own.clear_kept(CHAT, "ada").await.unwrap();
+            assert!(!folder.exists());
+            setting.own.bring_back(CHAT, "ada").await.unwrap();
+            assert_eq!(text(&folder, "new.txt"), "work");
+            assert!(!folder.join("dev.db-wal").exists());
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_owndata_003_why_a_search_found_nothing() {
+    let setting = Setting::with(&["dev.db"]);
+    *setting.reader.files.lock().unwrap() = None;
+    let env = format!("DB={}/dev.db", setting.world.project.display());
+    setting.has(".env", &env);
+    setting.starts().await;
+    let found = vec![missing("dev.db", WhyMissing::Failed)];
+    assert_eq!(setting.databases().found, found);
+}

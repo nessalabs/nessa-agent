@@ -695,7 +695,9 @@ impl Worktrees for GitWorktrees {
         if self.run(folder, None, named).await?.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoBranch));
         }
-        for path in self.what_does_not_count(folder).await? {
+        let nobodys = self.what_does_not_count(folder).await?;
+        self.unstages(folder, None).await?;
+        for path in nobodys {
             unless_absent(std::fs::remove_file(folder.join(path)))?;
         }
         let home = self.home(project, folder).await;

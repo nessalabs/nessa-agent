@@ -1,8 +1,8 @@
 use super::{place_in, words, GitWorktrees};
 use crate::domain::{AwayError, WhyMissing};
 use nessa_databases_core::{
-    database_it_is_beside, is_env, is_named_as_sqlite, learn, with_files_elsewhere, Known,
-    BESIDE_SQLITE, SQLITE_START,
+    database_it_is_beside, is_env, is_named_as_sqlite, with_files_elsewhere, Known, BESIDE_SQLITE,
+    SQLITE_START,
 };
 use std::{
     cell::RefCell,
@@ -33,6 +33,37 @@ impl GitWorktrees {
         Ok(of_ignored.map(|(path, _)| (*path).to_owned()).collect())
     }
 
+    async fn staged_and_nobodys(
+        &self,
+        folder: &Path,
+        index: Option<&Path>,
+    ) -> Result<Vec<String>, AwayError> {
+        let new = ["diff", "--cached", "--no-renames", "--name-only"];
+        let mut new = words(new);
+        new.extend(words(["--diff-filter=A", "-z", "HEAD", "--"]));
+        new.extend(beside_any());
+        let new = self.run(folder, index, new).await?;
+        self.nobodys_work(folder, new.split('\0')).await
+    }
+
+    pub(super) async fn unstages(
+        &self,
+        folder: &Path,
+        index: Option<&Path>,
+    ) -> Result<(), AwayError> {
+        let staged = self.staged_and_nobodys(folder, index).await?;
+        if staged.is_empty() {
+            return Ok(());
+        }
+        let mut leaves = words(["rm", "--cached", "--quiet", "--force", "--"]);
+        leaves.extend(
+            staged
+                .iter()
+                .map(|path| format!(":(top,literal){path}").into()),
+        );
+        self.run(folder, index, leaves).await.map(|_| ())
+    }
+
     pub(super) async fn what_does_not_count(
         &self,
         folder: &Path,
@@ -40,15 +71,18 @@ impl GitWorktrees {
         let mut listed = words(["ls-files", "--others", "--exclude-standard", "-z", "--"]);
         listed.extend(beside_any());
         let there = self.run(folder, None, listed).await?;
-        self.nobodys_work(folder, there.split('\0')).await
+        let mut all = self.nobodys_work(folder, there.split('\0')).await?;
+        all.extend(self.staged_and_nobodys(folder, None).await?);
+        Ok(all)
     }
 
     pub(super) async fn has_open(&self, folder: &Path) -> Result<bool, AwayError> {
         let open = ["status", "--porcelain", "-z", "--ignore-submodules=none"];
         let open = self.run(folder, None, words(open)).await?;
         let open: Vec<_> = open.split('\0').filter(|line| !line.is_empty()).collect();
-        let unknown = open.iter().filter_map(|line| line.strip_prefix("?? "));
-        Ok(self.nobodys_work(folder, unknown).await?.len() < open.len())
+        let is_new = |line: &&&str| line.starts_with("??") || line.starts_with('A');
+        let new = open.iter().filter(is_new).filter_map(|line| line.get(3..));
+        Ok(self.nobodys_work(folder, new).await?.len() < open.len())
     }
 
     pub(super) async fn adds_all(
@@ -59,21 +93,7 @@ impl GitWorktrees {
         let mut adds = words(["add", "--all", "--", ":/"]);
         adds.extend(without(&self.what_does_not_count(folder).await?));
         self.run(folder, index, adds).await?;
-        let new = ["diff", "--cached", "--no-renames", "--name-only"];
-        let mut new = words(new);
-        new.extend(words(["--diff-filter=A", "-z", "HEAD", "--"]));
-        new.extend(beside_any());
-        let new = self.run(folder, index, new).await?;
-        let came = self.nobodys_work(folder, new.split('\0')).await?;
-        if came.is_empty() {
-            return Ok(());
-        }
-        let mut leaves = words(["rm", "--cached", "--quiet", "--force", "--"]);
-        leaves.extend(
-            came.iter()
-                .map(|path| format!(":(top,literal){path}").into()),
-        );
-        self.run(folder, index, leaves).await.map(|_| ())
+        self.unstages(folder, index).await
     }
 }
 
@@ -140,7 +160,7 @@ fn naming_own_places(text: Vec<u8>, from: &Path, project: &Path, lands: &Path) -
         lands.join(within).to_str().map(str::to_owned)
     };
     let read = String::from_utf8_lossy(&text);
-    let now = with_files_elsewhere(&read, known_beside(from), own)?;
+    let now = with_files_elsewhere(&read, &known_beside(from), own)?;
     let is_as_it_was = now == read;
     let is_text = matches!(read, std::borrow::Cow::Borrowed(_));
     match (is_as_it_was, is_text) {
@@ -163,7 +183,7 @@ pub(super) fn databases_named(
     let own = [lands.to_owned()];
     let _ = with_files_elsewhere(
         &String::from_utf8_lossy(&text),
-        known_beside(&project.join(path)),
+        &known_beside(&project.join(path)),
         |path| {
             let within = within(Path::new(path), &own)?;
             let theirs = project.join(&within);
@@ -178,30 +198,20 @@ pub(super) fn databases_named(
     named.into_inner()
 }
 
-fn known_beside(env: &Path) -> Vec<Known> {
+fn known_beside(env: &Path) -> Known {
     let home = std::env::home_dir();
-    let home = home.as_deref().and_then(Path::to_str);
-    let home = home.map(|home| ("HOME".to_owned(), home.trim_end_matches('/').to_owned()));
-    let home: Known = home.into_iter().collect();
+    let mut known = Known::home(home.as_deref().and_then(Path::to_str));
     let beside = env.parent().and_then(|folder| fs::read_dir(folder).ok());
     let beside = beside.into_iter().flatten().flatten();
     let is_one = |entry: &fs::DirEntry| entry.file_name().to_str().is_some_and(is_env);
     let mut beside: Vec<_> = beside.filter(is_one).map(|entry| entry.path()).collect();
     beside.sort();
     let texts = beside.iter().filter_map(|path| fs::read(path).ok());
-    let texts = texts.map(|text| String::from_utf8_lossy(&text).into_owned());
-    let mut texts: Vec<_> = texts.collect();
-    if texts.is_empty() {
-        texts.push(String::new());
-    }
-    let last = |last: &String| {
-        let mut known = home.clone();
-        for text in texts.iter().chain([last]) {
-            learn(text, &mut known);
-        }
-        known
-    };
-    texts.iter().map(last).collect()
+    let texts: Vec<_> = texts
+        .map(|text| String::from_utf8_lossy(&text).into_owned())
+        .collect();
+    known.learn(&texts);
+    known
 }
 
 pub(super) fn why_left_out(project: &Path, lands: &Path, path: &str) -> WhyMissing {

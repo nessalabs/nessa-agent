@@ -1,13 +1,14 @@
 use nessa_databases_core::{
-    database_it_is_beside, is_named_as_sqlite, learn, with_files_elsewhere, Known,
+    database_it_is_beside, is_named_as_sqlite, with_files_elsewhere, Known,
 };
 
 fn home() -> Known {
-    Known::from([("HOME".to_owned(), "/home/sam".to_owned())])
+    Known::home(Some("/home/sam/"))
 }
 
-fn from_project(project: &str, text: &str, known: Known) -> Option<String> {
-    with_files_elsewhere(text, vec![known], |path| {
+fn from_project(project: &str, text: &str, mut known: Known) -> Option<String> {
+    known.learn(&[text.to_owned()]);
+    with_files_elsewhere(text, &known, |path| {
         let within = path.strip_prefix(project)?.strip_prefix('/')?;
         is_named_as_sqlite(within).then(|| format!("/copies/one two/{within}"))
     })
@@ -98,15 +99,22 @@ fn spec_owndata_002_an_address_put_together() {
         let now = format!("ROOT={root}\nDB=\"file:/copies/one two/dev.db\"\n");
         assert_eq!(moved(&text), now);
     }
-    let (mut one, mut two) = (home(), home());
-    learn("ROOT='/home/sam/my app'", &mut one);
-    learn("ROOT=/srv/app", &mut two);
-    let to = |path: &str| (path == "/home/sam/my app/a.db").then(|| "/b/a.db".to_owned());
-    let either = with_files_elsewhere("DB=$ROOT/a.db", vec![two, one], to);
-    assert_eq!(either.unwrap(), "DB=/b/a.db");
+    let texts = [
+        "ROOT=/srv/app\nDB=file:${ROOT}/a.db\n",
+        "ROOT=/home/sam/my app\nDB=file:${ROOT:-/x}/b.db\n",
+        "TOP=$BASE/my app\nDB=$TOP/c.db\nBASE=/home/sam\n",
+        "D=/srv/d.db\nDB=${D:-/home/sam/my app/d.db}\nBASE=/srv\nEND=$END$END/x\n",
+    ]
+    .map(str::to_owned);
+    let mut known = home();
+    known.learn(&texts);
+    for (text, name) in texts.iter().zip(["a", "b", "c", "d"]) {
+        let now = from_project("/home/sam/my app", text, known.clone()).unwrap();
+        assert!(now.contains(&format!("/copies/one two/{name}.db")), "{now}");
+    }
     let mut known = home();
     let beside = "PLACE='file:/home/sam/my app'\nBOTH=/home/sam/my app/a.db:/home/sam/my app/b.db";
-    learn(beside, &mut known);
+    known.learn(&[beside.to_owned()]);
     let text = "DB=\"${PLACE}/dev.db\"\nALL=\"$BOTH\"\n";
     assert_eq!(
         from_project("/home/sam/my app", text, known).unwrap(),
@@ -126,15 +134,9 @@ fn spec_owndata_002_others_stay() {
 #[test]
 fn spec_owndata_002_what_can_not_be_written_is_refused() {
     let to = |_: &str| Some("/copies/a\"b/dev.db".to_owned());
-    assert_eq!(
-        with_files_elsewhere("DB=\"/a/dev.db\"", vec![home()], to),
-        None
-    );
+    assert_eq!(with_files_elsewhere("DB=\"/a/dev.db\"", &home(), to), None);
     let same = |path: &str| Some(path.to_owned());
-    assert_eq!(
-        with_files_elsewhere("DB=/a/dev.db", vec![home()], same),
-        None
-    );
+    assert_eq!(with_files_elsewhere("DB=/a/dev.db", &home(), same), None);
 }
 
 #[test]

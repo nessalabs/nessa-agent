@@ -3,7 +3,12 @@ use std::ops::Range;
 
 pub(crate) const UNKNOWN: char = '\0';
 
-pub type Known = BTreeMap<String, String>;
+const MOST_VALUES: usize = 8;
+const MOST_STEPS: usize = 8;
+const MOST_BYTES_OF_A_VALUE: usize = 4096;
+
+#[derive(Clone, Debug, Default)]
+pub struct Known(BTreeMap<String, Vec<String>>);
 
 pub(crate) struct Entry<'a> {
     pub(crate) before: &'a str,
@@ -88,17 +93,53 @@ fn until(text: &str, quote: char) -> Option<usize> {
     })
 }
 
-pub fn learn(text: &str, known: &mut Known) {
-    for entry in entries(text) {
-        learn_one(&entry, entry.value, known);
+impl Known {
+    pub fn home(home: Option<&str>) -> Self {
+        let mut known = Self::default();
+        if let Some(home) = home {
+            known.adds("HOME", home.trim_end_matches('/').to_owned());
+        }
+        known
     }
-}
 
-pub(crate) fn learn_one(entry: &Entry<'_>, value: &str, known: &mut Known) {
-    if let Some(name) = entry.name {
-        let value = spelled_out(value, known);
-        let value = value.into_iter().map(|letter| letter.is).collect();
-        known.insert(name.to_owned(), value);
+    pub fn learn(&mut self, texts: &[String]) {
+        let entries: Vec<_> = texts.iter().flat_map(|text| entries(text)).collect();
+        for _ in 0..MOST_STEPS {
+            let mut is_new = false;
+            for entry in &entries {
+                let Some(name) = entry.name else { continue };
+                for one in 0..self.most() {
+                    let value = spelled_out(entry.value, self, one);
+                    let value = value.into_iter().map(|letter| letter.is).collect();
+                    is_new |= self.adds(name, value);
+                }
+            }
+            if !is_new {
+                return;
+            }
+        }
+    }
+
+    pub(crate) fn most(&self) -> usize {
+        1 + self.0.values().map(Vec::len).max().unwrap_or(0)
+    }
+
+    fn adds(&mut self, name: &str, value: String) -> bool {
+        let values = self.0.entry(name.to_owned()).or_default();
+        let is_new = values.len() < MOST_VALUES
+            && value.len() <= MOST_BYTES_OF_A_VALUE
+            && !value.contains('$')
+            && !values.contains(&value);
+        if is_new {
+            values.push(value);
+        }
+        is_new
+    }
+
+    fn value(&self, name: &str, one: usize, or_none: bool) -> Option<&str> {
+        let values = self.0.get(name)?;
+        let choices = values.len() + usize::from(or_none);
+        values.get(one % choices.max(1)).map(String::as_str)
     }
 }
 
@@ -128,21 +169,25 @@ pub(crate) fn is_before_a_path(letter: char) -> bool {
         )
 }
 
-pub(crate) fn spelled_out(text: &str, known: &Known) -> Vec<Letter> {
+pub(crate) fn spelled_out(text: &str, known: &Known, one: usize) -> Vec<Letter> {
     let mut letters: Vec<Letter> = Vec::with_capacity(text.len());
     let mut at = 0;
     while let Some(is) = text[at..].chars().next() {
         let rest = &text[at..];
         let is_before = |last: &Letter| is_before_a_path(last.is);
         let named = match is {
-            '$' => name_in(&rest[1..]).map(|(name, length)| (known.get(name), 1 + length)),
+            '$' => name_in(&rest[1..]).and_then(|named| {
+                let value = known.value(named.name, one, named.has_another);
+                let is_told = value.is_some() || !named.has_another;
+                is_told.then_some((value, 1 + named.length))
+            }),
             '~' if rest[1..].starts_with('/') && letters.last().is_none_or(is_before) => {
-                known.get("HOME").map(|home| (Some(home), 1))
+                known.value("HOME", one, false).map(|home| (Some(home), 1))
             }
             _ => None,
         };
         let (value, length) = match named {
-            Some((Some(value), length)) => (value.as_str(), length),
+            Some((Some(value), length)) => (value, length),
             Some((None, length)) => ("\0", length),
             None => (&rest[..is.len_utf8()], is.len_utf8()),
         };
@@ -156,12 +201,26 @@ pub(crate) fn spelled_out(text: &str, known: &Known) -> Vec<Letter> {
     letters
 }
 
-fn name_in(rest: &str) -> Option<(&str, usize)> {
-    if let Some(inside) = rest.strip_prefix('{') {
-        let (name, _) = inside.split_once('}')?;
-        return is_name(name).then_some((name, name.len() + 2));
-    }
-    let ends = rest.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
-    let name = &rest[..ends.unwrap_or(rest.len())];
-    is_name(name).then_some((name, name.len()))
+struct Named<'a> {
+    name: &'a str,
+    length: usize,
+    has_another: bool,
+}
+
+fn name_in(rest: &str) -> Option<Named<'_>> {
+    let is_braced = rest.starts_with('{');
+    let inside = if is_braced { &rest[1..] } else { rest };
+    let ends = inside.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
+    let (name, after) = inside.split_at(ends.unwrap_or(inside.len()));
+    let (length, has_another) = match is_braced {
+        false => (name.len(), false),
+        true if after.starts_with('}') => (name.len() + 2, false),
+        true if after.starts_with([':', '-']) => (name.len() + after.find('}')? + 2, true),
+        true => return None,
+    };
+    is_name(name).then_some(Named {
+        name,
+        length,
+        has_another,
+    })
 }
