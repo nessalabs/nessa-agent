@@ -1,0 +1,11 @@
+[package]
+name = "nessa-panel-watch-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+autotests = false
+description = "When the panel's host takes the panel for stuck behind an agent's page, and what the next window gets back"
+
+[lints]
+workspace = true

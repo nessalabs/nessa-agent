@@ -16,6 +16,7 @@ type Chat = {
 const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
   ({
     id: "preview",
+    serverConversationId: "preview",
     title: "Preview",
     phase: "idle",
     draft: [],

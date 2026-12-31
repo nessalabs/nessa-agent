@@ -7,8 +7,9 @@ import {
   heldFileReader,
   HeldFileReadError,
   type HeldFileReader,
+  type PageReader,
 } from "../../../../conversation"
-import { artifactHeldBy } from "../../model/artifacts"
+import { artifactHeldBy, artifactHolder } from "../../model/artifacts"
 import type { ChatIds } from "../../model/chat-place"
 import { withOrWithoutChat } from "./without-chat"
 
@@ -38,5 +39,15 @@ export function heldFilesGateway(
         error instanceof HeldFileReadError &&
         notThroughThisChat.some((code) => code === refusalCode(error)),
     )
+  }
+}
+
+export function pageReader(
+  read: HeldFileReader,
+  { runsOn }: Pick<ChatIds, "runsOn">,
+): PageReader {
+  return ({ sessionId, artifactId }, file, signal) => {
+    const { gatewayId } = runsOn(sessionId)
+    return read(artifactHolder({ gatewayId, artifactId, sessionId }), file, signal)
   }
 }

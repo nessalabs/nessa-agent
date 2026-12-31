@@ -34,6 +34,7 @@ export {
   waitsForKey,
   type KeyAsk,
   pressOn,
+  newestPage,
   pressOnItsWay,
   viewsOnClient,
   type AgentView,

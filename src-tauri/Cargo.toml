@@ -87,6 +87,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 # Installed apps: the host verifies a package again before an app window draws it.
 nessa-app-package = { path = "../crates/nessa-app-package" }
+nessa-panel-watch-core = { path = "../crates/nessa-panel-watch-core" }
+nessa-permission-grant-core = { path = "../crates/nessa-permission-grant-core" }
 # The system's notifications, for review notices and each installed app's own.
 nessa-desktop-notices = { path = "../crates/nessa-desktop-notices" }
 nessa-types = { path = "../crates/nessa-types" }
@@ -256,6 +258,7 @@ futures-lite = "2"
 # reason: the configured key and Tauri's signatures are both base64-wrapped, and
 # a hand-rolled decoder beside a cryptographic check is not worth the risk.
 [dev-dependencies]
+nessa-permission-grant-core = { path = "../crates/nessa-permission-grant-core", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
