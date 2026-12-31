@@ -66,6 +66,13 @@ export const appFeatures = [
     advanced: true,
   },
   {
+    id: "api",
+    label: "API",
+    detail: "Beside a chat, the requests of its project, to try and change.",
+    simple: false,
+    advanced: true,
+  },
+  {
     id: "own-worktree",
     label: "Where a chat works",
     detail: "Give a new chat its own Git worktree, away from your files.",
@@ -102,6 +109,7 @@ export const appPresets = [
       "services",
       "keys",
       "database",
+      "api",
       "own-worktree",
       "branch-names",
     ],

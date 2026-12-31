@@ -132,8 +132,9 @@ export default story(
       })
       const asking = "ask me first"
       const beforeQuestion = await send(asking)
-      await panel.getByText("Tomorrow", { exact: true }).click({ timeout: STEP_MS })
-      await panel.getByRole("button", { name: "Answer" }).click({ timeout: STEP_MS })
+      await panel
+        .getByRole("button", { name: "Tomorrow", disabled: false })
+        .click({ timeout: STEP_MS })
       const answered = await waitForTurn(
         client,
         conversationId,

@@ -680,7 +680,7 @@ export function gatewayEffects(
               })),
         )
       } catch (error) {
-        throw controlFailure(error)
+        throw controlFailure(error, answerOutcome)
       }
     },
     async cancel(target) {

@@ -30,7 +30,13 @@ function Surface({
     submit,
     setDraft: vi.fn(),
   } as unknown as ReturnType<typeof useConversation>
-  composer = useComposer(chat, () => false, sent)
+  composer = useComposer(
+    chat,
+    () => false,
+    sent,
+    undefined,
+    () => "message",
+  )
   return (
     <form onSubmit={composer.submit} onKeyDownCapture={composer.takeReturn}>
       <button type="submit">Send</button>

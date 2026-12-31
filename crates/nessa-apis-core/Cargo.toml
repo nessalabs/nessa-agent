@@ -1,0 +1,10 @@
+[package]
+name = "nessa-apis-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "What the text of a project's .http file means; no IO, no runtime"
+
+[lints]
+workspace = true

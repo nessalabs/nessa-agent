@@ -82,6 +82,7 @@ async function show(
   beside?: string,
   isPut = true,
   onPhoto?: (photo: File) => string,
+  onPointed?: (words: string) => string,
 ) {
   const onBeside = vi.fn(async () => isPut)
   const onTurnedOff = vi.fn()
@@ -119,6 +120,7 @@ async function show(
             onBeside={onBeside}
             onTurnedOff={onTurnedOff}
             onPhoto={onPhoto}
+            onPointed={onPointed}
           >
             {({ toolbar, page }) => (
               <>
@@ -917,6 +919,147 @@ it("[SIMVIEW-022|test|fits-a-message] ends sooner when the video is as large as 
   expect(films[0]?.isEnded).toBe(true)
   expect(onPhoto).toHaveBeenCalledTimes(1)
   expect(the("Record a video for the message")).toBeDefined()
+})
+
+const things = [
+  { role: "button", label: "Tides", x: 1_000, y: 2_000, width: 8_000, height: 1_000 },
+  { role: "button", label: "Units", x: 1_000, y: 3_000, width: 8_000, height: 1_000 },
+]
+const pointName = "Point at something for the message"
+const told = () => host.querySelector(".phone-trouble")?.textContent
+const outlined = () => host.querySelector<HTMLElement>(".phone-pointed")?.style.top
+
+async function pointing(read: SimulatorsSource["things"]) {
+  const { source, readers, inputs } = phones(on("17"))
+  const onPointed = vi.fn((_: string) => "Added to your message")
+  await show({ ...source, things: read }, "17", true, undefined, onPointed)
+  expect(the(pointName)).toHaveProperty("disabled", true)
+  await act(async () => readers[0]?.reader.draw(still))
+  screen().getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect
+  const pointer = (type: string, clientY: number) =>
+    act(async () => {
+      screen().dispatchEvent(
+        new PointerEvent(type, { bubbles: true, isPrimary: true, clientX: 50, clientY }),
+      )
+    })
+  const key = (name: string) =>
+    act(async () => {
+      screen().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }))
+    })
+  await press(pointName)
+  return { onPointed, inputs, pointer, key }
+}
+
+it("[SIMVIEW-023|test|added,no-touch] names what is under the pointer, puts it in the message with a click, and leaves the phone alone", async () => {
+  const { onPointed, inputs, pointer } = await pointing(async () => ({
+    ok: true,
+    value: { items: things, complete: true },
+  }))
+  expect(the(pointName)?.getAttribute("aria-pressed")).toBe("true")
+  expect(told()).toBe("Click something")
+  await pointer("pointermove", 25)
+  expect(told()).toBe("“Tides” button")
+  expect(outlined()).toBe("max(4px, 20%)")
+  await pointer("pointerdown", 35)
+  await pointer("pointerup", 35)
+  expect(onPointed.mock.calls).toEqual([
+    [
+      "“Units” button on the iPhone 17 simulator\nAt x 5000, y 3500, in ten-thousandths of the screen",
+    ],
+  ])
+  expect(told()).toBe("Added to your message")
+  expect(outlined()).toBeUndefined()
+  expect(the(pointName)?.getAttribute("aria-pressed")).toBe("false")
+  expect(inputs).toEqual([])
+})
+
+it("[SIMVIEW-023|test|by-keys] goes from thing to thing with the arrows, takes one with return, and leaves with escape", async () => {
+  const { onPointed, inputs, key } = await pointing(async () => ({
+    ok: true,
+    value: { items: things, complete: true },
+  }))
+  expect(document.activeElement).toBe(screen())
+  await key("ArrowDown")
+  await key("ArrowDown")
+  expect(told()).toBe("“Units” button")
+  await key("h")
+  await act(async () => {
+    the("Light, dark and text size")?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    )
+  })
+  const menu = () => document.querySelector("[role=menu]")
+  await act(async () => {
+    menu()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  })
+  expect(menu()).toBeNull()
+  expect(the(pointName)?.getAttribute("aria-pressed")).toBe("true")
+  await key("Escape")
+  expect(told()).toBe("")
+  expect(onPointed).not.toHaveBeenCalled()
+  await press(pointName)
+  await act(async () => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    )
+  })
+  expect(the(pointName)?.getAttribute("aria-pressed")).toBe("false")
+  await press(pointName)
+  await key("ArrowDown")
+  await key("Enter")
+  expect(onPointed.mock.lastCall?.[0]).toContain("“Tides” button")
+  expect(inputs).toEqual([])
+})
+
+it("[SIMVIEW-023|test|read-again,at-the-click,unread] reads the screen again, at once with a click too, and means what is there then, or the place when it can't be read", async () => {
+  const reads: ((read: Awaited<ReturnType<SimulatorsSource["things"]>>) => void)[] = []
+  const { onPointed, pointer } = await pointing(
+    () => new Promise((answer) => reads.push(answer)),
+  )
+  const reading = (number: number, items = things) =>
+    act(async () => reads[number]?.({ ok: true, value: { items, complete: true } }))
+  await pointer("pointerdown", 25)
+  await reading(0)
+  expect(onPointed).not.toHaveBeenCalled()
+  await reading(1)
+  expect(onPointed.mock.lastCall?.[0]).toContain("“Tides” button")
+  await press(pointName)
+  await reading(2)
+  await pointer("pointermove", 25)
+  await pass(1_000)
+  await pass(3_000)
+  expect(reads).toHaveLength(4)
+  await reading(3, things.slice(1))
+  expect(told()).toBe("This place")
+  await pointer("pointermove", 35)
+  expect(told()).toBe("“Units” button")
+  await pointer("pointerdown", 35)
+  await pointer("pointermove", 5)
+  expect(told()).toBe("“Units” button")
+  await reading(
+    4,
+    things.map((thing) => ({ ...thing, label: "Reminders" })),
+  )
+  expect(onPointed.mock.lastCall?.[0]).toContain("“Reminders” button")
+  await press(pointName)
+  await reading(5)
+  await pointer("pointerdown", 35)
+  await act(async () => reads[6]?.({ ok: false, why: "failed" }))
+  expect(onPointed.mock.lastCall?.[0]).toContain("A place on the iPhone 17 simulator")
+})
+
+it("[SIMVIEW-023|test|cut-short] says it may mean something smaller when not all of the screen was told", async () => {
+  const { onPointed, pointer } = await pointing(async () => ({
+    ok: true,
+    value: { items: things, complete: false },
+  }))
+  await pointer("pointermove", 25)
+  expect(told()).toBe("“Tides” button, or something in it")
+  await pointer("pointerdown", 22)
+  expect(onPointed.mock.lastCall?.[0]).toBe(
+    "“Tides” button, or something in it, on the iPhone 17 simulator\nAt x 5000, y 2200, in ten-thousandths of the screen",
+  )
 })
 
 it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {

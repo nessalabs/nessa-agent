@@ -40,7 +40,7 @@ export async function allowInPanel(panel: Page, question: string): Promise<void>
 
 interface PanelChat {
   readonly client: Awaited<ReturnType<CheckContext["people"]["owner"]["app"]>>
-  readonly codex: ReturnType<CheckContext["world"]["agent"]>
+  readonly agent: ReturnType<CheckContext["world"]["agent"]>
   readonly conversationId: string
   readonly panel: Page
   readonly type: (text: string) => Promise<void>
@@ -51,15 +51,16 @@ async function inThePanel(
   browser: "chromium" | "webkit",
   title: string,
   run: (chat: PanelChat) => Promise<void>,
+  provider: "claude" | "codex" = "codex",
 ): Promise<void> {
   const served = world.gateway
   assert.ok(served, "local gateway is running")
   const client = await people.owner.app()
-  const codex = world.agent("codex")
+  const agent = world.agent(provider)
   const { conversationId } = await seedConversation(
     client,
-    (turn) => codex.queueTurn(turn),
-    "codex",
+    (turn) => agent.queueTurn(turn),
+    provider,
     `seed ${title}`,
     abort,
     "ask",
@@ -95,7 +96,7 @@ async function inThePanel(
       await panel.keyboard.type(text)
       await panel.keyboard.press("Enter")
     }
-    await run({ client, codex, conversationId, panel, type })
+    await run({ client, agent, conversationId, panel, type })
     assert.equal(await panel.locator('.nessa-panel [role="alert"]').count(), 0)
     assert.deepEqual(errors, [])
   } finally {
@@ -110,14 +111,14 @@ export async function answersOneAtATimeAndTakesWords(
   const { permissionTargets } = await loadClient()
   const { abort } = context
   await inThePanel(context, browser, "Panel questions chat", async (chat) => {
-    const { client, codex, conversationId, panel, type } = chat
+    const { client, agent, conversationId, panel, type } = chat
     const seen = async () => {
       const view = await client.sessions.get({ sessionId: conversationId })
       return new Set(view.messages.map((message) => message.turnId))
     }
     const questions = panel.locator(".question-dock")
 
-    await codex.queueTurn({
+    await agent.queueTurn({
       steps: [
         asksToRun("ls build", "Build listed.", "Build unlisted."),
         asksToRun("rm -rf build", "Build cleared.", "Build kept."),
@@ -160,7 +161,7 @@ export async function answersOneAtATimeAndTakesWords(
     )
     await questions.waitFor({ state: "detached", timeout: STEP_MS })
 
-    await codex.queueTurn({
+    await agent.queueTurn({
       steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
     })
     await type("run the tests")
@@ -195,8 +196,8 @@ export async function asksAgainAfterAMissedQuestion(
   setReviewWaitSeconds(context.world.gateway.namespace, 8)
   await context.world.server.restart()
   await inThePanel(context, browser, "Missed question chat", async (chat) => {
-    const { client, codex, conversationId, panel, type } = chat
-    await codex.queueTurn({
+    const { client, agent, conversationId, panel, type } = chat
+    await agent.queueTurn({
       steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
     })
     await type("run the tests")
@@ -209,7 +210,7 @@ export async function asksAgainAfterAMissedQuestion(
     )
     await panel.locator(".question-dock").waitFor({ state: "detached", timeout: STEP_MS })
 
-    await codex.queueTurn({
+    await agent.queueTurn({
       steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
     })
     const again = skipped.getByRole("button", { name: "Ask again" })
@@ -223,4 +224,97 @@ export async function asksAgainAfterAMissedQuestion(
       /^I missed this question: Run this command\? npm test/,
     )
   })
+}
+
+const choice = (panel: Page, name: string) =>
+  panel.locator(".ask-card").getByRole("button", { name, disabled: false })
+
+export async function answersQuestionsOnTheMessageBox(
+  context: CheckContext,
+  browser: "chromium" | "webkit",
+): Promise<void> {
+  const { abort } = context
+  await inThePanel(
+    context,
+    browser,
+    "Agent questions chat",
+    async ({ client, agent, conversationId, panel, type }) => {
+      const seen = async () => {
+        const view = await client.sessions.get({ sessionId: conversationId })
+        return new Set(view.messages.map((message) => message.turnId))
+      }
+      const card = panel.locator(".ask-card")
+      const waiting = panel.getByText("Waiting for your answer")
+      const working = panel.locator('[data-slot="chat-typing-indicator"]')
+
+      await agent.queueTurn({
+        steps: [
+          {
+            do: "question",
+            message: "Three things before I plan it",
+            fields: [
+              {
+                key: "day",
+                prompt: "Which day?",
+                options: [
+                  { value: "sat", label: "Saturday" },
+                  { value: "sun", label: "Sunday" },
+                ],
+              },
+              {
+                key: "place",
+                prompt: "Where to?",
+                options: [
+                  { value: "sea", label: "The sea" },
+                  { value: "hills", label: "The hills" },
+                ],
+              },
+              {
+                key: "food",
+                prompt: "What to eat?",
+                options: [
+                  { value: "soup", label: "Soup" },
+                  { value: "pie", label: "Pie" },
+                ],
+              },
+            ],
+            save: "asked",
+          },
+          { do: "text", chunks: ["You chose: ", "${asked}"] },
+          { do: "end" },
+        ],
+      })
+      const asking = "plan the weekend"
+      const before = await seen()
+      await type(asking)
+      await choice(panel, "Saturday").waitFor({ timeout: STEP_MS })
+      await waiting.waitFor({ timeout: STEP_MS })
+      assert.equal(await working.count(), 0, "nothing looks at work while it waits")
+      assert.equal(await panel.locator(".ask-deck-behind").count(), 2)
+      await choice(panel, "Sunday").click({ timeout: STEP_MS })
+      await choice(panel, "The hills").waitFor({ timeout: STEP_MS })
+      await panel.locator(`${PANEL_COMPOSER}:focus`).waitFor({ timeout: STEP_MS })
+      await choice(panel, "The hills").focus({ timeout: STEP_MS })
+      await panel.keyboard.press("Enter")
+      await choice(panel, "Pie").click({ timeout: STEP_MS })
+      await choice(panel, "Send").waitFor({ timeout: STEP_MS })
+      await panel.keyboard.press("Enter")
+      const { turn } = await waitForTurn(
+        client,
+        conversationId,
+        before,
+        asking,
+        abort,
+        "the three answered questions to reach the agent",
+      )
+      const reply = replyText(turn)
+      assert.match(reply, /sun/)
+      assert.match(reply, /hills/)
+      assert.match(reply, /pie/)
+      await card.waitFor({ state: "detached", timeout: STEP_MS })
+      await waiting.waitFor({ state: "detached", timeout: STEP_MS })
+      assert.equal((await panel.locator(PANEL_COMPOSER).innerText()).trim(), "")
+    },
+    "claude",
+  )
 }

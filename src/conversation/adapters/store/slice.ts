@@ -144,6 +144,19 @@ async function givePermissionAnswer(
   }
 }
 
+async function giveQuestionAnswer(
+  effects: ConversationEffects,
+  { target, choices }: Extract<Control, { kind: "answerQuestion" }>,
+): Promise<boolean> {
+  try {
+    await effects.answerQuestion(target, choices)
+    return true
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "settled") return false
+    throw error
+  }
+}
+
 async function turnedDown(
   effects: ConversationEffects,
   answer: PermissionAnswer,
@@ -853,7 +866,12 @@ export const controlConversation = createAsyncThunk<
           }
           break
         case "answerQuestion":
-          await extra.conversation.answerQuestion(control.target, control.choices)
+          if (!(await giveQuestionAnswer(extra.conversation, control))) {
+            const words = (control.choices ?? []).flatMap(
+              ({ ownWords }) => ownWords ?? [],
+            )
+            if (words.length > 0) dispatch(wordsKept({ id, words: words.join("\n\n") }))
+          }
           break
         case "retry": {
           const executionId = control.target.turnId

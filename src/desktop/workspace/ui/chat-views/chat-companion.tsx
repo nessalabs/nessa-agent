@@ -8,11 +8,13 @@ import {
   companionNamed,
   isDatabase,
   isKeys,
+  isRequests,
   isServices,
   simulatorView,
   type CompanionRef,
 } from "../../model/companion"
 import { DatabasesContext } from "../../../databases/ui/databases-context"
+import { RequestsContext } from "../../../requests/ui/requests-context"
 import { ServicesContext } from "../../../services/ui/services-context"
 import { SecretsContext } from "../../../secrets"
 import { SimulatorsContext } from "../../../simulators/ui/simulators-context"
@@ -21,6 +23,7 @@ import { sharedHere } from "../share-people"
 import { useKeysHere, useOwnFolderHere } from "../use-keys-here"
 import { ChatDatabase } from "./chat-database"
 import { ChatKeys } from "./chat-keys"
+import { ChatRequests } from "./chat-requests"
 import { ChatServices } from "./chat-services"
 import { ChatSimulator } from "./chat-simulator"
 import "../artifacts/artifacts.css"
@@ -39,10 +42,13 @@ export function ChatCompanion(props: {
   const secrets = useContext(SecretsContext)
   const keysHere = useKeysHere(props.sessionId)
   const databases = useContext(DatabasesContext)
+  const requests = useContext(RequestsContext)
   const isHere = useOwnFolderHere(props.sessionId)
   const { appId, view } = props.companion
   if (databases && isHere && isDatabase(props.companion))
     return <ChatDatabase {...props} here={databases.source} />
+  if (requests && isHere && isRequests(props.companion))
+    return <ChatRequests key={props.sessionId} {...props} here={requests} />
   if (secrets && keysHere && isKeys(props.companion))
     return <ChatKeys {...props} here={secrets} />
   if (services && isServices(props.companion))

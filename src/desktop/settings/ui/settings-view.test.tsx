@@ -245,6 +245,7 @@ describe("Advanced", () => {
         ["services", "true"],
         ["keys", "true"],
         ["database", "true"],
+        ["api", "true"],
         ["own-worktree", "true"],
         ["branch-names", "true"],
       ])

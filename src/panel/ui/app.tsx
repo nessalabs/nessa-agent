@@ -3,7 +3,14 @@ import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
 import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
-import { CircleArrowUp, Download, KeyRound, Link2Off, Square } from "lucide-react"
+import {
+  ArrowUp,
+  CircleArrowUp,
+  Download,
+  KeyRound,
+  Link2Off,
+  Square,
+} from "lucide-react"
 import { AgentNotification } from "@nessa-ui/react/agent-notification"
 import {
   ChatComposerAction,
@@ -25,6 +32,7 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 
 import {
   composerChips,
+  AskCard,
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
@@ -33,11 +41,14 @@ import {
   PermissionQuestion,
   keepsWorking,
   usePermissionAsks,
+  useQuestionAsks,
+  waitsForAnswer,
   OpenNessa,
   Transcript,
   useConversation,
   useOwnerAsks,
   waitsOnPerson,
+  contentText,
   textContent,
   toEditor,
   AgentMessageMarkdown,
@@ -207,6 +218,15 @@ export function App({
     gatewayAvailable: chat.gatewayAvailable,
     drawn,
   })
+  const ownerAsk = chat.active.serverConversationId
+    ? asks.get(chat.active.serverConversationId)?.ask
+    : undefined
+  const questioned = permissions.total === 0 && ownerAsk?.access === undefined
+  const questions = useQuestionAsks(chat.active, {
+    gatewayAvailable: chat.gatewayAvailable,
+    drawn: drawn && questioned,
+  })
+  const answersHere = questioned && questions.takesWords(chat.active.draft)
   const {
     expanded,
     changeExpanded,
@@ -230,6 +250,7 @@ export function App({
     },
     attachments.draftSent,
     modelValue && { ...modelValue, approvalMode: "ask" },
+    questions.say,
   )
   const quotes = useQuotes(chat, focusComposer)
   const closeSheets = () => {
@@ -363,9 +384,6 @@ export function App({
   )
 
   const generating = chat.active.phase !== "idle"
-  const ownerAsk = chat.active.serverConversationId
-    ? asks.get(chat.active.serverConversationId)?.ask
-    : undefined
   const asking = permissions.total > 0 || ownerAsk?.access !== undefined
   const agent = modelValue ? agentMark(modelValue.agent).name : "the agent"
 
@@ -373,9 +391,9 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
-    loading: keepsWorking(item),
-    ...((item.serverConversationId &&
-      waitsOnPerson(asks.get(item.serverConversationId))) ||
+    loading: keepsWorking(item) && !waitsForAnswer(item),
+    ...(waitsForAnswer(item) ||
+    (item.serverConversationId && waitsOnPerson(asks.get(item.serverConversationId))) ||
     keepsUnsent(item, chat.active.id)
       ? { badgeCount: 1 }
       : {}),
@@ -384,7 +402,7 @@ export function App({
         seed={item.id}
         hues={AGENT_HUES}
         ground={ground}
-        busy={keepsWorking(item)}
+        busy={keepsWorking(item) && !waitsForAnswer(item)}
         speed={2}
         className="size-5 rounded-full"
       />
@@ -697,6 +715,7 @@ export function App({
               key={`composer:${chat.active.id}`}
               expandable={
                 !asking &&
+                questions.front === undefined &&
                 viewedPaste === null &&
                 attachments.viewed === null &&
                 quotes.passage === undefined
@@ -731,6 +750,13 @@ export function App({
                 working={generating || !!chat.active.remote?.running}
                 onEnd={focusComposer}
               />
+              {questioned ? (
+                <AskCard
+                  asks={questions}
+                  gatewayAvailable={chat.gatewayAvailable}
+                  onEnd={focusComposer}
+                />
+              ) : null}
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>
                 {quotes.quotes.map((quote) => (
@@ -813,7 +839,13 @@ export function App({
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}
                   onPasteFiles={(files) => void attachments.addFiles(files)}
-                  placeholder={asking ? "Or say what to do instead" : "Ask me anything"}
+                  placeholder={
+                    asking
+                      ? "Or say what to do instead"
+                      : answersHere
+                        ? "Or answer in your own words"
+                        : "Ask me anything"
+                  }
                   aria-label="Message"
                   maxHeight={240}
                 />
@@ -827,7 +859,16 @@ export function App({
                     }
                   />
                 ) : null}
-                {generating ? (
+                {answersHere && contentText(chat.active.draft).trim() ? (
+                  <ChatComposerAction
+                    className="nessa-composer-control"
+                    aria-label="Answer"
+                    title="Answer"
+                    onClick={(event) => event.currentTarget.form?.requestSubmit()}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </ChatComposerAction>
+                ) : generating ? (
                   <ChatComposerAction
                     className="nessa-composer-control"
                     aria-label="Stop active and queued work"

@@ -5,23 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use nessa_conversation_core::ConversationId;
 use nessa_databases_talk::{Answer, Asked, Database, Found, Question, Refusal, Rows, Tables};
+use nessa_gateway_readers::{NoAnswer, Reader, Stop, MOST_READERS};
 use tokio::sync::{watch, Semaphore};
-
-pub const MOST_READERS: usize = 5;
-
-pub type Stop = watch::Receiver<bool>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoAnswer {
-    Late,
-    Stopped,
-    Broken,
-}
-
-#[async_trait]
-pub trait Reader: Send + Sync {
-    async fn read(&self, question: &Question, stop: Stop) -> Result<Answer, NoAnswer>;
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {
@@ -115,6 +100,7 @@ impl From<NoAnswer> for NotRead {
             NoAnswer::Late => Self::Late,
             NoAnswer::Stopped => Self::Stopped,
             NoAnswer::Broken => Self::Broken,
+            NoAnswer::TooLongAQuestion => Self::Refused(Refusal::NotUnderstood),
         }
     }
 }
@@ -138,7 +124,7 @@ struct Going {
 }
 
 pub struct Reading {
-    reader: Arc<dyn Reader>,
+    reader: Arc<dyn Reader<Question, Answer>>,
     record: Arc<dyn Record>,
     room: Semaphore,
     newest: Mutex<HashMap<View, Going>>,
@@ -175,7 +161,7 @@ impl About {
 }
 
 impl Reading {
-    pub fn new(reader: Arc<dyn Reader>, record: Arc<dyn Record>) -> Arc<Self> {
+    pub fn new(reader: Arc<dyn Reader<Question, Answer>>, record: Arc<dyn Record>) -> Arc<Self> {
         Arc::new(Self {
             reader,
             record,

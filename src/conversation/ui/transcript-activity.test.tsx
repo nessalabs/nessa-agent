@@ -455,8 +455,15 @@ it("shows queued input before an assistant row without inventing activity or dup
   expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
 })
 
+const unasked = (conversation: Conversation): Conversation => ({
+  ...conversation,
+  remote: conversation.remote ? { ...conversation.remote, permissions: [] } : undefined,
+})
+
 it("[PANELSEND-006|ui|dots-say-it-works] shows only the dots while an answer works, and leaves the permission question to the composer", async () => {
   await render(workingConversation("first"))
+  expect(container.textContent).not.toContain("Approve shell")
+  await render(unasked(workingConversation("first")))
 
   expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
   expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(1)
@@ -810,7 +817,7 @@ it.each([
 ] as const)(
   "[PANELSEND-006|ui|dots-say-it-works] the dots are right when %s, also beside an unrelated error",
   async (_, kinds, dots) => {
-    const chat = workingConversation("first")
+    const chat = unasked(workingConversation("first"))
     const turns = chat.turns.map((turn) =>
       turn.from === "assistant"
         ? {
@@ -846,9 +853,39 @@ it.each([
 ] as const)(
   "[PANELSEND-006|ui|dots-say-it-works] no dots while %s, for %s",
   async (phase, _) => {
-    const chat = workingConversation("first")
+    const chat = unasked(workingConversation("first"))
     const unanswered = chat.turns.filter((turn) => turn.from === "user")
     await render({ ...chat, phase, turns: unanswered } as Conversation)
     expect(container.querySelector('[aria-label="Nessa is typing"]')).toBeNull()
+  },
+)
+
+it.each([
+  [
+    "a permission",
+    { reviewsWaiting: [{ reviewId: "r", toolName: "Bash", failed: false }] },
+  ],
+  [
+    "a question",
+    { questionsWaiting: [{ questionSetId: "q", message: "Which?", failed: false }] },
+  ],
+])(
+  "[PANELASK-014|test|nothing-runs-while-it-waits] %s that waits is said once, and nothing looks at work",
+  async (_, waiting) => {
+    const working = {
+      ...unasked(workingConversation("waits")),
+      phase: "thinking" as const,
+      pending: "run",
+    }
+    const remote = working.remote
+    if (!remote) throw new Error("The conversation has no view")
+    await render(working)
+    expect(container.querySelector("[data-slot=chat-typing-indicator]")).not.toBeNull()
+    await render({ ...working, remote: { ...remote, ...waiting } })
+    expect(container.textContent).toContain("Waiting for your answer")
+    expect(container.querySelector("[data-slot=chat-typing-indicator]")).toBeNull()
+    expect(container.textContent).not.toContain("Running")
+    await render(working)
+    expect(container.textContent).not.toContain("Waiting for your answer")
   },
 )
