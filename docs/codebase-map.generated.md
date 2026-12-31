@@ -40,7 +40,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-contract-work` | 8,916 | 18 | 271,971 |  |
 | `nessa-conversation-core` | 2,966 | 47 | 587,958 |  |
 | `nessa-copies-core` | 86 | 3 | 66,449 |  |
-| `nessa-databases-core` | 1,043 | 5 | 63,835 |  |
+| `nessa-databases-core` | 1,051 | 5 | 63,843 |  |
 | `nessa-databases-talk` | 364 | 4 | 62,792 |  |
 | `nessa-definitions-core` | 188 | 5 | 48,103 |  |
 | `nessa-deployment-core` | 1,888 | 69 | 738,660 |  |
