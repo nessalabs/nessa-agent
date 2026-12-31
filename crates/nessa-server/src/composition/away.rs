@@ -27,9 +27,9 @@ use nessa_away::{
     },
     domain::AwayError,
     infrastructure::{
-        AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit, FileAwayRecords,
-        FileChatRecords, FileCopyRecords, FileSetupRecords, FileSharingChoice, GitWorktrees,
-        LocalSetupFiles, MovedChats,
+        server_copies, setups_in, AwayThreads, Carrier, ChatWorkingCopies, DiskParcels,
+        FileAwayAudit, FileAwayRecords, FileChatRecords, FileCopyRecords, FileSharingChoice,
+        GitWorktrees, MovedChats,
     },
     presentation::{
         ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea, WorktreeListArea,
@@ -105,14 +105,12 @@ pub(super) fn compose(
         audit.clone(),
         sharing.clone(),
     ));
-    let setups = Arc::new(Setups::new(
-        Arc::new(FileSetupRecords::new(&root.join("setups"))),
-        Arc::new(LocalSetupFiles),
-        audit.clone(),
-    ));
+    let setups = Arc::new(setups_in(&root, audit.clone()));
     own.bind_setups(setups.clone());
     if let Some(copying) = copying_by_this_program() {
-        own.bind_databases(Arc::new(copying));
+        let copying = Arc::new(copying);
+        own.bind_databases(copying.clone());
+        own.bind_servers(server_copies(copying, &root, audit.clone()));
     }
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));

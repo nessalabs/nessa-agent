@@ -247,14 +247,17 @@ fn own_databases(copy: &OwnCopy) -> Option<ChatDatabases> {
     let OwnDatabases { found, is_all } = copy.databases.clone()?;
     let seen = |database: OwnDatabase| {
         let source = Path::new(&database.path).strip_prefix(&copy.within);
+        let source = source.ok().filter(|_| !database.is_on_a_server);
         ChatDatabase {
-            source: source.ok().and_then(Path::to_str).map(str::to_owned),
+            is_on_a_server: database.is_on_a_server,
+            source: source.and_then(Path::to_str).map(str::to_owned),
             missing: database.missing.map(why_missing),
             can_be_set_back: database.can_be_set_back(),
             set_back: database.set_back.map(|back| DatabaseSetBack {
                 times: back.times,
                 is_over: back.is_over,
             }),
+            name_there: database.name_there,
             path: database.path,
         }
     };
@@ -274,6 +277,10 @@ fn why_missing(why: WhyMissing) -> MissingDatabase {
         WhyMissing::NotLookedFor => MissingDatabase::NotLookedFor,
         WhyMissing::Address => MissingDatabase::Address,
         WhyMissing::Failed => MissingDatabase::Failed,
+        WhyMissing::ServerOff => MissingDatabase::ServerOff,
+        WhyMissing::NotAllowed => MissingDatabase::NotAllowed,
+        WhyMissing::NoProgram => MissingDatabase::NoProgram,
+        WhyMissing::Shared => MissingDatabase::Shared,
     }
 }
 

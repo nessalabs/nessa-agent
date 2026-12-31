@@ -1,10 +1,11 @@
 use super::{git_failed, ignored_files, place_in, GitWorktrees};
 use crate::{
-    application::{FillsDatabases, FoundDatabase},
-    domain::{AwayError, WhyMissing},
+    application::{FillsDatabases, FoundDatabase, FoundServer},
+    domain::{AwayError, ServerCopy, WhyMissing},
 };
 use async_trait::async_trait;
 use nessa_databases_core::BESIDE_SQLITE;
+use nessa_databases_talk::Secret;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -64,7 +65,35 @@ impl FillsDatabases for GitWorktrees {
             )),
             path,
         }));
+        let committed = self.committed_env_files(folder).await?;
+        let shares = committed
+            .into_iter()
+            .filter(|path| ignored_files::names_a_server_here(project, folder, (path, &secrets)));
+        found.extend(shares.map(|path| FoundDatabase {
+            path,
+            stays_away: Some(WhyMissing::Address),
+        }));
         Ok(found)
+    }
+
+    async fn servers_named(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+    ) -> Result<Vec<FoundServer>, AwayError> {
+        let secrets = self.secrets_missing(project, folder).await?;
+        let put = |path: &&String| {
+            ignored_files::is_env_file(path) && fs::symlink_metadata(folder.join(path)).is_ok()
+        };
+        let named = secrets.iter().filter(put).flat_map(|path| {
+            ignored_files::servers_named(project, folder, lands, (path, &secrets))
+        });
+        Ok(named.collect())
+    }
+
+    fn address_of_server(&self, copy: &ServerCopy) -> Option<Secret> {
+        ignored_files::address_of_server(copy)
     }
 
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {
@@ -102,8 +131,18 @@ impl FillsDatabases for GitWorktrees {
     }
 
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {
-        fs::remove_dir_all(room).map_err(git_failed)
+        clears(room).map_err(git_failed)
     }
+}
+
+fn clears(room: &Path) -> std::io::Result<()> {
+    for copy in fs::read_dir(room)? {
+        let copy = copy?;
+        if copy.file_name() != ".gitignore" {
+            fs::remove_file(copy.path())?;
+        }
+    }
+    fs::remove_dir_all(room)
 }
 
 fn clears_old_rooms(folder: &Path) {
@@ -114,7 +153,7 @@ fn clears_old_rooms(folder: &Path) {
             && fs::read(one.path().join(".gitignore")).is_ok_and(|said| said == OF_NESSA.as_bytes())
     };
     for room in all.filter(is_room) {
-        if let Err(error) = fs::remove_dir_all(room.path()) {
+        if let Err(error) = clears(&room.path()) {
             tracing::warn!(%error, "what an earlier copy left in a worktree is not cleared");
         }
     }

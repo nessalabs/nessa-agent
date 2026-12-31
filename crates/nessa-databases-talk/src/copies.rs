@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::Secret;
 use async_trait::async_trait;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,6 +11,9 @@ pub enum NotCopied {
     TooSlow,
     NoRoom,
     NotThere,
+    ServerOff,
+    NotAllowed,
+    NoProgram,
     Failed,
 }
 
@@ -36,4 +40,21 @@ pub trait ProjectDatabases: Send + Sync {
         from: &Path,
         longest: Duration,
     ) -> Result<(), NotCopied>;
+}
+
+#[async_trait]
+pub trait ServerDatabases: Send + Sync {
+    async fn copy(
+        &self,
+        address: &Secret,
+        name: &str,
+        may_replace: bool,
+        longest: Duration,
+    ) -> Result<(), NotCopied>;
+    async fn remove(
+        &self,
+        address: &Secret,
+        name: &str,
+        longest: Duration,
+    ) -> Result<bool, NotCopied>;
 }

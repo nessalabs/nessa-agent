@@ -202,6 +202,14 @@ pub enum DatabaseCopyMissing {
     Address,
     #[serde(rename = "failed")]
     Failed,
+    #[serde(rename = "server_off")]
+    ServerOff,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "no_program")]
+    NoProgram,
+    #[serde(rename = "shared")]
+    Shared,
 }
 impl DatabaseCopyMissing {
     pub fn as_str(self) -> &'static str {
@@ -214,6 +222,10 @@ impl DatabaseCopyMissing {
             Self::NotLookedFor => "not_looked_for",
             Self::Address => "address",
             Self::Failed => "failed",
+            Self::ServerOff => "server_off",
+            Self::NotAllowed => "not_allowed",
+            Self::NoProgram => "no_program",
+            Self::Shared => "shared",
         }
     }
 }
@@ -223,6 +235,8 @@ pub struct DatabaseCopy {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing: Option<DatabaseCopyMissing>,
     pub can_set_back: bool,

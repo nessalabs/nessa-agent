@@ -229,6 +229,27 @@ fn spec_database_001_env_files_and_sqlite_files() {
     assert!(!told.contains("ada") && !told.contains("hunter2"), "{told}");
 }
 
+#[test]
+fn spec_serverdata_007_read_as_it_was_copied() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    put(at, "web/.env", "DB_PORT=5433");
+    let local =
+        "A=postgres://localhost:${DB_PORT}/shop\nB=jdbc:postgresql://localhost/${NONE:-java}\nC=$A";
+    put(at, "web/.env.local", local);
+    let found = find(at);
+    let said = found
+        .iter()
+        .map(|one| (one.source.as_str(), one.name.as_str(), one.port));
+    assert_eq!(
+        said.collect::<Vec<_>>(),
+        [
+            ("web/.env.local#A", "shop", Some(5433)),
+            ("web/.env.local#B", "java", Some(5432)),
+        ]
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn spec_database_001_link_out_of_the_folder() {

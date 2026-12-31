@@ -323,6 +323,8 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
     assert!(complete);
     let told: Vec<_> = chats.iter().map(|c| (c.name.as_str(), c.unread)).collect();
     assert_eq!(told, [("Satish Kumar", 1), ("Mia Chen", 0)]);
+    let newest = |at: usize| chats[at].newest.as_ref().map(|one| one.id.as_str());
+    assert_eq!([newest(0), newest(1)], [Some("mine"), Some("read")]);
     let (chats, _) = known.read().chats(true, 10).unwrap();
     assert_eq!(chats.len(), 1);
     let told = known.read().messages(&which()).unwrap().items;
@@ -341,6 +343,30 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
         ..which()
     };
     assert_eq!(known.found(only_unread), ["unread"]);
+}
+
+#[test]
+fn spec_messages_010_a_reaction_given_again_is_told_and_one_bad_message_hides_no_talk() {
+    let known = known();
+    known.said("cabin", known.trip, None, "2026-12-20 12:15", "Booked");
+    for (id, kind) in [("liked", 2001), ("back", 3001), ("again", 2001)] {
+        known.mac.say(Said {
+            id,
+            chat: known.trip,
+            by: Some(known.mia),
+            reacts: Some((kind, "p:0/cabin")),
+            at: "2026-12-20 12:18",
+            ..Said::default()
+        });
+    }
+    assert_eq!(known.found(which()), ["again", "cabin"]);
+    let (before, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(before[0].newest.as_ref().unwrap().id, "again");
+    known.mac.lose_date("again");
+    let (after, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].id, before[0].id);
+    assert!(after[0].newest.is_none());
 }
 
 #[test]
@@ -373,11 +399,19 @@ fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
         ..by_mia
     });
     known.mac.say(Said {
-        id: "taken-back",
-        reacts: Some((3000, "p:0/cabin")),
+        id: "liked",
+        reacts: Some((2001, "p:0/cabin")),
         at: "2026-12-20 12:18",
         ..by_mia
     });
+    known.mac.say(Said {
+        id: "taken-back",
+        reacts: Some((3001, "p:0/cabin")),
+        at: "2026-12-20 12:18",
+        ..by_mia
+    });
+    let talks = known.read().chats(false, 1).unwrap().0;
+    assert_eq!(talks[0].newest.as_ref().unwrap().id, "party");
     known.mac.say(Said {
         id: "photo",
         text: Some("\u{fffc}Look"),

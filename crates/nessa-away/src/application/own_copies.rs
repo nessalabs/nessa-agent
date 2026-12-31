@@ -14,6 +14,7 @@ use super::{
     aways::{now_ms, NESSA},
     in_time,
     locks::Locks,
+    server_copies::ServerCopies,
     AwayAudit, Cleared, CopyRecords, DiskSharing, DroppedBranch, Filling, HeldWork, Project,
     Setups, ThreadStands, Threads, Worktrees,
 };
@@ -72,6 +73,7 @@ pub struct OwnCopies {
     chats: OnceLock<Arc<dyn Threads>>,
     setups: OnceLock<Arc<Setups>>,
     databases: OnceLock<Arc<dyn ProjectDatabases>>,
+    servers: OnceLock<Arc<ServerCopies>>,
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
@@ -95,6 +97,7 @@ impl OwnCopies {
             chats: OnceLock::new(),
             setups: OnceLock::new(),
             databases: OnceLock::new(),
+            servers: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
@@ -117,6 +120,10 @@ impl OwnCopies {
 
     pub fn bind_databases(&self, databases: Arc<dyn ProjectDatabases>) {
         let _ = self.databases.set(databases);
+    }
+
+    pub fn bind_servers(&self, servers: Arc<ServerCopies>) {
+        let _ = self.servers.set(servers);
     }
 
     pub fn setups(&self) -> Option<&Arc<Setups>> {
@@ -432,12 +439,12 @@ impl OwnCopies {
     }
 
     pub async fn look(&self) {
-        for copy in readable(self.records.all()) {
+        for copy in readable(self.records.all(), "own copies") {
             if let Err(error) = self.look_at(&copy.chat).await {
                 tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
             }
         }
-        for copy in readable(self.records.all_kept()) {
+        for copy in readable(self.records.all_kept(), "kept copies") {
             if let Err(error) = self.look_at_kept(&copy.chat).await {
                 tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
             }
@@ -453,6 +460,34 @@ impl OwnCopies {
             let chat = &removed.copy.chat;
             if let Err(error) = self.look_at_removed(chat).await {
                 tracing::warn!(%error, chat, "a removed copy is looked at again later");
+            }
+        }
+        self.look_at_servers().await;
+    }
+
+    async fn look_at_servers(&self) {
+        let Some(servers) = self.servers.get() else {
+            return;
+        };
+        for chat in servers.chats() {
+            let lock = self.locks.of(&chat);
+            let Ok(_held) = lock.try_lock() else {
+                continue;
+            };
+            let has_a_worktree = || -> Result<bool, AwayError> {
+                let is_there = self.records.read(&chat)?.is_some();
+                Ok(is_there || self.records.read_kept(&chat)?.is_some())
+            };
+            let dropped = match has_a_worktree() {
+                Ok(true) => continue,
+                Ok(false) => {
+                    let trees = self.worktrees.as_ref();
+                    servers.drop_all(trees, &chat, NESSA).await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = dropped {
+                tracing::warn!(%error, chat, "its copies on database servers are looked at again later");
             }
         }
     }
@@ -559,16 +594,16 @@ impl Left {
     }
 }
 
-fn readable(read: Result<(Vec<OwnCopy>, Vec<String>), AwayError>) -> Vec<OwnCopy> {
+pub(super) fn readable<T>(read: Result<(Vec<T>, Vec<String>), AwayError>, what: &str) -> Vec<T> {
     let (copies, unreadable) = match read {
         Ok(all) => all,
         Err(error) => {
-            tracing::warn!(%error, "the chats' own copies can't be read");
+            tracing::warn!(%error, what, "these records can't be read");
             return Vec::new();
         }
     };
     for file in &unreadable {
-        tracing::error!(file, "the record of a chat's own copy can't be read");
+        tracing::error!(file, what, "one of these records can't be read");
     }
     copies
 }

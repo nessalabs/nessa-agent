@@ -2,7 +2,7 @@
 
 mod copies;
 
-pub use copies::{NotCopied, ProjectDatabases, SqliteFiles};
+pub use copies::{NotCopied, ProjectDatabases, ServerDatabases, SqliteFiles};
 pub use core::{MAX_CELL_CHARS, MAX_FILTERS, MAX_SQL_BYTES, ROWS_IN_A_PART};
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,16 @@ pub const MAX_SOURCE_CHARS: usize = 4_400;
 pub const MAX_QUESTION_BYTES: usize = 96 * 1024;
 pub const MOST_FOR_A_READ: Duration = Duration::from_secs(10);
 pub const MAX_MESSAGE_CHARS: usize = 500;
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Secret")
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
@@ -42,6 +52,17 @@ pub enum Question {
         folder: String,
         source: String,
         to: String,
+    },
+    CopyServer {
+        address: Secret,
+        name: String,
+        may_replace: bool,
+        most_ms: u64,
+    },
+    DropServer {
+        address: Secret,
+        name: String,
+        most_ms: u64,
     },
     PutBack {
         folder: String,
@@ -137,6 +158,9 @@ pub enum Answer {
         rows: Rows,
     },
     Copied,
+    Dropped {
+        was_there: bool,
+    },
     Refused {
         #[serde(flatten)]
         refusal: Refusal,
@@ -259,6 +283,8 @@ pub enum Refusal {
     InUse,
     TooLarge,
     NoRoom,
+    NotAllowed,
+    NoProgram,
 }
 
 impl Refusal {

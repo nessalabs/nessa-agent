@@ -1,8 +1,9 @@
 use crate::part::{on_the_wire, ROOM_FOR_THE_REST};
 use crate::{Database, Engine, Found, MAX_ANSWER_BYTES, MOST_DATABASES};
-use nessa_databases_core::{addresses, is_env, is_named_as_sqlite, Address, SQLITE_START};
+use nessa_databases_core::{addresses, is_env, is_named_as_sqlite, Address, Known, SQLITE_START};
 use nessa_databases_talk::{is_a_name, MAX_SOURCE_CHARS};
 use nessa_folder_reader::{files, text};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -117,10 +118,22 @@ fn of_file(path: &str) -> Database {
     }
 }
 
-fn env_file(folder: &Path, path: &str) -> Vec<(String, Address)> {
-    text(folder, path, MOST_ENV_BYTES)
-        .map(|text| addresses(&text))
-        .unwrap_or_default()
+fn env_file(folder: &Path, path: &str) -> BTreeMap<String, Address> {
+    let Some(read) = text(folder, path, MOST_ENV_BYTES) else {
+        return BTreeMap::new();
+    };
+    let within = path.rfind('/').map_or("", |at| &path[..=at]);
+    let beside = fs::read_dir(folder.join(within)).into_iter().flatten();
+    let names = beside.flatten().map(|one| one.file_name());
+    let names = names.filter_map(|name| name.into_string().ok());
+    let mut names: Vec<_> = names.filter(|name| is_env(name)).collect();
+    names.sort();
+    let texts = names
+        .iter()
+        .filter_map(|name| text(folder, &format!("{within}{name}"), MOST_ENV_BYTES));
+    let mut known = Known::default().with_servers();
+    known.learn(&texts.collect::<Vec<_>>());
+    addresses(&read, &known)
 }
 
 fn is_sqlite(folder: &Path, path: &str) -> bool {
