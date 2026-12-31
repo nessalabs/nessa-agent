@@ -504,10 +504,10 @@ impl Drop for PooledClient {
         };
         let pool = Arc::clone(&self.pool);
         let permit = self._permit.take();
-        let quota = self._quota.take();
+        let quota_permit = self._quota.take().map(|(quota_permit, _)| quota_permit);
         handle.spawn(async move {
             let _permit = permit;
-            let _quota = quota;
+            let _quota_permit = quota_permit;
             let reset = nessa_timer::clock::timeout(
                 pool.connect_timeout,
                 client.batch_execute("DISCARD ALL"),
