@@ -304,7 +304,10 @@ impl OwnCopies {
             self.records.remove_kept(chat)?;
             if is_noted {
                 let cause = format!("it did not come back: {error}");
-                self.note_removal(&removed, "copy_removed", false, &cause, who)?;
+                self.note_it_is_gone(&mut removed, &cause, who)?;
+            } else {
+                removed.step = RemovedStep::Clears;
+                self.records.save_removed(&removed)?;
             }
             if let Err(stays) = self.finish_clearing(&mut removed).await {
                 tracing::warn!(%stays, chat, "a copy that did not come back is not cleared yet");
@@ -349,14 +352,14 @@ impl OwnCopies {
             }
             trees.move_folder(&aside, &copy.folder).await?;
         } else if !trees.is_there(&copy.folder).await? {
-            let Some(removed) = removed else {
+            let Some(mut removed) = removed else {
                 return Ok(());
             };
-            let cause = "its folder was removed";
+            removed.step = RemovedStep::ComesBack;
             self.records.save_removed(&removed)?;
-            self.note_removal(&removed, "copy_removed", false, cause, NESSA)?;
             self.records.remove_kept(chat)?;
-            return self.settle_gone(removed).await;
+            self.note_it_is_gone(&mut removed, "its folder was removed", NESSA)?;
+            return self.finish_clearing(&mut removed).await;
         }
         if let Err(error) = trees.takes_up(&copy.project, &copy.folder).await {
             tracing::warn!(%error, chat, "git does not know yet where a kept copy is");
@@ -381,16 +384,23 @@ impl OwnCopies {
         self.records.save_removed(&removed)
     }
 
+    fn note_it_is_gone(
+        &self,
+        removed: &mut RemovedCopy,
+        cause: &str,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        self.records.save_removed(removed)?;
+        self.note_removal(removed, "copy_removed", false, cause, who)?;
+        removed.step = RemovedStep::Clears;
+        self.records.save_removed(removed)
+    }
+
     async fn settle_gone(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
         match removed.step {
             RemovedStep::IsClear => return Ok(()),
             RemovedStep::Clears | RemovedStep::Builds => {}
-            RemovedStep::ComesBack => {
-                self.records.save_removed(&removed)?;
-                self.note_removal(&removed, "copy_removed", false, STOPPED, NESSA)?;
-                removed.step = RemovedStep::Clears;
-                self.records.save_removed(&removed)?;
-            }
+            RemovedStep::ComesBack => self.note_it_is_gone(&mut removed, STOPPED, NESSA)?,
         }
         self.finish_clearing(&mut removed).await
     }

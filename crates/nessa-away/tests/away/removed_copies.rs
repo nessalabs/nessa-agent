@@ -4,7 +4,7 @@ use nessa_away::{
         AskForStart, CopyRecords, CopyStands, HeldWork, KeepsRemoved, NotBroughtBack, NotCleared,
         NotStarted, OwnCopies, StartsFrom, ThreadStands,
     },
-    domain::{AwayError, AwayEvent, RemovedCopy, RemovedStep},
+    domain::{AwayError, AwayEvent, OwnCopy, RemovedCopy, RemovedStep},
     infrastructure::{FileCopyRecords, GitWorktrees},
     presentation::WorktreeListArea,
 };
@@ -623,6 +623,101 @@ async fn spec_wtlist_004_one_that_did_not_come_back_is_written_down() {
     std::fs::rename(&ours, &folders).unwrap();
     kept.own.bring_back(CHAT, "ada").await.unwrap();
     assert!(kept.folder.join("new.txt").exists());
+}
+
+struct NeverClear(FileCopyRecords);
+
+impl CopyRecords for NeverClear {
+    fn all(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError> {
+        self.0.all()
+    }
+    fn read(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+        self.0.read(chat)
+    }
+    fn save(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.0.save(copy)
+    }
+    fn remove(&self, chat: &str) -> Result<(), AwayError> {
+        self.0.remove(chat)
+    }
+    fn keep(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.0.keep(copy)
+    }
+    fn all_kept(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError> {
+        self.0.all_kept()
+    }
+    fn read_kept(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+        self.0.read_kept(chat)
+    }
+    fn remove_kept(&self, chat: &str) -> Result<(), AwayError> {
+        self.0.remove_kept(chat)
+    }
+    fn all_removed(&self) -> Result<(Vec<RemovedCopy>, Vec<String>), AwayError> {
+        self.0.all_removed()
+    }
+    fn read_removed(&self, chat: &str) -> Result<Option<RemovedCopy>, AwayError> {
+        self.0.read_removed(chat)
+    }
+    fn save_removed(&self, removed: &RemovedCopy) -> Result<(), AwayError> {
+        match removed.step {
+            RemovedStep::IsClear => Err(AwayError::Files("not cleared".into())),
+            _ => self.0.save_removed(removed),
+        }
+    }
+    fn remove_removed(&self, chat: &str) -> Result<(), AwayError> {
+        self.0.remove_removed(chat)
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_wtlist_004_what_is_cleared_later_is_written_down_once() {
+    let kept = Kept::with(edits).await;
+    let copy = kept.records().read_kept(CHAT).unwrap().unwrap();
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    let own = OwnCopies::new(
+        kept.root.join("folders"),
+        Arc::new(GitWorktrees::default()),
+        Arc::new(NeverClear(kept.records())),
+        kept.notes.clone(),
+        sharing_in(&kept.root),
+    );
+    own.bind_chats(kept.chat.clone());
+    let gone = || {
+        let notes = kept.notes.0.lock().unwrap();
+        let gone = notes.iter().filter(|note| note.action == "copy_removed");
+        gone.map(|note| note.initiator.clone()).collect::<Vec<_>>()
+    };
+    let folders = kept.root.join("folders");
+    let ours = kept.root.join("folders-before");
+    std::fs::rename(&folders, &ours).unwrap();
+    std::os::unix::fs::symlink(kept.root.join("nowhere/at-all"), &folders).unwrap();
+    let refused = own.bring_back(CHAT, "ada").await;
+    assert!(matches!(refused, Err(NotBroughtBack::Failed(_))));
+    for _ in 0..2 {
+        assert_eq!(gone(), ["ada", "ada"]);
+        assert_eq!(kept.removed().step, RemovedStep::Clears);
+        own.look().await;
+    }
+    std::fs::remove_file(&folders).unwrap();
+    std::fs::rename(&ours, &folders).unwrap();
+
+    *kept.notes.1.lock().unwrap() = Some("copy_brought_back");
+    let refused = own.bring_back(CHAT, "ada").await;
+    assert!(matches!(refused, Err(NotBroughtBack::Failed(_))));
+    own.look().await;
+    assert_eq!(gone(), ["ada", "ada"]);
+
+    kept.records().keep(&copy).unwrap();
+    let aside = kept.aside();
+    if aside.exists() {
+        std::fs::remove_dir_all(&aside).unwrap();
+    }
+    for _ in 0..2 {
+        own.look().await;
+        assert_eq!(gone(), ["ada", "ada", "nessa"]);
+        assert_eq!(kept.removed().step, RemovedStep::Clears);
+    }
 }
 
 #[tokio::test]
