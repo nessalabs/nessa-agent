@@ -22,6 +22,7 @@ import {
 
 import {
   DRAFT_IMAGE_LIMITS,
+  addComposerElement,
   addComposerImages,
   approve,
   archiveSession,
@@ -37,6 +38,7 @@ import {
   openView,
   pinSession,
   removeComposerImage,
+  removeComposerQuote,
   resendMessage,
   retryOpening,
   sendMessage,
@@ -1292,6 +1294,54 @@ describe("composer selection", () => {
       ),
     ).toBe("not-asked")
     expect(store.getState().workspace.composerText.a?.text).toBe("  ")
+  })
+
+  it("[PAGEPOINT-004|test|picture-follows-element] a picked element and its picture come and go together, on a new chat too", async () => {
+    const { store } = await ready()
+    store.dispatch(newSession())
+    const [draftId] = shown(store)
+    const png = new File([new Uint8Array([1, 2])], "Page element.png", {
+      type: "image/png",
+    })
+    const passage = { kind: "element", quote: "button “Save”", comment: "" } as const
+    for (const sessionId of ["a", draftId]) {
+      const held = () => store.getState().workspace.composerQuotes[sessionId] ?? []
+      const pictures = () => store.getState().workspace.composerImages[sessionId] ?? []
+      const add = (picture: File | null) =>
+        store.dispatch(addComposerElement({ sessionId, passage, picture }))
+      const first = add(png)
+      const second = add(null)
+      expect([first.added, second.added]).toEqual([true, true])
+      expect(held().map(({ pictureId }) => pictureId)).toEqual([
+        pictures()[0].id,
+        undefined,
+      ])
+      store.dispatch(removeComposerQuote({ sessionId, quoteId: held()[1].id }))
+      expect(pictures()).toHaveLength(1)
+      store.dispatch(removeComposerQuote({ sessionId, quoteId: held()[0].id }))
+      expect(held()).toEqual([])
+      expect(pictures()).toEqual([])
+    }
+    store.dispatch(
+      addComposerElement({
+        sessionId: "a",
+        passage: { ...passage, quote: "漢".repeat(QUOTED_SELECTION_LIMITS.quoteBytes) },
+        picture: null,
+      }),
+    )
+    const [long] = store.getState().workspace.composerQuotes.a
+    expect(new TextEncoder().encode(long.quote).length).toBeLessThanOrEqual(
+      QUOTED_SELECTION_LIMITS.quoteBytes,
+    )
+    for (let held = 1; held < QUOTED_SELECTION_LIMITS.quotes; held++)
+      store.dispatch(addComposerElement({ sessionId: "a", passage, picture: null }))
+    expect(
+      store.dispatch(addComposerElement({ sessionId: "a", passage, picture: png })),
+    ).toEqual({ added: false, refusal: "too-many" })
+    expect(store.getState().workspace.composerImages.a ?? []).toEqual([])
+    expect(
+      store.dispatch(addComposerElement({ sessionId: "none", passage, picture: null })),
+    ).toEqual({ added: false, refusal: "gone" })
   })
 
   it("[QUOTE-001|test|resend-keeps-quotes] sends a message's own text again as it is, so its quotes are not escaped into words", async () => {

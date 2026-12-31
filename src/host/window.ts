@@ -1432,6 +1432,7 @@ export type BrowserPage = {
   blocked?: string | null
   passkeyAsks?: number
   memory?: PageMemory
+  pointed?: { element: unknown; component: unknown }
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" } | { kind: "helpers" }

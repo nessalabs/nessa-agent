@@ -32,10 +32,10 @@ async function watchFrames(page: Page): Promise<() => Promise<readonly Frame[]>>
     const look = () => {
       if (win.__watching !== watching) return
       const back = document.querySelector<HTMLElement>(
-        '[data-link-flight] [data-slot="dialog-surface"]',
+        '[data-link-flight] [data-slot="focus-view-surface"]',
       )
       const live = document.querySelector<HTMLElement>(
-        '[data-link-preview] [data-slot="dialog-surface"]',
+        '[data-link-preview] [data-slot="focus-view-surface"]',
       )
       const surface = back ?? live
       const box = surface?.getBoundingClientRect()

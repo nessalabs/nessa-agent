@@ -36,24 +36,19 @@ import {
   draftImagesRefusal,
   draftKind,
   type DraftImage,
-  type DraftImageLimits,
   type DraftImageRefusal,
   isFileLost,
 } from "../../model/draft-images"
 import {
+  QUOTED_SELECTION_LIMITS,
   quotedMessageText,
   quotedPassageOf,
+  type QuotedPassage,
   type QuotedSelectionRefusal,
 } from "../../../../conversation"
 import { composerQuoteRefusal } from "../../application/usecases/sessions"
 import {
-  IMAGE_ATTACHMENT_TYPES,
-  MAX_IMAGE_ATTACHMENT_BYTES,
-  MAX_MESSAGE_IMAGE_BYTES,
-  MAX_MESSAGE_FILES,
-  MAX_MESSAGE_IMAGES,
   messageTextFits,
-  MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
 } from "@nessa/client/internal"
@@ -90,6 +85,7 @@ import {
   chatProfilesSettled,
   teamChat,
 } from "./profile-commands"
+import { DRAFT_IMAGE_LIMITS } from "./draft-image-limits"
 import { workspaceActions } from "./slice"
 
 const {
@@ -455,14 +451,9 @@ export function sendOrKeep(sessionId: string, text: string): WorkspaceCommand {
     )
 }
 
-export const DRAFT_IMAGE_LIMITS: DraftImageLimits = {
-  images: MAX_MESSAGE_IMAGES,
-  bytes: MAX_IMAGE_ATTACHMENT_BYTES,
-  totalBytes: MAX_MESSAGE_IMAGE_BYTES,
-  types: IMAGE_ATTACHMENT_TYPES,
-  files: MAX_MESSAGE_FILES,
-  fileBytes: MAX_UPLOAD_BYTES,
-}
+export type ComposerElementAdded =
+  | { readonly added: true; readonly quoteId: string }
+  | { readonly added: false; readonly refusal: QuotedSelectionRefusal | "gone" }
 
 export function addComposerImages({
   sessionId,
@@ -520,6 +511,43 @@ export function addComposerQuote({
     if (refusal || !passage) return refusal ?? "empty"
     dispatch(composerQuoteAdded({ sessionId, quote: { id: newId(), ...passage } }))
     return null
+  }
+}
+
+export function addComposerElement({
+  sessionId,
+  passage: given,
+  picture,
+}: {
+  sessionId: string
+  passage: QuotedPassage
+  picture: File | null
+}): WorkspaceCommand<ComposerElementAdded> {
+  return (dispatch, getState, { newId }) => {
+    const passage = quotedPassageOf(
+      given.quote,
+      given.comment,
+      QUOTED_SELECTION_LIMITS,
+      given.kind,
+    )
+    const refusal = composerQuoteRefusal(getState().workspace, sessionId, passage)
+    if (refusal || !passage) return { added: false, refusal: refusal ?? "empty" }
+    const pictured =
+      picture !== null &&
+      dispatch(addComposerImages({ sessionId, files: [picture] })) === null
+    const pictureId = pictured
+      ? entry(getState().workspace.composerImages, sessionId)?.at(-1)?.id
+      : undefined
+    const quote = {
+      id: newId(),
+      ...passage,
+      ...(pictureId === undefined ? {} : { pictureId }),
+    }
+    dispatch(composerQuoteAdded({ sessionId, quote }))
+    const held = entry(getState().workspace.composerQuotes, sessionId)
+    return held?.some(({ id }) => id === quote.id)
+      ? { added: true, quoteId: quote.id }
+      : { added: false, refusal: "gone" }
   }
 }
 

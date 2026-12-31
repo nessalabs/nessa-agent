@@ -56,6 +56,7 @@ export {
   quotedMessageLine,
   quotedMessageOf,
   quotedMessageText,
+  passageLine,
   quotedPassageOf,
   quotedSelectionRefusal,
   type QuotedPassage,

@@ -35,7 +35,12 @@ afterEach(async () => {
 
 const here: SimulatorsHere = {
   source: sampleSimulators({ after: () => {} }),
-  draw: () => ({ draw: async () => {}, photo: async () => undefined, close: () => {} }),
+  draw: () => ({
+    draw: async () => {},
+    photo: async () => undefined,
+    film: () => undefined,
+    close: () => {},
+  }),
 }
 
 async function menu(

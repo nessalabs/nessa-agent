@@ -60,7 +60,7 @@ Sources, each quoted where a rule below rests on it:
   drives the controller through random orders of presses, answers and failures.
 - [x] `unit` `src/desktop/workspace/application/usecases/composer-speech.test.ts`
   for where the words land, undo and Send.
-- [x] `unit` `src-tauri/src/speech/tests.rs` for the download and the attempt in
+- [x] `unit` `src-tauri/tests/speech/speech.rs` for the download and the attempt in
   the desktop host.
 
 ## Verification
@@ -79,4 +79,4 @@ Sources, each quoted where a rule below rests on it:
 - `src/composition/panel-dictation.test.ts`
 - `verification/eval/desktop/stories/panel-chat-quotes.ts`
 - `src/desktop/ui/composer-dictation.test.tsx`
-- `src-tauri/src/speech/tests.rs`
+- `src-tauri/tests/speech/speech.rs`

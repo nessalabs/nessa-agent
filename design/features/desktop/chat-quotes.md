@@ -32,6 +32,9 @@ choice beside it.
   first quote. Both read the shared cases in
   `crates/nessa-session-view/tests/quoted-message.json`, so neither can
   change the block without the other.
+- An element picked on a page is a quote of another kind, written as
+  `<page-element>` with the same lines ([picking one](page-element.md)). It
+  shares the chips, the card, the limits and the shared cases.
 - The phone shows the block as written.
 - Following a selection and placing what opens over it is one piece
   (`src/conversation/ui/use-quoted-words.ts`). The main window draws its Comment

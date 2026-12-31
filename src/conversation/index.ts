@@ -121,6 +121,7 @@ export {
   type QuotedSelectionRefusal,
   type QuotePart,
   referencedContent,
+  passageLine,
   nudgeList,
   nudgeNames,
   wordsAlone,

@@ -8,7 +8,10 @@ import {
   quotedMessageText,
   type QuotedSelection,
 } from "../../conversation"
+import { DictationProvider } from "../dictation"
+import { sampleDictation } from "../../dictation/fixture/sample-dictation"
 import { ComposerQuoteChips } from "./composer-quotes"
+import QuoteCard from "./quote-card"
 
 const mounted: { root: Root; host: HTMLElement }[] = []
 
@@ -117,4 +120,71 @@ it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store takes t
   const typed = await typeInCard(roomy, "x\u2028y")
   expect(typed.kept).toBe("x\ny")
   expect(typed.note).toBe("")
+})
+
+it("[PAGEPOINT-004|test|speak-send-discard] an element's box offers the microphone, sending only once there are words, and a cross that discards", async () => {
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+  const dictation = sampleDictation()
+  const discarded = vi.fn()
+  const closed = vi.fn()
+  const draw = (comment: string) =>
+    act(async () =>
+      root.render(
+        <DictationProvider dictation={dictation}>
+          <QuoteCard
+            passage={{ kind: "element", quote: "button “Save”", comment }}
+            anchor={host}
+            isNew
+            onEdit={() => true}
+            onRemove={discarded}
+            onClose={closed}
+          />
+        </DictationProvider>,
+      ),
+    )
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+  await draw("")
+  expect(button("Speak")).not.toBeNull()
+  expect(button("Add to message")).toBeNull()
+  await draw("Make it blue")
+  expect(button("Speak")).not.toBeNull()
+  await act(async () => button("Add to message")?.click())
+  expect(closed).toHaveBeenCalledOnce()
+  expect(discarded).not.toHaveBeenCalled()
+  await act(async () => button("Discard comment")?.click())
+  expect(discarded).toHaveBeenCalledOnce()
+})
+
+it("[PAGEPOINT-004|test|chip-and-card] a picked element shows its picture and first line, and its card asks what should change", async () => {
+  const quote = "button “Save changes”\nSelector: #save"
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+  await act(async () =>
+    root.render(
+      <ul>
+        <ComposerQuoteChips
+          quotes={{
+            quotes: [{ id: "q", kind: "element", quote, comment: "", pictureId: "p" }],
+            onEdit: () => {},
+            onRemove: () => {},
+          }}
+          pictures={new Map([["p", "data:image/png;base64,AA=="]])}
+        />
+      </ul>,
+    ),
+  )
+  const chip = host.querySelector<HTMLButtonElement>(".desktop-quote-chip")
+  expect(chip?.getAttribute("aria-label")).toBe("Page element “button “Save changes””")
+  expect(chip?.querySelector("img")?.src).toBe("data:image/png;base64,AA==")
+  await act(async () => chip?.click())
+  const card = host.querySelector('[role="dialog"][aria-label="Page element"]')
+  expect(card?.querySelector("summary")?.textContent).toBe("button “Save changes”")
+  expect(card?.querySelector("blockquote")?.textContent).toBe("Selector: #save")
+  expect(card?.querySelector("textarea")?.placeholder).toBe("What should change?")
 })
