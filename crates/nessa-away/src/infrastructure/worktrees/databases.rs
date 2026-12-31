@@ -1,10 +1,11 @@
 use super::{git_failed, ignored_files, place_in, GitWorktrees};
 use crate::{
     application::{FillsDatabases, FoundDatabase, FoundServer},
-    domain::{AwayError, WhyMissing},
+    domain::{AwayError, ServerCopy, WhyMissing},
 };
 use async_trait::async_trait;
 use nessa_databases_core::BESIDE_SQLITE;
+use nessa_databases_talk::Secret;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -81,6 +82,10 @@ impl FillsDatabases for GitWorktrees {
             ignored_files::servers_named(project, folder, lands, (path, &secrets))
         });
         Ok(named.collect())
+    }
+
+    fn address_of_server(&self, copy: &ServerCopy) -> Option<Secret> {
+        ignored_files::address_of_server(copy)
     }
 
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {

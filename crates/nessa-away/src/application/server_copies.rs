@@ -1,8 +1,15 @@
-use super::{aways::now_ms, own_copies::readable, AwayAudit, FoundServer, Worktrees};
+use super::{
+    aways::now_ms, in_time::in_time, own_copies::readable, AwayAudit, FoundServer, Worktrees,
+};
 use crate::domain::{AwayError, AwayEvent, OwnCopy, OwnDatabase, ServerCopy, WhyMissing};
 use nessa_databases_talk::{NotCopied, ServerDatabases};
 use nessa_timer::clock;
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 pub const MOST_SERVER_DATABASES: usize = 20;
 const LONGEST_TO_DROP: Duration = Duration::from_secs(10);
@@ -18,6 +25,7 @@ pub struct ServerCopies {
     servers: Arc<dyn ServerDatabases>,
     list: Arc<dyn ServerCopyList>,
     audit: Arc<dyn AwayAudit>,
+    stay: Mutex<BTreeMap<String, NotCopied>>,
 }
 
 impl ServerCopies {
@@ -30,6 +38,7 @@ impl ServerCopies {
             servers,
             list,
             audit,
+            stay: Mutex::default(),
         }
     }
 
@@ -42,7 +51,13 @@ impl ServerCopies {
         (cause, who): (&str, &str),
     ) -> Result<(Vec<OwnDatabase>, bool), AwayError> {
         let named = trees.servers_named(&copy.project, folder, &copy.folder);
-        let named = named.await?;
+        let named = match in_time(Some(ends), named).await {
+            Ok(named) => named,
+            Err(error) => {
+                tracing::warn!(%error, chat = copy.chat, "a worktree's databases on servers can't be told");
+                return Ok((Vec::new(), false));
+            }
+        };
         let mut own = BTreeMap::new();
         let mut shared = BTreeMap::new();
         for one in named {
@@ -81,6 +96,7 @@ impl ServerCopies {
         name: &str,
         ends: clock::Instant,
     ) -> Result<(), WhyMissing> {
+        let address = one.address.as_ref().ok_or(WhyMissing::Failed)?;
         let kept = |error: AwayError| {
             tracing::warn!(%error, chat = copy.chat, "the name of a copy can't be written down");
             WhyMissing::Failed
@@ -100,9 +116,7 @@ impl ServerCopies {
             self.list.save(&copy.chat, &all).map_err(kept)?;
         }
         let left = ends.saturating_duration_since(clock::now());
-        let copies = self
-            .servers
-            .copy(&copy.project, &one.source, name, is_listed, left);
+        let copies = self.servers.copy(address, name, is_listed, left);
         let made = copies.await;
         if made == Err(NotCopied::InUse) && !is_listed {
             all.retain(|other| !other.is_the_same(&listed));
@@ -118,34 +132,61 @@ impl ServerCopies {
         chats
     }
 
-    pub(super) async fn drop_all(&self, chat: &str, who: &str) -> Result<(), AwayError> {
+    pub(super) async fn drop_all(
+        &self,
+        trees: &dyn Worktrees,
+        chat: &str,
+        who: &str,
+    ) -> Result<(), AwayError> {
         let mut all = self.list.read(chat)?;
         let mut stays = None;
         for one in all.clone() {
-            let removes = self.servers.remove(
-                &one.project,
-                &one.source,
-                (&one.host, &one.port),
-                &one.name,
-                LONGEST_TO_DROP,
-            );
-            if let Err(why) = removes.await {
-                stays = Some(why);
-                continue;
-            }
+            let removed = match trees.address_of_server(&one) {
+                Some(address) => {
+                    let removes = self.servers.remove(&address, &one.name, LONGEST_TO_DROP);
+                    removes.await
+                }
+                None => Err(NotCopied::NotThere),
+            };
             let before = format!("copy={}; server={}:{}", one.name, one.host, one.port);
-            let moved = (before.as_str(), "none");
             let cause = "its worktree is gone";
-            self.note(chat, "server_database_dropped", moved, cause, None, who)?;
+            match removed {
+                Err(why) => {
+                    if self.is_new(&before, Some(why)) {
+                        let action = "server_database_not_dropped";
+                        let same = (before.as_str(), before.as_str());
+                        let failure = Some(why_it_stays(why));
+                        self.note(chat, action, same, cause, failure, who)?;
+                    }
+                    stays = Some(why);
+                    continue;
+                }
+                Ok(true) => {
+                    let gone = (before.as_str(), "none");
+                    self.note(chat, "server_database_dropped", gone, cause, None, who)?;
+                }
+                Ok(false) => {}
+            }
+            self.is_new(&before, None);
             all.retain(|other| !other.is_the_same(&one));
             self.list.save(chat, &all)?;
         }
         match stays {
             Some(why) => Err(AwayError::Files(format!(
-                "a copy on a database server stays for now: {why:?}"
+                "a copy on a database server stays for now: {}",
+                why_it_stays(why)
             ))),
             None => Ok(()),
         }
+    }
+
+    fn is_new(&self, copy: &str, why: Option<NotCopied>) -> bool {
+        let mut stay = self.stay.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = match why {
+            Some(why) => stay.insert(copy.to_owned(), why),
+            None => stay.remove(copy),
+        };
+        before != why
     }
 
     fn note(
@@ -168,6 +209,13 @@ impl ServerCopies {
             failure: failure.map(|why| why.to_owned().into()),
             initiator: who.to_owned(),
         })
+    }
+}
+
+fn why_it_stays(why: NotCopied) -> &'static str {
+    match why {
+        NotCopied::NotThere => "the project no longer names its server",
+        why => WhyMissing::from(why).word(),
     }
 }
 

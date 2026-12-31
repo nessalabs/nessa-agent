@@ -8,7 +8,7 @@ pub use program::read_database;
 
 use nessa_databases_talk::{
     Answer, Asked, Column, Database, Engine, Field, Found, PointsTo, Question, Refusal, Rows,
-    TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_A_READ,
+    Secret, TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_A_READ,
     MOST_FOR_THE_PROGRAM, MOST_TABLES, QUESTION_VARIABLE,
 };
 
@@ -48,27 +48,20 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
             None => Err(Refusal::Gone),
         },
         Question::CopyServer {
-            folder,
-            source,
+            address,
             name,
             may_replace,
-        } => match here(folder, source) {
-            Ok(address) => server_copy::copy(&address, name, *may_replace, most),
-            Err(refusal) => Err(refusal),
-        },
+            most_ms,
+        } => here(address).and_then(|address| {
+            let most = Duration::from_millis(*most_ms);
+            server_copy::copy(&address, name, *may_replace, most)
+        }),
         Question::DropServer {
-            folder,
-            source,
-            host,
-            port,
+            address,
             name,
-        } => match here(folder, source) {
-            Ok(address) if (&address.place.host(), &address.port.to_string()) != (host, port) => {
-                Err(Refusal::AnotherNow)
-            }
-            Ok(address) => server_copy::drop(&address, name, most),
-            Err(refusal) => Err(refusal),
-        },
+            most_ms,
+        } => here(address)
+            .and_then(|address| server_copy::drop(&address, name, Duration::from_millis(*most_ms))),
         Question::PutBack {
             folder,
             source,
@@ -81,13 +74,10 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
     answered.unwrap_or_else(|refusal| Answer::Refused { refusal })
 }
 
-fn here(folder: &str, source: &str) -> Result<Address, Refusal> {
-    match open(Path::new(folder), source) {
-        Some((now, Source::Postgres(address))) if now.is_here => Ok(address),
-        Some((_, Source::Postgres(_))) => Err(Refusal::Elsewhere),
-        Some((_, Source::Sqlite(_))) => Err(Refusal::NotUnderstood),
-        None => Err(Refusal::Gone),
-    }
+fn here(address: &Secret) -> Result<Address, Refusal> {
+    let address = Address::read(&address.0).ok_or(Refusal::NotUnderstood)?;
+    let is_here = address.place.is_here();
+    is_here.then_some(address).ok_or(Refusal::Elsewhere)
 }
 
 fn opened(folder: &str, database: &Database) -> Result<Source, Refusal> {

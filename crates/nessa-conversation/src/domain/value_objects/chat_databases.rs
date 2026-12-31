@@ -102,7 +102,7 @@ impl ChatDatabases {
         }
         if !self.is_all {
             parts.push(
-                "Nessa could not look at all of the project's files, so more SQLite data may be missing here.".into(),
+                "Nessa could not look at all of the project's databases, so more of them may be missing here.".into(),
             );
         }
         if has_missing || !self.is_all {
@@ -160,7 +160,7 @@ impl MissingDatabase {
             }
             Self::Failed => "it could not be read",
             Self::ServerOff => "its server couldn't be reached",
-            Self::NotAllowed => "its user may not make databases",
+            Self::NotAllowed => "its user can't sign in there, or may not make databases",
             Self::NoProgram => "other programs are using it, and copying it then takes `pg_dump` of the server's version or newer",
             Self::Shared => "it isn't on this computer",
         }

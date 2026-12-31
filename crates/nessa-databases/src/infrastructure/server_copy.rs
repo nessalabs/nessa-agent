@@ -16,21 +16,26 @@ pub(crate) fn copy(
     may_replace: bool,
     most: Duration,
 ) -> Result<Answer, Refusal> {
-    let aside = name_while_made(&address.name, name).ok_or(Refusal::NotUnderstood)?;
+    let (theirs, aside) = name_while_made(name).ok_or(Refusal::NotUnderstood)?;
+    if theirs != address.name {
+        return Err(Refusal::NotUnderstood);
+    }
     alone(async {
         let client = changing(address, most).await?;
+        if !may_replace && is_there(&client, name).await? {
+            return Err(Refusal::InUse);
+        }
         let bytes: i64 = number(&client, "pg_database_size(current_database())").await?;
         if bytes.unsigned_abs() > MOST_BYTES_OF_A_COPY {
             return Err(Refusal::TooLarge);
-        }
-        if !may_replace && is_there(&client, name).await? {
-            return Err(Refusal::InUse);
         }
         drops(&client, &aside).await?;
         let made = tokio::time::timeout(most, made(&client, address, &aside, most)).await;
         let named = async {
             made.unwrap_or(Err(Refusal::TooSlow))?;
-            drops(&client, name).await?;
+            if may_replace {
+                drops(&client, name).await?;
+            }
             let renames = format!(
                 "ALTER DATABASE {} RENAME TO {}",
                 quoted(&aside),
@@ -47,7 +52,10 @@ pub(crate) fn copy(
 }
 
 pub(crate) fn drop(address: &Address, name: &str, most: Duration) -> Result<Answer, Refusal> {
-    let aside = name_while_made(&address.name, name).ok_or(Refusal::NotUnderstood)?;
+    let (_, aside) = name_while_made(name).ok_or(Refusal::NotUnderstood)?;
+    if name == address.name || aside == address.name {
+        return Err(Refusal::NotUnderstood);
+    }
     alone(async {
         let client = match changing(address, most).await {
             Err(Refusal::Gone) => {
@@ -59,9 +67,9 @@ pub(crate) fn drop(address: &Address, name: &str, most: Duration) -> Result<Answ
             }
             other => other?,
         };
-        drops(&client, &aside).await?;
-        drops(&client, name).await?;
-        Ok(Answer::Dropped)
+        let aside = drops(&client, &aside).await?;
+        let was_there = drops(&client, name).await? || aside;
+        Ok(Answer::Dropped { was_there })
     })
 }
 
@@ -123,9 +131,9 @@ async fn is_there(client: &Client, name: &str) -> Result<bool, Refusal> {
     Ok(there.map_err(refused)?.is_some())
 }
 
-async fn drops(client: &Client, name: &str) -> Result<(), Refusal> {
+async fn drops(client: &Client, name: &str) -> Result<bool, Refusal> {
     if !is_there(client, name).await? {
-        return Ok(());
+        return Ok(false);
     }
     let version = number(client, "current_setting('server_version_num')::bigint").await?;
     let force = match version >= i64::from(ENDS_CONNECTIONS_ITSELF) {
@@ -138,7 +146,8 @@ async fn drops(client: &Client, name: &str) -> Result<(), Refusal> {
         }
     };
     let drops = format!("DROP DATABASE IF EXISTS {}{force}", quoted(name));
-    client.batch_execute(&drops).await.map_err(changes)
+    client.batch_execute(&drops).await.map_err(changes)?;
+    Ok(true)
 }
 
 fn quoted(name: &str) -> String {

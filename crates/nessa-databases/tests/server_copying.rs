@@ -1,17 +1,16 @@
-use nessa_databases::{answer, answer_within};
-use nessa_databases_talk::{Answer, Question, Refusal};
-use std::fs;
+use nessa_databases::answer;
+use nessa_databases_talk::{Answer, Question, Refusal, Secret};
 use std::time::Duration;
-use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls};
 
 const WORKTREE: &str = "0123456789";
+const MOST: u64 = 10_000;
 
 struct Shop {
     runtime: Runtime,
-    folder: TempDir,
+    address: String,
     server: String,
     name: String,
 }
@@ -29,7 +28,7 @@ impl Shop {
                 .enable_all()
                 .build()
                 .unwrap(),
-            folder: tempfile::tempdir().unwrap(),
+            address: format!("{server}/shop_{test}_{}", std::process::id()),
             server: server.into(),
             name: format!("shop_{test}_{}", std::process::id()),
         };
@@ -39,12 +38,7 @@ impl Shop {
             "CREATE TABLE orders (id serial PRIMARY KEY, status text);
              INSERT INTO orders (status) VALUES ('new'), ('it''s'), (NULL);",
         );
-        shop.names(&format!("{server}/{}", shop.name));
         Some(shop)
-    }
-
-    fn names(&self, url: &str) {
-        fs::write(self.folder.path().join(".env"), format!("URL={url}\n")).unwrap();
     }
 
     fn connected(&self, name: &str) -> Client {
@@ -84,28 +78,28 @@ impl Shop {
     }
 
     fn copy(&self, may_replace: bool) -> Answer {
-        answer(&self.asks(may_replace))
+        answer(&self.asks(may_replace, MOST))
     }
 
-    fn asks(&self, may_replace: bool) -> Question {
-        Question::CopyServer {
-            folder: self.folder.path().to_str().unwrap().into(),
-            source: ".env#URL".into(),
-            name: self.own(),
-            may_replace,
-        }
+    fn asks(&self, may_replace: bool, most_ms: u64) -> Question {
+        copies(&self.address, &self.own(), may_replace, most_ms)
     }
 
-    fn drop(&self, name: &str, port: Option<&str>) -> Answer {
-        let at = self.server.rsplit_once('@').unwrap().1;
-        let (host, its_port) = at.split_once(':').unwrap();
+    fn drop(&self, name: &str) -> Answer {
         answer(&Question::DropServer {
-            folder: self.folder.path().to_str().unwrap().into(),
-            source: ".env#URL".into(),
-            host: host.into(),
-            port: port.unwrap_or(its_port).into(),
+            address: Secret(self.address.clone()),
             name: name.into(),
+            most_ms: MOST,
         })
+    }
+}
+
+fn copies(address: &str, name: &str, may_replace: bool, most_ms: u64) -> Question {
+    Question::CopyServer {
+        address: Secret(address.into()),
+        name: name.into(),
+        may_replace,
+        most_ms,
     }
 }
 
@@ -166,7 +160,7 @@ fn spec_serverdata_001_a_half_copy_has_another_name() {
     let blocks = shop.connected(&shop.name);
     let locks = "BEGIN; LOCK TABLE orders IN ACCESS EXCLUSIVE MODE";
     shop.runtime.block_on(blocks.batch_execute(locks)).unwrap();
-    let asks = shop.asks(false);
+    let asks = shop.asks(false, MOST);
     let copies = std::thread::spawn(move || answer(&asks));
     let is_begun = || {
         let there = shop.runtime.block_on(blocks.query_opt(
@@ -193,7 +187,7 @@ fn spec_serverdata_003_too_slow() {
     let blocks = shop.connected(&shop.name);
     let locks = "BEGIN; LOCK TABLE orders IN ACCESS EXCLUSIVE MODE";
     shop.runtime.block_on(blocks.batch_execute(locks)).unwrap();
-    let answered = answer_within(&shop.asks(false), Duration::from_secs(1));
+    let answered = answer(&shop.asks(false, 1_000));
     assert_eq!(answered, refused(Refusal::TooSlow));
     assert_eq!(shop.all(), [shop.name.clone()]);
 }
@@ -207,8 +201,8 @@ fn spec_serverdata_003_may_not_make_databases() {
     let makes = format!("CREATE ROLE {user} LOGIN PASSWORD 'pw'; GRANT SELECT ON orders TO {user}");
     shop.run(&shop.name, &makes);
     let at = shop.server.rsplit_once('@').unwrap().1;
-    shop.names(&format!("postgres://{user}:pw@{at}/{}", shop.name));
-    let copied = shop.copy(false);
+    let theirs = format!("postgres://{user}:pw@{at}/{}", shop.name);
+    let copied = answer(&copies(&theirs, &shop.own(), false, MOST));
     shop.run(
         &shop.name,
         &format!("DROP OWNED BY {user}; DROP ROLE {user}"),
@@ -219,18 +213,13 @@ fn spec_serverdata_003_may_not_make_databases() {
 
 #[test]
 fn spec_serverdata_003_the_server_is_off() {
-    let folder = tempfile::tempdir().unwrap();
-    fs::write(
-        folder.path().join(".env"),
-        "URL=postgres://a:b@127.0.0.1:9/shop\n",
-    )
-    .unwrap();
-    let answered = answer(&Question::CopyServer {
-        folder: folder.path().to_str().unwrap().into(),
-        source: ".env#URL".into(),
-        name: format!("shop_nessa_{WORKTREE}"),
-        may_replace: false,
-    });
+    let name = format!("shop_nessa_{WORKTREE}");
+    let answered = answer(&copies(
+        "postgres://a:b@127.0.0.1:9/shop",
+        &name,
+        false,
+        MOST,
+    ));
     assert_eq!(answered, refused(Refusal::Unreachable));
 }
 
@@ -241,8 +230,9 @@ fn spec_serverdata_004_while_something_is_connected() {
     };
     shop.copy(false);
     let _server = shop.connected(&shop.own());
-    assert_eq!(shop.drop(&shop.own(), None), Answer::Dropped);
-    assert_eq!(shop.drop(&shop.own(), None), Answer::Dropped);
+    let dropped = |was_there| Answer::Dropped { was_there };
+    assert_eq!(shop.drop(&shop.own()), dropped(true));
+    assert_eq!(shop.drop(&shop.own()), dropped(false));
     assert_eq!(shop.all(), [shop.name.clone()]);
 }
 
@@ -256,15 +246,18 @@ fn spec_serverdata_004_never_the_projects() {
         &theirs,
         "postgres",
         &format!("{theirs}_nessa_"),
-        &format!("other_nessa_{WORKTREE}"),
+        "shop_nessa_01234567zz",
     ] {
-        assert_eq!(shop.drop(name, None), refused(Refusal::NotUnderstood));
+        assert_eq!(shop.drop(name), refused(Refusal::NotUnderstood));
     }
     shop.copy(false);
-    assert_eq!(
-        shop.drop(&shop.own(), Some("1")),
-        refused(Refusal::AnotherNow)
-    );
+    let other = format!("other_nessa_{WORKTREE}");
+    let asks = copies(&shop.address, &other, true, MOST);
+    assert_eq!(answer(&asks), refused(Refusal::NotUnderstood));
+    let elsewhere = shop.address.replace("127.0.0.1", "db.example.com");
+    let elsewhere = elsewhere.replace("localhost", "db.example.com");
+    let asks = copies(&elsewhere, &shop.own(), true, MOST);
+    assert_eq!(answer(&asks), refused(Refusal::Elsewhere));
     shop.run(&shop.own(), "UPDATE orders SET status = 'paid'");
     assert_eq!(shop.copy(false), refused(Refusal::InUse));
     assert_eq!(shop.statuses(&shop.own())[0].as_deref(), Some("paid"));

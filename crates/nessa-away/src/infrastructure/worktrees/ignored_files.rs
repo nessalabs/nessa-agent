@@ -1,12 +1,14 @@
 use super::{place_in, words, GitWorktrees};
 use crate::{
     application::FoundServer,
-    domain::{AwayError, WhyMissing},
+    domain::{AwayError, ServerCopy, WhyMissing},
 };
 use nessa_databases_core::{
-    database_it_is_beside, ending_of, is_env, is_named_as_sqlite, with_files_elsewhere,
-    with_own_server_databases, Known, BESIDE_SQLITE, LETTERS_OF_A_WORKTREE, SQLITE_START,
+    database_it_is_beside, ending_of, is_env, is_named_as_sqlite, server_databases,
+    with_files_elsewhere, with_own_server_databases, Known, ServerDatabase, BESIDE_SQLITE,
+    LETTERS_OF_A_WORKTREE, SQLITE_START,
 };
+use nessa_databases_talk::Secret;
 use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
@@ -232,8 +234,22 @@ pub(super) fn servers_named(
         host: one.host,
         port: one.port,
         name: one.name,
+        address: one.address.map(Secret),
     });
     found.collect()
+}
+
+pub(super) fn address_of_server(copy: &ServerCopy) -> Option<Secret> {
+    let (path, variable) = copy.source.rsplit_once('#')?;
+    let known = known_beside(&copy.project, &copy.project, (path, &[]));
+    let text = env_text(&copy.project.join(path)).ok()??;
+    let all = server_databases(&String::from_utf8_lossy(&text), &known)?;
+    let is_there = |one: &ServerDatabase| {
+        one.is_here && one.address.is_some() && (&one.host, &one.port) == (&copy.host, &copy.port)
+    };
+    let mut all: Vec<_> = all.into_iter().filter(is_there).collect();
+    all.sort_by_key(|one| one.variable != variable);
+    all.into_iter().next()?.address.map(Secret)
 }
 
 pub(super) fn databases_named(

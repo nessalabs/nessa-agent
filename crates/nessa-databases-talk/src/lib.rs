@@ -22,6 +22,16 @@ pub const MAX_QUESTION_BYTES: usize = 96 * 1024;
 pub const MOST_FOR_A_READ: Duration = Duration::from_secs(10);
 pub const MAX_MESSAGE_CHARS: usize = 500;
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Secret")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Question {
@@ -44,17 +54,15 @@ pub enum Question {
         to: String,
     },
     CopyServer {
-        folder: String,
-        source: String,
+        address: Secret,
         name: String,
         may_replace: bool,
+        most_ms: u64,
     },
     DropServer {
-        folder: String,
-        source: String,
-        host: String,
-        port: String,
+        address: Secret,
         name: String,
+        most_ms: u64,
     },
     PutBack {
         folder: String,
@@ -150,7 +158,9 @@ pub enum Answer {
         rows: Rows,
     },
     Copied,
-    Dropped,
+    Dropped {
+        was_there: bool,
+    },
     Refused {
         #[serde(flatten)]
         refusal: Refusal,

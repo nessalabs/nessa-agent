@@ -229,7 +229,7 @@
         "no_program",
         "shared"
       ],
-      "description": "Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so that file was left out. failed: it could not be read. server_off: its server could not be reached. not_allowed: its user may not make databases. no_program: others are using it, and pg_dump for its version is not here. shared: it is on another computer, so everyone who uses it shares it."
+      "description": "Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so that file was left out. failed: it could not be read. server_off: its server could not be reached. not_allowed: its user can't sign in there, or may not make databases. no_program: others are using it, and pg_dump for its version is not here. shared: it is on another computer, so everyone who uses it shares it."
     },
     "DatabaseCopy": {
       "type": "object",

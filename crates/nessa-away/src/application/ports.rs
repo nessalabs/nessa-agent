@@ -1,10 +1,11 @@
 use crate::domain::{
     AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, RemovedCopy, SavedWork,
-    Setup, SetupAnswer, WhyMissing,
+    ServerCopy, Setup, SetupAnswer, WhyMissing,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
+use nessa_databases_talk::Secret;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -286,6 +287,7 @@ pub struct FoundServer {
     pub port: String,
     pub name: String,
     pub copy: Option<String>,
+    pub address: Option<Secret>,
 }
 
 #[async_trait]
@@ -296,6 +298,7 @@ pub trait FillsDatabases: Send + Sync {
         folder: &Path,
         lands: &Path,
     ) -> Result<Vec<FoundServer>, AwayError>;
+    fn address_of_server(&self, copy: &ServerCopy) -> Option<Secret>;
     async fn databases_missing(
         &self,
         project: &Path,

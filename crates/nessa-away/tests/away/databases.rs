@@ -172,6 +172,10 @@ impl Setting {
         Arc::new(own)
     }
 
+    pub fn finds_nothing_out(&self) {
+        *self.reader.files.lock().unwrap() = None;
+    }
+
     pub fn has(&self, path: &str, text: &str) {
         let at = self.world.project.join(path);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();

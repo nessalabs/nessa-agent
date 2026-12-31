@@ -6,7 +6,7 @@ use nessa_away::{
     domain::WhyMissing,
     infrastructure::FileServerCopyList,
 };
-use nessa_databases_talk::{NotCopied, ServerDatabases};
+use nessa_databases_talk::{NotCopied, Secret, ServerDatabases};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -19,6 +19,7 @@ struct Servers {
     names: Mutex<BTreeSet<String>>,
     fails: Mutex<BTreeMap<String, NotCopied>>,
     is_off: Mutex<bool>,
+    addresses: Mutex<Vec<String>>,
     list: Mutex<Option<Arc<FileServerCopyList>>>,
     unlisted: Mutex<Vec<String>>,
 }
@@ -42,12 +43,12 @@ impl Servers {
 impl ServerDatabases for Servers {
     async fn copy(
         &self,
-        _: &Path,
-        _: &str,
+        address: &Secret,
         name: &str,
         may_replace: bool,
         _: Duration,
     ) -> Result<(), NotCopied> {
+        self.addresses.lock().unwrap().push(address.0.clone());
         self.is_on()?;
         let list = self.list.lock().unwrap().clone().unwrap();
         let listed = list.read(CHAT).unwrap();
@@ -64,17 +65,10 @@ impl ServerDatabases for Servers {
             .ok_or(NotCopied::InUse)
     }
 
-    async fn remove(
-        &self,
-        _: &Path,
-        _: &str,
-        _: (&str, &str),
-        name: &str,
-        _: Duration,
-    ) -> Result<(), NotCopied> {
+    async fn remove(&self, address: &Secret, name: &str, _: Duration) -> Result<bool, NotCopied> {
         self.is_on()?;
-        self.names.lock().unwrap().remove(name);
-        Ok(())
+        self.addresses.lock().unwrap().push(address.0.clone());
+        Ok(self.names.lock().unwrap().remove(name))
     }
 }
 
@@ -316,10 +310,58 @@ async fn spec_serverdata_005_on_record() {
             None,
             who(),
         ),
-        dropped("big"),
         dropped("shop"),
     ];
     assert_eq!(shop.noted(), expected);
     let all = format!("{listed:?}{:?}", shop.setting.notes.0.lock().unwrap());
     assert!(!all.contains("secret"));
+}
+
+#[tokio::test]
+async fn spec_serverdata_001_the_address_from_two_files() {
+    let shop = Shop::with("DB_PORT=5433\n");
+    let text = "A=jdbc:postgresql://localhost:${DB_PORT}/shop\n";
+    shop.setting.has(".env.local", text);
+    let folder = shop.setting.starts().await;
+    let name = shop.servers.names().remove(0);
+    let now = std::fs::read_to_string(folder.join(".env.local")).unwrap();
+    assert_eq!(now, text.replace("/shop", &format!("/{name}")));
+    assert_eq!(shop.found(), [("localhost:5433/shop".to_owned(), None)]);
+    shop.goes().await;
+    let asked = shop.servers.addresses.lock().unwrap().clone();
+    assert_eq!(asked, ["postgresql://localhost:5433/shop"; 2]);
+    assert!(shop.servers.names().is_empty());
+}
+
+#[tokio::test]
+async fn spec_serverdata_003_when_the_files_cannot_be_looked_at() {
+    let shop = Shop::with("A=postgres://localhost/shop\n");
+    shop.setting.finds_nothing_out();
+    shop.setting.starts().await;
+    let databases = shop.setting.databases();
+    assert!(!databases.is_all);
+    assert_eq!(databases.found[0].path, "localhost:5432/shop");
+    assert_eq!(databases.found[0].missing, None);
+}
+
+#[tokio::test]
+async fn spec_serverdata_005_a_copy_that_stays() {
+    let shop = Shop::with("A=postgres://localhost/shop\n");
+    shop.setting.starts().await;
+    shop.setting
+        .has(".env", "A=postgres://localhost:5433/shop\n");
+    shop.goes().await;
+    shop.setting.own.look().await;
+    let name = shop.servers.names().remove(0);
+    let last = shop.noted().split_off(1);
+    let same = format!("copy={name}; server=localhost:5432");
+    let why = Some("the project no longer names its server".to_owned());
+    let action = "server_database_not_dropped".to_owned();
+    assert_eq!(
+        last,
+        [(action, same.clone(), same, why, "nessa".to_owned())]
+    );
+    shop.setting.has(".env", "B=postgres://localhost/another\n");
+    shop.setting.own.look().await;
+    assert!(shop.servers.names().is_empty() && shop.listed().is_empty());
 }

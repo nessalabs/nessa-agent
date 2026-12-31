@@ -61,8 +61,8 @@ copy that is missing gives an error, and never the person's own data.
 ## Scenario
 
 One chat with one database, whose worktree is made twice. A stranger's database may have the copy's name. The server goes
-off and on, each step can fail, and the agent can make a missing database itself. Not in the model: Nessa stops in the moment between
-writing the name down and hearing that a stranger has it.
+off and on, each step can fail, and the agent can make a missing database itself. Not in the model: a try that ends before the
+server said whether the name is taken. The name then counts as Nessa's, since its letters come from a folder that is named by chance.
 
 ## Negative controls
 

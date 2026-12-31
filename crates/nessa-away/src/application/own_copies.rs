@@ -480,7 +480,10 @@ impl OwnCopies {
             };
             let dropped = match has_a_worktree() {
                 Ok(true) => continue,
-                Ok(false) => servers.drop_all(&chat, NESSA).await,
+                Ok(false) => {
+                    let trees = self.worktrees.as_ref();
+                    servers.drop_all(trees, &chat, NESSA).await
+                }
                 Err(error) => Err(error),
             };
             if let Err(error) = dropped {

@@ -1,4 +1,4 @@
-use nessa_databases_core::{with_own_server_databases, Known, ServerDatabase};
+use nessa_databases_core::{server_databases, with_own_server_databases, Known, ServerDatabase};
 
 const ENDING: &str = "_nessa_0123456789";
 
@@ -49,7 +49,9 @@ fn spec_serverdata_002_a_plain_address() {
         port: "5432".into(),
         name: "my shop".into(),
         is_here: true,
+        address: Some("postgres://me:pw@localhost/my%20shop".into()),
     };
+    assert!(!format!("{database:?}").contains("pw"));
     assert_eq!(all, [database]);
 }
 
@@ -129,4 +131,48 @@ fn spec_serverdata_002_the_rest_of_the_file_stays() {
     let written = "# postgres://localhost/shop\n\nA=mysql://localhost/shop\nB=file:/tmp/a.db\r\nC=\"two\nlines\"\nnot an entry\nD=postgres://localhost\nE=$\nF=a:b";
     let (now, all) = own(written).unwrap();
     assert_eq!((now.as_str(), all.len()), (written, 0));
+}
+
+#[test]
+fn spec_serverdata_002_a_password_that_breaks_the_address() {
+    for password in ["pa/ss", "pa?ss", "pa/s@s", "p?a/s"] {
+        for host in ["localhost", "db.example.com"] {
+            let written = format!("A=postgres://me:{password}@{host}/shop\n");
+            assert_eq!(own(&written), None, "{written}");
+        }
+    }
+    let fits = "A=postgres://me:p@s@localhost/shop\n";
+    let (now, all) = own(fits).unwrap();
+    assert_eq!(now, fits.replace("/shop", &format!("/shop{ENDING}")));
+    assert_eq!((&*all[0].host, &*all[0].name), ("localhost", "shop"));
+}
+
+#[test]
+fn spec_serverdata_002_what_is_copied_is_what_is_named() {
+    let beside = "DB_PORT=5433\nDB=shop\n";
+    for (value, address) in [
+        (
+            "postgres://localhost:${DB_PORT}/shop",
+            "postgres://localhost:5433/shop",
+        ),
+        (
+            "postgres://localhost:5433/$DB",
+            "postgres://localhost:5433/shop",
+        ),
+        (
+            "jdbc:postgresql://localhost:5433/${NONE:-shop}",
+            "postgresql://localhost:5433/shop",
+        ),
+    ] {
+        let text = format!("A={value}\n");
+        let mut known = Known::default();
+        known.learn(&[beside.into(), text.clone()]);
+        let (now, all) = with_own_server_databases(&text, &known, ENDING).unwrap();
+        assert_eq!(now, text.replace('\n', &format!("{ENDING}\n")));
+        assert_eq!(all[0].address.as_deref(), Some(address));
+        assert_eq!((&*all[0].port, &*all[0].name), ("5433", "shop"));
+        assert_eq!(server_databases(&text, &known), Some(all));
+    }
+    let (_, all) = own("A=postgres://localhost:${NOWHERE}/shop\n").unwrap();
+    assert_eq!((all[0].is_here, &all[0].address), (true, &None));
 }

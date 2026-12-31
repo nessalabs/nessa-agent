@@ -1,18 +1,33 @@
 use crate::env_entries::{entries, name_in, spelled_out, Known, Letter, Work, UNKNOWN};
-use crate::Place;
+use crate::{Address, Place};
+use std::fmt;
 use std::ops::Range;
 
 const SCHEMES: [&str; 2] = ["postgres", "postgresql"];
+const JDBC: &str = "jdbc:";
 const USUAL_PORT: &str = "5432";
 pub const MOST_BYTES_OF_A_NAME: usize = 63;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ServerDatabase {
     pub variable: String,
     pub host: String,
     pub port: String,
     pub name: String,
     pub is_here: bool,
+    pub address: Option<String>,
+}
+
+impl fmt::Debug for ServerDatabase {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("ServerDatabase")
+            .field("variable", &self.variable)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("name", &self.name)
+            .field("is_here", &self.is_here)
+            .finish_non_exhaustive()
+    }
 }
 
 const ENDS_A_COPY: &str = "_nessa_";
@@ -27,16 +42,22 @@ pub fn ending_of(worktree: &str) -> Option<String> {
     is_one.then(|| format!("{ENDS_A_COPY}{worktree}"))
 }
 
-pub fn name_while_made(theirs: &str, copy: &str) -> Option<String> {
-    let worktree = copy.strip_prefix(theirs)?.strip_prefix(ENDS_A_COPY)?;
+pub fn name_while_made(copy: &str) -> Option<(&str, String)> {
+    let (theirs, worktree) = copy.rsplit_once(ENDS_A_COPY)?;
     ending_of(worktree)?;
-    (copy.len() <= MOST_BYTES_OF_A_NAME).then(|| format!("{theirs}{ENDS_ONE_BEING_MADE}{worktree}"))
+    let is_one = !theirs.is_empty() && copy.len() <= MOST_BYTES_OF_A_NAME;
+    is_one.then(|| (theirs, format!("{theirs}{ENDS_ONE_BEING_MADE}{worktree}")))
 }
 
 struct Parts {
     host: Range<usize>,
     port: Range<usize>,
     name: Range<usize>,
+    is_unclear: bool,
+}
+
+pub fn server_databases(text: &str, known: &Known) -> Option<Vec<ServerDatabase>> {
+    Some(with_own_server_databases(text, known, "")?.1)
 }
 
 pub fn with_own_server_databases(
@@ -92,6 +113,9 @@ fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Opti
     if is_one_variable && sets_it.is_some_and(|sets_it| !known.is_fixed(sets_it.name)) {
         return Some(None);
     }
+    if parts.is_unclear {
+        return None;
+    }
     let said = |part: &Range<usize>| -> String {
         letters[part.clone()]
             .iter()
@@ -126,18 +150,41 @@ fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Opti
     };
     let port = Some(said(&parts.port)).filter(|port| !port.is_empty());
     let last = &letters[parts.name.end - 1];
+    let whole = |letter: &Letter| letter.within.first().unwrap_or(&letter.written).clone();
     let next = letters.get(parts.name.end);
-    let is_cut = next.is_some_and(|next| next.written == last.written) || !last.within.is_empty();
+    let is_cut = next.is_some_and(|next| whole(next) == whole(last));
+    let database = ServerDatabase {
+        variable: variable.to_owned(),
+        is_here: hosts.iter().any(|host| is_here(&without_codes(host))),
+        host: Place::of(&without_codes(&host)).map_or(host, |place| place.host()),
+        port: port.unwrap_or_else(|| USUAL_PORT.into()),
+        name: without_codes(&said(&parts.name)),
+        address: None,
+    };
     Some(Some(Named {
-        ends: (!is_cut).then_some(last.written.end),
+        ends: (!is_cut).then_some(whole(last).end),
         database: ServerDatabase {
-            variable: variable.to_owned(),
-            is_here: hosts.iter().any(|host| is_here(&without_codes(host))),
-            host: Place::of(&without_codes(&host)).map_or(host, |place| place.host()),
-            port: port.unwrap_or_else(|| USUAL_PORT.into()),
-            name: without_codes(&said(&parts.name)),
+            address: address_in(&letters, &database)?,
+            ..database
         },
     }))
+}
+
+fn address_in(letters: &[Letter], found: &ServerDatabase) -> Option<Option<String>> {
+    let text: String = letters.iter().map(|letter| letter.is).collect();
+    let text = match text.get(..JDBC.len()) {
+        Some(begins) if begins.eq_ignore_ascii_case(JDBC) => &text[JDBC.len()..],
+        _ => &text,
+    };
+    if text.contains(UNKNOWN) {
+        return Some(None);
+    }
+    let Some(read) = Address::read(text) else {
+        return Some(None);
+    };
+    let is_the_same = (read.place.host(), read.port.to_string(), &read.name)
+        == (found.host.clone(), found.port.clone(), &found.name);
+    is_the_same.then(|| Some(text.to_owned()))
 }
 
 fn without_codes(text: &str) -> String {
@@ -184,6 +231,7 @@ fn parts_of(letters: &[Letter]) -> Option<Parts> {
         host: host_begins..host_ends,
         port: (host_ends + 1).min(slash)..slash,
         name: (slash + 1).min(options)..options,
+        is_unclear: find(slash.min(options)..all, &['@']).is_some(),
     };
     let mut at = options + 1;
     while at < all {
@@ -199,5 +247,5 @@ fn parts_of(letters: &[Letter]) -> Option<Parts> {
         }
         at = ends + 1;
     }
-    (!parts.name.is_empty()).then_some(parts)
+    (parts.is_unclear || !parts.name.is_empty()).then_some(parts)
 }

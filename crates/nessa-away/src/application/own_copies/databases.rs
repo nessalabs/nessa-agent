@@ -5,7 +5,7 @@ use crate::{
 };
 use futures_util::StreamExt;
 use nessa_databases_core::is_env;
-use nessa_databases_talk::NotCopied;
+use nessa_databases_talk::{NotCopied, ProjectDatabases};
 use nessa_timer::clock;
 use std::{path::Path, time::Duration};
 
@@ -240,6 +240,25 @@ impl OwnCopies {
         };
         let ends = clock::now() + LONGEST_FOR_DATABASES;
         let ends = until.map_or(ends, |until| until.min(ends));
+        let mut all = self
+            .copy_files(databases.as_ref(), copy, (folder, ends), why)
+            .await?;
+        if let Some(servers) = self.servers.get() {
+            let copies = servers.copy(self.worktrees.as_ref(), copy, folder, ends, why);
+            let (found, is_all) = copies.await?;
+            all.found.extend(found);
+            all.is_all &= is_all;
+        }
+        Ok(Some(all))
+    }
+
+    async fn copy_files(
+        &self,
+        databases: &dyn ProjectDatabases,
+        copy: &OwnCopy,
+        (folder, ends): (&Path, clock::Instant),
+        why: (&str, &str),
+    ) -> Result<OwnDatabases, AwayError> {
         let left = || ends.saturating_duration_since(clock::now());
         let (trees, project) = (&self.worktrees, &copy.project);
         let searched = databases.of(project, left() / 2).await;
@@ -250,7 +269,7 @@ impl OwnCopies {
             Ok(there) => there,
             Err(error) => {
                 tracing::warn!(%error, chat = copy.chat, "a worktree's databases can't be told");
-                return Ok(Some(UNKNOWN));
+                return Ok(UNKNOWN);
             }
         };
         let mut can_come = 0;
@@ -297,14 +316,7 @@ impl OwnCopies {
         let noted: Vec<_> = noted.collect();
         noted.into_iter().collect::<Result<(), _>>()?;
         cleared?;
-        let mut all = OwnDatabases { found, is_all };
-        if let Some(servers) = self.servers.get() {
-            let copies = servers.copy(self.worktrees.as_ref(), copy, folder, ends, why);
-            let (found, is_all) = copies.await?;
-            all.found.extend(found);
-            all.is_all &= is_all;
-        }
-        Ok(Some(all))
+        Ok(OwnDatabases { found, is_all })
     }
 
     fn note_database(

@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::Secret;
 use async_trait::async_trait;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,18 +46,15 @@ pub trait ProjectDatabases: Send + Sync {
 pub trait ServerDatabases: Send + Sync {
     async fn copy(
         &self,
-        project: &Path,
-        source: &str,
+        address: &Secret,
         name: &str,
         may_replace: bool,
         longest: Duration,
     ) -> Result<(), NotCopied>;
     async fn remove(
         &self,
-        project: &Path,
-        source: &str,
-        at: (&str, &str),
+        address: &Secret,
         name: &str,
         longest: Duration,
-    ) -> Result<(), NotCopied>;
+    ) -> Result<bool, NotCopied>;
 }

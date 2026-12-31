@@ -4,11 +4,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_databases_talk::{
-    Answer, Engine, NotCopied, ProjectDatabases, Question, Refusal, ServerDatabases, SqliteFiles,
+    Answer, Engine, NotCopied, ProjectDatabases, Question, Refusal, Secret, ServerDatabases,
+    SqliteFiles, MOST_FOR_THE_PROGRAM,
 };
 use nessa_gateway_readers::{NoAnswer, Reader, MOST_READERS};
 use nessa_timer::clock;
 use tokio::sync::{watch, Semaphore};
+
+const TO_CLEAR_UP: Duration = Duration::from_secs(3);
 
 pub struct Copying {
     reader: Arc<dyn Reader<Question, Answer>>,
@@ -104,41 +107,43 @@ impl ProjectDatabases for Copying {
 impl ServerDatabases for Copying {
     async fn copy(
         &self,
-        project: &Path,
-        source: &str,
+        address: &Secret,
         name: &str,
         may_replace: bool,
         longest: Duration,
     ) -> Result<(), NotCopied> {
         let question = Question::CopyServer {
-            folder: named(project)?,
-            source: source.into(),
+            address: address.clone(),
             name: name.into(),
             may_replace,
+            most_ms: most_of(longest)?,
         };
         self.copied(question, longest).await
     }
 
     async fn remove(
         &self,
-        project: &Path,
-        source: &str,
-        (host, port): (&str, &str),
+        address: &Secret,
         name: &str,
         longest: Duration,
-    ) -> Result<(), NotCopied> {
+    ) -> Result<bool, NotCopied> {
         let question = Question::DropServer {
-            folder: named(project)?,
-            source: source.into(),
-            host: host.into(),
-            port: port.into(),
+            address: address.clone(),
             name: name.into(),
+            most_ms: most_of(longest)?,
         };
         match self.ask(question, longest).await? {
-            Answer::Dropped => Ok(()),
+            Answer::Dropped { was_there } => Ok(was_there),
             _ => Err(failed("another answer")),
         }
     }
+}
+
+fn most_of(longest: Duration) -> Result<u64, NotCopied> {
+    let most = longest.min(MOST_FOR_THE_PROGRAM);
+    let most = most.checked_sub(TO_CLEAR_UP).filter(|most| !most.is_zero());
+    let most = most.ok_or(NotCopied::TooSlow)?;
+    Ok(u64::try_from(most.as_millis()).unwrap_or(u64::MAX))
 }
 
 fn not_copied(refusal: Refusal) -> NotCopied {
@@ -148,8 +153,8 @@ fn not_copied(refusal: Refusal) -> NotCopied {
         Refusal::TooSlow => NotCopied::TooSlow,
         Refusal::NoRoom => NotCopied::NoRoom,
         Refusal::Gone => NotCopied::NotThere,
-        Refusal::Unreachable | Refusal::SignIn => NotCopied::ServerOff,
-        Refusal::NotAllowed => NotCopied::NotAllowed,
+        Refusal::Unreachable => NotCopied::ServerOff,
+        Refusal::NotAllowed | Refusal::SignIn => NotCopied::NotAllowed,
         Refusal::NoProgram => NotCopied::NoProgram,
         other => failed(&format!("{other:?}")),
     }
