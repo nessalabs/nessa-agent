@@ -19,8 +19,8 @@ model:
 # Run a chat's app from its work
 
 The card with a chat's work has one button for the chat's app. The
-[services](../../gateway/project-services.md) own what runs. The window keeps only what
-this press waits for.
+[services](../../gateway/project-services.md) own what runs, and the messages on their way
+to the chat own what was asked. The window keeps only what this press waits for.
 
 ```mermaid
 stateDiagram-v2
@@ -28,48 +28,53 @@ stateDiagram-v2
     [*] --> Run: nothing answers
     Open --> [*]: pressed, its page opens beside the chat
     Run --> Waits: pressed, and an app of the chat is starting, or can be started
-    Run --> Asks: pressed, and there is none, or it didn't start the last time
+    Run --> Asks: pressed, and there is none, it didn't start the last time, or it didn't stop
     Waits --> [*]: it answers, and its page opens
-    Waits --> Open: it answers, and another page was opened meanwhile
+    Waits --> Open: it answers, and another page is open by then
     Waits --> Asks: its port is taken
     Waits --> Run: it ended, was refused, or didn't answer in a minute
     Waits --> [*]: the card goes, and nothing opens
-    Asks --> [*]: the chat's agent works on it
-    Asks --> Run: it doesn't in a minute
+    Asks --> [*]: the message reaches the chat, and its agent works
+    Asks --> Run: the message wasn't sent, which the chat shows
 ```
 
 `Waits` counts the run that was starting, or else only a run newer than the one that was
 there. An older answer of the services can't open or fail it. While it waits or asks, a
-press does nothing.
+press does nothing. `Asks` holds for every card of the chat, also one that was closed and
+opened again, because it is read from the chat's messages.
 
 What went wrong is shown until a press, until something answers, or until the app is started
-again by anyone.
+again by anyone. A refused start is shown only while the app is as it was then.
+
+In a browser, a page opens only for a press. After a wait the button says "Open app".
 
 ## Rules
 
 | Rule | Meaning |
 | --- | --- |
 | `OnePressOneThing` | A press opens one page or sends one message, never both. |
-| `AsksOnce` | The agent never has two messages about it before it worked on the first. |
+| `AsksOnce` | No second message is sent while one is on its way. |
 | `WaitsForItsPress` | It waits only after a press, and only while its card is there. |
 | `KeepsOtherPages` | The app doesn't replace a page the person opened since the press. |
-| `AlwaysAWayOn` | Whatever became of the app, the button can be pressed again, or its wait can end. |
+| `AlwaysAWayOn` | Whatever became of the app, the button can be pressed, or it waits for something that ends. |
 
 ## Scenario
 
 One service of one chat, started at most once more and by anyone, and two presses. The
-window reads the services at any time, so it can be behind. The person can open another
-page, leave and come back at any time.
+window reads the services at any time, so it can be behind. The person can open and close
+another page, leave and come back at any time. A message on its way arrives or isn't sent.
+One that arrives puts the agent to work, and the card goes while it works.
 
 ## Negative controls
 
 | Control | Breaks |
 | --- | --- |
-| Go on waiting after the page was opened | `OnePressOneThing` or `WaitsForItsPress` |
-| Let the button be pressed again while the agent is asked | `AsksOnce` |
+| Open the page again and again | `OnePressOneThing` |
+| Ask again while a message is on its way | `AsksOnce` |
 | Go on waiting after the card went | `WaitsForItsPress` |
 | Open the app over a page opened meanwhile | `KeepsOtherPages` |
 | Offer nothing when there is no service | `AlwaysAWayOn` |
+| Offer nothing for an app that didn't stop | `AlwaysAWayOn` |
 | Offer nothing while the app starts | `AlwaysAWayOn` |
 
 Every rule is broken by its control.

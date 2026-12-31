@@ -84,11 +84,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
         </div>
       </div>
       <div role="status">
-        {app.wait ? (
-          <span className="sr-only">
-            {app.wait.for === "run" ? "Starting the app" : "Asking the agent"}
-          </span>
-        ) : null}
+        {app.wait ? <span className="sr-only">Starting the app</span> : null}
         {app.trouble ? (
           <p className="work-card-app">{troubleWords(app.trouble)}</p>
         ) : null}

@@ -17,22 +17,23 @@ const control = (name, expectedRules, before, after, also) => ({
 
 export const probes = [
   control(
-    "Go on waiting after the page was opened",
-    ["OnePressOneThing", "WaitsForItsPress"],
-    `/\\ wait' = "none" /\\ did' = (IF`,
-    `/\\ wait' = "run" /\\ did' = (IF`,
+    "Open the page again and again",
+    ["OnePressOneThing"],
+    `/\\ Ends /\\ did' = (IF`,
+    `/\\ UNCHANGED <<waits, from, other>> /\\ did' = (IF`,
   ),
   control(
-    "Let the button be pressed again while the agent is asked",
+    "Ask again while a message is on its way",
     ["AsksOnce"],
-    `unread' = unread + 1 /\\ wait' = "agent"`,
-    `unread' = unread + 1 /\\ wait' = "none"`,
+    `    /\\ mail = 0
+    /\\ Asks /\\ UNCHANGED`,
+    `    /\\ Asks /\\ UNCHANGED`,
   ),
   control(
     "Go on waiting after the card went",
     ["WaitsForItsPress"],
-    `/\\ shown' = FALSE /\\ wait' = "none" /\\`,
-    `/\\ shown' = FALSE /\\ wait' = wait /\\`,
+    `shown' = FALSE /\\ Ends`,
+    `shown' = FALSE /\\ UNCHANGED <<waits, from, other>>`,
   ),
   control(
     "Open the app over a page opened meanwhile",
@@ -43,13 +44,19 @@ export const probes = [
   control(
     "Offer nothing when there is no service",
     ["AlwaysAWayOn"],
-    `/\\ told = "none" \\/ (told`,
-    `/\\ (told`,
+    `/\\ told \\in {"none", "stuck"} \\/`,
+    `/\\ told \\in {"stuck"} \\/`,
+  ),
+  control(
+    "Offer nothing for an app that didn't stop",
+    ["AlwaysAWayOn"],
+    `/\\ told \\in {"none", "stuck"} \\/`,
+    `/\\ told \\in {"none"} \\/`,
   ),
   control(
     "Offer nothing while the app starts",
     ["AlwaysAWayOn"],
-    `/\\ told = "starting" /\\ ~trouble`,
-    `/\\ told = "starting" /\\ trouble`,
+    `/\\ told = "starting" /\\ trouble # "broken"`,
+    `/\\ told = "starting" /\\ trouble = "broken"`,
   ),
 ]

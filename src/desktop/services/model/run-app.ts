@@ -4,6 +4,7 @@ import {
   refusalWords,
   type Service,
   type ServiceRefusal,
+  type ServiceState,
 } from "./service"
 import type { ServiceList } from "./service-list"
 
@@ -13,16 +14,14 @@ export interface AppTrouble {
   readonly why: AppProblem
   readonly serviceId?: string
   readonly run?: number
+  readonly state?: ServiceState
 }
 
-export type AppWait =
-  | {
-      readonly for: "run"
-      readonly serviceId: string
-      readonly after: number
-      readonly beside: string | null
-    }
-  | { readonly for: "agent" }
+export interface AppWait {
+  readonly serviceId: string
+  readonly after: number
+  readonly beside: string | null
+}
 
 export interface AppRun {
   readonly wait: AppWait | null
@@ -40,7 +39,6 @@ export type AppPress =
 export type AppNews =
   | { readonly is: "waiting" }
   | { readonly is: "open"; readonly page: string }
-  | { readonly is: "taken"; readonly words: string }
   | { readonly is: "trouble"; readonly trouble: AppTrouble }
 
 type Services = readonly Service[]
@@ -51,6 +49,7 @@ const runAnother = (port: number | undefined) =>
     ? runIt
     : `Start this project’s app on another port than ${port} so I can open it.`
 const repairIt = "The app didn’t start. Look at its log and get it running."
+const endIt = "The app didn’t stop. End it, then start it again so I can open it."
 
 const newestFirst = (services: Services) =>
   services
@@ -73,50 +72,61 @@ export function pressOf(
   if (trouble?.why === "failed" || trouble?.why === "no_page")
     return { does: "ask", words: repairIt }
   const apps = newestFirst(services)
+  if (trouble?.why === "port_taken") {
+    const app = apps.find(({ serviceId }) => serviceId === trouble.serviceId)
+    return { does: "ask", words: runAnother(app?.port) }
+  }
   const coming = apps.find(comesUp)
   if (coming) return { does: "wait", service: coming }
-  return apps[0] ? { does: "start", service: apps[0] } : { does: "ask", words: runIt }
+  const [last] = apps
+  if (last === undefined) return { does: "ask", words: runIt }
+  return last.state === "still_running"
+    ? { does: "ask", words: endIt }
+    : { does: "start", service: last }
 }
 
 export function newsOf(
   wait: AppWait,
   { services, acts, refused }: Pick<ServiceList, "services" | "acts" | "refused">,
 ): AppNews {
-  if (wait.for === "agent") return { is: "waiting" }
   const { serviceId, after } = wait
+  if (services === undefined) return { is: "waiting" }
   if (Object.hasOwn(acts, serviceId)) return { is: "waiting" }
-  const service = services?.find((each) => each.serviceId === serviceId)
+  const service = services.find((each) => each.serviceId === serviceId)
   if (service === undefined) return { is: "trouble", trouble: { why: "gone" } }
-  const { run } = service
+  const { run, state } = service
   const page = run > after ? pageOf(service) : undefined
   if (page !== undefined) return { is: "open", page }
   if (run > after && !isOver(service)) return { is: "waiting" }
   const why = Object.hasOwn(refused, serviceId) ? refused[serviceId]?.why : undefined
-  if (why === "port_taken") return { is: "taken", words: runAnother(service.port) }
-  if (why !== undefined) return { is: "trouble", trouble: { why, serviceId, run } }
+  if (why !== undefined) return { is: "trouble", trouble: { why, serviceId, run, state } }
   return run > after
     ? { is: "trouble", trouble: { why: "failed", serviceId, run } }
     : { is: "waiting" }
 }
 
 export function noAnswer(
-  wait: AppWait,
+  { serviceId }: AppWait,
   services: Services | undefined,
-): AppTrouble | null {
-  if (wait.for === "agent") return null
-  const { serviceId } = wait
+): AppTrouble {
   const run = services?.find((each) => each.serviceId === serviceId)?.run
   return { why: "no_page", serviceId, ...(run === undefined ? {} : { run }) }
 }
 
-export function isStillTrue({ serviceId, run }: AppTrouble, services: Services): boolean {
+export function isStillTrue(
+  { serviceId, run, state }: AppTrouble,
+  services: Services,
+): boolean {
   if (openPage(services) !== undefined) return false
   const service = services.find((each) => each.serviceId === serviceId)
-  return service === undefined || service.run === run
+  return (
+    service === undefined ||
+    (service.run === run && (state === undefined || service.state === state))
+  )
 }
 
 export const mayOpenOver = (wait: AppWait, preview: string | null) =>
-  wait.for === "run" && (preview === null || preview === wait.beside)
+  preview === null || preview === wait.beside
 
 export function troubleWords({ why }: AppTrouble): string {
   switch (why) {

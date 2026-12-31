@@ -1,100 +1,116 @@
 ------------------------------- MODULE RunApp -------------------------------
 EXTENDS Naturals
 
-VARIABLES app, run, told, toldRun, wait, from, trouble, shown, presses, did, other, lost, unread
+VARIABLES app, run, told, toldRun, waits, from, trouble, wrong, shown, presses, did, other, lost, mail
 
-vars == <<app, run, told, toldRun, wait, from, trouble, shown, presses, did, other, lost, unread>>
 server == <<app, run>>
 seen == <<told, toldRun>>
+card == <<waits, from, trouble, wrong>>
+vars == <<server, seen, card, shown, presses, did, other, lost, mail>>
 
-Apps == {"none", "over", "starting", "answering"}
+Apps == {"none", "over", "starting", "answering", "stopping", "stuck"}
 More == IF did < 3 THEN did + 1 ELSE did
 
 TypeOK ==
     /\ app \in Apps /\ told \in Apps
-    /\ run \in 0..2 /\ toldRun \in 0..2 /\ from \in 0..2
-    /\ wait \in {"none", "run", "agent"} /\ trouble \in BOOLEAN /\ shown \in BOOLEAN
-    /\ presses \in 0..2 /\ did \in 0..3 /\ unread \in 0..2
+    /\ run \in 0..2 /\ toldRun \in 0..2 /\ from \in 0..2 /\ wrong \in 0..2
+    /\ waits \in BOOLEAN /\ trouble \in {"none", "broken", "stopping"} /\ shown \in BOOLEAN
+    /\ presses \in 0..2 /\ did \in 0..3 /\ mail \in 0..2
     /\ other \in BOOLEAN /\ lost \in BOOLEAN
 
 Init ==
     /\ app \in {"none", "over"} /\ run = 1 /\ told = app /\ toldRun = 1
-    /\ wait = "none" /\ from = 0 /\ trouble = FALSE /\ shown = TRUE
-    /\ presses = 0 /\ did = 0 /\ unread = 0 /\ other = FALSE /\ lost = FALSE
+    /\ waits = FALSE /\ from = 0 /\ trouble = "none" /\ wrong = 0 /\ shown = TRUE
+    /\ presses = 0 /\ did = 0 /\ mail = 0 /\ other = FALSE /\ lost = FALSE
 
 Look ==
     /\ shown /\ told' = app /\ toldRun' = run
-    /\ UNCHANGED <<server, wait, from, trouble, shown, presses, did, other, lost, unread>>
+    /\ UNCHANGED <<server, card, shown, presses, did, other, lost, mail>>
 Starts ==
     /\ app \in {"none", "over"} /\ run < 2
     /\ app' = "starting" /\ run' = run + 1
-    /\ UNCHANGED <<seen, wait, from, trouble, shown, presses, did, other, lost, unread>>
+    /\ UNCHANGED <<seen, card, shown, presses, did, other, lost, mail>>
 Changes ==
-    /\ app \in {"starting", "answering"} /\ app' \in {"answering", "over"}
-    /\ UNCHANGED <<run, seen, wait, from, trouble, shown, presses, did, other, lost, unread>>
+    /\ \/ app = "starting" /\ app' \in {"answering", "over", "stopping"}
+       \/ app = "answering" /\ app' \in {"over", "stopping"}
+       \/ app = "stopping" /\ app' \in {"over", "stuck"}
+       \/ app = "stuck" /\ app' = "over"
+    /\ UNCHANGED <<run, seen, card, shown, presses, did, other, lost, mail>>
 
-Asks == did' = More /\ unread' = unread + 1 /\ wait' = "agent"
+Ends == waits' = FALSE /\ from' = 0 /\ other' = FALSE
+Asks == did' = More /\ mail' = mail + 1
 
 PressOpen ==
     /\ told = "answering" /\ did' = More
-    /\ UNCHANGED <<server, wait, from, unread>>
+    /\ UNCHANGED <<server, waits, from, mail>>
 PressWait ==
-    /\ told = "starting" /\ ~trouble
-    /\ wait' = "run" /\ from' = toldRun - 1
-    /\ UNCHANGED <<server, did, unread>>
+    /\ told = "starting" /\ trouble # "broken"
+    /\ waits' = TRUE /\ from' = toldRun - 1
+    /\ UNCHANGED <<server, did, mail>>
 PressStart ==
-    /\ told = "over" /\ ~trouble /\ run < 2
-    /\ wait' = "run" /\ from' = toldRun
-    /\ IF app = "over" THEN app' = "starting" /\ run' = run + 1 ELSE UNCHANGED server
-    /\ UNCHANGED <<did, unread>>
+    /\ told \in {"over", "stopping"} /\ trouble # "broken"
+    /\ waits' = TRUE /\ from' = toldRun
+    /\ IF app = "over" /\ run < 2 THEN app' = "starting" /\ run' = run + 1 ELSE UNCHANGED server
+    /\ UNCHANGED <<did, mail>>
 PressAsk ==
-    /\ told = "none" \/ (told \in {"over", "starting"} /\ trouble)
-    /\ Asks /\ UNCHANGED <<server, from>>
+    /\ told \in {"none", "stuck"} \/ (told # "answering" /\ trouble = "broken")
+    /\ mail = 0
+    /\ Asks /\ UNCHANGED <<server, waits, from>>
 Press ==
-    /\ shown /\ wait = "none" /\ presses < 2
-    /\ presses' = presses + 1 /\ trouble' = FALSE /\ other' = FALSE
+    /\ shown /\ ~waits /\ presses < 2
+    /\ presses' = presses + 1 /\ trouble' = "none" /\ wrong' = 0 /\ other' = FALSE
     /\ PressOpen \/ PressWait \/ PressStart \/ PressAsk
     /\ UNCHANGED <<seen, shown, lost>>
 
 OtherPage ==
-    /\ shown /\ wait = "run" /\ other' = TRUE
-    /\ UNCHANGED <<server, seen, wait, from, trouble, shown, presses, did, lost, unread>>
+    /\ shown /\ waits /\ other' = ~other
+    /\ UNCHANGED <<server, seen, card, shown, presses, did, lost, mail>>
 Opens ==
-    /\ shown /\ wait = "run" /\ toldRun > from /\ told = "answering"
-    /\ wait' = "none" /\ did' = (IF other THEN did ELSE More)
+    /\ shown /\ waits /\ toldRun > from /\ told = "answering"
+    /\ Ends /\ did' = (IF other THEN did ELSE More)
     /\ lost' = (lost \/ (other /\ did' # did))
-    /\ UNCHANGED <<server, seen, from, trouble, shown, presses, other, unread>>
+    /\ UNCHANGED <<server, seen, trouble, wrong, shown, presses, mail>>
 Fails ==
-    /\ shown /\ wait = "run" /\ wait' = "none" /\ trouble' = TRUE
-    /\ UNCHANGED <<server, seen, from, shown, presses, did, other, lost, unread>>
+    /\ shown /\ waits /\ Ends /\ trouble' = "broken" /\ wrong' = toldRun
+    /\ UNCHANGED <<server, seen, shown, presses, did, lost, mail>>
+IsStopping ==
+    /\ shown /\ waits /\ told = "stopping"
+    /\ Ends /\ trouble' = "stopping" /\ wrong' = toldRun
+    /\ UNCHANGED <<server, seen, shown, presses, did, lost, mail>>
 PortIsTaken ==
-    /\ shown /\ wait = "run" /\ (toldRun = from \/ told = "over") /\ Asks
-    /\ UNCHANGED <<server, seen, from, trouble, shown, presses, other, lost>>
-TurnsOutWell ==
-    /\ shown /\ trouble /\ told = "answering" /\ trouble' = FALSE
-    /\ UNCHANGED <<server, seen, wait, from, shown, presses, did, other, lost, unread>>
-AgentIsSilent ==
-    /\ shown /\ wait = "agent" /\ wait' = "none" /\ unread' = 0
-    /\ UNCHANGED <<server, seen, from, trouble, shown, presses, did, other, lost>>
+    /\ shown /\ waits /\ (toldRun = from \/ told = "over") /\ mail = 0
+    /\ Asks /\ Ends
+    /\ UNCHANGED <<server, seen, trouble, wrong, shown, presses, lost>>
+IsOver ==
+    /\ shown /\ trouble # "none"
+    /\ \/ told = "answering"
+       \/ toldRun # wrong
+       \/ trouble = "stopping" /\ told # "stopping"
+    /\ trouble' = "none" /\ wrong' = 0
+    /\ UNCHANGED <<server, seen, waits, from, shown, presses, did, other, lost, mail>>
 
+Gone == shown' = FALSE /\ Ends /\ trouble' = "none" /\ wrong' = 0
 Leaves ==
-    /\ shown /\ shown' = FALSE /\ wait' = "none" /\ trouble' = FALSE /\ unread' = 0
-    /\ UNCHANGED <<server, seen, from, presses, did, other, lost>>
+    /\ shown /\ Gone
+    /\ UNCHANGED <<server, seen, presses, did, lost, mail>>
+Arrives ==
+    /\ mail > 0 /\ mail' = mail - 1 /\ Gone
+    /\ UNCHANGED <<server, seen, presses, did, lost>>
+IsNotSent ==
+    /\ mail > 0 /\ mail' = mail - 1
+    /\ UNCHANGED <<server, seen, card, shown, presses, did, other, lost>>
 Returns ==
     /\ ~shown /\ shown' = TRUE /\ told' = app /\ toldRun' = run
-    /\ UNCHANGED <<server, wait, from, trouble, presses, did, other, lost, unread>>
+    /\ UNCHANGED <<server, card, presses, did, other, lost, mail>>
 
 Next ==
-    \/ Look \/ Starts \/ Changes \/ Press \/ OtherPage \/ Opens \/ Fails \/ PortIsTaken
-    \/ TurnsOutWell \/ AgentIsSilent \/ Leaves \/ Returns
+    \/ Look \/ Starts \/ Changes \/ Press \/ OtherPage \/ Opens \/ Fails \/ IsStopping
+    \/ PortIsTaken \/ IsOver \/ Leaves \/ Arrives \/ IsNotSent \/ Returns
 Spec == Init /\ [][Next]_vars
 
 OnePressOneThing == did <= presses
-AsksOnce == unread <= 1
-WaitsForItsPress == /\ wait # "none" => shown
-                    /\ wait = "run" => did < presses
+AsksOnce == mail <= 1
+WaitsForItsPress == waits => shown /\ presses > 0
 KeepsOtherPages == ~lost
-AlwaysAWayOn ==
-    shown /\ presses < 2 =>
-        ENABLED Press \/ ENABLED Fails \/ ENABLED AgentIsSilent \/ (told = "over" /\ run = 2)
+AlwaysAWayOn == shown /\ presses < 2 => ENABLED Press \/ waits \/ mail > 0
 =============================================================================

@@ -17,7 +17,11 @@ import { useServices } from "../../../services/ui/use-services"
 import { sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { previewLink } from "../../adapters/store/link-commands"
-import { selectLinkPreview, selectTranscript } from "../../adapters/store/selectors"
+import {
+  selectIsAsking,
+  selectLinkPreview,
+  selectTranscript,
+} from "../../adapters/store/selectors"
 import { servicesAt } from "../../model/companion"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 
@@ -46,6 +50,7 @@ function RunAppButton({
   const at = useWorkspaceSelector((state) =>
     servicesAt(selectTranscript(state, sessionId)?.companions),
   )
+  const isAsking = useWorkspaceSelector((state) => selectIsAsking(state, sessionId))
   const beside = useWorkspaceSelector(selectLinkPreview)?.id ?? null
   const { list, act } = useServices({ source, sessionId, at })
   const { wait, trouble } = app
@@ -63,27 +68,29 @@ function RunAppButton({
     else window.open(page, "_blank", "noreferrer")
   }
   const ask = async (words: string) => {
-    setApp({ wait: { for: "agent" }, trouble: null })
+    setApp(notRunning)
     const outcome = await dispatch(
       sendMessage({ sessionId, text: words, initiator: "person" }),
     )
-    if (!isHere.current || outcome === "sent" || outcome === "waiting") return
-    setApp(
-      outcome === "not-asked"
-        ? { wait: null, trouble: { why: "unanswered" } }
-        : notRunning,
-    )
+    if (isHere.current && outcome === "not-asked")
+      setApp({ wait: null, trouble: { why: "unanswered" } })
   }
   const waitFor = ({ serviceId }: Service, after: number) =>
-    setApp({ wait: { for: "run", serviceId, after, beside }, trouble: null })
+    setApp({ wait: { serviceId, after, beside }, trouble: null })
   useEffect(() => {
     if (wait === null) return
     const news = newsOf(wait, list)
     if (news.is === "waiting") return
-    if (news.is === "taken") return void ask(news.words)
-    setApp({ wait: null, trouble: news.is === "trouble" ? news.trouble : null })
-    if (news.is === "open" && pagesOpenHere() && mayOpenOver(wait, beside))
-      open(news.page)
+    if (news.is === "open") {
+      setApp(notRunning)
+      if (pagesOpenHere() && mayOpenOver(wait, beside)) open(news.page)
+      return
+    }
+    const { trouble } = news
+    const next = pressOf(services ?? [], { trouble })
+    if (trouble.why === "port_taken" && next.does === "ask" && !isAsking)
+      return void ask(next.words)
+    setApp({ wait: null, trouble })
   })
   useEffect(() => {
     if (trouble && services && !isStillTrue(trouble, services)) setApp(notRunning)
@@ -100,8 +107,10 @@ function RunAppButton({
   }, [wait, setApp])
   if (services === undefined) return null
   const press = pressOf(services, app)
+  const asks = press.does === "ask" && isAsking
+  const isHeld = wait !== null || asks
   const onPress = () => {
-    if (wait !== null) return
+    if (isHeld) return
     switch (press.does) {
       case "open":
         setApp(notRunning)
@@ -119,17 +128,17 @@ function RunAppButton({
     <Button
       variant="tinted"
       size="30"
-      aria-disabled={wait !== null}
-      data-run-app={wait === null ? press.does : "waits"}
+      aria-disabled={isHeld}
+      data-run-app={isHeld ? "waits" : press.does}
       onClick={onPress}
     >
       {wait !== null
-        ? wait.for === "run"
-          ? "Starting…"
-          : "Asking…"
-        : press.does === "open"
-          ? "Open app"
-          : "Run app"}
+        ? "Starting…"
+        : asks
+          ? "Asking…"
+          : press.does === "open"
+            ? "Open app"
+            : "Run app"}
     </Button>
   )
 }

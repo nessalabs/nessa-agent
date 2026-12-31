@@ -1,3 +1,4 @@
+import { isUnconfirmed } from "../../model/kept-draft"
 import { baseChoiceOf, baseIsOpen } from "../../application/usecases/chat-base"
 import {
   cardOpenOn,
@@ -411,6 +412,11 @@ export const selectConfirmedAsk = (state: Root, sessionId: string): boolean =>
 
 export const selectSending = (state: Root, sessionId: string): boolean =>
   selectOutbox(state, sessionId).some((message) => message.delivery?.state === "sending")
+
+export const selectIsAsking = (state: Root, sessionId: string): boolean =>
+  selectOutbox(state, sessionId).some(
+    (message) => message.delivery?.state !== "failed" || isUnconfirmed(message),
+  )
 
 export const selectAnswer = (
   state: Root,

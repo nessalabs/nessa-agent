@@ -307,8 +307,11 @@ fn spec_services_006_an_earlier_record_names_only_what_is_known() {
         let mut ids: Vec<_> = all.iter().map(|service| service.id.as_str()).collect();
         ids.sort_unstable();
         assert_eq!(ids, kept);
-        let began = UNIX_EPOCH + Duration::from_millis(1);
-        assert!(all.iter().all(|service| service.started_at == began));
+        for (id, at) in kept.into_iter().zip([5, 3]) {
+            let began = UNIX_EPOCH + Duration::from_millis(at);
+            let service = all.iter().find(|service| service.id.as_str() == id);
+            assert_eq!(service.unwrap().started_at, began);
+        }
     });
     let known: Vec<_> = journal(root.path()).into_iter().map(|(id, _)| id).collect();
     let [one, other] = kept.map(|id| Some(id.to_owned()));

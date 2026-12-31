@@ -2,7 +2,7 @@
 import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
 import { notRunning, troubleWords } from "../../../services/model/run-app"
@@ -18,7 +18,10 @@ import { selectLinkPreview } from "../../adapters/store/selectors"
 import { fakeSource, testStore } from "../../testing"
 import { RunApp } from "./run-app"
 
-vi.mock("../link-preview/use-link-clicks", () => ({ pagesOpenHere: () => true }))
+const desktop = vi.hoisted(() => ({ opensPages: true }))
+vi.mock("../link-preview/use-link-clicks", () => ({
+  pagesOpenHere: () => desktop.opensPages,
+}))
 
 const sessionId = "c"
 const shop: Service = {
@@ -90,16 +93,19 @@ async function shown(services: readonly Service[] | null) {
   await loading
   stopFollowing = store.dispatch(followWorkspace())
   store.dispatch(openSession({ sessionId }))
-  await act(async () => {
-    root.render(
-      <Provider store={store}>
-        <ServicesContext.Provider value={source}>
-          <Card />
-        </ServicesContext.Provider>
-      </Provider>,
-    )
-  })
-  await later(0)
+  const again = async () => {
+    await act(async () => {
+      root.render(
+        <Provider store={store}>
+          <ServicesContext.Provider value={source}>
+            <Card />
+          </ServicesContext.Provider>
+        </Provider>,
+      )
+    })
+    await later(0)
+  }
+  await again()
   const sent = () =>
     (store.getState().workspace.outbox[sessionId] ?? []).flatMap(({ parts }) =>
       parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])),
@@ -117,7 +123,14 @@ async function shown(services: readonly Service[] | null) {
     await later(0)
   }
   const opens = (url: string) => act(async () => store.dispatch(previewLink({ url })))
-  return { here, sent, becomes, opens, page: () => selectLinkPreview(store.getState()) }
+  return {
+    here,
+    sent,
+    again,
+    becomes,
+    opens,
+    page: () => selectLinkPreview(store.getState()),
+  }
 }
 
 const button = () => host.querySelector("button")
@@ -174,7 +187,7 @@ it("[RUNAPP-002|test|waits-for-one-that-starts] opens it without starting anothe
 })
 
 it("[RUNAPP-002|test|asks-the-agent][RUNAPP-002|test|one-message-for-two-presses] sends one message to the chat", async () => {
-  const { here, sent, page } = await shown([])
+  const { here, sent, page, again } = await shown([])
   await press()
   await press()
   await later(0)
@@ -182,7 +195,11 @@ it("[RUNAPP-002|test|asks-the-agent][RUNAPP-002|test|one-message-for-two-presses
   expect(button()?.textContent).toBe("Asking…")
   expect([here.started, page()]).toEqual([[], null])
   await later(60_000)
-  expect([button()?.textContent, words()]).toEqual(["Run app", ""])
+  await act(async () => root.render(null))
+  await again()
+  await press()
+  expect(sent()).toHaveLength(1)
+  expect([button()?.textContent, waits()]).toEqual(["Asking…", true])
 })
 
 it("[RUNAPP-003|test|its-port-is-taken] asks for another port at once", async () => {
@@ -220,13 +237,22 @@ it("[RUNAPP-003|test|no-answer-in-a-minute][RUNAPP-003|test|a-late-answer] stops
   expect([button()?.textContent, words(), page()]).toEqual(["Open app", "", null])
 })
 
-it("[RUNAPP-004|test|forgotten-when-the-card-goes] opens nothing later", async () => {
+it("[RUNAPP-002|test|in-a-browser] opens a tab only for a press", async () => {
+  desktop.opensPages = false
+  onTestFinished(() => void (desktop.opensPages = true))
+  const tab = vi.spyOn(window, "open").mockReturnValue(null)
+  onTestFinished(() => tab.mockRestore())
   const { page, becomes } = await shown([shop])
   await press()
-  await act(async () => root.render(null))
   await becomes({ run: 2, state: "answering" })
-  await later(5_000)
-  expect(page()).toBeNull()
+  expect([button()?.textContent, waits(), page()]).toEqual(["Open app", false, null])
+  expect(tab).not.toHaveBeenCalled()
+  await press()
+  expect(tab).toHaveBeenCalledExactlyOnceWith(
+    "http://localhost:3000/",
+    "_blank",
+    "noreferrer",
+  )
 })
 
 it("[RUNAPP-004|test|another-page-opened-since] leaves it there", async () => {

@@ -22,7 +22,7 @@ const shop: Service = {
   startedAtMs: 1,
 }
 const worker: Service = { ...shop, serviceId: "worker", port: undefined }
-const pressed = { for: "run", serviceId: "shop", after: 1, beside: null } as const
+const pressed = { serviceId: "shop", after: 1, beside: null } as const
 
 const list = (service: Service, why?: ServiceRefusal) => ({
   ...newServiceList,
@@ -79,16 +79,16 @@ it("[RUNAPP-002|unit|asks-the-agent] asks when none has a page", () => {
   const words = "Start this project’s app so I can open it."
   for (const services of [[], [worker]])
     expect(pressOf(services, notRunning)).toEqual({ does: "ask", words })
-  expect(newsOf({ for: "agent" }, list(shop)).is).toBe("waiting")
 })
 
 it("[RUNAPP-003|unit|its-port-is-taken] asks for another port", () => {
-  const taken = {
-    is: "taken",
+  const news = newsOf(pressed, list(shop, "port_taken"))
+  if (news.is !== "trouble") throw new Error("nothing is taken")
+  expect(news.trouble.why).toBe("port_taken")
+  expect(pressOf([shop, other], news)).toEqual({
+    does: "ask",
     words: "Start this project’s app on another port than 3000 so I can open it.",
-  }
-  expect(newsOf(pressed, list(shop, "port_taken"))).toEqual(taken)
-  expect(newsOf(pressed, list(next, "port_taken"))).toEqual(taken)
+  })
 })
 
 it("[RUNAPP-003|unit|did-not-start] says so, and asks to repair it next", () => {
@@ -109,7 +109,7 @@ it("[RUNAPP-003|unit|did-not-start] says so, and asks to repair it next", () => 
 it("[RUNAPP-003|unit|refused] says why, and starts it again next", () => {
   expect(newsOf(pressed, list(shop, "too_many"))).toEqual({
     is: "trouble",
-    trouble: { why: "too_many", serviceId: "shop", run: 1 },
+    trouble: { why: "too_many", serviceId: "shop", run: 1, state: "stopped" },
   })
   expect(newsOf(pressed, { ...list(shop), services: [] })).toEqual({
     is: "trouble",
@@ -122,12 +122,24 @@ it("[RUNAPP-003|unit|refused] says why, and starts it again next", () => {
 it("[RUNAPP-003|unit|a-late-answer] holds until it answers or is started again", () => {
   const late = noAnswer(pressed, [next])
   expect(late).toEqual({ why: "no_page", serviceId: "shop", run: 2 })
-  if (!late) throw new Error("nothing is late")
   expect(isStillTrue(late, [next])).toBe(true)
   expect(isStillTrue(late, [{ ...next, state: "answering" }])).toBe(false)
   expect(isStillTrue(late, [{ ...next, run: 3 }])).toBe(false)
   expect(isStillTrue({ why: "gone" }, [shop])).toBe(true)
-  expect(noAnswer({ for: "agent" }, [shop])).toBeNull()
+})
+
+it("[RUNAPP-003|unit|did-not-stop] says so while it stops, and asks when it can't", () => {
+  const stopping = { ...shop, state: "stopping" } as const
+  expect(pressOf([stopping], notRunning)).toEqual({ does: "start", service: stopping })
+  const news = newsOf(pressed, list(stopping, "stopping"))
+  if (news.is !== "trouble") throw new Error("nothing is refused")
+  expect(troubleWords(news.trouble)).toBe("It’s still stopping. Try again in a moment.")
+  expect(isStillTrue(news.trouble, [stopping])).toBe(true)
+  expect(isStillTrue(news.trouble, [shop])).toBe(false)
+  expect(pressOf([{ ...shop, state: "still_running" }], notRunning)).toEqual({
+    does: "ask",
+    words: "The app didn’t stop. End it, then start it again so I can open it.",
+  })
 })
 
 it("[RUNAPP-004|unit|an-older-run-does-not-count] waits for a newer run", () => {
