@@ -11,6 +11,7 @@ const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs",
   "crates/nessa-artifacts/src/infrastructure/files.rs",
   "crates/nessa-artifacts/src/infrastructure/sql/mod.rs",
+  "crates/nessa-away/src/infrastructure/worktrees/removed.rs",
   "crates/nessa-away/src/infrastructure/worktrees.rs",
   "crates/nessa-aws-setup/src/bin/fake_cloudformation.rs",
   "crates/nessa-aws-setup/src/infrastructure/aws_files.rs",
