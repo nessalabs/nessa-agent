@@ -23,12 +23,12 @@ const field: ScreenField = {
 function fakeClient() {
   const handlers = new Map<string, (event: never) => void>()
   const answers: unknown[] = []
-  const settles = vi.fn(() => true)
+  const settles = vi.fn((): boolean | Promise<boolean> => true)
   const client: ScreenClient = {
     window: {
       answerScreen: async (answer) => {
         answers.push(answer)
-        return { settled: settles() }
+        return { settled: await settles() }
       },
     },
     on(event: string, handler: (event: never) => void) {
@@ -457,4 +457,27 @@ it("[ONSCREEN-033|test|only-a-picture-it-got] a picture that comes too late for 
   gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
   expect(gateway.answers[2]).toMatchObject({ code: "look_first" })
+})
+
+it("[ONSCREEN-033|test|word-on-its-way] a card that comes before the gateway's word on its picture waits for that word", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const place = askedPlace(session, host(), card(), keep)
+  for (const [turn, isHandedOn, expected] of [
+    ["one", true, { outcome: "shown" }],
+    ["two", false, { outcome: "refused", code: "look_first" }],
+  ] as const) {
+    gateway.answers.length = 0
+    await place.open(turn, "chat")
+    let settle = (_: boolean) => {}
+    gateway.settles.mockReturnValueOnce(new Promise((done) => void (settle = done)))
+    gateway.ask(turn, { kind: "look" })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    gateway.ask(turn, { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+    await new Promise((done) => setTimeout(done, 0))
+    expect(gateway.answers).toHaveLength(1)
+    settle(isHandedOn)
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+    expect(gateway.answers[1]).toMatchObject(expected)
+  }
 })

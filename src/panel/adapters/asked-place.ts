@@ -79,7 +79,7 @@ interface Asked {
 
 interface Held extends Asked {
   readonly reach: PlaceScreen["reach"]
-  readonly isPictured: boolean
+  readonly hasPicture: Promise<boolean>
 }
 
 export type KeepPicture = (chat: string, picture: Blob) => Promise<ScreenPicture>
@@ -136,13 +136,19 @@ export function askedPlace(
     return ended.then((end) => clickTold(end, found)).finally(() => card.clickOver(click))
   }
 
-  function pictured(turn: string, isPictured: boolean): void {
+  function told(turn: string, receipt: Promise<WindowAnswerScreenResult>): void {
     const held = turns.get(turn)
-    if (held) turns.set(turn, { ...held, isPictured })
+    if (!held) return
+    const hasPicture = receipt.then(
+      ({ settled }) => settled || held.hasPicture,
+      () => held.hasPicture,
+    )
+    turns.set(turn, { ...held, hasPicture })
   }
 
-  async function looked(turn: string, { near, chat }: Held): Promise<Answer> {
-    pictured(turn, false)
+  async function looked(turn: string, held: Held): Promise<Answer> {
+    const { near, chat } = held
+    turns.set(turn, { ...held, hasPicture: Promise.resolve(false) })
     const seen = await host.look(turn, near)
     if (!turns.has(turn)) return { outcome: "refused", code: "over" }
     return { outcome: "looked", picture: await keepPicture(chat, seen) }
@@ -156,8 +162,9 @@ export function askedPlace(
     if (kind === "look") return looked(turn, held).catch(notPictured)
     if (kind === "show") {
       if (text === undefined) return { outcome: "unsure" }
-      if (!held.isPictured && (at || marks?.length))
+      if ((at || marks?.length) && !(await held.hasPicture))
         return { outcome: "refused", code: "look_first" }
+      if (!turns.has(turn)) return { outcome: "refused", code: "over" }
       const line = {
         text,
         ...(at ? { at } : {}),
@@ -202,9 +209,10 @@ export function askedPlace(
     }
     const asked = client.on("window.screenAsked", ({ commandId, turnId, action }) => {
       void answered(turnId, action)
-        .then(async (answer) => {
-          const { settled } = await client.window.answerScreen({ commandId, ...answer })
-          if (settled && answer.outcome === "looked") pictured(turnId, true)
+        .then((answer) => {
+          const receipt = client.window.answerScreen({ commandId, ...answer })
+          if (answer.outcome === "looked") told(turnId, receipt)
+          return receipt
         })
         .catch((error: unknown) =>
           console.warn("Ask: the agent was not told about the field", error),
@@ -230,15 +238,15 @@ export function askedPlace(
       if (!opened) return null
       const { app, near } = opened
       const reach = "point"
-      turns.set(turn, { app, near, chat, reach, isPictured: false })
+      turns.set(turn, { app, near, chat, reach, hasPicture: Promise.resolve(false) })
       return { app, reach }
     },
     async begin(
       ask: number,
       turn: string,
-      asked: Asked & { readonly isPictured: boolean },
+      { isPictured, ...asked }: Asked & { readonly isPictured: boolean },
     ): Promise<void> {
-      turns.set(turn, { ...asked, reach: "all" })
+      turns.set(turn, { ...asked, reach: "all", hasPicture: Promise.resolve(isPictured) })
       await host.begin(ask, turn).catch((error: unknown) => {
         console.warn("Ask: the field of an ask could not be kept", error)
       })
