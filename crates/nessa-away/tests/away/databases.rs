@@ -235,6 +235,7 @@ fn copied(path: &str) -> OwnDatabase {
         missing: None,
         set_back: None,
         is_on_a_server: false,
+        name_there: None,
     }
 }
 
@@ -244,6 +245,7 @@ fn missing(path: &str, why: WhyMissing) -> OwnDatabase {
         missing: Some(why),
         set_back: None,
         is_on_a_server: false,
+        name_there: None,
     }
 }
 

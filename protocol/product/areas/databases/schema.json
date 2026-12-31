@@ -240,13 +240,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4400,
-          "description": "The file, from the worktree's folder. Names it in databases.setBack."
+          "description": "The file, from the worktree's folder. Names it in databases.setBack. For a database on a server, its host, port and name in the project."
         },
         "source": {
           "type": "string",
           "minLength": 1,
           "maxLength": 4400,
           "description": "The file as Database.source names it, from the session's folder. Left out when it is outside that folder."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "For a database on a server of this computer: its name there as the session's worktree has it, also when there is no copy. Database.name says the same."
         },
         "missing": {
           "$ref": "#/$defs/DatabaseCopyMissing",

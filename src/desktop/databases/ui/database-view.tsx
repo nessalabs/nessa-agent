@@ -10,12 +10,15 @@ import { Question } from "../../ui/question"
 import {
   copyOf,
   goesOn,
+  isSaidMissing,
   isTable,
   lackingIn,
+  thereFor,
   wholeTable,
   type Database,
   type DatabaseCopy,
   type Filter,
+  type FoundHere,
   type Order,
   type Table,
 } from "../model/database"
@@ -27,6 +30,7 @@ import {
   filtersOf,
   filterWords,
   missingWords,
+  nameIn,
   refusalWords,
   rowTitle,
   rowsWords,
@@ -50,8 +54,10 @@ export function DatabaseView({
   isWorking: boolean
 }) {
   const { databases, open, lacks, tables, waiting, failed } = page
-  const lacking = databases ? lackingIn(databases) : []
   const own = databases && open ? copyOf(databases, open) : undefined
+  const lacking = databases ? lackingIn(databases).filter((copy) => copy !== own) : []
+  const madeMeanwhile = databases && lacks ? thereFor(databases, lacks) : undefined
+  const name = databases && open ? nameIn(databases, open) : open?.name
   const setBack = own?.canSetBack ? (
     <SetBack
       key={own.path}
@@ -64,11 +70,12 @@ export function DatabaseView({
   ) : null
   const again = { label: "Try again", press: () => did({ did: "again" }) }
   const hasMore = databases?.hasMore || databases?.copies?.hasMore || false
+  const listed =
+    databases?.items.filter((one) => !isSaidMissing(databases, one)).length ?? 0
   const choose =
-    databases &&
-    (databases.items.length + lacking.length > 1 || ((open || lacks) && hasMore)) ? (
+    databases && (listed + lacking.length > 1 || ((open || lacks) && hasMore)) ? (
       <DatabaseChoice
-        all={databases.items}
+        found={databases}
         lacking={lacking}
         hasMore={hasMore}
         open={open}
@@ -95,7 +102,12 @@ export function DatabaseView({
                   press: () => did({ did: "make_missing", copy: lacks }),
                   disabled: isWorking,
                 }
-              : { label: "Look again", press: again.press }
+              : {
+                  label: "Look again",
+                  press: madeMeanwhile
+                    ? () => did({ did: "pick_database", database: madeMeanwhile })
+                    : again.press,
+                }
           }
         />
       )
@@ -103,7 +115,7 @@ export function DatabaseView({
       return (
         <Says
           top={choose}
-          title={open ? `Can’t open ${open.name}` : "Can’t look for databases"}
+          title={open ? `Can’t open ${name}` : "Can’t look for databases"}
           words={refusalWords(failed)}
           act={again}
         />
@@ -132,7 +144,7 @@ export function DatabaseView({
       <Says
         top={choose}
         title="No tables"
-        words={failed ? refusalWords(failed) : `${open.name} is empty.`}
+        words={failed ? refusalWords(failed) : `${name} is empty.`}
         act={{ label: "Read again", press: again.press }}
         foot={setBack}
       />
@@ -144,11 +156,12 @@ export function DatabaseView({
       tables={tables.items}
       hasMoreTables={tables.hasMore}
       did={did}
+      isOwn={own !== undefined}
       setBack={setBack}
     >
       {choose ?? (
         <span className="database-name" title={addressOf(open)}>
-          {open.name}
+          {name}
         </span>
       )}
     </Tables>
@@ -256,7 +269,7 @@ function SetBack({
 const missingId = ({ path }: DatabaseCopy) => `missing:${path}`
 
 function DatabaseChoice({
-  all,
+  found,
   lacking,
   hasMore,
   open,
@@ -264,7 +277,7 @@ function DatabaseChoice({
   onPick,
   onPickMissing,
 }: {
-  all: readonly Database[]
+  found: FoundHere
   lacking: readonly DatabaseCopy[]
   hasMore: boolean
   open: Database | undefined
@@ -272,6 +285,7 @@ function DatabaseChoice({
   onPick: (database: Database) => void
   onPickMissing: (copy: DatabaseCopy) => void
 }) {
+  const all = found.items.filter((one) => one === open || !isSaidMissing(found, one))
   const here = all.filter(({ isHere }) => isHere)
   const sorted = [...here, ...all.filter(({ isHere }) => !isHere)]
   return (
@@ -283,7 +297,7 @@ function DatabaseChoice({
       options={[
         ...sorted.map((database) => ({
           id: database.source,
-          label: databaseLabel(database, all),
+          label: databaseLabel(database, found),
           disabled: !database.isHere,
           section: database.isHere ? "On this computer" : "On another computer",
         })),
@@ -312,6 +326,7 @@ function Tables({
   tables,
   hasMoreTables,
   did,
+  isOwn,
   setBack,
   children,
 }: {
@@ -320,6 +335,7 @@ function Tables({
   tables: readonly Table[]
   hasMoreTables: boolean
   did: (event: Did) => void
+  isOwn: boolean
   setBack: ReactNode
   children: ReactNode
 }) {
@@ -509,10 +525,15 @@ function Tables({
               </Button>
             ) : null}
             {setBack ?? (
-              <span className="database-foot-place">
-                {open.engine === "postgres"
-                  ? "Shared by the project’s chats"
-                  : open.source}
+              <span
+                className="database-foot-place"
+                title={open.engine === "postgres" ? open.name : undefined}
+              >
+                {open.engine === "sqlite"
+                  ? open.source
+                  : isOwn
+                    ? "This chat’s own copy"
+                    : "Shared by the project’s chats"}
               </span>
             )}
           </footer>

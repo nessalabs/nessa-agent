@@ -34,6 +34,8 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
   Required scenarios: on-record, a-copy-that-stays
 - **SERVERDATA-006** [eval]: Two chats each change a row of the project's Postgres database, and neither sees the other's change. The project's stays as it was.
   Required scenarios: two-chats-side-by-side
+- **SERVERDATA-007**: The Database page shows a chat's own copy by the project's name and says that it is the chat's own. For one without a copy it says why, and tries to open it only when the person looks again. A database on another computer is no missing copy there.
+  Required scenarios: own-on-the-page, another-server-is-not-it, no-copy-on-the-page, made-by-the-chat-there, a-shared-one-is-no-problem
 
 ## Decisions
 

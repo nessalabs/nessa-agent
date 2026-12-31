@@ -31,10 +31,18 @@ export default story(
       )
       assert.equal(statusIn(folder), "new")
       assert.equal(names().length, 3)
-      const { copies } = await client.databases.list({ sessionId: chats[0]!.sessionId })
+      const { copies, items } = await client.databases.list({
+        sessionId: chats[0]!.sessionId,
+      })
       assert.equal(copies?.items.length, 1)
       assert.match(copies.items[0]!.path, new RegExp(`/${database}$`))
       assert.equal(copies.items[0]!.missing, undefined)
+      const named = copies.items[0]!.name
+      assert.ok(named !== undefined && named !== database && names().includes(named))
+      assert.deepEqual(
+        items.map(({ name }) => name),
+        [named],
+      )
     } finally {
       orders.remove()
     }

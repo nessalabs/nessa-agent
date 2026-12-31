@@ -349,7 +349,10 @@ async fn spec_serverdata_003_a_committed_file_that_names_one() {
         (files[0].to_owned(), Some(WhyMissing::Address)),
         ("localhost:5432/shop".to_owned(), None),
     ];
-    let found = shop.setting.databases().found.into_iter();
+    let found = shop.setting.databases().found;
+    let names: Vec<_> = found.iter().map(|one| one.name_there.clone()).collect();
+    assert_eq!(names, [None, shop.servers.names().pop()]);
+    let found = found.into_iter();
     let found: Vec<_> = found.map(|one| (one.path, one.missing)).collect();
     assert_eq!(found, expected);
 }

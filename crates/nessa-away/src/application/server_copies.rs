@@ -82,10 +82,10 @@ impl ServerCopies {
             };
             let failure = missing.map(WhyMissing::word);
             self.note(&copy.chat, action, ("none", &after), cause, failure, who)?;
-            found.push(on_a_server(database, missing));
+            found.push(on_a_server(database, missing, Some(name)));
         }
         let shared = shared.into_keys();
-        found.extend(shared.map(|database| on_a_server(database, Some(WhyMissing::Shared))));
+        found.extend(shared.map(|database| on_a_server(database, Some(WhyMissing::Shared), None)));
         Ok((found, is_all))
     }
 
@@ -219,11 +219,16 @@ fn said(one: &FoundServer) -> String {
     format!("{}:{}/{}", one.host, one.port, one.name)
 }
 
-fn on_a_server(path: String, missing: Option<WhyMissing>) -> OwnDatabase {
+fn on_a_server(
+    path: String,
+    missing: Option<WhyMissing>,
+    name_there: Option<String>,
+) -> OwnDatabase {
     OwnDatabase {
         path,
         missing,
         set_back: None,
         is_on_a_server: true,
+        name_there,
     }
 }

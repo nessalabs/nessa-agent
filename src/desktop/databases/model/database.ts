@@ -45,6 +45,7 @@ export type WhyMissing =
 export interface DatabaseCopy {
   readonly path: string
   readonly source?: string
+  readonly name?: string
   readonly missing?: WhyMissing
   readonly canSetBack: boolean
 }
@@ -112,13 +113,24 @@ export type DatabaseRefusal =
   | "no_room"
   | "not_ignored"
 
-export const copyOf = (
-  { copies }: FoundHere,
-  open: Database,
-): DatabaseCopy | undefined =>
-  open.engine === "sqlite"
-    ? copies?.items.find(({ source }) => source === open.source)
-    : undefined
+const USUAL_PORT = 5432
+
+const portIn = (path: string) => Number(/:(\d+)\/[^/]*$/.exec(path)?.[1])
+
+export const copyOf = ({ copies }: FoundHere, open: Database): DatabaseCopy | undefined =>
+  copies?.items.find(({ source, name, path }) =>
+    open.engine === "sqlite"
+      ? source === open.source
+      : name === open.name && portIn(path) === (open.port ?? USUAL_PORT),
+  )
+
+export const isSaidMissing = (found: FoundHere, database: Database) =>
+  database.engine === "postgres" && copyOf(found, database)?.missing !== undefined
+
+export const thereFor = (found: FoundHere, copy: DatabaseCopy): Database | undefined =>
+  found.items.find(
+    (one) => one.engine === "postgres" && copyOf(found, one)?.path === copy.path,
+  )
 
 export const lackingIn = ({
   items,
@@ -127,6 +139,7 @@ export const lackingIn = ({
 }: FoundHere): readonly DatabaseCopy[] =>
   (copies?.items ?? []).filter(
     ({ missing, source }) =>
+      missing !== "shared" &&
       !items.some((one) => one.source === source) &&
       (missing !== undefined || (source !== undefined && !hasMore)),
   )

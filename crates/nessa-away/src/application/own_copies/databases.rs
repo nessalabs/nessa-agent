@@ -302,6 +302,7 @@ impl OwnCopies {
                 missing,
                 set_back: None,
                 is_on_a_server: false,
+                name_there: None,
             }
         });
         let found: Vec<_> = futures_util::stream::iter(copied)

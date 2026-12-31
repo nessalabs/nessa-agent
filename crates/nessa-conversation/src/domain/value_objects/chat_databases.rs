@@ -31,6 +31,7 @@ pub struct ChatDatabase {
     pub can_be_set_back: bool,
     pub set_back: Option<DatabaseSetBack>,
     pub is_on_a_server: bool,
+    pub name_there: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

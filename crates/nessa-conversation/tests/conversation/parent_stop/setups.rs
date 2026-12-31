@@ -114,6 +114,7 @@ async fn spec_wtsetup_003_the_agent_is_told() {
 fn database(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
     ChatDatabase {
         is_on_a_server: false,
+        name_there: None,
         path: path.into(),
         source: None,
         missing,

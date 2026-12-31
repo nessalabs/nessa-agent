@@ -127,10 +127,12 @@ export type DatabaseCopyMissing =
   (typeof DatabaseCopyMissing)[keyof typeof DatabaseCopyMissing]
 /** How one of the project's databases stands in the session's own worktree. */
 export interface DatabaseCopy {
-  /** The file, from the worktree's folder. Names it in databases.setBack. */
+  /** The file, from the worktree's folder. Names it in databases.setBack. For a database on a server, its host, port and name in the project. */
   path: string
   /** The file as Database.source names it, from the session's folder. Left out when it is outside that folder. */
   source?: string
+  /** For a database on a server of this computer: its name there as the session's worktree has it, also when there is no copy. Database.name says the same. */
+  name?: string
   /** Why there is no copy. Left out when there is one. */
   missing?: DatabaseCopyMissing
   /** Whether it can be set back to what the project has, or tried again when it is missing. */

@@ -13,6 +13,7 @@ pub struct OwnDatabase {
     pub missing: Option<WhyMissing>,
     pub set_back: Option<SetBack>,
     pub is_on_a_server: bool,
+    pub name_there: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

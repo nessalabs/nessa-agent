@@ -189,6 +189,8 @@ struct StoredDatabase {
     set_back: Option<StoredSetBack>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     is_on_a_server: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name_there: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -221,6 +223,7 @@ impl From<OwnDatabases> for StoredDatabases {
         let stored = |database: OwnDatabase| StoredDatabase {
             path: database.path,
             is_on_a_server: database.is_on_a_server,
+            name_there: database.name_there.clone(),
             set_back: database.set_back.map(|back| StoredSetBack {
                 times: back.times,
                 is_over: back.is_over,
@@ -253,6 +256,7 @@ impl From<StoredDatabases> for OwnDatabases {
         let kept = |stored: StoredDatabase| OwnDatabase {
             path: stored.path,
             is_on_a_server: stored.is_on_a_server,
+            name_there: stored.name_there,
             set_back: stored.set_back.map(|back| SetBack {
                 times: back.times,
                 is_over: back.is_over,

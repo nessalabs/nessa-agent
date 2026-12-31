@@ -3,6 +3,7 @@ use super::{ChatDatabase, ChatDatabases, DatabaseSetBack, MissingDatabase};
 fn one(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
     ChatDatabase {
         is_on_a_server: false,
+        name_there: None,
         path: path.into(),
         source: None,
         missing,
@@ -107,6 +108,7 @@ fn spec_owndata_003_nothing_after_something() {
 fn spec_serverdata_003_shared_is_said() {
     let on_a_server = |path: &str, missing| ChatDatabase {
         is_on_a_server: true,
+        name_there: None,
         ..one(path, missing)
     };
     let own = on_a_server("localhost:5432/shop", None);

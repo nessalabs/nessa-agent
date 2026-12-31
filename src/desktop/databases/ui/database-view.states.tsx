@@ -141,6 +141,26 @@ export const OwnCopy = from(sampleDatabases([file], [orders, ...rest], [own, big
 export const SetBackAsked = pressing(OwnCopy, SET_BACK)
 export const NoCopy = from(sampleDatabases([], sampleTables, [used]))
 export const NoCopyOfOne = from(sampleDatabases([], sampleTables, [big, used]))
+const onServer = {
+  ...sampleDatabase,
+  name: `${sampleDatabase.name}_nessa_kqzvtwpdxa`,
+}
+const ownOnServer = {
+  path: `localhost:${sampleDatabase.port ?? 5432}/${sampleDatabase.name}`,
+  name: onServer.name,
+  canSetBack: false,
+} as const
+const shared = {
+  path: `${away.host}:5432/${away.name}`,
+  missing: "shared",
+  canSetBack: false,
+} as const
+export const OwnCopyOnServer = from(
+  sampleDatabases([onServer, away], [orders, ...rest], [ownOnServer, shared]),
+)
+export const NoCopyOnServer = from(
+  sampleDatabases([onServer], sampleTables, [{ ...ownOnServer, missing: "not_allowed" }]),
+)
 const locked: Told = { told: "refused", why: "in_use" }
 const setBackLocked = pressing(
   but("set_back", locked, sampleDatabases([file], [orders, ...rest], [own])),

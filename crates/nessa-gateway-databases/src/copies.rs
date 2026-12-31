@@ -88,6 +88,7 @@ fn copy(one: ChatDatabase) -> shapes::DatabaseCopy {
     shapes::DatabaseCopy {
         path: one.path,
         source: one.source,
+        name: one.name_there,
         missing: one.missing.map(|why| match why {
             MissingDatabase::InUse => Why::InUse,
             MissingDatabase::TooLarge => Why::TooLarge,

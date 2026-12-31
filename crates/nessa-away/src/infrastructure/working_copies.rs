@@ -257,6 +257,7 @@ fn own_databases(copy: &OwnCopy) -> Option<ChatDatabases> {
                 times: back.times,
                 is_over: back.is_over,
             }),
+            name_there: database.name_there,
             path: database.path,
         }
     };

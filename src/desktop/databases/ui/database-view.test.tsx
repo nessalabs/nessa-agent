@@ -11,7 +11,7 @@ import {
 import type { DatabasesSource } from "../application/ports"
 import type { Question, Told } from "../model/page"
 import { DatabaseView } from "./database-view"
-import { lackingIn } from "../model/database"
+import { lackingIn, type Database } from "../model/database"
 import { useDatabasePage } from "./use-database-page"
 
 const orders = sampleTables[1] as SampleTable
@@ -418,6 +418,78 @@ it("[OWNDATA-008|test|what-has-no-copy] leaves out a copy it can’t look at", (
   const copies = { items: [elsewhere, own], hasMore: false }
   expect(lackingIn({ items: [], hasMore: false, copies })).toEqual([own])
   expect(lackingIn({ items: [], hasMore: true, copies })).toEqual([])
+})
+
+const onServer: Database = {
+  source: ".env#DATABASE_URL",
+  engine: "postgres",
+  name: "shop_nessa_kqzvtwpdxa",
+  host: "localhost",
+  port: 5433,
+  isHere: true,
+}
+const ownOnServer = {
+  path: "localhost:5433/shop",
+  name: onServer.name,
+  canSetBack: false,
+} as const
+const elsewhere: Database = { ...onServer, name: "stock", host: "db.shop", isHere: false }
+const shared = {
+  path: "db.shop:5432/stock",
+  missing: "shared",
+  canSetBack: false,
+} as const
+
+it("[SERVERDATA-007|test|own-on-the-page] names the project’s database and says whose it is", async () => {
+  await show(sampleDatabases([onServer], [orders], [ownOnServer]))
+  await says("200 rows")
+  await says("This chat’s own copy")
+  expect(document.querySelector(".database-name")?.textContent).toBe("shop")
+  expect(document.querySelector(`[title="${onServer.name}"]`)).toBeTruthy()
+})
+
+it("[SERVERDATA-007|test|another-server-is-not-it] says a database of another port is shared", async () => {
+  const other = { ...onServer, port: 5432 }
+  await show(sampleDatabases([other], [orders], [ownOnServer]))
+  await says("Shared by the project’s chats")
+})
+
+it("[SERVERDATA-007|test|no-copy-on-the-page] opens no database that isn’t there", async () => {
+  const lost = { ...ownOnServer, missing: "server_off" } as const
+  await show(sampleDatabases([onServer], [orders], [lost]))
+  await says("No copy of shop")
+  await says("Its server didn’t answer.")
+})
+
+it("[SERVERDATA-007|test|made-by-the-chat-there] opens one the chat has made there itself", async () => {
+  const lost = { ...ownOnServer, missing: "server_off" } as const
+  const other = { path: "localhost:5433/a", name: "a_nessa_kqzvtwpdxa" } as const
+  const first = { ...lost, ...other }
+  const all = sampleDatabases([onServer], [orders], [first, lost])
+  let isMade = false
+  await show({
+    ask: async (chat, view, question) =>
+      question.about === "tables" && !isMade
+        ? { told: "refused", why: "gone" }
+        : all.ask(chat, view, question),
+  })
+  await says("No copy of a")
+  button("Database: localhost:5433/a").focus()
+  await key("Enter")
+  await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull())
+  const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
+  await key("Enter", items.find((each) => each.textContent?.includes("shop")) ?? null)
+  await says("No copy of shop")
+  await press("Look again")
+  await says("No copy of shop")
+  isMade = true
+  await press("Look again")
+  await says("200 rows")
+})
+
+it("[SERVERDATA-007|test|a-shared-one-is-no-problem] keeps the page of a database elsewhere", async () => {
+  await show(sampleDatabases([elsewhere], [orders], [shared]))
+  await says("stock is on another computer")
 })
 
 it("[OWNDATA-008|test|says-when-more-are-missing] says so when not each copy is listed", async () => {
