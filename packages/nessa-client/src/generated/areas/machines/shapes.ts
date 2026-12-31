@@ -500,7 +500,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   MessageSent:
     '{"type":["object"],"additionalProperties":false,"properties":{"outcome":{"$ref":"MessageOutcome"},"text":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000}},"required":["outcome","text"]}',
   MessageTalk:
-    '{"type":["object"],"additionalProperties":false,"properties":{"talkId":{"type":["string"],"maxLength":512},"name":{"type":["string"],"maxLength":1024},"group":{"type":["boolean"]},"people":{"type":["array"],"items":{"$ref":"MessageMember"},"maxItems":50},"unread":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"last":{"$ref":"MessageMoment"},"morePeople":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["talkId","name","group","people","unread"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"talkId":{"type":["string"],"maxLength":512},"name":{"type":["string"],"maxLength":1024},"group":{"type":["boolean"]},"people":{"type":["array"],"items":{"$ref":"MessageMember"},"maxItems":50},"unread":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"last":{"$ref":"MessageMoment"},"newest":{"$ref":"MessageEntry"},"morePeople":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["talkId","name","group","people","unread"]}',
   MessageTalks:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessageTalk"},"maxItems":200},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   MessagesAccess:

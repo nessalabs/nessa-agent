@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import type { MessagesAccess, NessaPage } from "@nessa/client"
 
 import { openDesk } from "./app/desk"
 import { showPage } from "./app/page"
 
 const settled = () => new Promise((done) => setTimeout(done))
+
+const mia = { address: "+1 (604) 555-0142", name: "Mia" }
 
 async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>) {
   const mac: { access: MessagesAccess } = {
@@ -19,7 +21,10 @@ async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>
       messages: {
         getAccess: async () => mac.access,
         listTalks: async () => ({
-          items: [{ talkId: "mia", name: "Mia", group: false, people: [], unread: 0 }],
+          items: [
+            { talkId: "mia", name: "Mia Chen", group: false, people: [mia], unread: 1 },
+            { talkId: "trip", name: "Lake trip", group: true, people: [mia], unread: 0 },
+          ],
           complete: true,
         }),
         list: async () => ({ items: [] }),
@@ -28,13 +33,22 @@ async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>
   })
   const nessa = {
     theme: "dark",
+    client: {
+      messages: {
+        getPerson: async () => ({
+          names: [],
+          complete: true,
+          picture: { kind: "png", data: "AAAA" },
+        }),
+      },
+    },
     onTheme: () => () => {},
     pick: (ask: unknown) => {
       asked.push(ask)
       return pick(mac)
     },
   } as unknown as NessaPage
-  showPage({ main, desk, nessa })
+  showPage({ main, desk, nessa, clock: () => 0 })
   await desk.load()
   const press = async (text: string) => {
     const found = Array.from(main.querySelectorAll("button")).find((each) =>
@@ -70,4 +84,56 @@ it("[MESSAGES-017|test|by-hand] keeps asking when it was closed, and gives the s
   await away.press("Allow")
   expect(away.main.textContent).toContain("/Nessa Messages.app")
   expect(away.main.textContent).toContain("Check again")
+})
+
+it("[MESSAGES-016|test|found-by-name-or-number] finds a conversation by its name or number, and shows the photo", async () => {
+  const { main, press } = await aPage(async (mac) => {
+    mac.access = {}
+    return { to: "messages" }
+  })
+  await press("Allow")
+  const search = main.querySelector<HTMLInputElement>("input[type=search]")
+  const found = (words: string) => {
+    if (search) search.value = words
+    search?.dispatchEvent(new Event("input"))
+    return Array.from(main.querySelectorAll<HTMLElement>("[data-talk]")).map(
+      (row) => row.dataset.talk,
+    )
+  }
+  expect(found("LAKE")).toEqual(["trip"])
+  expect(found("0142")).toEqual(["mia", "trip"])
+  expect(found("604-555 01")).toEqual(["mia", "trip"])
+  expect(found("nobody")).toEqual([])
+  expect(main.textContent).toContain("Nobody found")
+  expect(found("")).toEqual(["mia", "trip"])
+  expect(main.querySelector("[data-talk=mia] img")?.getAttribute("src")).toBe(
+    "data:image/png;base64,AAAA",
+  )
+  expect(main.querySelector("[data-talk=mia]")?.textContent).toContain(
+    "Mia Chen 1 unread",
+  )
+})
+
+it("[MESSAGES-016|test|photos-a-few-at-a-time] stops watching the faces it takes away", async () => {
+  const watched = new Set<Element>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe = (face: Element) => void watched.add(face)
+      unobserve = (face: Element) => void watched.delete(face)
+    },
+  )
+  try {
+    const { main, press } = await aPage(async (mac) => {
+      mac.access = {}
+      return { to: "messages" }
+    })
+    await press("Allow")
+    const search = main.querySelector("input[type=search]")
+    for (let again = 0; again < 3; again += 1) search?.dispatchEvent(new Event("input"))
+    expect(watched.size).toBe(1)
+    expect(Array.from(watched).every((face) => main.contains(face))).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

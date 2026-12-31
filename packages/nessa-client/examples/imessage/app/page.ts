@@ -1,7 +1,20 @@
-import type { MessageEntry, MessageTalk, NessaPage } from "@nessa/client"
+import type { MessageTalk, NessaPage } from "@nessa/client"
 
 import type { Desk, DeskState, Reading, Shown } from "./desk"
-import { briefly, missingWords, reactionIn, saidIn, unreadWords, when } from "./words"
+import { openFaces } from "./faces"
+import { linesOf, type Line } from "./thread"
+import {
+  briefly,
+  emojiOf,
+  glimpse,
+  initials,
+  isAbout,
+  missingWords,
+  reactionIn,
+  saidIn,
+  unreadWords,
+  when,
+} from "./words"
 
 type Child = Node | string | undefined
 
@@ -23,6 +36,28 @@ function button(text: string, press: () => void, className = "btn") {
   return made
 }
 
+const firstOf = (reading: Reading | undefined) =>
+  reading?.kind === "read" ? reading.entries[0]?.messageId : undefined
+
+const PERSON =
+  "M12 12.2a4.1 4.1 0 1 0 0-8.2 4.1 4.1 0 0 0 0 8.2Zm0 2c-4.3 0-7.8 2.4-7.8 5.8h15.6c0-3.4-3.5-5.8-7.8-5.8Z"
+const PEOPLE =
+  "M8.6 11.8a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm0 1.7c-3.7 0-6.6 2-6.6 5h13.2c0-3-2.9-5-6.6-5Zm7.6-1.7a2.9 2.9 0 1 0-1.7-5.3 5 5 0 0 1-.2 4.7c.5.4 1.2.6 1.9.6Zm0 1.7c-.4 0-.8 0-1.2.1 1.3 1.1 2 2.6 2 4.4h5c0-2.7-2.6-4.5-5.8-4.5Z"
+const LENS =
+  "M10.5 3.5a7 7 0 1 0 4.3 12.5l4.1 4.1 1.3-1.3-4.1-4.1a7 7 0 0 0-5.6-11.2Zm0 1.9a5.1 5.1 0 1 1 0 10.2 5.1 5.1 0 0 1 0-10.2Z"
+const BACK = "M14.8 4.8 7.6 12l7.2 7.2 1.4-1.4-5.8-5.8 5.8-5.8Z"
+
+function glyph(path: string) {
+  const space = "http://www.w3.org/2000/svg"
+  const drawing = document.createElementNS(space, "svg")
+  drawing.setAttribute("viewBox", "0 0 24 24")
+  drawing.setAttribute("aria-hidden", "true")
+  const line = document.createElementNS(space, "path")
+  line.setAttribute("d", path)
+  drawing.append(line)
+  return drawing
+}
+
 const asks = [
   "Did Mia say when dinner is?",
   "Who is waiting for an answer from me?",
@@ -33,14 +68,27 @@ export function showPage({
   main,
   desk,
   nessa,
+  clock,
 }: {
   readonly main: HTMLElement
   readonly desk: Desk
-  readonly nessa: Pick<NessaPage, "theme" | "onTheme" | "pick">
+  readonly clock: () => number
+  readonly nessa: Pick<NessaPage, "theme" | "onTheme" | "pick"> & {
+    readonly client: {
+      readonly messages: Pick<NessaPage["client"]["messages"], "getPerson">
+    }
+  }
 }): void {
-  const side = make("nav", "talks")
+  const now = () => new Date(clock())
+  const search = make("input", "")
+  search.type = "search"
+  search.placeholder = "Search"
+  search.setAttribute("aria-label", "Search conversations")
+  const list = make("div", "list")
+  const side = make("nav", "talks", make("label", "search", glyph(LENS), search), list)
   side.setAttribute("aria-label", "Conversations")
   const talk = make("section", "talk")
+  const beside = window.matchMedia?.("(min-width: 621px)")
   let drawn: DeskState | undefined
   let byHand = false
 
@@ -50,10 +98,55 @@ export function showPage({
   wear(nessa.theme)
   nessa.onTheme(wear)
 
-  const latest = () => {
-    const { shown } = desk.state()
-    return shown.kind === "talks" ? shown.talks[0]?.last?.here : undefined
+  const drawPicture = (face: HTMLElement, source: string) => {
+    const picture = make("img", "")
+    picture.alt = ""
+    picture.addEventListener("error", () => picture.remove())
+    picture.src = source
+    face.append(picture)
   }
+  const faces = openFaces(nessa.client.messages.getPerson, (address, picture) => {
+    for (const face of Array.from(main.querySelectorAll<HTMLElement>("[data-face]")))
+      if (face.dataset.face === address) drawPicture(face, picture)
+  })
+  const inSight =
+    typeof IntersectionObserver === "undefined"
+      ? undefined
+      : new IntersectionObserver((seen) => {
+          for (const { isIntersecting, target } of seen) {
+            if (!isIntersecting) continue
+            inSight?.unobserve(target)
+            faces.ask((target as HTMLElement).dataset.face ?? "")
+          }
+        })
+
+  function refill(place: HTMLElement, ...children: readonly (Node | string)[]) {
+    for (const face of Array.from(place.querySelectorAll("[data-face]")))
+      inSight?.unobserve(face)
+    place.replaceChildren(...children)
+  }
+
+  function faceOf(name: string, address: string | undefined): HTMLElement {
+    const letters = initials(name)
+    const face = make(
+      "span",
+      "face",
+      letters && address !== undefined
+        ? letters
+        : glyph(address === undefined ? PEOPLE : PERSON),
+    )
+    face.setAttribute("aria-hidden", "true")
+    if (address === undefined) return face
+    face.dataset.face = address
+    const picture = faces.of(address)
+    if (picture) drawPicture(face, picture)
+    else if (inSight) inSight.observe(face)
+    else faces.ask(address)
+    return face
+  }
+
+  const faceOfTalk = (one: MessageTalk) =>
+    faceOf(one.name, one.group ? undefined : (one.people[0]?.address ?? one.name))
 
   const again = (text: string) => button(text, () => void desk.load())
 
@@ -118,33 +211,62 @@ export function showPage({
   }
 
   function talkRow(one: MessageTalk): Node {
+    const at = one.newest?.at ?? one.last
     const unread = unreadWords(one)
     const row = button("", () => void desk.open(one.talkId), "row")
     if (desk.state().open?.talkId === one.talkId) row.setAttribute("aria-current", "true")
     row.dataset.talk = one.talkId
-    const badge = make("span", "unread", unread && `${one.unread}`)
-    if (unread) badge.setAttribute("aria-label", unread)
     row.append(
+      faceOfTalk(one),
       make("span", "name", one.name),
-      ...(unread ? [badge] : []),
-      make("time", "", one.last ? briefly(one.last.here, latest()) : undefined),
+      ...(unread ? [" ", make("span", "unread", make("span", "hidden", unread))] : []),
+      " ",
+      make("time", "", at && briefly(at.here, now())),
+      " ",
+      make("span", "glimpse", glimpse(one)),
     )
     return row
   }
 
-  function entry(one: MessageEntry, group: boolean): Node {
-    const words = reactionIn(one) === undefined ? saidIn(one) : undefined
+  function lineOf(
+    { entry, reactions, afterPause, starts, ends }: Line,
+    group: boolean,
+  ): readonly Node[] {
+    const words = entry.reaction ? undefined : saidIn(entry)
+    const by = entry.from && (entry.from.name ?? entry.from.address)
+    const bubble =
+      words === undefined
+        ? make("p", "reaction", reactionIn(entry) ?? "A message that can’t be shown")
+        : make("p", "bubble", words)
+    bubble.title = when(entry.at.here, now())
+    if (reactions.length > 0)
+      bubble.append(
+        make(
+          "span",
+          "tapbacks",
+          ...reactions.map((one) => {
+            const who = one.fromMe ? "You" : (one.from?.name ?? one.from?.address ?? "")
+            const tapback = make("span", "", emojiOf(one))
+            tapback.setAttribute("role", "img")
+            tapback.setAttribute("aria-label", `${who}: ${reactionIn(one) ?? ""}`)
+            return tapback
+          }),
+        ),
+      )
     const said = make(
       "li",
-      one.fromMe ? "mine" : "theirs",
-      group && one.from ? make("b", "", one.from.name ?? one.from.address) : undefined,
-      words === undefined
-        ? make("p", "reaction", reactionIn(one) ?? "A message that can’t be shown")
-        : make("p", "bubble", words),
-      make("time", "", when(one.at.here, latest())),
+      entry.fromMe ? "mine" : "theirs",
+      group && by && starts ? make("b", "", by) : undefined,
+      group && by && ends ? faceOf(by, entry.from?.address) : undefined,
+      bubble,
     )
-    said.dataset.message = one.messageId
-    return said
+    said.dataset.message = entry.messageId
+    said.classList.toggle("starts", starts)
+    said.classList.toggle("ends", ends)
+    said.classList.toggle("tapped", reactions.length > 0)
+    return afterPause
+      ? [make("li", "pause", make("time", "", when(entry.at.here, now()))), said]
+      : [said]
   }
 
   function readingNow(one: MessageTalk | undefined, reading: Reading): readonly Child[] {
@@ -172,57 +294,90 @@ export function showPage({
       more || undefined,
       make(
         "ol",
-        "entries",
-        ...reading.entries.map((said) => entry(said, one?.group ?? false)),
+        one?.group ? "entries group" : "entries",
+        ...linesOf(reading.entries).flatMap((line) => lineOf(line, one?.group ?? false)),
       ),
     ]
+  }
+
+  function drawList({ talks, complete }: Extract<Shown, { kind: "talks" }>) {
+    const found = talks.filter((one) => isAbout(one, search.value))
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.talk
+    const top = list.scrollTop
+    refill(
+      list,
+      ...(found.length > 0
+        ? found.map(talkRow)
+        : [
+            make(
+              "p",
+              "quiet",
+              talks.length > 0 ? "Nobody found." : "No conversations yet.",
+            ),
+          ]),
+      ...(complete
+        ? []
+        : [make("p", "quiet", "Only the latest conversations are here.")]),
+    )
+    list.scrollTop = top
+    for (const row of Array.from(list.querySelectorAll<HTMLElement>("[data-talk]")))
+      if (row.dataset.talk === focused) row.focus({ preventScroll: true })
+  }
+
+  function headOf(one: MessageTalk | undefined): Node {
+    const back = button("", () => desk.leave(), "back")
+    back.setAttribute("aria-label", "Back")
+    back.append(glyph(BACK))
+    return make(
+      "header",
+      "",
+      back,
+      one ? faceOfTalk(one) : undefined,
+      make("h1", "", one?.name ?? ""),
+      one && !one.group
+        ? make("span", "address", one.people.map(({ address }) => address).join(", "))
+        : undefined,
+    )
   }
 
   function draw() {
     const state = desk.state()
     const { shown, open } = state
     if (shown.kind !== "talks") {
+      faces.forget()
+      refill(talk)
+      refill(list)
       main.replaceChildren(notice(shown))
       drawn = state
       return
     }
+    const [newest] = shown.talks
+    if (!open && newest && beside?.matches) {
+      void desk.open(newest.talkId)
+      return
+    }
     if (shown !== drawn?.shown || open?.talkId !== drawn?.open?.talkId) {
-      const focused = (document.activeElement as HTMLElement | null)?.dataset.talk
-      const top = side.scrollTop
-      side.replaceChildren(
-        ...(shown.talks.length > 0
-          ? shown.talks.map(talkRow)
-          : [make("p", "quiet", "No conversations yet.")]),
-      )
-      side.scrollTop = top
-      for (const row of Array.from(side.querySelectorAll<HTMLElement>("[data-talk]")))
-        if (row.dataset.talk === focused) row.focus({ preventScroll: true })
+      if (shown !== drawn?.shown) faces.again()
+      drawList(shown)
     }
     main.classList.toggle("reading", open !== undefined)
     if (open !== drawn?.open || !talk.hasChildNodes()) {
       const same =
         open?.talkId === drawn?.open?.talkId && drawn?.open?.reading.kind === "read"
-      const fromEnd = talk.scrollHeight - talk.scrollTop
+      const top = talk.scrollTop
+      const fromEnd = talk.scrollHeight - top
+      const atEnd = fromEnd - talk.clientHeight < 40
+      const grewAbove = firstOf(open?.reading) !== firstOf(drawn?.open?.reading)
       const one = shown.talks.find(({ talkId }) => talkId === open?.talkId)
       if (open)
-        talk.replaceChildren(
-          make(
-            "header",
-            "",
-            button("Back", () => desk.leave(), "btn back"),
-            make("h1", "", one?.name ?? ""),
-            one && !one.group
-              ? make(
-                  "span",
-                  "address",
-                  one.people.map(({ address }) => address).join(", "),
-                )
-              : undefined,
-          ),
+        refill(
+          talk,
+          headOf(one),
           ...readingNow(one, open.reading).filter((child) => child !== undefined),
         )
       else
-        talk.replaceChildren(
+        refill(
+          talk,
           make(
             "div",
             "notice",
@@ -235,12 +390,18 @@ export function showPage({
             ),
           ),
         )
-      talk.scrollTop = same ? talk.scrollHeight - fromEnd : talk.scrollHeight
+      if (!same || (atEnd && !grewAbove)) talk.scrollTop = talk.scrollHeight
+      else talk.scrollTop = grewAbove ? talk.scrollHeight - fromEnd : top
     }
     if (!main.contains(side)) main.replaceChildren(side, talk)
     drawn = state
   }
 
+  search.addEventListener("input", () => {
+    const { shown } = desk.state()
+    if (shown.kind === "talks") drawList(shown)
+  })
+  beside?.addEventListener("change", draw)
   desk.onChange(draw)
   draw()
 }

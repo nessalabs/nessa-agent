@@ -4,7 +4,11 @@ export type Shown =
   | { readonly kind: "looking" }
   | { readonly kind: "missing"; readonly access: MessagesAccess }
   | { readonly kind: "failed"; readonly code: string | undefined }
-  | { readonly kind: "talks"; readonly talks: readonly MessageTalk[] }
+  | {
+      readonly kind: "talks"
+      readonly talks: readonly MessageTalk[]
+      readonly complete: boolean
+    }
 
 export type Reading =
   | { readonly kind: "looking" }
@@ -49,7 +53,8 @@ export function openDesk(nessa: {
     try {
       const access = await messages.getAccess()
       if (access.missing) return { kind: "missing", access }
-      return { kind: "talks", talks: (await messages.listTalks({ limit: 50 })).items }
+      const { items, complete } = await messages.listTalks({ limit: 100 })
+      return { kind: "talks", talks: items, complete }
     } catch (cause) {
       return { kind: "failed", code: nessa.refusal(cause) }
     }
@@ -60,8 +65,9 @@ export function openDesk(nessa: {
     const shown = await shownNow()
     if (mine !== look) return
     if (shown.kind !== "talks") turn += 1
+    const opened = turn
     now(shown.kind === "talks" ? { ...state, shown } : { shown })
-    await freshen(() => mine === look)
+    if (opened === turn) await freshen(() => mine === look)
   }
 
   async function freshen(isNewest: () => boolean) {
@@ -71,13 +77,12 @@ export function openDesk(nessa: {
     const got = await messages.list({ with: talkId, limit: 50 }).catch(() => undefined)
     const reading = state.open?.reading
     if (!got || !isNewest() || mine !== turn || reading?.kind !== "read") return
-    const fresh = new Set(got.items.map(({ messageId }) => messageId))
-    const kept = reading.entries.filter(({ messageId }) => !fresh.has(messageId))
-    const joins = kept.length < reading.entries.length
+    const first = got.items[0]?.messageId
+    const joinsAt = reading.entries.findIndex(({ messageId }) => messageId === first)
     read(
       talkId,
-      joins
-        ? { ...reading, entries: [...kept, ...got.items] }
+      joinsAt >= 0
+        ? { ...reading, entries: [...reading.entries.slice(0, joinsAt), ...got.items] }
         : { kind: "read", entries: got.items, before: got.next },
     )
   }
