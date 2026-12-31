@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
@@ -20,11 +20,13 @@ struct Shown {
     settings_misses: (Attempt, u32),
     added: Vec<Permission>,
     cleared: Vec<Permission>,
+    clearing: Vec<Permission>,
     request: u64,
 }
 
 pub(crate) struct GrantSession {
     shown: Mutex<Shown>,
+    clear_ended: Condvar,
     probe: Arc<dyn PermissionProbe>,
     settings: Arc<dyn SystemSettings>,
     records: Arc<dyn SystemRecords>,
@@ -51,8 +53,10 @@ impl GrantSession {
                 settings_misses: (Attempt::default(), 0),
                 added: Vec::new(),
                 cleared: Vec::new(),
+                clearing: Vec::new(),
                 request: 0,
             }),
+            clear_ended: Condvar::new(),
             probe,
             settings,
             records,
@@ -89,13 +93,15 @@ impl GrantSession {
         if status == GrantStatus::NotApplicable {
             return status;
         }
-        if status == GrantStatus::NotGranted && self.clears(permission) {
+        if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
             tracing::info!(
                 target: "nessa.permission_grant",
                 permission = permission.id(),
                 "a person asked to allow this again; its unused entry is cleared first"
             );
             self.records.forget(permission);
+            self.lock().clearing.retain(|each| *each != permission);
+            self.clear_ended.notify_all();
         }
         if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Prompt {
             return self.prompt(permission, request);
@@ -115,11 +121,15 @@ impl GrantSession {
         shown.request
     }
 
-    fn clears(&self, permission: Permission) -> bool {
-        let mut shown = self.lock();
+    fn begins_clearing(&self, permission: Permission) -> bool {
+        let mut shown = self
+            .clear_ended
+            .wait_while(self.lock(), |shown| shown.clearing.contains(&permission))
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let is_first = !shown.cleared.contains(&permission);
         if is_first {
             shown.cleared.push(permission);
+            shown.clearing.push(permission);
         }
         is_first
     }
@@ -588,6 +598,30 @@ mod tests {
         assert!(world.settings.opened.lock().unwrap().is_empty());
         world.session.open(samples::ACCESSIBILITY);
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+    }
+
+    #[test]
+    fn spec_permgrant_011_a_repeated_request_waits_for_the_clearing_it_overlaps() {
+        let world = world(GrantStatus::NotGranted);
+        let (again, repeated) = std::sync::mpsc::channel();
+        let settings = world.settings.clone();
+        let session = world.session.clone();
+        meanwhile(&world, move |_| {
+            again
+                .send(std::thread::spawn(move || {
+                    session.open(samples::ACCESSIBILITY)
+                }))
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(settings.opened.lock().unwrap().is_empty());
+        });
+        world.session.open(samples::ACCESSIBILITY);
+        repeated.recv().unwrap().join().unwrap();
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::ACCESSIBILITY]
+        );
+        assert_eq!(world.records.forgotten.lock().unwrap().len(), 1);
     }
 
     #[test]

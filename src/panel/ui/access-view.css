@@ -13,14 +13,6 @@
   border-radius: 22px;
   background: var(--card);
   color: var(--foreground);
-  transition:
-    opacity 200ms var(--access-ease),
-    transform 200ms var(--access-ease);
-
-  @starting-style {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 .panel-access h2 {
@@ -153,20 +145,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel-access {
-    transition: opacity 160ms ease;
-
-    @starting-style {
-      transform: none;
-    }
-  }
-
   .panel-access button:active:not([aria-disabled="true"]) {
     transform: none;
   }
 }
 
-.nessa-panel[data-compositor="layout"] :is(.panel-access, .panel-access button) {
+.nessa-panel[data-compositor="layout"] .panel-access button {
   transform: none;
   transition: none;
 }

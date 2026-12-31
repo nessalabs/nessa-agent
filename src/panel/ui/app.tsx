@@ -211,6 +211,8 @@ export function App({
     accessPort,
     chat.active.phase !== "idle" ||
       chat.active.remote?.running === true ||
+      (chat.active.remote?.permissions.length ?? 0) > 0 ||
+      (chat.active.remote?.reviewsWaiting.length ?? 0) > 0 ||
       ownerAsk !== undefined ||
       sessionError !== undefined ||
       startup.status?.state === "failed",

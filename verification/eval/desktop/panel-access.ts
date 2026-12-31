@@ -13,6 +13,7 @@ type AccessWindow = Window & {
 }
 
 const COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
+const REPLY = "Yes, I can see it."
 const PLUS = ".nessa-panel [data-composer-tray-trigger]"
 
 const accessHost = (panel: Page) =>
@@ -62,6 +63,13 @@ export async function allowsAccessBeforeChatting(
       "nothing to type in yet",
     )
 
+    const macWasAsked = (permissions: string) =>
+      waitFor(
+        async () => (await accessHost(panel)).asked.join(),
+        (asked) => asked === permissions,
+        abort,
+        `macOS to be asked for ${permissions}`,
+      )
     await button("Not now").click()
     await panel.locator(COMPOSER).waitFor({ timeout: STEP_MS })
     const typesInComposer = () =>
@@ -81,7 +89,6 @@ export async function allowsAccessBeforeChatting(
       "the keyboard to go to the list that came back by itself",
     )
     await macAllows(panel, "microphone")
-    await button("Not now").click()
     await waitFor(typesInComposer, (types) => types, abort, "typing to work again")
     await panel.locator(PLUS).click()
     await button("Allow Mac access").click()
@@ -93,7 +100,7 @@ export async function allowsAccessBeforeChatting(
     )
 
     await button("Allow Accessibility").click()
-    assert.deepEqual((await accessHost(panel)).asked, ["accessibility"])
+    await macWasAsked("accessibility")
     await macAllows(panel, "accessibility")
     await waitFor(
       () => panel.getByRole("img", { name: "Allowed" }).count(),
@@ -103,11 +110,17 @@ export async function allowsAccessBeforeChatting(
     )
 
     await button("Allow Screen Recording").click()
+    await macWasAsked("accessibility,screen-recording")
     await panel.evaluate(() =>
       (window as unknown as AccessWindow).__fakeHostGuide("screen-recording", "dropped"),
     )
     await button("Reopen Nessa Panel").click({ timeout: STEP_MS })
-    assert.equal((await accessHost(panel)).restarts, 1)
+    await waitFor(
+      async () => (await accessHost(panel)).restarts,
+      (restarts) => restarts === 1,
+      abort,
+      "the panel to be reopened",
+    )
 
     await panel.evaluate(() =>
       (window as unknown as AccessWindow).__fakeHostAccessIs(
@@ -122,6 +135,18 @@ export async function allowsAccessBeforeChatting(
     await panel.locator(PLUS).click()
     await panel.locator(".nessa-composer-tray button").first().waitFor()
     assert.equal(await button("Allow Mac access").count(), 0)
+    await panel.keyboard.press("Escape")
+    await world.agent("codex").queueTurn({
+      steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
+    })
+    await panel.locator(COMPOSER).click({ timeout: STEP_MS })
+    await panel.keyboard.type("Can you see my screen now?")
+    await panel.keyboard.press("Enter")
+    await panel
+      .locator("p")
+      .filter({ hasText: REPLY })
+      .first()
+      .waitFor({ timeout: STEP_MS })
     assert.deepEqual(errors, [])
   } finally {
     await panel.close()

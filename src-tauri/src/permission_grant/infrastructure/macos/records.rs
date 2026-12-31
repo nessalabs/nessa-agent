@@ -1,8 +1,8 @@
 #![allow(clippy::disallowed_types)]
 
-use std::process::Command;
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -17,7 +17,8 @@ const TCCUTIL: &str = "/usr/bin/tccutil";
 const AUDIO: &str = "soun";
 const NOT_DETERMINED: isize = 0;
 const AUTHORIZED: isize = 3;
-const CLEAR_WAIT: Duration = Duration::from_secs(5);
+const CLEAR_LOOK_EVERY: Duration = Duration::from_millis(20);
+const CLEAR_LOOKS: u32 = 250;
 const ANSWER_WAIT: Duration = Duration::from_secs(120);
 
 #[link(name = "AVFoundation", kind = "framework")]
@@ -54,6 +55,28 @@ fn ask_for_microphone() -> Prompted {
     }
 }
 
+fn finish(mut clear: Child) -> Result<(), String> {
+    for _ in 0..CLEAR_LOOKS {
+        match clear.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => {
+                let mut said = String::new();
+                if let Some(mut errors) = clear.stderr.take() {
+                    let _ = errors.read_to_string(&mut said);
+                }
+                return Err(said.trim().to_owned());
+            }
+            Ok(None) => nessa_timer::clock::os::sleep(CLEAR_LOOK_EVERY),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    let stopped = clear.kill().and_then(|()| clear.wait());
+    Err(match stopped {
+        Ok(_) => "no answer in time".to_owned(),
+        Err(error) => format!("no answer in time, and it did not stop: {error}"),
+    })
+}
+
 fn service(permission: Permission) -> &'static str {
     match permission.probe() {
         Probe::ScreenCapture => "ScreenCapture",
@@ -77,17 +100,16 @@ impl SystemRecords for Records {
         let Some(identifier) = &self.identifier else {
             return;
         };
-        let mut clear = Command::new(TCCUTIL);
-        clear.args(["reset", service(permission), identifier]);
-        let (done, cleared) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = done.send(clear.output());
-        });
-        let failure = match cleared.recv_timeout(CLEAR_WAIT) {
-            Ok(Ok(output)) if output.status.success() => return,
-            Ok(Ok(output)) => String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            Ok(Err(error)) => error.to_string(),
-            Err(_) => "no answer in time".to_owned(),
+        let cleared = Command::new(TCCUTIL)
+            .args(["reset", service(permission), identifier])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| error.to_string())
+            .and_then(finish);
+        let Err(failure) = cleared else {
+            return;
         };
         tracing::warn!(
             target: "nessa.permission_grant",
