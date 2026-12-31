@@ -669,8 +669,16 @@ program of its own. `crates/nessa-databases-core/` reads an address and writes w
 SQL, with no I/O. `crates/nessa-databases-talk/` is what the gateway and the program say to each
 other, and the limits both keep. `crates/nessa-databases/` is the program: one question, one answer, and it ends.
 `crates/nessa-gateway-databases/` answers the `databases.*` calls and gives agents the built-in
-`nessa-databases` tools. It starts the program through Shepherd, five at most, and keeps the
+`nessa-databases` tools. It starts the program through `nessa-gateway-readers`, five at most, and keeps the
 record. `nessa-server/src/composition/project_tools.rs` wires it, together with services.
+
+A project's HTTP requests ([requests](../../design/features/gateway/project-requests.md)) are read the
+same way. `crates/nessa-apis-core/` says what the text of a `.http` file means, with no I/O.
+`crates/nessa-apis-talk/` is what the gateway and the program say to each other, and
+`crates/nessa-apis/` is the program. `crates/nessa-gateway-apis/` answers the `apiRequests.*` calls.
+What both programs need is in `crates/nessa-folder-reader/`: the end of their own, and the way through
+a folder. `crates/nessa-gateway-readers/` is the gateway's side: it runs such a program and
+gives it the folder of a chat. A request is sent by `crates/nessa-local-pages/`.
 
 A chat's services ([services](../../design/features/gateway/running-services.md)) are
 servers its agent starts. `crates/nessa-services-core/` decides each step, with no I/O and

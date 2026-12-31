@@ -90,11 +90,11 @@
     },
     {
       "method": "localPages.request",
-      "reason": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself."
+      "reason": "A page that runs on this computer, for the person's phone and the API page of their window. An agent or a command line on this computer asks the page itself."
     },
     {
       "method": "localPages.read",
-      "reason": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself."
+      "reason": "A page that runs on this computer, for the person's phone and the API page of their window. An agent or a command line on this computer asks the page itself."
     },
     {
       "method": "window.publishBrowserPages",

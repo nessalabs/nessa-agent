@@ -14,6 +14,7 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-gateway-readers = { path = "../nessa-gateway-readers" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -21,7 +22,6 @@ nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
 tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }

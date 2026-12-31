@@ -38,6 +38,7 @@ fn a_request_is_read_as_it_was_asked() {
     let cookies: Vec<_> = request.headers().get_all("cookie").iter().collect();
     assert_eq!(cookies, ["a=1", "b=2"]);
     assert_eq!(request.headers()["x-name"].as_bytes(), b"Zo\xeb");
+    assert!(request.left_out().is_empty());
     assert_eq!(request.into_body(), b"hi");
 }
 
@@ -57,6 +58,10 @@ fn the_gateway_says_the_host_and_asks_for_the_page_unpacked() {
     assert_eq!(headers["host"], "localhost:5173");
     assert_eq!(headers["accept-encoding"], "identity");
     assert_eq!(headers.len(), 2);
+    let left_out = ["accept-encoding", "content-length", "expect", "host"];
+    let mut told = request.left_out().to_vec();
+    told.sort();
+    assert_eq!(told, left_out);
 }
 
 #[test]

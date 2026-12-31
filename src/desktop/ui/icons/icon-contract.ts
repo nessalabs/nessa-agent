@@ -36,6 +36,7 @@ const desktopRoles = [
   "server",
   "key",
   "database",
+  "api",
   "update",
   "openInBrowser",
   "sessionList",

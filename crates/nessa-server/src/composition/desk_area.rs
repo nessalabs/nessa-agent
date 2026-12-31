@@ -13,7 +13,8 @@ use nessa_conversation::domain::ChannelId;
 use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
-use nessa_gateway_databases::{DatabasesArea, FoldersOfChats, NoFolder};
+use nessa_gateway_apis::ApisArea;
+use nessa_gateway_databases::DatabasesArea;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
@@ -22,6 +23,7 @@ use nessa_gateway_desk::{
     TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
@@ -82,8 +84,10 @@ pub(super) fn desk(
     let ProjectTools {
         services,
         databases,
+        apis,
     } = project_tools;
     let folders = Arc::new(ChatFolders(chats));
+    let apis = ApisArea::new(apis, folders.clone());
     let databases = DatabasesArea::new(databases, folders.clone());
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
     let local_pages = LocalPagesArea::new(pages, folders.clone());
@@ -100,6 +104,7 @@ pub(super) fn desk(
             .join(browser_pages.routes())
             .join(services.routes())
             .join(databases.routes())
+            .join(apis.routes())
             .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
