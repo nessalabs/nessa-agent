@@ -160,8 +160,8 @@ pub struct Merge<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dividers {
-    pub all: usize,
-    pub of_marks: usize,
+    pub widths: Vec<usize>,
+    pub marks: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

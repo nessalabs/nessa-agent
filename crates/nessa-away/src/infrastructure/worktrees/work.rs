@@ -293,19 +293,20 @@ impl CarriesWork for GitWorktrees {
         let mut command = self.git(folder);
         command.args(["grep", "--no-color", "--no-recurse-submodules"]);
         command.args(["--no-line-number", "--no-column", "-I", "-h", "-E"]);
-        command.args(["-e", "^=======[[:space:]]*$", "-e", &starts]);
+        command.args(["-e", "^=+[[:space:]]*$", "-e", &starts]);
         let ran = command.args([commit, "--", ":/"]).output().await;
         let ran = ran.map_err(git_failed)?;
         if !matches!(ran.status.code(), Some(0 | 1)) || !ran.stderr.is_empty() {
             return Err(refused(&ran.stderr));
         }
         let lines = ran.stdout.split(|byte| *byte == b'\n');
-        let (all, starts): (Vec<_>, Vec<_>) = lines
-            .filter(|line| !line.is_empty())
-            .partition(|line| line.starts_with(b"="));
+        let wide = |sign: u8| {
+            let width = move |line: &[u8]| line.iter().take_while(|byte| **byte == sign).count();
+            lines.clone().map(width).filter(|width| *width > 0)
+        };
         Ok(Dividers {
-            all: all.len(),
-            of_marks: starts.len(),
+            widths: wide(b'=').collect(),
+            marks: wide(b'<').collect(),
         })
     }
 

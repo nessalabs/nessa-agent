@@ -468,3 +468,23 @@ async fn spec_combine_004_a_divider_that_was_left() {
         assert_eq!(pressed, Ok(WorkDone::Done));
     }
 }
+
+#[tokio::test]
+async fn spec_combine_004_marks_of_another_width() {
+    for (left, lands) in [("", true), ("=======\n", true), ("=========\n", false)] {
+        let project = Project::new();
+        project.commits(".gitattributes", "lines.txt conflict-marker-size=9\n");
+        let copy = project.clashes().await;
+        let asks = project.asks(&press("owner")).await;
+        assert_eq!(asks.marked, files(&["lines.txt"]));
+        let marks = std::fs::read_to_string(copy.join("lines.txt")).unwrap();
+        assert!(marks.contains("\n=========\n"), "{marks}");
+        write(&copy, "lines.txt", &(LEFT.replace('5', "both") + left));
+        let by_itself = project.own.add_combined(ONE, &asks.turn).await;
+        let expected = match lands {
+            true => WorkDone::Done,
+            false => WorkDone::NothingNew,
+        };
+        assert_eq!(by_itself, Ok(expected), "{left:?}");
+    }
+}

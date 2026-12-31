@@ -100,7 +100,10 @@ impl OwnCopies {
         let (trees, folder) = (&self.worktrees, &copy.folder);
         let both = trees.dividers(folder, &taken.commit, sides).await?;
         let now = trees.dividers(folder, work, sides).await?;
-        Ok(now.all + both.of_marks > both.all)
+        let many = |widths: &[usize], width| widths.iter().filter(|one| **one == width).count();
+        Ok(both.marks.iter().any(|width| {
+            many(&now.widths, *width) + many(&both.marks, *width) > many(&both.widths, *width)
+        }))
     }
 
     async fn is_over(
