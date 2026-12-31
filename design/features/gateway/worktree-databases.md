@@ -43,7 +43,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **OWNDATA-006**: A person can set a chat's own copy back to what the project has at that moment, or try again for one that is missing. It is done whole in one transaction, or the file stays as it was, also when another program has it open. It is refused while a turn of a chat in that worktree works or its setup runs, and for a file that isn't one of the chat's copies, such as one that is linked to the project's own, or has such a link beside it. A try for a missing copy replaces nothing that is there by then. A request that is sent again, when it was done or may have been, is answered and not done again; the last eight for each database are kept. Each try that isn't refused for a working turn is on record with who asked, before anything changes, and with how it ended: done, as it was, or not known.
   Model rules: gateway-set-back-database#NotWhileItWorks, gateway-set-back-database#NeverHalf, gateway-set-back-database#DoneIsDone, gateway-set-back-database#OnceForEachRequest, gateway-set-back-database#NothingLostUnasked
   Required scenarios: while-another-program-has-it-open, as-it-was-when-refused, with-pages-of-another-size, the-projects-data-of-now, a-missing-one-is-tried-again, only-a-copy-of-the-chat, never-the-projects-file, nothing-is-lost-unasked, each-try-is-on-record, asked-again-is-done-once, what-a-stopped-try-left-is-cleared, not-while-a-turn-works, not-while-its-setup-runs, no-setup-starts-meanwhile, each-refusal-has-its-name
-- **OWNDATA-007**: The agent is told of each time its data was replaced before it works again, also when Nessa stopped in between and nobody can tell whether it was done.
+- **OWNDATA-007**: The agent is told of each time its data was replaced with the next message a person sends, before it works on that message, also when Nessa stopped in between and nobody can tell whether it was done.
   Model rules: gateway-set-back-database#TheAgentKnows, gateway-set-back-database#WordOfAFile
   Required scenarios: each-time-has-its-own-words, told-when-nobody-can-tell
 - **OWNDATA-008**: The Database page says that a database is the chat's own copy and sets it back after the person agreed to lose the chat's changes, each time anew. It lists each database that has no copy, says why, and tries again where that can help. After a refusal it looks again at what is there. A page that waits for a database to be set back asks nothing else until it is answered.
@@ -92,8 +92,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - An agent that commits by hand can still commit a `-wal` file. It is told not to.
 - An `.env` file over 1 MiB is left out, and the agent is told.
 - A database outside the project's folder is not copied, and its address stays.
-- A program that the agent left running can swap the chat's file for a link to the project's own in the moment between Nessa's check and SQLite opening it. The project then gets back what it had a moment before.
-- The agent is told with the next message a person sends. A turn that another chat's report begins before that isn't told, and neither is one that has eight older notes waiting.
+- A program that the agent left running can swap the chat's file for a link to the project's own in the moment between Nessa's check and SQLite opening it. The project can then lose what was written to it since the copy was read, or its database can be damaged.
+- A turn that another chat's report begins before the person's next message works on the new data without being told. When eight older notes wait for the agent, this one waits for the message after.
 - A set-back that was refused is tried when the same request is sent again. What the agent wrote in a turn between the two goes with it. An app sends a request again only when its connection broke, within a minute.
 
 ## Later

@@ -74,7 +74,7 @@ written, so sending it again tries again. The last eight requests for each datab
 | Rule | Meaning |
 | --- | --- |
 | `NotWhileItWorks` | Nothing is set back while the chat's agent works. |
-| `TheAgentKnows` | The agent works only after it was told of each time its data was replaced. |
+| `TheAgentKnows` | The agent works on a person's message only after it was told of each time its data was replaced. A turn begun by another chat's report, and a message with eight older notes before this one, are not in the model. |
 | `NeverHalf` | The file holds the data from before or the project's, never a part of both. |
 | `NothingLostUnasked` | Data the chat made is replaced only after the person agreed to lose it. |
 | `DoneIsDone` | The person is told it is done only when that is written down. |
