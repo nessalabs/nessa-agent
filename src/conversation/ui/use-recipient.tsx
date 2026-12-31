@@ -7,7 +7,7 @@ const PeopleContext = createContext<People | undefined>(undefined)
 
 export const PeopleProvider = PeopleContext.Provider
 
-type Answered = { readonly of: string; readonly person: KnownPerson }
+type Answered = { readonly of: string; readonly person?: KnownPerson }
 
 export function useRecipient({ to, address }: MessageDraft): Recipient {
   const people = useContext(PeopleContext)
@@ -15,12 +15,14 @@ export function useRecipient({ to, address }: MessageDraft): Recipient {
   useEffect(() => {
     if (!people || address === undefined) return
     let isShown = true
-    people(address).then(
+    people.ask(address).then(
       (person) => {
         if (isShown) setAnswered({ of: address, person })
       },
-      (cause: unknown) =>
-        console.info("A recipient was not looked up in Contacts", cause),
+      (cause: unknown) => {
+        console.info("A recipient was not looked up in Contacts", cause)
+        if (isShown) setAnswered({ of: address })
+      },
     )
     return () => {
       isShown = false
@@ -28,6 +30,10 @@ export function useRecipient({ to, address }: MessageDraft): Recipient {
   }, [people, address])
   return recipientOf(
     { to, address },
-    answered?.of === address ? answered?.person : undefined,
+    answered && answered.of === address
+      ? answered.person
+      : address === undefined
+        ? undefined
+        : people?.last(address),
   )
 }

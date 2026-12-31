@@ -153,4 +153,3 @@ talks and contacts once and compares them, O(talks × contacts).
   terminal does, can ask what their terminal may ask, and so can any program that
   starts the helper. The helper keeps agents from the files, not from the messages.
 - Sending. It will need the person's press on the card.
-- A contact's photo.

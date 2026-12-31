@@ -1,21 +1,36 @@
 import type { KnownPerson } from "../model/recipient"
 
-export type People = (address: string) => Promise<KnownPerson>
+export type People = {
+  readonly last: (address: string) => KnownPerson | undefined
+  readonly ask: (address: string) => Promise<KnownPerson>
+}
 
 export const peopleKept = 50
 
-export function createPeople(read: People): People {
-  const kept = new Map<string, Promise<KnownPerson>>()
-  return (address) => {
-    const held = kept.get(address)
-    if (held) return held
-    const asking = read(address)
-    kept.set(address, asking)
-    asking.catch(() => {
-      if (kept.get(address) === asking) kept.delete(address)
-    })
-    const [oldest] = kept.keys()
-    if (kept.size > peopleKept && oldest !== undefined) kept.delete(oldest)
-    return asking
+export function createPeople(read: People["ask"]): People {
+  const asking = new Map<string, Promise<KnownPerson>>()
+  const last = new Map<string, KnownPerson>()
+  const readNow = async (address: string) => {
+    try {
+      const person = await read(address)
+      last.delete(address)
+      last.set(address, person)
+      const [oldest] = last.keys()
+      if (last.size > peopleKept && oldest !== undefined) last.delete(oldest)
+      return person
+    } catch (cause) {
+      last.delete(address)
+      throw cause
+    } finally {
+      asking.delete(address)
+    }
+  }
+  return {
+    last: (address) => last.get(address),
+    ask: (address) => {
+      const held = asking.get(address) ?? readNow(address)
+      asking.set(address, held)
+      return held
+    },
   }
 }
