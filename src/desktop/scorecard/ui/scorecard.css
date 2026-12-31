@@ -255,6 +255,10 @@
   transition: transform var(--desktop-fast) var(--desktop-out);
 }
 
+:root[data-motion="reduced"] :is(.scorecard-line, .scorecard-call) > svg:last-child {
+  transition: none;
+}
+
 :is(.scorecard-line, .scorecard-call)[aria-expanded="true"] > svg:last-child {
   transform: rotate(90deg);
 }

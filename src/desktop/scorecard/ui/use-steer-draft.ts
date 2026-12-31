@@ -1,11 +1,12 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import type { ScorecardSource } from "../application/ports"
 import { sendPrompt } from "../model/words"
 import { useSend, type Sender } from "./use-send"
 
 export interface SteerDraft {
   readonly picked: ReadonlySet<string>
-  readonly onPick: (picked: ReadonlySet<string>) => void
+  readonly pickedFrom: string | undefined
+  readonly onPick: (picked: ReadonlySet<string>, from: string) => void
   readonly text: string
   readonly onText: (text: string) => void
   readonly agentId: string | undefined
@@ -18,9 +19,16 @@ export function useSteerDraft(
   sessionId: string,
   onStarted: (sessionId: string) => void,
 ): SteerDraft {
-  const [picked, onPick] = useState<ReadonlySet<string>>(new Set())
+  const [{ picked, from }, setPicks] = useState<{
+    readonly picked: ReadonlySet<string>
+    readonly from: string | undefined
+  }>({ picked: new Set(), from: undefined })
+  const onPick = useCallback<SteerDraft["onPick"]>(
+    (picked, from) => setPicks({ picked, from }),
+    [],
+  )
   const [text, onText] = useState(sendPrompt)
   const [agentId, onAgent] = useState<string>()
   const sender = useSend(source, sessionId, onStarted)
-  return { picked, onPick, text, onText, agentId, onAgent, sender }
+  return { picked, pickedFrom: from, onPick, text, onText, agentId, onAgent, sender }
 }

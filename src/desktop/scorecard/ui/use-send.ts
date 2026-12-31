@@ -5,6 +5,7 @@ import type { SteerSend } from "../model/scorecard"
 import {
   reopened,
   requestIdFor,
+  sentAs,
   stepSend,
   type SendEvent,
   type Sending,
@@ -45,7 +46,7 @@ export function useSend(
   const send = useCallback<Sender["send"]>(
     (content) => {
       if (latest.current.state !== "writing") return
-      const key = JSON.stringify(content)
+      const key = sentAs(content)
       const requestId = requestIdFor(latest.current, key, crypto.randomUUID())
       step({ kind: "sent", content: key, newId: requestId })
       void source

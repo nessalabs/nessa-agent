@@ -81,8 +81,10 @@ stateDiagram-v2
 | Another question is refused | The old rows go: they would stand under the wrong question |
 | The same question is refused when asked again | The old rows stay, marked as out of date |
 | A steer that was picked leaves the list by a filter | It is no longer picked, and is not sent |
+| The same list is read again from the top, and a picked steer isn't loaded yet | It stays picked and counts. It goes once the whole list is there without it |
 | Sending is refused | The text and the picked steers stay |
 | The answer to a send is lost and the person tries again | The same request goes out again |
+| The same steers and text go to the same agent from another list | The same request goes out again |
 | Cancel, another pick or filter while a send is out | Nothing changes until its answer |
 | The view is closed while a send is out or after its answer got lost, and the same is sent again | The same request goes out again, so it gives the chat of the first |
 | Another tab is opened while a send is out, or after its answer got lost | The text, the picks and the request stay |
@@ -103,7 +105,7 @@ stateDiagram-v2
 - **CHATSCORE-006**: Each rule is one line with an icon for followed, corrected or not come up, whose words are on hover and for a screen reader. A rule that came up opens to where it did.
   Required scenarios: each-rule-state
 - **CHATSCORE-007**: Steers can be filtered by place, kind, days and whether they were sent, picked one by one or all that are shown, and sent to an agent with a text in one go. A refusal keeps the text and what was picked.
-  Required scenarios: filter-pick-send, filtered-out-not-sent, send-refused
+  Required scenarios: filter-pick-send, filtered-out-not-sent, list-read-again, send-refused
 - **CHATSCORE-008**: Each tab says when it is looking, when it can't be read, and when it is empty, and can try again. Escape clears a search and leaves the sending form before it closes the view. While a send is out, it closes the view at once.
   Required scenarios: each-state, escape-in-steps
 - **CHATSCORE-009** [property]: However sends, lost answers, refusals and cancels fall together, a view has one send out at most, its form can't be changed while it is out, and the same steers and text are always sent as the same request until the view has had its answer.
@@ -117,6 +119,7 @@ stateDiagram-v2
 | Which answer is shown | `model/latest.ts` |
 | Which parts of a list are shown | `model/parts.ts` |
 | The words for each state | `model/words.ts` |
+| Which picks stand when the list changes | `model/picks.ts` |
 | Which steers are picked, and the text to send | `ui/use-steer-draft.ts`, until the view closes |
 | Whether a send is out, and its request ID | `model/send.ts` |
 | The requests without an answer, once the view is closed | `application/unanswered-sends.ts`, for each source and chat until the window closes |

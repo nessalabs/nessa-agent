@@ -13,6 +13,7 @@ import type {
   SteerPlace,
 } from "../model/scorecard"
 import { chatSteers, moreAtOnce, type Part } from "../model/scorecard"
+import { standingPicks } from "../model/picks"
 import { placeNames, steerNames } from "../model/words"
 import { PartedList } from "./parted-list"
 import { ReadPage } from "./read-page"
@@ -165,18 +166,21 @@ function Steers({
     ),
     onMoved,
   )
-  const { picked, onPick, sender } = draft
+  const { picked, pickedFrom, onPick, sender } = draft
+  const list = JSON.stringify(ask)
   const [open, setOpen] = useState<string>()
   const isSending = sender.state === "sending"
   const { items } = parts
-  const chosen = items.filter(({ id }) => picked.has(id))
+  const shown = items.map(({ id }) => id)
+  const isSame = pickedFrom === list
+  const chosen = standingPicks(picked, shown, { isSame, isWhole: parts.left === 0 })
+  const isSettled = picked.size === 0 || (isSame && chosen.length === picked.size)
   useEffect(() => {
     if (isSending) return
-    const kept = items.filter(({ id }) => picked.has(id)).map(({ id }) => id)
-    if (kept.length < picked.size) onPick(new Set(kept))
-    if (kept.length === 0) sender.cancel()
-  }, [isSending, items, onPick, picked, sender])
-  const isAll = items.length > 0 && chosen.length === items.length
+    if (!isSettled) onPick(new Set(chosen), list)
+    if (chosen.length === 0) sender.cancel()
+  }, [chosen, isSending, isSettled, list, onPick, sender])
+  const isAll = items.length > 0 && shown.every((id) => picked.has(id))
   return (
     <>
       <div className="scorecard-page">
@@ -188,7 +192,7 @@ function Steers({
               checked={isAll}
               disabled={isSending}
               indeterminate={chosen.length > 0 && !isAll}
-              onChange={() => onPick(new Set(isAll ? [] : items.map(({ id }) => id)))}
+              onChange={() => onPick(new Set(isAll ? [] : [...chosen, ...shown]), list)}
             />
           ) : null}
           {filters}
@@ -216,7 +220,7 @@ function Steers({
                     const next = new Set(picked)
                     if (isPicked) next.add(steer.id)
                     else next.delete(steer.id)
-                    onPick(next)
+                    onPick(next, list)
                   }}
                   onOpen={(isOpen) => setOpen(isOpen ? steer.id : undefined)}
                 />
@@ -227,7 +231,7 @@ function Steers({
       </div>
       {chosen.length > 0 || isSending ? (
         <SendSteers
-          steerIds={chosen.map(({ id }) => id)}
+          steerIds={chosen}
           place={ask.place}
           isWaiting={isWaiting}
           agents={agents}

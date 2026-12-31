@@ -87,6 +87,7 @@ const tab = () =>
   document.querySelector('.scorecard-tabs [aria-pressed="true"]')?.textContent
 const groups = (section: string) =>
   all(`[data-section="${section}"] [data-group]`).map((each) => each.dataset.group)
+const shownGroups = () => all("[data-group]").map((each) => each.dataset.group)
 const write = (field: HTMLInputElement | HTMLTextAreaElement, words: string) =>
   act(async () => {
     const of = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement
@@ -279,10 +280,11 @@ it("drops the answer to an older search", async () => {
     await act(async () => vi.advanceTimersByTimeAsync(200))
   }
   await act(async () => waits.get("composer")?.())
+  const found = shownGroups()
+  expect(found.length).toBeGreaterThan(0)
+  expect(found.every((group) => group?.includes("composer"))).toBe(true)
   await act(async () => waits.get("sidebar")?.())
-  expect(
-    all("[data-group]").every((each) => each.dataset.group?.includes("composer")),
-  ).toBe(true)
+  expect(shownGroups()).toEqual(found)
 })
 
 it("[CHATSCORE-006|test|each-rule-state] names each rule’s state and opens where it came up", async () => {
@@ -673,11 +675,12 @@ it("drops a late “moved” of a list that was searched since", async () => {
   if (!field) throw new Error("no search")
   await write(field, "sidebar")
   await act(async () => vi.advanceTimersByTimeAsync(200))
+  const found = shownGroups()
+  expect(found.length).toBeGreaterThan(0)
+  expect(found.every((group) => group?.includes("sidebar"))).toBe(true)
   await act(async () => answer())
   expect(tools).toHaveBeenCalledTimes(2)
-  expect(
-    all("[data-group]").every((each) => each.dataset.group?.includes("sidebar")),
-  ).toBe(true)
+  expect(shownGroups()).toEqual(found)
 })
 
 it("[CHATSCORE-009|test|lost-answer] keeps picks from a later part in another tab", async () => {
@@ -722,4 +725,68 @@ it("[CHATSCORE-008|test|escape-in-steps] closes at once when a refused filter to
   expect(document.querySelector("textarea")).toBeNull()
   await escape(document.querySelector('[role="dialog"]'))
   expect(onClose).toHaveBeenCalledOnce()
+})
+
+const manySteers = (count: number) => {
+  const [first] = sampleSteers
+  if (!first) throw new Error("no steers")
+  return Array.from({ length: count }, (_, at) => ({
+    ...first,
+    id: `steer-${at}`,
+    isThisChat: true,
+  }))
+}
+
+it("[CHATSCORE-009|test|lost-answer] sends the same request from another list of steers", async () => {
+  const send = vi.fn<ScorecardSource["send"]>(async () => ({
+    ok: false,
+    why: "unanswered",
+  }))
+  await show(
+    { ...sampleScorecard({ steers: manySteers(3) }), send },
+    { openOn: "steers" },
+  )
+  await press(picked()[0])
+  await press(picked()[1])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  await choose("Steers from", "All projects")
+  await press(button("Start chat"))
+  expect(send.mock.calls.map(([, { place }]) => place)).toEqual(["chat", "everywhere"])
+  expect(new Set(send.mock.calls.map(([, { requestId }]) => requestId)).size).toBe(1)
+})
+
+const movedAfter = async (again: number) => {
+  const well = sampleScorecard({ steers: manySteers(50) })
+  const fewer = sampleScorecard({ steers: manySteers(again) })
+  let reads = 0
+  let parts = 0
+  await show(
+    {
+      ...well,
+      steers: (chat, ask, limit) =>
+        (reads++ === 0 ? well : fewer).steers(chat, ask, limit),
+      moreSteers: async (chat, ask, after) =>
+        parts++ === 0 ? well.moreSteers(chat, ask, after) : { ok: false, why: "moved" },
+    },
+    { openOn: "steers" },
+  )
+  await press(all(".scorecard-more")[0])
+  await press(picked()[30])
+  await press(button("Send to an agent"))
+  await press(all(".scorecard-more")[0])
+  expect(reads).toBe(2)
+  expect(picked()).toHaveLength(20)
+}
+
+it("[CHATSCORE-007|test|list-read-again] keeps a pick from a later part when the list is read again", async () => {
+  await movedAfter(49)
+  expect(document.querySelector(".scorecard-foot")?.textContent).toContain("1 steer,")
+  await press(picked()[0])
+  expect(document.querySelector(".scorecard-foot")?.textContent).toContain("2 steers,")
+})
+
+it("[CHATSCORE-007|test|list-read-again] forgets a pick that the whole list no longer has", async () => {
+  await movedAfter(20)
+  expect(document.querySelector(".scorecard-foot")).toBeNull()
 })

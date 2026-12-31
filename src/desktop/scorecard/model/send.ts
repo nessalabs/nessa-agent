@@ -1,4 +1,5 @@
 import type { Refusal } from "./latest"
+import type { SteerSend } from "./scorecard"
 
 export interface Sending {
   readonly state: "closed" | "writing" | "sending"
@@ -24,6 +25,9 @@ export const reopened = (unanswered: Sending["unanswered"]): Sending => ({
   ...notSending,
   unanswered,
 })
+
+export const sentAs = ({ steerIds, prompt, agentId }: Omit<SteerSend, "requestId">) =>
+  JSON.stringify([[...steerIds].sort(), prompt, agentId])
 
 export const requestIdFor = ({ unanswered }: Sending, content: string, newId: string) =>
   unanswered.get(content) ?? newId
