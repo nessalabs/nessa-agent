@@ -7,7 +7,6 @@ use async_trait::async_trait;
 use nessa_databases_core::BESIDE_SQLITE;
 use std::{
     fs,
-    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -67,6 +66,7 @@ impl FillsDatabases for GitWorktrees {
     }
 
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {
+        clears_old_rooms(folder);
         let mut room = tempfile::Builder::new();
         let room = room.prefix(BESIDE).tempdir_in(folder);
         let nobodys_work = |room: tempfile::TempDir| {
@@ -80,6 +80,11 @@ impl FillsDatabases for GitWorktrees {
     }
 
     async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing> {
+        let is_there = |ending: &&str| fs::symlink_metadata(folder.join(format!("{path}{ending}")));
+        let mut names = [""].iter().chain(&BESIDE_SQLITE);
+        if names.any(|ending| is_there(ending).is_ok()) {
+            return Err(WhyMissing::InUse);
+        }
         let put =
             place_in(folder, path).and_then(|place| fs::rename(made, place).map_err(git_failed));
         put.map_err(|error| {
@@ -88,21 +93,21 @@ impl FillsDatabases for GitWorktrees {
         })
     }
 
-    async fn clears_beside(&self, folder: &Path, path: &str) -> Result<(), WhyMissing> {
-        for ending in BESIDE_SQLITE {
-            match fs::remove_file(folder.join(format!("{path}{ending}"))) {
-                Err(error) if error.kind() != ErrorKind::NotFound => {
-                    tracing::warn!(%error, path, "what was left of a database can't be cleared");
-                    return Err(WhyMissing::Failed);
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {
         fs::remove_dir_all(room).map_err(git_failed)
+    }
+}
+
+fn clears_old_rooms(folder: &Path) {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    let is_room = |one: &fs::DirEntry| {
+        one.file_name().to_string_lossy().starts_with(BESIDE)
+            && one.file_type().is_ok_and(|kind| kind.is_dir())
+    };
+    for room in all.filter(is_room) {
+        if let Err(error) = fs::remove_dir_all(room.path()) {
+            tracing::warn!(%error, "what an earlier copy left in a worktree is not cleared");
+        }
     }
 }
 

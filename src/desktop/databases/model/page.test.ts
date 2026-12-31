@@ -79,6 +79,7 @@ interface World {
   readonly page: Page
   readonly late: readonly Question[]
   readonly lost: boolean
+  readonly unasked: boolean
 }
 type Step = { readonly do: Did } | { readonly to: Question; readonly told: Told }
 type Rule = typeof databasePage
@@ -120,7 +121,7 @@ const withCopies: Asked = {
     { did: "ask", query: paid },
     { did: "pick_missing", copy: lost },
     { did: "set_back", copy: mine },
-    { did: "set_back", copy: lost },
+    { did: "make_missing", copy: lost },
   ],
   found: [[file], [file, found], []].map((one) => ({
     ...all(...one),
@@ -139,7 +140,11 @@ const answers = (
       { told: "refused", why: "unanswered" },
     ]
   if (question.about === "set_back")
-    return [{ told: "set_back" }, { told: "refused", why: "in_use" }]
+    return [
+      { told: "set_back" },
+      { told: "refused", why: "in_use" },
+      ...(question.replaces ? [] : [{ told: "refused", why: "there_now" } as const]),
+    ]
   if (question.about === "tables")
     return [
       { told: "tables", tables: all(orders, items) },
@@ -220,10 +225,15 @@ const played =
         ...(isLate ? [waited] : []),
       ].slice(-1),
       lost: "to" in step && page.typed !== next.typed,
+      unasked:
+        next.waiting !== waited &&
+        next.waiting?.about === "set_back" &&
+        next.waiting.replaces &&
+        !("do" in step && step.do.did === "set_back"),
     }
   }
 
-const keyOf = ({ page, late, lost }: World) =>
+const keyOf = ({ page, late, lost, unasked }: World) =>
   JSON.stringify([
     {
       ...page,
@@ -237,6 +247,7 @@ const keyOf = ({ page, late, lost }: World) =>
     },
     late.map((one) => ({ ...one, ask: 0 })),
     lost,
+    unasked,
   ])
 
 const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
@@ -267,6 +278,7 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
     name: "waits-for-what-sets-back",
     check: ({ late }) => late.every(({ about }) => about !== "set_back"),
   },
+  { name: "loses-nothing-unasked", check: ({ unasked }) => !unasked },
   {
     name: "can-go-on",
     check: ({ page }) =>
@@ -279,13 +291,14 @@ const invariants = (rule: Rule): readonly Invariant<World, Step>[] => [
       page.waiting !== undefined ||
       page.failed === undefined ||
       isAnotherNow(page.failed) ||
+      (page.failed.asked.about === "set_back" && page.failed.asked.replaces) ||
       same(rule(page, { did: "again" }).waiting, page.failed.asked),
   },
 ]
 
 const explore = (rule: Rule, asked: Asked = whole): CheckReachableResult<World, Step> =>
   checkReachable<World, Step>({
-    initial: { page: newPage, late: [], lost: false },
+    initial: { page: newPage, late: [], lost: false, unasked: false },
     actions: steps(asked),
     step: played(rule),
     key: keyOf,
@@ -361,6 +374,13 @@ it("[OWNDATA-008|test|every-order] shows a copy or says it is missing, and waits
       const { waiting, ...rest } = page
       const isLook = "did" in event && event.did === "look"
       return databasePage(isLook && waiting?.about === "set_back" ? rest : page, event)
+    },
+    "loses-nothing-unasked": (page, event) => {
+      const asked = page.failed?.asked
+      const isAgain = "did" in event && event.did === "again"
+      return isAgain && !page.waiting && asked?.about === "set_back" && asked.replaces
+        ? databasePage(page, { did: "set_back", copy: asked.copy })
+        : databasePage(page, event)
     },
   }
   for (const [name, rule] of Object.entries(broken))

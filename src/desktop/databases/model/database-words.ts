@@ -46,6 +46,7 @@ const why: Readonly<Record<DatabaseRefusal, string>> = {
   unavailable: "Databases can’t be read in this chat.",
   chat_works: "The chat is at work. Try again when it’s done.",
   no_copy: "This chat has no copy of it.",
+  there_now: "The chat has made this database itself by now.",
   in_use: "Another program is using it.",
   too_large: "It is larger than 1 GB.",
   no_room: "The disk is full.",
@@ -72,8 +73,13 @@ export const copyName = ({ path }: DatabaseCopy): string =>
 export const refusalWords = ({ why: code, message }: Failed): string =>
   code === "query" && message ? message : why[code]
 
-export const canTryAgain = ({ why: code }: Failed) =>
-  code !== "query" && code !== "too_much"
+const wouldLose = ({ asked }: Failed) => asked.about === "set_back" && asked.replaces
+
+export const canTryAgain = (failed: Failed) =>
+  failed.why !== "query" &&
+  failed.why !== "too_much" &&
+  failed.why !== "there_now" &&
+  !wouldLose(failed)
 
 export const rowTitle = (
   title: string,

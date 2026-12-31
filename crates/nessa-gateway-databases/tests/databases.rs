@@ -39,7 +39,8 @@ struct HerChats {
     goes_on: Notify,
     own: Mutex<Option<ChatDatabases>>,
     ends: Mutex<Option<Result<DatabaseOutcome, ConversationError>>>,
-    set_back: Mutex<Vec<String>>,
+    set_back: Mutex<Vec<(String, bool)>>,
+    is_unreadable: AtomicBool,
 }
 
 #[async_trait]
@@ -49,7 +50,10 @@ impl CopiesOfChats for HerChats {
         _: &Caller,
         _: &ConversationId,
     ) -> Result<Option<ChatDatabases>, ConversationError> {
-        Ok(self.own.lock().unwrap().clone())
+        match self.is_unreadable.load(Ordering::SeqCst) {
+            true => Err(ConversationError::PlacementUnreadable),
+            false => Ok(self.own.lock().unwrap().clone()),
+        }
     }
 
     async fn set_back(
@@ -57,11 +61,12 @@ impl CopiesOfChats for HerChats {
         caller: &Caller,
         chat: &ConversationId,
         path: String,
+        may_replace: bool,
     ) -> Result<DatabaseOutcome, ConversationError> {
         if (caller.principal().as_str(), chat.to_string().as_str()) != ("ada", HERS) {
             return Err(ConversationError::NotFound);
         }
-        self.set_back.lock().unwrap().push(path);
+        self.set_back.lock().unwrap().push((path, may_replace));
         let ends = self.ends.lock().unwrap().take();
         ends.unwrap_or(Ok(DatabaseOutcome::Done))
     }
@@ -173,6 +178,7 @@ fn desk_that_keeps(most: usize) -> Desk {
         own: Mutex::default(),
         ends: Mutex::default(),
         set_back: Mutex::default(),
+        is_unreadable: AtomicBool::default(),
     });
     Desk {
         area: DatabasesArea::new(Some(reading.clone()), chats.clone(), Some(chats.clone())),
@@ -689,13 +695,18 @@ async fn spec_owndata_008_what_has_no_copy_is_listed() {
     let found = list().await.expect("found");
     assert_eq!(found["copies"]["hasMore"], true);
     assert!(found["copies"].to_string().len() <= 5 * 1024);
+    desk.chats.is_unreadable.store(true, Ordering::SeqCst);
+    let found = list().await.expect("found");
+    assert_eq!(found["copies"], json!({"items": [], "hasMore": true}));
 }
 
 #[tokio::test]
 async fn spec_owndata_006_each_refusal_has_its_name() {
     let desk = desk();
-    let asks =
-        |who, chat| desk.ask::<DatabasesSetBack>(who, json!({"sessionId": chat, "path": "dev.db"}));
+    let asks = |who, chat| {
+        let asked = json!({"sessionId": chat, "path": "dev.db", "replaces": true});
+        desk.ask::<DatabasesSetBack>(who, asked)
+    };
     assert_eq!(asks("ada", HERS).await.expect("done"), json!({}));
     assert_eq!(code(asks("bob", HERS).await), "session_not_found");
     assert_eq!(code(asks("ada", HIS).await), "session_not_found");
@@ -703,6 +714,7 @@ async fn spec_owndata_006_each_refusal_has_its_name() {
         (Err(ConversationError::TurnRunning), "session_is_working"),
         (Ok(DatabaseOutcome::BeingSetUp), "session_is_working"),
         (Ok(DatabaseOutcome::NoCopy), "database_copy_not_found"),
+        (Ok(DatabaseOutcome::ThereNow), "database_there_now"),
         (
             Ok(DatabaseOutcome::Missing(MissingDatabase::InUse)),
             "database_in_use",
@@ -723,5 +735,6 @@ async fn spec_owndata_006_each_refusal_has_its_name() {
     *desk.chats.ends.lock().unwrap() = Some(Ok(slow));
     let (happened, code, _) = asks("ada", HERS).await.expect_err("nobody can tell");
     assert_eq!((happened, code), (Happened::Unknown, "database_too_slow"));
-    assert_eq!(desk.chats.set_back.lock().unwrap().len(), 8);
+    let asked = desk.chats.set_back.lock().unwrap();
+    assert_eq!((asked.len(), &asked[0]), (9, &("dev.db".into(), true)));
 }

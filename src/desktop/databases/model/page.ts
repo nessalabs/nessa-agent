@@ -24,7 +24,12 @@ export type Question =
       readonly query: Query
       readonly from: number
     }
-  | { readonly ask: number; readonly about: "set_back"; readonly copy: DatabaseCopy }
+  | {
+      readonly ask: number
+      readonly about: "set_back"
+      readonly copy: DatabaseCopy
+      readonly replaces: boolean
+    }
 
 export interface Failed {
   readonly why: DatabaseRefusal
@@ -51,6 +56,7 @@ export type Did =
   | { readonly did: "pick_database"; readonly database: Database }
   | { readonly did: "pick_missing"; readonly copy: DatabaseCopy }
   | { readonly did: "set_back"; readonly copy: DatabaseCopy }
+  | { readonly did: "make_missing"; readonly copy: DatabaseCopy }
   | { readonly did: "ask"; readonly query: Query }
   | { readonly did: "more" }
   | { readonly did: "again" }
@@ -113,10 +119,10 @@ const without = <K extends keyof Page>(
     Object.entries(page).filter(([key]) => !keys.some((gone) => gone === key)),
   ) as Omit<Page, K>
 
-const setBack = (page: Page, copy: DatabaseCopy): Page => ({
+const setBack = (page: Page, copy: DatabaseCopy, replaces: boolean): Page => ({
   ...without(page, "failed"),
   asks: page.asks + 1,
-  waiting: { ask: page.asks + 1, about: "set_back", copy },
+  waiting: { ask: page.asks + 1, about: "set_back", copy, replaces },
 })
 
 const finds = (page: Page, databases: FoundHere): Page => {
@@ -134,6 +140,7 @@ const finds = (page: Page, databases: FoundHere): Page => {
 const refused = (page: Page, asked: Question, failed: Failed): Page => {
   const isFirst = page.failed === undefined
   const now: Page = { ...without(page, "waiting"), failed }
+  if (failed.why === "there_now" && isFirst) return find(now)
   if (asked.about === "find" || asked.about === "set_back" || !isFirst) return now
   if (failed.why === "gone") return find(without(now, "open"))
   if (failed.why === "another_now") return find(now)
@@ -168,7 +175,8 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
 const isElsewhereNow = ({ why }: Failed) => why === "gone" || why === "another_now"
 
 const again = (page: Page, failed: Failed | undefined): Page => {
-  if (failed?.asked.about === "set_back") return setBack(page, failed.asked.copy)
+  if (failed?.asked.about === "set_back" && !failed.asked.replaces)
+    return setBack(page, failed.asked.copy, false)
   if (failed && (failed.asked.about === "find" || isElsewhereNow(failed)))
     return find(page)
   if (failed?.why === "no_table" && page.open) return openOne(page, page.open)
@@ -205,7 +213,9 @@ export function databasePage(page: Page, event: PageEvent): Page {
         lacks: event.copy,
       }
     case "set_back":
-      return event.copy.canSetBack ? setBack(page, event.copy) : page
+      return event.copy.canSetBack ? setBack(page, event.copy, true) : page
+    case "make_missing":
+      return event.copy.canSetBack ? setBack(page, event.copy, false) : page
     case "ask":
       if (page.tables === undefined) return page
       return read(

@@ -63,13 +63,14 @@ export function DatabaseView({
     />
   ) : null
   const again = { label: "Try again", press: () => did({ did: "again" }) }
+  const hasMore = databases?.hasMore || databases?.copies?.hasMore || false
   const choose =
     databases &&
-    (databases.items.length + lacking.length > 1 || (open && databases.hasMore)) ? (
+    (databases.items.length + lacking.length > 1 || ((open || lacks) && hasMore)) ? (
       <DatabaseChoice
         all={databases.items}
         lacking={lacking}
-        hasMore={databases.hasMore}
+        hasMore={hasMore}
         open={open}
         lacks={lacks}
         onPick={(database) => did({ did: "pick_database", database })}
@@ -91,7 +92,7 @@ export function DatabaseView({
             lacks.canSetBack
               ? {
                   label: "Try again",
-                  press: () => did({ did: "set_back", copy: lacks }),
+                  press: () => did({ did: "make_missing", copy: lacks }),
                   disabled: isWorking,
                 }
               : { label: "Look again", press: again.press }
@@ -118,7 +119,7 @@ export function DatabaseView({
       <Says
         title="No database"
         words={
-          databases?.hasMore || databases?.copies?.hasMore
+          hasMore
             ? "The folder has more files than Nessa looks through."
             : "Nessa looks for Postgres addresses in .env files, and for SQLite files."
         }

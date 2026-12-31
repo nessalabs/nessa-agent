@@ -195,10 +195,12 @@ impl WorkingCopies for ChatWorkingCopies {
     ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
         Box::pin(async move {
             let chat = ask.chat.to_string();
-            let done = self.0.set_back_database(&chat, &ask.path, &ask.initiator);
+            let (path, who) = (&ask.path, &ask.initiator);
+            let done = self.0.set_back_database(&chat, path, ask.may_replace, who);
             match done.await {
                 Ok(()) => Ok(DatabaseOutcome::Done),
                 Err(NotSetBack::NoCopy) => Ok(DatabaseOutcome::NoCopy),
+                Err(NotSetBack::ThereNow) => Ok(DatabaseOutcome::ThereNow),
                 Err(NotSetBack::SetupRuns) => Ok(DatabaseOutcome::BeingSetUp),
                 Err(NotSetBack::Missing(why)) => Ok(DatabaseOutcome::Missing(why_missing(why))),
                 Err(NotSetBack::Failed(error)) => {

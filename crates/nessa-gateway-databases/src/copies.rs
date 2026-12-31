@@ -24,6 +24,7 @@ pub trait CopiesOfChats: Send + Sync {
         caller: &Caller,
         chat: &ConversationId,
         path: String,
+        may_replace: bool,
     ) -> Result<DatabaseOutcome, ConversationError>;
 }
 
@@ -52,11 +53,17 @@ impl CopiesOfChats for ConversationService {
         caller: &Caller,
         chat: &ConversationId,
         path: String,
+        may_replace: bool,
     ) -> Result<DatabaseOutcome, ConversationError> {
-        self.set_database_back(chat.clone(), asks(caller), path)
+        self.set_database_back(chat.clone(), asks(caller), path, may_replace)
             .await
     }
 }
+
+pub(crate) const NOT_KNOWN: ChatDatabases = ChatDatabases {
+    items: Vec::new(),
+    is_all: false,
+};
 
 pub(crate) fn shown(ChatDatabases { items, is_all }: ChatDatabases) -> shapes::DatabaseCopies {
     let all = items.len();
@@ -103,6 +110,7 @@ pub(crate) fn answered(
         Ok(DatabaseOutcome::BeingSetUp) | Err(ConversationError::TurnRunning) => {
             Refusal::SessionIsWorking
         }
+        Ok(DatabaseOutcome::ThereNow) => Refusal::DatabaseThereNow,
         Ok(DatabaseOutcome::NoCopy) => Refusal::DatabaseCopyNotFound,
         Ok(DatabaseOutcome::Missing(why)) => match why {
             MissingDatabase::InUse => Refusal::DatabaseInUse,

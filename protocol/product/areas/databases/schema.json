@@ -18,12 +18,13 @@
         "databases_busy",
         "session_is_working",
         "database_copy_not_found",
+        "database_there_now",
         "database_not_ignored",
         "database_in_use",
         "database_too_large",
         "database_no_room"
       ],
-      "description": "Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full."
+      "description": "Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_there_now: a missing copy was asked for, and the session has made a database there itself. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full."
     },
     "DatabaseQueryRefusedDetails": {
       "type": "object",
@@ -489,9 +490,13 @@
           "minLength": 1,
           "maxLength": 4400,
           "description": "DatabaseCopy.path."
+        },
+        "replaces": {
+          "type": "boolean",
+          "description": "Whether the person agreed to lose what is there now. Without it only a missing copy is made."
         }
       },
-      "required": ["sessionId", "path"]
+      "required": ["sessionId", "path", "replaces"]
     },
     "DatabasesSetBackResult": {
       "type": "object",

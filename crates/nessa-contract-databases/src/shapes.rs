@@ -33,6 +33,8 @@ pub enum DatabaseErrorCode {
     SessionIsWorking,
     #[serde(rename = "database_copy_not_found")]
     DatabaseCopyNotFound,
+    #[serde(rename = "database_there_now")]
+    DatabaseThereNow,
     #[serde(rename = "database_not_ignored")]
     DatabaseNotIgnored,
     #[serde(rename = "database_in_use")]
@@ -60,6 +62,7 @@ impl DatabaseErrorCode {
             Self::DatabasesBusy => "databases_busy",
             Self::SessionIsWorking => "session_is_working",
             Self::DatabaseCopyNotFound => "database_copy_not_found",
+            Self::DatabaseThereNow => "database_there_now",
             Self::DatabaseNotIgnored => "database_not_ignored",
             Self::DatabaseInUse => "database_in_use",
             Self::DatabaseTooLarge => "database_too_large",
@@ -288,6 +291,7 @@ pub struct DatabasesListRowsResult {
 pub struct DatabasesSetBackParams {
     pub session_id: String,
     pub path: String,
+    pub replaces: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

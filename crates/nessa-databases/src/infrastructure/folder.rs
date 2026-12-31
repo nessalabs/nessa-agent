@@ -86,7 +86,7 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
 
 pub(crate) fn file_inside(folder: &Path, source: &str) -> Option<PathBuf> {
     let name = source.rsplit('/').next()?;
-    inside(folder, source).filter(|_| is_named_as_sqlite(name))
+    inside(&folder.canonicalize().ok()?, source).filter(|_| is_named_as_sqlite(name))
 }
 
 fn fits(one: &Database) -> bool {

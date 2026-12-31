@@ -119,6 +119,7 @@ pub enum WorkOutcome {
 pub struct AskToSetBack {
     pub chat: ConversationId,
     pub path: String,
+    pub may_replace: bool,
     pub initiator: String,
 }
 
@@ -126,6 +127,7 @@ pub struct AskToSetBack {
 pub enum DatabaseOutcome {
     Done,
     NoCopy,
+    ThereNow,
     BeingSetUp,
     Missing(MissingDatabase),
 }

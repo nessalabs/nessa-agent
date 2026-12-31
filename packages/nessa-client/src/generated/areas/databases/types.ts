@@ -1,6 +1,6 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full. */
+/** Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_there_now: a missing copy was asked for, and the session has made a database there itself. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full. */
 export const DatabaseErrorCode = {
   SessionNotFound: "session_not_found",
   SessionWorksElsewhere: "session_works_elsewhere",
@@ -17,6 +17,7 @@ export const DatabaseErrorCode = {
   DatabasesBusy: "databases_busy",
   SessionIsWorking: "session_is_working",
   DatabaseCopyNotFound: "database_copy_not_found",
+  DatabaseThereNow: "database_there_now",
   DatabaseNotIgnored: "database_not_ignored",
   DatabaseInUse: "database_in_use",
   DatabaseTooLarge: "database_too_large",
@@ -210,6 +211,8 @@ export interface DatabasesSetBackParams {
   sessionId: string
   /** DatabaseCopy.path. */
   path: string
+  /** Whether the person agreed to lose what is there now. Without it only a missing copy is made. */
+  replaces: boolean
 }
 /** The copy has what the project has now, and the agent will be told (databases.setBack). */
 export interface DatabasesSetBackResult {}

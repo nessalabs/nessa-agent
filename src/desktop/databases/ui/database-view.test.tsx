@@ -306,7 +306,7 @@ it("[OWNDATA-008|test|asked-before-it-goes-back] sets the chat’s copy back onc
   expect(back()).toHaveLength(0)
   await press("Set back…")
   await inDialog("Set back")
-  expect(back()).toMatchObject([{ copy: { path: "dev.db" } }])
+  expect(back()).toMatchObject([{ copy: { path: "dev.db" }, replaces: true }])
   await says("200 rows")
 })
 
@@ -325,6 +325,8 @@ it("[OWNDATA-008|test|not-while-the-chat-works] waits for the turn, and says why
   await inDialog("Set back")
   await says("Another program is using it.")
   expect(rows()).toHaveLength(200)
+  const labels = [...document.querySelectorAll("button")].map((one) => one.textContent)
+  expect(labels).not.toContain("Try again")
 })
 
 it("[OWNDATA-008|test|what-has-no-copy] says what has no copy and why, and tries again", async () => {
@@ -347,4 +349,47 @@ it("[OWNDATA-008|test|what-has-no-copy] says what has no copy and why, and tries
   await says("No copy of big.db")
   await says("It is larger than 1 GB.")
   expect(button("Look again")).toBeTruthy()
+})
+
+it("[OWNDATA-008|test|made-by-the-chat-meanwhile] shows what the chat has made there itself", async () => {
+  const lost = { ...own, missing: "in_use" } as const
+  const before = sampleDatabases([], [orders], [lost])
+  const after = sampleDatabases([file], [orders], [lost])
+  let isThere = false
+  const { source, back } = recorded({
+    ask: async (chat, view, question) => {
+      if (question.about !== "set_back")
+        return (isThere ? after : before).ask(chat, view, question)
+      isThere = true
+      return { told: "refused", why: "there_now" }
+    },
+  })
+  await show(source)
+  await press("Try again")
+  await says("The chat has made this database itself by now.")
+  await says("200 rows")
+  expect(back()).toMatchObject([{ replaces: false }])
+})
+
+it("[OWNDATA-008|test|says-when-more-are-missing] says so when not each copy is listed", async () => {
+  const all = sampleDatabases([file], [orders], [own])
+  await show({
+    ask: async (chat, view, question) => {
+      const told = await all.ask(chat, view, question)
+      return told.told === "found"
+        ? {
+            ...told,
+            databases: { ...told.databases, copies: { items: [own], hasMore: true } },
+          }
+        : told
+    },
+  })
+  await says("200 rows")
+  button("Database: dev.db").focus()
+  await key("Enter")
+  await vi.waitFor(() =>
+    expect(document.querySelector("[role=menu]")?.textContent).toContain(
+      "There are more",
+    ),
+  )
 })

@@ -3,8 +3,8 @@ use async_trait::async_trait;
 use nessa_away::presentation::WorktreeSettingsArea;
 use nessa_away::{
     application::{
-        AskForStart, NotAnswered, NotDone, OwnCopies, Ran, RanTo, RunsCommands, SetupRecords,
-        SetupView, Setups, StartsFrom, ThreadStands, WorkDone,
+        AskForStart, NotAnswered, NotDone, NotSetBack, OwnCopies, Ran, RanTo, RunsCommands,
+        SetupRecords, SetupView, Setups, StartsFrom, ThreadStands, WorkDone,
     },
     domain::{
         can_be_commands, cause_of, commands_for, files_that_say, AwayError, OwnCopy, SetupCause,
@@ -419,6 +419,25 @@ async fn spec_wtsetup_005_work_waits_for_it() {
     setting.setups.end(OTHER).await.unwrap();
     let added = setting.own.add_work(OTHER, &press("owner")).await;
     assert_eq!(added.unwrap(), WorkDone::NothingNew);
+}
+
+#[tokio::test]
+async fn spec_owndata_006_not_while_its_setup_runs() {
+    let setting = Setting::with(&["pnpm-lock.yaml"]);
+    let first = setting.chat(CHAT).await;
+    setting.answers(&first, &[PNPM], true).await;
+    *setting.runner.holds.lock().unwrap() = true;
+    setting.chat(OTHER).await;
+    let started = clock::timeout(SOON, setting.runner.started.notified());
+    started.await.unwrap();
+    let back = || {
+        setting
+            .own
+            .set_back_database(OTHER, "dev.db", true, "owner")
+    };
+    assert_eq!(back().await, Err(NotSetBack::SetupRuns));
+    setting.setups.end(OTHER).await.unwrap();
+    assert_eq!(back().await, Err(NotSetBack::NoCopy));
 }
 
 #[tokio::test]

@@ -38,7 +38,7 @@ impl From<NotCopied> for WhyMissing {
             NotCopied::TooLarge => Self::TooLarge,
             NotCopied::TooSlow => Self::TooSlow,
             NotCopied::NoRoom => Self::NoRoom,
-            NotCopied::Failed => Self::Failed,
+            NotCopied::NotThere | NotCopied::Failed => Self::Failed,
         }
     }
 }

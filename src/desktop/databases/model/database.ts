@@ -102,6 +102,7 @@ export type DatabaseRefusal =
   | "unavailable"
   | "chat_works"
   | "no_copy"
+  | "there_now"
   | "in_use"
   | "too_large"
   | "no_room"

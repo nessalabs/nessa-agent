@@ -126,7 +126,7 @@ async fn spec_owndata_006_not_while_a_turn_works() {
     let family = Family::new().await;
     let (service, parent) = (&family.service, family.parent.clone());
     let back = |chat: &ConversationId, who: &str| {
-        service.set_database_back(chat.clone(), caller(who), "dev.db".into())
+        service.set_database_back(chat.clone(), caller(who), "dev.db".into(), true)
     };
     let work = hold_turn(service, &family.provider, &parent, "parent").await;
     let child = id();
@@ -142,6 +142,7 @@ async fn spec_owndata_006_not_while_a_turn_works() {
     let asked = AskToSetBack {
         chat: parent.clone(),
         path: "dev.db".into(),
+        may_replace: true,
         initiator: "person".into(),
     };
     assert_eq!(*family.copies.set_back.lock().unwrap(), [asked]);

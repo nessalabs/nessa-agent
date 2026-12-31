@@ -141,9 +141,18 @@ export const SetBackAsked = pressing(OwnCopy, ".database-set-back")
 export const NoCopy = from(sampleDatabases([], sampleTables, [used]))
 export const NoCopyOfOne = from(sampleDatabases([], sampleTables, [big, used]))
 const locked: Told = { told: "refused", why: "in_use" }
-export const SetBackRefused = pressing(
+const setBackLocked = pressing(
   but("set_back", locked, sampleDatabases([file], [orders, ...rest], [own])),
   ".database-set-back",
-  "[data-database-action=confirm]",
 )
+export const SetBackRefused: State = {
+  ...setBackLocked,
+  play: async (context: PlayContext) => {
+    await setBackLocked.play?.(context)
+    const confirm = "[data-database-action=confirm]"
+    for (let tries = 0; tries < 50 && !document.querySelector(confirm); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    document.querySelector<HTMLElement>(confirm)?.click()
+  },
+}
 export const MoreRefused = pressing(slowMore, ".database-foot button")

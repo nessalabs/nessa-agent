@@ -106,6 +106,7 @@ fn not_copied(refusal: Refusal) -> NotCopied {
         Refusal::TooLarge => NotCopied::TooLarge,
         Refusal::TooSlow => NotCopied::TooSlow,
         Refusal::NoRoom => NotCopied::NoRoom,
+        Refusal::Gone => NotCopied::NotThere,
         other => failed(&format!("{other:?}")),
     }
 }

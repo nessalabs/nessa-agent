@@ -36,10 +36,10 @@ export const probes = [
   control(
     "Write into the file without a transaction",
     ["NeverHalf"],
-    `  /\\ UNCHANGED <<chat, file, before, told, unsaid>>
+    `  /\\ UNCHANGED <<chat, file, before, told, unsaid, consent>>
 Ends ==`,
     `  /\\ file' \\in {file, "half"}
-  /\\ UNCHANGED <<chat, before, told, unsaid>>
+  /\\ UNCHANGED <<chat, before, told, unsaid, consent>>
 Ends ==`,
   ),
   control(
@@ -53,5 +53,11 @@ Ends ==`,
     ["WordOfAFile"],
     `word' \\in {before, word}`,
     `word' = <<"set back", word[2]>>`,
+  ),
+  control(
+    "Put a missing copy over what is there by then",
+    ["NothingLostUnasked"],
+    `/\\ (file = "none" \\/ agreed)`,
+    "",
   ),
 ]

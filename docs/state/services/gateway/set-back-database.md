@@ -59,6 +59,10 @@ stateDiagram-v2
 No turn begins from the ask to the answer. The word is kept before the file changes. So when Nessa
 stops in between, the agent is told that the database may have been set back.
 
+A person who asks for a missing copy has agreed to lose nothing. When a program of the chat has made the
+file by then, it stays and the ask is refused. The place is looked at again right before the copy lands.
+Nothing beside it is deleted: a journal without its database refuses the ask too.
+
 ## Rules
 
 | Rule | Meaning |
@@ -66,13 +70,14 @@ stops in between, the agent is told that the database may have been set back.
 | `NotWhileItWorks` | Nothing is set back while the chat's agent works. |
 | `TheAgentKnows` | The agent works only after it was told of each time its data was replaced. |
 | `NeverHalf` | The file holds the data from before or the project's, never a part of both. |
+| `NothingLostUnasked` | Data the chat made is replaced only after the person agreed to lose it. |
 | `DoneIsDone` | The person is told it is done only when that is written down. |
 | `WordOfAFile` | A database that is called copied or set back is there. |
 
 ## Scenario
 
-One chat with one database, there or missing. It is set back twice, with turns in between. Each step can
-fail, and Nessa can stop at any moment.
+One chat with one database, there or missing. It is set back twice, with turns in between. A program that
+the agent left running can make the missing file at any moment. Each step can fail, and Nessa can stop at any moment.
 
 ## Negative controls
 
@@ -84,3 +89,4 @@ fail, and Nessa can stop at any moment.
 | Write into the file without a transaction | `NeverHalf` |
 | Say it is done before that is kept | `DoneIsDone` |
 | Call it set back when it didn't land | `WordOfAFile` |
+| Put a missing copy over what is there by then | `NothingLostUnasked` |

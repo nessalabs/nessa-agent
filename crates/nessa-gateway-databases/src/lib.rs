@@ -158,7 +158,7 @@ impl Handle<DatabasesList> for DatabasesArea {
         let copies = match &self.copies {
             Some(copies) => copies.copies(caller, &chat).await.unwrap_or_else(|error| {
                 tracing::warn!(%error, %chat, "how a chat's own databases stand can't be told");
-                None
+                Some(copies::NOT_KNOWN)
             }),
             None => None,
         };
@@ -189,7 +189,11 @@ impl Handle<DatabasesSetBack> for DatabasesArea {
         }
         let copies = self.copies.as_ref();
         let copies = copies.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
-        copies::answered(copies.set_back(caller, &chat, asked.path).await)
+        copies::answered(
+            copies
+                .set_back(caller, &chat, asked.path, asked.replaces)
+                .await,
+        )
     }
 }
 

@@ -64,6 +64,7 @@ export interface AreaMethods {
       | "session_works_elsewhere"
       | "session_is_working"
       | "database_copy_not_found"
+      | "database_there_now"
       | "database_not_ignored"
       | "database_in_use"
       | "database_too_large"

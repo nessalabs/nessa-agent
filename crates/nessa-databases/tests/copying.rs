@@ -237,6 +237,26 @@ fn spec_owndata_006_as_it_was_when_refused() {
 }
 
 #[test]
+fn spec_owndata_006_never_the_projects_file() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let sql = |n: u8| format!("CREATE TABLE a (n); INSERT INTO a VALUES ({n});");
+    drop(made(at, "from.db", &sql(1)));
+    drop(made(at, "project.db", &sql(9)));
+    fs::hard_link(at.join("project.db"), at.join("dev.db")).expect("linked");
+    fs::write(
+        at.join("broken.db"),
+        "no database, and long enough to be read",
+    )
+    .expect("made");
+    for source in ["dev.db", "broken.db"] {
+        let answered = put_back(at, source, &at.join("from.db"));
+        assert_eq!(answered, refused(Refusal::Gone), "{source}");
+    }
+    assert_eq!(number(&at.join("project.db"), "SELECT n FROM a"), 9);
+}
+
+#[test]
 fn spec_owndata_006_with_pages_of_another_size() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();

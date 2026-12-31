@@ -34,9 +34,15 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         path: String,
+        may_replace: bool,
     ) -> Result<DatabaseOutcome, ConversationError> {
         let service = self.clone();
-        supervised(async move { service.sets_database_back(&id, &caller, path).await }).await
+        supervised(async move {
+            service
+                .sets_database_back(&id, &caller, path, may_replace)
+                .await
+        })
+        .await
     }
 
     async fn sets_database_back(
@@ -44,6 +50,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         path: String,
+        may_replace: bool,
     ) -> Result<DatabaseOutcome, ConversationError> {
         let _threads = self.thread_admission(id).await;
         let _admission = self.admit().await?;
@@ -64,6 +71,7 @@ impl ConversationService {
             .set_database_back(AskToSetBack {
                 chat: holder,
                 path,
+                may_replace,
                 initiator: caller.principal_id.as_str().to_owned(),
             })
             .await

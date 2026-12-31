@@ -24,8 +24,8 @@ export default story(
         items: [{ path: "dev.db", source: "dev.db", canSetBack: true }],
         hasMore: false,
       })
-      const setBack = (path: string) =>
-        client.databases.setBack({ sessionId: one.sessionId, path })
+      const setBack = (path: string, replaces = true) =>
+        client.databases.setBack({ sessionId: one.sessionId, path, replaces })
       await setBack("dev.db")
       assert.deepEqual([one.folder, other.folder, folder].map(statusIn), [
         "packed",
