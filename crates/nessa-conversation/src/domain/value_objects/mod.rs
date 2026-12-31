@@ -3,6 +3,7 @@ mod channel;
 mod channel_place;
 mod cloud;
 pub use cloud::Cloud;
+mod chat_databases;
 mod chat_setup;
 mod conversation_deletion;
 mod lent_tools;
@@ -24,6 +25,7 @@ pub use channel::{
     MAX_CHANNEL_RESOURCE_BYTES, MAX_CHANNEL_TWINS, MAX_COPY_BYTES, MAX_TWIN_GATEWAY_BYTES,
 };
 pub use channel_place::{ChannelPlace, ChannelTwin, PlaceBox, TwinOf, MAX_PLACE_VERSION};
+pub use chat_databases::{ChatDatabases, MissingDatabase};
 pub use chat_setup::{ChatSetup, SetupStands, SetupTrouble, WAIT_FOR_SETUP};
 pub use conversation_deletion::{
     ConversationDeletion, DeletionContradiction, ProviderSessionErasure, ProviderSessionLink,

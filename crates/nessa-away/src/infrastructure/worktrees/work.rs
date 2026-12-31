@@ -179,13 +179,11 @@ impl CarriesWork for GitWorktrees {
     }
 
     async fn has_open_changes(&self, folder: &Path) -> Result<bool, AwayError> {
-        let open = words(["status", "--porcelain", "--ignore-submodules=none"]);
-        Ok(!self.run(folder, None, open).await?.is_empty())
+        self.has_open(folder).await
     }
 
     async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError> {
-        self.run(folder, None, words(["add", "--all", "--", ":/"]))
-            .await?;
+        self.adds_all(folder, None).await?;
         let open = self.run(folder, None, words(["write-tree"])).await?;
         let saved = words(["rev-parse", "--verify", "HEAD^{tree}"]);
         let saved = self.run(folder, None, saved).await?;

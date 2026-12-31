@@ -243,7 +243,10 @@ impl OwnCopies {
             None
         });
         Ok(RemovedCopy {
-            copy: copy.clone(),
+            copy: OwnCopy {
+                databases: None,
+                ..copy.clone()
+            },
             saved: saved.ok_or(NotCleared::Held(HeldWork::NotWhole))?,
             at_ms: now_ms(),
             step: RemovedStep::Clears,
@@ -271,8 +274,8 @@ impl OwnCopies {
         let Some(mut removed) = self.records.read_removed(chat)? else {
             return Err(NotBroughtBack::NotRemoved);
         };
-        let (trees, copy) = (&self.worktrees, removed.copy.clone());
-        let project = &copy.project;
+        let (trees, mut copy) = (&self.worktrees, removed.copy.clone());
+        let project = &removed.copy.project.clone();
         if !trees.is_there(project).await? || !trees.has_saved(project, &removed.saved).await? {
             return Err(NotBroughtBack::NoProject);
         }
@@ -283,9 +286,16 @@ impl OwnCopies {
         self.records.save_removed(&removed)?;
         let aside = self.aside(chat);
         let mut is_noted = false;
-        let made = trees
-            .make_saved(project, &aside, &removed.saved)
-            .await
+        let made = trees.make_saved(project, &aside, &copy.folder, &removed.saved);
+        let made = match made.await {
+            Ok(()) => {
+                let why = ("the chat's worktree came back", who);
+                self.copy_databases(&copy, &aside, None, why).await
+            }
+            Err(error) => Err(error),
+        };
+        let made = made
+            .map(|databases| copy.databases = databases)
             .and_then(|()| {
                 removed.step = RemovedStep::ComesBack;
                 self.records.save_removed(&removed)

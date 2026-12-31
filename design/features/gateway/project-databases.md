@@ -66,7 +66,8 @@ Read in the code and in documents:
   or has a SQLite file in its folder.
 - An address on this computer may be a tunnel to another. Nobody can tell.
 - A chat's own copy of the project gets the project's `.env` files, so it names the same
-  Postgres as the project and every other chat. A SQLite file that Git ignores isn't copied.
+  Postgres as the project and every other chat. It gets [a copy of its own](worktree-databases.md)
+  of each SQLite file that Git ignores.
 
 ## Decisions
 

@@ -1,5 +1,5 @@
 use super::{background_tasks::BackgroundRunner, ChatSetups, ConversationError, EnvironmentFuture};
-use crate::domain::BranchWords;
+use crate::domain::{BranchWords, ChatDatabases};
 use nessa_conversation_core::ConversationId;
 use std::{path::PathBuf, sync::Arc};
 
@@ -145,6 +145,9 @@ pub trait WorkingCopies: Send + Sync {
         chat: ConversationId,
         over: String,
     ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>>;
+    fn databases(&self, _: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
+        Ok(None)
+    }
     fn setups(&self) -> Option<&dyn ChatSetups> {
         None
     }

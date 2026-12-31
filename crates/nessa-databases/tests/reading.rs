@@ -191,8 +191,13 @@ fn spec_database_001_env_files_and_sqlite_files() {
     put(at, "web/.env", "DATABASE_URL=postgres://localhost:5433/web");
     put(
         at,
-        "web/deep/.env",
+        "apps/web/deep/app/.env",
         "DATABASE_URL=postgres://localhost/deep",
+    );
+    put(
+        at,
+        "apps/web/api/.env",
+        "DATABASE_URL=postgres://localhost/api",
     );
     put(
         at,
@@ -217,6 +222,7 @@ fn spec_database_001_env_files_and_sqlite_files() {
             ("dev.sqlite", "dev.sqlite", true),
             ("prisma/dev.db", "dev.db", true),
             ("web/.env#DATABASE_URL", "web", true),
+            ("apps/web/api/.env#DATABASE_URL", "api", true),
         ]
     );
     let told = serde_json::to_string(&found).expect("json");
@@ -349,15 +355,19 @@ fn an_address_that_names_no_database_is_left_out() {
 fn spec_database_005_too_deep_to_be_listed() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();
-    put(at, "a/.env", "DATABASE_URL=postgres://localhost:5432/shop");
+    put(
+        at,
+        "a/b/c/.env",
+        "DATABASE_URL=postgres://localhost:5432/shop",
+    );
     let mut database = find(at).remove(0);
     put(
         at,
-        "a/b/.env",
+        "a/b/c/d/.env",
         "DATABASE_URL=postgres://localhost:5432/shop",
     );
     assert_eq!(find(at).len(), 1);
-    database.source = "a/b/.env#DATABASE_URL".into();
+    database.source = "a/b/c/d/.env#DATABASE_URL".into();
     assert_eq!(
         answer(&Question::Tables {
             folder: at.display().to_string(),

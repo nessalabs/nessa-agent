@@ -1,10 +1,12 @@
 mod by_itself;
 mod combine;
+mod databases;
 mod removed;
 mod work;
 
 pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
 pub use combine::{AskedTurn, CombineAsks, Press, StillOpen};
+pub use databases::{LONGEST_FOR_DATABASES, MOST_DATABASES_COPIED};
 pub use removed::{CopyListed, CopyLook, CopyStands, NotBroughtBack, NotCleared};
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
@@ -16,6 +18,7 @@ use super::{
     Setups, ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
+use nessa_databases_talk::ProjectDatabases;
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
@@ -68,6 +71,7 @@ pub struct OwnCopies {
     sharing: Arc<DiskSharing>,
     chats: OnceLock<Arc<dyn Threads>>,
     setups: OnceLock<Arc<Setups>>,
+    databases: OnceLock<Arc<dyn ProjectDatabases>>,
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
@@ -90,6 +94,7 @@ impl OwnCopies {
             sharing,
             chats: OnceLock::new(),
             setups: OnceLock::new(),
+            databases: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
@@ -108,6 +113,10 @@ impl OwnCopies {
 
     pub fn bind_setups(&self, setups: Arc<Setups>) {
         let _ = self.setups.set(setups);
+    }
+
+    pub fn bind_databases(&self, databases: Arc<dyn ProjectDatabases>) {
+        let _ = self.databases.set(databases);
     }
 
     pub fn setups(&self) -> Option<&Arc<Setups>> {
@@ -194,6 +203,7 @@ impl OwnCopies {
             is_made: false,
             steps: Vec::new(),
             taken_in: None,
+            databases: None,
             chat,
         })
     }
@@ -262,6 +272,7 @@ impl OwnCopies {
             .into());
         }
         self.records.save(&copy)?;
+        let until = ends();
         let how = Filling {
             longest,
             shares: self.sharing.is_on_now(),
@@ -270,6 +281,14 @@ impl OwnCopies {
             .worktrees
             .make_from(&copy.project, &copy.folder, &copy.branch, commit, how)
             .await;
+        let made = match made {
+            Ok(()) => {
+                let why = ("the chat's worktree was made", copy.made_by.as_str());
+                self.copy_databases(&copy, &copy.folder, until, why).await
+            }
+            Err(error) => Err(error),
+        };
+        let made = made.map(|databases| copy.databases = databases);
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
             let after = standing(&copy);

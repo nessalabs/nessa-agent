@@ -1,6 +1,6 @@
 use super::{
-    git_failed, is_folder, put_beside, same_files::are_same, sizes::bytes_that_go_with,
-    unless_absent, words, worktree, GitWorktrees,
+    git_failed, ignored_files::without, is_folder, put_secret, same_files::are_same,
+    sizes::bytes_that_go_with, unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
     application::{CarriesWork, HeldWork, KeepsRemoved, Worktrees},
@@ -107,7 +107,8 @@ impl GitWorktrees {
     }
 
     async fn staged_in(&self, folder: &Path) -> Result<Vec<u8>, AwayError> {
-        let lists = words(["ls-files", "-z", "--stage"]);
+        let mut lists = words(["ls-files", "-z", "--stage", "--", ":/"]);
+        lists.extend(without(&self.what_does_not_count(folder).await?));
         self.told(None, folder, &lists, &[]).await
     }
 
@@ -118,8 +119,12 @@ impl GitWorktrees {
             "--cached",
             "--others",
             "--exclude-standard",
+            "--",
         ];
-        self.told(None, folder, &words(lists), &[]).await
+        let mut lists = words(lists);
+        lists.push(":/".into());
+        lists.extend(without(&self.what_does_not_count(folder).await?));
+        self.told(None, folder, &lists, &[]).await
     }
 }
 
@@ -153,6 +158,7 @@ impl KeepsRemoved for GitWorktrees {
         let branch = self.branch_there(folder).await?;
         let scratch = tempfile::tempdir().map_err(git_failed)?;
         let index = self.index_in(folder, scratch.path()).await?;
+        self.unstages(folder, Some(&index)).await?;
         let staged = self
             .run(folder, Some(&index), words(["write-tree"]))
             .await?;
@@ -229,6 +235,7 @@ impl KeepsRemoved for GitWorktrees {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError> {
         self.builds(project, folder, saved).await?;
@@ -241,8 +248,9 @@ impl KeepsRemoved for GitWorktrees {
                     .await?;
             }
         }
-        for path in self.secrets_missing(project, folder).await? {
-            if let Err(error) = put_beside(project, folder, &path) {
+        let secrets = self.secrets_missing(project, folder).await?;
+        for path in &secrets {
+            if let Err(error) = put_secret(project, folder, lands, (path, &secrets)) {
                 tracing::warn!(%error, path, "a file git ignores did not come back");
             }
         }

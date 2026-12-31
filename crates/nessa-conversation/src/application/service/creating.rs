@@ -1,3 +1,4 @@
+pub(super) mod chat_databases;
 pub(super) mod chat_setup;
 mod chat_work;
 mod combining;

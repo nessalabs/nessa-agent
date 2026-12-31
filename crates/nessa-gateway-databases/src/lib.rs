@@ -2,6 +2,7 @@
 
 pub mod agent_tools;
 mod conversation_service;
+pub mod copying;
 pub mod infrastructure;
 pub mod reading;
 mod wire;
@@ -106,9 +107,11 @@ macro_rules! not_read {
                         DatabaseQueryRefusedDetails { message },
                     )),
                     Refusal::TooSlow => Refused::Because($error::DatabaseTooSlow),
-                    Refusal::Unreachable | Refusal::Interrupted => {
-                        Refused::Because($error::DatabaseUnreachable)
-                    }
+                    Refusal::Unreachable
+                    | Refusal::Interrupted
+                    | Refusal::InUse
+                    | Refusal::TooLarge
+                    | Refusal::NoRoom => Refused::Because($error::DatabaseUnreachable),
                     Refusal::SignIn => Refused::Because($error::DatabaseSignInRefused),
                     Refusal::NotUnderstood => Refused::Shared(SharedRefusal::InvalidRequest),
                 }

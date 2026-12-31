@@ -4654,6 +4654,8 @@ dependencies = [
  "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-core",
+ "nessa-databases-core",
+ "nessa-databases-talk",
  "nessa-gateway-frame",
  "nessa-handover-core",
  "nessa-local-storage",
@@ -5427,6 +5429,7 @@ version = "0.1.0"
 name = "nessa-databases-talk"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "nessa-databases-core",
  "serde",
 ]
@@ -5859,6 +5862,7 @@ name = "nessa-gateway-databases"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "nessa-agent-domain",
  "nessa-auth-ports",
  "nessa-contract-databases",
@@ -5872,6 +5876,7 @@ dependencies = [
  "nessa-mcp-servers",
  "nessa-product-values",
  "nessa-telemetry",
+ "nessa-timer",
  "rusqlite",
  "serde",
  "serde_json",
