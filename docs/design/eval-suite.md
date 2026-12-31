@@ -344,7 +344,13 @@ const world = await World.start({
   (`src/desktop-host.mjs`, the one owner; its contract is
   [the faked desktop host](eval-suite/desktop-host.md)) installed before the page's
   scripts, as Tauri installs its IPC, signed in with the desktop window's own
-  credential. Its `host` handle reads what the fake host itself recorded
+  credential. This window opens with the browser's content policy off. In
+  WebKit that also switches off the policy of the pages framed in it, so a
+  check of what a framed page may reach asks for `keepsPagePolicy: true`: the
+  served policy stays on. As in the desktop app, it lets the window frame the app
+  sandbox and connect to any port of 127.0.0.1, for which Chromium is also granted
+  local network access; so this window cannot show what the served policy refuses
+  there. Its `host` handle reads what the fake host itself recorded
   (`asked()`: app dialogs, launchers placed, opened and removed, app
   credentials and grants, pickers, zooms, setup replays asked from
   Settings) and what it holds

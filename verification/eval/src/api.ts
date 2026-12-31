@@ -186,6 +186,7 @@ export type WindowEngine = "chromium" | "webkit"
 export type WindowOptions = {
   readonly host?: "desktop"
   readonly userAgent?: string
+  readonly keepsPagePolicy?: boolean
 }
 
 export type HostAppConfirm = {
