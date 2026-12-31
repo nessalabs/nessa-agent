@@ -1,5 +1,5 @@
 use crate::databases::{Setting, CHAT};
-use crate::support::*;
+use crate::support::git;
 use async_trait::async_trait;
 use nessa_away::{
     application::{ServerCopies, ServerCopyList, ThreadStands},
@@ -9,7 +9,7 @@ use nessa_away::{
 use nessa_databases_talk::{NotCopied, ServerDatabases};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -112,9 +112,16 @@ impl Shop {
     }
 
     async fn goes(&self) {
-        *self.setting.chat.0.lock().unwrap() = ThreadStands::Gone;
+        *self.setting.chat.0.lock().unwrap() = ThreadStands::Deleted;
         self.setting.own.look().await;
         assert_eq!(self.setting.own.of(CHAT), Ok(None));
+    }
+
+    async fn comes_back(&self) -> PathBuf {
+        let branch = format!("nessa/chat-{CHAT}");
+        git(&self.setting.world.project, &["branch", "-D", &branch]);
+        *self.setting.chat.0.lock().unwrap() = ThreadStands::BeingMade;
+        self.setting.starts().await
     }
 
     fn noted(&self) -> Vec<(String, String, String, Option<String>, String)> {
@@ -134,19 +141,20 @@ fn env_in(folder: &Path) -> String {
     std::fs::read_to_string(folder.join(".env")).unwrap()
 }
 
-const TWO: &str = "A=postgres://me:secret@localhost/shop\nB=postgresql://localhost:5432/shop?a=b\nC=postgres://localhost:5433/shop\n";
+const TWO: &str = "A=postgres://me:secret@localhost/shop\nB=postgresql://localhost:5432/shop?a=b\nC=postgres://localhost:5433/other\n";
 
 #[tokio::test]
 async fn spec_serverdata_001_one_copy_for_two_addresses() {
     let shop = Shop::with(TWO);
     let folder = shop.setting.starts().await;
     let names = shop.servers.names();
-    assert_eq!(names.len(), 1);
-    assert!(names[0].starts_with("shop_nessa_"));
-    let own = TWO.replace("/shop", &format!("/{}", names[0]));
+    assert_eq!(names.len(), 2);
+    assert!(names[1].starts_with("shop_nessa_"));
+    let own = TWO.replace("/shop", &format!("/{}", names[1]));
+    let own = own.replace("/other", &format!("/{}", names[0]));
     assert_eq!(env_in(&folder), own);
     assert_eq!(env_in(&shop.setting.world.project), TWO);
-    let found = ["localhost:5432/shop", "localhost:5433/shop"];
+    let found = ["localhost:5432/shop", "localhost:5433/other"];
     assert_eq!(shop.found(), found.map(|one| (one.to_owned(), None)));
     assert_eq!(shop.listed().len(), 2);
     assert!(shop.servers.unlisted.lock().unwrap().is_empty());
@@ -204,9 +212,9 @@ async fn spec_serverdata_003_the_server_is_off() {
 async fn spec_serverdata_004_goes_with_its_worktree() {
     let shop = Shop::with(TWO);
     shop.setting.starts().await;
-    *shop.setting.chat.0.lock().unwrap() = ThreadStands::Made;
+    *shop.setting.chat.0.lock().unwrap() = ThreadStands::Open;
     shop.setting.own.look().await;
-    assert_eq!(shop.servers.names().len(), 1);
+    assert_eq!(shop.servers.names().len(), 2);
     shop.goes().await;
     assert!(shop.servers.names().is_empty() && shop.listed().is_empty());
 }
@@ -217,7 +225,7 @@ async fn spec_serverdata_004_the_server_was_off() {
     shop.setting.starts().await;
     shop.servers.turns(true);
     shop.goes().await;
-    assert_eq!((shop.servers.names().len(), shop.listed().len()), (1, 2));
+    assert_eq!((shop.servers.names().len(), shop.listed().len()), (2, 2));
     shop.servers.turns(false);
     shop.setting.own.look().await;
     assert!(shop.servers.names().is_empty() && shop.listed().is_empty());
@@ -233,8 +241,7 @@ async fn spec_serverdata_004_a_name_that_is_taken() {
     assert!(!folder.exists());
 
     shop.servers.names.lock().unwrap().insert(name.clone());
-    *shop.setting.chat.0.lock().unwrap() = ThreadStands::BeingMade;
-    let again = shop.setting.starts().await;
+    let again = shop.comes_back().await;
     assert_eq!(again, folder);
     let taken = Some(WhyMissing::InUse);
     assert_eq!(shop.found(), [("localhost:5432/shop".to_owned(), taken)]);
@@ -263,8 +270,7 @@ async fn spec_serverdata_004_again_when_a_worktree_comes_back() {
     shop.servers.turns(true);
     shop.goes().await;
     shop.servers.turns(false);
-    *shop.setting.chat.0.lock().unwrap() = ThreadStands::BeingMade;
-    shop.setting.starts().await;
+    shop.comes_back().await;
     assert_eq!(shop.found(), [("localhost:5432/shop".to_owned(), None)]);
     assert_eq!(shop.servers.names(), shop.listed());
 }
@@ -292,7 +298,7 @@ async fn spec_serverdata_005_on_record() {
         )
     };
     let failed = "server=localhost:5432/big; missing".to_owned();
-    let why = Some("too_large".to_owned());
+    let why = Some("too large".to_owned());
     let made = format!("server=localhost:5432/shop; copy={name}");
     let who = || "owner".to_owned();
     let expected = [
