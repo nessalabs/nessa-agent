@@ -98,6 +98,7 @@ export function OpenCards({
   const sight = useViewsInSight(chat)
   const [shown, setShown] = useState<string>()
   const [leaving, setLeaving] = useState<string>()
+  const [still, setStill] = useState(false)
   const place = useRef<HTMLDivElement>(null)
   const room = useRef<HTMLDivElement>(null)
   const openedBy = useRef<string>(undefined)
@@ -170,11 +171,14 @@ export function OpenCards({
   useEffect(() => {
     if (!inRoom) return
     const outside = (event: PointerEvent) => {
-      if (!place.current?.contains(event.target as Node)) close(false)
+      if (place.current?.contains(event.target as Node)) return
+      setStill(false)
+      close(false)
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
       event.preventDefault()
+      setStill(true)
       close(true)
     }
     document.addEventListener("pointerdown", outside)
@@ -195,11 +199,16 @@ export function OpenCards({
       : openFrom(REST, third.length > 0 ? REST : second.id)
 
   return (
-    <div ref={place} className="open-cards">
+    <div
+      ref={place}
+      className="open-cards"
+      onClickCapture={({ detail }) => setStill(detail === 0)}
+    >
       <div
         ref={room}
         className="open-cards-room"
         data-open={inRoom || undefined}
+        data-still={still || undefined}
         inert={!inRoom}
       >
         <div>

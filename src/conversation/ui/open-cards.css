@@ -23,9 +23,9 @@
   cursor: pointer;
   outline: none;
   transition:
-    background 120ms ease,
-    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
-    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    background var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard),
+    opacity var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard),
+    transform var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard);
 }
 
 @starting-style {
@@ -96,8 +96,13 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms ease;
+    grid-template-rows var(--nessa-motion-duration-normal)
+      var(--nessa-motion-easing-standard),
+    opacity var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard);
+}
+
+.open-cards-room[data-still] {
+  transition: none;
 }
 
 .open-cards-room[data-open] {
@@ -146,7 +151,8 @@
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: background 120ms ease;
+  transition: background var(--nessa-motion-duration-fast)
+    var(--nessa-motion-easing-standard);
 }
 
 .open-cards-list button > svg {
@@ -191,5 +197,9 @@
   .open-card-pill,
   .open-cards-room {
     transition: none;
+  }
+
+  .open-card-pill:active {
+    transform: none;
   }
 }

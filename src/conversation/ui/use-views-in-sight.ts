@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react"
 import { isInView } from "../model/open-views"
 
-const STEPS = Array.from({ length: 51 }, (_, step) => step / 50)
+const STEPS = Array.from({ length: 1_001 }, (_, step) => step / 1_000)
 
 export type Sight = ReadonlyMap<string, "in" | "out">
 
@@ -30,7 +30,8 @@ export function useViewsInSight(chat: RefObject<HTMLElement | null>): Sight {
             const part = whole > 0 ? intersectionRect.height / whole : 0
             next.set(id, isInView(next.get(id) === "in", part) ? "in" : "out")
           }
-          return next
+          const same = [...next].every(([id, seen]) => was.get(id) === seen)
+          return same ? was : next
         })
       },
       { threshold: STEPS },

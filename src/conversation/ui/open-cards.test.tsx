@@ -243,6 +243,21 @@ it("[CHATVIEW-026|test|closes] Escape gives focus back, and a press elsewhere or
   expect(pills()).toEqual([])
 })
 
+it("[CHATVIEW-026|test|keys-do-not-animate] the room moves for a press and stands still for a key", async () => {
+  await show([message("Priya")])
+  await see(0, "Priya")
+  const click = (detail: number) =>
+    act(
+      async () =>
+        void pill(0)?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })),
+    )
+  await click(0)
+  expect(room()?.dataset["still"]).toBe("true")
+  await click(1)
+  await click(1)
+  expect(room()?.dataset["still"]).toBeUndefined()
+})
+
 it("[CHATVIEW-026|test|settled-card-leaves] a card that was sent shows that, then leaves", async () => {
   await show([message("Priya")])
   await see(0, "Priya")
