@@ -180,7 +180,7 @@ fn put_env(
 
 fn naming_own_places(
     text: Vec<u8>,
-    known: &Known,
+    known: &Beside,
     project: &Path,
     lands: &Path,
 ) -> Option<Vec<u8>> {
@@ -194,8 +194,8 @@ fn naming_own_places(
         lands.join(within).to_str().map(str::to_owned)
     };
     let read = String::from_utf8_lossy(&text);
-    let now = with_files_elsewhere(&read, known, own)?;
-    let (now, _) = with_own_server_databases(&now, known, &ending_for(lands)?)?;
+    let now = with_files_elsewhere(&read, &known.for_files, own)?;
+    let (now, _) = with_own_server_databases(&now, &known.for_servers, &ending_for(lands)?)?;
     let is_as_it_was = now == read;
     let is_text = matches!(read, std::borrow::Cow::Borrowed(_));
     match (is_as_it_was, is_text) {
@@ -224,7 +224,7 @@ pub(super) fn servers_named(
         .and_then(|text| {
             let ending = ending_for(lands)?;
             let text = String::from_utf8_lossy(&text);
-            let (_, named) = with_own_server_databases(&text, &known, &ending)?;
+            let (_, named) = with_own_server_databases(&text, &known.for_servers, &ending)?;
             Some((named, ending))
         });
     let (named, ending) = named.unwrap_or_default();
@@ -243,7 +243,7 @@ pub(super) fn address_of_server(copy: &ServerCopy) -> Option<Secret> {
     let (path, variable) = copy.source.rsplit_once('#')?;
     let known = known_beside(&copy.project, &copy.project, (path, &[]));
     let text = env_text(&copy.project.join(path)).ok()??;
-    let all = server_databases(&String::from_utf8_lossy(&text), &known)?;
+    let all = server_databases(&String::from_utf8_lossy(&text), &known.for_servers)?;
     let is_there = |one: &ServerDatabase| {
         one.is_here && one.address.is_some() && (&one.host, &one.port) == (&copy.host, &copy.port)
     };
@@ -265,7 +265,7 @@ pub(super) fn databases_named(
     let own = [lands.to_owned()];
     let _ = with_files_elsewhere(
         &String::from_utf8_lossy(&text),
-        &known_beside(project, folder, (path, secrets)),
+        &known_beside(project, folder, (path, secrets)).for_files,
         |path| {
             let within = within(Path::new(path), &own)?;
             let theirs = project.join(&within);
@@ -280,7 +280,12 @@ pub(super) fn databases_named(
     named.into_inner()
 }
 
-fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String])) -> Known {
+struct Beside {
+    for_files: Known,
+    for_servers: Known,
+}
+
+fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String])) -> Beside {
     let home = std::env::home_dir();
     let mut known = Known::home(home.as_deref().and_then(Path::to_str));
     let within = Path::new(path).parent().unwrap_or(Path::new(""));
@@ -312,8 +317,13 @@ fn known_beside(project: &Path, folder: &Path, (path, secrets): (&str, &[String]
         .collect();
     known.learn_fixed(&there);
     all.extend(there);
+    let mut for_servers = known.clone().with_servers();
+    for_servers.learn(&all);
     known.learn(&all);
-    known
+    Beside {
+        for_files: known,
+        for_servers,
+    }
 }
 
 pub(super) fn why_left_out(

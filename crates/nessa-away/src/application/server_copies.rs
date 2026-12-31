@@ -7,7 +7,7 @@ use nessa_timer::clock;
 use std::{
     collections::BTreeMap,
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -152,11 +152,12 @@ impl ServerCopies {
             let cause = "its worktree is gone";
             match removed {
                 Err(why) => {
-                    if self.is_new(&before, Some(why)) {
+                    if self.stays().get(&before) != Some(&why) {
                         let action = "server_database_not_dropped";
                         let same = (before.as_str(), before.as_str());
                         let failure = Some(why_it_stays(why));
                         self.note(chat, action, same, cause, failure, who)?;
+                        self.stays().insert(before, why);
                     }
                     stays = Some(why);
                     continue;
@@ -167,7 +168,7 @@ impl ServerCopies {
                 }
                 Ok(false) => {}
             }
-            self.is_new(&before, None);
+            self.stays().remove(&before);
             all.retain(|other| !other.is_the_same(&one));
             self.list.save(chat, &all)?;
         }
@@ -180,13 +181,8 @@ impl ServerCopies {
         }
     }
 
-    fn is_new(&self, copy: &str, why: Option<NotCopied>) -> bool {
-        let mut stay = self.stay.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = match why {
-            Some(why) => stay.insert(copy.to_owned(), why),
-            None => stay.remove(copy),
-        };
-        before != why
+    fn stays(&self) -> MutexGuard<'_, BTreeMap<String, NotCopied>> {
+        self.stay.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn note(

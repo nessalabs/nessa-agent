@@ -120,7 +120,7 @@ impl WhyMissing {
             Self::Address => "its addresses can't name the worktree",
             Self::Failed => "not readable",
             Self::ServerOff => "its server can't be reached",
-            Self::NotAllowed => "its user may not make databases",
+            Self::NotAllowed => "its user can't sign in there, or may not make databases",
             Self::NoProgram => "no pg_dump for it",
             Self::Shared => "on another computer",
         }

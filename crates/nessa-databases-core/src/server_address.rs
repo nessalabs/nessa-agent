@@ -1,4 +1,4 @@
-use crate::env_entries::{entries, name_in, spelled_out, Known, Letter, Work, UNKNOWN};
+use crate::env_entries::{entries, name_in, spelled_out, Known, Letter, Picked, Work, UNKNOWN};
 use crate::{Address, Place};
 use std::fmt;
 use std::ops::Range;
@@ -79,10 +79,17 @@ pub fn with_own_server_databases(
             None => None,
         };
         if let Some(Named { database, ends }) = named {
-            if database.is_here {
+            if database.is_here && !ending.is_empty() {
                 let is_too_long = database.name.len() + ending.len() > MOST_BYTES_OF_A_NAME;
-                let ends = ends.filter(|_| !is_too_long)?;
-                value.insert_str(ends, ending);
+                let last = ends.filter(|_| !is_too_long)?;
+                let written = &value[last.clone()];
+                let now = match written.strip_prefix('$') {
+                    Some(name) if !name.is_empty() && !name.starts_with('{') => {
+                        format!("${{{name}}}{ending}")
+                    }
+                    _ => format!("{written}{ending}"),
+                };
+                value.replace_range(last, &now);
             }
             all.push(database);
         }
@@ -94,77 +101,145 @@ pub fn with_own_server_databases(
 
 struct Named {
     database: ServerDatabase,
-    ends: Option<usize>,
+    ends: Option<Range<usize>>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Ends {
+    At(Range<usize>),
+    WithItsVariable,
+}
+
+struct Reading {
+    letters: Vec<Letter>,
+    parts: Parts,
+    is_likely: bool,
+    ends: Option<Ends>,
+}
+
+impl Reading {
+    fn said(&self, part: &Range<usize>) -> String {
+        let letters = self.letters[part.clone()].iter();
+        let shown = letters.map(|letter| match letter.is {
+            UNKNOWN => '?',
+            is => is,
+        });
+        without_codes(&shown.collect::<String>())
+    }
+
+    fn place(&self) -> Option<Place> {
+        Place::of(&self.said(&self.parts.host))
+    }
+
+    fn at(&self) -> (String, String, String) {
+        let host = self.place().map(|place| place.host());
+        let port = self.said(&self.parts.port);
+        (
+            host.unwrap_or_else(|| self.said(&self.parts.host)),
+            Some(port)
+                .filter(|port| !port.is_empty())
+                .unwrap_or_else(|| USUAL_PORT.into()),
+            self.said(&self.parts.name),
+        )
+    }
+}
+
+fn ends_of(
+    (letters, parts): (&[Letter], &Parts),
+    value: &str,
+    picked: &Picked<'_>,
+    known: &Known,
+) -> Option<Ends> {
+    let names_it_itself = |letter: &Letter| {
+        let named = name_in(value[letter.written.clone()].strip_prefix('$')?)?;
+        let its = (*picked.get(named.name)?)?;
+        let is_whole = as_written(&its.text);
+        let has_a_name = parts_of(&is_whole).is_some_and(|parts| !parts.name.is_empty());
+        (has_a_name && !known.is_fixed(named.name)).then(|| letter.written.clone())
+    };
+    let mut named: Vec<_> = letters[parts.name.clone()]
+        .iter()
+        .map(names_it_itself)
+        .collect();
+    named.dedup();
+    match &named[..] {
+        [Some(_)] => return Some(Ends::WithItsVariable),
+        [None] => {}
+        _ => return None,
+    }
+    let whole = |letter: &Letter| letter.within.first().unwrap_or(&letter.written).clone();
+    let last = whole(&letters[parts.name.end - 1]);
+    let next = letters.get(parts.name.end);
+    next.is_none_or(|next| whole(next) != last)
+        .then_some(Ends::At(last))
+}
+
+fn as_written(text: &str) -> Vec<Letter> {
+    let letter = |(at, is): (usize, char)| Letter {
+        is,
+        written: at..at + is.len_utf8(),
+        within: Vec::new(),
+    };
+    text.char_indices().map(letter).collect()
 }
 
 fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Option<Option<Named>> {
     if !value.contains(':') && !value.contains('$') {
         return Some(None);
     }
-    let Some(picked) = known.first_reading(value, work)? else {
-        return Some(None);
-    };
-    let letters = spelled_out(value, &picked)?;
-    let Some(parts) = parts_of(&letters) else {
-        return Some(None);
-    };
-    let is_one_variable = letters.iter().all(|one| one.written == letters[0].written);
-    let sets_it = name_in(value.strip_prefix('$').unwrap_or_default());
-    if is_one_variable && sets_it.is_some_and(|sets_it| !known.is_fixed(sets_it.name)) {
-        return Some(None);
-    }
-    if parts.is_unclear {
-        return None;
-    }
-    let said = |part: &Range<usize>| -> String {
-        letters[part.clone()]
-            .iter()
-            .map(|letter| match letter.is {
-                UNKNOWN => '?',
-                is => is,
-            })
-            .collect()
-    };
-    let host = said(&parts.host);
-    let is_here = |host: &str| Place::of(host).is_some_and(|place| place.is_here());
-    let hosts = match written_of(&letters, &parts.host) {
-        Some(written) if value[written.clone()].contains('$') => {
-            let is_in_it = |letter: &&Letter| written.contains(&letter.written.start);
-            let is_alone = letters.iter().filter(is_in_it).count() == parts.host.len();
-            let text = if is_alone {
-                &value[written.clone()]
-            } else {
-                value
-            };
-            let hosts = known.readings(text, None, work)?.into_iter().map(|picked| {
-                let letters = spelled_out(text, &picked)?;
-                let host = match is_alone {
-                    true => 0..letters.len(),
-                    false => parts_of(&letters).map_or(0..0, |parts| parts.host),
-                };
-                Some(letters[host].iter().map(|letter| letter.is).collect())
+    let mut all = Vec::new();
+    for picked in known.readings(value, None, work)? {
+        let letters = spelled_out(value, &picked)?;
+        if let Some(parts) = parts_of(&letters) {
+            if parts.is_unclear {
+                return None;
+            }
+            all.push(Reading {
+                ends: ends_of((&letters, &parts), value, &picked, known),
+                letters,
+                parts,
+                is_likely: known.is_in_force(&picked),
             });
-            hosts.collect::<Option<Vec<String>>>()?
         }
-        _ => vec![host.clone()],
+    }
+    let likely = |all: &[Reading]| all.iter().position(|one| one.is_likely);
+    let Some(shown) = all.get(likely(&all).unwrap_or(0)) else {
+        return Some(None);
     };
-    let port = Some(said(&parts.port)).filter(|port| !port.is_empty());
-    let last = &letters[parts.name.end - 1];
-    let whole = |letter: &Letter| letter.within.first().unwrap_or(&letter.written).clone();
-    let next = letters.get(parts.name.end);
-    let is_cut = next.is_some_and(|next| whole(next) == whole(last));
+    let is_here = |one: &&Reading| one.place().is_some_and(|place| place.is_here());
+    let mut here = all.iter().filter(is_here).map(|one| &one.ends);
+    let first = here.next();
+    let ends = match first {
+        Some(first) => first.clone().filter(|_| here.all(|other| other == first)),
+        None => shown.ends.clone(),
+    };
+    if ends == Some(Ends::WithItsVariable) {
+        return Some(None);
+    }
+    let (host, port, name) = shown.at();
     let database = ServerDatabase {
         variable: variable.to_owned(),
-        is_here: hosts.iter().any(|host| is_here(&without_codes(host))),
-        host: Place::of(&without_codes(&host)).map_or(host, |place| place.host()),
-        port: port.unwrap_or_else(|| USUAL_PORT.into()),
-        name: without_codes(&said(&parts.name)),
+        is_here: first.is_some(),
+        host,
+        port,
+        name,
         address: None,
     };
+    let is_one = all
+        .iter()
+        .filter(|one| one.is_likely)
+        .all(|one| one.at() == shown.at());
+    let address = match is_one {
+        true => address_in(&shown.letters, &database)?,
+        false => None,
+    };
     Some(Some(Named {
-        ends: (!is_cut).then_some(whole(last).end),
+        ends: ends.and_then(|ends| match ends {
+            Ends::At(ends) => Some(ends),
+            Ends::WithItsVariable => None,
+        }),
         database: ServerDatabase {
-            address: address_in(&letters, &database)?,
+            address,
             ..database
         },
     }))
@@ -189,11 +264,6 @@ fn address_in(letters: &[Letter], found: &ServerDatabase) -> Option<Option<Strin
 
 fn without_codes(text: &str) -> String {
     crate::address::plain(text).unwrap_or_else(|| text.to_owned())
-}
-
-fn written_of(letters: &[Letter], part: &Range<usize>) -> Option<Range<usize>> {
-    let part = &letters[part.clone()];
-    Some(part.first()?.written.start..part.last()?.written.end)
 }
 
 fn parts_of(letters: &[Letter]) -> Option<Parts> {

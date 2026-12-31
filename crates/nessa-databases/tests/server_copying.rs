@@ -237,6 +237,35 @@ fn spec_serverdata_004_while_something_is_connected() {
 }
 
 #[test]
+fn spec_serverdata_004_a_name_taken_meanwhile() {
+    let Some(shop) = Shop::new("taken") else {
+        return;
+    };
+    let holds = shop.connected(&shop.name);
+    let locks = "BEGIN; LOCK TABLE orders";
+    shop.runtime.block_on(holds.batch_execute(locks)).unwrap();
+    let answered = std::thread::scope(|scope| {
+        let copies = scope.spawn(|| shop.copy(false));
+        let begins = std::time::Instant::now();
+        while shop.all().len() < 2 {
+            assert!(
+                begins.elapsed() < Duration::from_millis(MOST),
+                "no copy began"
+            );
+        }
+        shop.run("postgres", &format!("CREATE DATABASE {}", shop.own()));
+        shop.run(&shop.own(), "CREATE TABLE theirs (id int)");
+        shop.runtime
+            .block_on(holds.batch_execute("COMMIT"))
+            .unwrap();
+        copies.join().unwrap()
+    });
+    assert_eq!(answered, refused(Refusal::InUse));
+    shop.run(&shop.own(), "SELECT id FROM theirs");
+    assert_eq!(shop.all(), [shop.name.clone(), shop.own()]);
+}
+
+#[test]
 fn spec_serverdata_004_never_the_projects() {
     let Some(shop) = Shop::new("theirs") else {
         return;

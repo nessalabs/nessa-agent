@@ -59,6 +59,8 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
 - Only a name the server calls taken is left alone. When the server can't be asked, the name counts as Nessa's, since its letters come from a folder that is named by chance.
 - A copy is dropped through an address in the same `.env` file that names its server. When none does any more, the copy stays there, and Nessa tries again each time it looks.
 - An address with an unescaped `/`, `?` or `@` where the name begins can be read in two ways. Its file is left out.
+- An address that is longer than the variable it begins with, such as `${DATABASE_URL}_test`, can't get a name of its own. Its file is left out.
+- When the files disagree on the host, port or name of an address, it gets its own name, but no copy is made and the agent is told.
 - When a worktree comes back and no new copy can be made, an older copy that couldn't be dropped may still be there.
 
 ## Later

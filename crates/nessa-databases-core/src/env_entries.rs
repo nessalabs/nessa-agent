@@ -35,11 +35,12 @@ pub struct Known {
     fixed: BTreeSet<String>,
     cut: BTreeSet<String>,
     is_cut_short: bool,
+    knows_servers: bool,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Value {
-    text: String,
+    pub(crate) text: String,
     from: BTreeSet<usize>,
     last: Option<usize>,
 }
@@ -139,6 +140,13 @@ impl Known {
         known
     }
 
+    pub fn with_servers(self) -> Self {
+        Self {
+            knows_servers: true,
+            ..self
+        }
+    }
+
     pub fn learn_fixed(&mut self, texts: &[String]) {
         let names = texts.iter().flat_map(|text| entries(text));
         let names = names.filter_map(|entry| entry.name.map(str::to_owned));
@@ -189,7 +197,8 @@ impl Known {
     ) -> Option<bool> {
         let mut values = self.values.get(name).cloned().unwrap_or_default();
         let before = values.len();
-        let readings = match is_of_a_server(text) {
+        let is_hidden = is_of_a_server(text) && !self.knows_servers;
+        let readings = match is_hidden {
             true => Vec::new(),
             false => self.readings(text, by, work)?,
         };
@@ -198,7 +207,7 @@ impl Known {
             let from = by.map(|by| used.copied().chain([by.at]).collect());
             Some((in_letters(text, picked)?, from.unwrap_or_default()))
         });
-        let unknown = is_of_a_server(text).then(|| Some((UNKNOWN.to_string(), BTreeSet::new())));
+        let unknown = is_hidden.then(|| Some((UNKNOWN.to_string(), BTreeSet::new())));
         let last = by.map(|by| by.at);
         for made in known.chain(unknown) {
             let (text, from) = made?;
@@ -236,17 +245,11 @@ impl Known {
         Some(())
     }
 
-    pub(crate) fn first_reading<'a>(
-        &'a self,
-        text: &'a str,
-        work: &mut Work,
-    ) -> Option<Option<Picked<'a>>> {
-        work.takes(cost_of(text))?;
-        let Some(names) = names_in(text) else {
-            return Some(None);
-        };
-        let picked = |(name, has_another)| (name, self.choices(name, has_another, None)[0]);
-        Some(Some(names.into_iter().map(picked).collect()))
+    pub(crate) fn is_in_force(&self, picked: &Picked<'_>) -> bool {
+        picked.iter().all(|(name, value)| {
+            let in_force = self.in_force.get(*name);
+            in_force.is_none_or(|now| value.is_some_and(|value| value.text == now.text))
+        })
     }
 
     pub(crate) fn readings<'a>(

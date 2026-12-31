@@ -319,8 +319,8 @@ async fn spec_serverdata_005_on_record() {
 
 #[tokio::test]
 async fn spec_serverdata_001_the_address_from_two_files() {
-    let shop = Shop::with("DB_PORT=5433\n");
-    let text = "A=jdbc:postgresql://localhost:${DB_PORT}/shop\n";
+    let shop = Shop::with("S=postgresql://localhost:5433\n");
+    let text = "A=${S}/shop\n";
     shop.setting.has(".env.local", text);
     let folder = shop.setting.starts().await;
     let name = shop.servers.names().remove(0);
