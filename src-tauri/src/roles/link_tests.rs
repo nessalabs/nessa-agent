@@ -460,7 +460,7 @@ async fn spec_panelapp_012_a_replaced_panel_that_was_showing_is_shown_again() {
     write_line(&mut stream.writer, &showing).await.unwrap();
     let _: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
     let told: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
-    assert_eq!(told, ToPanel::Leave);
+    assert!(matches!(told, ToPanel::Leave { .. }));
     drop(accepted);
     drop(stream);
 
@@ -488,6 +488,49 @@ async fn spec_panelapp_012_a_panel_in_use_stays_linked_until_it_is_free() {
 
     host.asking.store(false, Ordering::SeqCst);
     panel.start_again_when_free();
+    eventually(|| host.left.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_replacement_asked_for_while_linking_is_not_forgotten() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    write_line(&mut stream.writer, &REOPEN).await.unwrap();
+    drop(accepted);
+    drop(stream);
+
+    eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_used_again_before_it_leaves_stays_and_asks_later() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut nessa = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    let leave = ToPanel::Leave {
+        why: RelaunchWhy::NessaDidNotStartIt,
+    };
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+
+    panel.use_changed(true);
+    write_line(&mut nessa.writer, &leave).await.unwrap();
+    let told: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert_eq!(told, ToNessa::Stays);
+    assert!(!host.left.load(Ordering::SeqCst));
+
+    panel.use_changed(false);
+    let asked: ToNessa = read_line(&mut nessa.reader).await.unwrap().unwrap();
+    assert!(matches!(asked, ToNessa::Relaunch { .. }));
+    write_line(&mut nessa.writer, &leave).await.unwrap();
     eventually(|| host.left.load(Ordering::SeqCst)).await;
 }
 
@@ -556,7 +599,7 @@ async fn spec_panelapp_012_a_panel_that_asks_to_reopen_is_started_by_nessa() {
 
     write_line(&mut stream.writer, &REOPEN).await.unwrap();
     let told: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
-    assert_eq!(told, ToPanel::Leave);
+    assert!(matches!(told, ToPanel::Leave { .. }));
     assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
     drop(accepted);
     drop(stream);

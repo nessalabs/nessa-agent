@@ -149,7 +149,8 @@ the person wants reopened takes the same way.
 A panel in use does not ask yet: leaving would lose what only its page holds, such
 as words not sent, a message that failed, an edit or an answer on its way, and a
 question asked by holding the keys. The page says when that changes, and taking
-such a question counts as use until the page says otherwise. Once the app was
+such a question counts as use until the page says otherwise. When Nessa tells it to
+leave it looks again, and says it stays if it is in use by then. Once the app was
 replaced on disk, Nessa lets the panel stay, because it would start the new build,
 which it cannot link to. A new panel that does not start is tried three times.
 

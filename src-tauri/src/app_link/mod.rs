@@ -124,7 +124,7 @@ pub enum ToPanel {
     Ask { id: u64, ask: PanelAsk },
     UpdateProgress { progress: Downloaded },
     UpdateFailed { reason: String },
-    Leave,
+    Leave { why: RelaunchWhy },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -136,6 +136,7 @@ pub enum ToNessa {
     InstallUpdate { version: String },
     RetryGateway,
     Relaunch { why: RelaunchWhy, showing: bool },
+    Stays,
     Answer { id: u64, answer: PanelAnswer },
 }
 
@@ -459,7 +460,9 @@ mod tests {
             ToPanel::UpdateFailed {
                 reason: "offline".into(),
             },
-            ToPanel::Leave,
+            ToPanel::Leave {
+                why: RelaunchWhy::PersonAsked,
+            },
         ];
         for message in to_panel {
             let line = serde_json::to_string(&message).unwrap();
@@ -474,6 +477,7 @@ mod tests {
                 version: "1.2.0".into(),
             },
             ToNessa::RetryGateway,
+            ToNessa::Stays,
             ToNessa::Relaunch {
                 why: RelaunchWhy::NessaDidNotStartIt,
                 showing: true,

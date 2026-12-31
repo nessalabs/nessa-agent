@@ -42,7 +42,7 @@ pub enum Reach {
 }
 
 enum Opened {
-    Linked,
+    Linked { replaced: Option<Replacing> },
     Leaving { showing: bool },
     OtherVersion,
 }
@@ -305,8 +305,15 @@ impl Shared {
                 }
                 self.replace(showing);
                 if let Some(connection) = self.connection().as_ref() {
-                    let _ = connection.outbox.send(ToPanel::Leave);
+                    let _ = connection.outbox.send(ToPanel::Leave { why });
                 }
+            }
+            ToNessa::Stays => {
+                tracing::info!(
+                    target: "nessa.launch",
+                    "Nessa Panel is in use again and stays for now"
+                );
+                *self.replacing() = None;
             }
             other => self.host.received(other),
         }
@@ -346,8 +353,7 @@ impl Shared {
 
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
         match self.connect_or_replace(reach).await {
-            Ok(()) => {
-                let replaced = self.replacing().take();
+            Ok(replaced) => {
                 if let Some(Replacing { was_showing, .. }) = replaced {
                     tracing::info!(target: "nessa.launch", was_showing, "Nessa Panel was replaced");
                     if was_showing {
@@ -390,7 +396,10 @@ impl Shared {
         on_disk.is_some() && on_disk == self.came_with
     }
 
-    async fn connect_or_replace(self: &Arc<Self>, reach: Reach) -> Result<(), NotConnected> {
+    async fn connect_or_replace(
+        self: &Arc<Self>,
+        reach: Reach,
+    ) -> Result<Option<Replacing>, NotConnected> {
         if !self.ports.files.has_folder() {
             return Err("there is no folder for the link to Nessa Panel"
                 .to_owned()
@@ -410,7 +419,7 @@ impl Shared {
                 .map_err(|error| format!("could not read Nessa Panel's executable: {error}"))?;
             if let Ok(link) = self.ports.files.read() {
                 match self.open(&link, build).await {
-                    Ok(Opened::Linked) => return Ok(()),
+                    Ok(Opened::Linked { replaced }) => return Ok(replaced),
                     Ok(Opened::OtherVersion) => return Err(NotConnected::OtherVersion),
                     Ok(Opened::Leaving { showing }) => self.replace(showing),
                     Err(_) => {}
@@ -485,6 +494,7 @@ impl Shared {
             Welcome::Accepted => {}
         }
 
+        let replaced = self.replacing().take();
         let (outbox, mut inbox) = mpsc::unbounded_channel::<ToPanel>();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         {
@@ -511,6 +521,6 @@ impl Shared {
                 shared.closed(generation);
             }
         });
-        Ok(Opened::Linked)
+        Ok(Opened::Linked { replaced })
     }
 }

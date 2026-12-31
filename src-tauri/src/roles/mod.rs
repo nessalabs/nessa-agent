@@ -354,7 +354,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
                 .and_then(|deps| deps.gateway.clone());
             tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
         }
-        ToNessa::Relaunch { .. } | ToNessa::Answer { .. } => {}
+        ToNessa::Relaunch { .. } | ToNessa::Stays | ToNessa::Answer { .. } => {}
     }
 }
 

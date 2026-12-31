@@ -194,6 +194,22 @@ impl Shared {
         side.replica.connected(session)
     }
 
+    fn stays_after_all(&self, why: RelaunchWhy) -> bool {
+        if why == RelaunchWhy::PersonAsked {
+            return false;
+        }
+        let is_asking = self.host.is_asking();
+        let mut side = self.side();
+        let stays = side.is_in_use || is_asking;
+        if stays {
+            side.wants_nessa_to_start_it = true;
+            if let Some((_, outbox)) = side.outbox.as_ref() {
+                let _ = outbox.send(ToNessa::Stays);
+            }
+        }
+        stays
+    }
+
     fn start_again_when_free(&self) {
         let is_asking = self.host.is_asking();
         let showing = self.host.is_showing();
@@ -268,9 +284,17 @@ impl Shared {
                 self.host.applied(applied);
             }
             ToPanel::Ask { id, ask } => self.host.asked(generation, id, ask),
-            ToPanel::Leave => {
+            ToPanel::Leave { why } if self.stays_after_all(why) => {
                 tracing::info!(
                     target: "nessa.launch",
+                    ?why,
+                    "Nessa Panel is in use again, and stays for now"
+                );
+            }
+            ToPanel::Leave { why } => {
+                tracing::info!(
+                    target: "nessa.launch",
+                    ?why,
                     "Nessa starts Nessa Panel again, and this one leaves"
                 );
                 self.host.leave();
