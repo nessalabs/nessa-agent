@@ -233,18 +233,6 @@ const invariants: readonly Invariant<World, Step>[] = [
       ),
   },
   {
-    name: "says-what-the-file-says",
-    check: ({ page, files }) =>
-      page.asking.length > 0 ||
-      page.open === undefined ||
-      page.found === undefined ||
-      JSON.stringify(page.found) !==
-        JSON.stringify((found(files) as { found: unknown }).found) ||
-      sheetOf(page)?.read === undefined ||
-      (fileSays(page, page.open) === "same") ===
-        (sheetOf(page)?.read?.address === `${page.open}${files[page.open]}`),
-  },
-  {
     name: "open-is-listed",
     check: ({ page }) =>
       page.open === undefined || listedNow(page).some(({ id }) => id === page.open),
@@ -257,6 +245,18 @@ const invariants: readonly Invariant<World, Step>[] = [
       const sheet = sheetOf(page)
       return sheet?.text !== undefined || sheet?.unread !== undefined
     },
+  },
+  {
+    name: "unread-is-of-now",
+    check: ({ page }) =>
+      page.asking.length > 0 ||
+      Object.entries(page.sheets).every(
+        ([id, { text, unread }]) =>
+          unread === undefined ||
+          (text === undefined
+            ? id !== page.open || fileSays(page, id) !== "other"
+            : fileSays(page, id) !== "same"),
+      ),
   },
 ]
 
@@ -336,6 +336,35 @@ it("[APITEST-006|test|controls-that-break-it] is caught when a part of it is tak
         page,
         "told" in event && event.told === "text" ? { ...event, mark: "9" } : event,
       ),
+    "open-is-listed": (page, event) => {
+      const next = requestsPage(page, event)
+      return isTold(event, "found") &&
+        page.open !== undefined &&
+        next.found?.requests.length === 0 &&
+        !sheetOf(next)?.text
+        ? {
+            ...next,
+            sheets: Object.fromEntries(
+              Object.entries(next.sheets).filter(([id]) => id !== next.open),
+            ),
+          }
+        : next
+    },
+    "unread-is-of-now": (page, event) => {
+      const next = requestsPage(page, event)
+      const was = sheetOf(page)?.unread
+      const sheet = sheetOf(next)
+      return isTold(event, "found") && was && sheet && next.open !== undefined
+        ? {
+            ...next,
+            asking: next.asking.filter(({ about }) => about !== "text"),
+            sheets: {
+              ...next.sheets,
+              [next.open]: { ...sheet, listed: listed("a", 1), unread: was },
+            },
+          }
+        : next
+    },
     "can-go-on": (page, event) =>
       isTold(event, "unread") && "ask" in event
         ? { ...page, asking: page.asking.filter(({ ask }) => ask !== event.ask) }
@@ -343,7 +372,10 @@ it("[APITEST-006|test|controls-that-break-it] is caught when a part of it is tak
   }
   for (const [name, rule] of Object.entries(broken))
     expect(
-      explore(rule, name.startsWith("answer") ? start : { a: 2 }).violation?.invariant,
+      explore(
+        rule,
+        name.startsWith("answer") ? start : name === "open-is-listed" ? {} : { a: 2 },
+      ).violation?.invariant,
       name,
     ).toBe(name)
 }, 60_000)
@@ -378,4 +410,13 @@ it("[APITEST-006|test|every-order] keeps what the person sees marked when the fi
   const left = requestsPage(gone, { did: "pick", id: "b" })
   expect(listedNow(left).map(({ id }) => id)).toEqual(["b"])
   expect(isAsking(left, "text", "b")).toBe(true)
+})
+
+it("[APITEST-006|test|every-order] reads the open request again when the file no longer has what could not be shown", () => {
+  const opened = told(newPage, "find", found({ a: 1 }))
+  const refused = told(opened, "text", { told: "unread", why: "too_large" })
+  const same = told(requestsPage(refused, { did: "look" }), "find", found({ a: 1 }))
+  expect(isAsking(same, "text", "a")).toBe(false)
+  const shorter = told(requestsPage(refused, { did: "look" }), "find", found({ a: 2 }))
+  expect(isAsking(shorter, "text", "a")).toBe(true)
 })

@@ -13,6 +13,14 @@ const notSent = (mayHaveArrived: boolean): Told => ({
   refused: { why: "unanswered", mayHaveArrived },
 })
 
+function has(told: Told): boolean | undefined {
+  if (told.told !== "found" && told.told !== "not_found") return undefined
+  const { ports } = told.told === "found" ? told.found : told
+  const inFiles = told.told === "found" ? told.found.requests.length > 0 : undefined
+  if (inFiles || (ports?.length ?? 0) > 0) return true
+  return inFiles === undefined || ports === undefined ? undefined : false
+}
+
 export function foundRequests(
   source: RequestsSource,
   portsOf: PortsOf | undefined,
@@ -20,18 +28,15 @@ export function foundRequests(
   const find = async (sessionId: string): Promise<Told> => {
     const [files, ports] = await Promise.all([
       source.find(sessionId).catch(() => ({ ok: false, why: "unanswered" }) as const),
-      portsOf?.(sessionId).catch(() => []) ?? [],
+      portsOf ? portsOf(sessionId).catch(() => undefined) : [],
     ])
+    const answering = ports && { ports }
     return files.ok
-      ? { told: "found", found: { ...files.value, ports } }
-      : { told: "not_found", why: files.why }
+      ? { told: "found", found: { ...files.value, ...answering } }
+      : { told: "not_found", why: files.why, ...answering }
   }
 
-  const chat = chatLooks(find, (told) =>
-    told.told === "found"
-      ? told.found.requests.length > 0 || told.found.ports.length > 0
-      : undefined,
-  )
+  const chat = chatLooks(find, has)
 
   const read = async (sessionId: string, id: string): Promise<Told> => {
     const read = await source

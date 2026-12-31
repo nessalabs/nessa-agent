@@ -46,7 +46,7 @@ const got = async (text: (port: number) => RequestText) => {
 const nasty = `it's "$HOME" \`id\` $(id) \\ !! @file {a,b} [1-3]\n\tüñ%0a\n`
 
 it.each([
-  ["GET", "/a/../%2e/b?x=[1-3]&y={a,b}&z='$(id)'", ""],
+  ["GET", "/a/../%2E/b?x=[1-3]&y={a,b}&z='$(id)'", ""],
   ["POST", "/o", nasty],
   ["POST", "/o", "@/etc/hostname"],
   ["DELETE", "/o/1", ""],
@@ -80,6 +80,10 @@ it("[APITEST-008|test|no-copy-with-control-letters] gives no command that could 
   expect(curlOf({ ...text, address: "localhost/\u0007" })).toBeUndefined()
   expect(curlOf({ ...text, bodyFile: "a.json" })).toBeUndefined()
   expect(curlOf({ ...text, method: "X; id" })).toBeUndefined()
+  expect(curlOf({ ...text, address: "localhost/{{id}}" })).toBeUndefined()
+  expect(curlOf({ ...text, headers: "X-Name: Zo\u00eb" })).toBeUndefined()
+  expect(curlOf({ ...text, address: "localhost/%2e%2e/x" })).toContain("--path-as-is")
+  expect(curlOf({ ...text, body: "=ls" })).toContain("--data-raw '=ls'")
   expect(curlOf({ ...text, address: "https://example.com/a" })).toBe(
     "curl \\\n  -X POST \\\n  https://example.com/a",
   )

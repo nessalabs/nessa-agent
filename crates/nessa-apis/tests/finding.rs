@@ -164,6 +164,46 @@ fn spec_apitest_002_one_of_the_same_name() {
 }
 
 #[test]
+fn spec_apitest_002_one_of_the_same_name_that_moves() {
+    let (one, other) = ("### a\nGET /1\n", "### a\nGET /2\n");
+    let folder = project(&[("a.http", &format!("{one}{other}"))]);
+    let first = list(folder.path()).requests;
+    write(folder.path(), "a.http", &format!("{other}{one}"));
+    let moved = list(folder.path()).requests;
+    assert_eq!(moved[0], first[1]);
+    assert_eq!(moved[1], first[0]);
+    write(folder.path(), "a.http", &format!("{one}{one}"));
+    let same = list(folder.path()).requests;
+    assert_ne!(same[0].id, same[1].id);
+}
+
+#[test]
+fn spec_apitest_002_long_names_in_a_hostile_file() {
+    let name = "n".repeat(4000);
+    let many = format!("{{{{{name}}}}}").repeat(100);
+    let asks = format!("###\nGET /{}\n", "{{a}}".repeat(300)).repeat(400);
+    let hostile = format!("@{name} =\n@a = {many}\n{asks}");
+    let folder = project(&[("z.http", &hostile), ("good.http", "GET /good")]);
+    let started = std::time::Instant::now();
+    let found = list(folder.path());
+    assert!(started.elapsed().as_secs() < 3);
+    assert_eq!(found.requests[0].address, "/good");
+    assert!(found.requests.len() > 100);
+}
+
+#[test]
+fn spec_apitest_002_a_path_too_long_is_told() {
+    let deep = vec!["d".repeat(250); 4].join("/");
+    let folder = project(&[("a.http", "GET /a")]);
+    let at = folder.path().join(&deep);
+    fs::create_dir_all(&at).unwrap();
+    fs::write(at.join(format!("{}.http", "f".repeat(100))), "GET /b").unwrap();
+    let found = list(folder.path());
+    assert_eq!(found.requests.len(), 1);
+    assert!(found.has_more);
+}
+
+#[test]
 fn spec_apitest_002_gone() {
     let folder = project(&[("a.http", "GET /1")]);
     let id = list(folder.path()).requests[0].id.clone();

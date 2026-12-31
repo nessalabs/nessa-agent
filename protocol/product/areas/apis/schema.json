@@ -67,7 +67,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The session whose folder has the database."
+          "description": "The session whose folder has the requests."
         }
       },
       "required": ["sessionId"]
@@ -104,7 +104,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The session whose folder has the database."
+          "description": "The session whose folder has the requests."
         },
         "id": {
           "type": "string",

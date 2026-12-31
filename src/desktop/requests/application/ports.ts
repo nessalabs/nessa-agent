@@ -21,4 +21,4 @@ export interface RequestsSource {
   send(chat: string, project: string, request: Ready): Promise<Or<Answer, NotAnswered>>
 }
 
-export type PortsOf = (chat: string) => Promise<readonly number[]>
+export type PortsOf = (chat: string) => Promise<readonly number[] | undefined>

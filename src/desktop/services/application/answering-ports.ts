@@ -4,7 +4,8 @@ import type { ServicesSource } from "./ports"
 export async function portsThatAnswer(
   source: ServicesSource,
   sessionId: string,
-): Promise<readonly number[]> {
+): Promise<readonly number[] | undefined> {
   const listed = await source.list(sessionId)
-  return listed.ok ? answeringPorts(listed.value) : []
+  if (listed.ok) return answeringPorts(listed.value)
+  return listed.why === "not_offered" ? [] : undefined
 }

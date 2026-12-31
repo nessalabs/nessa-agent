@@ -346,6 +346,30 @@ fn an_address_that_names_no_database_is_left_out() {
 }
 
 #[test]
+fn spec_database_005_too_deep_to_be_listed() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    put(at, "a/.env", "DATABASE_URL=postgres://localhost:5432/shop");
+    let mut database = find(at).remove(0);
+    put(
+        at,
+        "a/b/.env",
+        "DATABASE_URL=postgres://localhost:5432/shop",
+    );
+    assert_eq!(find(at).len(), 1);
+    database.source = "a/b/.env#DATABASE_URL".into();
+    assert_eq!(
+        answer(&Question::Tables {
+            folder: at.display().to_string(),
+            database,
+        }),
+        Answer::Refused {
+            refusal: Refusal::Gone
+        }
+    );
+}
+
+#[test]
 fn spec_database_005_another_database_now() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();

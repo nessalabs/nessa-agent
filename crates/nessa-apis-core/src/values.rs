@@ -58,22 +58,26 @@ impl<'v> Filling<'v, '_> {
         inside: &mut Vec<&'v str>,
         out: &mut String,
     ) -> Result<(), TooLarge> {
+        if text.len() > self.left {
+            return Err(TooLarge);
+        }
         let mut rest = text;
         while let Some((before, opened)) = rest.split_once("{{") {
             self.put(before, out)?;
             let Some((name, after)) = opened.split_once("}}") else {
                 return self.put(&rest[before.len()..], out);
             };
-            self.left = self.left.checked_sub(1).ok_or(TooLarge)?;
+            let written = name.len() + 4;
             let known = self.values.0.get_key_value(name.trim());
             match known {
                 Some((name, value)) if !inside.contains(name) && inside.len() < DEEPEST => {
+                    self.left = self.left.checked_sub(written).ok_or(TooLarge)?;
                     inside.push(name);
                     self.add(value, inside, out)?;
                     inside.pop();
                 }
                 _ => {
-                    let end = before.len() + name.len() + 4;
+                    let end = before.len() + written;
                     self.put(&rest[before.len()..end], out)?;
                 }
             }

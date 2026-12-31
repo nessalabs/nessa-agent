@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import type { Feature, PlayContext, State } from "@nessalabs/lightbox"
 import {
   sampleAnswer,
@@ -18,7 +19,9 @@ export default {
   widths: [1280, 700, 420],
 } satisfies Feature
 
-function Page({ source, ports }: { source: RequestsSource; ports?: PortsOf }) {
+type Shown = { readonly ports?: PortsOf; readonly writes?: boolean }
+
+function Page({ source, ports, writes }: Shown & { source: RequestsSource }) {
   const [found] = useState(() => foundRequests(source, ports))
   const { page, did } = useRequestsPage({
     source: found,
@@ -27,10 +30,19 @@ function Page({ source, ports }: { source: RequestsSource; ports?: PortsOf }) {
     isWorking: false,
     servicesAt: undefined,
   })
-  return <RequestsView page={page} did={did} />
+  const isListed = page.found !== undefined
+  useEffect(() => {
+    if (writes && isListed) did({ did: "write_own" })
+  }, [writes, isListed, did])
+  const dark = document.documentElement.classList.contains("dark")
+  return (
+    <CodeBlockProvider mode={dark ? "dark" : "light"}>
+      <RequestsView page={page} did={did} />
+    </CodeBlockProvider>
+  )
 }
 
-const from = (source: RequestsSource, ports?: PortsOf): State => ({
+const from = (source: RequestsSource, shown: Shown = {}): State => ({
   render: () => (
     <div
       style={{
@@ -43,7 +55,7 @@ const from = (source: RequestsSource, ports?: PortsOf): State => ({
       <div className="artifact-toolbar" style={{ height: 56, flex: "none" }}>
         <span className="artifact-toolbar-title">API</span>
       </div>
-      <Page source={source} {...(ports ? { ports } : {})} />
+      <Page source={source} {...shown} />
     </div>
   ),
 })
@@ -75,7 +87,7 @@ export const Answered = pressing(from(all), SEND)
 export const Headers = pressing(
   from(all),
   SEND,
-  ".requests-status [role=radio]:last-of-type",
+  '.requests-status [data-slot="segmented-control-option"]:last-of-type',
 )
 export const Refused = pressing(from(only("Change the address")), SEND)
 export const ServerError = answered(
@@ -103,8 +115,8 @@ export const BrokeOff = refused("nothing_there", true)
 export const TooLate = refused("too_late", true)
 export const LeftToFillIn = from(only("Replace a product"))
 export const Elsewhere = from(only("Live prices"))
-export const NewRequest = pressing(from(all), ".requests-new")
-export const OnlyAServer = from(sampleRequests([]), async () => [4000])
+export const NewRequest = from(all, { writes: true })
+export const OnlyAServer = from(sampleRequests([]), { ports: async () => [4000] })
 export const Looking = but({ find: never })
 export const Reading = but({ read: never })
 export const TooLarge = but({ read: async () => ({ ok: false, why: "too_large" }) })

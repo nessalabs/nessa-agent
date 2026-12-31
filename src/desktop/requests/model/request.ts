@@ -18,7 +18,7 @@ export interface Listed {
 export interface Found {
   readonly requests: readonly Listed[]
   readonly hasMore: boolean
-  readonly ports: readonly number[]
+  readonly ports?: readonly number[]
 }
 
 export type LookRefusal = "busy" | "unanswered" | "unavailable" | "not_allowed"

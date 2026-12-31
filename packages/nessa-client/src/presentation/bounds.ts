@@ -93,6 +93,7 @@ const localPage = () => productShape("LocalPagesRequestParams")?.properties ?? {
 const localPageHeader = () => productShape("LocalPageHeader")?.properties ?? {}
 
 export const localPageBounds = {
+  messageBytes: bounds.maxRequestFrameBytes,
   get pathCharacters() {
     return published(localPage().path?.maxLength, "a page's path")
   },

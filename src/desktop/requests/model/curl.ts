@@ -1,8 +1,6 @@
 import { shellWord } from "../../model/shell-word"
 import type { RequestText } from "./request"
-import { addressOf, headersOf } from "./to-send"
-
-const ENDS_A_PASTE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u
+import { addressOf, headersOf, HIDDEN, toFillIn } from "./to-send"
 
 export function curlOf({
   method,
@@ -15,14 +13,16 @@ export function curlOf({
   const sent = headersOf(headers)
   const verb = method.toUpperCase()
   if ("not" in to || "not" in sent || !/^[A-Z]+$/.test(verb)) return undefined
-  if (ENDS_A_PASTE.test(body.replace(/[\n\t]/g, " "))) return undefined
+  if (HIDDEN.test(body.replace(/[\n\t]/g, " "))) return undefined
   if ((bodyFile !== undefined && body === "") || (verb === "HEAD" && body !== ""))
     return undefined
+  if (toFillIn(address) !== undefined) return undefined
+  if (sent.ready.some(({ value }) => /[^\t -~]/.test(value))) return undefined
   const { isSecure, authority, path } = to.ready
   const hasKind = sent.ready.some(({ name }) => name.toLowerCase() === "content-type")
   const words = [
     ...(/[[\]]/.test(`${authority}${path}`) ? [["-g"]] : []),
-    ...(path.includes("/.") ? [["--path-as-is"]] : []),
+    ...(/\/(?:\.|%2e)/i.test(path) ? [["--path-as-is"]] : []),
     ...(verb === "HEAD"
       ? [["--head"]]
       : verb === "GET" && body === ""

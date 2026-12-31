@@ -1,6 +1,7 @@
 import { isLoopback } from "../../browser/browser-forwards"
 import { mostShownBytes, sizeWords } from "./answer"
 import type { Answer, Listed, LookRefusal, NotAnswered, TextRefusal } from "./request"
+import { ownRequest } from "./page"
 import type { Hindrance, Ready } from "./to-send"
 
 const HOST = /^(https?:\/\/[^/?#]+)(.*)$/i
@@ -11,8 +12,12 @@ export function placeOf(address: string): string {
   return rest === undefined || rest === "" ? "/" : rest
 }
 
-export const labelOf = ({ name, address }: Pick<Listed, "name" | "address">): string =>
-  name ?? placeOf(address)
+export const labelOf = ({
+  id,
+  name,
+  address,
+}: Pick<Listed, "id" | "name" | "address">): string =>
+  id === ownRequest ? "New request" : (name ?? placeOf(address))
 
 const lookWords: Readonly<Record<LookRefusal, string>> = {
   busy: "Too many projects are being read. Try again in a moment.",
@@ -53,6 +58,8 @@ export function hindranceWords(not: Hindrance): string {
       return "There are too many headers."
     case "large_body":
       return "The body is too large to send."
+    case "large_whole":
+      return "It is too large to send at once. Shorten the body, headers or address."
     case "body_in_a_file":
       return `The body is in ${not.file}. Paste it here to send it.`
   }
@@ -96,5 +103,5 @@ export function cutWords({ body, size, isCut }: Answer): string | undefined {
     return body.length >= mostShownBytes
       ? `The first ${sizeWords(body.length)} of ${whole}`
       : `It broke off after ${sizeWords(body.length)} of ${whole}`
-  return isCut ? `The first ${sizeWords(size)}. There is more.` : undefined
+  return isCut && size > 0 ? `The first ${sizeWords(size)}. There is more.` : undefined
 }

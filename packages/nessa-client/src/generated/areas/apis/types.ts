@@ -28,7 +28,7 @@ export interface ApiRequest {
 }
 /** Look for the requests in the .http and .rest files of a session's folder (apiRequests.list). The folder and four below it are looked through, by a program that is stopped when it is late. */
 export interface ApiRequestsListParams {
-  /** The session whose folder has the database. */
+  /** The session whose folder has the requests. */
   sessionId: string
 }
 /** The requests that were found, in the order of their files (apiRequests.list). */
@@ -40,7 +40,7 @@ export interface ApiRequestsListResult {
 }
 /** Read one request whole (apiRequests.get). */
 export interface ApiRequestsGetParams {
-  /** The session whose folder has the database. */
+  /** The session whose folder has the requests. */
   sessionId: string
   /** Names the request while its file, its name and the number of requests of that name stay the same. Without a name, its method and address as written. */
   id: string

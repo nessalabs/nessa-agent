@@ -122,6 +122,13 @@ it("[APITEST-005|test|too-large] keeps the limits of the contract", () => {
   expect(localPageBounds.bodyBytes).toBe(32 * 1024)
   expect(hinders({ body: "x".repeat(localPageBounds.bodyBytes) })).toBe("ready")
   expect(hinders({ body: "ü".repeat(20_000) })).toEqual({ why: "large_body" })
+  const several = {
+    address: `localhost/${"x".repeat(8_000)}`,
+    headers: `a: ${"b".repeat(16_000)}`,
+    body: "x".repeat(localPageBounds.bodyBytes),
+  }
+  expect(hinders(several)).toEqual({ why: "large_whole" })
+  expect(hinders({ ...several, headers: "" })).toBe("ready")
   const long = `http://localhost/${"x".repeat(localPageBounds.pathCharacters)}`
   expect(hinders({ address: long })).toEqual({ why: "long_address" })
   expect(hinders({ headers: "a: b\n".repeat(localPageBounds.headers + 1) })).toEqual({

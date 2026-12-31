@@ -7,6 +7,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+const DEEP: usize = 1;
 const AROUND_A_DATABASE: usize = 90;
 const MOST_ENV_BYTES: u64 = 64 * 1024;
 const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
@@ -19,7 +20,7 @@ pub(crate) enum Source {
 }
 
 pub(crate) fn find(folder: &Path) -> Found {
-    let (paths, was_all) = files(folder, 1, |name| is_env(name) || has_ending(name));
+    let (paths, was_all) = files(folder, DEEP, |name| is_env(name) || has_ending(name));
     let mut found: Vec<Database> = Vec::new();
     for path in paths {
         let name = path.rsplit('/').next().unwrap_or(&path);
@@ -71,6 +72,9 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
         Some((path, variable)) => (path, Some(variable)),
         None => (source, None),
     };
+    if path.matches('/').count() > DEEP {
+        return None;
+    }
     if is_env(path.rsplit('/').next()?) {
         let (_, address) = env_file(folder, path)
             .into_iter()

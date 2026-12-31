@@ -7,7 +7,6 @@ import { curlOf } from "../model/curl"
 import {
   fileSays,
   isAsking,
-  ownRequest,
   sheetOf,
   type Did,
   type Page,
@@ -48,7 +47,7 @@ export function RequestsView({ page, did }: { page: Page; did: (event: Did) => v
     <div className="requests-page">
       <RequestsList page={page} did={did} />
       <div className="requests-main">
-        <RequestBar page={page} did={did} sheet={sheet} id={open} />
+        <RequestBar page={page} did={did} sheet={sheet} />
         <OpenRequest key={open} page={page} did={did} sheet={sheet} id={open} />
       </div>
     </div>
@@ -96,12 +95,12 @@ type OfOpen = {
   id: string
 }
 
-function RequestBar({ page, did, sheet, id }: OfOpen) {
+function RequestBar({ page, did, sheet }: Omit<OfOpen, "id">) {
   const { listed, text } = sheet
   return (
     <div className="requests-bar">
       <span className="requests-name" title={listed.address}>
-        {id === ownRequest ? "New request" : labelOf(listed)}
+        {labelOf(listed)}
       </span>
       <RequestChoice page={page} did={did} />
       <span className="requests-gap" />
@@ -156,7 +155,7 @@ function OpenRequest({ page, did, sheet, id }: OfOpen) {
             title="Can’t show this request"
             description={refusalWords(unread)}
             action={
-              unread === "gone" || unread === "too_large" ? undefined : (
+              unread === "too_large" || fileSays(page, id) === "gone" ? undefined : (
                 <Button
                   type="button"
                   variant="tinted"

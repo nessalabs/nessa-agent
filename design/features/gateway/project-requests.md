@@ -37,7 +37,7 @@ Read on 2026-12-30 in the documents of the two editors that use the format:
   between them. Each has a line with the method and the address, then headers, an empty
   line and the body. The method can be left out, and is GET then. The address can go on in the next lines
   with `?` and `&`.
-- `@name = value` stands anywhere in a file and holds for the whole file. `{{name}}` is
+- `@name = value` stands before the first line of any request and holds for the whole file, also for the requests above it. `{{name}}` is
   replaced by it. A value can use other names. `\` keeps the letter after it.
 - A comment before the request, `# @name login`, gives it a name. JetBrains also takes the words after `###`.
 - `< ./file` as a body means the bytes of that file. JetBrains runs scripts between
@@ -72,8 +72,9 @@ Read in the code:
   48 KiB, each with its method, the first 200 letters of its address, its name, file and a mark made from its whole
   text. The text of one has at most 40 KiB. A larger one is listed, and says that it is too large to show. Rejected: all
   texts in one answer, where a project with fifty requests would lose the last ones.
-- **A request is known by its file, its name, and which one of how many of that name.** Without a name it is
-  the method and the address as written. When one more of the same name comes, all of them count as others: a draft or an answer
+- **A request is known by its file and its name, and among several of that name by its text.** Without a name it is
+  the method and the address as written. Several of one name are told apart by their whole text, and equal ones by their
+  order. So when one more of the same name comes, or one of them is changed, it counts as another request: a draft or an answer
   never moves to a request it wasn't made for.
 - **The reader runs as the one for databases does**, through Shepherd, with nothing but the
   question in its environment. What the two share gets a crate of its own: `nessa-gateway-readers` runs a program for
@@ -117,7 +118,7 @@ Read in the code:
   for a project without a file: the page starts with a new request to that port. The services feature tells which ports
   answer. With services switched off, only files count.
 - **"Copy as cURL" copies the request as it reads**, with the options that keep curl from changing it. So it is also there for
-  a request to another computer or with a `{{…}}`. curl adds its own `User-Agent` and `Accept`. With a control letter in it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
+  a request to another computer or with a `{{…}}` in a header or the body, but not with one in its address. curl adds its own `User-Agent` and `Accept`. With a control letter in it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
 - **Agents are told in the description of the tool that starts a service.** That is the moment there is something to try. No tool is added: files are
   enough.
 
@@ -169,6 +170,7 @@ What is typed and what is answered are two facts: typing goes on while a request
 | The request is gone from the file | It goes from the list, unless it is open, was typed in, or is being sent: then it stays, marked |
 | One is added above, or two change places | Drafts and answers stay with theirs |
 | Looking is asked while one looks | The one after it counts, and the older answer is dropped by the page |
+| The open request could not be read, and a look finds it changed | It is read again |
 | Looking fails | The list stays as it was, and the page says so |
 | The page is closed while a request is sent | It may still arrive. Its answer is dropped |
 | The server stops during the answer | "It broke off, and may have arrived" |
@@ -184,7 +186,7 @@ What is typed and what is answered are two facts: typing goes on while a request
   Required scenarios: late, crash, flood, nonsense, too-many-at-once, ends-by-itself
 - **APITEST-004**: A person reaches the requests of chats in projects whose terminals they may open. An agent has its own files. A chat elsewhere, a visitor and a plugin reach none.
   Required scenarios: person-in-a-project, visitor-refused, plugin-refused, elsewhere-refused
-- **APITEST-005**: Only an address on this computer over plain HTTP is sent, to the port, path, method and body that the page shows, and with its headers but those that the answer names as Nessa's. An address or header with `{{…}}` in it, a broken address, method or header, a hidden letter, a user part, a body that is in a file, or more than the contract takes is not sent, and the page says what to change.
+- **APITEST-005**: Only an address on this computer over plain HTTP is sent, to the port, path, method and body that the page shows, and with its headers but those that the answer names as Nessa's. An address or header with `{{…}}` in it, a broken address, method or header, a hidden letter, a user part, a body that is in a file, or more than the contract or one message takes is not sent, and the page says what to change.
   Required scenarios: sent-as-shown, spellings-of-this-computer, elsewhere, https, left-to-fill-in, broken-header, disguised-target, body-in-a-file, too-large
 - **APITEST-006**: However picking, typing, sending, answers and new looks fall together, an answer stands with the request it was asked for and knows the text it was sent with, a press sends once and the text that was on the screen, an open request never changes by itself, nothing typed is lost to an answer or a look, and the page can always go on. Explored in full on the page's own state.
   Required scenarios: every-order, controls-that-break-it

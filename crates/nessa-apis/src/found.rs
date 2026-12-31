@@ -52,13 +52,16 @@ fn with_ids<'a, 'f>(
     for one in all {
         *of_that_name.entry(&one.name).or_default() += 1;
     }
-    let mut seen: HashMap<&Name, usize> = HashMap::new();
+    let mut seen: HashMap<(&Name, &RequestText), usize> = HashMap::new();
     let ids: Vec<_> = all
         .iter()
         .map(|one| {
-            let at = seen.entry(&one.name).or_default();
+            if of_that_name[&one.name] == 1 {
+                return hashed(&(file, &one.name));
+            }
+            let at = seen.entry((&one.name, one.written())).or_default();
             *at += 1;
-            hashed(&(file, &one.name, *at, of_that_name[&one.name]))
+            hashed(&(file, &one.name, one.written(), *at))
         })
         .collect();
     ids.into_iter().zip(all)
@@ -90,6 +93,7 @@ pub(crate) fn list(folder: &Path) -> Found {
     let mut room = MAX_ANSWER_BYTES - ROOM_FOR_THE_REST;
     for path in paths {
         if path.chars().nth(MAX_FILE_CHARS).is_some() {
+            found.has_more = true;
             continue;
         }
         let Some(text) = text_of(folder, &path, MOST_FILE_BYTES) else {

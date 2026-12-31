@@ -622,7 +622,8 @@ async function companionInAdvanced(page) {
 async function servicesBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
-  await page.locator('[data-companion="/services"]').click()
+  await page.locator("[data-companions]").first().click()
+  await page.locator('[role=menu] [data-companion="/services"]').click()
   await page.locator("[data-companion-view] [data-service]").first().waitFor()
   await page.waitForTimeout(400)
 }

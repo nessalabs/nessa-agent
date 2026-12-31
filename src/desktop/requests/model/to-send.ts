@@ -23,7 +23,7 @@ export type Hindrance =
   | { readonly why: "hidden_letter"; readonly in: "address" | "headers" }
   | { readonly why: "to_fill_in"; readonly name: string }
   | { readonly why: "bad_header"; readonly line: string }
-  | { readonly why: "many_headers" | "large_body" }
+  | { readonly why: "many_headers" | "large_body" | "large_whole" }
   | { readonly why: "body_in_a_file"; readonly file: string }
 
 export type Checked<Value> = { readonly ready: Value } | { readonly not: Hindrance }
@@ -45,9 +45,11 @@ export interface SendLimits {
   readonly headerNameCharacters: number
   readonly headerValueCharacters: number
   readonly bodyBytes: number
+  readonly messageBytes: number
 }
 
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u
+export const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u
+const roomForTheRest = 2048
 const BRACES = /\{\{([^{}]*)\}\}/
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 const NOT_IN_A_PATH = /[^A-Za-z0-9\-._~!$&'()*+,;=:@/?%[\]|]/gu
@@ -93,7 +95,7 @@ export function headersOf(written: string): Checked<readonly Header[]> {
   return { ready: headers }
 }
 
-const toFillIn = (text: string) => BRACES.exec(text)?.[1]?.trim()
+export const toFillIn = (text: string) => BRACES.exec(text)?.[1]?.trim()
 
 export function toSend(text: RequestText, most: SendLimits): Checked<Ready> {
   const fillIn = toFillIn(text.address) ?? toFillIn(text.headers)
@@ -122,6 +124,13 @@ export function toSend(text: RequestText, most: SendLimits): Checked<Ready> {
     return not({ why: "body_in_a_file", file: text.bodyFile })
   const body = new TextEncoder().encode(text.body)
   if (body.length > most.bodyBytes) return not({ why: "large_body" })
+  const head = JSON.stringify([path, headers.ready])
+  const bodyAsSent = Math.ceil(body.length / 3) * 4
+  if (
+    new TextEncoder().encode(head).length + bodyAsSent >
+    most.messageBytes - roomForTheRest
+  )
+    return not({ why: "large_whole" })
   const bracesInBody = toFillIn(text.body)
   return {
     ready: {

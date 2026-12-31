@@ -26,6 +26,10 @@ pub struct FileRequest<'a> {
 }
 
 impl FileRequest<'_> {
+    pub fn written(&self) -> &RequestText {
+        &self.written
+    }
+
     pub fn method(&self) -> &str {
         &self.written.method
     }

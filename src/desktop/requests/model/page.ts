@@ -52,7 +52,11 @@ export type Did =
 
 export type Told =
   | { readonly told: "found"; readonly found: Found }
-  | { readonly told: "not_found"; readonly why: LookRefusal }
+  | {
+      readonly told: "not_found"
+      readonly why: LookRefusal
+      readonly ports?: readonly number[]
+    }
   | { readonly told: "text"; readonly text: RequestText; readonly mark: string }
   | { readonly told: "unread"; readonly why: TextRefusal }
   | { readonly told: "answered"; readonly answer: Answer }
@@ -150,6 +154,28 @@ const cleared = (page: Page): Page => ({
   ),
 })
 
+const settled = (page: Page): Page => ({
+  ...page,
+  sheets: Object.fromEntries(
+    Object.entries(page.sheets).map(([id, sheet]) => [
+      id,
+      sheet.text !== undefined && fileSays(page, id) === "same"
+        ? without(sheet, "unread")
+        : sheet,
+    ]),
+  ),
+})
+
+const readsWhatChanged = (page: Page): Page => {
+  const { open } = page
+  const sheet = sheetOf(page)
+  const listed = page.found?.requests.find((one) => one.id === open)
+  if (open === undefined || sheet?.unread === undefined || listed === undefined)
+    return page
+  if (sheet.text !== undefined || listed.mark === sheet.listed.mark) return page
+  return reads(withSheet(page, open, { ...sheet, listed }), open)
+}
+
 const opens = (page: Page, id: string): Page => {
   const next = cleared({ ...page, open: id })
   const sheet = sheetOf(next, id)
@@ -175,11 +201,11 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
   if (asked.about === "find") {
     if (told.told === "not_found") return { ...now, notFound: told.why }
     if (told.told !== "found") return page
-    const next = cleared({ ...now, found: told.found })
+    const next = readsWhatChanged(settled(cleared({ ...now, found: told.found })))
     if (next.open !== undefined) return next
     const first = told.found.requests[0]
     if (first) return opens(next, first.id)
-    return told.found.ports.length > 0 ? writesOwn(next) : next
+    return (told.found.ports?.length ?? 0) > 0 ? writesOwn(next) : next
   }
   const sheet = sheetOf(page, asked.id)
   if (sheet === undefined) return now
@@ -196,8 +222,10 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
       return fileSays(next, asked.id) === "same" ? next : looks(next)
     }
     if (told.told !== "unread") return page
-    const next = withSheet(now, asked.id, { ...sheet, unread: told.why })
-    return told.why === "gone" && isInFiles(page, asked.id) ? looks(next) : next
+    const next = settled(withSheet(now, asked.id, { ...sheet, unread: told.why }))
+    return told.why === "gone" && isInFiles(page, asked.id)
+      ? looks(next)
+      : readsWhatChanged(next)
   }
   if (told.told === "answered")
     return withSheet(now, asked.id, {

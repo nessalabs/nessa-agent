@@ -47,7 +47,7 @@ function Answered({ answer, isChanged }: { answer: Answer; isChanged: boolean })
           {statusWord(status)}
         </b>
         <span>{timeWords(milliseconds)}</span>
-        <span>{isCut ? `Over ${sizeWords(size)}` : sizeWords(size)}</span>
+        <span>{isCut && size > 0 ? `Over ${sizeWords(size)}` : sizeWords(size)}</span>
         <span className="requests-gap" />
         <SegmentedControl
           aria-label="Part of the answer"
@@ -72,7 +72,9 @@ function Answered({ answer, isChanged }: { answer: Answer; isChanged: boolean })
             ))}
           </dl>
           {leftOut.length > 0 ? (
-            <p className="requests-note">Nessa set these itself: {leftOut.join(", ")}.</p>
+            <p className="requests-note">
+              Nessa left these out or sent its own: {leftOut.join(", ")}.
+            </p>
           ) : null}
         </div>
       ) : (
