@@ -78,9 +78,14 @@ pub fn with_own_server_databases(
             Some(variable) => named_in(&value, variable, &known, &mut work)?,
             None => None,
         };
-        if let Some(Named { database, ends }) = named {
+        if let Some(Named {
+            database,
+            longest,
+            ends,
+        }) = named
+        {
             if database.is_here && !ending.is_empty() {
-                let is_too_long = database.name.len() + ending.len() > MOST_BYTES_OF_A_NAME;
+                let is_too_long = longest + ending.len() > MOST_BYTES_OF_A_NAME;
                 let last = ends.filter(|_| !is_too_long)?;
                 let written = &value[last.clone()];
                 let now = match written.strip_prefix('$') {
@@ -101,6 +106,7 @@ pub fn with_own_server_databases(
 
 struct Named {
     database: ServerDatabase,
+    longest: usize,
     ends: Option<Range<usize>>,
 }
 
@@ -117,18 +123,25 @@ struct Reading {
     ends: Option<Ends>,
 }
 
+fn said(letters: &[Letter]) -> String {
+    let shown = letters.iter().map(|letter| match letter.is {
+        UNKNOWN => '?',
+        is => is,
+    });
+    without_codes(&shown.collect::<String>())
+}
+
+fn place_of(letters: &[Letter], parts: &Parts) -> Option<Place> {
+    Place::of(&said(&letters[parts.host.clone()]))
+}
+
 impl Reading {
     fn said(&self, part: &Range<usize>) -> String {
-        let letters = self.letters[part.clone()].iter();
-        let shown = letters.map(|letter| match letter.is {
-            UNKNOWN => '?',
-            is => is,
-        });
-        without_codes(&shown.collect::<String>())
+        said(&self.letters[part.clone()])
     }
 
     fn place(&self) -> Option<Place> {
-        Place::of(&self.said(&self.parts.host))
+        place_of(&self.letters, &self.parts)
     }
 
     fn at(&self) -> (String, String, String) {
@@ -153,9 +166,10 @@ fn ends_of(
     let names_it_itself = |letter: &Letter| {
         let named = name_in(value[letter.written.clone()].strip_prefix('$')?)?;
         let its = (*picked.get(named.name)?)?;
-        let is_whole = as_written(&its.text);
-        let has_a_name = parts_of(&is_whole).is_some_and(|parts| !parts.name.is_empty());
-        (has_a_name && !known.is_fixed(named.name)).then(|| letter.written.clone())
+        let whole = as_written(&its.text);
+        let parts = parts_of(&whole).filter(|parts| !parts.name.is_empty())?;
+        let is_here = place_of(&whole, &parts).is_some_and(|place| place.is_here());
+        (is_here && !known.is_fixed(named.name)).then(|| letter.written.clone())
     };
     let mut named: Vec<_> = letters[parts.name.clone()]
         .iter()
@@ -207,6 +221,8 @@ fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Opti
         return Some(None);
     };
     let is_here = |one: &&Reading| one.place().is_some_and(|place| place.is_here());
+    let names = all.iter().filter(is_here).map(|one| one.at().2.len());
+    let longest = names.max().unwrap_or_default();
     let mut here = all.iter().filter(is_here).map(|one| &one.ends);
     let first = here.next();
     let ends = match first {
@@ -234,6 +250,7 @@ fn named_in(value: &str, variable: &str, known: &Known, work: &mut Work) -> Opti
         false => None,
     };
     Some(Some(Named {
+        longest,
         ends: ends.and_then(|ends| match ends {
             Ends::At(ends) => Some(ends),
             Ends::WithItsVariable => None,

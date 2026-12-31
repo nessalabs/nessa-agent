@@ -87,6 +87,16 @@ impl GitWorktrees {
         Ok(all)
     }
 
+    pub(super) async fn committed_env_files(
+        &self,
+        folder: &Path,
+    ) -> Result<Vec<String>, AwayError> {
+        let listed = words(["ls-files", "-z", "--", ":(top,glob)**/.env*"]);
+        let listed = self.run(folder, None, listed).await?;
+        let named = listed.split('\0').filter(|path| is_env_file(path));
+        Ok(named.map(str::to_owned).collect())
+    }
+
     pub(super) async fn has_open(&self, folder: &Path) -> Result<bool, AwayError> {
         let open = ["status", "--porcelain", "-z", "--ignore-submodules=none"];
         let open = self.run(folder, None, words(open)).await?;
@@ -237,6 +247,19 @@ pub(super) fn servers_named(
         address: one.address.map(Secret),
     });
     found.collect()
+}
+
+pub(super) fn names_a_server_here(
+    project: &Path,
+    folder: &Path,
+    (path, secrets): (&str, &[String]),
+) -> bool {
+    let Ok(Some(text)) = env_text(&folder.join(path)) else {
+        return false;
+    };
+    let known = known_beside(project, folder, (path, secrets));
+    let named = server_databases(&String::from_utf8_lossy(&text), &known.for_servers);
+    named.is_none_or(|named| named.iter().any(|one| one.is_here))
 }
 
 pub(super) fn address_of_server(copy: &ServerCopy) -> Option<Secret> {

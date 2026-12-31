@@ -30,7 +30,7 @@ pub(crate) fn copy(
             return Err(Refusal::TooLarge);
         }
         drops(&client, &aside).await?;
-        let made = tokio::time::timeout(most, made(&client, address, &aside, most)).await;
+        let made = nessa_timer::clock::timeout(most, made(&client, address, &aside, most)).await;
         let named = async {
             made.unwrap_or(Err(Refusal::TooSlow))?;
             if may_replace {

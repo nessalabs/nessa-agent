@@ -334,6 +334,27 @@ async fn spec_serverdata_001_the_address_from_two_files() {
 }
 
 #[tokio::test]
+async fn spec_serverdata_003_a_committed_file_that_names_one() {
+    let shop = Shop::with("A=postgres://localhost/shop\n");
+    let project = &shop.setting.world.project;
+    shop.setting
+        .has("web/.env.development", "B=postgres://localhost/shop\n");
+    shop.setting
+        .has("web/.env.test", "B=postgres://db.example.com/shop\n");
+    let files = ["web/.env.development", "web/.env.test"];
+    git(project, &["add", "-f", files[0], files[1]]);
+    git(project, &["commit", "-qm", "Theirs"]);
+    shop.setting.starts().await;
+    let expected = [
+        (files[0].to_owned(), Some(WhyMissing::Address)),
+        ("localhost:5432/shop".to_owned(), None),
+    ];
+    let found = shop.setting.databases().found.into_iter();
+    let found: Vec<_> = found.map(|one| (one.path, one.missing)).collect();
+    assert_eq!(found, expected);
+}
+
+#[tokio::test]
 async fn spec_serverdata_003_when_the_files_cannot_be_looked_at() {
     let shop = Shop::with("A=postgres://localhost/shop\n");
     shop.setting.finds_nothing_out();

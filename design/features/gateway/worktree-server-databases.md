@@ -23,13 +23,13 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
   Required scenarios: nobody-is-connected, others-are-connected-and-write, in-a-container, one-copy-for-two-addresses, the-address-from-two-files, a-half-copy-has-another-name
 - **SERVERDATA-002**: Each such address in the `.env` files a worktree gets names the copy instead, also when no copy could be made. Only the name of the database changes in the file. A file where that can't be done is left out, and the agent is told.
   Model rules: gateway-worktree-server-databases#NeverTheirDatabase
-  Required scenarios: a-plain-address, a-name-from-a-variable, a-name-in-the-options, a-host-from-a-variable, a-name-that-would-be-too-long, elsewhere-stays, the-rest-of-the-file-stays, a-password-that-breaks-the-address, what-is-copied-is-what-is-named
+  Required scenarios: a-plain-address, a-name-from-a-variable, a-name-in-the-options, a-host-from-a-variable, a-variable-that-has-its-own, a-name-that-would-be-too-long, elsewhere-stays, the-rest-of-the-file-stays, a-password-that-breaks-the-address, what-is-copied-is-what-is-named
 - **SERVERDATA-003**: A copy that fails, takes too long or would be too large holds up neither the chat nor the other copies. The agent is told before it works which databases are its own, which have no copy and why, and which are somewhere else and so shared with everybody who uses them.
   Model rules: gateway-worktree-server-databases#SaidWhatIsMissing
-  Required scenarios: may-not-make-databases, each-says-why, too-slow, the-server-is-off, when-the-files-cannot-be-looked-at, shared-is-said
+  Required scenarios: may-not-make-databases, each-says-why, too-slow, the-server-is-off, a-committed-file-that-names-one, when-the-files-cannot-be-looked-at, shared-is-said
 - **SERVERDATA-004**: A copy is dropped when its worktree goes, also when Nessa stopped in between, or the server was off then. Nessa drops or replaces only a database whose name it made up and wrote down before the database was there. When one by that name is there already, it stays, and the copy is missing. A worktree that comes back gets a new copy.
   Model rules: gateway-worktree-server-databases#NothingIsLeftUnlisted, gateway-worktree-server-databases#TheirsStays
-  Required scenarios: goes-with-its-worktree, while-something-is-connected, the-server-was-off, nessa-stopped-meanwhile, never-the-projects, a-name-that-is-taken, again-when-a-worktree-comes-back
+  Required scenarios: goes-with-its-worktree, while-something-is-connected, the-server-was-off, nessa-stopped-meanwhile, never-the-projects, a-name-that-is-taken, a-name-taken-meanwhile, again-when-a-worktree-comes-back
 - **SERVERDATA-005**: Each copy that was made, failed, dropped or couldn't be dropped is on record with the chat, the server's host and port, the names, why it failed and who caused it. No password is on any record, in any log or among a program's arguments.
   Required scenarios: on-record, a-copy-that-stays
 - **SERVERDATA-006** [eval]: Two chats each change a row of the project's Postgres database, and neither sees the other's change. The project's stays as it was.
@@ -60,7 +60,9 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
 - A copy is dropped through an address in the same `.env` file that names its server. When none does any more, the copy stays there, and Nessa tries again each time it looks.
 - An address with an unescaped `/`, `?` or `@` where the name begins can be read in two ways. Its file is left out.
 - An address that is longer than the variable it begins with, such as `${DATABASE_URL}_test`, can't get a name of its own. Its file is left out.
-- When the files disagree on the host, port or name of an address, it gets its own name, but no copy is made and the agent is told.
+- A `.env` file that is committed stays as it is, since a change there would be part of the chat's work. When it names a database on this computer, the agent is told that the file can't name the worktree.
+- An address that begins with a variable no `.env` file beside it sets isn't found.
+- When the files disagree on the host, port or name of an address, it gets its own name, but no copy is made and the agent is told. A value the file itself sets is taken as the one that counts. A program that prefers another file's then finds no database.
 - When a worktree comes back and no new copy can be made, an older copy that couldn't be dropped may still be there.
 
 ## Later

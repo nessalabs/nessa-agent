@@ -189,7 +189,7 @@ fn spec_serverdata_003_too_slow() {
     shop.runtime.block_on(blocks.batch_execute(locks)).unwrap();
     let answered = answer(&shop.asks(false, 1_000));
     assert_eq!(answered, refused(Refusal::TooSlow));
-    assert_eq!(shop.all(), [shop.name.clone()]);
+    assert_eq!(shop.all(), std::slice::from_ref(&shop.name));
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn spec_serverdata_003_may_not_make_databases() {
         &format!("DROP OWNED BY {user}; DROP ROLE {user}"),
     );
     assert_eq!(copied, refused(Refusal::NotAllowed));
-    assert_eq!(shop.all(), [shop.name.clone()]);
+    assert_eq!(shop.all(), std::slice::from_ref(&shop.name));
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn spec_serverdata_004_while_something_is_connected() {
     let dropped = |was_there| Answer::Dropped { was_there };
     assert_eq!(shop.drop(&shop.own()), dropped(true));
     assert_eq!(shop.drop(&shop.own()), dropped(false));
-    assert_eq!(shop.all(), [shop.name.clone()]);
+    assert_eq!(shop.all(), std::slice::from_ref(&shop.name));
 }
 
 #[test]

@@ -65,6 +65,14 @@ impl FillsDatabases for GitWorktrees {
             )),
             path,
         }));
+        let committed = self.committed_env_files(folder).await?;
+        let shares = committed
+            .into_iter()
+            .filter(|path| ignored_files::names_a_server_here(project, folder, (path, &secrets)));
+        found.extend(shares.map(|path| FoundDatabase {
+            path,
+            stays_away: Some(WhyMissing::Address),
+        }));
         Ok(found)
     }
 

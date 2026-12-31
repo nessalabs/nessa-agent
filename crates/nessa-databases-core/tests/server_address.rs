@@ -87,6 +87,12 @@ fn spec_serverdata_002_a_variable_that_has_its_own() {
     let unset = "A=${S:-postgres://localhost/shop}\n";
     assert_eq!(now(unset), unset.replace('\n', &format!("{ENDING}\n")));
 
+    let moved = "S=postgres://db.example.com/shop\nA=${S}?host=localhost\n";
+    let (now, all) = own(moved).unwrap();
+    assert_eq!(now, moved.replace("${S}?", &format!("${{S}}{ENDING}?")));
+    let here: Vec<_> = all.iter().map(|one| one.is_here).collect();
+    assert_eq!(here, [false, true]);
+
     let mut known = Known::default().with_servers();
     known.learn_fixed(&[whole.into()]);
     known.learn(&[whole.into()]);
@@ -132,6 +138,10 @@ fn spec_serverdata_002_a_name_that_would_be_too_long() {
     let of = |length: usize| format!("A=postgres://localhost/{}\n", "n".repeat(length));
     assert!(own(&of(46)).is_some());
     assert!(own(&of(47)).is_none());
+    let either = "DB=shop\nA=postgres://localhost/${DB}\n";
+    let mut known = Known::default().with_servers();
+    known.learn(&[either.into(), format!("DB={}\n", "n".repeat(63))]);
+    assert_eq!(with_own_server_databases(either, &known, ENDING), None);
 }
 
 #[test]
