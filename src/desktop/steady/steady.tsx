@@ -65,10 +65,12 @@ function Inspect({
   place,
   step,
   now,
+  over: isPast,
 }: {
   place: run.Place
   step: run.Step
   now: run.Run
+  over?: boolean
 }) {
   const went = run.wentOf(now, step)
   const over = went.state === "done" || went.state === "skipped"
@@ -108,7 +110,7 @@ function Inspect({
           </>
         ) : null}
       </dl>
-      {now.held && now.phase !== "limit" && now.phase !== "closed" ? (
+      {!isPast && now.held && now.phase !== "limit" && now.phase !== "closed" ? (
         <div className="steady-inspect-acts">
           {over || went.state === "failed" ? (
             <Button variant="outline" size="24" onClick={() => run.again(place, step.id)}>
@@ -134,11 +136,14 @@ function Inspect({
 export function StepsList({
   place,
   inspectable = true,
+  past,
 }: {
   place: run.Place
   inspectable?: boolean
+  past?: run.Run
 }) {
-  const now = run.useRun(place)
+  const live = run.useRun(place)
+  const now = past ?? live
   const [open, setOpen] = useState<string | null>(null)
   return (
     <ol
@@ -173,12 +178,15 @@ export function StepsList({
                 aria-expanded={inspectable ? isOpen : undefined}
                 onClick={() => setOpen(isOpen ? null : step.id)}
               >
-                <Glyph state={went.state} />
+                {now.phase === "draft" ? null : <Glyph state={went.state} />}
+                <span className="steady-number">{now.steps.indexOf(step) + 1}</span>
                 <span className="steady-text">{step.text}</span>
                 {now.held ? <ProofTag step={step} went={went} /> : null}
               </button>
               {now.phase === "draft" ? <BackTo steps={now.steps} step={step} /> : null}
-              {isOpen ? <Inspect place={place} step={step} now={now} /> : null}
+              {isOpen ? (
+                <Inspect place={place} step={step} now={now} over={past !== undefined} />
+              ) : null}
             </li>
           )
         }),
@@ -318,15 +326,7 @@ function Ask({ place, now }: { place: run.Place; now: run.Run }) {
   return null
 }
 
-function LineView({
-  line,
-  now,
-  chapters,
-}: {
-  line: run.Line
-  now: run.Run
-  chapters: boolean
-}) {
+function LineView({ line, now }: { line: run.Line; now: run.Run }) {
   if (line.kind === "you")
     return (
       <div className="workspace-message" data-role="user">
@@ -362,9 +362,7 @@ function LineView({
   return (
     <p className="steady-mark" data-ok={line.ok || undefined} data-by={line.by}>
       <Glyph state={line.ok ? "done" : "failed"} />
-      <span className="steady-mark-text">
-        {chapters ? (line.ok ? "Done" : "Not done yet") : step?.text}
-      </span>
+      <span className="steady-mark-text">{step?.text}</span>
       <span className="steady-mark-proof">
         {line.out ?? (line.text === step?.text ? "The agent says so" : line.text)}
       </span>
@@ -484,22 +482,29 @@ function ChangeAsk({ place, now }: { place: run.Place; now: run.Run }) {
   )
 }
 
-function Told({
-  place,
-  now,
-  frozen,
-}: {
-  place: run.Place
-  now: run.Run
-  frozen?: boolean
-}) {
-  if (now.held && now.phase !== "draft" && now.phase !== "drafting" && now.steps.length)
-    return <Chapters place={place} now={now} frozen={frozen} />
+const isPlan = (now: run.Run) =>
+  now.held && now.steps.length > 0 && now.phase !== "draft" && now.phase !== "drafting"
+
+function Told({ place, now, past }: { place: run.Place; now: run.Run; past?: boolean }) {
+  const plan = isPlan(now)
+  const start = now.log.findIndex((line) => line.step !== null)
+  const before = plan ? now.log.slice(0, start < 0 ? undefined : start) : now.log
+  const after = plan && start >= 0 ? now.log.slice(start) : []
   return (
     <>
-      {now.log.map((line, at) => (
-        <LineView key={at} line={line} now={now} chapters={false} />
+      {before.map((line, at) => (
+        <LineView key={at} line={line} now={now} />
       ))}
+      {plan ? (
+        <section className="steady-card" aria-label="Steps">
+          <StepsList place={place} past={past ? now : undefined} />
+        </section>
+      ) : null}
+      {after.map((line, at) =>
+        line.kind === "mark" && line.ok ? null : (
+          <LineView key={at} line={line} now={now} />
+        ),
+      )}
     </>
   )
 }
@@ -512,113 +517,24 @@ function Feed({ place }: { place: run.Place }) {
   useEffect(() => {
     if (count > 0) end.current?.scrollIntoView({ block: "end", behavior: "smooth" })
   }, [count, phase])
-  const chapters =
-    now.held && now.steps.length > 0 && phase !== "draft" && phase !== "drafting"
   return (
     <div className="steady-feed">
       {now.past.map((each, at) => (
-        <Told key={at} place={place} now={each} frozen />
+        <Told key={at} place={place} now={each} past />
       ))}
       <Told place={place} now={now} />
       {phase === "drafting" ? <p className="steady-working">Drafting the steps</p> : null}
       {phase === "draft" && now.drafted && !now.reply ? <PlanCard place={place} /> : null}
-      {now.reply ? <p className="steady-working">Answering you</p> : null}
+      {now.reply ? (
+        <p className="steady-working">Answering you</p>
+      ) : (
+        <Working now={now} />
+      )}
       <ChangeAsk place={place} now={now} />
-      {chapters ? null : <Working now={now} />}
+      {isPlan(now) ? <Ask place={place} now={now} /> : null}
       <Over place={place} now={now} />
       <div ref={end} className="steady-end" />
     </div>
-  )
-}
-
-function Chapters({
-  place,
-  now,
-  frozen,
-}: {
-  place: run.Place
-  now: run.Run
-  frozen?: boolean
-}) {
-  const [flipped, setFlipped] = useState<Readonly<Record<string, boolean>>>({})
-  const first = now.log.findIndex((line) => line.step !== null)
-  const opening = now.log.filter(
-    (line, at) => line.step === null && (first < 0 || at < first),
-  )
-  const after = now.log.filter(
-    (line, at) => line.step === null && first >= 0 && at > first,
-  )
-  const live = run.current(now)
-  return (
-    <>
-      {opening.map((line, at) => (
-        <LineView key={at} line={line} now={now} chapters />
-      ))}
-      <ol className="steady-chapters">
-        {now.steps.map((step, at) => {
-          const went = run.wentOf(now, step)
-          const isLive = live.includes(step)
-          const open = flipped[step.id] ?? isLive
-          const lines = now.log.filter((line) => line.step === step.id)
-          const empty = went.state === "pending"
-          return (
-            <li
-              key={step.id}
-              className="steady-chapter"
-              data-state={went.state}
-              data-open={(open && !empty) || undefined}
-            >
-              <button
-                type="button"
-                className="steady-row"
-                disabled={empty}
-                aria-expanded={empty ? undefined : open}
-                onClick={() => setFlipped({ ...flipped, [step.id]: !open })}
-              >
-                <Glyph state={went.state} />
-                <span className="steady-number">{at + 1}</span>
-                <span className="steady-text">{step.text}</span>
-                <ProofTag step={step} went={went} />
-              </button>
-              {open && !empty ? (
-                <div className="steady-chapter-body">
-                  {lines.map((line, index) => (
-                    <LineView key={index} line={line} now={now} chapters />
-                  ))}
-                  {went.state === "in_progress" && now.phase === "going" ? (
-                    <p className="steady-working">Working on it</p>
-                  ) : null}
-                  {went.state === "checking" && now.phase === "going" ? (
-                    <p className="steady-working">
-                      Checking: {run.proofWords(step.done)}
-                    </p>
-                  ) : null}
-                  {!frozen && run.openStep(now) === step ? (
-                    <Ask place={place} now={now} />
-                  ) : null}
-                  {frozen ? null : went.state === "done" || went.state === "skipped" ? (
-                    <p className="steady-acts">
-                      <button type="button" onClick={() => run.again(place, step.id)}>
-                        Go on from here again
-                      </button>
-                    </p>
-                  ) : now.phase === "going" ? (
-                    <p className="steady-acts">
-                      <button type="button" onClick={() => run.skip(place, step.id)}>
-                        Skip this step
-                      </button>
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          )
-        })}
-      </ol>
-      {after.map((line, at) => (
-        <LineView key={`after-${at}`} line={line} now={now} chapters />
-      ))}
-    </>
   )
 }
 

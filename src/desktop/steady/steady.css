@@ -201,7 +201,7 @@ button.steady-row:not(:disabled):hover,
   font-size: 12px;
 }
 .steady-inspect {
-  margin: 2px 8px 8px 34px;
+  margin: 2px 8px 8px 58px;
   font-size: 12.5px;
 }
 .steady-inspect dl {
@@ -283,43 +283,10 @@ button.steady-row:not(:disabled):hover,
 .steady-ask[data-quiet] {
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
-.steady-chapters {
-  list-style: none;
-  margin: 0 -8px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 14px;
-}
-.steady-chapter[data-open] > .steady-row {
-  font-weight: 550;
-}
-.steady-chapter-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 8px 10px 58px;
-}
-.steady-chapter-body .steady-note {
-  font-size: 12.5px;
-}
-.steady-chapter[data-state="in_progress"] .steady-acts,
-.steady-chapter[data-state="checking"] .steady-acts {
-  position: absolute;
-  right: 8px;
-  bottom: 10px;
-}
-.steady-chapter {
-  position: relative;
-}
 .steady-acts {
   margin: 0;
   opacity: 0;
   transition: opacity 0.15s;
-}
-.steady-chapter:is(:hover, :focus-within) .steady-acts {
-  opacity: 1;
 }
 @media (hover: none) {
   .steady-acts {
@@ -481,9 +448,6 @@ button.steady-row:not(:disabled):hover,
   padding-inline-start: 32px;
   color: color-mix(in oklab, var(--foreground) 56%, transparent);
   font-size: 12.5px;
-}
-.steady-list:not(.steady-draft) .steady-back {
-  padding-inline-start: 34px;
 }
 .steady-list[data-loops] {
   padding-inline-start: 14px;

@@ -798,7 +798,7 @@ const asStep = (words: string) => {
   return plain.charAt(0).toUpperCase() + plain.slice(1)
 }
 
-export const tell = (place: Place, text: string) => {
+const tellOne = (place: Place, text: string) => {
   const words = text.trim()
   if (!words) return
   let run = runAt(place)
@@ -896,6 +896,29 @@ export const tell = (place: Place, text: string) => {
             ]
           : []),
         back,
+      ],
+    },
+  })
+}
+const isBackNote = (line: Line) =>
+  line.kind === "note" && line.text.includes("isn't through yet")
+export const tell = (place: Place, text: string) => {
+  const waiting = runAt(place).reply
+  tellOne(place, text)
+  const now = runAt(place)
+  const { reply } = now
+  if (!waiting || !reply || reply === waiting) return
+  put(place, {
+    ...now,
+    reply: {
+      ...waiting,
+      ...reply,
+      in: Math.max(waiting.in, 1),
+      text: waiting.text,
+      then: [
+        ...(waiting.then ?? []).filter((line) => !isBackNote(line)),
+        { kind: "agent", step: openStep(now)?.id ?? null, text: reply.text },
+        ...(reply.then ?? []),
       ],
     },
   })
