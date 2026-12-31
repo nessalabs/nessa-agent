@@ -324,21 +324,46 @@ it("[CHATREMIND-006|test|a-parked-chat-closes-too] closes a parked chat that is 
   await opened.end()
 })
 
-it("[CHATREMIND-006|test|a-chat-beside-another-closes-too] closes only the pane of a chat that is beside another", async () => {
+it.each(["first", "second"])(
+  "[CHATREMIND-006|test|a-chat-beside-another-closes-alone] closes only the pane of the %s chat of a split",
+  async (which) => {
+    const opened = await windowWithAChat()
+    const { store, chat } = opened
+    const [first, second] = which === "first" ? [chat.id, "a"] : ["a", chat.id]
+    await act(async () => {
+      await store.dispatch(openSession({ sessionId: first }))
+      store.dispatch(openBeside({ sessionId: second }))
+      await settle()
+    })
+    const showing = (id: string) => {
+      const { panes } = store.getState().workspace
+      return panes ? paneShowingSession(panes, id) !== undefined : false
+    }
+    expect([showing("a"), showing(chat.id)]).toEqual([true, true])
+    await opened.choose("Remind me")
+    await opened.choose("Tomorrow")
+    expect([showing("a"), showing(chat.id)]).toEqual([true, false])
+    await act(async () => {
+      opened.toasts.state().toasts[0]?.action?.run()
+      await settle()
+    })
+    expect(showing(chat.id)).toBe(true)
+    await opened.end()
+  },
+)
+
+it("[CHATREMIND-006|test|a-split-out-of-sight-stays] leaves a split in a tab that is not in front as it is", async () => {
   const opened = await windowWithAChat()
-  const { store } = opened
+  const { store, chat } = opened
   await act(async () => {
-    await store.dispatch(openSession({ sessionId: "a" }))
-    store.dispatch(openBeside({ sessionId: opened.chat.id }))
+    store.dispatch(openBeside({ sessionId: "a" }))
+    store.dispatch(placesActions.leadShown({ project: chat.channelId, draftId: "d" }))
     await settle()
   })
-  const showing = (id: string) => {
-    const { panes } = store.getState().workspace
-    return panes ? paneShowingSession(panes, id) !== undefined : false
-  }
-  expect([showing("a"), showing(opened.chat.id)]).toEqual([true, true])
+  const kept = store.getState().workspace.tabLayouts
   await opened.choose("Remind me")
   await opened.choose("Tomorrow")
-  expect([showing("a"), showing(opened.chat.id)]).toEqual([true, false])
+  expect(opened.hasTab()).toBe(true)
+  expect(store.getState().workspace.tabLayouts).toEqual(kept)
   await opened.end()
 })
