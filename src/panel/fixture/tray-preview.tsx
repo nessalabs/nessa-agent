@@ -16,7 +16,9 @@ import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
 import { PermissionPreview } from "./permission-preview"
 import { QuestionPreview } from "./question-preview"
+import { WeatherPreview } from "./weather-preview"
 import { WorkPreview } from "./work-preview"
+import { SAMPLE_NOW } from "./weather-samples"
 import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
@@ -41,6 +43,7 @@ const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
 const page = new URLSearchParams(window.location.search).get("page")
 const checks = new URLSearchParams(window.location.search).get("checks")
+const weather = new URLSearchParams(window.location.search).get("weather")
 const kept = new URLSearchParams(window.location.search).get("kept")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
 const open = new URLSearchParams(window.location.search).get("open")
@@ -80,6 +83,11 @@ createRoot(element).render(
     {checks ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <ChecksPreview name={checks} />
+      </ClockProvider>
+    ) : null}
+    {weather ? (
+      <ClockProvider now={() => SAMPLE_NOW} elapsed={monotonicElapsed()}>
+        <WeatherPreview name={weather} />
       </ClockProvider>
     ) : null}
     {kept ? (

@@ -11,7 +11,12 @@ use nessa_session_view::agent_view::{
     MAX_FIGURE_LINE_CHARS, MAX_FIGURE_VALUE_CHARS, MAX_PAGE_BYTES, MAX_PULL_NUMBER,
     MAX_REPOSITORY_CHARS, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
     MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
-    MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
+    MAX_VIEW_PLACE_CHARS, MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
+};
+use nessa_session_view::flight::{FlightStatus, AIRPORT_PATTERN, MAX_FLIGHT_WORD_CHARS};
+use nessa_session_view::place_time::PLACE_TIME_PATTERN;
+use nessa_session_view::weather::{
+    Sky, TemperatureUnit, MAX_WEATHER_HOURS, MIN_WEATHER_HOURS, MOST_DEGREES,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
@@ -20,7 +25,14 @@ use tokio::sync::watch;
 
 const NO_BUTTONS: &str =
     "view_action: a message needs actions, or the person has no button to press";
-const KINDS: [ViewKind; 3] = [ViewKind::Message, ViewKind::Page, ViewKind::Checks];
+const KINDS: [ViewKind; 5] = [
+    ViewKind::Message,
+    ViewKind::Page,
+    ViewKind::Checks,
+    ViewKind::Weather,
+    ViewKind::Flight,
+];
+const PLACE_TIME: &str = "on the clock there, with its offset: 2026-12-30T17:00:00-08:00";
 const PAGE_WIDTH: &str = "about 360 pixels";
 
 pub(super) fn is_view_tool(tool: &str) -> bool {
@@ -71,9 +83,18 @@ fn figure_definition() -> Value {
 
 fn definition() -> Value {
     let kinds = KINDS.map(ViewKind::name);
+    let airport = json!({
+        "type": "object",
+        "properties": {
+            "code": {"type": "string", "pattern": AIRPORT_PATTERN, "description": "YVR."},
+            "city": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_PLACE_CHARS},
+        },
+        "required": ["code", "city"],
+        "additionalProperties": false,
+    });
     json!({
         "name": VIEW_TOOL,
-        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. It always needs actions, since only they draw its buttons. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. checks: a pull request on GitHub whose checks the person waits for. Name it and leave actions out: the card reads its title and its checks itself, counts them while they run and says how they ended. You are not told when they end, so to do something then, watch them yourself; do not repeat the card's news in words. It settles by itself, so end it only when the person no longer wants it. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. It always needs actions, since only they draw its buttons. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. checks: a pull request on GitHub whose checks the person waits for. Name it and leave actions out: the card reads its title and its checks itself, counts them while they run and says how they ended. You are not told when they end, so to do something then, watch them yourself; do not repeat the card's news in words. It settles by itself, so end it only when the person no longer wants it. weather: how the next hours are where the person is or is going, when when matters to them: pick the hours that answer them. flight: one flight they wait for or take. Look both up first with a tool of yours and leave actions out; if you cannot look it up, say so and show no card. The card works out the time left and becomes small by itself once it is over, but it knows only what you told it: change it when you learn of a delay, a gate or that it landed. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -111,6 +132,48 @@ fn definition() -> Value {
                         "number": {"type": "integer", "minimum": 1, "maximum": MAX_PULL_NUMBER, "description": "The pull request's number."},
                     },
                     "required": ["repository", "number"],
+                    "additionalProperties": false,
+                },
+                "weather": {
+                    "type": "object",
+                    "description": "For kind weather.",
+                    "properties": {
+                        "place": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_PLACE_CHARS, "description": "Vancouver."},
+                        "unit": {"type": "string", "enum": TemperatureUnit::ALL, "description": "What people there use."},
+                        "hours": {
+                            "type": "array",
+                            "minItems": MIN_WEATHER_HOURS,
+                            "maxItems": MAX_WEATHER_HOURS,
+                            "description": "In order of time.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "at": {"type": "string", "pattern": PLACE_TIME_PATTERN, "description": format!("When, {PLACE_TIME}.")},
+                                    "temperature": {"type": "integer", "minimum": -MOST_DEGREES, "maximum": MOST_DEGREES},
+                                    "sky": {"type": "string", "enum": Sky::ALL},
+                                },
+                                "required": ["at", "temperature", "sky"],
+                                "additionalProperties": false,
+                            },
+                        },
+                    },
+                    "required": ["place", "unit", "hours"],
+                    "additionalProperties": false,
+                },
+                "flight": {
+                    "type": "object",
+                    "description": "For kind flight.",
+                    "properties": {
+                        "who": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_PLACE_CHARS, "description": "Who is on it: Maya. Leave it out when it is the person."},
+                        "number": {"type": "string", "minLength": 1, "maxLength": MAX_FLIGHT_WORD_CHARS, "description": "AC 121."},
+                        "from": airport,
+                        "to": airport,
+                        "departs": {"type": "string", "pattern": PLACE_TIME_PATTERN, "description": format!("The latest time it is expected to leave, {PLACE_TIME}.")},
+                        "lands": {"type": "string", "pattern": PLACE_TIME_PATTERN, "description": format!("The latest time it is expected to land, {PLACE_TIME}.")},
+                        "gate": {"type": "string", "minLength": 1, "maxLength": MAX_FLIGHT_WORD_CHARS, "description": "The gate they need: where it leaves if they are on it, where it lands if they meet somebody. B22."},
+                        "status": {"type": "string", "enum": FlightStatus::ALL, "description": "landed only when it was reported to have landed."},
+                    },
+                    "required": ["number", "from", "to", "departs", "lands", "status"],
                     "additionalProperties": false,
                 },
                 "actions": {

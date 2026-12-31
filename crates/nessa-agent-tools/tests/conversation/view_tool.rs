@@ -64,7 +64,7 @@ fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
     assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page", "checks"])
+        json!(["message", "page", "checks", "weather", "flight"])
     );
 }
 
@@ -87,7 +87,7 @@ fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
     assert_eq!(checked(timer).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page", "checks"])
+        json!(["message", "page", "checks", "weather", "flight"])
     );
 }
 
@@ -233,4 +233,46 @@ fn spec_chatview_031_a_number_says_what_it_is_and_has_no_buttons() {
     }
     let elsewhere = json!({"kind": "figure", "figure": rate(json!({})), "fallback": "3.7%"});
     assert_eq!(checked(elsewhere).err().as_deref(), Some("view_kind"));
+}
+
+#[test]
+fn spec_chatview_037_the_tool_and_the_wire_take_the_same_weather_and_flight() {
+    let wire: Value = serde_json::from_str(include_str!(
+        "../../../../protocol/product/areas/sessions/schema.json"
+    ))
+    .unwrap();
+    fn limits(at: &Value) -> Value {
+        match at {
+            Value::Object(fields) => fields
+                .iter()
+                .filter(|(name, _)| {
+                    !["description", "minLength", "maxLength", "x-utf8MaxBytes"]
+                        .contains(&name.as_str())
+                })
+                .map(|(name, value)| (name.clone(), limits(value)))
+                .collect(),
+            other => other.clone(),
+        }
+    }
+    fn whole(wire: &Value, at: &Value) -> Value {
+        if let Some(name) = at.get("$ref").and_then(Value::as_str) {
+            let name = name.trim_start_matches("#/$defs/");
+            return whole(wire, &wire["$defs"][name]);
+        }
+        match at {
+            Value::Object(fields) => fields
+                .iter()
+                .map(|(name, value)| (name.clone(), whole(wire, value)))
+                .collect(),
+            other => other.clone(),
+        }
+    }
+    let tool = definition();
+    for (name, shape) in [("weather", "SessionWeather"), ("flight", "SessionFlight")] {
+        assert_eq!(
+            limits(&whole(&wire, &wire["$defs"][shape])),
+            limits(&tool["inputSchema"]["properties"][name]),
+            "{name}"
+        );
+    }
 }

@@ -111,6 +111,13 @@ Sources:
 - **CHATVIEW-036**: A card of a pull request counts its checks while one runs and is a small card once none does, in both windows. Pressing it opens the pull request.
   Required scenarios: pull-checks-in-a-card
   Tier: merge
+- **CHATVIEW-037** [test]: An agent shows the weather of a place for two to eight hours in order, or one flight that lands after it leaves. Every time carries the offset of its place, and neither card has buttons for the agent.
+- **CHATVIEW-038** [test]: A weather card stands on the hour that is now until the person picks another, and tells times on the clock of its place. An hour after its last hour it is one small card by itself.
+- **CHATVIEW-039** [test]: A flight card counts down to when it leaves, then to when it lands. It says that a flight landed only when the agent was told so: past its time it was due to land. Landed, due, cancelled or ended, it is one small card.
+- **CHATVIEW-040** [test]: The picture behind a card moves only while the card is on screen in a window that shows. A card has at most one drawing surface and one loop, gives both up when it leaves, stands still when the person asked for less motion, and shows a plain colour where the picture cannot be drawn.
+- **CHATVIEW-041**: In the panel and in the main window against a real gateway, an agent's weather card answers a press on an hour, and its flight card becomes small when the agent says that it landed.
+  Required scenarios: weather-and-flight
+  Tier: merge
 
 ## Plan
 
@@ -128,7 +135,7 @@ request that builds it.
 - [x] `keep` [Keep](../../../docs/state/services/gateway/kept-pages.md), which gives a page its own dot in the panel.
 - [x] `pull-checks` The [checks of a pull request](../../../docs/state/services/desktop/chat/watch-a-pull-requests-checks-in-its-card.md).
 - [x] `number` One number as a card, and the plan card that turns into it.
-- [ ] `more-views` Weather and flight, with shaders.
+- [x] `more-views` Weather and a flight, with a [moving picture](../../../docs/state/services/desktop/chat/draw-the-moving-picture-behind-a-card.md) behind each.
 
 ## Adversarial review
 

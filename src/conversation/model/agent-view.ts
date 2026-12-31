@@ -1,5 +1,7 @@
+import type { Flight } from "./flight"
 import type { PullAsk } from "./pull-checks"
 import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
+import type { Weather } from "./weather"
 
 export type AgentViewAction = { id: string; label: string; answer: string }
 
@@ -29,7 +31,7 @@ export type AgentView = {
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page" | "checks" | "figure"
+  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
@@ -37,6 +39,8 @@ export type AgentView = {
   page?: PageAsk
   checks?: PullAsk
   figure?: FigureFacts
+  weather?: Weather
+  flight?: Flight
   actions?: AgentViewAction[]
   fallback: string
 }

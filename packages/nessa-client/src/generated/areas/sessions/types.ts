@@ -3038,8 +3038,8 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure. */
-  kind: "message" | "timer" | "key" | "page" | "checks" | "figure"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight. */
+  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
@@ -3054,6 +3054,10 @@ export interface SessionAgentView {
   checks?: SessionPullAsk
   /** For kind figure. */
   figure?: SessionFigureFacts
+  /** For kind weather. */
+  weather?: SessionWeather
+  /** For kind flight. */
+  flight?: SessionFlight
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
@@ -3076,6 +3080,50 @@ export interface SessionFigureFacts {
   period?: string
   /** Who says so. */
   source?: string
+}
+/** The weather of one place over some hours, as the agent read it. A window works out from its own clock which hour it is and when it is over. */
+export interface SessionWeather {
+  /** Where: Vancouver. */
+  place: string
+  /** What the temperatures are in. */
+  unit: "C" | "F"
+  /** In order of time. */
+  hours: SessionWeatherHour[]
+}
+/** One time of a weather card. */
+export interface SessionWeatherHour {
+  /** When, on the clock of the place, with its offset. */
+  at: string
+  /** In whole degrees of the card's unit. */
+  temperature: number
+  /** What it is like then. */
+  sky: "clear" | "cloudy" | "drizzle" | "rain" | "heavy_rain" | "snow"
+}
+/** One flight, as the agent read it. A window works out the time left from its own clock, and never says it landed unless status does. */
+export interface SessionFlight {
+  /** Who is on it, when it is not the person. */
+  who?: string
+  /** The flight's number: AC 121. */
+  number: string
+  /** Where it leaves. */
+  from: SessionAirport
+  /** Where it lands. */
+  to: SessionAirport
+  /** When it leaves, on the clock there, with its offset. */
+  departs: string
+  /** When it lands, on the clock there, with its offset. */
+  lands: string
+  /** The gate the person needs: B22. */
+  gate?: string
+  /** How it stands. */
+  status: "on_time" | "delayed" | "landed" | "cancelled"
+}
+/** An airport of a flight card. */
+export interface SessionAirport {
+  /** Its three letters: YVR. */
+  code: string
+  /** Its city. */
+  city: string
 }
 /** A small page an agent made. A window draws it apart from everything else, with no network and no way to act for the person. */
 export interface SessionPageAsk {

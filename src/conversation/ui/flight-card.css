@@ -1,0 +1,90 @@
+.flight-card {
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(oklch(0.48 0.13 250), oklch(0.6 0.13 246));
+}
+
+.flight-card-route {
+  display: grid;
+  grid-template-columns: 1fr 116px 1fr;
+  align-items: center;
+  gap: 4px;
+}
+
+.flight-card-end {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.flight-card-end[data-side="to"] {
+  text-align: right;
+}
+
+.flight-card-city {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  opacity: 0.9;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight-card-code {
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.flight-card-arc {
+  overflow: visible;
+  width: 116px;
+  fill: white;
+}
+
+.flight-card-arc > path {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.flight-card-arc > .flight-card-ahead {
+  stroke-dasharray: 0.5 6;
+  opacity: 0.6;
+}
+
+.flight-card-plane {
+  fill: white;
+}
+
+.flight-card-foot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.28);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.flight-card-foot > :nth-child(even) {
+  text-align: right;
+}
+
+.flight-card-foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.flight-card-number {
+  white-space: nowrap;
+}
+
+.flight-card-left {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
