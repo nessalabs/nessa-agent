@@ -49,7 +49,7 @@ fn gateways_built_apart_share_one_turn_per_origin() {
 
 #[test]
 fn redirect_refused_maps_one_to_one_from_hosted_error() {
-    use nessa_client_core::hosted::HostedError;
+    use nessa_sync_client::hosted::HostedError;
 
     assert_eq!(
         NativeHostedError::from(HostedError::RedirectRefused),
