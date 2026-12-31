@@ -122,6 +122,15 @@ export const areaProductGroups = {
     stopRun: "workflowRuns.stop",
     retryRun: "workflowRuns.retry",
   },
+  definitions: {
+    list: "definitions.list",
+    get: "definitions.get",
+    listVersions: "definitions.listVersions",
+    convert: "definitions.convert",
+    save: "definitions.save",
+    setInUse: "definitions.setInUse",
+    setArchived: "definitions.setArchived",
+  },
 } as const
 export const areaPluginGroups = {
   artifacts: {

@@ -739,6 +739,55 @@
       "grant": "workflows.change",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "definitions.list",
+      "params": "DefinitionsListParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.get",
+      "params": "DefinitionsGetParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.listVersions",
+      "params": "DefinitionsListVersionsParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.convert",
+      "params": "DefinitionsConvertParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.save",
+      "params": "DefinitionsSaveParams",
+      "grant": "agents.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "definitions.setInUse",
+      "params": "DefinitionsSetInUseParams",
+      "grant": "agents.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "definitions.setArchived",
+      "params": "DefinitionsSetArchivedParams",
+      "grant": "agents.change",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

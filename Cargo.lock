@@ -4395,6 +4395,8 @@ dependencies = [
  "nessa-https-archives",
  "nessa-local-storage",
  "nessa-login-shell",
+ "nessa-panel-watch-core",
+ "nessa-permission-grant-core",
  "nessa-ssh-forward",
  "nessa-timer",
  "nessa-types",
@@ -5457,6 +5459,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-definitions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-domain",
+ "nessa-definitions-core",
+ "nessa-product-values",
+ "serde_json",
+ "sha2 0.10.9",
+ "toml 0.8.2",
+]
+
+[[package]]
+name = "nessa-definitions-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-definitions-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-cedar",
+ "nessa-data",
+ "nessa-definitions",
+ "nessa-local-storage",
+ "nessa-policy-table",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-deployment"
 version = "0.1.0"
 dependencies = [
@@ -5869,6 +5906,28 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-definitions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-auth-ports",
+ "nessa-contract-work",
+ "nessa-data",
+ "nessa-definitions",
+ "nessa-definitions-store",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6795,6 +6854,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-panel-watch-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-peer-gateways"
 version = "0.1.0"
 dependencies = [
@@ -6824,6 +6887,10 @@ dependencies = [
  "x25519-dalek 2.0.1",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-permission-grant-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-placement"
@@ -7202,6 +7269,8 @@ dependencies = [
  "nessa-data",
  "nessa-databases",
  "nessa-databases-talk",
+ "nessa-definitions",
+ "nessa-definitions-store",
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
@@ -7214,6 +7283,7 @@ dependencies = [
  "nessa-gateway-chat-work",
  "nessa-gateway-cloud",
  "nessa-gateway-databases",
+ "nessa-gateway-definitions",
  "nessa-gateway-desk",
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",

@@ -2,7 +2,7 @@ use super::guide::{Guide, Hand, Permission};
 use super::placement::{card_frame, target_area, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stage {
+pub enum Stage {
     Waiting,
     Dragging,
     Dropped,
@@ -10,23 +10,23 @@ pub(crate) enum Stage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Target {
+pub enum Target {
     Hidden,
     Ready,
     Hot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct GuideView {
-    pub(crate) attempt: u64,
-    pub(crate) permission: Permission,
-    pub(crate) stage: Stage,
-    pub(crate) target: Target,
-    pub(crate) card: Option<Rect>,
-    pub(crate) target_area: Option<Rect>,
+pub struct GuideView {
+    pub attempt: u64,
+    pub permission: Permission,
+    pub stage: Stage,
+    pub target: Target,
+    pub card: Option<Rect>,
+    pub target_area: Option<Rect>,
 }
 
-pub(crate) fn view(guide: Guide) -> Option<GuideView> {
+pub fn view(guide: Guide) -> Option<GuideView> {
     match guide {
         Guide::Closed => None,
         Guide::Granted {

@@ -13,9 +13,9 @@ let finish: (() => void)[]
 beforeEach(() => {
   document.body.innerHTML = `
     <p><a href="https://one.test/">one</a></p>
-    <div data-slot="dialog-overlay">
+    <div data-slot="focus-view-overlay">
       <div role="dialog" id="pop-up" data-link-preview="https://one.test/">
-        <div data-slot="dialog-surface"><h2 id="name">One</h2></div>
+        <div data-slot="focus-view-surface"><h2 id="name">One</h2></div>
       </div>
     </div>`
   link = document.querySelector("a")!
