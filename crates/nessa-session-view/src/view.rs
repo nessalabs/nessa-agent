@@ -641,7 +641,7 @@ pub struct ConversationQuestion {
     pub message: String,
     pub questions: Vec<ConversationAsked>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationAsked {
     pub key: String,
@@ -652,7 +652,7 @@ pub struct ConversationAsked {
     pub required: bool,
     pub options: Vec<ConversationAnswerOption>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationAnswerOption {
     pub value: String,
@@ -1982,6 +1982,25 @@ pub struct ConversationPart {
     pub notice_kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped: Option<ConversationSkippedAsk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<ConversationAnsweredAsk>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationAnsweredAsk {
+    pub message: String,
+    pub questions: Vec<ConversationAsked>,
+    pub choices: Vec<ConversationAnswerChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationAnswerChoice {
+    pub key: String,
+    pub values: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_words: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -243,7 +243,8 @@ pub fn project_events(
                         ExecutionUpdate::QuestionAsked { .. } => {
                             projected.status = Some("waiting_question")
                         }
-                        ExecutionUpdate::QuestionClosed { .. } => {
+                        ExecutionUpdate::QuestionClosed { .. }
+                        | ExecutionUpdate::QuestionAnswered { .. } => {
                             projected.status = Some("question_closed")
                         }
                         ExecutionUpdate::Finished(_)

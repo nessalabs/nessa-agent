@@ -1061,6 +1061,35 @@ describe("a conversation view as a transcript", () => {
     expect(ids[0]).toBe(inputId("a"))
   })
 
+  it("[PANELASK-016|test|card-in-the-window] an answered question is a part of its own, not words of the agent's", () => {
+    const answered = { message: "Which day?", questions: [], choices: [] }
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            parts: [
+              textPart("Before", 0),
+              {
+                ...textPart("Which day?\nSunday", 1),
+                kind: "local_notice",
+                noticeKind: "question",
+                noticeId: "7",
+                answered,
+              },
+            ],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.messages[1]?.parts).toEqual([
+      { kind: "text", text: "Before" },
+      { kind: "answered", ask: answered },
+    ])
+  })
+
   it("joins text the provider names as one message, and nothing else; thoughts are not shown", () => {
     const transcript = transcriptFrom(
       view("c", {

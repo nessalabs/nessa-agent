@@ -2,6 +2,7 @@ use crate::agent_views::{
     changed_views, pressed, room_for_changed, turn_views, unlisted, unlisted_views,
 };
 use crate::posts::PostedTurns;
+use crate::questions::{answered_ask, answered_part};
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::usage_limits::{
@@ -20,11 +21,11 @@ use nessa_agent_domain::agent_execution::{
         SubmissionMode,
     },
     permissions::{
-        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
+        PendingReview, PermissionCancellationReasonView, PermissionEffect,
         PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
         ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
     },
-    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
+    questions::{AgentQuestion, MAX_OPEN_QUESTIONS},
     tools::{ToolContentView, ToolKind, ToolStatus},
 };
 use nessa_agent_launch::protocol::{
@@ -49,20 +50,19 @@ use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
 use nessa_session_view::nudge;
 use nessa_session_view::plan::{checked, finished, ConversationAgentPlan, ConversationPlanStep};
 use nessa_session_view::view::{
-    ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifactAsk,
-    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
-    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
-    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
-    ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
-    ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
+    ConversationApprovalModeChangeView, ConversationArtifactAsk, ConversationBound,
+    ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
+    ConversationCapabilities, ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause,
+    ConversationLeaseCleanup, ConversationLeaseEnvironment, ConversationLeaseRefusal,
+    ConversationLeaseSandbox, ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
     ConversationMessageStatus, ConversationModelChangeEffect, ConversationModelChangeView,
     ConversationPart, ConversationPartPosition, ConversationPending, ConversationPendingMode,
     ConversationPermission, ConversationPermissionAsk, ConversationPermissionDeadline,
     ConversationPermissionOption, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
-    ConversationPoint, ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
-    ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationSkippedAsk,
-    ConversationTool, ConversationToolChange, ConversationToolStep, ConversationTranscriptState,
+    ConversationPoint, ConversationQuestionEntry, ConversationReviewEntry, ConversationReviewKind,
+    ConversationRuntime, ConversationSelectionView, ConversationSkippedAsk, ConversationTool,
+    ConversationToolChange, ConversationToolStep, ConversationTranscriptState,
     ConversationUnreadable, ConversationView, NativeHooksChoice, MAX_STRUCTURED_CONTENT_BYTES,
     MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
@@ -234,6 +234,7 @@ pub struct Projection {
     read_through: u64,
     resolved_permissions: HashSet<(String, String)>,
     requested_permissions: HashMap<(String, String), RequestedPermission>,
+    asked_questions: HashMap<(String, String), AgentQuestion>,
     cancelled_otherwise: HashSet<(String, String)>,
     terminal_executions: HashSet<String>,
     tool_parts: HashMap<String, HashSet<String>>,
@@ -795,6 +796,7 @@ impl Projection {
             read_through: 0,
             resolved_permissions: HashSet::new(),
             requested_permissions: HashMap::new(),
+            asked_questions: HashMap::new(),
             cancelled_otherwise: HashSet::new(),
             terminal_executions: HashSet::new(),
             tool_parts: HashMap::new(),
@@ -1355,7 +1357,12 @@ impl Projection {
         let execution = event.execution_id().as_str();
         match event.update() {
             ExecutionUpdate::PermissionRequested { .. } => self.observe_permission(event),
-            ExecutionUpdate::QuestionAsked { .. } => {}
+            ExecutionUpdate::QuestionAsked { id, question } => {
+                self.asked_questions.insert(
+                    (execution.to_owned(), id.as_str().to_owned()),
+                    question.clone(),
+                );
+            }
             ExecutionUpdate::PermissionCancelled(cancellation) => {
                 let by_deadline = matches!(
                     cancellation.origin(),
@@ -1381,7 +1388,11 @@ impl Projection {
                     self.resolved_permission(execution, id.as_str());
                 }
             }
-            ExecutionUpdate::QuestionClosed { .. } => {}
+            ExecutionUpdate::QuestionAnswered { id, .. }
+            | ExecutionUpdate::QuestionClosed { id } => {
+                self.asked_questions
+                    .remove(&(execution.to_owned(), id.as_str().to_owned()));
+            }
             ExecutionUpdate::Finished(_) => {
                 self.terminal_executions.insert(execution.to_owned());
                 self.stop_waiting(execution);
@@ -1428,6 +1439,7 @@ impl Projection {
                 notice_id,
                 notice_kind: HOOK_NOTICE.into(),
                 skipped: None,
+                answered: None,
             };
             self.push_part(index, part);
         }
@@ -1475,6 +1487,7 @@ impl Projection {
                 notice_id: String::new(),
                 notice_kind: String::new(),
                 skipped: None,
+                answered: None,
             },
         );
     }
@@ -1530,6 +1543,7 @@ impl Projection {
                 notice_id: String::new(),
                 notice_kind: String::new(),
                 skipped: None,
+                answered: None,
             }),
             ExecutionUpdate::DeadlineAnswered {
                 id: permission,
@@ -1555,9 +1569,18 @@ impl Projection {
                         notice_id: permission.as_str().into(),
                         notice_kind: DEADLINE_NOTICE.into(),
                         skipped,
+                        answered: None,
                     })
                 }
             }
+            ExecutionUpdate::QuestionAnswered {
+                id: question,
+                choices,
+            } => self
+                .asked_questions
+                .get(&(id.to_owned(), question.as_str().to_owned()))
+                .and_then(|asked| answered_ask(asked, choices.as_deref()))
+                .map(|answered| answered_part(offset, question.as_str(), answered)),
             ExecutionUpdate::ReviewDeclined(review) => {
                 let notice_id = review.id().as_str();
                 let text = decline_notice(review);
@@ -1581,6 +1604,7 @@ impl Projection {
                         notice_id: notice_id.into(),
                         notice_kind: REVIEW_NOTICE.into(),
                         skipped: None,
+                        answered: None,
                     })
                 }
             }
@@ -1610,6 +1634,7 @@ impl Projection {
                                 notice_id,
                                 notice_kind: HOOK_NOTICE.into(),
                                 skipped: None,
+                                answered: None,
                             })
                         }
                     }
@@ -1641,6 +1666,7 @@ impl Projection {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
             }
             ExecutionUpdate::PermissionCancelled(_)
+            | ExecutionUpdate::QuestionAnswered { .. }
             | ExecutionUpdate::QuestionClosed { .. }
             | ExecutionUpdate::Plan(_) => {}
             ExecutionUpdate::DeadlineAnswered { .. } => {
@@ -2159,37 +2185,6 @@ pub fn question_entry(key: &str, message: &str) -> ConversationQuestionEntry {
 
 fn clipped_encoded(text: &str, max: usize) -> &str {
     nessa_projection_core::slice::clipped_encoded(text, max)
-}
-
-pub fn agent_question(pending: &PendingQuestion) -> ConversationQuestion {
-    let question = &pending.question;
-    ConversationQuestion {
-        question: pending.key(),
-        execution_id: pending.execution_id.as_str().to_owned(),
-        question_id: pending.id.as_str().to_owned(),
-        message: question.message().to_owned(),
-        questions: question
-            .questions()
-            .iter()
-            .map(|asked| ConversationAsked {
-                key: asked.key().to_owned(),
-                prompt: asked.prompt().to_owned(),
-                header: asked.header().map(str::to_owned),
-                multi_select: asked.shape() == AnswerShape::Many,
-                free_text: asked.free_text(),
-                required: asked.required(),
-                options: asked
-                    .options()
-                    .iter()
-                    .map(|option| ConversationAnswerOption {
-                        value: option.value().to_owned(),
-                        label: option.label().to_owned(),
-                        description: option.description().map(str::to_owned),
-                    })
-                    .collect(),
-            })
-            .collect(),
-    }
 }
 
 pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {

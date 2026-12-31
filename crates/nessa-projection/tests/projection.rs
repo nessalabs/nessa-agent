@@ -1,8 +1,8 @@
+use crate::agent_question;
 use crate::projection::{
-    agent_question, agent_review, bound_view, bound_view_within, clipped, question_entry,
-    review_entry, Projection, MAX_LISTED_REVIEWS, MAX_QUESTION_ENTRY_BYTES,
-    MAX_QUESTION_ENTRY_MESSAGE_BYTES, MAX_REVIEW_ENTRY_BYTES, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
-    MAX_TEXT, MAX_VIEW_BYTES,
+    agent_review, bound_view, bound_view_within, clipped, question_entry, review_entry, Projection,
+    MAX_LISTED_REVIEWS, MAX_QUESTION_ENTRY_BYTES, MAX_QUESTION_ENTRY_MESSAGE_BYTES,
+    MAX_REVIEW_ENTRY_BYTES, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_TEXT, MAX_VIEW_BYTES,
 };
 use crate::projection::{retained_activity, retained_view};
 #[allow(unused_imports)]
@@ -21,7 +21,8 @@ use nessa_agent_domain::agent_execution::permissions::{
 };
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::questions::{
-    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId, MAX_OPEN_QUESTIONS,
+    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionChoice, QuestionId,
+    MAX_OPEN_QUESTIONS,
 };
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
@@ -3022,6 +3023,103 @@ fn spec_panelask_010_the_gateway_names_what_was_skipped() {
         wire(shown_notices[1]).notice_kind,
         Some(SessionNoticeKind::Review)
     );
+}
+
+fn asked_two() -> ExecutionEvent {
+    let options = |values: [&str; 2]| {
+        values
+            .map(|value| AnswerOption::new(value, value.to_uppercase(), None).unwrap())
+            .to_vec()
+    };
+    let question = |key: &str, values, free: Option<String>| {
+        Question::new(
+            key,
+            format!("Pick {key}?"),
+            None,
+            AnswerShape::One,
+            options(values),
+            free,
+            false,
+        )
+        .unwrap()
+    };
+    event(ExecutionUpdate::QuestionAsked {
+        id: QuestionId::new("7").unwrap(),
+        question: AgentQuestion::new(
+            "Two things",
+            vec![
+                question("day", ["sat", "sun"], None),
+                question("place", ["sea", "hills"], Some("place_custom".into())),
+            ],
+        )
+        .unwrap(),
+    })
+}
+
+fn answered_seven(choices: Option<Vec<QuestionChoice>>) -> ExecutionEvent {
+    event(ExecutionUpdate::QuestionAnswered {
+        id: QuestionId::new("7").unwrap(),
+        choices,
+    })
+}
+
+#[test]
+fn spec_panelask_016_an_answered_question_stays_in_the_chat() {
+    use nessa_contract_sessions::shapes::{SessionNoticeKind, SessionPart as WirePart};
+    let view = shown(vec![
+        asked_two(),
+        answered_seven(Some(vec![
+            QuestionChoice::new("day", vec!["sun".into()], None).unwrap(),
+            QuestionChoice::new("place", vec![], Some("a lake".into())).unwrap(),
+        ])),
+    ]);
+    let [notice] = notices(&view.messages[0])[..] else {
+        panic!("one question was answered");
+    };
+    assert_eq!(notice.text, "Pick day?\nSUN\n\nPick place?\na lake");
+    let wire: WirePart = serde_json::from_value(serde_json::to_value(notice).unwrap()).unwrap();
+    assert_eq!(wire.notice_kind, Some(SessionNoticeKind::Question));
+    let answered = wire.answered.unwrap();
+    assert_eq!(answered.message, "Two things");
+    let offered: Vec<_> = answered
+        .questions
+        .iter()
+        .map(|asked| asked.options.len())
+        .collect();
+    assert_eq!(offered, [2, 2]);
+    let chosen: Vec<_> = answered
+        .choices
+        .iter()
+        .map(|choice| (choice.values.clone(), choice.own_words.clone()))
+        .collect();
+    assert_eq!(
+        chosen,
+        [
+            (vec!["sun".to_owned()], None),
+            (vec![], Some("a lake".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn spec_panelask_016_a_declined_question_says_so_and_a_closed_one_says_nothing() {
+    let declined = shown(vec![asked_two(), answered_seven(None)]);
+    let [notice] = notices(&declined.messages[0])[..] else {
+        panic!("one question was declined");
+    };
+    assert_eq!(notice.text, "Pick day?\nSkipped\n\nPick place?\nSkipped");
+    assert!(notice.answered.as_ref().unwrap().choices.is_empty());
+
+    let closed = event(ExecutionUpdate::QuestionClosed {
+        id: QuestionId::new("7").unwrap(),
+    });
+    let unoffered = QuestionChoice::new("day", vec!["monday".into()], None).unwrap();
+    for ended in [
+        vec![asked_two(), closed],
+        vec![asked_two(), answered_seven(Some(vec![unoffered]))],
+    ] {
+        assert!(notices(&shown(ended).messages[0]).is_empty());
+    }
 }
 
 #[test]

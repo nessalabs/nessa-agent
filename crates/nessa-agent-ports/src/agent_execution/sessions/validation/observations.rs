@@ -203,7 +203,8 @@ impl Observations {
                 self.identity_bytes = self.identity_bytes.saturating_add(2 * id.as_str().len());
                 ObservationUndo::Asked(id.clone())
             }
-            ExecutionUpdate::QuestionClosed { id } => {
+            ExecutionUpdate::QuestionClosed { id }
+            | ExecutionUpdate::QuestionAnswered { id, .. } => {
                 validate_observation_id(id.as_str()).map_err(corrupt)?;
                 let id = self
                     .open_questions

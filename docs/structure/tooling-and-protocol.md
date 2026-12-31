@@ -122,7 +122,10 @@ tool in that sentence. A hook that ends the turn or closes the session names the
 tool and the hook's reason, as a hook notice. A deadline that settled its review
 is a deadline notice. A review notice, a hook notice, and a deadline notice
 may share one decimal; `noticeKind` says which decision the part is. Admission
-checks each identity inside its own type. The gateway upserts selection with its later
+checks each identity inside its own type. A question the person answered or
+declined is a question notice: its text is the answer in words, and its
+`answered` value holds the questions, every option and what was picked. A question
+that ended without the person leaves no notice. The gateway upserts selection with its later
 local write evidence before the agent-stream adapter renders it; it is not a
 permission decision, provider message, tool failure, or execution status.
 `ui/transcript.tsx` renders a turn's terminal status once at row level,

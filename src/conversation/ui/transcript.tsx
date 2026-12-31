@@ -27,6 +27,8 @@ import { Button } from "@nessa-ui/react/button"
 import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
+import type { AnsweredAsk } from "../model/answered-ask"
+import { AnsweredCard } from "./answered-card"
 import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
 import { AgentMarkdown } from "./agent-markdown"
@@ -236,6 +238,13 @@ export const Transcript = React.memo(function Transcript({
                 latest?.from === "assistant" && sourceTurn && sourceTurn.id === latest.id
                   ? sourceTurn.usageLimit
                   : undefined
+              const answeredBy = (notice: string | undefined) =>
+                notice === undefined
+                  ? undefined
+                  : sourceTurn?.parts.find(
+                      (part) =>
+                        part.noticeKind === "question" && part.noticeId === notice,
+                    )?.answered
               return (
                 <React.Fragment key={row.key}>
                   {user && (
@@ -290,12 +299,10 @@ export const Transcript = React.memo(function Transcript({
                         />
                       ) : null}
                       {part.notice !== undefined && !part.skipped && (
-                        <p
-                          role="status"
-                          className="rounded-lg border border-border/70 bg-muted/50 px-3 py-2 text-xs [overflow-wrap:anywhere]"
-                        >
-                          {part.notice}
-                        </p>
+                        <Notice
+                          text={part.notice}
+                          answered={answeredBy(part.questionNotice)}
+                        />
                       )}
                     </React.Fragment>
                   ))}
@@ -522,6 +529,18 @@ function TurnCards({
       />
     </React.Fragment>
   ))
+}
+
+function Notice({ text, answered }: { text: string; answered: AnsweredAsk | undefined }) {
+  if (answered) return <AnsweredCard ask={answered} />
+  return (
+    <p
+      role="status"
+      className="rounded-lg border border-border/70 bg-muted/50 px-3 py-2 text-xs [overflow-wrap:anywhere]"
+    >
+      {text}
+    </p>
+  )
 }
 
 function cardsByRow(

@@ -11,10 +11,16 @@ pub(super) struct RecordStep {
 pub(super) struct StepRefused;
 
 const FIRST_KEPT: u64 = 5;
-pub(super) const RECORD_STEPS: &[RecordStep] = &[RecordStep {
-    from: 5,
-    change: queued_only,
-}];
+pub(super) const RECORD_STEPS: &[RecordStep] = &[
+    RecordStep {
+        from: 5,
+        change: queued_only,
+    },
+    RecordStep {
+        from: 6,
+        change: |_| Ok(()),
+    },
+];
 
 const _: () = {
     let mut reached = FIRST_KEPT;
@@ -97,6 +103,11 @@ mod tests {
         decode_batch, decode_batch_with, encode_batch, read_batch_with, BatchRead, ReadChange,
     };
     use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_domain::agent_execution::{
+        executions::ExecutionId,
+        questions::{QuestionChoice, QuestionId},
+    };
+    use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
     use nessa_agent_ports::agent_execution::{
         providers::ProviderIdentity,
         sessions::{ProviderContext, SessionChange},
@@ -268,6 +279,38 @@ mod tests {
         ] {
             assert!(queued_only(&mut past).is_err());
         }
+    }
+
+    #[test]
+    fn spec_saved_006_what_was_answered_is_saved_and_a_closed_question_of_before_still_reads() {
+        let observed = |update| {
+            SessionChange::ProviderObservation(ExecutionEvent::new(
+                ExecutionId::new("turn").unwrap(),
+                update,
+            ))
+        };
+        let id = || QuestionId::new("7").unwrap();
+        let context = ProviderContext::recorded_after(
+            nessa_agent_domain::agent_execution::sessions::ExecutionSessionId::new("remote")
+                .unwrap(),
+            0,
+        );
+        let chosen = QuestionChoice::new("day", vec!["sun".into()], Some("late".into())).unwrap();
+        for choices in [Some(vec![chosen]), Some(vec![]), None] {
+            let answered = [observed(ExecutionUpdate::QuestionAnswered {
+                id: id(),
+                choices,
+            })];
+            let bytes = encode_batch(&answered).unwrap();
+            assert_eq!(decode_batch(&bytes, &context).unwrap(), answered);
+        }
+
+        let closed = [observed(ExecutionUpdate::QuestionClosed { id: id() })];
+        let mut before: Value = serde_json::from_slice(&encode_batch(&closed).unwrap()).unwrap();
+        before["schemaVersion"] = 6.into();
+        let before = written(&before);
+        let read = to_current(&before, RECORD_STEPS).ok().unwrap();
+        assert_eq!(decode_batch(&read, &context).unwrap(), closed);
     }
 
     #[test]

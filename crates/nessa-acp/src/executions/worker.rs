@@ -4592,7 +4592,7 @@ impl<P: AcpProfile> Worker<P> {
             QuestionResponse::Cancelled(_) => question_wire::cancelled(&wire_id),
         };
         let delivery = self.send(written).await;
-        let closed = self.emit(admitted.closed_event());
+        let closed = self.emit(admitted.ended_event(&response));
         let observed = match &delivery {
             Ok(()) => PermissionAnswerDelivery::Written,
             Err(error) => PermissionAnswerDelivery::Failed(error.clone()),
@@ -4840,8 +4840,10 @@ impl<P: AcpProfile> Worker<P> {
         cause: QuestionCancellation,
         delivery: Result<(), AgentError>,
     ) -> Result<(), AgentError> {
-        let closed = open.admitted.closed_event();
-        let observed = self.emit(closed);
+        let observed = self.emit(
+            open.admitted
+                .ended_event(&QuestionResponse::Cancelled(cause)),
+        );
         let recorded = self
             .record_audit(
                 ExecutionAuditRecord::QuestionAnswered(QuestionAnswerRecord::ended(
