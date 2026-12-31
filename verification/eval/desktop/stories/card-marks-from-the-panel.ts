@@ -112,6 +112,20 @@ export default story(
         "the agent is told what this message lets it use",
       )
 
+      const covered = "and once more?"
+      await panel.evaluate(() => Object.assign(window, { __fakeHostIsCovered: true }))
+      await codex.queueTurn({
+        steps: [
+          use("look_at_screen", {}, "looked"),
+          use("show_card", { ...shown, text: "Look here." }, "marked"),
+          { do: "text", chunks: ["${marked.error} / ${marked.meaning}"] },
+          { do: "end" },
+        ],
+      })
+      assert.match(await say(covered), /^moved \/ The line shows, but not the marks/)
+      await card.getByText("Look here.").waitFor({ timeout: STEP_MS })
+      assert.equal(await card.locator(".screen-card-marks g").count(), 0)
+
       await showField(panel, null)
       const plain = "and what is it for?"
       await codex.queueTurn({

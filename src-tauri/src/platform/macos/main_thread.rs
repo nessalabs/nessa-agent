@@ -6,7 +6,7 @@ use tauri::AppHandle;
 
 const MAIN_THREAD_WAIT: Duration = Duration::from_secs(2);
 
-pub(super) fn on_main<T: Send + 'static>(
+pub(crate) fn on_main<T: Send + 'static>(
     app: &AppHandle,
     work: impl FnOnce(MainThreadMarker) -> T + Send + 'static,
 ) -> Option<T> {
@@ -23,7 +23,7 @@ pub(super) fn on_main<T: Send + 'static>(
     answered.recv_timeout(MAIN_THREAD_WAIT).ok()
 }
 
-pub(super) fn primary_height(marker: MainThreadMarker) -> Option<f64> {
+pub(crate) fn primary_height(marker: MainThreadMarker) -> Option<f64> {
     objc2_app_kit::NSScreen::screens(marker)
         .firstObject()
         .map(|screen| screen.frame().size.height)

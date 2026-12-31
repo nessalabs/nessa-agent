@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use super::application::{AskScreen, Asks, BarTold, ScreenCamera, Takes, STUCK_TICKS};
+use super::application::{AskScreen, Asks, BarTold, PictureOf, ScreenCamera, Takes, STUCK_TICKS};
 use super::domain::{AskKeys, Chord, Keys, Modifiers, NoPicture, Told, HOLD_TICKS};
 
 use crate::card::domain::Point;
@@ -95,9 +95,10 @@ impl ScreenCamera for Camera {
     fn pointer(&self) -> Option<Point> {
         Some(Point { x: 7.0, y: 9.0 })
     }
-    fn take(&self, pointer: Option<Point>) -> Takes {
+    fn take(&self, pointer: Option<Point>, of: PictureOf) -> Takes {
         assert_eq!(pointer, self.pointer());
-        Box::pin(async { Ok(Arc::from([1u8, 2].as_slice())) })
+        let last = if of == PictureOf::Everything { 3 } else { 2 };
+        Box::pin(async move { Ok(Arc::from([1u8, last].as_slice())) })
     }
 }
 
@@ -408,7 +409,7 @@ impl ScreenCamera for Meddler {
     fn pointer(&self) -> Option<Point> {
         None
     }
-    fn take(&self, _: Option<Point>) -> Takes {
+    fn take(&self, _: Option<Point>, _: PictureOf) -> Takes {
         unreachable!("the screen may not be taken")
     }
 }
@@ -454,10 +455,10 @@ fn spec_holdask_006_a_choice_changed_while_a_hold_begins_leaves_nothing_listenin
 }
 
 #[tokio::test]
-async fn spec_onscreen_033_a_look_takes_the_screen_or_says_it_may_not() {
+async fn spec_onscreen_033_a_look_takes_all_of_the_screen_or_says_it_may_not() {
     let near = Bench::new(true).asks.pointer();
     let look = Bench::new(true).asks.look(near).await;
-    assert_eq!(look.as_deref(), Ok([1u8, 2].as_slice()));
+    assert_eq!(look.as_deref(), Ok([1u8, 3].as_slice()));
     let look = Bench::new(false).asks.look(near).await;
     assert_eq!(look, Err(NoPicture::NotAllowed));
 }
