@@ -7,6 +7,7 @@
 //! recorder does not invent a model request the harness did not show.
 #![deny(missing_docs)]
 
+use super::finish_reason::FinishReason;
 use super::span::{AttributeValue, GenAiSpan, ReportedUsage, SpanStatus};
 use super::store::SpanExporter;
 use std::collections::BTreeMap;
@@ -205,47 +206,6 @@ pub enum PermissionFact {
         /// The effect the deadline selected.
         effect: String,
     },
-}
-
-/// Why a turn or a model call stopped, as the harness reported it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FinishReason {
-    /// The harness finished the turn (`end_turn`).
-    Stop,
-    /// The harness hit an output limit (`max_tokens`).
-    Length,
-    /// The harness hit its request limit.
-    RequestLimit,
-    /// The harness refused the turn.
-    Refused,
-    /// The turn was cancelled.
-    Cancelled,
-    /// The model asked for a tool, so this model span ends.
-    ToolCalls,
-}
-
-impl FinishReason {
-    /// The finish-reason string stored on the span.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Stop => "stop",
-            Self::Length => "length",
-            Self::RequestLimit => "max_turn_requests",
-            Self::Refused => "refusal",
-            Self::Cancelled => "cancelled",
-            Self::ToolCalls => "tool_calls",
-        }
-    }
-
-    fn error_type(self) -> Option<&'static str> {
-        match self {
-            Self::Stop | Self::ToolCalls => None,
-            Self::Length => Some("output_limit"),
-            Self::RequestLimit => Some("request_limit"),
-            Self::Refused => Some("refused"),
-            Self::Cancelled => Some("cancelled"),
-        }
-    }
 }
 
 struct OpenSpan {

@@ -371,6 +371,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "definitions.listNumbers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.listTurns": {
+    "readOnly": true,
+    "destructive": false
+  },
   "definitions.convert": {
     "readOnly": true,
     "destructive": false

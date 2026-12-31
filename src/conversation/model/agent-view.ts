@@ -99,6 +99,7 @@ export function sameAgentViews(
 
 const viewCalls: ReadonlySet<string> = new Set([
   "nessa-agents/show_view",
+  "nessa-agents/set_timer",
   "nessa-secrets/ask_for_secret",
 ])
 

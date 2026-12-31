@@ -38,6 +38,7 @@ fn agents_config() -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        saved: None,
         who_does_what: None,
         effort: None,
         account: None,
@@ -582,6 +583,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
+        turn_numbers: None,
         catalog: Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         capture: crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
@@ -605,6 +607,7 @@ fn composed_provider(
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        saved: None,
         who_does_what: None,
         effort: None,
         account: None,

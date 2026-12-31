@@ -369,6 +369,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
             "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
+            "set_timer" => super::super::view_tool::timer_checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
             "read_field" | "type_text" | "show_card" | "click" => {
                 super::super::screen_tools::checked(tool, arguments)
@@ -846,10 +847,11 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "directory_write",
             "close_thread",
             "update_plan",
-            "show_view",
             "post_message",
             "linked_folder",
             "list_threads",
+            "show_view",
+            "set_timer",
             "read_field",
             "type_text",
             "show_card",
@@ -872,6 +874,19 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "browser_read",
             "browser_screenshot",
         ]
+    );
+    let from_the_start: Vec<_> = tools
+        .iter()
+        .filter(|tool| tool["_meta"]["anthropic/alwaysLoad"] == true)
+        .map(|tool| {
+            let described = tool["description"].as_str().unwrap().chars().count();
+            assert!(described <= 4_096, "Claude cuts what is longer");
+            tool["name"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(
+        from_the_start,
+        ["ask_owner", "show_view", "set_timer", "show_card"]
     );
     for tool in tools {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);

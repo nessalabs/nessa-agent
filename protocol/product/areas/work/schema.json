@@ -9580,6 +9580,322 @@
         "definition_versions_full"
       ],
       "description": "Why the gateway refused a definitions method. definition_not_found: no agent or skill of the caller has that name. definition_version_not_found: it has no such version. definition_skill_not_found: the agent names a skill, or a version of one, that is not saved. definition_invalid: a file can't be used; details say why. definition_changed: there is a newer version, or another one is in use; read it again. definition_archived: it is put away; take it back first. definitions_full: 500 agents and skills. definition_versions_full: 1,000 versions."
+    },
+    "DefinitionsListNumbersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Count how each version of a saved agent or skill has done (definitions.listNumbers), the newest version first, a page at a time. Versions no turn ran on are left out.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Only versions older than this one: the last one of the page before."
+        }
+      },
+      "required": ["kind", "name"]
+    },
+    "DefinitionNumbers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The turns of all chats started with one version, added up. A turn counts once it has ended. Turns that ran while Nessa stopped are not in it. A turn that finished says the agent came to its end by itself, not that its answer was right.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version."
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Turns that ended. The next three add up to it."
+        },
+        "finished": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Turns that came to their end by themselves."
+        },
+        "stopped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Turns that were stopped before their end."
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Turns that ended in an error. definitions.listTurns says which."
+        },
+        "turnsLoaded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "For a skill: turns in which the agent read it. Always 0 for an agent."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How long the turns took together, in milliseconds."
+        },
+        "turnsWithTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Turns whose agent said how many tokens it used. The next two are only of these."
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tokens read."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tokens written."
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tools called."
+        },
+        "toolFailures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tool calls that were allowed and failed."
+        },
+        "toolDenials": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tool calls that were not allowed."
+        },
+        "lastAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the last of these turns ended, in Unix milliseconds."
+        }
+      },
+      "required": [
+        "version",
+        "turns",
+        "finished",
+        "stopped",
+        "failed",
+        "turnsLoaded",
+        "durationMs",
+        "turnsWithTokens",
+        "inputTokens",
+        "outputTokens",
+        "toolCalls",
+        "toolFailures",
+        "toolDenials",
+        "lastAtMs"
+      ]
+    },
+    "DefinitionsListNumbersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of versions with their numbers.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/DefinitionNumbers"
+          },
+          "description": "The newest version first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are older ones than the last one here."
+        }
+      },
+      "required": ["items", "more"]
+    },
+    "DefinitionsListTurnsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the turns that ran on a saved agent or skill (definitions.listTurns), the last one first, a page at a time.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Only the turns of this version."
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Only turns before this one: the number of the last one of the page before."
+        }
+      },
+      "required": ["kind", "name"]
+    },
+    "DefinitionTurnOutcome": {
+      "type": "string",
+      "enum": ["finished", "stopped", "failed"],
+      "description": "How a turn ended. finished: it came to its end by itself. stopped: it was stopped before that. failed: it ended in an error."
+    },
+    "DefinitionTurn": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One turn that ended.",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Its place among all turns kept. Later turns have higher ones."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version it ran on."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It may be deleted by now."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn in that chat."
+        },
+        "outcome": {
+          "$ref": "#/$defs/DefinitionTurnOutcome",
+          "description": "How it ended."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What kind of error ended it, such as output_limit, request_limit or refused."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The model it ran on."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it ended, in Unix milliseconds."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How long it took, in milliseconds."
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tokens read, when the agent said."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tokens written, when the agent said."
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tools called."
+        },
+        "toolFailures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tool calls that were allowed and failed."
+        },
+        "toolDenials": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tool calls that were not allowed."
+        },
+        "loads": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "For a skill: how often the agent read it in this turn. Always 0 for an agent."
+        }
+      },
+      "required": [
+        "number",
+        "version",
+        "sessionId",
+        "turnId",
+        "outcome",
+        "endedAtMs",
+        "durationMs",
+        "toolCalls",
+        "toolFailures",
+        "toolDenials",
+        "loads"
+      ]
+    },
+    "DefinitionsListTurnsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of turns.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/DefinitionTurn"
+          },
+          "description": "The last turn first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are older ones than the last one here."
+        }
+      },
+      "required": ["items", "more"]
     }
   }
 }

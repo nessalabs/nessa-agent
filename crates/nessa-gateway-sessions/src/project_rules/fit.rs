@@ -86,5 +86,5 @@ pub(super) fn change(
 }
 
 #[cfg(test)]
-#[path = "fit_tests.rs"]
+#[path = "../../tests/fit/project_rules.rs"]
 mod tests;

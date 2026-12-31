@@ -20,7 +20,7 @@ pub fn unavailable(problem: impl Display) -> StoreProblem {
     StoreProblem(problem.to_string())
 }
 
-fn damaged() -> StoreProblem {
+pub fn damaged() -> StoreProblem {
     StoreProblem("a kept agent or skill can't be read".into())
 }
 
@@ -124,7 +124,7 @@ pub fn one(
         .transpose()
 }
 
-fn page<Raw, Out>(
+pub fn page<Raw, Out>(
     rows: impl Iterator<Item = Result<Raw, nessa_data::local::rusqlite::Error>>,
     most: usize,
     read: impl Fn(Raw) -> Result<Out, StoreProblem>,
@@ -145,7 +145,7 @@ fn page<Raw, Out>(
     })
 }
 
-fn one_more(most: usize) -> i64 {
+pub fn one_more(most: usize) -> i64 {
     i64::try_from(most).unwrap_or(i64::MAX).saturating_add(1)
 }
 

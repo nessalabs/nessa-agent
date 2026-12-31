@@ -64,7 +64,8 @@ pub use refusals::{Beside, NotRun};
 pub use reply_styles::{ReplyStyleArea, ReplyStyleChoices, StylesFailed};
 pub use running::{HowItRuns, RunningArea, WaitingTurns};
 pub use sending::{
-    Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SendingArea, SentTurn, Turns,
+    Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SavedStartDoor, SendingArea, SentTurn,
+    Turns,
 };
 pub use standings::Standings;
 pub use step_agents::{StepAgentArea, StepAgentChoices, StepsFailed};

@@ -30,6 +30,7 @@ export async function withScriptedModel(
   reply: (request: ModelRequest) => ModelReply,
   run: (provider: Provider) => Promise<void>,
   whileStopped: () => void = () => undefined,
+  env: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   const { startFakeModelProvider } = (await import(
     new URL("./helpers/fake-model-provider.mjs", import.meta.url).href
@@ -43,7 +44,7 @@ export async function withScriptedModel(
   try {
     await world.server.restart({
       whileStopped: () => {
-        pointClaudeAt(world.server.directory, provider.anthropicBaseUrl)
+        pointClaudeAt(world.server.directory, provider.anthropicBaseUrl, env)
         whileStopped()
       },
     })

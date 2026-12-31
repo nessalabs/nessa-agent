@@ -48,6 +48,7 @@ fn sending(service: &ConversationService) -> SendingArea {
         chats: sending.clone(),
         turns: sending.clone(),
         notes: sending,
+        saved: None,
     }
 }
 

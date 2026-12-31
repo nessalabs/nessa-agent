@@ -886,13 +886,10 @@ impl ConversationService {
                                 agent: existing.agent().map(RequestedAgent::Known),
                                 model: Some(existing.model().as_str().into()),
                                 approval_mode: Some(existing.approval_mode()),
-                                environment: None,
                                 channel,
-                                begun_by: None,
                                 fork: true,
                                 side_of: existing.side_of().cloned(),
-                                effort: None,
-                                base: None,
+                                ..RequestedConversation::default()
                             },
                         )
                         .await?;
@@ -989,13 +986,10 @@ impl ConversationService {
                     agent: Some(RequestedAgent::Known(agent)),
                     model: Some(record.model().as_str().into()),
                     approval_mode: Some(record.approval_mode()),
-                    environment: None,
                     channel,
-                    begun_by: None,
                     fork: true,
                     side_of: beside.then(|| source.clone()),
-                    effort: None,
-                    base: None,
+                    ..RequestedConversation::default()
                 },
             )
             .await;

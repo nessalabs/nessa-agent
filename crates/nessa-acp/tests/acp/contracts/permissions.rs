@@ -1,6 +1,7 @@
 mod answers;
 mod deadlines;
 use super::support::*;
+use nessa_agent_ports::agent_execution::traces::SpanStatus;
 
 #[tokio::test]
 async fn permission_is_typed_once_only_and_can_be_denied() {
@@ -2207,4 +2208,34 @@ async fn stopping_cancels_the_turns_open_review_and_question() {
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
         .await;
+}
+
+#[tokio::test]
+async fn spec_defs_016_a_turn_that_ends_in_an_error_is_told_as_failed() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = test_acp_binding("permission-provider-error", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "write").await;
+    next(&mut opened).await;
+    next(&mut opened).await;
+    active.await.unwrap().unwrap_err();
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    let traces = binding.traces().unwrap();
+    let spans = traces.read("write");
+    let turn = spans
+        .iter()
+        .find(|span| span.operation() == "invoke_agent")
+        .unwrap();
+    assert_eq!(
+        turn.status(),
+        &SpanStatus::Error {
+            error_type: "turn_failed".into()
+        }
+    );
 }

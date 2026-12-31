@@ -50,6 +50,8 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "branch_not_found",
       "folder_on_other_branch",
       "own_copy_not_made",
+      "definition_not_found",
+      "definition_not_usable",
     ],
     answeredWithin: { ms: 363000 },
   },

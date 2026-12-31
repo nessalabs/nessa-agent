@@ -420,13 +420,8 @@ impl Threads<'_> {
                 agent: super::conversation::requested_agent(start.agent.as_deref()),
                 model: start.model.clone(),
                 approval_mode,
-                environment: None,
                 channel,
-                begun_by: None,
-                fork: false,
-                side_of: None,
-                effort: None,
-                base: None,
+                ..RequestedConversation::default()
             },
         })
     }

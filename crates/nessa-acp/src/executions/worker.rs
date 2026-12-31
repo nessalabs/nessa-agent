@@ -75,7 +75,7 @@ use nessa_agent_ports::agent_execution::providers::{
     SessionCloseRequest, SteeringOutcome, VersionFit,
 };
 use nessa_agent_ports::agent_execution::traces::{
-    LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
+    FinishReason, LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
 };
 use nessa_agent_ports::clock::{within, Clock, ClockInstant, ClockSleep};
 use nessa_types::agents::runtimes::RuntimeRefusal;
@@ -1027,6 +1027,14 @@ impl<P: AcpProfile> Worker<P> {
                     .unwrap_or_else(|| Err(failure.clone().unwrap_or(AgentError::Closed)))
                     .map_err(|_| reason)
             };
+            let ended = match &domain_result {
+                Ok(outcome) => super::gen_ai::finish_reason(*outcome),
+                Err(_) if local_cancellation => FinishReason::Cancelled,
+                Err(_) if self.provider_result.is_none() && failure.is_none() => {
+                    FinishReason::Cancelled
+                }
+                Err(_) => FinishReason::Failed,
+            };
             let event = domain_result
                 .as_ref()
                 .ok()
@@ -1056,7 +1064,7 @@ impl<P: AcpProfile> Worker<P> {
                     failure = Some(error);
                 }
             }
-            self.traces.abandon(self.trace_now());
+            self.traces.finish(self.trace_now(), ended);
         }
         let resources = match physical {
             Ok(outcome) => recovery.confirm_physical(outcome).await.resources().clone(),

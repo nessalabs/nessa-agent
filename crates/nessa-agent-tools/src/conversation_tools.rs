@@ -33,7 +33,7 @@ use nessa_conversation::application::{
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
     OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, WAITS_FOR_PERSON,
+    REQUEST_ACCESS_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, WAITS_FOR_PERSON,
 };
 use nessa_conversation::timer::clock;
 use nessa_conversation_core::decision_helper::{
@@ -97,6 +97,23 @@ impl ConversationTools {
         let _ = self.artifacts.set(artifacts);
     }
 }
+const SHOWN_FROM_THE_START: [&str; 4] = [
+    ASK_OWNER_TOOL,
+    SHOW_VIEW_TOOL,
+    SET_TIMER_TOOL,
+    SHOW_CARD_TOOL,
+];
+
+fn shown_from_the_start(mut tool: Value) -> Value {
+    let is_shown = tool["name"]
+        .as_str()
+        .is_some_and(|name| SHOWN_FROM_THE_START.contains(&name));
+    if is_shown {
+        tool["_meta"] = json!({"anthropic/alwaysLoad": true});
+    }
+    tool
+}
+
 impl BuiltInServer for ConversationTools {
     fn name(&self) -> &str {
         SERVER_NAME
@@ -155,7 +172,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view`, `set_timer` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -566,17 +583,18 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .into_iter()
         .chain([
             super::plan_tool::definition(),
-            super::view_tool::definition(),
             super::post_tool::definition(),
             super::linked_folder_tool::definition(),
             super::project_tools::definition(),
         ])
+        .chain(super::view_tool::definitions())
         .chain(super::screen_tools::definitions())
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
         .chain(super::page_tools::definitions())
         .chain(self.transcript_tools.iter().cloned())
         .chain(super::browser_tools::definitions())
+        .map(shown_from_the_start)
         .collect()
     }
     fn call(
@@ -611,7 +629,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Err(code) => failed(&code),
                 }
             } else if super::view_tool::is_view_tool(&tool) {
-                match super::view_tool::run(service, source, call, arguments, stop).await {
+                match super::view_tool::run(service, source, call, tool, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -1412,6 +1430,7 @@ async fn run(
                         side_of: None,
                         effort,
                         base: None,
+                        starts_with: None,
                     },
                 )
                 .await
