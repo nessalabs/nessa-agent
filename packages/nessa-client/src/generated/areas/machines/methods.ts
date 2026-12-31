@@ -191,10 +191,17 @@ import type {
   VaultRecoveryCode,
   VaultRecoveryCodeParams,
   VaultStatus,
+  WorktreeContents,
   WorktreeSettings,
   WorktreeSettingsChange,
   WorktreeSetup,
+  WorktreesGetContentsParams,
+  WorktreesListResult,
   WorktreesListSetupsResult,
+  WorktreesRemoveParams,
+  WorktreesRemoveResult,
+  WorktreesRestoreParams,
+  WorktreesRestoreResult,
   WorktreesSetSetupParams,
 } from "./types.js"
 import type { EmptyResult } from "../shared/types.js"
@@ -783,6 +790,28 @@ export interface AreaMethods {
   "worktrees.setSetup": {
     params: Omit<WorktreesSetSetupParams, "requestId">
     result: WorktreeSetup
+    requestId: true
+    errors: never
+  }
+  "worktrees.list": {
+    params: Record<string, never>
+    result: WorktreesListResult
+    errors: never
+  }
+  "worktrees.getContents": {
+    params: WorktreesGetContentsParams
+    result: WorktreeContents
+    errors: never
+  }
+  "worktrees.remove": {
+    params: Omit<WorktreesRemoveParams, "requestId">
+    result: WorktreesRemoveResult
+    requestId: true
+    errors: never
+  }
+  "worktrees.restore": {
+    params: Omit<WorktreesRestoreParams, "requestId">
+    result: WorktreesRestoreResult
     requestId: true
     errors: never
   }
@@ -1601,6 +1630,10 @@ export const areaMethodNames = {
   WorktreesSetSettings: "worktrees.setSettings",
   WorktreesListSetups: "worktrees.listSetups",
   WorktreesSetSetup: "worktrees.setSetup",
+  WorktreesList: "worktrees.list",
+  WorktreesGetContents: "worktrees.getContents",
+  WorktreesRemove: "worktrees.remove",
+  WorktreesRestore: "worktrees.restore",
   MachineFoldersListPlaces: "machineFolders.listPlaces",
   MachineFoldersList: "machineFolders.list",
   MachineFoldersSearch: "machineFolders.search",
@@ -1763,6 +1796,10 @@ export const areaReadyMethods = [
   "worktrees.setSettings",
   "worktrees.listSetups",
   "worktrees.setSetup",
+  "worktrees.list",
+  "worktrees.getContents",
+  "worktrees.remove",
+  "worktrees.restore",
   "machineFolders.listPlaces",
   "machineFolders.list",
   "machineFolders.search",
@@ -1925,6 +1962,10 @@ export const areaMethodGrants = {
   "worktrees.setSettings": "machines.manage",
   "worktrees.listSetups": "machines.manage",
   "worktrees.setSetup": "machines.manage",
+  "worktrees.list": "machines.manage",
+  "worktrees.getContents": "machines.manage",
+  "worktrees.remove": "machines.manage",
+  "worktrees.restore": "machines.manage",
   "machineFolders.listPlaces": "machines.manage",
   "machineFolders.list": "machines.manage",
   "machineFolders.search": "machines.manage",

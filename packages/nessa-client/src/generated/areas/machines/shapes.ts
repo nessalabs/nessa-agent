@@ -204,9 +204,18 @@ export type AreaShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "Worktree"
+  | "WorktreeContents"
+  | "WorktreeHeldBy"
+  | "WorktreeRemoval"
+  | "WorktreeRestoral"
   | "WorktreeSettings"
   | "WorktreeSetup"
+  | "WorktreeStands"
+  | "WorktreesListResult"
   | "WorktreesListSetupsResult"
+  | "WorktreesRemoveResult"
+  | "WorktreesRestoreResult"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
@@ -582,12 +591,29 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  Worktree:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"project":{"type":["string"],"minLength":1,"maxLength":4096},"branch":{"type":["string"],"minLength":1,"maxLength":1024},"folder":{"type":["string"],"minLength":1,"maxLength":4096},"stands":{"$ref":"WorktreeStands"},"removedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["sessionId","project","branch","folder","stands"]}',
+  WorktreeContents:
+    '{"type":["object"],"additionalProperties":false,"properties":{"freesBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"heldBy":{"$ref":"WorktreeHeldBy"}},"required":[]}',
+  WorktreeHeldBy:
+    '{"type":["string"],"enum":["other_repository","git_at_work","hidden_changes","not_whole"]}',
+  WorktreeRemoval:
+    '{"type":["string"],"enum":["done","not_kept","other_repository","git_at_work","hidden_changes","not_whole"]}',
+  WorktreeRestoral:
+    '{"type":["string"],"enum":["done","not_removed","no_project","folder_taken"]}',
   WorktreeSettings:
     '{"type":["object"],"additionalProperties":false,"properties":{"shareDiskSpace":{"type":["boolean"]}},"required":["shareDiskSpace"]}',
   WorktreeSetup:
     '{"type":["object"],"additionalProperties":false,"properties":{"folder":{"type":["string"],"minLength":1,"maxLength":4096},"commands":{"type":["array"],"minItems":1,"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":1000,"x-utf8MaxBytes":1000}},"isOn":{"type":["boolean"]}},"required":["folder","commands","isOn"]}',
+  WorktreeStands: '{"type":["string"],"enum":["used","kept","removed"]}',
+  WorktreesListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1000,"items":{"$ref":"Worktree"}},"truncated":{"type":["boolean"]}},"required":["items","truncated"]}',
   WorktreesListSetupsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1000,"items":{"$ref":"WorktreeSetup"}},"truncated":{"type":["boolean"]}},"required":["items","truncated"]}',
+  WorktreesRemoveResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"outcome":{"$ref":"WorktreeRemoval"}},"required":["outcome"]}',
+  WorktreesRestoreResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"outcome":{"$ref":"WorktreeRestoral"}},"required":["outcome"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
@@ -692,6 +718,10 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "worktrees.setSettings": ["WorktreeSettings"],
   "worktrees.listSetups": ["WorktreesListSetupsResult"],
   "worktrees.setSetup": ["WorktreeSetup"],
+  "worktrees.list": ["WorktreesListResult"],
+  "worktrees.getContents": ["WorktreeContents"],
+  "worktrees.remove": ["WorktreesRemoveResult"],
+  "worktrees.restore": ["WorktreesRestoreResult"],
   "machineFolders.listPlaces": ["MachineFoldersListPlacesResult"],
   "machineFolders.list": ["MachineFoldersListResult"],
   "machineFolders.search": ["MachineFoldersSearchResult"],

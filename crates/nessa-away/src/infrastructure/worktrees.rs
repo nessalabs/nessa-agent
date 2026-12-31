@@ -1,4 +1,7 @@
+mod removed;
+mod same_files;
 mod shared_files;
+mod sizes;
 mod work;
 
 use crate::{
@@ -57,6 +60,14 @@ fn unless_absent<T>(looked: std::io::Result<T>) -> Result<Option<T>, AwayError> 
         }
         Err(error) => Err(git_failed(error)),
     }
+}
+
+fn keeps_time(from: &Path, to: &Path) -> std::io::Result<()> {
+    let changed = from.metadata()?.modified()?;
+    std::fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(changed)
 }
 
 fn is_folder(place: &Path) -> Result<bool, AwayError> {
@@ -220,23 +231,69 @@ impl GitWorktrees {
         Ok(found)
     }
 
+    async fn not_readable_whole(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError> {
+        if folder.join(".git").symlink_metadata().is_err() {
+            return Ok(Some(HeldWork::NotWhole));
+        }
+        if let Some(work) = self.git_at_work(folder).await? {
+            return Ok(Some(work));
+        }
+        let place = folder.to_owned();
+        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
+            .await
+            .map_err(git_failed)?;
+        match looked {
+            Ok(false) => {}
+            Ok(true) => return Ok(Some(HeldWork::OtherRepository)),
+            Err(error) => {
+                tracing::warn!(%error, "a part of a chat's own copy can't be read");
+                return Ok(Some(HeldWork::NotWhole));
+            }
+        }
+        let listed = self.listed(folder).await?;
+        Ok(listed
+            .fills_a_submodule
+            .then_some(HeldWork::OtherRepository))
+    }
+
+    async fn clears(&self, home: &Path, folder: &Path) -> Result<(), AwayError> {
+        let force = OsStr::new("--force");
+        let gone = [force, force, folder.as_os_str()];
+        if let Err(error) = self.run(home, None, worktree("remove", &gone)).await {
+            tracing::warn!(%error, "git doesn't know the folder of a half made place");
+        }
+        if unless_absent(folder.symlink_metadata())?.is_some() {
+            std::fs::remove_dir_all(folder).map_err(git_failed)?;
+        }
+        Ok(())
+    }
+
     async fn as_it_is(&self, project: &Path) -> Result<String, AwayError> {
+        let scratch = tempfile::tempdir().map_err(git_failed)?;
+        let index = self.index_in(project, scratch.path()).await?;
+        self.everything(project, &index).await
+    }
+
+    async fn everything(&self, project: &Path, index: &Path) -> Result<String, AwayError> {
+        self.run(project, Some(index), words(["add", "--all", "--", ":/"]))
+            .await?;
+        self.run(project, Some(index), words(["write-tree"])).await
+    }
+
+    async fn index_in(&self, project: &Path, scratch: &Path) -> Result<PathBuf, AwayError> {
         let own = self
             .run(project, None, words(["rev-parse", "--git-path", "index"]))
             .await?;
-        let scratch = tempfile::tempdir().map_err(git_failed)?;
-        let index = scratch.path().join("index");
-        match std::fs::copy(project.join(own), &index) {
-            Ok(_) => {}
+        let (own, index) = (project.join(own), scratch.join("index"));
+        match std::fs::copy(&own, &index) {
+            Ok(_) => keeps_time(&own, &index).map_err(git_failed)?,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.run(project, Some(&index), words(["read-tree", "HEAD"]))
                     .await?;
             }
             Err(error) => return Err(git_failed(error)),
         }
-        self.run(project, Some(&index), words(["add", "--all", "--", ":/"]))
-            .await?;
-        self.run(project, Some(&index), words(["write-tree"])).await
+        Ok(index)
     }
 
     async fn ignored_there(
@@ -598,14 +655,7 @@ impl Worktrees for GitWorktrees {
 
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let home = self.home(project, folder).await;
-        let force = OsStr::new("--force");
-        let gone = [force, force, folder.as_os_str()];
-        if let Err(error) = self.run(&home, None, worktree("remove", &gone)).await {
-            tracing::warn!(%error, "git doesn't know the folder of a half made place");
-        }
-        if unless_absent(folder.symlink_metadata())?.is_some() {
-            std::fs::remove_dir_all(folder).map_err(git_failed)?;
-        }
+        self.clears(&home, folder).await?;
         if !is_folder(&home)? || !self.has_branch(&home, branch).await? {
             return Ok(());
         }
@@ -617,28 +667,10 @@ impl Worktrees for GitWorktrees {
         if !is_folder(folder)? {
             return Ok(Cleared::Gone);
         }
-        if folder.join(".git").symlink_metadata().is_err() {
-            return Ok(Cleared::Stays(HeldWork::NotWhole));
-        }
-        if let Some(work) = self.git_at_work(folder).await? {
+        if let Some(work) = self.not_readable_whole(folder).await? {
             return Ok(Cleared::Stays(work));
         }
-        let place = folder.to_owned();
-        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
-            .await
-            .map_err(git_failed)?;
-        match looked {
-            Ok(false) => {}
-            Ok(true) => return Ok(Cleared::Stays(HeldWork::OtherRepository)),
-            Err(error) => {
-                tracing::warn!(%error, "a part of a chat's own copy can't be read");
-                return Ok(Cleared::Stays(HeldWork::NotWhole));
-            }
-        }
         let listed = self.listed(folder).await?;
-        if listed.fills_a_submodule {
-            return Ok(Cleared::Stays(HeldWork::OtherRepository));
-        }
         let open = self
             .run(
                 folder,
