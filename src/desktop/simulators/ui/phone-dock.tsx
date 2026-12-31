@@ -77,7 +77,7 @@ export function PhoneDock({
         {pointing ? (
           <IconButton
             {...button}
-            icon="pointAt"
+            icon="pickElement"
             label="Point at something for the message"
             aria-pressed={pointing.isOn}
             disabled={!pointing.isOn && !isShown}
