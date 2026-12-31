@@ -12,11 +12,27 @@ sources:
   - crates/nessa-away/src/application/own_copies/databases.rs
   - crates/nessa-conversation/src/application/service/creating/chat_databases.rs
   - crates/nessa-databases/src/infrastructure/file.rs
-sourceRevision: "794f1b0440a3f6cfdf07e5fcf93ee46ff9be0ce4"
+sourceRevision: "49c4bffaa8d28da972712fe8bf2d50d8548de554"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SetBackDatabase.tla
   config: tla/services/gateway/SetBackDatabase.cfg
+modelCheck:
+  sourceRevision: "49c4bffaa8d28da972712fe8bf2d50d8548de554"
+  checker: tlc-1.7.4
+  date: 2026-12-31T17:37:47.755Z
+  config: tla/services/gateway/SetBackDatabase.cfg
+  modelDigest: 67d4de7e21d3c2bd80a8fcda2f122451b4c05418be06af81e515bc2725bcddc5
+  states: 270
+  held:
+    - TypeOK
+    - NotWhileItWorks
+    - TheAgentKnows
+    - NeverHalf
+    - DoneIsDone
+    - WordOfAFile
+  broke: []
+  unchecked: []
 ---
 # Setting a worktree's database back
 
