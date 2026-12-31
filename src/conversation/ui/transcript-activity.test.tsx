@@ -820,16 +820,20 @@ it.each([
 ])(
   "[PANELASK-014|test|nothing-runs-while-it-waits] %s that waits is said once, and nothing looks at work",
   async (_, waiting) => {
-    const working = unasked(workingConversation("waits"))
+    const working = {
+      ...unasked(workingConversation("waits")),
+      phase: "thinking" as const,
+      pending: "run",
+    }
     const remote = working.remote
     if (!remote) throw new Error("The conversation has no view")
-    await render({ ...working, phase: "thinking" })
+    await render(working)
     expect(container.querySelector("[data-slot=chat-typing-indicator]")).not.toBeNull()
-    await render({ ...working, phase: "thinking", remote: { ...remote, ...waiting } })
+    await render({ ...working, remote: { ...remote, ...waiting } })
     expect(container.textContent).toContain("Waiting for your answer")
     expect(container.querySelector("[data-slot=chat-typing-indicator]")).toBeNull()
     expect(container.textContent).not.toContain("Running")
-    await render({ ...working, phase: "thinking" })
+    await render(working)
     expect(container.textContent).not.toContain("Waiting for your answer")
   },
 )
