@@ -11,15 +11,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
+sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OwnCopies.tla
   config: tla/services/gateway/OwnCopies.cfg
 modelCheck:
-  sourceRevision: "4ecca38d0616e345e141da90e4903681950cef2b"
+  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
   checker: tlc-1.7.4
-  date: 2026-12-30T16:49:22.519Z
+  date: 2026-12-31T00:18:13.382Z
   config: tla/services/gateway/OwnCopies.cfg
   modelDigest: 8a4dc03a9bde3b1b30f53f5c3530c7318b3ea1c39d50bba272e698d0a710f859
   states: 79
@@ -47,7 +47,7 @@ stateDiagram-v2
     Making --> [*]: it was never finished, so all of it is undone
     Made --> Kept: the chat is gone and the folder holds work
     Made --> [*]: the chat is gone and nothing would be lost
-    Kept --> [*]: a person removed the folder
+    Kept --> [*]: a person removed it
 ```
 
 The keeper looks every 30 seconds. "The chat is gone" means that it was deleted, or
@@ -69,8 +69,9 @@ A folder holds work when one of these is true:
 A commit that was replaced, by an amend for example, or that was left behind by going
 back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
-`Kept` is final for Nessa. A person can go on working in the folder, so it doesn't go
-when they commit. The record goes only once the folder has. A folder Nessa can't look at,
+Nessa never ends `Kept` by itself. A person can go on working in the folder, so it doesn't go
+when they commit. The record goes once the folder has, or when a person removes it in
+Settings. [Removed worktrees](removed-copies.md) says how that saves the work first. A folder Nessa can't look at,
 such as one without permission, counts as still there.
 
 The branch stays when the chat was deleted. When Nessa doesn't know the chat, the

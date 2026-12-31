@@ -3,6 +3,7 @@ import catalog from "../../protocol/defaults/macos-permissions.json"
 export const GRANT_STATUSES = [
   "granted",
   "not-granted",
+  "after-reopening",
   "not-applicable",
   "unreadable",
 ] as const

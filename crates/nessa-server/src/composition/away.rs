@@ -32,7 +32,8 @@ use nessa_away::{
         LocalSetupFiles, MovedChats,
     },
     presentation::{
-        ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea, WorktreeSettingsArea,
+        ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea, WorktreeListArea,
+        WorktreeSettingsArea,
     },
 };
 use nessa_gateway_cloud::nessa_cloud::webhooks::application::InvitationNews;
@@ -139,6 +140,7 @@ pub(super) struct Moving {
     pub(super) copies: Arc<ChatCopies>,
     pub(super) folders: Arc<FolderRuns>,
     calls: Arc<FolderCalls>,
+    worktrees: Arc<OwnCopies>,
     sharing: Arc<DiskSharing>,
     setups: Arc<Setups>,
     pub(super) handovers: Option<Arc<HandoversArea>>,
@@ -238,6 +240,7 @@ impl Away {
             copies,
             folders,
             calls,
+            worktrees: self.own.clone(),
             sharing: self.sharing.clone(),
             setups: self.setups.clone(),
             handovers: None,
@@ -252,6 +255,7 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
             copies,
             folders,
             calls,
+            worktrees,
             sharing,
             setups,
             handovers,
@@ -266,12 +270,14 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
             )
             .join(ChatCopiesArea { copies }.routes())
             .join(WorktreeSettingsArea { sharing, setups }.routes())
+            .join(WorktreeListArea { copies: worktrees }.routes())
             .join(handovers.map_or_else(HandoversArea::not_set_up, |handovers| handovers.routes())),
         None => ChatPlacesArea::not_set_up()
             .join(FolderCallsArea::not_set_up())
             .join(ChatCopiesArea::not_set_up())
             .join(HandoversArea::not_set_up())
-            .join(WorktreeSettingsArea::not_set_up()),
+            .join(WorktreeSettingsArea::not_set_up())
+            .join(WorktreeListArea::not_set_up()),
     }
 }
 

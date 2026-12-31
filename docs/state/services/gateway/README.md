@@ -98,6 +98,7 @@ models link back to the source that owns those decisions.
 - [The place of a thread on another machine](away-place.md)
 - [A chat's own copy of its project](own-copies.md)
 - [Where a chat works when nobody says](place-by-itself.md)
+- [Removing a kept worktree and bringing it back](removed-copies.md)
 - [A worktree that shares disk space](shared-files.md)
 - [Get a chat's worktree ready](worktree-setup.md)
 - [Add a chat's work to its project](chat-work.md)
