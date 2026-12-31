@@ -542,7 +542,7 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
     let tools = &schema["$defs"]["PluginReview"]["properties"]["tools"];
     assert_eq!(tool["name"]["maxLength"], MAX_TOOL_NAME_BYTES);
     assert_eq!(tool["description"]["maxLength"], MAX_TOOL_DESCRIPTION_CHARS);
-    assert_eq!(tools["maxItems"], MAX_TOOLS * MAX_VIEWS);
+    assert_eq!(tools["maxItems"], MAX_TOOLS * MAX_VIEWS + MAX_TOOLS);
 }
 
 #[tokio::test]

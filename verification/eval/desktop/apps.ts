@@ -205,7 +205,7 @@ export function appWorld() {
 
 export const LONG_TURN = { steps: [{ do: "wait-cancel" }] }
 
-function promptTexts(frame: unknown): readonly string[] {
+export function promptTexts(frame: unknown): readonly string[] {
   const prompt = (frame as { params?: { prompt?: unknown } }).params?.prompt
   return Array.isArray(prompt)
     ? prompt.flatMap((block: { type?: unknown; text?: unknown }) =>

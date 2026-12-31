@@ -2,22 +2,123 @@ use super::*;
 use crate::application::companions::tests::someones;
 use crate::application::{
     AppHoldings, Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews,
-    CompanionWords, ConversationFuture, ConversationRepository, KeptCompanion, LentToolNames,
-    OwnerTransfer, PlacedCompanion, ReadOpening, MAX_COMPANIONS,
+    CompanionWords, ConversationFuture, ConversationRepository, HeldGrant, KeptCompanion,
+    LendsEverywhere, LentToolNames, OwnerTransfer, PlacedCompanion, ReadOpening, RevisionHold,
+    ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt, ShareGrants, SharedUseWiring,
+    MAX_COMPANIONS,
 };
 use nessa_auth_ports::{
     application::{
         app_credential::{AppReach, AppReaches, AppRights},
+        credential_admin::AuthRevisionSource,
         group_admin::{GroupClosure, GroupClosureReader},
-        ports::AccessError,
+        ports::{AccessError, PortFuture, RegistryFence},
+        resource_shares::{ShareRole, ShareRow, ShareRows, SharedKind, SharedResource},
     },
-    domain::{GroupId, OrganizationId, Owner, OwnerRef},
+    domain::{CredentialId, GroupId, OrganizationId, Owner, OwnerRef},
 };
 use nessa_session_view::view::{CompanionLends, CompanionUseNumber};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 
 const PHONES: &str = "app:person:phones";
+
+struct Shares(
+    Mutex<Option<Vec<ShareRow>>>,
+    Mutex<Result<Option<String>, ConversationError>>,
+);
+
+impl Shares {
+    fn none() -> Arc<Self> {
+        Arc::new(Self(Mutex::new(Some(Vec::new())), Mutex::new(Ok(None))))
+    }
+
+    fn with(&self, role: ShareRole, subject: OwnerRef, ends_at_ms: Option<u64>) {
+        *self.0.lock().unwrap() = Some(vec![ShareRow {
+            subject,
+            role,
+            ends_at_ms,
+        }]);
+    }
+}
+
+impl ShareRows for Shares {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        resource: SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, AccessError> {
+        assert_eq!(resource.kind, SharedKind::Conversation);
+        self.0
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or(AccessError::Unavailable)
+    }
+}
+
+impl RegistryFence for Shares {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+    }
+}
+
+impl AuthRevisionSource for Shares {
+    fn revision(&self) -> Result<u64, AccessError> {
+        Ok(1)
+    }
+
+    fn subscribe(&self) -> Result<std::sync::mpsc::Receiver<u64>, AccessError> {
+        Err(AccessError::Unavailable)
+    }
+}
+
+impl ShareGrants for Shares {
+    fn held_grant<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+    ) -> ConversationFuture<'a, Option<HeldGrant>> {
+        unreachable!("lending asks for no single grant")
+    }
+    fn change(&self, _: ShareGrantChange) -> ConversationFuture<'_, ShareGrantReceipt> {
+        unreachable!("lending changes no grant")
+    }
+    fn grants<'a>(&'a self, id: &'a ConversationId) -> ConversationFuture<'a, ShareGrantList> {
+        Box::pin(async move {
+            let receiver = self.1.lock().unwrap().clone()?;
+            let grant = |receiver| ShareGrant {
+                conversation_id: id.clone(),
+                principal_id: PrincipalId::new("kai").unwrap(),
+                receiver_id: Some(receiver),
+                credential_id: CredentialId::new("phone-key").unwrap(),
+                access: crate::domain::ShareAccess::read(),
+                policy_revision: 1,
+                granted_at_ms: 0,
+            };
+            Ok(ShareGrantList {
+                grants: receiver.into_iter().map(grant).collect(),
+                change_revision: 1,
+            })
+        })
+    }
+    fn policy_at<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, Option<crate::domain::ToolPolicy>> {
+        unreachable!("lending reads no policy")
+    }
+    fn hold_revision<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, RevisionHold> {
+        unreachable!("lending holds no revision")
+    }
+}
 
 #[derive(Default)]
 struct Views {
@@ -177,11 +278,25 @@ impl Beside {
         asked: RequestedConversation,
         lent_tools: Option<Arc<dyn crate::application::LentToolNames>>,
     ) -> Self {
+        Self::a_chat_shared_as(asked, lent_tools, None).await
+    }
+
+    async fn a_chat_shared_as(
+        asked: RequestedConversation,
+        lent_tools: Option<Arc<dyn crate::application::LentToolNames>>,
+        shares: Option<Arc<Shares>>,
+    ) -> Self {
         let views = Arc::new(Views::default());
         let fixture = Fixture::knowing_apps_with_wiring(views.clone(), |_, _, wiring| {
             wiring.companion_views = Some(views.clone());
             wiring.app_holdings = Some(views.clone());
             wiring.lent_tools = lent_tools;
+            wiring.note_authors = shares.clone().map(|shares| shares as _);
+            wiring.shared_use = shares.map(|shares| SharedUseWiring {
+                fence: shares.clone(),
+                revisions: shares.clone(),
+                rows: shares,
+            });
         });
         let chat = new_id();
         fixture
@@ -730,15 +845,27 @@ async fn spec_lent_009_what_a_person_put_there_is_not_lent_once_the_chat_is_anot
     assert!(lent.is_empty());
 }
 
-struct Names(Mutex<Vec<String>>);
+struct Names(Mutex<Vec<String>>, Mutex<Vec<LendsEverywhere>>);
 
 impl LentToolNames for Names {
     fn command(&self) -> &str {
         "/opt/nessa"
     }
 
-    fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>> {
-        assert!(!standing.is_empty());
+    fn everywhere<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+    ) -> ConversationFuture<'a, Vec<LendsEverywhere>> {
+        let everywhere = self.1.lock().unwrap().clone();
+        Box::pin(async move { Ok(everywhere) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        standing: &'a [KeptCompanion],
+        everywhere: &'a [LendsEverywhere],
+    ) -> ConversationFuture<'a, Vec<String>> {
+        assert!(!standing.is_empty() || !everywhere.is_empty());
         let names = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(names) })
     }
@@ -750,7 +877,7 @@ async fn lending(tools: &[&str]) -> (Beside, Arc<Names>) {
 
 async fn lending_with(asked: RequestedConversation, tools: &[&str]) -> (Beside, Arc<Names>) {
     let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
-    let names = Arc::new(Names(Mutex::new(tools)));
+    let names = Arc::new(Names(Mutex::new(tools), Mutex::default()));
     let beside = Beside::a_chat_with_lent(asked, Some(names.clone())).await;
     (beside, names)
 }
@@ -810,4 +937,82 @@ async fn spec_lent_007_an_agent_that_runs_no_tools_is_told_nothing() {
     beside.sets(PHONES, "phone", "iPhone").await.unwrap();
     let told = beside.fixture.says(&beside.chat, "first").await;
     assert!(told.is_empty(), "{told:?}");
+}
+
+fn lends_for(person: &str) -> LendsEverywhere {
+    LendsEverywhere {
+        app: ExtensionAppId::new("notes").unwrap(),
+        principal: PrincipalId::new("app:person:notes").unwrap(),
+        acts_for: PrincipalId::new(person).unwrap(),
+        organization: OrganizationId::new("org").unwrap(),
+    }
+}
+
+async fn lending_everywhere(shares: Option<Arc<Shares>>) -> (Beside, Arc<Names>) {
+    let names = Arc::new(Names(
+        Mutex::new(vec!["notes/find".to_owned()]),
+        Mutex::new(vec![lends_for("person"), lends_for("another")]),
+    ));
+    let asked = RequestedConversation::default();
+    let bare = Beside::a_chat_shared_as(asked, Some(names.clone()), shares).await;
+    (bare, names)
+}
+
+#[tokio::test]
+async fn spec_lent_013_a_chat_with_nothing_beside_it_is_lent_what_belongs_to_no_view() {
+    let (bare, names) = lending_everywhere(Some(Shares::none())).await;
+    let (service, chat) = (&bare.fixture.service, &bare.chat);
+    let lending = service.lend_everywhere(chat).await.unwrap();
+    assert_eq!(lending, [lends_for("person")]);
+    let steady = |one| async move { service.lends_everywhere_steady(chat, &one).await };
+    assert!(steady(lends_for("person")).await.unwrap().is_some());
+    assert!(steady(lends_for("another")).await.unwrap().is_none());
+    let told = bare.fixture.says(chat, "first").await;
+    assert!(told[0].contains("notes/find."), "{told:?}");
+    names.1.lock().unwrap().clear();
+    assert!(steady(lends_for("person")).await.unwrap().is_none());
+    let told = bare.fixture.says(chat, "second").await;
+    assert_eq!(told, [crate::domain::NOTHING_LENT]);
+}
+
+#[tokio::test]
+async fn spec_lent_013_a_chat_shared_with_anybody_is_lent_nothing_until_the_share_ends() {
+    let shares = Shares::none();
+    let (bare, _names) = lending_everywhere(Some(shares.clone())).await;
+    let (service, chat) = (&bare.fixture.service, &bare.chat);
+    let person = || OwnerRef::Person(PrincipalId::new("kai").unwrap());
+    let group = || OwnerRef::Group(GroupId::new("team").unwrap());
+    let lends = || async { !service.lend_everywhere(chat).await.unwrap().is_empty() };
+    assert!(lends().await);
+    for (role, subject) in [(ShareRole::Use, person()), (ShareRole::Read, group())] {
+        shares.with(role, subject, None);
+        assert!(!lends().await);
+        let lent = lends_for("person");
+        let steady = service.lends_everywhere_steady(chat, &lent).await;
+        assert!(steady.unwrap().is_none());
+    }
+    shares.with(ShareRole::Use, person(), Some(0));
+    assert!(lends().await);
+    *shares.0.lock().unwrap() = None;
+    assert!(service.lend_everywhere(chat).await.is_err());
+}
+
+#[tokio::test]
+async fn spec_lent_013_a_chat_shared_with_a_device_is_lent_nothing() {
+    let shares = Shares::none();
+    let (bare, _names) = lending_everywhere(Some(shares.clone())).await;
+    let (service, chat) = (&bare.fixture.service, &bare.chat);
+    *shares.1.lock().unwrap() = Ok(Some("phone".to_owned()));
+    assert!(service.lend_everywhere(chat).await.unwrap().is_empty());
+    *shares.1.lock().unwrap() = Err(ConversationError::Unavailable);
+    assert!(service.lend_everywhere(chat).await.is_err());
+    *shares.1.lock().unwrap() = Ok(None);
+    assert!(!service.lend_everywhere(chat).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_lent_013_nothing_is_lent_where_nobody_knows_whether_a_chat_is_shared() {
+    let (bare, _names) = lending_everywhere(None).await;
+    let lent = bare.fixture.service.lend_everywhere(&bare.chat).await;
+    assert!(lent.unwrap().is_empty());
 }

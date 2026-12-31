@@ -37,6 +37,7 @@ use super::{
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
 pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
+pub use companions::LendsSteady;
 pub use creating::chat_setup::SetupChange;
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;

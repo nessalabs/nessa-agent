@@ -156,6 +156,10 @@
             },
             "required": false
           },
+          "shared": {
+            "type": "Boolean",
+            "required": false
+          },
           "appActsFor": {
             "type": "Entity",
             "name": "Owner",
@@ -1464,6 +1468,15 @@
         }
       },
       "companion.show": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.lend": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

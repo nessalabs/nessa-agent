@@ -11,7 +11,7 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 
 use crate::permission_grant::application::{Prompted, SystemRecords};
-use nessa_permission_grant_core::{Permission, Probe};
+use nessa_permission_grant_core::{Holder, Permission, Probe};
 
 const TCCUTIL: &str = "/usr/bin/tccutil";
 const AUDIO: &str = "soun";
@@ -55,7 +55,7 @@ fn ask_for_microphone() -> Prompted {
     }
 }
 
-fn finish(mut clear: Child) -> Result<(), String> {
+pub(super) fn finish(mut clear: Child) -> Result<(), String> {
     for _ in 0..CLEAR_LOOKS {
         match clear.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
@@ -82,22 +82,31 @@ fn service(permission: Permission) -> &'static str {
         Probe::ScreenCapture => "ScreenCapture",
         Probe::Accessibility => "Accessibility",
         Probe::Microphone => "Microphone",
+        Probe::MessagesHelper => "SystemPolicyAllFiles",
     }
 }
 
 pub(crate) struct Records {
-    identifiers: Vec<String>,
+    nessa: Vec<String>,
+    messages_helper: Vec<String>,
 }
 
 impl Records {
-    pub(crate) fn new(identifiers: Vec<String>) -> Self {
-        Self { identifiers }
+    pub(crate) fn new(nessa: Vec<String>, messages_helper: Vec<String>) -> Self {
+        Self {
+            nessa,
+            messages_helper,
+        }
     }
 }
 
 impl SystemRecords for Records {
     fn forget(&self, permission: Permission) {
-        for identifier in &self.identifiers {
+        let identifiers = match permission.holder() {
+            Holder::Nessa => &self.nessa,
+            Holder::MessagesHelper => &self.messages_helper,
+        };
+        for identifier in identifiers {
             let cleared = Command::new(TCCUTIL)
                 .args(["reset", service(permission), identifier])
                 .stdin(Stdio::null())
@@ -121,7 +130,9 @@ impl SystemRecords for Records {
     fn prompt(&self, permission: Permission) -> Prompted {
         match permission.probe() {
             Probe::Microphone => ask_for_microphone(),
-            Probe::ScreenCapture | Probe::Accessibility => Prompted::NotAsked,
+            Probe::ScreenCapture | Probe::Accessibility | Probe::MessagesHelper => {
+                Prompted::NotAsked
+            }
         }
     }
 }

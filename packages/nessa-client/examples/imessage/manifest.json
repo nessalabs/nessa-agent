@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "appId": "imessage",
+  "packageVersion": "0.1.0",
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": ["messages.read.everywhere"],
+  "views": [{ "id": "home", "title": "iMessage", "places": ["sidebar", "pane"] }],
+  "tools": [
+    {
+      "name": "find-people",
+      "description": "Find a person in Contacts and text messages by part of a name, number or address, with every number they have.",
+      "call": { "method": "messages.findPeople", "params": {} },
+      "input": {
+        "text": {
+          "type": "string",
+          "description": "Part of a name, number or address, such as Mia or 604 555."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many people at most. 20 when left out.",
+          "optional": true
+        }
+      }
+    },
+    {
+      "name": "list-talks",
+      "description": "List iMessage and text message conversations, newest first, with how many messages are unread.",
+      "call": { "method": "messages.listTalks", "params": {} },
+      "input": {
+        "unread": {
+          "type": "boolean",
+          "description": "Only those with messages the user has not read.",
+          "optional": true
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many at most. 20 when left out.",
+          "optional": true
+        }
+      }
+    },
+    {
+      "name": "list-messages",
+      "description": "Read or search iMessages and text messages. The newest ones when nothing is asked for, oldest first, in local time.",
+      "call": { "method": "messages.list", "params": {} },
+      "input": {
+        "with": {
+          "type": "string",
+          "description": "A name, number, address or talkId. A name also takes the groups that person is in.",
+          "optional": true
+        },
+        "text": {
+          "type": "string",
+          "description": "Words the message holds, whatever their case.",
+          "optional": true
+        },
+        "since": {
+          "type": "string",
+          "description": "The first day or minute: 2026-12-30 or 2026-12-30 09:15.",
+          "optional": true
+        },
+        "until": {
+          "type": "string",
+          "description": "The last day or minute, that one included, written the same way.",
+          "optional": true
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Only those the user has not read.",
+          "optional": true
+        },
+        "before": {
+          "type": "string",
+          "description": "next of an earlier answer, for the messages before it.",
+          "optional": true
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many at most, up to 200. 50 when left out.",
+          "optional": true
+        }
+      }
+    }
+  ],
+  "assets": [
+    {
+      "path": "index.html",
+      "sizeBytes": 11054,
+      "sha256": "bf83c324ce3cc5ab0898eaa335bb6295d18f8764e8c83cbe0d3467b3a338cd0d"
+    }
+  ]
+}

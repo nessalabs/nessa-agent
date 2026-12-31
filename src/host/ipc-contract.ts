@@ -239,7 +239,11 @@ export interface HostCommands {
     result: unknown
     role: "both"
   }
-  permission_grant_close: { args: undefined; result: void; role: "both" }
+  permission_grant_close: {
+    args: { attempt: number | null }
+    result: void
+    role: "both"
+  }
   permission_guide_drag: {
     args: { picture: GuideDragPicture | null }
     result: void

@@ -6,6 +6,7 @@ pnpm-lock.yaml
 *.md
 verification/hook-behavior/evidence/
 verification/agents/golden/
+packages/nessa-client/examples/imessage/index.html
 packages/nessa-client/examples/student-workspace/index.html
 packages/nessa-client/examples/workflows/index.html
 crates/nessa-app-package/shipped/

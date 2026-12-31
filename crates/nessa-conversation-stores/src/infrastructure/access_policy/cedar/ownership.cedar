@@ -1241,6 +1241,23 @@ when {
     !resource.deleted
 };
 
+@id("app.lend")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"app.lend",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has appActsFor &&
+    resource.owner == context.appActsFor &&
+    (if resource has madeFor then resource.madeFor == principal.id else true) &&
+    context has shared &&
+    !context.shared &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 @id("app.companion_own")
 permit (
     principal is NessaConversation::Person,

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use nessa_permission_grant_core::{GuideView, Permission, Point, Rect, SettingsWindow};
+use nessa_permission_grant_core::{GuideView, Holder, Permission, Point, Rect, SettingsWindow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -11,6 +11,21 @@ pub(crate) enum GrantStatus {
     NotGranted,
     AfterReopening,
     NotApplicable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Opened {
+    pub(crate) status: GrantStatus,
+    pub(crate) attempt: Option<u64>,
+}
+
+impl Opened {
+    pub(crate) fn unguided(status: GrantStatus) -> Self {
+        Self {
+            status,
+            attempt: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +37,9 @@ pub(crate) enum SettingsFailure {
 
 pub(crate) trait PermissionProbe: Send + Sync {
     fn status(&self, permission: Permission) -> GrantStatus;
+    fn watched(&self, permission: Permission) -> GrantStatus {
+        self.status(permission)
+    }
 }
 
 pub(crate) trait SystemSettings: Send + Sync {
@@ -118,6 +136,7 @@ impl DragPicture {
 pub(crate) trait GuideDrag: Send + Sync {
     fn start(
         &self,
+        holder: Holder,
         listener: Box<dyn DragListener>,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure>;

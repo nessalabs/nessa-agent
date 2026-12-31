@@ -52,7 +52,7 @@ function GrantPage({ app, surface }: { app: string; surface: Surface }) {
               if (failure) console.warn("The badge could not be dragged", failure)
             })
           }
-          onClose={() => void closePermissionGrant().catch(() => {})}
+          onClose={() => void closePermissionGrant(null).catch(() => {})}
         />
       )}
     </div>

@@ -51,7 +51,12 @@ describe("permission guide wire", () => {
   })
 
   it("reads every guided permission from the one catalog", () => {
-    expect(PERMISSIONS).toEqual(["screen-recording", "accessibility", "microphone"])
+    expect(PERMISSIONS).toEqual([
+      "screen-recording",
+      "accessibility",
+      "microphone",
+      "messages",
+    ])
     expect(permissionEntry("screen-recording")).toMatchObject({
       takesEffect: "after-relaunch",
       name: "Screen & System Audio Recording",

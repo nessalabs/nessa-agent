@@ -100,6 +100,25 @@ it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its 
   expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
 })
 
+it("[LENT-013|test|turned-off] signs a plugin that only lends tools in again once its right is back", async () => {
+  host.granted = []
+  host.did.length = 0
+  const read = async () =>
+    ({
+      package: {},
+      review: { pluginId: "notes", digest: "d", tools: [{ everywhere: true }] },
+    }) as unknown as CheckedAppPackage
+  const issueCredential = vi.fn(
+    async () => ({ credential: "lent" }) as PluginsIssueCredentialResult,
+  )
+  const lends = { read, issueCredential }
+  expect(await replaceAppCredential(lends, "notes", () => "r")).toBe(true)
+  expect(issueCredential).toHaveBeenCalledWith("notes", "r", "d")
+  expect(host.did).toEqual([])
+  issueCredential.mockRejectedValueOnce(new Error("no gateway"))
+  expect(await replaceAppCredential(lends, "notes", () => "r")).toBe(false)
+})
+
 function runningPlugin() {
   host.kept.length = 0
   host.did.length = 0

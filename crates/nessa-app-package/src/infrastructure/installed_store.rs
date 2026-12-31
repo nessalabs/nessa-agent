@@ -17,7 +17,7 @@ use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 
 use crate::application::version_policy::TeamRules;
 use crate::{
-    parse_manifest, AppCommand, AppView, PackageError, PackageManifest, VerifiedPackage, MAX_FILES,
+    parse_manifest, InstalledApp, PackageError, PackageManifest, VerifiedPackage, MAX_FILES,
     MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 
@@ -514,65 +514,6 @@ pub enum StoreError {
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Database(error)
-    }
-}
-
-#[derive(Debug, Eq, PartialEq)]
-pub struct InstalledApp {
-    app_id: ExtensionAppId,
-    package_version: String,
-    digest: String,
-    source: Option<AppSource>,
-    views: Vec<AppView>,
-    commands: Vec<AppCommand>,
-    keeps_sessions: bool,
-    mounted_sidebar: bool,
-}
-
-impl InstalledApp {
-    pub fn app_id(&self) -> &ExtensionAppId {
-        &self.app_id
-    }
-
-    pub fn package_version(&self) -> &str {
-        &self.package_version
-    }
-
-    pub fn digest(&self) -> &str {
-        &self.digest
-    }
-
-    pub fn source(&self) -> Option<&AppSource> {
-        self.source.as_ref()
-    }
-
-    pub fn views(&self) -> &[AppView] {
-        &self.views
-    }
-
-    pub fn commands(&self) -> &[AppCommand] {
-        &self.commands
-    }
-
-    pub fn keeps_sessions(&self) -> bool {
-        self.keeps_sessions
-    }
-
-    pub fn mounted_sidebar(&self) -> bool {
-        self.mounted_sidebar
-    }
-
-    fn of(manifest: &PackageManifest, mounted_sidebar: bool) -> Self {
-        Self {
-            app_id: manifest.app_id().clone(),
-            package_version: manifest.package_version().to_owned(),
-            digest: manifest.digest(),
-            source: manifest.source().cloned(),
-            views: manifest.views().to_vec(),
-            commands: manifest.commands().to_vec(),
-            keeps_sessions: manifest.keeps_sessions(),
-            mounted_sidebar,
-        }
     }
 }
 

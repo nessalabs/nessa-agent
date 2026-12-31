@@ -151,6 +151,7 @@ import {
   Presentation,
   Sheet,
 } from "lucide-react"
+import { textMessages } from "./text-messages"
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
@@ -226,6 +227,7 @@ export const lucideIcons: DesktopIconFamily = {
   library: lucide(Library),
   studentWorkspace: lucide(GraduationCap),
   experiments: lucide(TestTubeDiagonal),
+  textMessages,
   folderAdd: lucide(FolderPlus),
   thinking: lucide(ChartNoAxesColumnIncreasing),
   fast: lucide(Zap),

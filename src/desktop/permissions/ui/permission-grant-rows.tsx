@@ -79,6 +79,7 @@ function GrantRows({
                     const round = ++reading.current
                     void grants
                       .open(permission)
+                      .then(({ status }) => status)
                       .catch(() => "unreadable" as const)
                       .then((next) => {
                         if (round === reading.current)

@@ -39,3 +39,26 @@ test("the server looks for the helper where its folder carries it", () => {
   const place = readFileSync("crates/nessa-messages-helper/src/place.rs", "utf8")
   assert.ok(place.includes(`"${MESSAGES_BUNDLE}/Contents/MacOS/${MESSAGES_EXECUTABLE}"`))
 })
+
+test("the Mac guide drags, asks and clears the helper that is packed", () => {
+  const macos = "src-tauri/src/permission_grant"
+  const read = (path) => readFileSync(path, "utf8")
+  assert.ok(
+    read(`${macos}/application/bundle.rs`).includes(
+      `"Contents/Resources/runtime/${MESSAGES_BUNDLE}"`,
+    ),
+  )
+  assert.ok(
+    read(`${macos}/infrastructure/macos/messages.rs`).includes(
+      `"Contents/MacOS/${MESSAGES_EXECUTABLE}"`,
+    ),
+  )
+  assert.ok(read(`${macos}/infrastructure/mod.rs`).includes('"{}.messages"'))
+  const { permissions } = JSON.parse(read("protocol/defaults/macos-permissions.json"))
+  const helpers = permissions.filter(({ probe }) => probe === "messages-helper")
+  assert.deepEqual(
+    helpers.map(({ holder }) => holder),
+    [MESSAGES_EXECUTABLE],
+  )
+  assert.equal(permissions.filter(({ holder }) => holder).length, helpers.length)
+})

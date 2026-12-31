@@ -14,7 +14,7 @@ pub fn told_lent_tools(command: &str, names: &[String]) -> Option<String> {
     };
     let command = in_a_shell(command);
     Some(format!(
-        "What stands beside this chat lends you tools: {}{more}. Use them with your shell tool, in this chat and not in a background task. `{command} tool` lists them, `{command} tool NAME` shows what one takes, and `{command} tool NAME JSON` uses it.",
+        "This chat lends you tools: {}{more}. Use them with your shell tool, in this chat and not in a background task. `{command} tool` lists them, `{command} tool NAME` shows what one takes, and `{command} tool NAME JSON` uses it.",
         shown.join(", ")
     ))
 }

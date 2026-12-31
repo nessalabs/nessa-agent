@@ -16,6 +16,19 @@ export function offeredPermissions(host: {
   return host.guideTrial ? PERMISSIONS : NEEDED_PERMISSIONS
 }
 
+const RIGHT_PERMISSIONS: ReadonlyMap<string, Permission> = new Map([
+  ["messages.read.everywhere", "messages"],
+])
+
+export function permissionsForRights(rights: readonly string[]): readonly Permission[] {
+  const needed = rights.flatMap((right) => RIGHT_PERMISSIONS.get(right) ?? [])
+  return [...new Set(needed)]
+}
+
+export function permissionHolder(permission: Permission, app: string): string {
+  return permissionEntry(permission)?.holder ?? app
+}
+
 export function permissionName(permission: Permission): string {
   return permissionEntry(permission)?.name ?? permission
 }

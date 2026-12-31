@@ -3,6 +3,7 @@ import type { ShownPlace } from "../../workspace/model/app-view"
 import {
   pickAskOf,
   type AppPick,
+  type PickedAccess,
   type PickedAccount,
   type PickedFolder,
   type PickedModel,
@@ -46,7 +47,7 @@ export interface BridgePick {
 export type PickAnswer =
   | {
       readonly kind: "picked"
-      readonly picked: PickedFolder | PickedModel | PickedAccount | null
+      readonly picked: PickedFolder | PickedModel | PickedAccount | PickedAccess | null
     }
   | { readonly kind: "refused"; readonly code: "unavailable" }
 

@@ -137,7 +137,10 @@ export function gatewayHost({
       case "permission_grant_open":
         window.__fakeHostAccess.asked.push(args.permission)
         window.__fakeHostGuide(args.permission, "waiting")
-        return accessNow()[args.permission] ?? "not-applicable"
+        return {
+          status: accessNow()[args.permission] ?? "not-applicable",
+          attempt: guideShown.attempt,
+        }
       case "permission_guide_view":
         return { revision: guideRevision, view: guideShown }
       case "restart_nessa":

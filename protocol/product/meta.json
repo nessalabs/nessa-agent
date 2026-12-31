@@ -297,6 +297,10 @@
         "how": "plugin page",
         "file": "packages/nessa-client/examples/student-workspace/app/host.ts"
       },
+      "imessage": {
+        "how": "plugin page",
+        "file": "packages/nessa-client/examples/imessage/app/desk.ts"
+      },
       "workflows": {
         "how": "plugin page",
         "file": "packages/nessa-client/examples/workflows/app/desk.ts"

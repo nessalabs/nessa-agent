@@ -2,12 +2,12 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, Opened,
+    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Permission, Point,
-    TakesEffect,
+    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder, Permission,
+    Point, TakesEffect,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
@@ -95,11 +95,11 @@ impl GrantSession {
         self.lock().guide
     }
 
-    pub(crate) fn open(&self, permission: Permission) -> GrantStatus {
+    pub(crate) fn open(&self, permission: Permission) -> Opened {
         let request = self.request();
         let status = self.status(permission);
         if status == GrantStatus::NotApplicable {
-            return status;
+            return Opened::unguided(status);
         }
         if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
             tracing::info!(
@@ -115,15 +115,18 @@ impl GrantSession {
             self.clear_ended.notify_all();
         }
         if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Prompt {
-            return self.prompt(permission, request);
+            return Opened::unguided(self.prompt(permission, request));
         }
         let event = Event::Open {
             permission,
             already_granted: status == GrantStatus::Granted,
             screen: self.settings.home_screen(),
         };
-        self.dispatch_for(request, event);
-        status
+        let shown = self.dispatch_for(request, event);
+        Opened {
+            status,
+            attempt: shown.and_then(|shown| shown.view).map(|view| view.attempt),
+        }
     }
 
     fn request(&self) -> u64 {
@@ -146,7 +149,7 @@ impl GrantSession {
     }
 
     fn prompt(&self, permission: Permission, request: u64) -> GrantStatus {
-        if !self.dispatch_for(request, Event::Close) {
+        if self.dispatch_for(request, Event::Close).is_none() {
             return self.probe.status(permission);
         }
         match self.records.prompt(permission) {
@@ -176,17 +179,24 @@ impl GrantSession {
         self.dispatch_for(request, Event::Close);
     }
 
+    pub(crate) fn close_attempt(&self, attempt: u64) {
+        let shown = self.lock();
+        if shown.view.view.is_some_and(|view| view.attempt == attempt) {
+            self.apply(shown, Event::Close);
+        }
+    }
+
     pub(crate) fn drag(
         &self,
         drag: &dyn GuideDrag,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
-        let attempt = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
+        let (attempt, holder) = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
         let listener = SessionDrag {
             session: self.me.clone(),
             attempt,
         };
-        drag.start(Box::new(listener), picture)
+        drag.start(holder, Box::new(listener), picture)
             .inspect_err(|failure| {
                 self.drag_ended(attempt, None);
                 if *failure == DragFailure::EarlierDragUnfinished {
@@ -228,18 +238,18 @@ impl GrantSession {
         }
     }
 
-    pub(crate) fn begin_drag(&self) -> Option<Attempt> {
+    fn begin_drag(&self) -> Option<(Attempt, Holder)> {
         let shown = self.lock();
-        let attempt = match shown.guide.guide() {
+        let (attempt, holder) = match shown.guide.guide() {
             Guide::Guiding(guiding)
                 if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
             {
-                guiding.attempt
+                (guiding.attempt, guiding.permission.holder())
             }
             Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => return None,
         };
         self.apply(shown, Event::DragBegan { attempt });
-        Some(attempt)
+        Some((attempt, holder))
     }
 
     pub(crate) fn drag_moved(&self, attempt: Attempt, at: Point) {
@@ -269,7 +279,7 @@ impl GrantSession {
         if self.reports_settings(attempt, window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
-        let status = self.probe.status(permission);
+        let status = self.probe.watched(permission);
         if status == GrantStatus::NotApplicable {
             tracing::info!(
                 target: "nessa.permission_grant",
@@ -336,17 +346,13 @@ impl GrantSession {
         self.apply(shown, event);
     }
 
-    fn dispatch_for(&self, request: u64, event: Event) -> bool {
+    fn dispatch_for(&self, request: u64, event: Event) -> Option<ShownView> {
         let shown = self.lock();
-        let is_latest = shown.request == request;
-        if is_latest {
-            self.apply(shown, event);
-        }
-        is_latest
+        (shown.request == request).then(|| self.apply(shown, event))
     }
 
-    fn apply(&self, mut shown: std::sync::MutexGuard<'_, Shown>, event: Event) {
-        let effects = {
+    fn apply(&self, mut shown: std::sync::MutexGuard<'_, Shown>, event: Event) -> ShownView {
+        let (now, effects) = {
             let (guide, effects) = shown.guide.apply(event);
             let next = view(guide.guide());
             shown.guide = guide;
@@ -362,12 +368,13 @@ impl GrantSession {
                 };
                 self.surface.show(shown.view);
             }
-            drop(shown);
-            effects
+            (shown.view, effects)
         };
+        drop(shown);
         for effect in effects {
             self.run(effect);
         }
+        now
     }
 
     fn run(&self, effect: Effect) {
@@ -415,733 +422,5 @@ impl DragListener for SessionDrag {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    use super::GrantSession;
-    use crate::permission_grant::application::ports::{
-        DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
-        PermissionProbe, Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
-        SystemSettings,
-    };
-    use nessa_permission_grant_core::{
-        samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
-    };
-
-    struct FakeProbe(Mutex<GrantStatus>);
-
-    impl PermissionProbe for FakeProbe {
-        fn status(&self, _: Permission) -> GrantStatus {
-            *self.0.lock().unwrap()
-        }
-    }
-
-    struct FakeSettings {
-        opened: Mutex<Vec<Permission>>,
-        window: Mutex<Option<SettingsWindow>>,
-        refuse: AtomicBool,
-        quits: AtomicUsize,
-    }
-
-    #[derive(Default)]
-    struct FakePointer(AtomicBool);
-
-    impl Pointer for FakePointer {
-        fn is_pressed(&self) -> bool {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
-
-    impl SystemSettings for FakeSettings {
-        fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
-            if self.refuse.load(Ordering::SeqCst) {
-                return Err(SettingsFailure::Refused);
-            }
-            self.opened.lock().unwrap().push(permission);
-            Ok(())
-        }
-
-        fn quit(&self) {
-            self.quits.fetch_add(1, Ordering::SeqCst);
-        }
-
-        fn window(&self) -> Option<SettingsWindow> {
-            *self.window.lock().unwrap()
-        }
-
-        fn home_screen(&self) -> Rect {
-            Rect::new(0.0, 25.0, 1512.0, 920.0)
-        }
-    }
-
-    struct FakeRecords {
-        forgotten: Mutex<Vec<Permission>>,
-        prompted: Mutex<Vec<Permission>>,
-        answer: Mutex<Prompted>,
-        probe: Arc<FakeProbe>,
-        meanwhile: Mutex<Option<Once>>,
-    }
-
-    impl FakeRecords {
-        fn wait(&self) {
-            let meanwhile = self.meanwhile.lock().unwrap().take();
-            if let Some(meanwhile) = meanwhile {
-                meanwhile();
-            }
-        }
-    }
-
-    impl SystemRecords for FakeRecords {
-        fn forget(&self, permission: Permission) {
-            self.forgotten.lock().unwrap().push(permission);
-            self.wait();
-        }
-
-        fn prompt(&self, permission: Permission) -> Prompted {
-            self.prompted.lock().unwrap().push(permission);
-            self.wait();
-            let answer = *self.answer.lock().unwrap();
-            if answer == Prompted::Allowed {
-                *self.probe.0.lock().unwrap() = GrantStatus::Granted;
-            }
-            answer
-        }
-    }
-
-    #[derive(Default)]
-    struct FakeSurface(Mutex<Vec<ShownView>>);
-
-    impl GuideSurface for FakeSurface {
-        fn show(&self, shown: ShownView) {
-            self.0.lock().unwrap().push(shown);
-        }
-    }
-
-    type Task = Box<dyn Fn() -> bool + Send + Sync>;
-    type Once = Box<dyn FnOnce() + Send>;
-
-    #[derive(Default)]
-    struct ManualScheduler {
-        repeating: Mutex<Vec<Task>>,
-        later: Mutex<Vec<Once>>,
-        scheduled: AtomicUsize,
-    }
-
-    impl Scheduler for ManualScheduler {
-        fn every(&self, _: Duration, task: Task) {
-            self.scheduled.fetch_add(1, Ordering::SeqCst);
-            self.repeating.lock().unwrap().push(task);
-        }
-
-        fn after(&self, _: Duration, task: Once) {
-            self.later.lock().unwrap().push(task);
-        }
-    }
-
-    impl ManualScheduler {
-        fn tick(&self) -> Vec<bool> {
-            let tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
-            let results: Vec<bool> = tasks.iter().map(|task| task()).collect();
-            let kept = tasks
-                .into_iter()
-                .zip(results.iter())
-                .filter(|(_, keep)| **keep)
-                .map(|(task, _)| task);
-            self.repeating.lock().unwrap().extend(kept);
-            results
-        }
-
-        fn settle(&self) {
-            let tasks = std::mem::take(&mut *self.later.lock().unwrap());
-            for task in tasks {
-                task();
-            }
-        }
-    }
-
-    struct World {
-        probe: Arc<FakeProbe>,
-        settings: Arc<FakeSettings>,
-        pointer: Arc<FakePointer>,
-        records: Arc<FakeRecords>,
-        surface: Arc<FakeSurface>,
-        scheduler: Arc<ManualScheduler>,
-        session: Arc<GrantSession>,
-    }
-
-    fn world(status: GrantStatus) -> World {
-        let probe = Arc::new(FakeProbe(Mutex::new(status)));
-        let settings = Arc::new(FakeSettings {
-            opened: Mutex::new(Vec::new()),
-            window: Mutex::new(None),
-            refuse: AtomicBool::new(false),
-            quits: AtomicUsize::new(0),
-        });
-        let pointer = Arc::new(FakePointer::default());
-        let records = Arc::new(FakeRecords {
-            forgotten: Mutex::new(Vec::new()),
-            prompted: Mutex::new(Vec::new()),
-            answer: Mutex::new(Prompted::Refused),
-            probe: probe.clone(),
-            meanwhile: Mutex::new(None),
-        });
-        let surface = Arc::new(FakeSurface::default());
-        let scheduler = Arc::new(ManualScheduler::default());
-        let session = GrantSession::new(
-            probe.clone(),
-            settings.clone(),
-            pointer.clone(),
-            records.clone(),
-            surface.clone(),
-            scheduler.clone(),
-        );
-        World {
-            probe,
-            settings,
-            pointer,
-            records,
-            surface,
-            scheduler,
-            session,
-        }
-    }
-
-    fn last(world: &World) -> Option<GuideView> {
-        world
-            .surface
-            .0
-            .lock()
-            .unwrap()
-            .last()
-            .and_then(|shown| shown.view)
-    }
-
-    const WINDOW: SettingsWindow = SettingsWindow {
-        frame: Rect {
-            x: 300.0,
-            y: 100.0,
-            width: 715.0,
-            height: 600.0,
-        },
-        screen: Some(Rect {
-            x: 0.0,
-            y: 25.0,
-            width: 1512.0,
-            height: 920.0,
-        }),
-    };
-
-    #[test]
-    fn spec_permgrant_006_off_macos_opening_does_nothing() {
-        let world = world(GrantStatus::NotApplicable);
-        assert_eq!(
-            world.session.open(samples::SCREEN_RECORDING),
-            GrantStatus::NotApplicable
-        );
-        assert!(world.settings.opened.lock().unwrap().is_empty());
-        assert!(world.surface.0.lock().unwrap().is_empty());
-        assert_eq!(world.session.guide().guide(), Guide::Closed);
-    }
-
-    #[test]
-    fn spec_permgrant_008_allowing_clears_an_entry_macos_no_longer_honours() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(
-            *world.records.forgotten.lock().unwrap(),
-            vec![samples::ACCESSIBILITY]
-        );
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-    }
-
-    #[test]
-    fn spec_permgrant_008_an_entry_is_cleared_once_in_a_run_and_never_when_it_works() {
-        let granted = world(GrantStatus::Granted);
-        granted.session.open(samples::ACCESSIBILITY);
-        assert!(granted.records.forgotten.lock().unwrap().is_empty());
-
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::SCREEN_RECORDING);
-        world.session.open(samples::SCREEN_RECORDING);
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(
-            *world.records.forgotten.lock().unwrap(),
-            vec![samples::SCREEN_RECORDING, samples::ACCESSIBILITY]
-        );
-    }
-
-    fn meanwhile(world: &World, act: impl FnOnce(&GrantSession) + Send + 'static) {
-        let session = world.session.clone();
-        *world.records.meanwhile.lock().unwrap() = Some(Box::new(move || act(&session)));
-    }
-
-    #[test]
-    fn spec_permgrant_011_a_newer_request_wins_over_one_still_clearing() {
-        for older in [samples::SCREEN_RECORDING, samples::MICROPHONE] {
-            let world = world(GrantStatus::NotGranted);
-            meanwhile(&world, |session| {
-                session.open(samples::ACCESSIBILITY);
-            });
-            world.session.open(older);
-            assert_eq!(last(&world).unwrap().permission, samples::ACCESSIBILITY);
-            assert_eq!(
-                *world.settings.opened.lock().unwrap(),
-                vec![samples::ACCESSIBILITY]
-            );
-            assert!(world.records.prompted.lock().unwrap().is_empty());
-        }
-    }
-
-    #[test]
-    fn spec_permgrant_011_closing_ends_a_request_still_clearing() {
-        let world = world(GrantStatus::NotGranted);
-        meanwhile(&world, GrantSession::close);
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(world.session.guide().guide(), Guide::Closed);
-        assert!(world.settings.opened.lock().unwrap().is_empty());
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-    }
-
-    #[test]
-    fn spec_permgrant_011_a_repeated_request_waits_for_the_clearing_it_overlaps() {
-        let world = world(GrantStatus::NotGranted);
-        let (again, repeated) = std::sync::mpsc::channel();
-        let settings = world.settings.clone();
-        let session = world.session.clone();
-        meanwhile(&world, move |_| {
-            again
-                .send(std::thread::spawn(move || {
-                    session.open(samples::ACCESSIBILITY)
-                }))
-                .unwrap();
-            std::thread::sleep(Duration::from_millis(50));
-            assert!(settings.opened.lock().unwrap().is_empty());
-        });
-        world.session.open(samples::ACCESSIBILITY);
-        repeated.recv().unwrap().join().unwrap();
-        assert_eq!(
-            *world.settings.opened.lock().unwrap(),
-            vec![samples::ACCESSIBILITY]
-        );
-        assert_eq!(world.records.forgotten.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn spec_permgrant_011_a_newer_request_wins_over_one_still_prompting() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::MICROPHONE);
-        *world.records.answer.lock().unwrap() = Prompted::NotAsked;
-        meanwhile(&world, |session| {
-            session.open(samples::ACCESSIBILITY);
-        });
-        world.session.open(samples::MICROPHONE);
-        assert_eq!(
-            *world.settings.opened.lock().unwrap(),
-            vec![samples::ACCESSIBILITY]
-        );
-    }
-
-    #[test]
-    fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        world.pointer.0.store(true, Ordering::SeqCst);
-        let attempt = world.session.begin_drag().unwrap();
-        let over_list = Point { x: 700.0, y: 400.0 };
-        world.session.drag_moved(attempt, over_list);
-        for _ in 0..super::LET_GO_AFTER_LOOKS * 2 {
-            world.scheduler.tick();
-        }
-        assert_eq!(last(&world).unwrap().target, Target::Hot);
-        world.pointer.0.store(false, Ordering::SeqCst);
-        for _ in 1..super::LET_GO_AFTER_LOOKS {
-            world.scheduler.tick();
-        }
-        assert_eq!(last(&world).unwrap().target, Target::Hot);
-        world.scheduler.tick();
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-        assert_eq!(last(&world).unwrap().target, Target::Hidden);
-        world.session.drag_ended(attempt, Some(over_list));
-        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
-    }
-
-    struct UnfinishedDrag;
-
-    impl GuideDrag for UnfinishedDrag {
-        fn start(
-            &self,
-            _: Box<dyn DragListener>,
-            _: Option<&DragPicture>,
-        ) -> Result<(), DragFailure> {
-            Err(DragFailure::EarlierDragUnfinished)
-        }
-    }
-
-    #[test]
-    fn spec_permgrant_012_a_drag_the_last_one_blocks_opens_settings_afresh() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        let quits = world.settings.quits.load(Ordering::SeqCst);
-        assert_eq!(
-            world.session.drag(&UnfinishedDrag, None),
-            Err(DragFailure::EarlierDragUnfinished)
-        );
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-        assert_eq!(world.session.begin_drag(), None);
-        world.scheduler.settle();
-        assert!(world.session.begin_drag().is_some());
-        assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits + 1);
-        assert_eq!(
-            *world.settings.opened.lock().unwrap(),
-            vec![samples::ACCESSIBILITY; 2]
-        );
-    }
-
-    #[test]
-    fn spec_permgrant_012_a_drop_reported_late_keeps_settings_open() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        let Guide::Guiding(super::Guiding { attempt, .. }) = world.session.guide().guide() else {
-            panic!("the guide is open");
-        };
-        let quits = world.settings.quits.load(Ordering::SeqCst);
-        let _ = world.session.drag(&UnfinishedDrag, None);
-        world
-            .session
-            .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
-        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
-        world.scheduler.settle();
-        assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits);
-    }
-
-    #[test]
-    fn spec_permgrant_013_the_guide_closes_when_nothing_can_be_allowed_here() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.probe.0.lock().unwrap() = GrantStatus::NotApplicable;
-        world.scheduler.tick();
-        assert_eq!(last(&world), None);
-    }
-
-    #[test]
-    fn spec_permgrant_008_settings_is_closed_before_an_entry_is_cleared() {
-        let world = world(GrantStatus::NotGranted);
-        let settings = world.settings.clone();
-        meanwhile(&world, move |_| {
-            assert_eq!(settings.quits.load(Ordering::SeqCst), 1);
-            assert!(settings.opened.lock().unwrap().is_empty());
-        });
-        world.session.open(samples::SCREEN_RECORDING);
-        world.session.open(samples::SCREEN_RECORDING);
-        assert_eq!(world.settings.quits.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn spec_permgrant_010_what_counts_after_reopening_says_so_once_added() {
-        for (permission, expected) in [
-            (samples::SCREEN_RECORDING, GrantStatus::AfterReopening),
-            (samples::ACCESSIBILITY, GrantStatus::NotGranted),
-        ] {
-            let world = world(GrantStatus::NotGranted);
-            world.session.open(permission);
-            assert_eq!(world.session.status(permission), GrantStatus::NotGranted);
-            *world.settings.window.lock().unwrap() = Some(WINDOW);
-            world.scheduler.tick();
-            let attempt = world.session.begin_drag().unwrap();
-            world
-                .session
-                .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
-            assert_eq!(world.session.status(permission), expected);
-            *world.probe.0.lock().unwrap() = GrantStatus::Granted;
-            assert_eq!(world.session.status(permission), GrantStatus::Granted);
-        }
-    }
-
-    #[test]
-    fn spec_permgrant_009_a_prompted_permission_asks_without_a_guide() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        world.settings.opened.lock().unwrap().clear();
-        assert_eq!(
-            world.session.open(samples::MICROPHONE),
-            GrantStatus::NotGranted
-        );
-        assert_eq!(world.session.guide().guide(), Guide::Closed);
-        assert!(world.settings.opened.lock().unwrap().is_empty());
-        *world.records.answer.lock().unwrap() = Prompted::Allowed;
-        assert_eq!(
-            world.session.open(samples::MICROPHONE),
-            GrantStatus::Granted
-        );
-        assert_eq!(world.records.prompted.lock().unwrap().len(), 2);
-        assert_eq!(world.settings.quits.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn spec_permgrant_009_a_prompt_macos_will_not_show_opens_the_list() {
-        let world = world(GrantStatus::NotGranted);
-        *world.records.answer.lock().unwrap() = Prompted::NotAsked;
-        assert_eq!(
-            world.session.open(samples::MICROPHONE),
-            GrantStatus::NotGranted
-        );
-        assert_eq!(
-            *world.settings.opened.lock().unwrap(),
-            vec![samples::MICROPHONE]
-        );
-    }
-
-    #[test]
-    fn spec_permgrant_003_open_shows_the_card_and_opens_the_list() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::SCREEN_RECORDING);
-        assert_eq!(
-            *world.settings.opened.lock().unwrap(),
-            vec![samples::SCREEN_RECORDING]
-        );
-        let shown = last(&world).unwrap();
-        assert_eq!(shown.stage, Stage::Waiting);
-        assert_eq!(shown.target, Target::Hidden);
-        assert!(shown.card.is_some());
-    }
-
-    #[test]
-    fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        let attempt = world.session.begin_drag().unwrap();
-        world.session.drag_ended(attempt, None);
-        world.session.close();
-        let shown = world.surface.0.lock().unwrap().clone();
-        assert!(shown.len() >= 4);
-        assert!(shown
-            .windows(2)
-            .all(|pair| pair[1].revision > pair[0].revision));
-        assert_eq!(world.session.view(), *shown.last().unwrap());
-        let older = shown[shown.len() - 2];
-        assert!(!older.newer_than(shown.last().unwrap().revision));
-        assert!(shown.last().unwrap().newer_than(older.revision));
-    }
-
-    #[test]
-    fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        let old = world.session.begin_drag().unwrap();
-        world.session.drag_ended(old, None);
-        world.session.open(samples::SCREEN_RECORDING);
-        for _ in 0..super::LOST_AFTER_MISSES {
-            assert!(!world.session.reports_settings(old, true));
-        }
-        let current = world.session.begin_drag().unwrap();
-        assert_ne!(current, old);
-        assert!(!world.session.reports_settings(current, true));
-    }
-
-    #[test]
-    fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
-        let world = world(GrantStatus::NotGranted);
-        world.pointer.0.store(true, Ordering::SeqCst);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        let beside = last(&world).unwrap().card;
-        let attempt = world.session.begin_drag().unwrap();
-        world
-            .session
-            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
-        *world.settings.window.lock().unwrap() = None;
-        for _ in 1..super::LOST_AFTER_MISSES {
-            world.scheduler.tick();
-        }
-        let held = last(&world).unwrap();
-        assert_eq!(held.card, beside);
-        assert_eq!(held.target, Target::Hot);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        *world.settings.window.lock().unwrap() = None;
-        for _ in 1..super::LOST_AFTER_MISSES {
-            world.scheduler.tick();
-        }
-        assert_eq!(last(&world).unwrap().target, Target::Hot);
-        world.scheduler.tick();
-        let lost = last(&world).unwrap();
-        assert_ne!(lost.card, beside);
-        assert_eq!(lost.target, Target::Hidden);
-    }
-
-    #[test]
-    fn spec_permgrant_003_dragging_over_the_list_lights_the_target() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        let attempt = world.session.begin_drag().unwrap();
-        assert_eq!(last(&world).unwrap().target, Target::Ready);
-        world
-            .session
-            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
-        let hot = last(&world).unwrap();
-        assert_eq!(hot.target, Target::Hot);
-        assert!(hot.target_area.is_some());
-        assert_eq!(world.session.begin_drag(), None);
-    }
-
-    #[test]
-    fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.probe.0.lock().unwrap() = GrantStatus::Granted;
-        assert_eq!(world.scheduler.tick(), vec![true]);
-        assert_eq!(last(&world).unwrap().stage, Stage::Granted);
-        assert_eq!(world.scheduler.tick(), vec![false]);
-        world.scheduler.settle();
-        assert_eq!(
-            world
-                .surface
-                .0
-                .lock()
-                .unwrap()
-                .last()
-                .map(|shown| shown.view),
-            Some(None)
-        );
-    }
-
-    #[test]
-    fn spec_permgrant_004_a_failed_open_still_guides() {
-        let world = world(GrantStatus::NotGranted);
-        world.settings.refuse.store(true, Ordering::SeqCst);
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-    }
-
-    #[test]
-    fn an_unchanged_view_is_not_shown_again() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        let before = world.surface.0.lock().unwrap().len();
-        world.scheduler.tick();
-        world.scheduler.tick();
-        assert_eq!(world.surface.0.lock().unwrap().len(), before);
-    }
-
-    #[test]
-    fn reopening_stops_the_old_watch() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        world.session.open(samples::SCREEN_RECORDING);
-        assert_eq!(world.scheduler.scheduled.load(Ordering::SeqCst), 2);
-        assert_eq!(world.scheduler.tick(), vec![false, true]);
-    }
-
-    #[test]
-    fn closing_hides_and_stops_watching() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        world.session.close();
-        assert_eq!(
-            world
-                .surface
-                .0
-                .lock()
-                .unwrap()
-                .last()
-                .map(|shown| shown.view),
-            Some(None)
-        );
-        assert_eq!(world.scheduler.tick(), vec![false]);
-    }
-
-    struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
-
-    impl GuideDrag for HeldDrag {
-        fn start(
-            &self,
-            listener: Box<dyn DragListener>,
-            _: Option<&DragPicture>,
-        ) -> Result<(), DragFailure> {
-            *self.0.lock().unwrap() = Some(listener);
-            Ok(())
-        }
-    }
-
-    struct RefusedDrag;
-
-    impl GuideDrag for RefusedDrag {
-        fn start(
-            &self,
-            _: Box<dyn DragListener>,
-            _: Option<&DragPicture>,
-        ) -> Result<(), DragFailure> {
-            Err(DragFailure::NoAppBundle)
-        }
-    }
-
-    #[test]
-    fn spec_permgrant_003_a_native_drag_reports_into_its_own_attempt() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        *world.settings.window.lock().unwrap() = Some(WINDOW);
-        world.scheduler.tick();
-        let held = HeldDrag(Mutex::new(None));
-        world.session.drag(&held, None).unwrap();
-        let listener = held.0.lock().unwrap().take().unwrap();
-        listener.moved(Point { x: 700.0, y: 400.0 });
-        assert_eq!(last(&world).unwrap().target, Target::Hot);
-        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
-        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
-    }
-
-    #[test]
-    fn spec_permgrant_003_a_drag_from_a_closed_guide_lands_nowhere() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        let held = HeldDrag(Mutex::new(None));
-        world.session.drag(&held, None).unwrap();
-        let listener = held.0.lock().unwrap().take().unwrap();
-        world.session.open(samples::SCREEN_RECORDING);
-        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-    }
-
-    #[test]
-    fn spec_permgrant_003_a_drag_that_cannot_start_returns_the_hand() {
-        let world = world(GrantStatus::NotGranted);
-        world.session.open(samples::ACCESSIBILITY);
-        assert_eq!(
-            world.session.drag(&RefusedDrag, None),
-            Err(DragFailure::NoAppBundle)
-        );
-        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
-        assert!(world.session.begin_drag().is_some());
-    }
-
-    #[test]
-    fn a_drag_with_no_guide_is_refused() {
-        let world = world(GrantStatus::NotGranted);
-        assert_eq!(
-            world.session.drag(&RefusedDrag, None),
-            Err(DragFailure::NotGuiding)
-        );
-    }
-
-    #[test]
-    fn spec_permgrant_003_a_drag_picture_must_fit_its_grab() {
-        let grab = Point { x: 20.0, y: 22.0 };
-        assert!(DragPicture::new(vec![1], 118.0, 44.0, grab).is_some());
-        assert!(DragPicture::new(vec![1], 118.0, 44.0, Point { x: 200.0, y: 22.0 }).is_none());
-        assert!(DragPicture::new(vec![1], 4000.0, 44.0, grab).is_none());
-        assert!(DragPicture::new(Vec::new(), 118.0, 44.0, grab).is_none());
-        assert!(DragPicture::new(vec![0; 600 * 1024], 118.0, 44.0, grab).is_none());
-    }
-}
+#[path = "../../../tests/permission_grant/session.rs"]
+mod tests;

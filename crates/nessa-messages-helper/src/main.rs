@@ -2,10 +2,13 @@
 
 use std::{env, io, path::PathBuf, process::ExitCode};
 
+use nessa_messages::{Library, Missing};
 use nessa_messages_apple::OnThisMac;
 
 #[cfg(target_os = "macos")]
 mod mac;
+
+const MAY_READ: &str = "--may-read";
 
 fn main() -> ExitCode {
     #[cfg(target_os = "macos")]
@@ -17,6 +20,12 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let library = OnThisMac::new(home);
+    if env::args_os().nth(1).is_some_and(|asked| asked == MAY_READ) {
+        return match library.missing() {
+            Ok(missing) if missing != Some(Missing::FullDiskAccess) => ExitCode::SUCCESS,
+            _ => ExitCode::FAILURE,
+        };
+    }
     match nessa_messages_helper::answer(&library, io::stdin(), io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {

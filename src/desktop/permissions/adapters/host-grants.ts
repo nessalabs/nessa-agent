@@ -1,4 +1,5 @@
 import {
+  closePermissionGrant,
   onPermissionGuideView,
   openPermissionGrant,
   permissionGrantStatus,
@@ -8,5 +9,6 @@ import type { GrantPort } from "../model/grant-port"
 export const hostGrants: GrantPort = {
   status: permissionGrantStatus,
   open: openPermissionGrant,
+  close: closePermissionGrant,
   onView: onPermissionGuideView,
 }

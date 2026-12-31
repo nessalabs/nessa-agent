@@ -78,6 +78,12 @@ export interface PagePickedAccount {
   readonly service: PageAccountService
 }
 
+export type PageAccess = "messages"
+
+export interface PagePickedAccess {
+  readonly to: PageAccess
+}
+
 export type PagePick =
   | {
       readonly kind: "folder"
@@ -93,11 +99,16 @@ export type PagePick =
       readonly kind: "account"
       readonly service: PageAccountService
     }
+  | {
+      readonly kind: "access"
+      readonly to: PageAccess
+    }
 
 export interface PagePicked {
   readonly folder: PagePickedFolder
   readonly model: PagePickedModel
   readonly account: PagePickedAccount
+  readonly access: PagePickedAccess
 }
 
 export type PageTheme = "light" | "dark"

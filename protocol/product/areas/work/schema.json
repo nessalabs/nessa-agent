@@ -1618,7 +1618,7 @@
     "PluginTool": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Something an app lends to the agent of a chat its view stands beside.",
+      "description": "Something an app lends to agents.",
       "properties": {
         "name": {
           "type": "string",
@@ -1633,9 +1633,13 @@
           "minLength": 1,
           "maxLength": 400,
           "description": "What the tool does, as the app says it to the person and the agent."
+        },
+        "everywhere": {
+          "type": "boolean",
+          "description": "Whether it is lent to every chat of the person, or only to a chat the app's view stands beside."
         }
       },
-      "required": ["name", "description"]
+      "required": ["name", "description", "everywhere"]
     },
     "PluginReview": {
       "type": "object",
@@ -1724,8 +1728,8 @@
           "items": {
             "$ref": "#/$defs/PluginTool"
           },
-          "maxItems": 64,
-          "description": "What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none."
+          "maxItems": 80,
+          "description": "What agents can use, each a call the app makes with its own rights. Empty for an app that lends none."
         }
       },
       "required": [

@@ -1,10 +1,10 @@
 use super::state::{GuestRoutes, ProductRouteState};
 use super::visitor::VisitorRuntime;
+use crate::conversation::application::LendsSteady;
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::{
     adapters::guest_roster::GuestSlot,
     application::{
-        owner_moves::OwnersSteady,
         ports::{AccessError, AccessRefusal},
         session::{
             AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession,
@@ -45,7 +45,7 @@ pub(super) struct AgentsUse {
 }
 
 pub(super) type MayGoOn =
-    Pin<Box<dyn Future<Output = Result<Option<OwnersSteady>, &'static str>> + Send>>;
+    Pin<Box<dyn Future<Output = Result<Option<LendsSteady>, &'static str>> + Send>>;
 
 impl SocketJournal {
     pub(super) fn guest(
@@ -112,7 +112,7 @@ impl SocketJournal {
         self.asked_by.is_some()
     }
 
-    pub(super) async fn may_go_on(&self) -> Result<Option<OwnersSteady>, &'static str> {
+    pub(super) async fn may_go_on(&self) -> Result<Option<LendsSteady>, &'static str> {
         match &self.asked_by {
             Some(used) => (used.may_go_on)().await,
             None => Ok(None),

@@ -54,9 +54,10 @@ function mac(missing: readonly Permission[], returns = false) {
     status: vi.fn(
       async (permission: Permission) => statuses.get(permission) ?? "unreadable",
     ),
-    open: vi.fn(
-      async (permission: Permission) => statuses.get(permission) ?? "unreadable",
-    ),
+    open: vi.fn(async (permission: Permission) => ({
+      status: statuses.get(permission) ?? "unreadable",
+      attempt: null,
+    })),
     onView: vi.fn(async (handler: (view: GuideView | null) => void) => {
       tell = handler
       return () => {}

@@ -1194,7 +1194,8 @@
       "area": "machines",
       "client": "messages.getAccess",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
     },
     "messages.findPeople": {
       "area": "machines",
@@ -1206,13 +1207,15 @@
       "area": "machines",
       "client": "messages.listTalks",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
     },
     "messages.list": {
       "area": "machines",
       "client": "messages.list",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
     }
   },
   "events": {

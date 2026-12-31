@@ -1,5 +1,5 @@
 {
-  "note": "macOS permissions Nessa can help a person allow. Adding one is one entry: allowedBy is dragging (into a System Settings privacy list) or prompt (macOS asks by itself), settingsPane is the anchor after com.apple.preference.security?, takesEffect is immediately or after-relaunch, probe names a native check the host knows (screen-capture, accessibility, microphone), name is the list's title in System Settings, granted is the sentence shown once it is allowed.",
+  "note": "macOS permissions Nessa can help a person allow. Adding one is one entry: allowedBy is dragging (into a System Settings privacy list) or prompt (macOS asks by itself), settingsPane is the anchor after com.apple.preference.security?, takesEffect is immediately or after-relaunch, probe names a native check the host knows (screen-capture, accessibility, microphone, messages-helper), name is the list's title in System Settings, granted is the sentence shown once it is allowed. holder is the app the person lets in when that is not Nessa itself.",
   "permissions": [
     {
       "id": "screen-recording",
@@ -27,6 +27,16 @@
       "probe": "microphone",
       "name": "Microphone",
       "granted": "Nessa can hear you"
+    },
+    {
+      "id": "messages",
+      "allowedBy": "dragging",
+      "settingsPane": "Privacy_AllFiles",
+      "takesEffect": "immediately",
+      "probe": "messages-helper",
+      "name": "Full Disk Access",
+      "holder": "Nessa Messages",
+      "granted": "Your agents can read your messages"
     }
   ]
 }

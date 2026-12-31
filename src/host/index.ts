@@ -43,6 +43,7 @@ export {
   readPermissionCatalog,
   TAKES_EFFECT,
   type DragFailure,
+  type GrantOpened,
   type GrantStatus,
   type GuideRect,
   type GuideDragPicture,

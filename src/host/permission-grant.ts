@@ -25,6 +25,7 @@ export interface PermissionEntry {
   readonly takesEffect: TakesEffect
   readonly name: string
   readonly granted: string
+  readonly holder?: string
 }
 
 export function readPermissionCatalog(
@@ -32,17 +33,18 @@ export function readPermissionCatalog(
 ): readonly PermissionEntry[] {
   const seen = new Set<string>()
   return entries.map((entry) => {
-    const { id, takesEffect, name, granted } = entry
+    const { id, takesEffect, name, granted, holder } = entry
     if (
       typeof id !== "string" ||
       seen.has(id) ||
       !oneOf(TAKES_EFFECT, takesEffect) ||
       typeof name !== "string" ||
-      typeof granted !== "string"
+      typeof granted !== "string" ||
+      (holder !== undefined && typeof holder !== "string")
     )
       throw new Error(`macos-permissions.json has a bad entry: ${String(id)}`)
     seen.add(id)
-    return { id, takesEffect, name, granted }
+    return { id, takesEffect, name, granted, ...(holder ? { holder } : {}) }
   })
 }
 
@@ -166,6 +168,19 @@ export function latestViews(
 
 export function parseGrantStatus(value: unknown): GrantStatus {
   return oneOf(GRANT_STATUSES, value) ? value : "unreadable"
+}
+
+export interface GrantOpened {
+  readonly status: GrantStatus
+  readonly attempt: number | null
+}
+
+export function parseGrantOpened(value: unknown): GrantOpened {
+  const { status, attempt } = (value ?? {}) as Record<string, unknown>
+  return {
+    status: parseGrantStatus(status),
+    attempt: Number.isSafeInteger(attempt) ? (attempt as number) : null,
+  }
 }
 
 export function parseDragFailure(value: unknown): DragFailure | null {

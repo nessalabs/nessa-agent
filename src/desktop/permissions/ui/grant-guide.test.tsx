@@ -73,6 +73,21 @@ describe("GuideCard", () => {
     expect(drags).toBe(1)
   })
 
+  it("[PERMGRANT-014|test|the-helper-is-named] carries the app the permission is for", () => {
+    act(() =>
+      root.render(
+        <GuideCard
+          app="Nessa"
+          view={view({ permission: "messages" })}
+          onDrag={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    expect(badgeOf(host).textContent).toBe("Nessa Messages")
+    expect(host.textContent).toContain("Drag Nessa Messages into the list above")
+  })
+
   it("empties the holder while dragging and settles the pill when it comes back", () => {
     const card = (stage: GuideView["stage"]) => (
       <GuideCard

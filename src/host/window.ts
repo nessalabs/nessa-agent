@@ -22,8 +22,10 @@ import {
 import {
   latestViews,
   parseDragFailure,
+  parseGrantOpened,
   parseGrantStatus,
   type DragFailure,
+  type GrantOpened,
   type GrantStatus,
   type GuideDragPicture,
   type GuideView,
@@ -1798,9 +1800,9 @@ export async function permissionGrantStatus(
   return parseGrantStatus(await invokeHost("permission_grant_status", { permission }))
 }
 
-export async function openPermissionGrant(permission: Permission): Promise<GrantStatus> {
-  if (!inTauri) return "not-applicable"
-  return parseGrantStatus(await invokeHost("permission_grant_open", { permission }))
+export async function openPermissionGrant(permission: Permission): Promise<GrantOpened> {
+  if (!inTauri) return { status: "not-applicable", attempt: null }
+  return parseGrantOpened(await invokeHost("permission_grant_open", { permission }))
 }
 
 export async function revealPanel(): Promise<void> {
@@ -1808,9 +1810,9 @@ export async function revealPanel(): Promise<void> {
   await invokeHost("reveal_panel")
 }
 
-export async function closePermissionGrant(): Promise<void> {
+export async function closePermissionGrant(attempt: number | null): Promise<void> {
   if (!inTauri) return
-  await invokeHost("permission_grant_close")
+  await invokeHost("permission_grant_close", { attempt })
 }
 
 export async function dragPermissionGuide(

@@ -13,11 +13,15 @@ mod wire;
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(any(target_os = "macos", test))]
+use nessa_permission_grant_core::Holder;
 use tauri::AppHandle;
 
 use crate::app_link::{nessa_bundle, Role};
 #[cfg(any(target_os = "macos", test))]
 use crate::app_link::{shared_identifier, PANEL_IDENTIFIER_SUFFIX};
+#[cfg(target_os = "macos")]
+use crate::permission_grant::application::bundle_of;
 #[cfg(any(target_os = "macos", test))]
 use crate::permission_grant::application::GrantStatus;
 use crate::permission_grant::application::{name_of, GrantSession, GuideDrag};
@@ -29,8 +33,17 @@ pub(crate) struct PermissionGrants {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn entries_it_clears(role: Role, is_bundled: bool, identifier: &str) -> Vec<String> {
+fn entries_it_clears(
+    holder: Holder,
+    role: Role,
+    is_bundled: bool,
+    identifier: &str,
+) -> Vec<String> {
     match role {
+        _ if holder == Holder::MessagesHelper => is_bundled
+            .then(|| format!("{}.messages", shared_identifier(identifier)))
+            .into_iter()
+            .collect(),
         Role::Panel if is_bundled => {
             let nessa = shared_identifier(identifier);
             vec![
@@ -62,15 +75,20 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>, role: Role) -
     let scheduler = Arc::new(scheduler::ThreadScheduler);
     #[cfg(target_os = "macos")]
     {
+        let messages = bundle
+            .as_deref()
+            .and_then(|nessa| bundle_of(Holder::MessagesHelper, nessa))
+            .map(macos::MessagesHelper::new);
+        let identifier = &app.config().identifier;
+        let clears = |holder| entries_it_clears(holder, role, bundle.is_some(), identifier);
         let session = GrantSession::new(
-            Arc::new(macos::SystemProbe::new(role)),
+            Arc::new(macos::SystemProbe::new(role, messages)),
             Arc::new(macos::Settings::new(app.clone())),
             Arc::new(macos::Mouse),
-            Arc::new(macos::Records::new(entries_it_clears(
-                role,
-                bundle.is_some(),
-                &app.config().identifier,
-            ))),
+            Arc::new(macos::Records::new(
+                clears(Holder::Nessa),
+                clears(Holder::MessagesHelper),
+            )),
             surface,
             scheduler,
         );
@@ -110,11 +128,28 @@ mod tests {
 
     #[test]
     fn spec_permgrant_013_only_the_panel_clears_the_entry_both_apps_share() {
+        let clears = |role, is_bundled, identifier| {
+            entries_it_clears(Holder::Nessa, role, is_bundled, identifier)
+        };
         assert_eq!(
-            entries_it_clears(Role::Panel, true, "so.nessa.app.panel"),
+            clears(Role::Panel, true, "so.nessa.app.panel"),
             ["so.nessa.app", "so.nessa.app.panel"]
         );
-        assert!(entries_it_clears(Role::Nessa, true, "so.nessa.app").is_empty());
-        assert!(entries_it_clears(Role::Panel, false, "so.nessa.app.panel").is_empty());
+        assert!(clears(Role::Nessa, true, "so.nessa.app").is_empty());
+        assert!(clears(Role::Panel, false, "so.nessa.app.panel").is_empty());
+    }
+
+    #[test]
+    fn spec_permgrant_014_either_app_clears_the_helpers_own_entry() {
+        let clears = |role, is_bundled, identifier| {
+            entries_it_clears(Holder::MessagesHelper, role, is_bundled, identifier)
+        };
+        for (role, identifier) in [
+            (Role::Panel, "so.nessa.app.panel"),
+            (Role::Nessa, "so.nessa.app"),
+        ] {
+            assert_eq!(clears(role, true, identifier), ["so.nessa.app.messages"]);
+            assert!(clears(role, false, identifier).is_empty());
+        }
     }
 }

@@ -38,6 +38,8 @@ struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     commands: Option<Vec<Object<Command>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<Object<Tool>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     assets: Vec<Object<Asset>>,
 }
@@ -236,6 +238,7 @@ fn scaffold(
         desktop: None,
         views: None,
         commands: None,
+        tools: None,
         source: None,
         assets: files
             .iter()
@@ -328,6 +331,9 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
                     })
                     .collect()
             }),
+            tools: input
+                .tools
+                .map(|tools| tools.into_iter().map(|Object(tool)| tool.into()).collect()),
             source: input.source,
             assets: declarations,
         },
