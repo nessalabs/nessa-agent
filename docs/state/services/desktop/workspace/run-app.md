@@ -59,8 +59,9 @@ stateDiagram-v2
 there. An older answer of the services can't open or fail it. While it waits or asks, a
 press does nothing, so nothing is started while the agent is asked to repair it. The same
 holds while the app is started or stopped from the list of services, which reads and acts
-through the same list as this button. `Asks` holds for every card of the chat, also one that was closed and
-opened again, because it is read from the chat's messages.
+through the same list as this button. Only this button is held: the person can still start
+the app from the list while the agent is asked. `Asks` holds for every card of the chat,
+also one that was closed and opened again, because it is read from the chat's messages.
 
 What went wrong is shown until a press, until something answers, or until the app is started
 again by anyone. A refused start is shown only while the app is as it was then.
@@ -76,7 +77,7 @@ In a browser, a page opens only for a press. After a wait the button says "Open 
 | --- | --- |
 | `OnePressOneThing` | A press opens one page or sends one message, never both. |
 | `AsksOnce` | No second message is sent while one is on its way. |
-| `NothingStartsMeanwhile` | A press starts nothing while a message is on its way. |
+| `NothingStartsMeanwhile` | A press starts nothing while a message is on its way, and does nothing while the list acts on the app. |
 | `WaitsForItsPress` | It waits only after a press, and only while its card is there. |
 | `KeepsOtherPages` | The app doesn't replace a page the person opened since the press. |
 | `AlwaysAWayOn` | Whatever became of the app, the button can be pressed, or it waits for something that ends. |
@@ -96,6 +97,7 @@ One that arrives puts the agent to work, and the card goes while it works.
 | Open the page again and again | `OnePressOneThing` |
 | Ask again while a message is on its way | `AsksOnce` |
 | Start an app while a message is on its way | `NothingStartsMeanwhile` |
+| Press while the list acts on the app | `NothingStartsMeanwhile` |
 | Go on waiting after the card went | `WaitsForItsPress` |
 | Open the app over a page opened meanwhile | `KeepsOtherPages` |
 | Offer nothing when there is no service | `AlwaysAWayOn` |

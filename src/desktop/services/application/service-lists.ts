@@ -23,6 +23,7 @@ export interface ServiceListOwner {
 function ownList(source: ServicesSource, sessionId: string): ServiceListOwner {
   let list = newServiceList
   let followed: { readonly at: string | undefined } | undefined
+  let newest: Promise<void> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const watchers = new Set<() => void>()
   const become = (event: ServiceListEvent) => {
@@ -32,8 +33,7 @@ function ownList(source: ServicesSource, sessionId: string): ServiceListOwner {
       timer = setTimeout(() => void read(), LOOK_AGAIN_MS)
     for (const changed of [...watchers]) changed()
   }
-  const read = async () => {
-    if (watchers.size === 0) return
+  const readOnce = async () => {
     const ask = list.asked + 1
     become({ kind: "asked", ask })
     const answer = await source.list(sessionId).catch(unanswered)
@@ -42,16 +42,24 @@ function ownList(source: ServicesSource, sessionId: string): ServiceListOwner {
         ? { kind: "listed", ask, services: answer.value }
         : { kind: "unread", ask, why: answer.why },
     )
+    if (list.asked !== ask) await newest
+  }
+  const read = async () => {
+    if (watchers.size === 0) return
+    newest = readOnce()
+    await newest
   }
   return {
     now: () => list,
     watch: (changed) => {
       const watcher = () => changed()
       watchers.add(watcher)
+      if (watchers.size > 1 && list.unread !== undefined && !list.isAsking) void read()
       return () => {
         watchers.delete(watcher)
         if (watchers.size > 0) return
         followed = undefined
+        newest = undefined
         become({ kind: "left" })
       }
     },

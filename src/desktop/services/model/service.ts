@@ -119,7 +119,7 @@ export function refusalWords(why: ServiceRefusal, port: number | undefined): str
   }
 }
 
-const underWay: Readonly<Record<ServiceAct, string>> = {
+export const underWay: Readonly<Record<ServiceAct, string>> = {
   start: "Starting",
   stop: "Stopping",
   remove: "Removing",

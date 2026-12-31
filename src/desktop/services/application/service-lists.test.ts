@@ -43,6 +43,64 @@ it("[SERVICES-010|test|one-act-at-a-time] does one thing to a service at a time"
   expect(owner.now().acts).toEqual({})
 })
 
+it("[SERVICES-010|test|one-act-at-a-time] keeps what is being done after everyone left", async () => {
+  const { source, act } = counted()
+  let settle = () => {}
+  act.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        settle = () => resolve({ ok: true, value: undefined })
+      }),
+  )
+  const owner = serviceListOf(source, "chat")
+  const leave = owner.watch(() => {})
+  void owner.act("shop", "start")
+  leave()
+  owner.watch(() => {})
+  owner.follow("1")
+  await settled()
+  await owner.act("shop", "start")
+  expect(act).toHaveBeenCalledOnce()
+  settle()
+  await settled()
+  expect(owner.now().acts).toEqual({})
+})
+
+it("shows what was done before it says it is done", async () => {
+  const { source, list } = counted()
+  const answers: (() => void)[] = []
+  const owner = serviceListOf(source, "chat")
+  owner.watch(() => {})
+  owner.follow("1")
+  await settled()
+  list.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answers.push(() => resolve({ ok: true, value: [] }))
+      }),
+  )
+  void owner.act("shop", "stop")
+  await settled()
+  owner.follow("2")
+  answers[0]?.()
+  await settled()
+  expect(owner.now().acts).toEqual({ shop: "stop" })
+  answers[1]?.()
+  await settled()
+  expect([owner.now().services, owner.now().acts]).toEqual([[], {}])
+})
+
+it("reads again for one who comes to a list that was refused", async () => {
+  const { source, list } = counted(async () => ({ ok: false, why: "denied" }))
+  const owner = serviceListOf(source, "chat")
+  owner.watch(() => {})
+  owner.follow("1")
+  await settled()
+  owner.watch(() => {})
+  await settled()
+  expect(list).toHaveBeenCalledTimes(2)
+})
+
 it("forgets what it read once nobody shows it, and asks no more", async () => {
   const { source, list } = counted(async () => ({ ok: false, why: "unanswered" }))
   const owner = serviceListOf(source, "chat")

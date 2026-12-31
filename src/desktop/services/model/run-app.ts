@@ -3,6 +3,7 @@ import {
   pageOf,
   refusalWords,
   type Service,
+  type ServiceAct,
   type ServiceRefusal,
   type ServiceState,
 } from "./service"
@@ -57,10 +58,24 @@ const newestFirst = (services: Services) =>
     .filter(({ port }) => port !== undefined)
     .sort((one, other) => other.startedAtMs - one.startedAtMs)
 
-const openPage = (services: Services) =>
-  newestFirst(services)
-    .map(pageOf)
-    .find((page) => page !== undefined)
+const theOpenOne = (services: Services) =>
+  newestFirst(services).find((service) => pageOf(service) !== undefined)
+
+const openPage = (services: Services) => {
+  const service = theOpenOne(services)
+  return service && pageOf(service)
+}
+
+export function actOnApp(
+  services: Services,
+  acts: ServiceList["acts"],
+): ServiceAct | null {
+  const open = theOpenOne(services)
+  const [act] = (open ? [open] : newestFirst(services)).flatMap(({ serviceId }) =>
+    Object.hasOwn(acts, serviceId) ? (acts[serviceId] ?? []) : [],
+  )
+  return act ?? null
+}
 
 const comesUp = ({ state }: Service) => state === "starting" || state === "running"
 

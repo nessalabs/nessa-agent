@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, type Dispatch, type SetStateAction } fro
 import { useFeature } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
 import {
+  actOnApp,
   isStillTrue,
   mayOpenOver,
   newsOf,
@@ -12,7 +13,7 @@ import {
   pressWords,
   type AppRun,
 } from "../../../services/model/run-app"
-import type { Service } from "../../../services/model/service"
+import { underWay, type Service } from "../../../services/model/service"
 import { ServicesContext } from "../../../services/ui/services-context"
 import { useServices } from "../../../services/ui/use-services"
 import { sendMessage } from "../../adapters/store/commands"
@@ -110,9 +111,9 @@ function RunAppButton({
   if (services === undefined) return null
   const press = pressOf(services, app)
   const asks = press.does !== "open" && (app.asks || isAsking)
-  const isActedOn =
-    "service" in press && Object.hasOwn(list.acts, press.service.serviceId)
-  const isHeld = wait !== null || asks || isActedOn
+  const acted = actOnApp(services, list.acts)
+  const isHeld = wait !== null || asks || acted !== null
+  const says = asks ? "Asking…" : acted ? `${underWay[acted]}…` : pressWords(press)
   const onPress = () => {
     if (isHeld) return
     switch (press.does) {
@@ -136,7 +137,7 @@ function RunAppButton({
       data-run-app={isHeld ? "waits" : press.does}
       onClick={onPress}
     >
-      {wait !== null ? "Starting…" : asks ? "Asking…" : pressWords(press)}
+      {wait !== null ? "Starting…" : says}
     </Button>
   )
 }

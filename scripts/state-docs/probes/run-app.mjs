@@ -33,8 +33,16 @@ export const probes = [
     "Start an app while a message is on its way",
     ["NothingStartsMeanwhile"],
     `    /\\ mail = 0
-    /\\ crossed'`,
-    `    /\\ crossed'`,
+    /\\ waits' = TRUE /\\ from' = toldRun
+`,
+    `    /\\ waits' = TRUE /\\ from' = toldRun
+`,
+  ),
+  control(
+    "Press while the list acts on the app",
+    ["NothingStartsMeanwhile"],
+    `/\\ ~waits /\\ ~acted`,
+    `/\\ ~waits`,
   ),
   control(
     "Go on waiting after the card went",

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { Service, ServiceRefusal } from "./service"
 import {
+  actOnApp,
   isStillTrue,
   mayOpenOver,
   newsOf,
@@ -38,6 +39,16 @@ it("[RUNAPP-001|unit|open-when-it-answers] opens the one that answers", () => {
     does: "open",
     page: "http://localhost:3000/",
   })
+})
+
+it("[RUNAPP-002|unit|started-from-the-list] knows what is being done to the app", () => {
+  const up = { ...shop, state: "answering" } as const
+  const stuck = { ...shop, state: "still_running" } as const
+  for (const service of [shop, up, stuck])
+    expect(actOnApp([service, worker], { shop: "stop" })).toBe("stop")
+  expect(actOnApp([shop, other], { shop: "start" })).toBe("start")
+  expect(actOnApp([up, other], { docs: "start" })).toBeNull()
+  expect(actOnApp([shop, worker], { worker: "stop" })).toBeNull()
 })
 
 it("[RUNAPP-002|unit|the-last-one-started] goes by when each was started", () => {

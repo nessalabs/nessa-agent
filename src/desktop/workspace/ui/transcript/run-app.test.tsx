@@ -298,7 +298,7 @@ it("[RUNAPP-002|test|started-from-the-list] knows what the list beside the chat 
   })
   const start = host.querySelector<HTMLElement>('[aria-label="Start Shop"]')
   await act(async () => start?.click())
-  expect(waits()).toBe(true)
+  expect([button()?.textContent, waits()]).toEqual(["Starting…", true])
   await press()
   expect(here.started).toEqual(["shop"])
   await act(async () => settle())
