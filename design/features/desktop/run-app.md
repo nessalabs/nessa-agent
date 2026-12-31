@@ -31,7 +31,7 @@ should not have to know a command, a folder or a port for it.
   Required scenarios: open-when-it-answers, run-otherwise, not-in-simple-mode, not-before-it-is-known
 - **RUNAPP-002**: "Open app" opens the page beside the chat. "Run app" starts the app again, or waits for the one that is starting already, and opens its page once it answers. In a browser, that page opens with a second press. When the chat has no app, the press asks its agent in a message to start one. Until that has an end or while a message to the chat is on its way, another press does nothing, the button keeps the focus, and the card says what it waits for.
   Model rules: desktop-workspace-run-app#OnePressOneThing, desktop-workspace-run-app#AsksOnce
-  Required scenarios: opens-beside-the-chat, starts-and-opens, waits-for-one-that-starts, the-last-one-started, asks-the-agent, one-message-for-two-presses, in-a-browser, stays-where-it-is
+  Required scenarios: opens-beside-the-chat, starts-and-opens, waits-for-one-that-starts, the-last-one-started, asks-the-agent, one-message-for-two-presses, in-a-browser, stays-where-it-is, a-message-that-may-have-arrived, a-refused-message
 - **RUNAPP-003**: When the port is taken, the same press asks the agent to start the app on another one. When the app ends, is refused or hasn't answered in a minute, the card says so in one sentence, until something answers or it is started again. After one that ended or didn't answer, the next press asks the agent to repair it, and for one that couldn't be stopped, to end it.
   Model rules: desktop-workspace-run-app#AlwaysAWayOn
   Required scenarios: its-port-is-taken, did-not-start, did-not-stop, no-answer-in-a-minute, a-late-answer, refused

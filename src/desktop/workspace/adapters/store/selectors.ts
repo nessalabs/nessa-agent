@@ -1,4 +1,3 @@
-import { isUnconfirmed } from "../../model/kept-draft"
 import { baseChoiceOf, baseIsOpen } from "../../application/usecases/chat-base"
 import {
   cardOpenOn,
@@ -415,7 +414,7 @@ export const selectSending = (state: Root, sessionId: string): boolean =>
 
 export const selectIsAsking = (state: Root, sessionId: string): boolean =>
   selectOutbox(state, sessionId).some(
-    (message) => message.delivery?.state !== "failed" || isUnconfirmed(message),
+    ({ delivery }) => delivery?.state !== "failed" || delivery.reason === "unavailable",
   )
 
 export const selectAnswer = (

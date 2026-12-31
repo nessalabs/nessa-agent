@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
-import { selectLinkPreview } from "../../adapters/store/selectors"
+import { selectIsAsking, selectLinkPreview } from "../../adapters/store/selectors"
 import { workspaceActions } from "../../adapters/store/slice"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
@@ -329,7 +329,7 @@ it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-
   expect(document.activeElement).not.toBe(button("Add to project"))
 })
 
-async function withShop() {
+async function withShop(isThere = true) {
   changeFeatures({ kind: "mode", mode: "advanced" })
   onTestFinished(() => changeFeatures({ kind: "mode", mode: "simple" }))
   const shop = {
@@ -343,7 +343,7 @@ async function withShop() {
     startedAtMs: 1,
   }
   const inWindow = await shown(notAdded, 3, {
-    list: async () => ({ ok: true, value: [{ ...shop }] }),
+    list: async () => ({ ok: true, value: isThere ? [{ ...shop }] : [] }),
     log: async () => ({ ok: false, why: "gone" }),
     act: async () => ({ ok: true, value: undefined }),
   })
@@ -360,6 +360,18 @@ it("[RUNAPP-002|test|stays-where-it-is] keeps the focus while it says what it wa
   expect(document.activeElement).toBe(run)
   expect(host.querySelector("[role=status]")?.textContent).toBe("Starting the app")
   expect(button("Add to project")?.disabled).toBe(false)
+})
+
+it("[RUNAPP-002|test|stays-where-it-is] says that it asks the agent", async () => {
+  const { store } = await withShop(false)
+  const heard: (string | null | undefined)[] = []
+  const status = host.querySelector("[role=status]")
+  const watch = new MutationObserver(() => heard.push(status?.textContent))
+  if (status) watch.observe(status, { childList: true, subtree: true })
+  await press("Run app")
+  watch.disconnect()
+  expect(heard).toContain("Asking the agent")
+  expect(selectIsAsking(store.getState(), sessionId)).toBe(true)
 })
 
 it("[RUNAPP-004|test|forgotten-when-the-card-goes] opens nothing when the card is back", async () => {

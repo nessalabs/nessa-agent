@@ -35,7 +35,7 @@ stateDiagram-v2
     Waits --> Run: it ended, was refused, or didn't answer in a minute
     Waits --> [*]: the card goes, and nothing opens
     Asks --> [*]: the message reaches the chat, and its agent works
-    Asks --> Run: the message wasn't sent, which the chat shows
+    Asks --> Run: the message was refused, which the chat shows
 ```
 
 `Waits` counts the run that was starting, or else only a run newer than the one that was
@@ -62,7 +62,8 @@ In a browser, a page opens only for a press. After a wait the button says "Open 
 
 One service of one chat, started at most once more and by anyone, and two presses. The
 window reads the services at any time, so it can be behind. The person can open and close
-another page, leave and come back at any time. A message on its way arrives or isn't sent.
+another page, leave and come back at any time. A message on its way arrives or is refused.
+One whose answer was lost counts as on its way until the person sends it again or drops it.
 One that arrives puts the agent to work, and the card goes while it works.
 
 ## Negative controls

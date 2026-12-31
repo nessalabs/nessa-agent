@@ -74,7 +74,7 @@ Fails ==
     /\ shown /\ waits /\ Ends /\ trouble' = "broken" /\ wrong' = toldRun
     /\ UNCHANGED <<server, seen, shown, presses, did, lost, mail>>
 IsStopping ==
-    /\ shown /\ waits /\ told = "stopping"
+    /\ shown /\ waits /\ told = "stopping" /\ toldRun = from
     /\ Ends /\ trouble' = "stopping" /\ wrong' = toldRun
     /\ UNCHANGED <<server, seen, shown, presses, did, lost, mail>>
 PortIsTaken ==

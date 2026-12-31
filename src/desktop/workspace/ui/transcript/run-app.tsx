@@ -68,15 +68,16 @@ function RunAppButton({
     else window.open(page, "_blank", "noreferrer")
   }
   const ask = async (words: string) => {
-    setApp(notRunning)
+    setApp({ ...notRunning, asks: true })
     const outcome = await dispatch(
       sendMessage({ sessionId, text: words, initiator: "person" }),
     )
-    if (isHere.current && outcome === "not-asked")
-      setApp({ wait: null, trouble: { why: "unanswered" } })
+    if (!isHere.current) return
+    const trouble = outcome === "not-asked" ? ({ why: "unanswered" } as const) : null
+    setApp((now) => (now.asks ? { ...notRunning, trouble } : now))
   }
   const waitFor = ({ serviceId }: Service, after: number) =>
-    setApp({ wait: { serviceId, after, beside }, trouble: null })
+    setApp({ ...notRunning, wait: { serviceId, after, beside } })
   useEffect(() => {
     if (wait === null) return
     const news = newsOf(wait, list)
@@ -90,7 +91,7 @@ function RunAppButton({
     const next = pressOf(services ?? [], { trouble })
     if (trouble.why === "port_taken" && next.does === "ask" && !isAsking)
       return void ask(next.words)
-    setApp({ wait: null, trouble })
+    setApp({ ...notRunning, trouble })
   })
   useEffect(() => {
     if (trouble && services && !isStillTrue(trouble, services)) setApp(notRunning)
@@ -101,13 +102,13 @@ function RunAppButton({
   }, [services])
   useEffect(() => {
     if (wait === null) return
-    const late = () => setApp({ wait: null, trouble: noAnswer(wait, known.current) })
+    const late = () => setApp({ ...notRunning, trouble: noAnswer(wait, known.current) })
     const timer = setTimeout(late, ANSWERS_WITHIN_MS)
     return () => clearTimeout(timer)
   }, [wait, setApp])
   if (services === undefined) return null
   const press = pressOf(services, app)
-  const asks = press.does === "ask" && isAsking
+  const asks = press.does === "ask" && (app.asks || isAsking)
   const isHeld = wait !== null || asks
   const onPress = () => {
     if (isHeld) return

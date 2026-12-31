@@ -25,10 +25,11 @@ export interface AppWait {
 
 export interface AppRun {
   readonly wait: AppWait | null
+  readonly asks: boolean
   readonly trouble: AppTrouble | null
 }
 
-export const notRunning: AppRun = { wait: null, trouble: null }
+export const notRunning: AppRun = { wait: null, asks: false, trouble: null }
 
 export type AppPress =
   | { readonly does: "open"; readonly page: string }

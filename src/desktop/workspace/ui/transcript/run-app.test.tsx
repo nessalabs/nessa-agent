@@ -15,6 +15,7 @@ import {
 } from "../../adapters/store/commands"
 import { previewLink } from "../../adapters/store/link-commands"
 import { selectLinkPreview } from "../../adapters/store/selectors"
+import { WorkspaceSourceError } from "../../application/ports"
 import { fakeSource, testStore } from "../../testing"
 import { RunApp } from "./run-app"
 
@@ -62,6 +63,7 @@ function Card() {
   return (
     <>
       <RunApp sessionId={sessionId} app={app} setApp={setApp} />
+      <i>{app.asks ? "asks" : ""}</i>
       <p>{app.trouble ? troubleWords(app.trouble) : ""}</p>
     </>
   )
@@ -124,6 +126,7 @@ async function shown(services: readonly Service[] | null) {
   }
   const opens = (url: string) => act(async () => store.dispatch(previewLink({ url })))
   return {
+    chats,
     here,
     sent,
     again,
@@ -200,6 +203,35 @@ it("[RUNAPP-002|test|asks-the-agent][RUNAPP-002|test|one-message-for-two-presses
   await press()
   expect(sent()).toHaveLength(1)
   expect([button()?.textContent, waits()]).toEqual(["Asking…", true])
+})
+
+it("[RUNAPP-002|test|a-message-that-may-have-arrived] sends no second one", async () => {
+  const { chats, sent } = await shown([])
+  let lose = () => {}
+  chats.send = () =>
+    new Promise((_, refuse) => {
+      lose = () => refuse(new WorkspaceSourceError("unavailable"))
+    })
+  await press()
+  expect(host.querySelector("i")?.textContent).toBe("asks")
+  await act(async () => lose())
+  expect(host.querySelector("i")?.textContent).toBe("")
+  await press()
+  expect(sent()).toHaveLength(1)
+  expect([button()?.textContent, waits()]).toEqual(["Asking…", true])
+})
+
+it("[RUNAPP-002|test|a-refused-message] can be asked again", async () => {
+  const { chats, sent } = await shown([])
+  chats.send = async () => {
+    throw new WorkspaceSourceError("agent-not-configured")
+  }
+  await press()
+  await later(0)
+  expect([button()?.textContent, waits()]).toEqual(["Run app", false])
+  await press()
+  await later(0)
+  expect(sent()).toHaveLength(2)
 })
 
 it("[RUNAPP-003|test|its-port-is-taken] asks for another port at once", async () => {
