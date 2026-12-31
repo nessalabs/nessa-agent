@@ -18,7 +18,7 @@ use nessa_conversation::domain::{
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
-use nessa_gateway_people::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders};
+use nessa_gateway_people::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders, WhoReaches};
 use nessa_session_view::read_scope::ReadRefusal;
 use serde_json::{json, Value};
 
@@ -203,6 +203,7 @@ fn area(grants: Grants, devices: Devices) -> (FoldersArea, Arc<Grants>) {
         grants: Some(grants.clone()),
         links: Some(grants.clone()),
         devices: Some(Arc::new(devices)),
+        reaches: None,
     };
     (area, grants)
 }
@@ -266,6 +267,7 @@ async fn a_credential_no_device_is_paired_with_names_no_one() {
         grants: Some(grants.clone()),
         links: Some(grants.clone()),
         devices: None,
+        reaches: None,
     };
     for (area, credential) in [(&area, "nobody"), (&no_devices, "phone")] {
         let shared = ask::<FolderGrantsSet>(area, &ada(), share(credential)).await;
@@ -360,6 +362,7 @@ async fn a_gateway_without_conversations_shares_no_folder() {
         grants: None,
         links: None,
         devices: Some(Arc::new(Devices::default())),
+        reaches: None,
     };
     let unavailable = nothing("unavailable");
     let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
@@ -368,6 +371,28 @@ async fn a_gateway_without_conversations_shares_no_folder() {
     assert_eq!(revoked, unavailable);
     let listed = ask::<FolderGrantsList>(&area, &ada(), json!({})).await;
     assert_eq!(listed, unavailable);
+}
+
+#[tokio::test]
+async fn folder_grant_set_and_revoke_notify_who_reaches() {
+    #[derive(Default)]
+    struct Told(std::sync::atomic::AtomicUsize);
+
+    impl WhoReaches for Told {
+        fn may_have_changed(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    let told = Arc::new(Told::default());
+    let (mut area, _) = area(Grants::default(), Devices::default());
+    area.reaches = Some(told.clone());
+    let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
+    assert_eq!(shared, Ok(json!({"revision": 7})));
+    assert_eq!(told.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let revoked = ask::<FolderGrantsRevoke>(&area, &ada(), revoke("phone")).await;
+    assert_eq!(revoked, Ok(json!({"revision": 8})));
+    assert_eq!(told.0.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

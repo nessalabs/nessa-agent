@@ -317,6 +317,7 @@ impl Computer {
             entropy: Arc::new(OsEntropy),
         };
         let copies = Arc::new(CopyKeeper::new(ports, devices.clone(), signed_in.clone()));
+        copied.wake_on_bind(Arc::downgrade(&copies.copies));
         let departure: Arc<dyn CloudDeparture> = copies.clone();
         connections.add_departure(Arc::downgrade(&departure));
         let watcher: Arc<dyn CloudConnectionWatcher> = copies.clone();

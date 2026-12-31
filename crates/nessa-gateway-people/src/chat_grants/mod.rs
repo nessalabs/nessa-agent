@@ -23,6 +23,7 @@ use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 
+use crate::groups::WhoReaches;
 use crate::pairing::binding;
 use refusals::FromGrants;
 
@@ -126,6 +127,7 @@ pub struct ChatGrantsArea {
     pub webhooks: Option<Arc<dyn WebhookGrants>>,
     pub reviews: Option<Arc<dyn ReviewBoard>>,
     pub clock: Arc<dyn Clock>,
+    pub reaches: Option<Arc<dyn WhoReaches>>,
 }
 
 impl ChatGrantsArea {

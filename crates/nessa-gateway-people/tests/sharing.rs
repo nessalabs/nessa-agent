@@ -26,7 +26,7 @@ use nessa_conversation::application::{
 use nessa_gateway_frame::testing::{admitted, owner, person, SignedIn};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_gateway_people::{Eligible, NotShared, SharedChats, SharingArea, WorkShares};
+use nessa_gateway_people::{Eligible, NotShared, SharedChats, SharingArea, WhoReaches, WorkShares};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
@@ -296,6 +296,7 @@ impl World {
             admission: self.admission.map(|held| held as Arc<dyn AccessAdmission>),
             offers: None,
             clock: Arc::new(At),
+            reaches: None,
         }
     }
 }
@@ -693,4 +694,26 @@ async fn candidates_that_cannot_be_read_are_told_apart() {
         groups,
     });
     assert_eq!(groups.await, nothing("unavailable"));
+}
+
+#[tokio::test]
+async fn share_set_and_revoke_notify_who_reaches() {
+    #[derive(Default)]
+    struct Told(std::sync::atomic::AtomicUsize);
+
+    impl WhoReaches for Told {
+        fn may_have_changed(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    let told = Arc::new(Told::default());
+    let mut area = World::of(Shares::default()).area();
+    area.reaches = Some(told.clone());
+    let granted = ask::<SharesSet>(&area, &ada(), grant("person", "grace")).await;
+    assert!(granted.is_ok(), "{granted:?}");
+    assert_eq!(told.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let revoked = ask::<SharesRevoke>(&area, &ada(), revoke("person", "grace")).await;
+    assert!(revoked.is_ok(), "{revoked:?}");
+    assert_eq!(told.0.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
