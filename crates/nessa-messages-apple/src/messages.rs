@@ -37,7 +37,7 @@ impl OnThisMac {
     }
 
     fn open(&self) -> Result<Open, Refused> {
-        if let Some(missing) = self.missing() {
+        if let Some(missing) = self.missing()? {
             return Err(Refused::NotReady(missing));
         }
         let database = open(&self.database()).map_err(failed)?;
@@ -480,14 +480,14 @@ fn first<T>(mut all: Vec<T>, most: usize) -> (Vec<T>, bool) {
 }
 
 impl Library for OnThisMac {
-    fn missing(&self) -> Option<Missing> {
+    fn missing(&self) -> Result<Option<Missing>, Refused> {
         let folder = std::fs::read_dir(self.home.join("Library/Messages"));
-        match folder {
+        Ok(match folder {
             Ok(_) if self.database().exists() => None,
             Err(error) if error.kind() != ErrorKind::NotFound => Some(Missing::FullDiskAccess),
             _ if cfg!(target_os = "macos") => Some(Missing::Messages),
             _ => Some(Missing::Mac),
-        }
+        })
     }
 
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {

@@ -882,12 +882,16 @@
     "nessa-mcp": {
       "layer": "composition"
     },
+    "nessa-messages-helper": {
+      "layer": "composition",
+      "only": ["nessa-messages", "nessa-messages-apple"]
+    },
     "nessa-sandbox-runner": {
       "layer": "composition"
     },
     "nessa-server": {
       "layer": "composition",
-      "beside": ["nessa-gateway-host", "nessa-server-backup"]
+      "beside": ["nessa-gateway-host", "nessa-messages-helper", "nessa-server-backup"]
     },
     "nessa-server-backup": {
       "layer": "composition",

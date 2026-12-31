@@ -47,7 +47,12 @@ impl MessagesArea {
         nessa_telemetry::blocking(move || what(library.as_ref()))
             .await
             .unwrap_or_else(|stopped| Err(Why::Failed(stopped.to_string())))
-            .map_err(Failed)
+            .map_err(|why| {
+                if let Why::Failed(reason) = &why {
+                    tracing::warn!(%reason, "the messages on this computer could not be read");
+                }
+                Failed(why)
+            })
     }
 }
 
@@ -76,7 +81,7 @@ impl Handle<MessagesGetAccess> for MessagesArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<MessagesAccess, Refused<MessagesGetAccessError>> {
-        let missing = self.read(|library| Ok(library.missing())).await?;
+        let missing = self.read(|library| library.missing()).await?;
         let program = self
             .program
             .as_ref()

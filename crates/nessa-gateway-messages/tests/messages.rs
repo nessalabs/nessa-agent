@@ -50,8 +50,8 @@ impl Pretend {
 }
 
 impl Library for Pretend {
-    fn missing(&self) -> Option<Missing> {
-        self.missing
+    fn missing(&self) -> Result<Option<Missing>, Refused> {
+        Ok(self.missing)
     }
 
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {

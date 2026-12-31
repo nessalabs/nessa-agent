@@ -27,6 +27,8 @@ export const EXEMPT_BINARIES = Object.freeze({
     "Fake AWS KMS server gated by the fake feature for tests; not shipped.",
   "nessa-local-sandbox-host":
     "Contract-test sandbox host binary gated by the contract-tests feature; not shipped.",
+  "nessa-messages":
+    "Packed into the Mac runtime as an app of its own by scripts/desktop/messages-bundle.mjs.",
   "nessa-move-app-content":
     "Stand-in test helper binary gated by the stand-in feature; not shipped.",
   "nessa-read-apis":

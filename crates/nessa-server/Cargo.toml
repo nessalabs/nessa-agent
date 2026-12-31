@@ -126,6 +126,7 @@ nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
 nessa-messages = { path = "../nessa-messages" }
 nessa-messages-apple = { path = "../nessa-messages-apple" }
+nessa-messages-helper = { path = "../nessa-messages-helper" }
 nessa-simulators = { path = "../nessa-simulators" }
 nessa-simulators-apple = { path = "../nessa-simulators-apple" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }

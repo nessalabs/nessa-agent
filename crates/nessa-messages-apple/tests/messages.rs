@@ -92,10 +92,10 @@ fn spec_messages_001_what_is_missing_is_told_apart() {
     } else {
         Missing::Mac
     };
-    assert_eq!(missing, Some(expected));
+    assert_eq!(missing, Ok(Some(expected)));
     let refused = OnThisMac::new(nothing.path().to_owned()).chats(false, 5);
     assert_eq!(refused, Err(Refused::NotReady(expected)));
-    assert_eq!(known().read().missing(), None);
+    assert_eq!(known().read().missing(), Ok(None));
 }
 
 #[test]

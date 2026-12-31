@@ -279,8 +279,9 @@ has an `xcrun` and a serve-sim for a machine with no Xcode.
 `crates/nessa-messages` is the person's own text messages on this computer
 ([rules](../../design/features/gateway/text-messages.md), #3395): the `Library`
 port and what it tells. `crates/nessa-messages-apple` reads the databases of
-Apple's Messages and Contacts for it, and `crates/nessa-gateway-messages`
-answers the `messages.*` calls, wired in
+Apple's Messages and Contacts for it. In the Mac app `crates/nessa-messages-helper`
+does that reading as an app of its own, since macOS lets it read and not Nessa.
+`crates/nessa-gateway-messages` answers the `messages.*` calls, wired in
 `crates/nessa-server/src/composition/text_messages.rs`.
 
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda

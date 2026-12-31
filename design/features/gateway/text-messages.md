@@ -12,8 +12,8 @@ when it queried the database itself, and answered well with a helper that told
 names and local times. So Nessa owns four calls that say what a person would
 see, and the plugin, a chat and Nessa's own card use the same ones.
 
-This document is reading. Asking for the access, the plugin itself and sending
-come after it, on the same issue.
+This document is reading, and who macOS lets read. Asking for the access, the
+plugin itself and sending come after it, on the same issue.
 
 ## The pieces
 
@@ -46,6 +46,15 @@ session's, and a chat is Nessa's own word for one, so these are talks.
   refused by Cedar, `messages.their_person_only`. Their paired phone is refused
   too, until it has a screen for this. A server that signs people in through an
   organization belongs to nobody, so it answers that this is no Mac.
+- **A small helper has the access, not Nessa.** macOS hands Full Disk Access on
+  to every program an allowed one starts, so an allowed Nessa would let every
+  agent's shell read Messages, Mail and more. "Nessa Messages" is an app of its
+  own, packed beside the server in Nessa's. The server starts it for one question,
+  it answers, and it ends. Saurav chose this on 2026-12-31.
+- **The helper does not check who asks.** Any program of the person's can already
+  ask Nessa for their messages, as their terminal does. Checking the asker would
+  promise more than it keeps. The helper keeps every other file behind Full Disk
+  Access from what Nessa starts.
 - **Reading is its own right, everywhere only.** A plugin has no messages of its
   own. The setup sheet says that codes sites text are among them.
 
@@ -87,7 +96,9 @@ sequenceDiagram
 - **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says.
 - **MESSAGES-013** [test]: A request that makes no sense is refused before anything is read: a limit outside 1 to 200, empty words, or a day that is none. A `next` nobody gave is refused too.
 
-- **MESSAGES-014** [test]: Only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server is refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.
+- **MESSAGES-014** [test]: Of those who ask Nessa, only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server is refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.
+
+- **MESSAGES-015** [test]: In the Mac app only the helper reads. It is beside the server also in the copy the Mac app runs from, asks macOS in its own name, answers exactly what reading in the server would, and ends after one question. When it can't be started, breaks or takes longer than a minute, the call failed and says why; it is never told as access that is missing, and the server never reads instead. `messages.getAccess` names the helper as the program to let in. A server without the helper beside it, as in development, reads by itself.
 
 What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
 
@@ -105,6 +116,10 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
   and the story `plugin-reads-messages`, where another admin of a real server is
   refused.
 
+- MESSAGES-015: `spec_messages_015_*` in `crates/nessa-messages-helper` and in
+  `text_messages.rs`, and `scripts/desktop/messages-bundle.test.mjs` for the app
+  it is packed as. What macOS then allows is tried by hand on a Mac.
+
 ## Cost
 
 `messages.list` walks the messages the request names from the newest, O(n) in
@@ -114,8 +129,8 @@ talks and contacts once and compares them, O(talks × contacts).
 
 ## Not here
 
-- Full Disk Access given to Nessa's server is had by every program it starts,
-  agents' shells included. It is decided with the access screen, before the
-  plugin ships.
+- An agent that signs in with the person's own Nessa credentials, as their
+  terminal does, can ask what their terminal may ask, and so can any program that
+  starts the helper. The helper keeps agents from the files, not from the messages.
 - Sending. It will need the person's press on the card.
 - A contact's photo.

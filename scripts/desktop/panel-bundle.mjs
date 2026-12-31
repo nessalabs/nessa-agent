@@ -16,11 +16,11 @@ export function panelPlistKeys(plist) {
   return body[1].trim()
 }
 
-export function panelInfoPlist({ config, extraKeys }) {
+export function appInfoPlist({ config, executable, extraKeys }) {
   const entries = [
     ["CFBundleDevelopmentRegion", "en"],
     ["CFBundleDisplayName", config.productName],
-    ["CFBundleExecutable", PANEL_EXECUTABLE],
+    ["CFBundleExecutable", executable],
     ["CFBundleIconFile", "icon.icns"],
     ["CFBundleIdentifier", config.identifier],
     ["CFBundleInfoDictionaryVersion", "6.0"],
@@ -46,11 +46,44 @@ export function panelInfoPlist({ config, extraKeys }) {
   ].join("\n")
 }
 
+export const panelInfoPlist = ({ config, extraKeys }) =>
+  appInfoPlist({ config, executable: PANEL_EXECUTABLE, extraKeys })
+
 function escapeXml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
+}
+
+export function stageApp({
+  bundle,
+  executable,
+  binary,
+  plist,
+  tauri,
+  entitlements,
+  hardened,
+  environment,
+  run,
+}) {
+  rmSync(bundle, { recursive: true, force: true })
+  mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true })
+  mkdirSync(join(bundle, "Contents/Resources"), { recursive: true })
+  copyFileSync(binary, join(bundle, "Contents/MacOS", executable))
+  copyFileSync(
+    join(tauri, "icons/icon.icns"),
+    join(bundle, "Contents/Resources/icon.icns"),
+  )
+  writeFileSync(join(bundle, "Contents/Info.plist"), plist)
+  const identity =
+    signingIdentity(environment.APPLE_SIGNING_IDENTITY) ??
+    signingIdentity(environment.NESSA_RUNTIME_SIGNING_IDENTITY)
+  run("codesign", signingArguments(bundle, { identity, entitlements, hardened }), {
+    stdio: "inherit",
+  })
+  process.stdout.write(`→ ${executable} assembled at ${bundle}\n`)
+  return bundle
 }
 
 export function panelConfig(tauri, read = (path) => readFileSync(path, "utf8")) {
@@ -117,38 +150,19 @@ export function assemblePanelBundle({
   const tauri = join(root, "src-tauri")
   const config = panelConfig(tauri)
   const bundle = stagedPanelBundle(environment, root)
-  rmSync(bundle, { recursive: true, force: true })
-  mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true })
-  mkdirSync(join(bundle, "Contents/Resources"), { recursive: true })
-  copyFileSync(
-    panelBinaryPath({ targetDirectory, target, debug }),
-    join(bundle, "Contents/MacOS", PANEL_EXECUTABLE),
-  )
-  copyFileSync(
-    join(tauri, "icons/icon.icns"),
-    join(bundle, "Contents/Resources/icon.icns"),
-  )
-  writeFileSync(
-    join(bundle, "Contents/Info.plist"),
-    panelInfoPlist({
+  return stageApp({
+    bundle,
+    executable: PANEL_EXECUTABLE,
+    binary: panelBinaryPath({ targetDirectory, target, debug }),
+    plist: panelInfoPlist({
       config,
       extraKeys: panelPlistKeys(readFileSync(join(tauri, "panel/Info.plist"), "utf8")),
     }),
-  )
-
-  const identity =
-    signingIdentity(environment.APPLE_SIGNING_IDENTITY) ??
-    signingIdentity(environment.NESSA_RUNTIME_SIGNING_IDENTITY)
-  run(
-    "codesign",
-    signingArguments(bundle, {
-      identity,
-      entitlements: join(tauri, "Entitlements.plist"),
-    }),
-    { stdio: "inherit" },
-  )
-  process.stdout.write(`→ ${PANEL_BUNDLE} assembled at ${bundle}\n`)
-  return bundle
+    tauri,
+    entitlements: join(tauri, "Entitlements.plist"),
+    environment,
+    run,
+  })
 }
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href

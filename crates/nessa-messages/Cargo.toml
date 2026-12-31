@@ -6,5 +6,8 @@ rust-version = "1.89"
 publish = false
 description = "The person's own text messages on this computer: who they know, their chats, and what was said (#3395)."
 
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
 [lints]
 workspace = true

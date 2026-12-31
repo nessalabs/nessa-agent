@@ -1,14 +1,16 @@
+use serde::{Deserialize, Serialize};
+
 use super::time::Time;
 use super::told::{Chat, Message, Part, Person};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub enum Missing {
     Mac,
     FullDiskAccess,
     Messages,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub enum Refused {
     NotReady(Missing),
     NobodyFound,
@@ -16,7 +18,7 @@ pub enum Refused {
     Failed(String),
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
 pub struct Which {
     pub with: Option<String>,
     pub text: Option<String>,
@@ -28,7 +30,7 @@ pub struct Which {
 }
 
 pub trait Library: Send + Sync + 'static {
-    fn missing(&self) -> Option<Missing>;
+    fn missing(&self) -> Result<Option<Missing>, Refused>;
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused>;
     fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused>;
     fn messages(&self, which: &Which) -> Result<Part<Message>, Refused>;

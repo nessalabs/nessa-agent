@@ -286,9 +286,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-simulators -p nessa-simulators-apple --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: cargo test -p nessa-messages -p nessa-messages-apple
+      - run: cargo test -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper
         if: ${{ !cancelled() }}
-      - run: cargo clippy -p nessa-messages -p nessa-messages-apple --all-targets -- -D warnings
+      - run: cargo clippy -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
@@ -1237,6 +1237,9 @@ jobs:
       - name: Check the desktop app compiles in release profile
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo check -p nessa-app --release --all-targets
+      - name: The messages helper on a Mac
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: cargo clippy -p nessa-messages-helper --all-targets -- -D warnings && cargo test -p nessa-messages-helper
 
   # The Linux run of the steps above, in a job of its own so the required check
   # can wait for it without waiting for Windows. It uses the shipping

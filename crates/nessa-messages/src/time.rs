@@ -1,7 +1,24 @@
-#[derive(Clone, Debug, Eq, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Time {
     told: String,
     day: bool,
+}
+
+impl TryFrom<String> for Time {
+    type Error = &'static str;
+
+    fn try_from(told: String) -> Result<Self, Self::Error> {
+        Self::read(&told).ok_or("not a day or a minute")
+    }
+}
+
+impl From<Time> for String {
+    fn from(time: Time) -> Self {
+        time.told
+    }
 }
 
 impl Time {

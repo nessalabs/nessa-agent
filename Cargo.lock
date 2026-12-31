@@ -6174,6 +6174,7 @@ dependencies = [
  "nessa-telemetry",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6810,6 +6811,9 @@ dependencies = [
 [[package]]
 name = "nessa-messages"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "nessa-messages-apple"
@@ -6819,6 +6823,18 @@ dependencies = [
  "rusqlite",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "nessa-messages-helper"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nessa-messages",
+ "nessa-messages-apple",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -7354,6 +7370,7 @@ dependencies = [
  "nessa-mcp-servers",
  "nessa-messages",
  "nessa-messages-apple",
+ "nessa-messages-helper",
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",

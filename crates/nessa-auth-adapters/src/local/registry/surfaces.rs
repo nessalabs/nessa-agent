@@ -2,16 +2,16 @@ use super::{
     validate_registry, windows::live, IssueAdmission, LocalStoreError, Registry, SignInStore,
     SURFACE_PREFIX,
 };
+use crate::cedar::AskingWhose;
 use nessa_auth::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
     dto::{
         CredentialGrantDto, CredentialMetadataDto, IssuanceCauseDto, MembershipRoleDto,
         PrincipalKindDto, ResourceDto, TransitionCauseDto,
     },
-    ports::{AccessError, AccessSnapshot, Decision, IssuePath, PolicyEvaluator},
+    ports::{IssuePath, PolicyEvaluator},
 };
-use nessa_auth::domain::{Action, AuthContext, MembershipId, Resource};
-use nessa_auth::for_stores::{with_owner_membership, with_panel_membership};
+use nessa_auth::domain::MembershipId;
 use nessa_types::permissions::{owner, person_and, GATEWAY_READER, MANAGE};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -320,26 +320,6 @@ impl SignInStore {
             panel: membership(super::PANEL_PRINCIPAL)?,
             policy,
         }))
-    }
-}
-
-struct AskingWhose {
-    owner: MembershipId,
-    panel: MembershipId,
-    policy: Arc<dyn PolicyEvaluator>,
-}
-
-impl PolicyEvaluator for AskingWhose {
-    fn evaluate(
-        &self,
-        context: &AuthContext,
-        action: &Action,
-        resource: &Resource,
-        snapshot: &AccessSnapshot,
-    ) -> Result<Decision, AccessError> {
-        let owned = with_owner_membership(resource.clone(), self.owner.clone());
-        let theirs = with_panel_membership(owned, self.panel.clone());
-        self.policy.evaluate(context, action, &theirs, snapshot)
     }
 }
 
