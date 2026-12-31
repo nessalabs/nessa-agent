@@ -556,6 +556,81 @@ async fn spec_wtlist_004_what_can_not_be_written_down_is_not_done() {
     assert!(kept.folder.join("new.txt").exists());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_wtlist_004_one_that_did_not_come_back_is_written_down() {
+    let kept = Kept::with(edits).await;
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    let folders = kept.root.join("folders");
+    let ours = kept.root.join("folders-before");
+    std::fs::rename(&folders, &ours).unwrap();
+    std::os::unix::fs::symlink(kept.root.join("nowhere/at-all"), &folders).unwrap();
+    let last_three = || {
+        let notes = kept.notes.0.lock().unwrap();
+        let last = notes[notes.len() - 3..].iter();
+        last.map(|note| (note.action.to_string(), note.initiator.clone()))
+            .collect::<Vec<_>>()
+    };
+    let by = |action: &str, who: &str| (action.to_owned(), who.to_owned());
+    let refused = kept.own.bring_back(CHAT, "ada").await;
+    assert!(matches!(refused, Err(NotBroughtBack::Failed(_))));
+    assert_eq!(
+        last_three(),
+        [
+            by("copy_brought_back", "ada"),
+            by("copy_removed", "ada"),
+            by("copy_brought_back", "ada"),
+        ]
+    );
+    assert!(kept.last_note().failure.is_some());
+    assert_eq!(kept.removed().step, RemovedStep::IsClear);
+    *kept.notes.1.lock().unwrap() = Some("copy_removed");
+    let refused = kept.own.bring_back(CHAT, "ada").await;
+    assert!(matches!(
+        refused,
+        Err(NotBroughtBack::Failed(AwayError::Unrecorded(_)))
+    ));
+    assert_eq!(kept.removed().step, RemovedStep::ComesBack);
+    *kept.notes.1.lock().unwrap() = None;
+    kept.own.look().await;
+    let last = kept.last_note();
+    assert_eq!((&*last.action, &*last.initiator), ("copy_removed", "nessa"));
+    assert_eq!(kept.removed().step, RemovedStep::IsClear);
+    std::fs::remove_file(&folders).unwrap();
+    std::fs::rename(&ours, &folders).unwrap();
+    kept.own.bring_back(CHAT, "ada").await.unwrap();
+    assert!(kept.folder.join("new.txt").exists());
+}
+
+#[tokio::test]
+async fn spec_wtlist_004_one_that_went_back_is_written_down_later() {
+    let kept = Kept::with(edits).await;
+    *kept.notes.1.lock().unwrap() = Some("copy_brought_back");
+    let copy = kept.records().read_kept(CHAT).unwrap().unwrap();
+    kept.own.clear_kept(CHAT, "ada").await.unwrap();
+    let mut removed = kept.removed();
+    removed.step = RemovedStep::Clears;
+    kept.records().save_removed(&removed).unwrap();
+    kept.records().keep(&copy).unwrap();
+    let trees = GitWorktrees::default();
+    let aside = kept.aside();
+    let made = trees.make_saved(&kept.world.project, &aside, &removed.saved);
+    made.await.unwrap();
+    for _ in 0..2 {
+        kept.own.look().await;
+        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+        assert_eq!(kept.last_note().action, "copy_removed");
+        assert_eq!(kept.records().read_removed(CHAT), Ok(Some(removed.clone())));
+    }
+    *kept.notes.1.lock().unwrap() = None;
+    kept.own.look().await;
+    assert_eq!(kept.last_note().action, "copy_brought_back");
+    assert_eq!(kept.records().read_removed(CHAT), Ok(None));
+    let notes = kept.notes.0.lock().unwrap().len();
+    kept.own.look().await;
+    assert_eq!(kept.notes.0.lock().unwrap().len(), notes);
+}
+
 #[tokio::test]
 async fn spec_wtlist_004_a_project_that_is_gone() {
     let kept = Kept::with(edits).await;

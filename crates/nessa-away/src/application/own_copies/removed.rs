@@ -282,6 +282,7 @@ impl OwnCopies {
         removed.step = RemovedStep::Builds;
         self.records.save_removed(&removed)?;
         let aside = self.aside(chat);
+        let mut is_noted = false;
         let made = trees
             .make_saved(project, &aside, &removed.saved)
             .await
@@ -290,7 +291,10 @@ impl OwnCopies {
                 self.records.save_removed(&removed)
             })
             .and_then(|()| self.note_removal(&removed, "copy_brought_back", true, "asked", who))
-            .and_then(|()| self.records.keep(&copy));
+            .and_then(|()| {
+                is_noted = true;
+                self.records.keep(&copy)
+            });
         let made = match made {
             Ok(()) => trees.move_folder(&aside, &copy.folder).await,
             Err(error) => Err(error),
@@ -298,6 +302,10 @@ impl OwnCopies {
         if let Err(error) = made {
             let is_taken = trees.is_taken(&copy.folder).await?;
             self.records.remove_kept(chat)?;
+            if is_noted {
+                let cause = format!("it did not come back: {error}");
+                self.note_removal(&removed, "copy_removed", false, &cause, who)?;
+            }
             if let Err(stays) = self.finish_clearing(&mut removed).await {
                 tracing::warn!(%stays, chat, "a copy that did not come back is not cleared yet");
             }
@@ -337,12 +345,6 @@ impl OwnCopies {
             }
             trees.move_folder(&aside, &copy.folder).await?;
             trees.clear(&copy.project, &self.tried(chat)).await?;
-            if let Some(removed) = &removed {
-                let noted = self.note_removal(removed, "copy_brought_back", true, STOPPED, NESSA);
-                if let Err(error) = noted {
-                    tracing::warn!(%error, chat, "that a copy went back is not written down");
-                }
-            }
         } else if !trees.is_there(&copy.folder).await? {
             let Some(removed) = removed else {
                 return Ok(());
@@ -355,6 +357,10 @@ impl OwnCopies {
         if let Err(error) = trees.takes_up(&copy.project, &copy.folder).await {
             tracing::warn!(%error, chat, "git does not know yet where a kept copy is");
             return Ok(());
+        }
+        let to_note = removed.as_ref();
+        if let Some(removed) = to_note.filter(|removed| removed.step != RemovedStep::ComesBack) {
+            self.note_removal(removed, "copy_brought_back", true, STOPPED, NESSA)?;
         }
         match was_aside || removed.is_some() {
             true => self.forget_removed(chat, &copy.project).await,
