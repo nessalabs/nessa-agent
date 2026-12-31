@@ -70,6 +70,7 @@ struct Offered {
 struct Panel {
     told: mpsc::Sender<ScreenTold>,
     owed: HashMap<u64, (ScreenTurn, oneshot::Sender<ScreenAnswer>)>,
+    looks: VecDeque<(u64, ScreenTurn)>,
 }
 
 impl Desk {
@@ -108,6 +109,7 @@ impl ScreenAsks {
         let panel = Panel {
             told,
             owed: HashMap::new(),
+            looks: VecDeque::new(),
         };
         self.desk().panels.insert(connection, panel);
         let asks = self.clone();
@@ -198,6 +200,7 @@ impl ScreenAsks {
         if panel.owed.len() >= MAX_SCREEN_ASKS {
             return Err(NotAsked::Busy);
         }
+        let looks = matches!(action, ScreenAction::Look);
         let told = ScreenTold::Asked {
             id,
             execution: turn.execution.clone(),
@@ -207,6 +210,12 @@ impl ScreenAsks {
             mpsc::error::TrySendError::Full(_) => NotAsked::Busy,
             mpsc::error::TrySendError::Closed(_) => NotAsked::Gone,
         })?;
+        if looks {
+            if panel.looks.len() >= MAX_SCREEN_TURNS {
+                panel.looks.pop_front();
+            }
+            panel.looks.push_back((id, turn.clone()));
+        }
         let (answer, answered) = oneshot::channel();
         panel.owed.insert(id, (turn.clone(), answer));
         Ok(answered)
@@ -243,6 +252,13 @@ impl ScreenSlot {
         let owed = desk.panels.get_mut(&self.connection);
         let waiting = owed.and_then(|panel| panel.owed.remove(&id));
         waiting.is_some_and(|(_, waiting)| waiting.send(answer).is_ok())
+    }
+
+    pub fn looked(&self, id: u64) -> Option<ScreenTurn> {
+        let mut desk = self.asks.desk();
+        let looks = &mut desk.panels.get_mut(&self.connection)?.looks;
+        let at = looks.iter().position(|(look, _)| *look == id)?;
+        looks.remove(at).map(|(_, turn)| turn)
     }
 }
 

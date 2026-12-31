@@ -402,7 +402,7 @@ it("[ONSCREEN-033|test|newest-picture-only] a look that fails leaves nothing to 
   await points("look_first")
 })
 
-it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhile is not kept, and a turn sent again keeps its place", async () => {
+it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhile is not uploaded, and one that was is told to the gateway", async () => {
   const gateway = fakeClient()
   current = gateway.client
   const mac = host()
@@ -419,4 +419,12 @@ it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhil
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
   expect(gateway.answers[0]).toMatchObject({ outcome: "refused", code: "over" })
   expect(keep).not.toHaveBeenCalled()
+  await place.open("next", "chat")
+  keep.mockImplementationOnce(async () => {
+    await place.over("next")
+    return picture
+  })
+  gateway.ask("next", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
 })

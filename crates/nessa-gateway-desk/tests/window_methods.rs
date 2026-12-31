@@ -53,6 +53,7 @@ struct Windows {
 
 struct Place(Arc<Mutex<Kept>>);
 
+#[async_trait]
 impl WindowPlace for Place {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished {
         let mut kept = self.0.lock().unwrap();
@@ -69,7 +70,7 @@ impl WindowPlace for Place {
         command == 7
     }
 
-    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool {
+    async fn answer_screen(&self, _: &Caller, command: u64, answer: ScreenAnswer) -> bool {
         self.0.lock().unwrap().screen_answered.push(answer);
         command == 7
     }

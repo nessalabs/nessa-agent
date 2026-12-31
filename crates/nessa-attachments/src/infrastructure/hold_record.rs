@@ -324,7 +324,7 @@ pub(super) enum StoredReleaseCause {
     ConversationClosed,
     ConversationDeleted,
     RevisionSettled,
-    PictureSeen,
+    PictureTaken,
 }
 impl From<ReleaseCause> for StoredReleaseCause {
     fn from(cause: ReleaseCause) -> Self {
@@ -332,7 +332,7 @@ impl From<ReleaseCause> for StoredReleaseCause {
             ReleaseCause::ConversationClosed => Self::ConversationClosed,
             ReleaseCause::ConversationDeleted => Self::ConversationDeleted,
             ReleaseCause::RevisionSettled => Self::RevisionSettled,
-            ReleaseCause::PictureSeen => Self::PictureSeen,
+            ReleaseCause::PictureTaken => Self::PictureTaken,
         }
     }
 }
@@ -342,7 +342,7 @@ impl From<StoredReleaseCause> for ReleaseCause {
             StoredReleaseCause::ConversationClosed => Self::ConversationClosed,
             StoredReleaseCause::ConversationDeleted => Self::ConversationDeleted,
             StoredReleaseCause::RevisionSettled => Self::RevisionSettled,
-            StoredReleaseCause::PictureSeen => Self::PictureSeen,
+            StoredReleaseCause::PictureTaken => Self::PictureTaken,
         }
     }
 }

@@ -135,7 +135,8 @@ stateDiagram-v2
 
 The panel's page keeps whether there is one. The host keeps which app it shows,
 and writes that down only once the picture was taken. The panel uploads the
-picture to the chat. The gateway reads it once for the agent and lets go of it.
+picture to the chat and always tells the gateway. The gateway reads it once and lets
+go of it, whether or not the agent still waits for it.
 It lets a turn look once at a time, so no look takes away what another is reading.
 
 ## A card that asks about a click

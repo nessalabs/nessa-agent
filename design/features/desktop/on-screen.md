@@ -133,7 +133,8 @@ agent, so a turn that waited is told what is true then, and it is not saved.
   refused with `look_first` until one was taken. A line alone, a drawing and a
   station sign need none.
 - Marks show while the app in the newest picture is in front.
-- The gateway reads the picture for the agent once and lets go of it. The chat
+- The gateway takes every picture it is told of: it reads it once and lets go of
+  it, also when the turn ended or the agent stopped waiting meanwhile. The chat
   keeps that the agent looked. The agent's own history has the picture.
 - If the message can't be sent, or there is no app to look at, it goes without the
   screen, and the person notices nothing.
@@ -392,7 +393,7 @@ gives its reason.
 | What the agent is told it can use | The gateway, from the same offer Cedar is asked about, when the turn is given |
 | Whether a turn has a picture to point in | The panel's page, by the turn's id |
 | Which app the newest picture shows | The host, by the turn's id |
-| A picture the agent took | The chat's kept files, until the gateway has read it |
+| A picture the agent took | The gateway, from when the panel tells it of the upload until it is let go of |
 | A question and its answer | The gateway's owner ask |
 | What the card shows now, how long, and whether it was closed | The panel's page, one pure model |
 | Where the mouse was when the keys were held | The host, kept with the ask, and then the panel's page with the turn |
@@ -463,7 +464,9 @@ so that the owner can see later why something was clicked.
 | The agent looks | an earlier picture is there | From then on only the new one counts. If it fails, the agent has to look again before it points |
 | The agent looks | an earlier look of the same turn is on its way | Refused as busy |
 | Another app comes to the front | the picture is being taken | It counts as not taken, since nobody knows which app it shows |
-| The agent looks | the picture can't be taken and kept in 20 seconds, or then read in 10 | It hears so and answers in words. A picture that was kept too late stays with the chat's files until the chat is deleted, as any upload that was never sent |
+| The agent looks | the picture can't be taken, kept and read in 20 seconds | It hears so and answers in words. A picture that comes too late is let go of all the same |
+| The connection drops | a picture is being uploaded | The gateway is never told of it, so what arrived stays with the chat's files until the chat is deleted, as any upload that was never sent |
+| The gateway lets go of a picture | that fails, or can't be recorded | The look counts as failed, and the picture stays with the chat's files until the chat is deleted |
 | Another app comes to the front | between the look and the card | Only the line shows, as with a hold |
 | A message is written in the panel | a turn runs, and it joins that turn | That turn keeps what it was offered |
 | A message from the panel is refused, or written into a chat that belongs to someone else | | Its offer is let go |
@@ -567,7 +570,7 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent. The screen is let go of when the message was surely not taken, and kept while that is not known.
 - **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. It is counted in the newest picture that was really taken, and marks belong to the app in that one.
 - **ONSCREEN-034** [test]: The agent is told just before the person's words what this turn can use, as it is when the turn is given, and nothing in a turn that has no screen. It is never saved, and it fits in what a message is measured at.
-- **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it. If it can't be let go of, the agent does not get it and the look is not recorded as done.
+- **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it, the turn ended, or the agent stopped waiting. If it can't be let go of, the agent does not get it and the look is not recorded as done.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
   Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
 

@@ -537,7 +537,12 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
             service.use_screen(&look, "look", ScreenAction::Look),
             async {
                 let id = asked(told.recv().await);
-                assert!(panel.answer(id, ScreenAnswer::Looked(answer)));
+                let answer = ScreenAnswer::Looked(answer);
+                assert!(
+                    service
+                        .answer_screen(caller("look"), &panel, id, answer)
+                        .await
+                );
             }
         );
         match (used, seen) {
@@ -551,7 +556,7 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
     assert!(fixture.attachments.files.lock().unwrap().is_empty());
     let releases = fixture.attachments.releases.lock().unwrap();
     assert!(!releases.is_empty());
-    let seen = AttachmentReleaseCause::PictureSeen;
+    let seen = AttachmentReleaseCause::PictureTaken;
     assert!(releases.iter().all(|release| release.cause == seen));
     let outcomes: Vec<_> = audit
         .kept
@@ -576,5 +581,47 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
             requested,
             refused
         ]
+    );
+}
+
+#[tokio::test]
+async fn spec_onscreen_035_a_picture_nobody_waits_for_any_more_is_let_go_of_too() {
+    use crate::application::{input_files::tests::Fixture, ScreenTurn};
+    let fixture = Fixture::new_with_wiring(wiring(uses(usize::MAX))).await;
+    let (service, chat) = (&fixture.service, &fixture.id);
+    let asks = service.screen_asks();
+    let (panel, mut told) = asks.open(4);
+    let _release = hold_message(service, &fixture.provider, chat, "ask", from_the_panel()).await;
+    let turn = ScreenTurn {
+        conversation: chat.clone(),
+        execution: "ask".into(),
+    };
+    let keep = || {
+        let kept = fixture.keep(b"a picture", "image/jpeg", "screen.jpg");
+        ScreenAnswer::Looked(ScreenPicture {
+            digest: kept.digest().to_string(),
+            media_type: "image/jpeg".into(),
+            size: 9,
+        })
+    };
+    let is_kept = || !fixture.attachments.files.lock().unwrap().is_empty();
+    let answer = |id, answer| service.answer_screen(caller("look"), &panel, id, answer);
+
+    drop(asks.ask(&turn, ScreenAction::Look).unwrap());
+    let gave_up = asked(told.recv().await);
+    assert!(!answer(gave_up, keep()).await);
+    assert!(!is_kept(), "the agent stopped waiting");
+
+    let waiting = asks.ask(&turn, ScreenAction::Look).unwrap();
+    let ended = asked(told.recv().await);
+    asks.over(&turn);
+    assert!(!answer(ended, keep()).await);
+    assert!(!is_kept(), "the turn ended during the upload");
+    assert!(waiting.await.is_err());
+
+    assert!(!answer(ended, keep()).await);
+    assert!(
+        is_kept(),
+        "a look that was answered, or never asked, names nothing"
     );
 }

@@ -135,10 +135,9 @@ export function askedPlace(
     return ended.then((end) => clickTold(end, found)).finally(() => card.clickOver(click))
   }
 
-  function pictured(turn: string, isPictured: boolean): boolean {
+  function pictured(turn: string, isPictured: boolean): void {
     const held = turns.get(turn)
     if (held) turns.set(turn, { ...held, isPictured })
-    return held !== undefined
   }
 
   async function looked(turn: string, { near, chat }: Held): Promise<Answer> {
@@ -146,9 +145,8 @@ export function askedPlace(
     const seen = await host.look(turn, near)
     if (!turns.has(turn)) return { outcome: "refused", code: "over" }
     const picture = await keepPicture(chat, seen)
-    return pictured(turn, true)
-      ? { outcome: "looked", picture }
-      : { outcome: "refused", code: "over" }
+    pictured(turn, true)
+    return { outcome: "looked", picture }
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {

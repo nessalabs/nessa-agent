@@ -113,6 +113,10 @@ pub enum ScreenAnswer {
     Shown,
     Clicked(ClickFound),
     Looked(ScreenPicture),
+    Pictured {
+        media_type: String,
+        bytes: Vec<u8>,
+    },
     Refused {
         code: &'static str,
         found: Option<ClickFound>,
@@ -127,7 +131,11 @@ impl ScreenAnswer {
         match self {
             Self::Clicked(found) => Some(found),
             Self::Refused { found, .. } | Self::Unsure { found } => found.as_ref(),
-            Self::Read(_) | Self::Typed(_) | Self::Shown | Self::Looked(_) => None,
+            Self::Read(_)
+            | Self::Typed(_)
+            | Self::Shown
+            | Self::Looked(_)
+            | Self::Pictured { .. } => None,
         }
     }
 }
