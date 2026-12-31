@@ -53,16 +53,33 @@ impl WorkingCopies for OwnFolders {
     fn work(
         &self,
         chat: ConversationId,
-    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<Option<WorkInCopy>, ConversationError>> {
         let has_one = self.made.lock().unwrap().contains_key(&chat);
         Box::pin(async move { Ok(has_one.then(new_work)) })
     }
     fn change_work(
         &self,
         ask: AskForWork,
-    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<WorkCarried, ConversationError>> {
         self.added.lock().unwrap().push(ask.chat);
-        Box::pin(async { Ok(WorkOutcome::Done) })
+        Box::pin(async { Ok(WorkCarried::Is(WorkOutcome::Done)) })
+    }
+    fn asked_to_combine(&self, _: &ConversationId) -> Result<Option<AskedTurn>, ConversationError> {
+        Ok(None)
+    }
+    fn person_wrote(
+        &self,
+        _: ConversationId,
+        _: AskedTurn,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn add_combined(
+        &self,
+        _: ConversationId,
+        _: String,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async { Ok(WorkOutcome::NothingNew) })
     }
 }
 

@@ -141,6 +141,30 @@ pub struct OwnCopy {
     pub made_by: String,
     pub is_made: bool,
     pub steps: Vec<WorkStep>,
+    pub taken_in: Option<TakenIn>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenIn {
+    pub commit: String,
+    pub work: String,
+    pub target: String,
+    pub marked: Vec<String>,
+    pub bare: Vec<String>,
+    pub who: String,
+    pub asked_in: String,
+    pub presses: u32,
+    pub needs_press: bool,
+}
+
+impl TakenIn {
+    pub fn turn(&self) -> String {
+        format!("combine-{}-{}", self.commit, self.presses)
+    }
+
+    pub fn files(&self) -> Vec<String> {
+        self.marked.iter().chain(&self.bare).cloned().collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,12 +211,12 @@ impl OwnCopy {
             step.state = state;
         }
         self.steps
-            .retain(|step| step.kind != StepKind::Save || step.state != StepState::Noted);
+            .retain(|step| step.kind.is_onto_the_target() || step.state != StepState::Noted);
     }
 
     pub fn branch_of(&self, kind: StepKind) -> &str {
         match kind {
-            StepKind::Save => &self.branch,
+            StepKind::Save | StepKind::TakeIn => &self.branch,
             StepKind::Add | StepKind::Undo => &self.from,
         }
     }
@@ -208,8 +232,18 @@ pub enum StepState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
     Save,
+    TakeIn,
     Add,
     Undo,
+}
+
+impl StepKind {
+    pub fn is_onto_the_target(self) -> bool {
+        match self {
+            Self::Save | Self::TakeIn => false,
+            Self::Add | Self::Undo => true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -218,6 +252,7 @@ pub struct WorkStep {
     pub before: String,
     pub after: String,
     pub who: String,
+    pub by_itself: bool,
     pub state: StepState,
 }
 

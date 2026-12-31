@@ -103,6 +103,7 @@ models link back to the source that owns those decisions.
 - [A worktree that shares disk space](shared-files.md)
 - [Get a chat's worktree ready](worktree-setup.md)
 - [Add a chat's work to its project](chat-work.md)
+- [Let a chat's agent combine its work](chat-work-combine.md)
 - [Move one chat to a box and back](chat-move.md)
 - [Use a folder on this computer from a chat on a box](linked-folder.md)
 - [The key of a thread's machine](thread-key.md)

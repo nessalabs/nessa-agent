@@ -3,6 +3,7 @@ import {
   canAsk,
   hasWork,
   isAdded,
+  isCombining,
   noWork,
   stepWork,
   type ChatWork,
@@ -11,8 +12,20 @@ import {
   type WorkState,
 } from "./chat-work"
 
-const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
-const added: ChatWork = { into: "main", canAdd: false, canUndo: true }
+const notAdded: ChatWork = {
+  into: "main",
+  canAdd: true,
+  canUndo: false,
+  combining: false,
+  unsolved: [],
+}
+const added: ChatWork = {
+  into: "main",
+  canAdd: false,
+  canUndo: true,
+  combining: false,
+  unsolved: [],
+}
 const conflict: WorkRefusal = { why: "conflict", files: ["a.txt"], more: false }
 const noAnswer: WorkRefusal = { why: "unconfirmed", files: [], more: false }
 const after = (...events: WorkEvent[]): WorkState => events.reduce(stepWork, noWork)
@@ -77,9 +90,19 @@ it("[WORKCARD-003|test|no-answer] says it isn't known until a read shows that it
 it("[WORKCARD-001|test|nothing-to-do] has a card only for something to add or undo", () => {
   expect(hasWork(noWork)).toBe(false)
   expect(hasWork(after(...known(null)))).toBe(false)
-  expect(hasWork(after(...known({ into: "main", canAdd: false, canUndo: false })))).toBe(
-    false,
-  )
+  expect(
+    hasWork(
+      after(
+        ...known({
+          into: "main",
+          canAdd: false,
+          canUndo: false,
+          combining: false,
+          unsolved: [],
+        }),
+      ),
+    ),
+  ).toBe(false)
   expect(hasWork(after(...known(notAdded)))).toBe(true)
   expect(hasWork(after(...known(added)))).toBe(true)
 })
@@ -101,14 +124,35 @@ it("[WORKCARD-003|test|a-read-fails] says it couldn't check only while the newes
   })
   const first = after({ kind: "read", ticket: 1 }, { kind: "unread", ticket: 1 })
   expect(hasWork(first)).toBe(false)
-  const neither = { into: "main", canAdd: false, canUndo: false }
+  const neither = {
+    into: "main",
+    canAdd: false,
+    canUndo: false,
+    combining: false,
+    unsolved: [],
+  }
   const idle = after(...known(neither), { kind: "read", ticket: 2 })
   expect(hasWork(stepWork(idle, { kind: "unread", ticket: 2 }))).toBe(false)
 })
 
 it("[WORKCARD-002|test|newest-read-counts] is added only with an add to undo and nothing more to add", () => {
-  const neither = { into: "main", canAdd: false, canUndo: false }
+  const neither = {
+    into: "main",
+    canAdd: false,
+    canUndo: false,
+    combining: false,
+    unsolved: [],
+  }
   expect(isAdded(after(...known(added)))).toBe(true)
   expect(isAdded(after(...known(neither)))).toBe(false)
   expect(isAdded(after(...known({ ...added, canAdd: true })))).toBe(false)
+})
+
+it("[WORKCARD-006|unit|nothing-is-asked-meanwhile] asks nothing while both versions are combined", () => {
+  const combining = after(...known({ ...notAdded, canUndo: true, combining: true }))
+  expect(isCombining(combining)).toBe(true)
+  expect(canAsk(combining, "add")).toBe(false)
+  expect(canAsk(combining, "undo")).toBe(false)
+  const open = after(...known({ ...notAdded, unsolved: ["a.txt"] }))
+  expect(canAsk(open, "add")).toBe(true)
 })

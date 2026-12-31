@@ -2,7 +2,8 @@ use super::saved_files::SavedFiles;
 use crate::{
     application::{CopyRecords, SharingChoice},
     domain::{
-        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, WorkStep,
+        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, TakenIn,
+        WorkStep,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -23,12 +24,72 @@ struct Stored {
     is_made: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     steps: Vec<StoredStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    taken_in: Option<StoredTakenIn>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredTakenIn {
+    commit: String,
+    work: String,
+    target: String,
+    marked: Vec<String>,
+    bare: Vec<String>,
+    who: String,
+    asked_in: String,
+    presses: u32,
+    needs_press: bool,
+}
+
+impl From<TakenIn> for StoredTakenIn {
+    fn from(taken: TakenIn) -> Self {
+        let TakenIn {
+            commit,
+            work,
+            target,
+            marked,
+            bare,
+            who,
+            asked_in,
+            presses,
+            needs_press,
+        } = taken;
+        Self {
+            commit,
+            work,
+            target,
+            marked,
+            bare,
+            who,
+            asked_in,
+            presses,
+            needs_press,
+        }
+    }
+}
+
+impl From<StoredTakenIn> for TakenIn {
+    fn from(stored: StoredTakenIn) -> Self {
+        Self {
+            commit: stored.commit,
+            work: stored.work,
+            target: stored.target,
+            marked: stored.marked,
+            bare: stored.bare,
+            who: stored.who,
+            asked_in: stored.asked_in,
+            presses: stored.presses,
+            needs_press: stored.needs_press,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredKind {
     Save,
+    TakeIn,
     Add,
     Undo,
 }
@@ -48,6 +109,8 @@ struct StoredStep {
     before: String,
     after: String,
     who: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    by_itself: bool,
     state: StoredState,
 }
 
@@ -58,17 +121,20 @@ impl From<WorkStep> for StoredStep {
             before,
             after,
             who,
+            by_itself,
             state,
         } = step;
         Self {
             kind: match kind {
                 StepKind::Save => StoredKind::Save,
+                StepKind::TakeIn => StoredKind::TakeIn,
                 StepKind::Add => StoredKind::Add,
                 StepKind::Undo => StoredKind::Undo,
             },
             before,
             after,
             who,
+            by_itself,
             state: match state {
                 StepState::Written => StoredState::Written,
                 StepState::Landed => StoredState::Landed,
@@ -83,12 +149,14 @@ impl From<StoredStep> for WorkStep {
         Self {
             kind: match stored.kind {
                 StoredKind::Save => StepKind::Save,
+                StoredKind::TakeIn => StepKind::TakeIn,
                 StoredKind::Add => StepKind::Add,
                 StoredKind::Undo => StepKind::Undo,
             },
             before: stored.before,
             after: stored.after,
             who: stored.who,
+            by_itself: stored.by_itself,
             state: match stored.state {
                 StoredState::Written => StepState::Written,
                 StoredState::Landed => StepState::Landed,
@@ -111,6 +179,7 @@ impl From<OwnCopy> for Stored {
             made_by,
             is_made,
             steps,
+            taken_in,
         } = copy;
         Self {
             chat,
@@ -123,6 +192,7 @@ impl From<OwnCopy> for Stored {
             made_by,
             is_made,
             steps: steps.into_iter().map(Into::into).collect(),
+            taken_in: taken_in.map(Into::into),
         }
     }
 }
@@ -140,6 +210,7 @@ impl From<Stored> for OwnCopy {
             made_by: stored.made_by,
             is_made: stored.is_made,
             steps: stored.steps.into_iter().map(Into::into).collect(),
+            taken_in: stored.taken_in.map(Into::into),
         }
     }
 }

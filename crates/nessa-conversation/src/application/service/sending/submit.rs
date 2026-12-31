@@ -314,10 +314,9 @@ impl ConversationService {
         let hand_off = SpanHandOff::default();
         let mut is_retry = false;
         let (asked, outcome) = loop {
-            if selection.is_none() && !writer.is_app() {
-                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
-                    self.align_to_profile(&id, &caller, &execution, held).await;
-                }
+            let is_direct = selection.is_none() && !writer.is_app();
+            if let (true, Ok(execution)) = (is_direct, ExecutionId::new(execution_id.as_str())) {
+                self.align_to_profile(&id, &caller, &execution, held).await;
             }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
@@ -835,6 +834,7 @@ impl ConversationService {
             let origin = if known {
                 None
             } else {
+                service.goes_on(&id, &execution_id, &sent_by).await?;
                 service
                     .inner
                     .sending
@@ -1256,7 +1256,7 @@ impl ConversationService {
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
-            self.spawn_task(async move { service.after_settle(&settled_in, settled).await });
+            self.spawn_task(async move { service.turn_is_over(&settled_in, settled).await });
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1289,7 +1289,7 @@ impl ConversationService {
                 .unwrap_or((None, None));
             service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
-            service.after_settle(&conversation, live).await;
+            service.turn_is_over(&conversation, live).await;
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }

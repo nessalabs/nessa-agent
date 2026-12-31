@@ -386,8 +386,8 @@ pub use share_grants::{
 };
 pub use stop_fault::{StopCause, StopFault};
 pub use working_copies::{
-    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkStart,
-    WorkingCopies,
+    AskForBase, AskForWork, AskedTurn, AsksToCombine, Base, BaseRefused, StillOpen, WorkCarried,
+    WorkChange, WorkInCopy, WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,

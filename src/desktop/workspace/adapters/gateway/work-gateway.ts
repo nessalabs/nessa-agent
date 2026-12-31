@@ -22,6 +22,7 @@ const obstacles: Record<SessionWorkOutcome, WorkObstacle | null> = {
   worktree_unreadable: "worktree-unreadable",
   worktree_on_other_branch: "worktree-on-other-branch",
   conflict: "conflict",
+  combining: null,
   open_edits: "open-edits",
   branch_gone: "branch-gone",
   branch_in_use: "branch-in-use",

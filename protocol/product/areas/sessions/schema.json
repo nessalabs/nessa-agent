@@ -10217,9 +10217,24 @@
         "canUndo": {
           "type": "boolean",
           "description": "The last thing that happened to that branch from here was that work was added."
+        },
+        "combining": {
+          "type": "boolean",
+          "description": "The session's agent is combining the work with what others changed on that branch. When it is done and nothing is left open, Nessa adds the work by itself."
+        },
+        "unsolved": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "The first files the agent has not combined, though its turn is over. sessions.addWork asks it again. Paths from the top of the repository."
         }
       },
-      "required": ["into", "canAdd", "canUndo"]
+      "required": ["into", "canAdd", "canUndo", "combining", "unsolved"]
     },
     "SessionsGetWorkResult": {
       "type": "object",
@@ -10245,6 +10260,7 @@
         "worktree_unreadable",
         "worktree_on_other_branch",
         "conflict",
+        "combining",
         "open_edits",
         "branch_gone",
         "branch_in_use",
@@ -10252,7 +10268,7 @@
         "project_unfinished",
         "being_set_up"
       ],
-      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready."
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it, and the session's agent could not be asked to combine them. combining: the same, and it was asked; sessions.getWork says how it goes. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready."
     },
     "SessionsWorkResult": {
       "type": "object",
@@ -10278,7 +10294,7 @@
             "minLength": 1,
             "maxLength": 4096
           },
-          "description": "The first files that are in the way, for conflict and open_edits. Paths from the top of the repository."
+          "description": "The first files that are in the way, for conflict, combining and open_edits. Paths from the top of the repository."
         },
         "truncated": {
           "type": "boolean",

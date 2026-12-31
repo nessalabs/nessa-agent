@@ -704,9 +704,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionWeatherHour:
     '{"type":["object"],"additionalProperties":false,"properties":{"at":{"type":["string"],"minLength":25,"maxLength":25,"pattern":"^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00[+-][0-9]{2}:[0-9]{2}$"},"temperature":{"type":["integer"],"minimum":-150,"maximum":150},"sky":{"type":["string"],"enum":["clear","cloudy","drizzle","rain","heavy_rain","snow"]}},"required":["at","temperature","sky"]}',
   SessionWorkOutcome:
-    '{"type":["string"],"enum":["done","nothing_new","nothing_to_undo","no_worktree","other_repository","worktree_unfinished","worktree_unreadable","worktree_on_other_branch","conflict","open_edits","branch_gone","branch_in_use","branch_moving","project_unfinished","being_set_up"]}',
+    '{"type":["string"],"enum":["done","nothing_new","nothing_to_undo","no_worktree","other_repository","worktree_unfinished","worktree_unreadable","worktree_on_other_branch","conflict","combining","open_edits","branch_gone","branch_in_use","branch_moving","project_unfinished","being_set_up"]}',
   SessionWorkStanding:
-    '{"type":["object"],"additionalProperties":false,"properties":{"into":{"type":["string"],"minLength":1,"maxLength":1024},"canAdd":{"type":["boolean"]},"canUndo":{"type":["boolean"]}},"required":["into","canAdd","canUndo"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"into":{"type":["string"],"minLength":1,"maxLength":1024},"canAdd":{"type":["boolean"]},"canUndo":{"type":["boolean"]},"combining":{"type":["boolean"]},"unsolved":{"type":["array"],"minItems":0,"maxItems":100,"items":{"type":["string"],"minLength":1,"maxLength":4096}}},"required":["into","canAdd","canUndo","combining","unsolved"]}',
   SessionWorktreeSetup:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"SessionWorktreeSetupState"},"commands":{"type":["array"],"minItems":1,"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":1000,"x-utf8MaxBytes":1000}},"step":{"type":["integer"],"minimum":0,"maximum":7},"cause":{"$ref":"SessionWorktreeSetupCause"},"said":{"type":["string"],"maxLength":4096}},"required":["state","commands"]}',
   SessionWorktreeSetupCause:

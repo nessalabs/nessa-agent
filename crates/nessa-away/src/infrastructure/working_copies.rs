@@ -1,13 +1,13 @@
 use super::setup_runner::SetupRunner;
 use crate::application::{
-    AskForStart, HeldWork, NotAnswered, NotDone, NotStarted, OwnCopies, SetupView, Setups,
-    StartsFrom, WorkDone,
+    AskForStart, AskedTurn as Asked, HeldWork, NotAnswered, NotDone, NotStarted, OwnCopies, Press,
+    SetupView, Setups, StartsFrom, WorkDone,
 };
 use crate::domain::{AwayError, OwnCopy, SetupCause, SetupStands};
 use nessa_conversation::application::{
-    background_tasks::BackgroundRunner, AskForBase, AskForWork, Base, BaseRefused, ChatSetups,
-    ConversationError, EnvironmentFuture, SetupAnswerAsk, SetupOutcome, WorkChange, WorkOutcome,
-    WorkStanding, WorkStart, WorkingCopies,
+    background_tasks::BackgroundRunner, AskForBase, AskForWork, AskedTurn, AsksToCombine, Base,
+    BaseRefused, ChatSetups, ConversationError, EnvironmentFuture, SetupAnswerAsk, SetupOutcome,
+    StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStart, WorkingCopies,
 };
 use nessa_conversation::domain::{ChatSetup, SetupStands as Stands, SetupTrouble};
 use nessa_conversation_core::ConversationId;
@@ -79,16 +79,28 @@ impl WorkingCopies for ChatWorkingCopies {
     fn work(
         &self,
         chat: ConversationId,
-    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<Option<WorkInCopy>, ConversationError>> {
         Box::pin(async move {
             let stands = self.0.work(&chat.to_string()).await.map_err(|error| {
                 tracing::warn!(%error, %chat, "where a chat's work stands can't be read");
                 ConversationError::Unavailable
             })?;
-            Ok(stands.map(|stands| WorkStanding {
+            let Some(stands) = stands else {
+                return Ok(None);
+            };
+            let still_open = stands.still_open.map(|open| {
+                Ok::<_, ConversationError>(StillOpen {
+                    asked: asked_turn(open.asked)?,
+                    marked: open.marked,
+                    bare: open.bare,
+                    needs_press: open.needs_press,
+                })
+            });
+            Ok(Some(WorkInCopy {
                 into: stands.into,
                 can_add: stands.can_add,
                 can_undo: stands.can_undo,
+                still_open: still_open.transpose()?,
             }))
         })
     }
@@ -96,37 +108,65 @@ impl WorkingCopies for ChatWorkingCopies {
     fn change_work(
         &self,
         ask: AskForWork,
-    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<WorkCarried, ConversationError>> {
         Box::pin(async move {
             let chat = ask.chat.to_string();
             let done = match ask.change {
-                WorkChange::Add => self.0.add_work(&chat, &ask.initiator).await,
+                WorkChange::Add => {
+                    let press = Press {
+                        who: ask.initiator,
+                        asked_in: ask.asked_in.to_string(),
+                        over: ask.over,
+                    };
+                    self.0.add_work(&chat, &press).await
+                }
                 WorkChange::Undo => self.0.undo_work(&chat, &ask.initiator).await,
             };
-            Ok(match done {
-                Ok(WorkDone::Done) => WorkOutcome::Done,
-                Ok(WorkDone::NothingNew) => WorkOutcome::NothingNew,
-                Err(NotDone::NothingToUndo) => WorkOutcome::NothingToUndo,
-                Err(NotDone::NoCopy) => WorkOutcome::NoWorktree,
-                Err(NotDone::NotWhole(held)) => match held {
-                    HeldWork::OtherRepository => WorkOutcome::OtherRepository,
-                    HeldWork::GitAtWork => WorkOutcome::WorktreeUnfinished,
-                    HeldWork::NoCommit | HeldWork::NoBranch | HeldWork::NotWhole => {
-                        WorkOutcome::WorktreeUnreadable
-                    }
-                },
-                Err(NotDone::OnOtherBranch) => WorkOutcome::WorktreeOnOtherBranch,
-                Err(NotDone::Conflict(files)) => WorkOutcome::Conflict(files),
-                Err(NotDone::InTheWay(files)) => WorkOutcome::OpenEdits(files),
-                Err(NotDone::TargetGone) => WorkOutcome::BranchGone,
-                Err(NotDone::TargetElsewhere) => WorkOutcome::BranchInUse,
-                Err(NotDone::SetupRuns) => WorkOutcome::BeingSetUp,
-                Err(NotDone::TargetMoves) => WorkOutcome::BranchMoving,
-                Err(NotDone::TargetAtWork) => WorkOutcome::ProjectUnfinished,
-                Err(NotDone::Failed(error) | NotDone::Unrecorded(error)) => {
-                    tracing::warn!(%error, chat, "a chat's work was not carried through");
-                    return Err(ConversationError::Unavailable);
-                }
+            carried(&chat, done)
+        })
+    }
+
+    fn asked_to_combine(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<Option<AskedTurn>, ConversationError> {
+        let asked = self.0.asked_to_combine(&chat.to_string());
+        let asked = asked.map_err(|error| {
+            tracing::warn!(%error, %chat, "who combines a chat's work can't be read");
+            ConversationError::PlacementUnreadable
+        })?;
+        asked.map(asked_turn).transpose()
+    }
+
+    fn person_wrote(
+        &self,
+        chat: ConversationId,
+        turn: AskedTurn,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        Box::pin(async move {
+            let turn = Asked {
+                asked_in: turn.asked_in.to_string(),
+                turn: turn.turn,
+            };
+            let wrote = self.0.person_wrote(&chat.to_string(), &turn).await;
+            wrote.map_err(|error| {
+                tracing::warn!(%error, %chat, "that combined work waits for a press was not saved");
+                ConversationError::Unavailable
+            })
+        })
+    }
+
+    fn add_combined(
+        &self,
+        chat: ConversationId,
+        over: String,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async move {
+            let chat = chat.to_string();
+            let done = self.0.add_combined(&chat, &over).await;
+            Ok(match carried(&chat, done)? {
+                WorkCarried::Is(outcome) => outcome,
+                WorkCarried::Asks(_) => WorkOutcome::NothingNew,
             })
         })
     }
@@ -140,6 +180,52 @@ impl WorkingCopies for ChatWorkingCopies {
             setups.bind_runner(Arc::new(SetupRunner(runner)));
         }
     }
+}
+
+fn asked_turn(asked: Asked) -> Result<AskedTurn, ConversationError> {
+    let asked_in = ConversationId::new(&asked.asked_in);
+    Ok(AskedTurn {
+        asked_in: asked_in.map_err(|_| ConversationError::PlacementUnreadable)?,
+        turn: asked.turn,
+    })
+}
+
+fn carried(chat: &str, done: Result<WorkDone, NotDone>) -> Result<WorkCarried, ConversationError> {
+    Ok(WorkCarried::Is(match done {
+        Ok(WorkDone::Done) => WorkOutcome::Done,
+        Ok(WorkDone::NothingNew) => WorkOutcome::NothingNew,
+        Ok(WorkDone::Combines(asks)) => {
+            return Ok(WorkCarried::Asks(AsksToCombine {
+                turn: asks.turn,
+                work: asks.work,
+                target: asks.target,
+                into: asks.into,
+                marked: asks.marked,
+                bare: asks.bare,
+            }))
+        }
+        Err(NotDone::NothingToUndo) => WorkOutcome::NothingToUndo,
+        Err(NotDone::NoCopy) => WorkOutcome::NoWorktree,
+        Err(NotDone::NotWhole(held)) => match held {
+            HeldWork::OtherRepository => WorkOutcome::OtherRepository,
+            HeldWork::GitAtWork => WorkOutcome::WorktreeUnfinished,
+            HeldWork::NoCommit | HeldWork::NoBranch | HeldWork::NotWhole => {
+                WorkOutcome::WorktreeUnreadable
+            }
+        },
+        Err(NotDone::OnOtherBranch) => WorkOutcome::WorktreeOnOtherBranch,
+        Err(NotDone::Conflict(files)) => WorkOutcome::Conflict(files),
+        Err(NotDone::InTheWay(files)) => WorkOutcome::OpenEdits(files),
+        Err(NotDone::TargetGone) => WorkOutcome::BranchGone,
+        Err(NotDone::TargetElsewhere) => WorkOutcome::BranchInUse,
+        Err(NotDone::SetupRuns) => WorkOutcome::BeingSetUp,
+        Err(NotDone::TargetMoves) => WorkOutcome::BranchMoving,
+        Err(NotDone::TargetAtWork) => WorkOutcome::ProjectUnfinished,
+        Err(NotDone::Failed(error) | NotDone::Unrecorded(error)) => {
+            tracing::warn!(%error, chat, "a chat's work was not carried through");
+            return Err(ConversationError::Unavailable);
+        }
+    }))
 }
 
 fn unreadable(error: &AwayError, chat: &ConversationId) -> ConversationError {
