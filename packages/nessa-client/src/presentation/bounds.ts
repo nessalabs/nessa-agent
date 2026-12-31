@@ -5,7 +5,7 @@ import {
   ProductMethod,
   simulatorLimits,
 } from "../generated/product.js"
-import { fieldShapes } from "../generated/field-shapes.js"
+import { earlyShapes } from "../generated/early-shapes.js"
 import { longestWait, ordinaryWaitMs } from "../domain/method-waits.js"
 import { mismatch } from "../protocol/product-shape.js"
 
@@ -27,7 +27,7 @@ export const browserPageBounds = {
   titleCharacters: bounds.maxBrowserPageTitleCharacters,
   addressCharacters: bounds.maxBrowserPageAddressCharacters,
   isProject(id: string): boolean {
-    return mismatch(id, fieldShapes["Project.projectId"], "projectId") === undefined
+    return mismatch(id, earlyShapes["Project.projectId"], "projectId") === undefined
   },
 } as const
 
@@ -58,31 +58,31 @@ export const mcpAppDeadlines = Object.freeze({
 })
 
 export const copiesBounds = {
-  foundAtOnce: fieldShapes["CopiesFindParams.artifactIds"].maxItems,
+  foundAtOnce: earlyShapes["CopiesFindParams.artifactIds"].maxItems,
 } as const
 
 export const pageBounds = {
-  nameCharacters: fieldShapes["PageFirst.name"].maxLength,
+  nameCharacters: earlyShapes["PageFirst.name"].maxLength,
 } as const
 
 export const viewBounds = {
-  messageCharacters: fieldShapes["SessionViewPress.words"].maxLength,
+  messageCharacters: earlyShapes.SessionViewPress.properties.words.maxLength,
 } as const
 
 export const localPageBounds = {
   messageBytes: bounds.maxRequestFrameBytes,
-  pathCharacters: fieldShapes["LocalPagesRequestParams.path"].maxLength,
-  headers: fieldShapes["LocalPagesRequestParams.headers"].maxItems,
-  headerNameCharacters: fieldShapes["LocalPageHeader.name"].maxLength,
-  headerValueCharacters: fieldShapes["LocalPageHeader.value"].maxLength,
+  pathCharacters: earlyShapes["LocalPagesRequestParams.path"].maxLength,
+  headers: earlyShapes["LocalPagesRequestParams.headers"].maxItems,
+  headerNameCharacters: earlyShapes["LocalPageHeader.name"].maxLength,
+  headerValueCharacters: earlyShapes["LocalPageHeader.value"].maxLength,
   bodyBytes:
-    Math.floor(fieldShapes["LocalPagesRequestParams.body"].maxLength / 4) * 3 - 1,
+    Math.floor(earlyShapes["LocalPagesRequestParams.body"].maxLength / 4) * 3 - 1,
 } as const
 
 type PersonInviteFault = "email" | "displayName"
 const inviteFields = [
-  ["email", fieldShapes["InvitesCreateParams.email"]],
-  ["displayName", fieldShapes["InvitesCreateParams.displayName"]],
+  ["email", earlyShapes["InvitesCreateParams.email"]],
+  ["displayName", earlyShapes["InvitesCreateParams.displayName"]],
 ] as const
 
 export function personInviteFault(invite: {

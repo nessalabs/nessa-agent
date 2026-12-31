@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { answerShapes, fieldsReadUnconnected, namedByClient } from "./answer-shapes.mjs"
+import { answerShapes, shapesReadEarly, namedByClient } from "./answer-shapes.mjs"
 
 const definitions = {
   AskParams: { type: "object", properties: { page: { $ref: "#/$defs/Page" } } },
@@ -43,14 +43,25 @@ test("a definition the client never reads is still checked", () => {
   )
 })
 
-test("a field read before connecting stands by itself, with no name in it", () => {
-  const fieldsOf = (fields) =>
-    answerShapes(definitions, methods, { told: "Told" }, [], fields).fields
-  assert.deepEqual(fieldsOf(["AskParams.page"]), {
+test("a shape read before connecting stands by itself, with no name in it", () => {
+  const earlyOf = (early) =>
+    answerShapes(definitions, methods, { told: "Told" }, [], early).early
+  assert.deepEqual(earlyOf(["AskParams.page"]), {
     "AskParams.page": { type: ["string"], maxLength: 8 },
   })
-  assert.throws(() => fieldsOf(["AskParams.size"]), /AskParams.size: the schema has no/)
-  assert.throws(() => fieldsOf(["Missing.page"]), /Missing.page: the schema has no/)
+  assert.deepEqual(earlyOf(["AskParams"]), {
+    AskParams: {
+      type: ["object"],
+      properties: { page: { type: ["string"], maxLength: 8 } },
+    },
+  })
+  const twice = { ...definitions, Both: { $ref: "#/$defs/Page", maxLength: 4 } }
+  assert.throws(
+    () => answerShapes(twice, methods, { told: "Told" }, [], ["Both"]),
+    /Page: maxLength is said here and where it is named/,
+  )
+  assert.throws(() => earlyOf(["AskParams.size"]), /AskParams.size: the schema does not/)
+  assert.throws(() => earlyOf(["Missing.page"]), /Missing.page: the schema does not/)
 })
 
 test("every definition named for the client is one its source reads", () => {
@@ -69,7 +80,10 @@ test("every definition named for the client is one its source reads", () => {
     [],
   )
   assert.deepEqual(
-    fieldsReadUnconnected.filter((name) => !source.includes(`"${name}"`)),
+    shapesReadEarly.filter(
+      (name) =>
+        !source.includes(`["${name}"]`) && !source.includes(`earlyShapes.${name}`),
+    ),
     [],
   )
 })

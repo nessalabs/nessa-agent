@@ -212,6 +212,9 @@ function fitting(
   throw brokenAnswer(name, misses.join("; "))
 }
 
+export const fitsShape = (value: unknown, node: ProductShapeNode): boolean =>
+  mismatch(value, node, "value") === undefined
+
 export function fitsProductShape(value: unknown, shape: ProductShapeName): boolean {
   const target = shapeOf(shape)
   return target !== undefined && mismatch(value, target, shape) === undefined

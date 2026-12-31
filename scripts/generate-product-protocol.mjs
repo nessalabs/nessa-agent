@@ -42,7 +42,7 @@ import {
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 import {
   answerShapes,
-  fieldsReadUnconnected,
+  shapesReadEarly,
   namedByClient,
 } from "./product-protocol/answer-shapes.mjs"
 import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
@@ -1447,7 +1447,7 @@ const productAnswerShapes = answerShapes(
   productMethods,
   manifest.events,
   namedByClient,
-  fieldsReadUnconnected,
+  shapesReadEarly,
 )
 const rustFiles = [
   ...rustPieces.files({

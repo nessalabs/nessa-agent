@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { bounds, passiveReadTiming } from "../generated/product.js"
 import { Refusal } from "../application/call-errors.js"

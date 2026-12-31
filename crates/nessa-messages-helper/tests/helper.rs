@@ -13,12 +13,13 @@ const AS_NESSA: &str = "NESSA_MESSAGES_TEST_RUNS_AS_NESSA";
 
 #[cfg(unix)]
 fn runs_as_nessa(test: &str) {
-    let folder = tempfile::tempdir().unwrap();
+    let itself = env::current_exe().unwrap();
+    let folder = tempfile::tempdir_in(itself.parent().unwrap()).unwrap();
     let server = folder.path().join("nessa");
     let beside = helper_beside(&server);
     std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_nessa-messages"), beside).unwrap();
-    std::fs::copy(env::current_exe().unwrap(), &server).unwrap();
+    std::fs::hard_link(env!("CARGO_BIN_EXE_nessa-messages"), beside).unwrap();
+    std::fs::hard_link(itself, &server).unwrap();
     let ran = std::process::Command::new(&server)
         .args(["--exact", test, "--nocapture"])
         .env(AS_NESSA, "1")

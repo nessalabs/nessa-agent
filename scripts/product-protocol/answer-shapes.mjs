@@ -51,7 +51,6 @@ const annotations = new Set([
 
 export const namedByClient = [
   "CloudLimitDetails",
-  "SessionExpectedSelection",
   "SessionPermission",
   "SessionQuestion",
   "SessionSelectionErrorDetails",
@@ -65,7 +64,7 @@ export const namedByClient = [
   "PublishingPausedDetails",
 ]
 
-export const fieldsReadUnconnected = [
+export const shapesReadEarly = [
   "CopiesFindParams.artifactIds",
   "InvitesCreateParams.displayName",
   "InvitesCreateParams.email",
@@ -75,8 +74,12 @@ export const fieldsReadUnconnected = [
   "LocalPagesRequestParams.headers",
   "LocalPagesRequestParams.path",
   "PageFirst.name",
+  "OwnerAsk.askId",
+  "OwnerDecisionOutcome.reason",
+  "OwnerDecisionOutcome.text",
   "Project.projectId",
-  "SessionViewPress.words",
+  "SessionExpectedSelection",
+  "SessionViewPress",
 ]
 
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])
@@ -103,22 +106,25 @@ function withoutNames(node, shapes) {
   if (Array.isArray(node)) return node.map((child) => withoutNames(child, shapes))
   if (node === null || typeof node !== "object") return node
   const { $ref, ...own } = node
+  const named = $ref === undefined ? {} : withoutNames(shapes[$ref], shapes)
+  for (const key of Object.keys(own))
+    if (Object.hasOwn(named, key))
+      refuse($ref, `${key} is said here and where it is named`)
   return {
-    ...($ref === undefined ? {} : withoutNames(shapes[$ref], shapes)),
+    ...named,
     ...Object.fromEntries(
       Object.entries(own).map(([key, value]) => [key, withoutNames(value, shapes)]),
     ),
   }
 }
 
-function fieldShapes(shapes, fields) {
+function earlyShapes(shapes, early) {
   return Object.fromEntries(
-    fields.map((named) => {
+    early.map((named) => {
       const [name, field] = named.split(".")
-      const node = Object.hasOwn(shapes, name)
-        ? shapes[name].properties?.[field]
-        : undefined
-      if (node === undefined) refuse(named, "the schema has no such field")
+      const shape = Object.hasOwn(shapes, name) ? shapes[name] : undefined
+      const node = field === undefined ? shape : shape?.properties?.[field]
+      if (node === undefined) refuse(named, "the schema does not have it")
       return [named, withoutNames(node, shapes)]
     }),
   )
@@ -129,7 +135,7 @@ export function answerShapes(
   methods,
   events,
   named = namedByClient,
-  fields = [],
+  early = [],
 ) {
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
@@ -240,7 +246,7 @@ export function answerShapes(
     methodResults,
     methodChanges,
     eventPayloads,
-    fields: fieldShapes(shapes, fields),
+    early: earlyShapes(shapes, early),
     shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
 }

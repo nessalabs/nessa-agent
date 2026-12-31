@@ -122,12 +122,12 @@ ${extra}`
     return `export const areaEventNames = ${JSON.stringify(Object.fromEntries(own))} as const\n`
   }
 
-  const fieldShapesFile = (
+  const earlyShapesFile = (
     fields,
   ) => `${header("protocol/product/v1.json")}import type { ProductShapeNode } from "./product-shapes.js"
 
-/** The fields whose limits the client reads before it has connected, so before it has loaded product-shapes.ts (fieldsReadUnconnected in scripts/product-protocol/answer-shapes.mjs). */
-export const fieldShapes = {
+/** The schema definitions and fields the client reads before it has connected, so before it has loaded product-shapes.ts (shapesReadEarly in scripts/product-protocol/answer-shapes.mjs). */
+export const earlyShapes = {
 ${Object.entries(fields)
   .map(([name, node]) => `  ${JSON.stringify(name)}: ${JSON.stringify(node)},`)
   .join("\n")}
@@ -453,7 +453,7 @@ ${productAreas.map((area) => `  ...${area}InternalMethods,`).join("\n")}
       emitted.push(
         [productOutputs.typescript, productBarrel()],
         [productOutputs.answerShapes, shapesBarrel()],
-        [productOutputs.fieldShapes, fieldShapesFile(answerShapes.fields)],
+        [productOutputs.earlyShapes, earlyShapesFile(answerShapes.early)],
         [productOutputs.methodMap, methodsBarrel()],
         [productOutputs.methodRules, methodRulesBarrel()],
         [productOutputs.methodGroups, groupsBarrel()],

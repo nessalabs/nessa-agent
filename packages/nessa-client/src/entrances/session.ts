@@ -91,11 +91,12 @@ async function establishAttempt(
     wire.close()
   }
   signal?.addEventListener("abort", abort, { once: true })
+  const offClose = wire.onClose((error) => opening.abort(error))
   try {
     const [, challenge] = await Promise.all([
       socket.opened(opening.signal),
       challengePromise,
-      loadProductShapes(),
+      loadProductShapes(systemClock, opening.signal),
     ])
     const ready = await runProductHandshake(wire, resolved, challenge)
     signal?.throwIfAborted()
@@ -107,6 +108,7 @@ async function establishAttempt(
     throw error
   } finally {
     signal?.removeEventListener("abort", abort)
+    offClose()
     opening.abort()
   }
 }

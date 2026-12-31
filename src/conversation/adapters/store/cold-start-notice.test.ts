@@ -1,3 +1,4 @@
+import "../../../../packages/nessa-client/src/protocol/product-shapes-at-once"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { systemClock } from "../../../../packages/nessa-client/src/transport/system-clock"
 import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"

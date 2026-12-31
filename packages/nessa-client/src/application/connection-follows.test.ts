@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { codesListed } from "../domain/method-rules.js"
 import { expect, it } from "vitest"
 import type { Ending, Part } from "../domain/model/follow.js"
