@@ -81,9 +81,7 @@ pub(super) fn desk(
     }));
     let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
-    let copies = chats
-        .clone()
-        .map(|chats| chats as Arc<dyn CopiesOfChats>);
+    let copies = chats.clone().map(|chats| chats as Arc<dyn CopiesOfChats>);
     let gateway = GatewayArea::new(Arc::new(about), work.clone(), hub.clone());
     let readable = Arc::new(ReadableChats(chats.clone()));
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats)));
