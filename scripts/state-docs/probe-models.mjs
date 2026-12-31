@@ -101,6 +101,8 @@ import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatWorkCombine } from "./probes/chat-work-combine.mjs"
+import { probes as worktreeDatabases } from "./probes/worktree-databases.mjs"
+import { probes as setBackDatabase } from "./probes/set-back-database.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
 import { probes as runApp } from "./probes/run-app.mjs"
@@ -334,6 +336,8 @@ const probes = [
   ...worktreeSetup,
   ...chatWork,
   ...chatWorkCombine,
+  ...worktreeDatabases,
+  ...setBackDatabase,
   ...chatBaseChoice,
   ...chatWorkCard,
   ...runApp,

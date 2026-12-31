@@ -21,7 +21,7 @@ use objc2_screen_capture_kit::{
 use tokio::sync::oneshot;
 
 use super::HeldNow;
-use crate::ask::application::{Picture, ScreenCamera, Takes};
+use crate::ask::application::{Picture, PictureOf, ScreenCamera, Takes};
 use crate::ask::domain::{AskKeys, Modifiers, NoPicture};
 use crate::card::domain::Point;
 use crate::host_log;
@@ -118,7 +118,7 @@ fn jpeg(image: &CGImage) -> Option<Arc<[u8]>> {
     Some(Arc::from(bytes.to_vec()))
 }
 
-fn capture(content: &SCShareableContent, pointer: Option<CGPoint>, answer: Answer) {
+fn capture(content: &SCShareableContent, pointer: Option<CGPoint>, of: PictureOf, answer: Answer) {
     let Some(display) = display_at(content, pointer) else {
         let _ = answer.send(Err(not_taken("no display", std::ptr::null_mut())));
         return;
@@ -126,7 +126,7 @@ fn capture(content: &SCShareableContent, pointer: Option<CGPoint>, answer: Answe
     let own = i32::try_from(std::process::id()).unwrap_or_default();
     let ours: Vec<_> = unsafe { content.applications() }
         .iter()
-        .filter(|each| unsafe { each.processID() } == own)
+        .filter(|each| of == PictureOf::OtherApps && unsafe { each.processID() } == own)
         .collect();
     let filter = unsafe {
         SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
@@ -171,7 +171,7 @@ impl ScreenCamera for ScreenCaptureKit {
         pointer()
     }
 
-    fn take(&self, pointer: Option<Point>) -> Takes {
+    fn take(&self, pointer: Option<Point>, of: PictureOf) -> Takes {
         let pointer = pointer.map(|Point { x, y }| CGPoint { x, y });
         let (answer, answered) = oneshot::channel();
         let answer = Cell::new(Some(answer));
@@ -179,7 +179,7 @@ impl ScreenCamera for ScreenCaptureKit {
             move |content: *mut SCShareableContent, error: *mut NSError| {
                 let Some(answer) = answer.take() else { return };
                 match NonNull::new(content) {
-                    Some(content) => capture(unsafe { content.as_ref() }, pointer, answer),
+                    Some(content) => capture(unsafe { content.as_ref() }, pointer, of, answer),
                     None => {
                         let _ = answer.send(Err(not_taken("nothing to capture", error)));
                     }

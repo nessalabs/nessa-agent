@@ -28,6 +28,13 @@ const words: Readonly<Record<DatabaseErrorCode, DatabaseRefusal>> = {
   database_not_answered: "unanswered",
   database_question_replaced: "unanswered",
   databases_busy: "busy",
+  session_is_working: "chat_works",
+  database_copy_not_found: "no_copy",
+  database_there_now: "there_now",
+  database_not_ignored: "not_ignored",
+  database_in_use: "in_use",
+  database_too_large: "too_large",
+  database_no_room: "no_room",
 }
 
 const sharedWords = new Map<string | undefined, DatabaseRefusal>([
@@ -68,6 +75,14 @@ async function answer(
 ): Promise<Told> {
   if (question.about === "find")
     return { told: "found", databases: await databases.list({ sessionId }) }
+  if (question.about === "set_back") {
+    await databases.setBack({
+      sessionId,
+      path: question.copy.path,
+      replaces: question.replaces,
+    })
+    return { told: "set_back" }
+  }
   const about = { sessionId, viewId, number: question.ask, database: question.database }
   if (question.about === "tables")
     return { told: "tables", tables: await databases.listTables(about) }

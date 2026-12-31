@@ -123,6 +123,157 @@ fn s3_artifact_bytes_defaults_to_non_zero_sweep_grace() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn multipart_upload_rejects_excessive_part_count_before_creating_upload() {
+    let bucket = floci_bucket("http://127.0.0.1:1", "nessa-mp-limit");
+    let s3 = S3ArtifactBytes::new(bucket).with_multipart(1, 1);
+    let oversized = vec![0u8; usize::from(nessa_aws::s3::MAX_MULTIPART_PART) + 1];
+    let err = s3.put(BlobName::fresh(), oversized).await.unwrap_err();
+    assert!(matches!(err, BytesError::Unavailable(msg) if msg.contains("part limit")));
+}
+
+async fn read_http_request(stream: &mut tokio::net::TcpStream) -> String {
+    use tokio::io::AsyncReadExt;
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_len = 0usize;
+    loop {
+        let n = stream.read(&mut tmp).await.unwrap();
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if header_end.is_none() {
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                header_end = Some(pos + 4);
+                let head = String::from_utf8_lossy(&buf[..pos]);
+                for line in head.lines() {
+                    if let Some((k, v)) = line.split_once(':') {
+                        if k.eq_ignore_ascii_case("content-length") {
+                            content_len = v.trim().parse().unwrap_or(0);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(end) = header_end {
+            if buf.len() >= end + content_len {
+                break;
+            }
+        }
+    }
+    String::from_utf8_lossy(&buf)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn multipart_upload_aborts_cleanly_when_part_or_complete_fails() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use tokio::io::AsyncWriteExt;
+
+    for fail_on_complete in [false, true] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let aborted = Arc::new(AtomicBool::new(false));
+        let parts_seen = Arc::new(AtomicUsize::new(0));
+        let aborted_srv = Arc::clone(&aborted);
+        let parts_srv = Arc::clone(&parts_seen);
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let req_line = read_http_request(&mut stream).await;
+                let response = if req_line.starts_with("POST ") && req_line.contains("uploads=") {
+                    let body = "<InitiateMultipartUploadResult><UploadId>up-42</UploadId></InitiateMultipartUploadResult>";
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else if req_line.starts_with("PUT ") && req_line.contains("partNumber=1") {
+                    parts_srv.fetch_add(1, Ordering::SeqCst);
+                    "HTTP/1.1 200 OK\r\nETag: \"etag-1\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                } else if req_line.starts_with("PUT ") && req_line.contains("partNumber=2") {
+                    parts_srv.fetch_add(1, Ordering::SeqCst);
+                    if fail_on_complete {
+                        "HTTP/1.1 200 OK\r\nETag: \"etag-2\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                    } else {
+                        "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                    }
+                } else if req_line.starts_with("POST ") && req_line.contains("uploadId=up-42") {
+                    let body = "<Error><Code>InternalError</Code></Error>";
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else if req_line.starts_with("DELETE ") && req_line.contains("uploadId=up-42") {
+                    aborted_srv.store(true, Ordering::SeqCst);
+                    "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .to_owned()
+                } else {
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .to_owned()
+                };
+                let _ = stream.write_all(response.as_bytes()).await;
+            }
+        });
+
+        let bucket = floci_bucket(&format!("http://{addr}"), "nessa-mp-unit");
+        let s3 = S3ArtifactBytes::new(bucket).with_multipart(16, 16);
+        let result = s3.put(BlobName::fresh(), vec![b'a'; 30]).await;
+        assert!(matches!(result, Err(BytesError::Unavailable(_))));
+        assert_eq!(parts_seen.load(Ordering::SeqCst), 2);
+        assert!(aborted.load(Ordering::SeqCst));
+        server.abort();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn floci_s3_multipart_roundtrip_and_abort() {
+    let Ok(endpoint) = std::env::var("NESSA_FLOCI_ENDPOINT") else {
+        return;
+    };
+    let bucket_name = format!("nessa-mp-test-{}", std::process::id());
+    let bucket = floci_bucket(&endpoint, &bucket_name);
+    bucket.create_bucket().await.unwrap();
+
+    let s3 = S3ArtifactBytes::new(bucket.clone());
+    let blob = BlobName::fresh();
+    let total = nessa_artifacts_s3::MULTIPART_THRESHOLD + 1024 * 1024 + 137;
+    let payload: Vec<u8> = (0..total).map(|i| ((i * 31 + 7) & 0xff) as u8).collect();
+    s3.put(blob, payload.clone()).await.unwrap();
+
+    let head = s3.read(blob, 0, 4096).await.unwrap();
+    assert_eq!(head, payload[..4096]);
+    let seam_start = nessa_artifacts_s3::MULTIPART_THRESHOLD - 64;
+    let seam = s3.read(blob, seam_start as u64, 128).await.unwrap();
+    assert_eq!(seam, payload[seam_start..seam_start + 128]);
+    let tail_start = total - 4096;
+    let tail = s3.read(blob, tail_start as u64, 4096).await.unwrap();
+    assert_eq!(tail, payload[tail_start..]);
+
+    s3.remove(blob).await.unwrap();
+    assert_eq!(s3.read(blob, 0, 64).await, Err(BytesError::Missing));
+
+    let aborted_key = "blobs/aborted/multipart-check";
+    let upload_id = bucket.create_multipart_upload(aborted_key).await.unwrap();
+    let part = bucket
+        .upload_part(aborted_key, &upload_id, 1, vec![b'z'; 1024])
+        .await
+        .unwrap();
+    assert_eq!(part.part_number, 1);
+    assert!(!part.etag.is_empty());
+    bucket
+        .abort_multipart_upload(aborted_key, &upload_id)
+        .await
+        .unwrap();
+    assert_eq!(bucket.get_range(aborted_key, 0, 64).await.unwrap(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn floci_s3_roundtrip_and_artifact_store() {
     let Ok(endpoint) = std::env::var("NESSA_FLOCI_ENDPOINT") else {
         return;

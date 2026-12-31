@@ -17,6 +17,12 @@
       "grant": "terminals.manage",
       "lane": "requests",
       "result": "DatabasesListRowsResult"
+    },
+    "databases.setBack": {
+      "params": "DatabasesSetBackParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "DatabasesSetBackResult"
     }
   },
   "events": {}

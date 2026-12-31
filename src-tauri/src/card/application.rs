@@ -2,7 +2,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-use super::domain::{place, spot_on, Marked, Place, Point, Rect, Screen, Size};
+use super::domain::{
+    is_as_seen, place, screen_of, spot_on, Marked, Place, Point, Rect, Screen, Sight, Size,
+};
 use crate::clicking::application::{Count, OnShow, Shows};
 
 pub const LEAVING_TICKS: u8 = 5;
@@ -97,6 +99,19 @@ pub struct Mark {
     pub label: Option<String>,
 }
 
+impl Mark {
+    fn is_about(&self) -> Point {
+        let Self { kind, from, to, .. } = self;
+        match kind {
+            MarkKind::Arrow => *to,
+            _ => Point {
+                x: (from.x + to.x) / 2.0,
+                y: (from.y + to.y) / 2.0,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub number: u64,
@@ -139,8 +154,8 @@ pub trait Surface: Send + Sync {
     fn screens(&self) -> Vec<Screen>;
     fn mouse(&self) -> Option<Point>;
     fn is_pressed(&self) -> bool;
-    fn app_of(&self, turn: &str) -> Option<i32>;
-    fn is_in_front(&self, app: i32) -> bool;
+    fn pictured(&self, turn: &str) -> Vec<Sight>;
+    fn sight(&self) -> Sight;
     fn draw(&self, card: Option<&Card>);
     fn put(&self, window: Rect);
     fn show(&self);
@@ -157,7 +172,8 @@ pub trait Surface: Send + Sync {
 #[derive(Default)]
 struct Desk {
     card: Option<Card>,
-    app: Option<i32>,
+    pictured: Vec<Sight>,
+    screen: Option<Screen>,
     place: Option<Place>,
     is_over: bool,
     is_pressed: bool,
@@ -195,7 +211,12 @@ impl Cards {
         self.desk().takes_clicks
     }
 
-    pub fn show(&self, mut card: Card) {
+    pub fn show(&self, mut card: Card) -> bool {
+        let screen = if card.marks.is_empty() {
+            None
+        } else {
+            screen_of(&self.surface.screens(), card.near)
+        };
         let mut desk = self.desk();
         let is_same = desk
             .card
@@ -213,19 +234,26 @@ impl Cards {
         if !is_same {
             self.off(&mut desk);
             desk.place = None;
-            desk.app = self.surface.app_of(&card.turn);
+            desk.pictured = self.surface.pictured(&card.turn);
         }
+        desk.screen = screen;
         if !card.takes_words() {
             self.give_back_keys(&mut desk);
         }
         desk.leaving = 0;
-        self.leave_the_app(&mut card, desk.app);
+        let has_all = !self.marks_left(&mut card, &desk.pictured, desk.screen);
         self.surface.draw(Some(&card));
         desk.card = Some(card);
+        has_all
     }
 
-    fn leave_the_app(&self, card: &mut Card, app: Option<i32>) -> bool {
-        if card.marks.is_empty() || app.is_some_and(|app| self.surface.is_in_front(app)) {
+    fn marks_left(&self, card: &mut Card, pictured: &[Sight], screen: Option<Screen>) -> bool {
+        if card.marks.is_empty() {
+            return false;
+        }
+        let spots: Vec<_> = card.marks.iter().map(Mark::is_about).collect();
+        let stays = |screen: Screen| is_as_seen(pictured, &self.surface.sight(), screen, &spots);
+        if screen.is_some_and(stays) {
             return false;
         }
         card.marks.clear();
@@ -416,9 +444,14 @@ impl Cards {
             return;
         }
         self.count_keys(&mut desk);
-        let app = desk.app;
-        if let Some(card) = &mut desk.card {
-            if self.leave_the_app(card, app) {
+        let Desk {
+            card,
+            pictured,
+            screen,
+            ..
+        } = &mut *desk;
+        if let Some(card) = card {
+            if self.marks_left(card, pictured, *screen) {
                 self.surface.draw(Some(card));
             }
         }

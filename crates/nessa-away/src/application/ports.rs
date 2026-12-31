@@ -1,6 +1,6 @@
 use crate::domain::{
     AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, RemovedCopy, SavedWork,
-    Setup, SetupAnswer,
+    Setup, SetupAnswer, WhyMissing,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
@@ -266,14 +266,35 @@ pub trait KeepsRemoved: Send + Sync {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError>;
     async fn drop_saved(&self, project: &Path, name: &str) -> Result<(), AwayError>;
     async fn clear(&self, project: &Path, folder: &Path) -> Result<(), AwayError>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundDatabase {
+    pub path: String,
+    pub stays_away: Option<WhyMissing>,
+}
+
 #[async_trait]
-pub trait Worktrees: CarriesWork + KeepsRemoved {
+pub trait FillsDatabases: Send + Sync {
+    async fn databases_missing(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+        paths: &[String],
+    ) -> Result<Vec<FoundDatabase>, AwayError>;
+    async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing>;
+    async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing>;
+    async fn clears_room(&self, room: &Path) -> Result<(), AwayError>;
+}
+
+#[async_trait]
+pub trait Worktrees: CarriesWork + KeepsRemoved + FillsDatabases {
     async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;

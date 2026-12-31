@@ -1,9 +1,12 @@
 import {
   goesOn,
+  lackingIn,
   sameTable,
   wholeTable,
   type Database,
+  type DatabaseCopy,
   type DatabaseRefusal,
+  type FoundHere,
   type Listed,
   type Query,
   type Rows,
@@ -21,6 +24,12 @@ export type Question =
       readonly query: Query
       readonly from: number
     }
+  | {
+      readonly ask: number
+      readonly about: "set_back"
+      readonly copy: DatabaseCopy
+      readonly replaces: boolean
+    }
 
 export interface Failed {
   readonly why: DatabaseRefusal
@@ -31,7 +40,8 @@ export interface Failed {
 export interface Page {
   readonly asks: number
   readonly waiting?: Question
-  readonly databases?: Listed<Database>
+  readonly databases?: FoundHere
+  readonly lacks?: DatabaseCopy
   readonly open?: Database
   readonly tables?: Listed<Table>
   readonly says?: Query
@@ -44,15 +54,19 @@ export type Did =
   | { readonly did: "look" }
   | { readonly did: "turn_ended" }
   | { readonly did: "pick_database"; readonly database: Database }
+  | { readonly did: "pick_missing"; readonly copy: DatabaseCopy }
+  | { readonly did: "set_back"; readonly copy: DatabaseCopy }
+  | { readonly did: "make_missing"; readonly copy: DatabaseCopy }
   | { readonly did: "ask"; readonly query: Query }
   | { readonly did: "more" }
   | { readonly did: "again" }
   | { readonly did: "type"; readonly sql: string }
 
 export type Told =
-  | { readonly told: "found"; readonly databases: Listed<Database> }
+  | { readonly told: "found"; readonly databases: FoundHere }
   | { readonly told: "tables"; readonly tables: Listed<Table> }
   | { readonly told: "rows"; readonly rows: Rows }
+  | { readonly told: "set_back" }
   | { readonly told: "refused"; readonly why: DatabaseRefusal; readonly message?: string }
 
 export type PageEvent = Did | (Told & { readonly ask: number })
@@ -70,6 +84,7 @@ const kept = ({ databases, typed, failed }: Page): Lasting => ({
 const find = (page: Page): Page => ({
   ...kept(page),
   ...(page.open ? { open: page.open } : {}),
+  ...(page.lacks ? { lacks: page.lacks } : {}),
   asks: page.asks + 1,
   waiting: { ask: page.asks + 1, about: "find" },
 })
@@ -104,10 +119,40 @@ const without = <K extends keyof Page>(
     Object.entries(page).filter(([key]) => !keys.some((gone) => gone === key)),
   ) as Omit<Page, K>
 
+const setBack = (page: Page, copy: DatabaseCopy, replaces: boolean): Page => ({
+  ...without(page, "failed"),
+  asks: page.asks + 1,
+  waiting: { ask: page.asks + 1, about: "set_back", copy, replaces },
+})
+
+const finds = (page: Page, databases: FoundHere): Page => {
+  const { failed } = page
+  const refusedCopy = failed?.asked.about === "set_back" ? failed.asked.copy : undefined
+  const looksFor = refusedCopy ?? page.lacks ?? page.open
+  const here = databases.items.filter(({ isHere }) => isHere)
+  const missing = lackingIn(databases)
+  const isIt = (one: DatabaseCopy) =>
+    looksFor !== undefined &&
+    ("path" in looksFor ? one.path === looksFor.path : one.source === looksFor.source)
+  const stays = missing.find(isIt)
+  const next =
+    here.find((one) => one.source === looksFor?.source) ?? (stays ? undefined : here[0])
+  if (next) return openOne({ ...page, databases }, next)
+  const lacks = stays ?? missing[0]
+  const none = { ...without(page, "open", "lacks", "failed"), databases }
+  if (lacks === undefined) return none
+  return {
+    ...none,
+    lacks,
+    ...(failed && lacks.path === refusedCopy?.path ? { failed } : {}),
+  }
+}
+
 const refused = (page: Page, asked: Question, failed: Failed): Page => {
   const isFirst = page.failed === undefined
   const now: Page = { ...without(page, "waiting"), failed }
   if (asked.about === "find" || !isFirst) return now
+  if (asked.about === "set_back") return find(now)
   if (failed.why === "gone") return find(without(now, "open"))
   if (failed.why === "another_now") return find(now)
   if (failed.why === "no_table" && asked.about === "rows")
@@ -123,16 +168,8 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
       ...(told.message === undefined ? {} : { message: told.message }),
     })
   const now: Page = without(page, "waiting")
-  if (told.told === "found" && asked.about === "find") {
-    const { databases } = told
-    const next =
-      databases.items.find(
-        ({ source, isHere }) => isHere && source === page.open?.source,
-      ) ?? databases.items.find(({ isHere }) => isHere)
-    return next
-      ? openOne({ ...now, databases }, next)
-      : { ...without(now, "open", "failed"), databases }
-  }
+  if (told.told === "found" && asked.about === "find") return finds(now, told.databases)
+  if (told.told === "set_back" && asked.about === "set_back") return find(now)
   if (told.told === "tables" && asked.about === "tables") {
     const first = told.tables.items[0]
     const next = { ...now, tables: told.tables }
@@ -149,6 +186,8 @@ const hears = (page: Page, asked: Question, told: Told): Page => {
 const isElsewhereNow = ({ why }: Failed) => why === "gone" || why === "another_now"
 
 const again = (page: Page, failed: Failed | undefined): Page => {
+  if (failed?.asked.about === "set_back" && !failed.asked.replaces)
+    return setBack(page, failed.asked.copy, false)
   if (failed && (failed.asked.about === "find" || isElsewhereNow(failed)))
     return find(page)
   if (failed?.why === "no_table" && page.open) return openOne(page, page.open)
@@ -167,6 +206,7 @@ export const newestTable = ({ waiting, says }: Page): TableQuery | undefined => 
 export function databasePage(page: Page, event: PageEvent): Page {
   if ("told" in event)
     return event.ask === page.waiting?.ask ? hears(page, page.waiting, event) : page
+  if (page.waiting?.about === "set_back" && event.did !== "type") return page
   const fresh: Page = without(page, "failed")
   switch (event.did) {
     case "look":
@@ -177,6 +217,16 @@ export function databasePage(page: Page, event: PageEvent): Page {
       return event.database.isHere
         ? openOne(without(fresh, "typed"), event.database)
         : page
+    case "pick_missing":
+      return {
+        ...kept(without(fresh, "typed")),
+        asks: page.asks,
+        lacks: event.copy,
+      }
+    case "set_back":
+      return event.copy.canSetBack ? setBack(page, event.copy, true) : page
+    case "make_missing":
+      return event.copy.canSetBack ? setBack(page, event.copy, false) : page
     case "ask":
       if (page.tables === undefined) return page
       return read(

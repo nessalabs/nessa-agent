@@ -19,7 +19,13 @@ pub type Takes = Pin<Box<dyn Future<Output = Picture> + Send>>;
 pub trait ScreenCamera: Send + Sync {
     fn may_take(&self) -> bool;
     fn pointer(&self) -> Option<Point>;
-    fn take(&self, pointer: Option<Point>) -> Takes;
+    fn take(&self, pointer: Option<Point>, of: PictureOf) -> Takes;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureOf {
+    Everything,
+    OtherApps,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,7 +191,7 @@ impl Asks {
 
     pub fn look(&self, near: Point) -> Takes {
         if self.camera.may_take() {
-            self.camera.take(Some(near))
+            self.camera.take(Some(near), PictureOf::Everything)
         } else {
             Box::pin(async { Err(NoPicture::NotAllowed) })
         }
@@ -195,7 +201,7 @@ impl Asks {
         let seen = self.camera.may_take();
         let pointer = self.camera.pointer();
         let picture: Takes = if seen {
-            self.camera.take(pointer)
+            self.camera.take(pointer, PictureOf::OtherApps)
         } else {
             Box::pin(async { Err(NoPicture::NotAllowed) })
         };

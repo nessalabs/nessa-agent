@@ -2,8 +2,8 @@ use super::saved_files::SavedFiles;
 use crate::{
     application::{CopyRecords, SharingChoice},
     domain::{
-        AwayError, OwnCopy, RemovedCopy, RemovedStep, SavedWork, StepKind, StepState, TakenIn,
-        WorkStep,
+        AwayError, OwnCopy, OwnDatabase, OwnDatabases, RemovedCopy, RemovedStep, SavedWork,
+        SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ struct Stored {
     steps: Vec<StoredStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     taken_in: Option<StoredTakenIn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    databases: Option<StoredDatabases>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -166,6 +168,98 @@ impl From<StoredStep> for WorkStep {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredDatabases {
+    found: Vec<StoredDatabase>,
+    is_all: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredDatabase {
+    path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    missing: Option<StoredWhyMissing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    set_back: Option<StoredSetBack>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredSetBack {
+    times: u32,
+    is_over: bool,
+    requests: Vec<String>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredWhyMissing {
+    InUse,
+    TooLarge,
+    TooSlow,
+    NoRoom,
+    NotIgnored,
+    NotLookedFor,
+    Address,
+    Failed,
+}
+
+impl From<OwnDatabases> for StoredDatabases {
+    fn from(OwnDatabases { found, is_all }: OwnDatabases) -> Self {
+        let stored = |database: OwnDatabase| StoredDatabase {
+            path: database.path,
+            set_back: database.set_back.map(|back| StoredSetBack {
+                times: back.times,
+                is_over: back.is_over,
+                requests: back.requests,
+            }),
+            missing: database.missing.map(|why| match why {
+                WhyMissing::InUse => StoredWhyMissing::InUse,
+                WhyMissing::TooLarge => StoredWhyMissing::TooLarge,
+                WhyMissing::TooSlow => StoredWhyMissing::TooSlow,
+                WhyMissing::NoRoom => StoredWhyMissing::NoRoom,
+                WhyMissing::NotIgnored => StoredWhyMissing::NotIgnored,
+                WhyMissing::NotLookedFor => StoredWhyMissing::NotLookedFor,
+                WhyMissing::Address => StoredWhyMissing::Address,
+                WhyMissing::Failed => StoredWhyMissing::Failed,
+            }),
+        };
+        Self {
+            found: found.into_iter().map(stored).collect(),
+            is_all,
+        }
+    }
+}
+
+impl From<StoredDatabases> for OwnDatabases {
+    fn from(StoredDatabases { found, is_all }: StoredDatabases) -> Self {
+        let kept = |stored: StoredDatabase| OwnDatabase {
+            path: stored.path,
+            set_back: stored.set_back.map(|back| SetBack {
+                times: back.times,
+                is_over: back.is_over,
+                requests: back.requests,
+            }),
+            missing: stored.missing.map(|why| match why {
+                StoredWhyMissing::InUse => WhyMissing::InUse,
+                StoredWhyMissing::TooLarge => WhyMissing::TooLarge,
+                StoredWhyMissing::TooSlow => WhyMissing::TooSlow,
+                StoredWhyMissing::NoRoom => WhyMissing::NoRoom,
+                StoredWhyMissing::NotIgnored => WhyMissing::NotIgnored,
+                StoredWhyMissing::NotLookedFor => WhyMissing::NotLookedFor,
+                StoredWhyMissing::Address => WhyMissing::Address,
+                StoredWhyMissing::Failed => WhyMissing::Failed,
+            }),
+        };
+        Self {
+            found: found.into_iter().map(kept).collect(),
+            is_all,
+        }
+    }
+}
+
 impl From<OwnCopy> for Stored {
     fn from(copy: OwnCopy) -> Self {
         let OwnCopy {
@@ -180,6 +274,7 @@ impl From<OwnCopy> for Stored {
             is_made,
             steps,
             taken_in,
+            databases,
         } = copy;
         Self {
             chat,
@@ -193,6 +288,7 @@ impl From<OwnCopy> for Stored {
             is_made,
             steps: steps.into_iter().map(Into::into).collect(),
             taken_in: taken_in.map(Into::into),
+            databases: databases.map(Into::into),
         }
     }
 }
@@ -211,6 +307,7 @@ impl From<Stored> for OwnCopy {
             is_made: stored.is_made,
             steps: stored.steps.into_iter().map(Into::into).collect(),
             taken_in: stored.taken_in.map(Into::into),
+            databases: stored.databases.map(Into::into),
         }
     }
 }

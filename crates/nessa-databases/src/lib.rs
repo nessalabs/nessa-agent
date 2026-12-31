@@ -12,7 +12,7 @@ use nessa_databases_talk::{
     MOST_FOR_THE_PROGRAM, MOST_TABLES, QUESTION_VARIABLE,
 };
 
-use infrastructure::folder::{find, open, Source};
+use infrastructure::folder::{file_inside, find, open, Source};
 use infrastructure::{file, server};
 use std::path::Path;
 use std::time::Duration;
@@ -40,6 +40,19 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
             Ok(Source::Postgres(address)) => server::rows(&address, asked, *from, most),
             Ok(Source::Sqlite(path)) => file::rows(&path, asked, *from, most),
             Err(refusal) => Err(refusal),
+        },
+        Question::Copy { folder, source, to } => match open(Path::new(folder), source) {
+            Some((_, Source::Sqlite(path))) => file::copy(&path, Path::new(to), most),
+            Some((_, Source::Postgres(_))) => Err(Refusal::NotUnderstood),
+            None => Err(Refusal::Gone),
+        },
+        Question::PutBack {
+            folder,
+            source,
+            from,
+        } => match file_inside(Path::new(folder), source) {
+            Some(file) => file::put_back(Path::new(from), &file, most),
+            None => Err(Refusal::Gone),
         },
     };
     answered.unwrap_or_else(|refusal| Answer::Refused { refusal })

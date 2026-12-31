@@ -1,6 +1,8 @@
 use super::*;
-use crate::application::{SetupAnswerAsk, SetupChange, SetupOutcome};
-use crate::domain::{SetupStands, SetupTrouble};
+use crate::application::{
+    AskToSetBack, DatabaseOutcome, SetupAnswerAsk, SetupChange, SetupOutcome,
+};
+use crate::domain::{ChatDatabase, MissingDatabase, SetupStands, SetupTrouble};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_ports::agent_execution::sessions::NoteState;
 
@@ -106,6 +108,86 @@ async fn spec_wtsetup_003_the_agent_is_told() {
     *family.copies.setup.lock().unwrap() = None;
     family.adds_when_all_are_idle(&family.parent).await;
     assert_eq!(family.told("after").await, Vec::<String>::new());
+    family.end().await;
+}
+
+fn database(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
+    ChatDatabase {
+        path: path.into(),
+        source: None,
+        missing,
+        can_be_set_back: true,
+        set_back: None,
+    }
+}
+
+#[tokio::test]
+async fn spec_owndata_006_not_while_a_turn_works() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, family.parent.clone());
+    let back = |chat: &ConversationId, who: &str| {
+        service.set_database_back(
+            chat.clone(),
+            caller(who),
+            ("dev.db".into(), true),
+            who.into(),
+        )
+    };
+    let work = hold_turn(service, &family.provider, &parent, "parent").await;
+    let child = id();
+    family.starts("child", child.clone(), None).await;
+    for chat in [&parent, &child] {
+        let refused = back(chat, "early").await;
+        assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    }
+    assert!(family.copies.set_back.lock().unwrap().is_empty());
+    work.send(()).unwrap();
+    family.adds_when_all_are_idle(&parent).await;
+    assert_eq!(back(&child, "late").await.unwrap(), DatabaseOutcome::Done);
+    let asked = AskToSetBack {
+        chat: parent.clone(),
+        path: "dev.db".into(),
+        may_replace: true,
+        request: "late".into(),
+        initiator: "person".into(),
+    };
+    assert_eq!(*family.copies.set_back.lock().unwrap(), [asked]);
+    let work = hold_turn(service, &family.provider, &parent, "again").await;
+    assert_eq!(back(&child, "late").await.unwrap(), DatabaseOutcome::Done);
+    assert_eq!(family.copies.set_back.lock().unwrap().len(), 1);
+    work.send(()).unwrap();
+    family.adds_when_all_are_idle(&parent).await;
+    family.end().await;
+}
+
+#[tokio::test]
+async fn spec_owndata_003_the_agent_is_told_before_it_works() {
+    let family = Family::new().await;
+    let databases = ChatDatabases {
+        items: vec![
+            database("dev.db", None),
+            database("big.db", Some(MissingDatabase::TooLarge)),
+        ],
+        is_all: true,
+    };
+    let told = databases.told().unwrap();
+    *family.copies.databases.lock().unwrap() = Some(databases);
+    assert_eq!(family.told("first").await, [told]);
+    family.adds_when_all_are_idle(&family.parent).await;
+    assert_eq!(family.told("second").await, Vec::<String>::new());
+    *family.copies.databases.lock().unwrap() = None;
+    family.adds_when_all_are_idle(&family.parent).await;
+    assert_eq!(family.told("third").await, Vec::<String>::new());
+    *family.copies.databases.lock().unwrap() = Some(ChatDatabases {
+        items: Vec::new(),
+        is_all: true,
+    });
+    family.adds_when_all_are_idle(&family.parent).await;
+    let told = family.told("fourth").await;
+    assert!(
+        told.len() == 1 && told[0].contains("no longer holds"),
+        "{told:?}"
+    );
     family.end().await;
 }
 

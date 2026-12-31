@@ -12,6 +12,14 @@ use crate::{
 
 const SERVICE: &str = "s3";
 pub const MAX_PRESIGN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const OFFLOAD_HASH_THRESHOLD: usize = 256 * 1024;
+pub const MAX_MULTIPART_PART: u16 = 10_000;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompletedPart {
+    pub part_number: u16,
+    pub etag: String,
+}
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct Presigned {
@@ -189,7 +197,17 @@ impl S3Bucket {
         payload: Vec<u8>,
     ) -> Result<reqwest::Response, S3Error> {
         let (keys, amz_date) = self.keys().await?;
-        let digest = hex(&Sha256::digest(&payload));
+        let (payload, digest) = if payload.len() >= OFFLOAD_HASH_THRESHOLD {
+            tokio::task::spawn_blocking(move || {
+                let digest = hex(&Sha256::digest(&payload));
+                (payload, digest)
+            })
+            .await
+            .map_err(|error| S3Error::Send(SendError::Lost(error.to_string())))?
+        } else {
+            let digest = hex(&Sha256::digest(&payload));
+            (payload, digest)
+        };
         let mut headers = Vec::with_capacity(4 + extra_headers.len());
         headers.push(("host", self.host.as_str()));
         headers.push(("x-amz-content-sha256", digest.as_str()));
@@ -198,7 +216,7 @@ impl S3Bucket {
             headers.push(("x-amz-security-token", token.expose()));
         }
         headers.extend_from_slice(extra_headers);
-        let authorization = sigv4::authorization(
+        let authorization = sigv4::authorization_with_digest(
             &Signing {
                 access_key: &keys.access_key,
                 secret_key: keys.secret_key.expose(),
@@ -213,6 +231,7 @@ impl S3Bucket {
                 headers: &headers,
                 payload: &payload,
             },
+            &digest,
         );
         let asked = if query.is_empty() {
             format!("{}{path}", self.origin)
@@ -258,6 +277,104 @@ impl S3Bucket {
             .await?;
         match answer.status().as_u16() {
             200..=299 => Ok(()),
+            status => Err(S3Error::Refused { status }),
+        }
+    }
+
+    pub async fn create_multipart_upload(&self, key: &str) -> Result<String, S3Error> {
+        let path = self.path(key)?;
+        let answer = self
+            .call_body(reqwest::Method::POST, &path, "uploads=", &[], Vec::new())
+            .await?;
+        let status = answer.status().as_u16();
+        if !(200..=299).contains(&status) {
+            return Err(S3Error::Refused { status });
+        }
+        let body = answer
+            .text()
+            .await
+            .map_err(|error| S3Error::Send(SendError::Lost(error.without_url().to_string())))?;
+        initiated_upload_id(&body).ok_or(S3Error::Refused { status: 502 })
+    }
+
+    pub async fn upload_part(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u16,
+        bytes: Vec<u8>,
+    ) -> Result<CompletedPart, S3Error> {
+        if upload_id.is_empty() || part_number == 0 || part_number > MAX_MULTIPART_PART {
+            return Err(S3Error::Refused { status: 400 });
+        }
+        let path = self.path(key)?;
+        let query = sigv4::form(&[
+            ("partNumber".to_owned(), part_number.to_string()),
+            ("uploadId".to_owned(), upload_id.to_owned()),
+        ]);
+        let answer = self
+            .call_body(reqwest::Method::PUT, &path, &query, &[], bytes)
+            .await?;
+        let status = answer.status().as_u16();
+        if !(200..=299).contains(&status) {
+            return Err(S3Error::Refused { status });
+        }
+        let etag = answer
+            .headers()
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or(S3Error::Refused { status: 502 })?
+            .to_owned();
+        Ok(CompletedPart { part_number, etag })
+    }
+
+    pub async fn complete_multipart_upload(
+        &self,
+        key: &str,
+        upload_id: &str,
+        parts: &[CompletedPart],
+    ) -> Result<(), S3Error> {
+        if upload_id.is_empty() || parts.is_empty() {
+            return Err(S3Error::Refused { status: 400 });
+        }
+        let path = self.path(key)?;
+        let query = sigv4::form(&[("uploadId".to_owned(), upload_id.to_owned())]);
+        let payload = complete_multipart_xml(parts).into_bytes();
+        let answer = self
+            .call_body(
+                reqwest::Method::POST,
+                &path,
+                &query,
+                &[("content-type", "application/xml")],
+                payload,
+            )
+            .await?;
+        let status = answer.status().as_u16();
+        if !(200..=299).contains(&status) {
+            return Err(S3Error::Refused { status });
+        }
+        let body = answer
+            .text()
+            .await
+            .map_err(|error| S3Error::Send(SendError::Lost(error.without_url().to_string())))?;
+        if completed_multipart_ok(&body) {
+            Ok(())
+        } else {
+            Err(S3Error::Refused { status: 502 })
+        }
+    }
+
+    pub async fn abort_multipart_upload(&self, key: &str, upload_id: &str) -> Result<(), S3Error> {
+        if upload_id.is_empty() {
+            return Err(S3Error::Refused { status: 400 });
+        }
+        let path = self.path(key)?;
+        let query = sigv4::form(&[("uploadId".to_owned(), upload_id.to_owned())]);
+        let answer = self.call(reqwest::Method::DELETE, &path, &query).await?;
+        match answer.status().as_u16() {
+            200..=299 | 404 => Ok(()),
             status => Err(S3Error::Refused { status }),
         }
     }
@@ -438,6 +555,32 @@ fn listed(listing: &str) -> Option<Page> {
     Some(Page { objects, next })
 }
 
+fn initiated_upload_id(body: &str) -> Option<String> {
+    let root = xml::parse(body)?;
+    if root.name != "InitiateMultipartUploadResult" {
+        return None;
+    }
+    let id = root.text_of("UploadId");
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+fn complete_multipart_xml(parts: &[CompletedPart]) -> String {
+    let mut out = String::from("<CompleteMultipartUpload>");
+    for part in parts {
+        out.push_str("<Part><PartNumber>");
+        out.push_str(&part.part_number.to_string());
+        out.push_str("</PartNumber><ETag>");
+        out.push_str(&xml::escape(&part.etag));
+        out.push_str("</ETag></Part>");
+    }
+    out.push_str("</CompleteMultipartUpload>");
+    out
+}
+
+fn completed_multipart_ok(body: &str) -> bool {
+    xml::parse(body).is_some_and(|root| root.name == "CompleteMultipartUploadResult")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,5 +748,50 @@ mod tests {
         assert!(try_bucket("http://blobs.example").is_err());
         assert!(try_bucket("http://127.0.0.1:4566").is_ok());
         assert!(try_bucket("https://acct.r2.cloudflarestorage.com").is_ok());
+    }
+
+    #[tokio::test]
+    async fn multipart_xml_helpers_and_parameter_guards_work() {
+        assert_eq!(
+            initiated_upload_id(
+                "<InitiateMultipartUploadResult><UploadId>u-123</UploadId></InitiateMultipartUploadResult>"
+            ),
+            Some("u-123".to_owned())
+        );
+        assert_eq!(
+            initiated_upload_id("<Error><Code>Denied</Code></Error>"),
+            None
+        );
+        assert_eq!(
+            complete_multipart_xml(&[CompletedPart {
+                part_number: 1,
+                etag: "\"abc\"".to_owned(),
+            }]),
+            "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;abc&quot;</ETag></Part></CompleteMultipartUpload>"
+        );
+        assert!(completed_multipart_ok(
+            "<CompleteMultipartUploadResult><Key>k</Key></CompleteMultipartUploadResult>"
+        ));
+        assert!(!completed_multipart_ok(
+            "<Error><Code>InternalError</Code></Error>"
+        ));
+
+        let b = bucket(Some("http://127.0.0.1:4566"), None);
+        assert_eq!(
+            b.upload_part("k", "u1", 0, vec![1]).await,
+            Err(S3Error::Refused { status: 400 })
+        );
+        assert_eq!(
+            b.upload_part("k", "", 1, vec![1]).await,
+            Err(S3Error::Refused { status: 400 })
+        );
+        assert_eq!(
+            b.complete_multipart_upload("k", "u1", &[]).await,
+            Err(S3Error::Refused { status: 400 })
+        );
+        assert_eq!(
+            b.abort_multipart_upload("k", "").await,
+            Err(S3Error::Refused { status: 400 })
+        );
     }
 }

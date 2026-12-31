@@ -18,6 +18,7 @@ nessa-gateway-readers = { path = "../nessa-gateway-readers" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-product-values = { path = "../nessa-product-values" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
@@ -27,6 +28,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 nessa-databases = { path = "../nessa-databases" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 rusqlite = "0.44"

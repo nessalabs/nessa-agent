@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWi
 
 use self::wire::{CardWire, PointWire};
 use super::application::{Card, Cards, Surface, Told};
-use super::domain::{Point, Rect, Screen};
+use super::domain::{Point, Rect, Screen, Sight};
 
 use crate::panel::MAIN_WINDOW;
 use crate::typing::application::Fields;
@@ -86,12 +86,12 @@ impl Surface for NativeCard {
         false
     }
 
-    fn app_of(&self, turn: &str) -> Option<i32> {
+    fn pictured(&self, turn: &str) -> Vec<Sight> {
         self.fields.pictured(turn)
     }
 
-    fn is_in_front(&self, app: i32) -> bool {
-        self.fields.is_seen(app)
+    fn sight(&self) -> Sight {
+        self.fields.sight()
     }
 
     fn draw(&self, card: Option<&Card>) {
@@ -144,6 +144,11 @@ impl Surface for NativeCard {
     }
 
     fn tell_panel(&self, told: Told) {
+        if let Told::MovedOn { number } = told {
+            host_log::warn(format!(
+                "the marks of card {number} are not shown: what is under them is not what the picture showed"
+            ));
+        }
         self.tell(MAIN_WINDOW, host::CARD_TOLD, told);
     }
 

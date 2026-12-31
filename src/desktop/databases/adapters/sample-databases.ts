@@ -4,6 +4,7 @@ import {
   type Cell,
   type Column,
   type Database,
+  type DatabaseCopy,
   type Filter,
   type Query,
   type Table,
@@ -157,11 +158,32 @@ function rowsOf(tables: readonly SampleTable[], query: Query, from: number): Tol
 export function sampleDatabases(
   databases: readonly Database[] = [sampleDatabase],
   tables: readonly SampleTable[] = sampleTables,
+  ownCopies?: readonly DatabaseCopy[],
 ): DatabasesSource {
+  let items = databases
+  let copies = ownCopies
+  const comes = ({ path, source = path }: DatabaseCopy) => {
+    copies = copies?.map((one) =>
+      one.path === path ? { path, source, canSetBack: true } : one,
+    )
+    if (!items.some((one) => one.source === source))
+      items = [...items, { source, engine: "sqlite", name: path, isHere: true }]
+  }
   return {
     ask: async (_chat, _view, question) => {
       if (question.about === "find")
-        return { told: "found", databases: { items: databases, hasMore: false } }
+        return {
+          told: "found",
+          databases: {
+            items,
+            hasMore: false,
+            ...(copies ? { copies: { items: copies, hasMore: false } } : {}),
+          },
+        }
+      if (question.about === "set_back") {
+        comes(question.copy)
+        return { told: "set_back" }
+      }
       if (question.about === "tables")
         return {
           told: "tables",
@@ -171,3 +193,16 @@ export function sampleDatabases(
     },
   }
 }
+
+const sampleFile: Database = {
+  source: "data/dev.db",
+  engine: "sqlite",
+  name: "dev.db",
+  isHere: true,
+}
+
+export const sampleCopies = (): DatabasesSource =>
+  sampleDatabases([sampleFile], sampleTables, [
+    { path: sampleFile.source, source: sampleFile.source, canSetBack: true },
+    { path: "data/history.db", missing: "too_large", canSetBack: false },
+  ])

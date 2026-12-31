@@ -212,7 +212,8 @@ impl TimeLimit {
             | "changes.getGuide"
             | "pullGuides.get"
             | "changes.setGuide"
-            | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
+            | "workflows.runScript"
+            | "databases.setBack" => Self::Always(Duration::from_millis(60000)),
             "vault.create"
             | "vault.unlock"
             | "vault.setPassphrase"

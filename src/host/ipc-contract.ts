@@ -321,7 +321,7 @@ export interface HostCommands {
   }
   screen_click_ended: { args: { click: number }; result: HostClickEnd; role: "panel" }
   card_click: { args: { number: number; isYes: boolean }; result: void; role: "panel" }
-  card_draw: { args: { card: HostCardGiven | null }; result: void; role: "panel" }
+  card_draw: { args: { card: HostCardGiven | null }; result: boolean; role: "panel" }
   card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
   card_now: { args: undefined; result: HostCard | null; role: "panel" }
   card_sized: {

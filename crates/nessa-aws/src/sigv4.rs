@@ -131,18 +131,22 @@ fn scope(signing: &Signing<'_>) -> String {
     format!("{date}/{}/{}/aws4_request", signing.region, signing.service)
 }
 
-pub fn signature(signing: &Signing<'_>, request: &Request<'_>) -> (String, String) {
+fn signature_with_digest(
+    signing: &Signing<'_>,
+    request: &Request<'_>,
+    payload_digest: &str,
+) -> (String, String) {
     let (canonical_headers, names) = signed_header_names(request.headers);
     let canonical = format!(
-        "{}\n{}\n{}\n{}\n{}\n{}",
-        request.method,
-        request.path,
-        request.query,
-        canonical_headers,
-        names,
-        hex(&Sha256::digest(request.payload))
+        "{}\n{}\n{}\n{}\n{}\n{payload_digest}",
+        request.method, request.path, request.query, canonical_headers, names
     );
     sign(signing, &canonical)
+}
+
+pub fn signature(signing: &Signing<'_>, request: &Request<'_>) -> (String, String) {
+    let digest = hex(&Sha256::digest(request.payload));
+    signature_with_digest(signing, request, &digest)
 }
 
 pub struct Presign<'a> {
@@ -186,13 +190,22 @@ pub fn path_encode(path: &str) -> String {
         .join("/")
 }
 
-pub fn authorization(signing: &Signing<'_>, request: &Request<'_>) -> String {
-    let (signature, scope) = signature(signing, request);
+pub fn authorization_with_digest(
+    signing: &Signing<'_>,
+    request: &Request<'_>,
+    payload_digest: &str,
+) -> String {
+    let (signature, scope) = signature_with_digest(signing, request, payload_digest);
     let (_, names) = signed_header_names(request.headers);
     format!(
         "{ALGORITHM} Credential={}/{scope}, SignedHeaders={names}, Signature={signature}",
         signing.access_key
     )
+}
+
+pub fn authorization(signing: &Signing<'_>, request: &Request<'_>) -> String {
+    let digest = hex(&Sha256::digest(request.payload));
+    authorization_with_digest(signing, request, &digest)
 }
 
 #[cfg(test)]

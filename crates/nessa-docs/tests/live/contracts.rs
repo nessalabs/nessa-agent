@@ -42,7 +42,7 @@ async fn log_contract(log: impl DocLog + 'static) {
             ..Fact::default()
         },
     };
-    let hosted = HostedLog(log.clone());
+    let hosted = HostedLog::new(log.clone());
     let doc = DocId::new("d1");
     let first = log.claim(&doc).await.unwrap();
     assert_eq!(

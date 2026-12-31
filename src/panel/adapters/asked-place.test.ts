@@ -91,7 +91,7 @@ const picture = {
 const keep = vi.fn(async (_chat: string, _picture: Blob) => picture)
 
 const card = () => ({
-  said: vi.fn(async () => {}),
+  said: vi.fn(async () => true),
   ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
   lost: vi.fn(),
   clickOver: vi.fn(),
@@ -197,6 +197,20 @@ it("[ONSCREEN-010|test|shows-a-line] shows what the agent said for its own turn,
   gateway.ask("turn", { kind: "show", text: "Again", copy: "Hi" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
   expect(gateway.answers.at(-1)).toEqual({ commandId: 7, outcome: "unsure" })
+})
+
+it("[ONSCREEN-037|test|says-marks-are-missing] says so when the line shows without its marks", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  shown.said.mockResolvedValue(false)
+  const place = askedPlace(session, host(), shown, keep)
+  await place.begin(3, "turn", held)
+  const corner = { x: 1, y: 2 }
+  const marks = [{ kind: "box" as const, from: corner, to: { x: 30, y: 40 } }]
+  gateway.ask("turn", { kind: "show", text: "Here", marks })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  expect(gateway.answers).toEqual([{ commandId: 7, outcome: "refused", code: "moved" }])
 })
 
 it("[ONSCREEN-025|test|shows-the-board] hands the station sign on as it came", async () => {

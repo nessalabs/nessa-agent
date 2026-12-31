@@ -1,26 +1,23 @@
-use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
+use super::host::{engine_ports, id, Fact, MarkdownHost, Typed, Versions};
 use super::merge::{weighed, HostedDoc, HostedMerge};
 use super::ports::{
-    DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal, VersionsLeft,
+    DocLogError, DocPorts, NewVersion, NewestVersion, VersionRefusal, VersionsLeft,
 };
+use super::room_runtime::{asked_by, session_limits, CheckpointTracker, RoomRuntime};
 use super::service::{NewText, Outside, OutsidePresence, Save, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, NoRoom, PersonId, Request,
-    SessionNumber, ThreadId, WriterId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, LeaseEpoch, NoRoom, PersonId,
+    Request, SessionNumber, ThreadId, WriterId,
 };
-use nessa_docs_core::admission::{
-    copy_is_due, fits, is_person_number, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS,
-    MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS,
-    STATE_PER_DOCUMENT,
-};
+use nessa_docs_core::admission::{copy_is_due, fits, is_person_number};
 use nessa_docs_core::edits::{locate, replacement, LocatedEdits, Splice};
-use nessa_docs_core::version_ledger::{OwedFull, OwedVersion, Owes, VersionBy, VersionLedger};
+use nessa_docs_core::version_ledger::{OwedVersion, Owes, VersionBy, VersionLedger};
 use nessa_docs_core::version_timer::VersionTimer;
 use nessa_sync::shared_log::application::{
-    Asked, At, Joined, Joiner, LogSession, Merge, MergeProblem, Merged, OpenProblem, Permission,
+    At, Joined, Joiner, LogSession, Merge, MergeProblem, Merged, OpenProblem, Permission,
     ShownOutside, StoreProblem, Written,
 };
-use nessa_sync::shared_log::domain::{Id, Limits, Piece};
+use nessa_sync::shared_log::domain::Piece;
 use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -44,6 +41,8 @@ pub(super) struct Session {
     ports: DocPorts,
     doc: DocId,
     log: LogSession<MarkdownHost>,
+    checkpoints: CheckpointTracker,
+    lease_epoch: Option<LeaseEpoch>,
     ledger: VersionLedger,
     timer: VersionTimer,
     version: u32,
@@ -63,19 +62,6 @@ fn kept_text(text: &str) -> &str {
     }
 }
 
-fn limits(document_bytes: usize) -> Limits {
-    Limits {
-        content_bytes: document_bytes,
-        state_bytes: document_bytes.saturating_mul(STATE_PER_DOCUMENT),
-        change_bytes: document_bytes.saturating_mul(CHANGE_PER_DOCUMENT),
-        connections: MAX_CONNECTIONS,
-        waiting_events: MAX_WAITING_EVENTS,
-        presence_bytes: MAX_PRESENCE_BYTES,
-        new_outside_writers: MAX_NEW_OUTSIDE_WRITERS,
-        shown_outside: MAX_OUTSIDE_SHOWN,
-    }
-}
-
 fn from_outside(person: &PersonId) -> Author {
     Author {
         kind: AuthorKind::Outside,
@@ -84,52 +70,13 @@ fn from_outside(person: &PersonId) -> Author {
     }
 }
 
-impl From<OwedFull> for DocRefusal {
-    fn from(OwedFull: OwedFull) -> Self {
-        Self::Unavailable
-    }
-}
-
-impl From<VersionRefusal> for DocRefusal {
-    fn from(refusal: VersionRefusal) -> Self {
-        match refusal {
-            VersionRefusal::Gone => Self::NotFound,
-            VersionRefusal::NotADocument => Self::NotADocument,
-            VersionRefusal::NoRoom(room) => Self::NoRoom(room),
-            VersionRefusal::MovedOn | VersionRefusal::Unavailable => Self::Unavailable,
-        }
-    }
-}
-
-pub(super) async fn receipt(
-    ports: &DocPorts,
-    doc: &DocId,
-    person: &PersonId,
-    request: &Request,
-) -> Result<Option<Receipt>, DocRefusal> {
-    let receipt = ports.log.receipt(doc, person, &request.id).await;
-    let receipt = receipt.map_err(|error| {
-        tracing::warn!(%doc, ?error, "a save's receipt could not be read");
-        DocRefusal::Unavailable
-    })?;
-    let named = id(request.id.as_str())?;
-    let digest = asked_by(person, request, &named).digest();
-    match receipt {
-        Some(receipt) if receipt.ask != hex(&digest) => Err(DocRefusal::RequestConflict),
-        receipt => Ok(receipt),
-    }
-}
-
-fn asked_by<'a>(person: &'a PersonId, request: &'a Request, named: &'a Id) -> Asked<'a, PersonId> {
-    Asked {
-        person,
-        request: named,
-        what: request.ask.as_bytes(),
-    }
-}
-
 impl Session {
-    pub(super) async fn open(ports: &DocPorts, doc: &DocId) -> Result<Self, DocRefusal> {
+    pub(super) async fn open(
+        ports: &DocPorts,
+        runtime: &RoomRuntime,
+        doc: &DocId,
+        lease_epoch: Option<LeaseEpoch>,
+    ) -> Result<Self, DocRefusal> {
         ports.versions.newest(doc).await?;
         let mut texts = HashMap::new();
         let see = |at: At<'_, MarkdownHost>| {
@@ -137,8 +84,9 @@ impl Session {
                 texts.insert(at.place, at.doc.text());
             }
         };
-        let limits = limits(ports.document_bytes);
-        let opened = LogSession::open(engine_ports(ports), id(doc.as_str())?, limits, see).await;
+        let limits = session_limits(ports.document_bytes);
+        let engine = engine_ports(ports, runtime.checkpoints.clone());
+        let opened = LogSession::open(engine, id(doc.as_str())?, limits, see).await;
         let (log, versions) = opened.map_err(|problem| {
             tracing::warn!(%doc, ?problem, "a live document could not be opened");
             match problem {
@@ -146,7 +94,15 @@ impl Session {
                 _ => DocRefusal::Unavailable,
             }
         })?;
-        let session = Self::with_versions(ports, doc, log, versions, texts);
+        let session = Self::with_versions(
+            ports,
+            doc,
+            log,
+            runtime.checkpoint_tracker(),
+            lease_epoch,
+            versions,
+            texts,
+        );
         let mut session = session.ok_or_else(|| {
             tracing::error!(%doc, "a live document's versions do not agree with its log");
             DocRefusal::Unavailable
@@ -155,10 +111,16 @@ impl Session {
         Ok(session)
     }
 
+    pub(super) fn lease_epoch(&self) -> Option<LeaseEpoch> {
+        self.lease_epoch
+    }
+
     fn with_versions(
         ports: &DocPorts,
         doc: &DocId,
         log: LogSession<MarkdownHost>,
+        checkpoints: CheckpointTracker,
+        lease_epoch: Option<LeaseEpoch>,
         versions: Versions,
         mut texts: HashMap<u64, String>,
     ) -> Option<Self> {
@@ -183,6 +145,8 @@ impl Session {
             ports: ports.clone(),
             doc: doc.clone(),
             log,
+            checkpoints,
+            lease_epoch,
             ledger,
             timer: VersionTimer::since(None),
             version,
@@ -378,6 +342,10 @@ impl Session {
         let at_ms = fact.at_ms;
         let place = self.log.change(id, change, fact).await?;
         self.typed(place, author, at_ms);
+        if place.is_some() {
+            self.checkpoints.note_edit();
+            self.checkpoint_when_due(false).await;
+        }
         Ok(place)
     }
 
@@ -402,6 +370,10 @@ impl Session {
             .change_for(id, &whose, author.clone(), change, fact);
         let place = taken.await?;
         self.typed(place, author, at_ms);
+        if place.is_some() {
+            self.checkpoints.note_edit();
+            self.checkpoint_when_due(false).await;
+        }
         Ok(place)
     }
 
@@ -624,6 +596,8 @@ impl Session {
         let request = Some((person, &save.request));
         self.append(request, author, &located.splices, fact).await?;
         self.edited(save, owes, at_ms, [before.into(), located.text.into()]);
+        self.checkpoints.note_edit();
+        self.checkpoint_when_due(false).await;
         Ok(self.log.place())
     }
 
@@ -665,6 +639,26 @@ impl Session {
         Ok(())
     }
 
+    async fn checkpoint_when_due(&mut self, force: bool) {
+        let seq = self.log.place();
+        if !self.checkpoints.should_checkpoint(force, seq) {
+            return;
+        }
+        let snapshot = match self
+            .document()
+            .and_then(|doc| doc.lacking(None).map_err(|_| DocRefusal::Unavailable))
+        {
+            Ok(bytes) => bytes,
+            Err(refusal) => {
+                tracing::warn!(doc = %self.doc, seq, ?refusal, "checkpoint snapshot could not be encoded");
+                return;
+            }
+        };
+        self.checkpoints
+            .write_snapshot(&self.doc, seq, snapshot)
+            .await;
+    }
+
     async fn copy_when_due(&mut self) -> Result<(), DocRefusal> {
         let since = self.log.since_copy();
         if !copy_is_due(since.changes, since.bytes) || self.ledger.next_owed().is_some() {
@@ -676,6 +670,7 @@ impl Session {
             ..Fact::default()
         };
         self.log.save_copy(fact).await?;
+        self.checkpoint_when_due(true).await;
         Ok(())
     }
 
@@ -763,6 +758,7 @@ impl Session {
         if let Err(refusal) = self.copy_when_due().await {
             tracing::warn!(doc = %self.doc, ?refusal, "a live document's log was not copied");
         }
+        self.checkpoint_when_due(false).await;
         let settled = self.owed.is_empty() && (capped || !self.has_unversioned());
         if settled && self.log.members().next().is_none() {
             self.end(ConnectionEnd::Idle);
