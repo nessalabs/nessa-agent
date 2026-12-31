@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_gateway_desk::ReminderFollows;
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_sessions::{CameAt, SetAside};
 use nessa_reminders::{Ask, By, Cause, ChangeProblem, Owner, PeoplesReminders};
@@ -23,6 +24,10 @@ pub(super) fn compose(namespace: &Path) -> Option<Arc<PeoplesReminders>> {
             None
         }
     }
+}
+
+pub(super) fn follows(reminders: Option<Arc<PeoplesReminders>>) -> Arc<ReminderFollows> {
+    Arc::new(ReminderFollows::new(reminders))
 }
 
 pub(super) struct KeptReminders(pub(super) Arc<PeoplesReminders>);
