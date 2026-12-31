@@ -195,7 +195,7 @@ impl Known {
         let values = self.values.entry(name.to_owned()).or_default();
         let is_new = values.len() < MOST_VALUES
             && value.len() <= MOST_BYTES_OF_A_VALUE
-            && !value.contains('$')
+            && !value.contains(['$', UNKNOWN])
             && !values.contains(&value);
         if is_new {
             values.push(value);

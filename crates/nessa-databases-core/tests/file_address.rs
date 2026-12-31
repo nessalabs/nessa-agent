@@ -169,6 +169,17 @@ fn spec_owndata_002_a_variable_stays_a_variable() {
 }
 
 #[test]
+fn spec_owndata_002_a_value_that_is_known_late_is_not_crowded_out() {
+    let mut text: String = (0..8).map(|at| format!("A=$B-{at}\n")).collect();
+    text.push_str("DB=$A\nA=$C\nC='/home/sam/my app/dev.db'\n");
+    let mut known = home();
+    known.learn_fixed(&[text.clone()]);
+    known.learn(&[text]);
+    let now = from_project("/home/sam/my app", "URL='$DB'\n", known).unwrap();
+    assert_eq!(now, "URL='/copies/one two/dev.db'\n");
+}
+
+#[test]
 fn spec_owndata_002_a_file_that_grows_too_large_is_refused() {
     let long = "a".repeat(4096);
     let text = format!("A={long}\nB={}\n", "$A".repeat(30_000));
