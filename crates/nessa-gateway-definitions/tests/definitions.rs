@@ -622,7 +622,7 @@ async fn spec_defs_019_a_save_changes_the_header_and_the_look_is_listed() {
 fn spec_defs_018_the_contract_names_the_limits_that_are_kept() {
     let schema = include_str!("../../../protocol/product/areas/work/schema.json");
     let schema: Value = serde_json::from_str(schema).unwrap();
-    let places = ["bytes", "from", "next", "bodyAt", "keepStart", "keepEnd"];
+    let places = ["bytes", "from", "next", "bodyStart", "keepStart", "keepEnd"];
     let mut met = 0;
     let shapes = schema["$defs"].as_object().unwrap().iter();
     for (name, shape) in shapes.filter(|(name, _)| name.starts_with("Definition")) {

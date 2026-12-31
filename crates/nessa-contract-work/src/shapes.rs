@@ -4179,7 +4179,7 @@ pub struct DefinitionsGetResult {
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runs: Option<DefinitionRuns>,
-    pub body_at: u64,
+    pub body_start: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

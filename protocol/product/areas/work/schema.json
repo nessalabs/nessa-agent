@@ -9511,7 +9511,7 @@
           "$ref": "#/$defs/DefinitionRuns",
           "description": "What this version of an agent runs with. A skill has none."
         },
-        "bodyAt": {
+        "bodyStart": {
           "type": "integer",
           "minimum": 0,
           "maximum": 262144,
@@ -9525,7 +9525,7 @@
         "version",
         "files",
         "description",
-        "bodyAt"
+        "bodyStart"
       ]
     },
     "DefinitionsReadFileParams": {

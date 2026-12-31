@@ -631,6 +631,7 @@
       "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
       "AccountKeyStartOverParams.version": "The key the person saw and gives up.",
       "DefinitionsGetParams.version": "The version to read.",
+      "DefinitionsReadFileParams.version": "The version to read.",
       "DefinitionsSetInUseParams.version": "The version to use.",
       "DefinitionsListTurnsParams.version": "The version whose turns to list.",
       "MessagesSendParams.version": "The card the person saw and sends."

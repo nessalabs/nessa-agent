@@ -3566,7 +3566,7 @@ export interface DefinitionsGetResult {
   /** What this version of an agent runs with. A skill has none. */
   runs?: DefinitionRuns
   /** The byte of the SKILL.md or AGENT.md where the text below its header begins. */
-  bodyAt: number
+  bodyStart: number
 }
 /** Read a file of a saved agent or skill (definitions.readFile), a part at a time. */
 export interface DefinitionsReadFileParams {
