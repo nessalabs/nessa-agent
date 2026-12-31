@@ -13,15 +13,15 @@ sources:
   - crates/nessa-databases/src/infrastructure/server_copy.rs
   - crates/nessa-databases/src/infrastructure/server_tools.rs
   - crates/nessa-databases-core/src/server_address.rs
-sourceRevision: "c51bd09315a88a7a4750180073f0ac650f38c697"
+sourceRevision: "60a61b0833210b15de0c70a454147a69b661c03d"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/WorktreeServerDatabases.tla
   config: tla/services/gateway/WorktreeServerDatabases.cfg
 modelCheck:
-  sourceRevision: "c51bd09315a88a7a4750180073f0ac650f38c697"
+  sourceRevision: "60a61b0833210b15de0c70a454147a69b661c03d"
   checker: tlc-1.7.4
-  date: 2026-12-31T23:00:44.392Z
+  date: 2026-12-31T23:07:12.797Z
   config: tla/services/gateway/WorktreeServerDatabases.cfg
   modelDigest: 4525905b8aefbb40df3606f6b887b879a595222f787d91f150c1396dea815947
   states: 440
