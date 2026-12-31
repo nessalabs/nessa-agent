@@ -1046,6 +1046,34 @@
       "right": "simulators.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
+    },
+    "messages.getAccess": {
+      "params": null,
+      "grant": "messages.manage",
+      "right": "messages.read.everywhere",
+      "lane": "requests",
+      "result": "MessagesAccess"
+    },
+    "messages.findPeople": {
+      "params": "MessagesFindPeopleParams",
+      "grant": "messages.manage",
+      "right": "messages.read.everywhere",
+      "lane": "requests",
+      "result": "MessagePeople"
+    },
+    "messages.listTalks": {
+      "params": "MessagesListTalksParams",
+      "grant": "messages.manage",
+      "right": "messages.read.everywhere",
+      "lane": "requests",
+      "result": "MessageTalks"
+    },
+    "messages.list": {
+      "params": "MessagesListParams",
+      "grant": "messages.manage",
+      "right": "messages.read.everywhere",
+      "lane": "requests",
+      "result": "MessageEntries"
     }
   },
   "events": {

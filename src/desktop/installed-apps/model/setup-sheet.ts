@@ -40,6 +40,7 @@ export type GatewayAsk =
   | "compute.change.everywhere"
   | "simulators.read.everywhere"
   | "simulators.change.everywhere"
+  | "messages.read.everywhere"
   | "workflows.read.everywhere"
   | "workflows.change.everywhere"
   | "everything"
@@ -225,6 +226,10 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Use your iOS simulators",
     "It can install iOS, a simulator and the helper they need, which downloads several gigabytes, start and stop any simulator on this Mac, read its screen, and tap, type and press buttons in any app there, also one you are signed in to",
   ),
+  "messages.read.everywhere": everywhere(
+    "Read your text messages",
+    "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts",
+  ),
   "workflows.read.everywhere": everywhere(
     "See your workflows",
     "It can see every workflow you have, each run of it, and what every step gave",
@@ -360,6 +365,7 @@ const GIVEN_IN_PART: Readonly<
     "workflows.read.everywhere",
     "workflows.change.everywhere",
   ],
+  "messages.read.everywhere": ["messages.read.everywhere"],
 }
 
 export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {

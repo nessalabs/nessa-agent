@@ -1,0 +1,24 @@
+[package]
+name = "nessa-gateway-messages"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for the person's own text messages on this computer (#3395)"
+
+[dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-messages = { path = "../nessa-messages" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+
+[dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

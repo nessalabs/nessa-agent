@@ -8,10 +8,13 @@ use nessa_auth::application::{
         CredentialGrantDto, CredentialMetadataDto, IssuanceCauseDto, MembershipRoleDto,
         PrincipalKindDto, ResourceDto, TransitionCauseDto,
     },
-    ports::IssuePath,
+    ports::{AccessError, AccessSnapshot, Decision, IssuePath, PolicyEvaluator},
 };
+use nessa_auth::domain::{Action, AuthContext, MembershipId, Resource};
+use nessa_auth::for_stores::{with_owner_membership, with_panel_membership};
 use nessa_types::permissions::{owner, person_and, GATEWAY_READER, MANAGE};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 pub const PANEL_SURFACE: &str = "nessa-panel";
 pub const MCP_SURFACE: &str = "nessa-mcp";
@@ -298,6 +301,45 @@ impl SignInStore {
             expires_at,
             grants,
         })
+    }
+}
+
+impl SignInStore {
+    pub fn asking_whose(
+        &self,
+        policy: Arc<dyn PolicyEvaluator>,
+    ) -> Result<Arc<dyn PolicyEvaluator>, LocalStoreError> {
+        let registry = self.registry()?;
+        let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let Some(owner) = &registry.owner_membership_id else {
+            return Ok(policy);
+        };
+        let membership = |id: &str| MembershipId::new(id).map_err(|_| LocalStoreError::Corrupt);
+        Ok(Arc::new(AskingWhose {
+            owner: membership(owner)?,
+            panel: membership(super::PANEL_PRINCIPAL)?,
+            policy,
+        }))
+    }
+}
+
+struct AskingWhose {
+    owner: MembershipId,
+    panel: MembershipId,
+    policy: Arc<dyn PolicyEvaluator>,
+}
+
+impl PolicyEvaluator for AskingWhose {
+    fn evaluate(
+        &self,
+        context: &AuthContext,
+        action: &Action,
+        resource: &Resource,
+        snapshot: &AccessSnapshot,
+    ) -> Result<Decision, AccessError> {
+        let owned = with_owner_membership(resource.clone(), self.owner.clone());
+        let theirs = with_panel_membership(owned, self.panel.clone());
+        self.policy.evaluate(context, action, &theirs, snapshot)
     }
 }
 

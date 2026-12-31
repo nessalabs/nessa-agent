@@ -127,6 +127,20 @@ export type AreaShapeName =
   | "MachinePlace"
   | "MachinePlaceKind"
   | "MachinesGetOverviewResult"
+  | "MessageAddress"
+  | "MessageEntries"
+  | "MessageEntry"
+  | "MessageFile"
+  | "MessageMember"
+  | "MessageMoment"
+  | "MessagePeople"
+  | "MessagePerson"
+  | "MessageReaction"
+  | "MessageReactionKind"
+  | "MessageTalk"
+  | "MessageTalks"
+  | "MessagesAccess"
+  | "MessagesMissing"
   | "ModelAccountChangeResult"
   | "ModelAccountView"
   | "ModelProviderName"
@@ -452,6 +466,33 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["home","desktop","documents","downloads"]}',
   MachinesGetOverviewResult:
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"hub":{"$ref":"DeviceMachine"},"listening":{"type":["string"],"maxLength":64}}}',
+  MessageAddress:
+    '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"maxLength":320},"label":{"type":["string"],"maxLength":128}},"required":["address"]}',
+  MessageEntries:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessageEntry"},"maxItems":200},"next":{"type":["string"],"maxLength":128}},"required":["items"]}',
+  MessageEntry:
+    '{"type":["object"],"additionalProperties":false,"properties":{"messageId":{"type":["string"],"maxLength":128},"talkId":{"type":["string"],"maxLength":512},"talkName":{"type":["string"],"maxLength":1024},"fromMe":{"type":["boolean"]},"from":{"$ref":"MessageMember"},"at":{"$ref":"MessageMoment"},"text":{"type":["string"],"maxLength":65536},"unread":{"type":["boolean"]},"reaction":{"$ref":"MessageReaction"},"files":{"type":["array"],"items":{"$ref":"MessageFile"},"maxItems":50}},"required":["messageId","talkId","talkName","fromMe","at","text","unread","files"]}',
+  MessageFile:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":1024},"path":{"type":["string"],"maxLength":4096}},"required":["name"]}',
+  MessageMember:
+    '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"maxLength":320},"name":{"type":["string"],"maxLength":512}},"required":["address"]}',
+  MessageMoment:
+    '{"type":["object"],"additionalProperties":false,"properties":{"unixMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"here":{"type":["string"],"maxLength":32}},"required":["unixMs","here"]}',
+  MessagePeople:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessagePerson"},"maxItems":200},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  MessagePerson:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":512},"addresses":{"type":["array"],"items":{"$ref":"MessageAddress"},"maxItems":50},"last":{"$ref":"MessageMoment"}},"required":["name","addresses"]}',
+  MessageReaction:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"MessageReactionKind"},"emoji":{"type":["string"],"maxLength":64},"to":{"type":["string"],"maxLength":128}},"required":["kind","to"]}',
+  MessageReactionKind:
+    '{"type":["string"],"enum":["loved","liked","disliked","laughed","emphasized","questioned","other"]}',
+  MessageTalk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"talkId":{"type":["string"],"maxLength":512},"name":{"type":["string"],"maxLength":1024},"group":{"type":["boolean"]},"people":{"type":["array"],"items":{"$ref":"MessageMember"},"maxItems":50},"unread":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"last":{"$ref":"MessageMoment"}},"required":["talkId","name","group","people","unread"]}',
+  MessageTalks:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessageTalk"},"maxItems":200},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  MessagesAccess:
+    '{"type":["object"],"additionalProperties":false,"properties":{"missing":{"$ref":"MessagesMissing"},"program":{"type":["string"],"maxLength":4096}},"required":[]}',
+  MessagesMissing: '{"type":["string"],"enum":["mac","full_disk_access","messages"]}',
   ModelAccountChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["requestId","applied","revision"]}',
   ModelAccountView:
@@ -790,5 +831,9 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.repair": ["EmptyResult"],
   "simulators.install": ["EmptyResult"],
   "simulators.cancelInstall": ["EmptyResult"],
+  "messages.getAccess": ["MessagesAccess"],
+  "messages.findPeople": ["MessagePeople"],
+  "messages.listTalks": ["MessageTalks"],
+  "messages.list": ["MessageEntries"],
 }
 export const areaMethodChanges = { "agents.follow": "AgentsListResult" } as const

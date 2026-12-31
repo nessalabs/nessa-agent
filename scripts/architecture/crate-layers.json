@@ -327,6 +327,12 @@
     "nessa-compute": {
       "layer": "adapters"
     },
+    "nessa-messages": {
+      "layer": "use cases"
+    },
+    "nessa-messages-apple": {
+      "layer": "adapters"
+    },
     "nessa-simulators": {
       "layer": "use cases"
     },
@@ -746,6 +752,10 @@
     },
     "nessa-gateway-live": {
       "layer": "adapters"
+    },
+    "nessa-gateway-messages": {
+      "layer": "adapters",
+      "area": "machines"
     },
     "nessa-gateway-simulators": {
       "layer": "adapters",

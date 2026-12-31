@@ -276,6 +276,13 @@ and keeps the record of each turn on and off, each repair and each install, and
 `crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
 has an `xcrun` and a serve-sim for a machine with no Xcode.
 
+`crates/nessa-messages` is the person's own text messages on this computer
+([rules](../../design/features/gateway/text-messages.md), #3395): the `Library`
+port and what it tells. `crates/nessa-messages-apple` reads the databases of
+Apple's Messages and Contacts for it, and `crates/nessa-gateway-messages`
+answers the `messages.*` calls, wired in
+`crates/nessa-server/src/composition/text_messages.rs`.
+
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../../design/features/gateway/compute.md), #2595). `domain/` holds the
 values and the plan of a group; `application/compute.rs` starts, stops and

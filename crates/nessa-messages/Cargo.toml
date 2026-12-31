@@ -1,0 +1,10 @@
+[package]
+name = "nessa-messages"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The person's own text messages on this computer: who they know, their chats, and what was said (#3395)."
+
+[lints]
+workspace = true

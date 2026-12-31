@@ -286,6 +286,10 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-simulators -p nessa-simulators-apple --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      - run: cargo test -p nessa-messages -p nessa-messages-apple
+        if: ${{ !cancelled() }}
+      - run: cargo clippy -p nessa-messages -p nessa-messages-apple --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings

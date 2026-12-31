@@ -1,0 +1,258 @@
+use std::sync::{Arc, Mutex};
+
+use nessa_contract_machines::methods::{
+    MessagesFindPeople, MessagesGetAccess, MessagesList, MessagesListTalks,
+};
+use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
+use nessa_gateway_frame::Caller;
+use nessa_gateway_messages::MessagesArea;
+use nessa_messages::{
+    Address, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Reaction,
+    ReactionKind, Refused, Which,
+};
+use serde_json::{json, Value};
+
+const NUMBER: &str = "+16045550142";
+
+#[derive(Default)]
+struct Pretend {
+    missing: Option<Missing>,
+    fails: Option<Refused>,
+    long: bool,
+    asked: Mutex<Vec<Which>>,
+}
+
+fn at(minute: i64) -> Moment {
+    Moment {
+        unix_ms: minute * 60_000,
+        here: format!("Wed 2026-12-30 09:{minute:02}"),
+    }
+}
+
+fn message(minute: i64, from: From, text: &str) -> Message {
+    Message {
+        id: format!("m{minute}"),
+        chat: "c1".to_owned(),
+        chat_name: "Mia Chen".to_owned(),
+        from,
+        at: at(minute),
+        text: text.to_owned(),
+        unread: false,
+        reaction: None,
+        files: Vec::new(),
+    }
+}
+
+impl Pretend {
+    fn ready(&self) -> Result<(), Refused> {
+        self.fails.clone().map_or(Ok(()), Err)
+    }
+}
+
+impl Library for Pretend {
+    fn missing(&self) -> Option<Missing> {
+        self.missing
+    }
+
+    fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {
+        self.ready()?;
+        assert_eq!((words, most), ("mia", 20));
+        let addresses = vec![Address {
+            address: NUMBER.to_owned(),
+            label: Some("mobile".to_owned()),
+        }];
+        let mia = Person {
+            name: "Mia Chen".to_owned(),
+            addresses,
+            last: Some(at(5)),
+        };
+        Ok((vec![mia], true))
+    }
+
+    fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
+        self.ready()?;
+        assert_eq!((unread, most), (true, 1));
+        let mia = Chat {
+            id: "c1".to_owned(),
+            name: "Mia Chen".to_owned(),
+            group: false,
+            people: vec![(NUMBER.to_owned(), None)],
+            unread: 2,
+            last: Some(at(5)),
+        };
+        Ok((vec![mia], false))
+    }
+
+    fn messages(&self, which: &Which) -> Result<Part<Message>, Refused> {
+        self.ready()?;
+        self.asked.lock().unwrap().push(which.clone());
+        let mia = From::Them {
+            address: NUMBER.to_owned(),
+            name: Some("Mia Chen".to_owned()),
+        };
+        let long = "é".repeat(20_000);
+        let items = if self.long {
+            let one = |minute| message(minute, From::Me, &long);
+            (0..60).rev().map(one).collect()
+        } else {
+            let mut picture = message(1, mia.clone(), "Look");
+            picture.unread = true;
+            picture.files = vec![File {
+                name: "cat.heic".to_owned(),
+                path: None,
+            }];
+            let mut loved = message(2, From::Me, "");
+            loved.reaction = Some(Reaction {
+                kind: ReactionKind::Loved,
+                emoji: None,
+                to: "m1".to_owned(),
+            });
+            vec![loved, picture]
+        };
+        Ok(Part {
+            items,
+            next: Some("m0".to_owned()),
+        })
+    }
+}
+
+fn area(library: Pretend) -> (MessagesArea, Arc<Pretend>) {
+    let library = Arc::new(library);
+    let area = MessagesArea {
+        library: Arc::clone(&library) as Arc<dyn Library>,
+        program: Some("/Nessa/nessa".into()),
+    };
+    (area, library)
+}
+
+fn me() -> Caller {
+    owner(person("person", "home"))
+}
+
+fn refused(code: &'static str, details: Option<Value>) -> Result<Value, Said> {
+    Err((Happened::Nothing, code, details))
+}
+
+#[tokio::test]
+async fn spec_messages_001_access_names_what_is_missing_and_whom_to_let_in() {
+    for (missing, said) in [
+        (None, json!({})),
+        (
+            Some(Missing::FullDiskAccess),
+            json!({ "missing": "full_disk_access", "program": "/Nessa/nessa" }),
+        ),
+        (Some(Missing::Mac), json!({ "missing": "mac" })),
+        (Some(Missing::Messages), json!({ "missing": "messages" })),
+    ] {
+        let (area, _) = area(Pretend {
+            missing,
+            ..Pretend::default()
+        });
+        let answer = ask::<MessagesGetAccess>(&area, &me(), json!({})).await;
+        assert_eq!(answer.unwrap(), said);
+    }
+}
+
+#[tokio::test]
+async fn spec_messages_001_every_other_call_says_what_is_missing() {
+    let (area, _) = area(Pretend {
+        fails: Some(Refused::NotReady(Missing::FullDiskAccess)),
+        ..Pretend::default()
+    });
+    let missing = refused(
+        "messages_not_ready",
+        Some(json!({ "missing": "full_disk_access" })),
+    );
+    let people = ask::<MessagesFindPeople>(&area, &me(), json!({ "text": "mia" })).await;
+    assert_eq!(people, missing);
+    let chats = ask::<MessagesListTalks>(&area, &me(), json!({})).await;
+    assert_eq!(chats, missing);
+    assert_eq!(ask::<MessagesList>(&area, &me(), json!({})).await, missing);
+}
+
+#[tokio::test]
+async fn spec_messages_012_people_chats_and_messages_are_told_whole() {
+    let (area, _) = area(Pretend::default());
+    let last = json!({ "unixMs": 300_000, "here": "Wed 2026-12-30 09:05" });
+    let people = ask::<MessagesFindPeople>(&area, &me(), json!({ "text": " mia " })).await;
+    let addresses = json!([{ "address": NUMBER, "label": "mobile" }]);
+    let mia = json!({ "name": "Mia Chen", "addresses": addresses, "last": last });
+    assert_eq!(people.unwrap(), json!({ "items": [mia], "complete": true }));
+
+    let which = json!({ "unread": true, "limit": 1 });
+    let chats = ask::<MessagesListTalks>(&area, &me(), which).await;
+    let chat = json!({
+        "talkId": "c1", "name": "Mia Chen", "group": false,
+        "people": [{ "address": NUMBER }], "unread": 2, "last": last,
+    });
+    assert_eq!(
+        chats.unwrap(),
+        json!({ "items": [chat], "complete": false })
+    );
+
+    let listed = ask::<MessagesList>(&area, &me(), json!({})).await.unwrap();
+    let at = |ms: u64, here: &str| json!({ "unixMs": ms, "here": here });
+    let picture = json!({
+        "messageId": "m1", "talkId": "c1", "talkName": "Mia Chen", "fromMe": false,
+        "from": { "address": NUMBER, "name": "Mia Chen" },
+        "at": at(60_000, "Wed 2026-12-30 09:01"), "text": "Look", "unread": true,
+        "files": [{ "name": "cat.heic" }],
+    });
+    let loved = json!({
+        "messageId": "m2", "talkId": "c1", "talkName": "Mia Chen", "fromMe": true,
+        "at": at(120_000, "Wed 2026-12-30 09:02"), "text": "", "unread": false,
+        "reaction": { "kind": "loved", "to": "m1" }, "files": [],
+    });
+    assert_eq!(listed, json!({ "items": [picture, loved], "next": "m0" }));
+}
+
+#[tokio::test]
+async fn spec_messages_012_what_does_not_fit_is_asked_for_next() {
+    let (area, _) = area(Pretend {
+        long: true,
+        ..Pretend::default()
+    });
+    let listed = ask::<MessagesList>(&area, &me(), json!({ "limit": 60 }))
+        .await
+        .unwrap();
+    let items = listed["items"].as_array().unwrap();
+    assert!((1..60).contains(&items.len()), "{}", items.len());
+    assert_eq!(items.last().unwrap()["messageId"], "m59");
+    assert_eq!(listed["next"], items[0]["messageId"]);
+    assert_eq!(items[0]["text"].as_str().unwrap().chars().count(), 16_384);
+}
+
+#[tokio::test]
+async fn spec_messages_013_a_request_that_makes_no_sense_asks_nothing() {
+    let (area, library) = area(Pretend::default());
+    let odd = refused("invalid_request", None);
+    for params in [
+        json!({ "limit": 0 }),
+        json!({ "limit": 201 }),
+        json!({ "with": "  " }),
+        json!({ "text": "" }),
+        json!({ "since": "2026-02-30" }),
+        json!({ "until": "2026-12-30T09:15" }),
+    ] {
+        assert_eq!(ask::<MessagesList>(&area, &me(), params).await, odd);
+    }
+    assert!(library.asked.lock().unwrap().is_empty());
+
+    for (why, said) in [
+        (Refused::NoSuchMessage, odd),
+        (Refused::NobodyFound, refused("messages_nobody_found", None)),
+        (
+            Refused::Failed("a".repeat(700)),
+            refused(
+                "messages_failed",
+                Some(json!({ "reason": "a".repeat(600) })),
+            ),
+        ),
+    ] {
+        let area = self::area(Pretend {
+            fails: Some(why),
+            ..Pretend::default()
+        });
+        assert_eq!(ask::<MessagesList>(&area.0, &me(), json!({})).await, said);
+    }
+}

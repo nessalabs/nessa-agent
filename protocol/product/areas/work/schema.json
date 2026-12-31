@@ -1683,7 +1683,7 @@
           "items": {
             "$ref": "#/$defs/PluginRight"
           },
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: plugins.issueCredential issues a credential that holds them and nothing else."
         },
@@ -1819,6 +1819,7 @@
         "simulators.change.everywhere",
         "workflows.read.everywhere",
         "workflows.change.everywhere",
+        "messages.read.everywhere",
         "everything"
       ],
       "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. sessions.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
@@ -2160,7 +2161,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2320,7 +2321,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2330,7 +2331,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2386,7 +2387,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "items": {
             "$ref": "#/$defs/PluginRight"
           },
@@ -2463,7 +2464,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2494,7 +2495,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2504,7 +2505,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/PluginRight"
@@ -2595,7 +2596,7 @@
           "items": {
             "$ref": "#/$defs/PluginRight"
           },
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -2914,7 +2915,7 @@
             "$ref": "#/$defs/PluginRight"
           },
           "minItems": 1,
-          "maxItems": 42,
+          "maxItems": 43,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

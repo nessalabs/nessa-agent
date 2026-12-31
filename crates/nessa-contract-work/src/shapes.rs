@@ -747,6 +747,8 @@ pub enum PluginRight {
     WorkflowsReadEverywhere,
     #[serde(rename = "workflows.change.everywhere")]
     WorkflowsChangeEverywhere,
+    #[serde(rename = "messages.read.everywhere")]
+    MessagesReadEverywhere,
     #[serde(rename = "everything")]
     Everything,
 }
@@ -794,6 +796,7 @@ impl PluginRight {
             Self::SimulatorsChangeEverywhere => "simulators.change.everywhere",
             Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
             Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
+            Self::MessagesReadEverywhere => "messages.read.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -4495,6 +4498,9 @@ impl From<nessa_types::app_rights::PluginRight> for PluginRight {
             nessa_types::app_rights::PluginRight::WorkflowsChangeEverywhere => {
                 Self::WorkflowsChangeEverywhere
             }
+            nessa_types::app_rights::PluginRight::MessagesReadEverywhere => {
+                Self::MessagesReadEverywhere
+            }
             nessa_types::app_rights::PluginRight::Everything => Self::Everything,
         }
     }
@@ -4543,6 +4549,7 @@ impl From<PluginRight> for nessa_types::app_rights::PluginRight {
             PluginRight::SimulatorsChangeEverywhere => Self::SimulatorsChangeEverywhere,
             PluginRight::WorkflowsReadEverywhere => Self::WorkflowsReadEverywhere,
             PluginRight::WorkflowsChangeEverywhere => Self::WorkflowsChangeEverywhere,
+            PluginRight::MessagesReadEverywhere => Self::MessagesReadEverywhere,
             PluginRight::Everything => Self::Everything,
         }
     }

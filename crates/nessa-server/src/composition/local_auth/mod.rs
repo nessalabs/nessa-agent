@@ -1161,7 +1161,7 @@ pub(super) async fn product_state(
             }),
             access: Arc::new(AdmissionAccess(store.clone())),
             clock: Arc::new(SystemClock),
-            policy,
+            policy: super::text_messages::asking_whose(&store, policy)?,
             uptime_clock: uptime,
             agents: agents.served(),
         },
@@ -1268,6 +1268,8 @@ pub(super) async fn product_state(
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
     let feeds = product.feeds.clone();
     product = product.with_areas(SimulatorsArea { simulators, feeds }.routes());
+    product = product
+        .with_areas(super::text_messages::compose(config.hosted_identity().is_some()).routes());
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,
