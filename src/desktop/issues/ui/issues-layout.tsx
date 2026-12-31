@@ -10,6 +10,7 @@ import { issuesPlace } from "../adapters/store/window-places"
 import { IssuesContent } from "./issues-view"
 import { KeptPagesProvider } from "./kept-pages"
 import { IssuesSidebar } from "./issues-sidebar"
+import { SetAsideHost } from "./set-aside"
 import { TitlebarNewTab } from "./general-tabs"
 
 const region: SidebarRegion = {
@@ -37,6 +38,7 @@ const region: SidebarRegion = {
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {
   return (
     <KeptPagesProvider>
+      <SetAsideHost />
       <WorkspaceShell region={region} {...props} />
     </KeptPagesProvider>
   )

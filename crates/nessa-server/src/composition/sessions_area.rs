@@ -30,6 +30,7 @@ pub(super) fn sessions(
     product: &ProductRouteState,
     calls: Option<Arc<VoiceCalls>>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    set_aside: Arc<dyn SetAside>,
     definitions: Option<Arc<DefinitionsArea>>,
 ) -> (Routes, SessionFollows) {
     let conversation = &product.conversation;
@@ -52,6 +53,7 @@ pub(super) fn sessions(
         attachments: product.files.attachments.clone(),
         access: product.access.clone(),
         clock: product.clock.clone(),
+        set_aside,
     }
     .routes();
     let project_files = ProjectFilesArea {

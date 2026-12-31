@@ -49,6 +49,7 @@ pub(super) const fn answered_by_an_area(method: ProductMethod) -> bool {
             | ProductMethod::KeptPagesFollow
             | ProductMethod::RecordsFollow
             | ProductMethod::BookmarksFollow
+            | ProductMethod::RemindersFollow
             | ProductMethod::WorkflowsFollowList
             | ProductMethod::WorkflowRunsFollowList
             | ProductMethod::WorkflowRunsFollowView

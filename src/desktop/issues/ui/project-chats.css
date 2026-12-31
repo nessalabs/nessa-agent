@@ -102,6 +102,7 @@
 }
 
 .project-chats-item {
+  position: relative;
   content-visibility: auto;
   contain-intrinsic-size: auto 54px;
 }
@@ -274,6 +275,12 @@
   outline-offset: 1px;
 }
 
+.desktop-icon-button.project-peek-remind {
+  --icon-button-size: 32px;
+  --icon-button-rest: var(--foreground);
+  border-radius: var(--desktop-radius-sm);
+}
+
 .project-peek-chat {
   position: relative;
   flex: 1;
@@ -290,4 +297,36 @@
 .project-peek-chat .workspace-pane-header,
 .project-peek-chat .workspace-heading {
   display: none;
+}
+.project-chats-remind {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  opacity: 0;
+}
+
+.project-chats-item:is(:hover, :has(:focus-visible)) .project-chats-remind,
+.project-chats-remind[data-state="open"] {
+  opacity: 1;
+}
+
+.project-chats-item:has(.project-chats-remind):is(
+    :hover,
+    :has(:focus-visible, [data-state="open"])
+  )
+  .project-chats-time {
+  visibility: hidden;
+}
+
+.project-chats-group[data-group="aside"] .desktop-list-row-title {
+  color: var(--desktop-ink-2);
+}
+
+.project-chats-next {
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-footnote);
+}
+
+.project-chats-says {
+  color: var(--foreground);
 }

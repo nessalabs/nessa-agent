@@ -51,6 +51,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-reminders-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-panel-watch-core": {
       "layer": "domain",
       "only": []
@@ -593,6 +597,20 @@
     "nessa-services": {
       "layer": "use cases",
       "only": ["nessa-conversation-core", "nessa-services-core", "nessa-timer"]
+    },
+    "nessa-reminders": {
+      "layer": "use cases",
+      "only": ["nessa-reminders-core"]
+    },
+    "nessa-reminders-store": {
+      "layer": "adapters",
+      "only": [
+        "nessa-reminders",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
     },
     "nessa-bookmarks-store": {
       "layer": "adapters",
