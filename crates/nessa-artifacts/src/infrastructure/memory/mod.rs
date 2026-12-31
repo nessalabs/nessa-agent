@@ -1,6 +1,9 @@
+mod bytes;
 mod comments;
 mod folders;
 mod library;
+
+pub use bytes::MemoryBytes;
 
 use crate::application::{
     owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite,
@@ -10,7 +13,7 @@ use crate::application::{
     RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
     WriteTarget, WritingChat, Written,
 };
-use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
+use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{
     shown_title, BlobName, CommentId, FirstLine, FoldedName, FolderId, Place, ProjectId, Refusal,
     MAX_RECEIPTS,
@@ -1171,48 +1174,5 @@ impl ArtifactRecords for MemoryRecords {
             state.removed.remove(&blob);
         }
         Ok(())
-    }
-}
-
-#[derive(Default)]
-pub struct MemoryBytes(Mutex<HashMap<BlobName, Vec<u8>>>);
-
-impl MemoryBytes {
-    fn files(&self) -> MutexGuard<'_, HashMap<BlobName, Vec<u8>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-#[async_trait]
-impl ArtifactBytes for MemoryBytes {
-    async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError> {
-        self.files().insert(blob, bytes);
-        Ok(())
-    }
-
-    async fn read(
-        &self,
-        blob: BlobName,
-        offset: u64,
-        max_bytes: usize,
-    ) -> Result<Vec<u8>, BytesError> {
-        let files = self.files();
-        let bytes = files.get(&blob).ok_or(BytesError::Missing)?;
-        let start = usize::try_from(offset)
-            .unwrap_or(usize::MAX)
-            .min(bytes.len());
-        let end = start.saturating_add(max_bytes).min(bytes.len());
-        Ok(bytes[start..end].to_vec())
-    }
-
-    async fn remove(&self, blob: BlobName) -> Result<(), BytesError> {
-        self.files()
-            .remove(&blob)
-            .map(|_| ())
-            .ok_or(BytesError::Missing)
-    }
-
-    async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
-        Ok(self.files().keys().copied().collect())
     }
 }

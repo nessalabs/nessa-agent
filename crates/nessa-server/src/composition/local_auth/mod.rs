@@ -2914,9 +2914,8 @@ async fn conversations(
                     chat_artifacts.bind_folder_files(folder_files_for_artifacts);
                     let mut documents = None;
                     let mut shared_docs = None;
-                    let shared_account = pages
-                        .as_ref()
-                        .and_then(|pages| pages.shared_account.clone());
+                    let shared_account = pages.as_ref().and_then(|p| p.shared_account.clone());
+                    let pages_signed_in = shared_account.as_ref().map(|a| a.signed_in.clone());
                     if let (Some(artifacts), Some(docs)) =
                         (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
                     {
@@ -2945,9 +2944,7 @@ async fn conversations(
                                 artifacts: chat_artifacts.clone(),
                                 builders_store: pages.builders_store,
                                 approvers: pages.approvers,
-                                signed_in: shared_docs
-                                    .as_ref()
-                                    .map(|inputs| inputs.account.signed_in.clone()),
+                                signed_in: pages_signed_in,
                             },
                             |ledger| match shared_docs
                                 .and_then(|inputs| super::shared_docs::start(inputs, ledger))

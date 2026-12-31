@@ -1351,8 +1351,8 @@ async fn spec_artstore_010_a_version_keeps_what_it_replaced_and_answered() {
 async fn missing_bytes_are_said_to_be_missing() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;
-        for blob in world.bytes.list().await.unwrap() {
-            world.bytes.remove(blob).await.unwrap();
+        for entry in world.bytes.list().await.unwrap() {
+            world.bytes.remove(entry.blob).await.unwrap();
         }
         assert_eq!(
             world.store.read(made.id, 1, 0, 10).await,
@@ -2148,89 +2148,64 @@ async fn spec_artstore_036_materialized_quotas_track_writes_deletes_and_owner_mo
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn transient_unavailable_keeps_blob_pinned_until_restart() {
-    for world in worlds() {
-        world.records_faults.next(RecordsFault::Offline);
-        let write = asked(publish(1, "transient.txt"), "req-transient");
-        let err = world
-            .store
-            .write(b"hello".to_vec(), write)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                ArtifactStoreError::Records(RecordsError::Unavailable(_))
-            ),
-            "{}: {err:?}",
-            world.kind
-        );
-        assert_eq!(world.files().await, 1, "{}", world.kind);
-        assert_eq!(world.store.sweep().await.unwrap(), 0, "{}", world.kind);
-        assert_eq!(world.files().await, 1, "{}", world.kind);
-        assert_eq!(
-            world.restarted().sweep().await.unwrap(),
-            0,
-            "{}",
-            world.kind
-        );
-        assert_eq!(world.files().await, 0, "{}", world.kind);
-    }
+async fn multi_replica_sweep_preserves_fresh_inflight_blob_and_reclaims_aged_orphan() {
+    let records = std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default());
+    let bytes = std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default());
+    let grace = Duration::from_secs(10 * 60);
+
+    let pod_a = nessa_artifacts::application::ArtifactStore::new(records.clone(), bytes.clone())
+        .with_sweep_grace(grace);
+    let pod_b = nessa_artifacts::application::ArtifactStore::new(records.clone(), bytes.clone())
+        .with_sweep_grace(grace);
+
+    let aged_orphan = BlobName::fresh();
+    bytes
+        .put(aged_orphan, b"aged orphan".to_vec())
+        .await
+        .unwrap();
+    let now_ms = clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    bytes.set_modified_ms(aged_orphan, Some(now_ms.saturating_sub(11 * 60 * 1000)));
+
+    let unknown_age = BlobName::fresh();
+    bytes
+        .put(unknown_age, b"unknown age".to_vec())
+        .await
+        .unwrap();
+    bytes.set_modified_ms(unknown_age, None);
+
+    let placed_on_a = pod_a.place(b"live from pod A".to_vec()).await.unwrap();
+
+    assert_eq!(pod_b.sweep().await.unwrap(), 0);
+
+    assert_eq!(
+        bytes.read(aged_orphan, 0, 64).await,
+        Err(BytesError::Missing)
+    );
+    assert_eq!(
+        bytes.read(unknown_age, 0, 64).await.unwrap(),
+        b"unknown age"
+    );
+
+    let written = placed_on_a.record(publish(1, "shared.txt")).await.unwrap();
+    let (_, content) = pod_b.read(written.id, 1, 0, 64).await.unwrap();
+    assert_eq!(content, b"live from pod A");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn sweep_skips_list_when_backend_disables_local_pin_sweep() {
-    use async_trait::async_trait;
-    use nessa_artifacts::{
-        application::{ArtifactBytes, ArtifactStore, BytesError},
-        domain::BlobName,
-    };
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
-    };
-
-    struct SharedBytesStub {
-        blobs: Mutex<std::collections::HashSet<BlobName>>,
-        list_called: AtomicBool,
+async fn comment_refused_write_discards_orphan_blob() {
+    for world in worlds() {
+        world.records_faults.next(RecordsFault::CommentRefused);
+        let failed = world
+            .store
+            .write(b"rejected".to_vec(), publish(1, "plan.txt"))
+            .await;
+        assert!(matches!(
+            failed,
+            Err(ArtifactStoreError::Records(RecordsError::CommentRefused(_)))
+        ));
+        assert_eq!(world.files().await, 0, "{}", world.kind);
     }
-
-    #[async_trait]
-    impl ArtifactBytes for SharedBytesStub {
-        async fn put(&self, blob: BlobName, _bytes: Vec<u8>) -> Result<(), BytesError> {
-            self.blobs.lock().unwrap().insert(blob);
-            Ok(())
-        }
-        async fn read(&self, _: BlobName, _: u64, _: usize) -> Result<Vec<u8>, BytesError> {
-            Ok(Vec::new())
-        }
-        async fn remove(&self, blob: BlobName) -> Result<(), BytesError> {
-            self.blobs.lock().unwrap().remove(&blob);
-            Ok(())
-        }
-        async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
-            self.list_called.store(true, Ordering::SeqCst);
-            Err(BytesError::Unavailable(
-                "list must not be called on shared backend".into(),
-            ))
-        }
-        fn supports_local_pin_sweep(&self) -> bool {
-            false
-        }
-    }
-
-    let peer_blob = BlobName::fresh();
-    let stub = Arc::new(SharedBytesStub {
-        blobs: Mutex::new(std::collections::HashSet::from([peer_blob])),
-        list_called: AtomicBool::new(false),
-    });
-    let world = worlds().into_iter().next().unwrap();
-    let store = ArtifactStore::new(world.records.clone(), stub.clone());
-    assert!(!store.supports_local_pin_sweep());
-    assert_eq!(store.sweep().await.unwrap(), 0);
-    assert!(!stub.list_called.load(Ordering::SeqCst));
-    assert!(
-        stub.blobs.lock().unwrap().contains(&peer_blob),
-        "peer-pod in-flight blob must not be deleted by sweep()"
-    );
 }

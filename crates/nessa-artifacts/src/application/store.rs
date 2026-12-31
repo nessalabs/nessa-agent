@@ -5,7 +5,7 @@ use super::{
     LinkedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
     RequestScope, UnlinkBy, WriteRequest, Written,
 };
-use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
+use super::{ArtifactBytes, ArtifactRecords, BytesError, ListedBlob, RecordsError, StoredFile};
 use crate::domain::{
     BlobName, CommentId, FirstLine, FoldedName, FolderId, Opening, ProjectId, RoomLeft,
 };
@@ -23,10 +23,20 @@ use std::{
     future::Future,
     slice,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::{broadcast, watch};
 
 const REMOVALS_WAITING: usize = 1024;
+const UNCERTAIN_PIN_TTL_MS: u64 = 10 * 60 * 1000;
+
+fn wall_now_ms() -> u64 {
+    nessa_timer::clock::wall_now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtifactStoreError {
@@ -65,48 +75,36 @@ impl From<BytesError> for ArtifactStoreError {
     }
 }
 
-const MAX_UNKNOWN_PINS: usize = 4096;
-
-#[derive(Default)]
-struct PinState {
-    active: HashSet<BlobName>,
-    unknown: std::collections::VecDeque<BlobName>,
-}
-
 #[derive(Clone, Default)]
-struct Pins(Arc<Mutex<PinState>>);
+struct Pins(Arc<Mutex<HashMap<BlobName, Option<u64>>>>);
 
 impl Pins {
-    fn held(&self) -> MutexGuard<'_, PinState> {
+    fn held(&self) -> MutexGuard<'_, HashMap<BlobName, Option<u64>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn prune(held: &mut HashMap<BlobName, Option<u64>>, now_ms: u64) {
+        held.retain(|_, until| until.is_none_or(|until| now_ms < until));
+    }
+
     fn pin(&self, blob: BlobName) {
-        self.held().active.insert(blob);
+        self.held().insert(blob, None);
     }
 
     fn unpin(&self, blob: BlobName) {
-        self.held().active.remove(&blob);
+        self.held().remove(&blob);
     }
 
-    fn keep_unknown(&self, blob: BlobName) {
-        let mut state = self.held();
-        if state.active.remove(&blob) {
-            if state.unknown.len() >= MAX_UNKNOWN_PINS {
-                state.unknown.pop_front();
-            }
-            state.unknown.push_back(blob);
-        }
+    fn defer_unpin(&self, blob: BlobName, now_ms: u64, ttl_ms: u64) {
+        let mut held = self.held();
+        Self::prune(&mut held, now_ms);
+        held.insert(blob, Some(now_ms.saturating_add(ttl_ms)));
     }
 
-    fn all(&self) -> HashSet<BlobName> {
-        let state = self.held();
-        state
-            .active
-            .iter()
-            .copied()
-            .chain(state.unknown.iter().copied())
-            .collect()
+    fn all(&self, now_ms: u64) -> HashSet<BlobName> {
+        let mut held = self.held();
+        Self::prune(&mut held, now_ms);
+        held.keys().copied().collect()
     }
 }
 
@@ -122,8 +120,8 @@ impl Unrecorded {
         self.pins.unpin(self.blob);
     }
 
-    fn keep_unknown(self) {
-        self.pins.keep_unknown(self.blob);
+    fn defer_unpin(self, now_ms: u64, ttl_ms: u64) {
+        self.pins.defer_unpin(self.blob, now_ms, ttl_ms);
     }
 
     fn asked(mut self) -> Self {
@@ -141,7 +139,6 @@ impl Unrecorded {
 impl Drop for Unrecorded {
     fn drop(&mut self) {
         if self.settled {
-            self.pins.keep_unknown(self.blob);
             return;
         }
         let (blob, bytes, pins) = (self.blob, self.bytes.clone(), self.pins.clone());
@@ -150,8 +147,6 @@ impl Drop for Unrecorded {
                 remove(&*bytes, blob).await;
                 pins.unpin(blob);
             });
-        } else {
-            pins.unpin(blob);
         }
     }
 }
@@ -213,14 +208,15 @@ impl Placed {
                 }
                 Err(
                     error @ (RecordsError::Refused(_)
+                    | RecordsError::CommentRefused(_)
                     | RecordsError::Deposed
                     | RecordsError::Corrupt(_)),
                 ) => {
                     unrecorded.discard().await;
                     Err(error.into())
                 }
-                Err(error) => {
-                    unrecorded.keep_unknown();
+                Err(error @ RecordsError::Unavailable(_)) => {
+                    unrecorded.defer_unpin(wall_now_ms(), UNCERTAIN_PIN_TTL_MS);
                     Err(error.into())
                 }
             }
@@ -240,6 +236,7 @@ pub struct ArtifactStore {
     records: Arc<dyn ArtifactRecords>,
     bytes: Arc<dyn ArtifactBytes>,
     pins: Pins,
+    sweep_grace: Option<Duration>,
     removals: broadcast::Sender<ArtifactId>,
     changes: watch::Sender<u64>,
 }
@@ -250,9 +247,15 @@ impl ArtifactStore {
             records,
             bytes,
             pins: Pins::default(),
+            sweep_grace: None,
             removals: broadcast::Sender::new(REMOVALS_WAITING),
             changes: watch::Sender::new(0),
         }
+    }
+
+    pub fn with_sweep_grace(mut self, grace: Duration) -> Self {
+        self.sweep_grace = Some(grace);
+        self
     }
 
     pub fn changes(&self) -> watch::Receiver<u64> {
@@ -624,31 +627,39 @@ impl ArtifactStore {
         }
     }
 
-    pub fn supports_local_pin_sweep(&self) -> bool {
-        self.bytes.supports_local_pin_sweep()
+    pub async fn sweep(&self) -> Result<usize, ArtifactStoreError> {
+        self.sweep_at(wall_now_ms()).await
     }
 
-    pub async fn sweep(&self) -> Result<usize, ArtifactStoreError> {
-        let removed_left = self.clear_removed().await?;
-        if !self.bytes.supports_local_pin_sweep() {
-            return Ok(removed_left);
-        }
+    async fn sweep_at(&self, now_ms: u64) -> Result<usize, ArtifactStoreError> {
+        self.clear_removed().await?;
         let listed = self.bytes.list().await?;
-        let pinned = self.pins.all();
+        let pinned = self.pins.all(now_ms);
         let named = self.records.named_blobs().await?;
-        let mut left = removed_left;
-        for blob in listed {
-            if !pinned.contains(&blob) && !named.contains(&blob) {
-                left += usize::from(!remove(&*self.bytes, blob).await);
+        let grace_ms = u64::try_from(
+            self.sweep_grace
+                .unwrap_or_else(|| self.bytes.sweep_grace())
+                .as_millis(),
+        )
+        .unwrap_or(u64::MAX);
+        let mut left = 0;
+        for ListedBlob { blob, modified_ms } in listed {
+            if pinned.contains(&blob) || named.contains(&blob) {
+                continue;
             }
+            if grace_ms > 0
+                && modified_ms.is_none_or(|modified| now_ms.saturating_sub(modified) < grace_ms)
+            {
+                continue;
+            }
+            left += usize::from(!remove(&*self.bytes, blob).await);
         }
         Ok(left)
     }
 
     async fn cleared(&self) -> bool {
         match self.clear_removed().await {
-            Ok(0) => true,
-            Ok(_) => false,
+            Ok(cleared) => cleared,
             Err(error) => {
                 tracing::warn!(%error, "removed artifact files stay for the next deletion or sweep");
                 false
@@ -656,7 +667,7 @@ impl ArtifactStore {
         }
     }
 
-    async fn clear_removed(&self) -> Result<usize, ArtifactStoreError> {
+    async fn clear_removed(&self) -> Result<bool, ArtifactStoreError> {
         let owed = self.records.removed_blobs().await?;
         let asked = owed.len();
         let mut gone = Vec::with_capacity(asked);
@@ -665,11 +676,11 @@ impl ArtifactStore {
                 gone.push(blob);
             }
         }
-        let left = asked - gone.len();
+        let cleared = gone.len() == asked;
         if !gone.is_empty() {
             self.records.forget_blobs(gone).await?;
         }
-        Ok(left)
+        Ok(cleared)
     }
 }
 
@@ -692,4 +703,42 @@ async fn finish<T: Send + 'static>(
             "an artifact step ended early: {error}"
         )))
     })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deferred_pins_expire_while_active_pins_remain_held() {
+        let pins = Pins::default();
+        let active = BlobName::fresh();
+        let uncertain = BlobName::fresh();
+        pins.pin(active);
+        pins.pin(uncertain);
+        pins.defer_unpin(uncertain, 1_000, UNCERTAIN_PIN_TTL_MS);
+
+        let before = pins.all(1_000 + UNCERTAIN_PIN_TTL_MS - 1);
+        assert!(before.contains(&active));
+        assert!(before.contains(&uncertain));
+
+        let newer_uncertain = BlobName::fresh();
+        pins.defer_unpin(
+            newer_uncertain,
+            1_000 + UNCERTAIN_PIN_TTL_MS,
+            UNCERTAIN_PIN_TTL_MS,
+        );
+        {
+            let held = pins.held();
+            assert!(held.contains_key(&active));
+            assert!(!held.contains_key(&uncertain));
+            assert!(held.contains_key(&newer_uncertain));
+            assert_eq!(held.len(), 2);
+        }
+
+        let after = pins.all(1_000 + 2 * UNCERTAIN_PIN_TTL_MS);
+        assert!(after.contains(&active));
+        assert!(!after.contains(&newer_uncertain));
+        assert_eq!(pins.held().len(), 1);
+    }
 }

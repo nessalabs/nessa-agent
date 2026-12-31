@@ -215,6 +215,12 @@ impl fmt::Display for BytesError {
 
 impl std::error::Error for BytesError {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListedBlob {
+    pub blob: BlobName,
+    pub modified_ms: Option<u64>,
+}
+
 #[async_trait]
 pub trait ArtifactBytes: Send + Sync {
     async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError>;
@@ -228,9 +234,9 @@ pub trait ArtifactBytes: Send + Sync {
 
     async fn remove(&self, blob: BlobName) -> Result<(), BytesError>;
 
-    async fn list(&self) -> Result<Vec<BlobName>, BytesError>;
+    async fn list(&self) -> Result<Vec<ListedBlob>, BytesError>;
 
-    fn supports_local_pin_sweep(&self) -> bool {
-        true
+    fn sweep_grace(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
     }
 }

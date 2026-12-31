@@ -484,13 +484,18 @@
   font: inherit;
   font-size: var(--desktop-text-footnote);
   cursor: pointer;
-  opacity: 0;
   transition: opacity var(--desktop-fast) ease;
 }
 
-.artifact-thread:hover .artifact-thread-reply,
-.artifact-thread-reply:focus-visible {
-  opacity: 1;
+@media (hover: hover) {
+  .artifact-thread-reply {
+    opacity: 0;
+  }
+
+  .artifact-thread:hover .artifact-thread-reply,
+  .artifact-thread-reply:focus-visible {
+    opacity: 1;
+  }
 }
 
 .artifact-comment-composer {
@@ -638,7 +643,7 @@
 
 .artifact-selection-actions {
   position: absolute;
-  z-index: 4;
+  z-index: 2;
   display: flex;
   align-items: center;
   padding: 3px;

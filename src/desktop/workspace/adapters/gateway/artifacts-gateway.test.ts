@@ -292,4 +292,30 @@ describe("an artifact's newest version through the gateway adapter", () => {
     const answer = await reading([record(1, "c".repeat(32))]).newest(key)
     expect(answer.version.commentId).toBe("c".repeat(32))
   })
+
+  it.each(["capabilities_refused", "attachment_not_found", "request_reused"] as const)(
+    "reports %s from addVersion as refused instead of lost",
+    async (code) => {
+      const { source } = over({
+        "attachments.beginUpload": (params) => ({
+          requestId: params.requestId,
+          state: "stored",
+          ticket: null,
+          expiresAtMs: null,
+          digest: params.digest,
+          mediaType: params.mediaType,
+          size: params.size,
+        }),
+        "artifacts.addVersion": refuses(code),
+      })
+      const answer = await source.revise(key, {
+        requestId: "req-1",
+        baseVersion: 1,
+        mimeType: "text/markdown",
+        text: "updated",
+        replace: false,
+      })
+      expect(answer).toEqual({ kind: "refused", refusal: "unavailable" })
+    },
+  )
 })
