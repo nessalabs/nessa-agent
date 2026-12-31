@@ -27,6 +27,7 @@ export function AccessView({
     <section
       ref={ref}
       className="panel-access"
+      tabIndex={-1}
       aria-labelledby="panel-access-title"
       onFocus={() => {
         heldFocus.current = true

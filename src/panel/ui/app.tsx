@@ -784,7 +784,7 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
-                  onAllowAccess={access.missing ? askForAccess : undefined}
+                  onAllowAccess={access.canAsk ? askForAccess : undefined}
                   onOpenNessa={onOpenNessa}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel

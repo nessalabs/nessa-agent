@@ -30,9 +30,9 @@ Tracking issue: `#3386`.
 
 ## Requirements
 
-- **PANELACCESS-001**: While macOS refuses anything the panel needs, a chat tab shows one list in place of the chat and its message box: what is allowed, what is not, and Allow beside each missing one. It reads macOS again whenever the panel comes to the front, and every second while the list is up, so the list leaves by itself. Off macOS, or while macOS has not answered, there is no list. The keyboard stays in the list when a row is allowed, and goes to the message box when the list leaves.
+- **PANELACCESS-001**: While macOS refuses anything the panel needs, a chat tab shows one list in place of the chat and its message box: what is allowed, what is not, and Allow beside each missing one. It reads macOS again whenever the panel comes to the front, and every second while the list is up, so the list leaves by itself. Off macOS, or while macOS has not answered, there is no list. The keyboard stays in the list when a row is allowed, and goes to the message box when the list leaves. A list that comes up over the message box takes the keyboard from it.
   Required scenarios: allowed-and-missing, nothing-missing, goes-when-allowed, the-mac-did-not-answer, unread-is-not-missing, keyboard-stays-in-the-list
-- **PANELACCESS-002**: Not now gives the chat back. The + menu then has Allow Mac access for as long as something is missing, and access lost later brings the list back.
+- **PANELACCESS-002**: Not now gives the chat back. The + menu then has Allow Mac access for as long as something is missing and the chat is not busy, and access lost later brings the list back.
   Required scenarios: not-now-and-back, lost-later, always-a-way-back
 - **PANELACCESS-003**: Access that counts only after reopening offers Reopen once it was added to the list. The panel then shows itself again after it restarts, once.
   Required scenarios: reopen-to-finish, comes-back-after-reopening

@@ -70,6 +70,19 @@ export async function allowsAccessBeforeChatting(
         COMPOSER,
       )
     await waitFor(typesInComposer, (types) => types, abort, "typing to work at once")
+    await panel.evaluate(() =>
+      (window as unknown as AccessWindow).__fakeHostAccessIs("microphone", "not-granted"),
+    )
+    await panel.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await waitFor(
+      () => panel.evaluate(() => document.activeElement?.className),
+      (name) => name === "panel-access",
+      abort,
+      "the keyboard to go to the list that came back by itself",
+    )
+    await macAllows(panel, "microphone")
+    await button("Not now").click()
+    await waitFor(typesInComposer, (types) => types, abort, "typing to work again")
     await panel.locator(PLUS).click()
     await button("Allow Mac access").click()
     await waitFor(

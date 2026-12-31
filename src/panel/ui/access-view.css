@@ -3,6 +3,7 @@
   --access-quiet: color-mix(in oklab, var(--foreground) 66%, var(--card));
   --access-ease: cubic-bezier(0.23, 1, 0.32, 1);
   display: flex;
+  outline: none;
   max-height: calc(100% - 24px);
   box-sizing: border-box;
   flex-direction: column;

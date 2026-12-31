@@ -90,7 +90,7 @@ function Panel({
   return access.shown ? (
     <AccessView ref={ref} access={access} />
   ) : (
-    <button type="button" disabled={!access.missing} onClick={access.ask}>
+    <button type="button" disabled={!access.canAsk} onClick={access.ask}>
       Chat
     </button>
   )
@@ -158,7 +158,7 @@ describe("spec PANELACCESS: the access list in the panel", () => {
     await press("Chat")
     button("Allow Accessibility")
     await act(async () => root?.render(<Panel port={port} isBusy />))
-    button("Chat")
+    expect(button("Chat").disabled).toBe(true)
     await act(async () => root?.render(<Panel port={port} />))
     button("Chat")
     await act(async () => window.dispatchEvent(new Event("focus")))

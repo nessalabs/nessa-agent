@@ -17,7 +17,7 @@ const LOOK_AGAIN_MS = 1000
 export interface PanelAccess {
   readonly rows: readonly AccessRow[]
   readonly shown: boolean
-  readonly missing: boolean
+  readonly canAsk: boolean
   readonly opening: Permission | null
   readonly allow: (permission: Permission) => void
   readonly reopen: () => void
@@ -99,7 +99,7 @@ export function usePanelAccess(
   return {
     rows: accessRows(needs, state),
     shown,
-    missing: isAccessMissing(state),
+    canAsk: isAccessMissing(state) && !isChatBusy,
     opening,
     allow: (permission) => {
       if (!port) return
