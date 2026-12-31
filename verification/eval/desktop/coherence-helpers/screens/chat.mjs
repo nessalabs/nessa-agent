@@ -1247,6 +1247,7 @@ export const screens = [
     sources: [
       "src/panel/fixture/quotes-preview.tsx",
       "src/panel/ui/speech-notice.tsx",
+      "src/panel/ui/composer-notices.tsx",
       "src/conversation/ui/reply-pill.tsx",
       "src/conversation/ui/quote-selection.tsx",
       "src/conversation/ui/quote-pill-boundary.tsx",

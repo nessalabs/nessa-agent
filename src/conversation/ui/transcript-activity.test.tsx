@@ -800,3 +800,37 @@ it("hides an authentication diagnostic beside sign-in unless required work faile
   expect(container.textContent).not.toContain("Internal error: OAuth session expired")
   expect(container.querySelector("[data-slot=transcript-divider]")).toBeNull()
 })
+
+it.each([
+  ["a tool runs after some text", ["text", "tool"], 1],
+  ["a tool runs after text, a tool and text", ["text", "tool", "text", "tool"], 1],
+  ["a thought follows some text", ["text", "thought"], 1],
+  ["a notice follows a tool", ["text", "tool", "notice"], 1],
+  ["text is being written", ["tool", "text"], 0],
+] as const)(
+  "[PANELSEND-006|ui|dots-say-it-works] the dots are right when %s, also beside an unrelated error",
+  async (_, kinds, dots) => {
+    const chat = workingConversation("first")
+    const turns = chat.turns.map((turn) =>
+      turn.from === "assistant"
+        ? {
+            ...turn,
+            text: "Looking.",
+            parts: kinds.map((kind, offset) => ({
+              offset,
+              kind,
+              text: kind === "tool" || kind === "notice" ? "" : "Looking.",
+              toolId: kind === "tool" ? (offset > 1 ? "two" : "one") : "",
+              noticeId: "",
+            })),
+          }
+        : turn,
+    )
+    for (const error of [undefined, "Message is too long"]) {
+      await render({ ...chat, turns, error } as Conversation)
+      expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(
+        dots,
+      )
+    }
+  },
+)

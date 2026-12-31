@@ -31,15 +31,16 @@ function placeOf(surface: HTMLElement): Place | undefined {
   if (within(anchorNode) || within(focusNode)) return undefined
   const quote = selection.toString()
   if (!quotedPassageOf(quote, "")) return undefined
-  const words = selection.getRangeAt(0).getBoundingClientRect()
+  const range = selection.getRangeAt(0).cloneRange()
+  return { quote, range, at: beside(range, surface) }
+}
+
+function beside(range: Range, surface: HTMLElement): Place["at"] {
+  const words = range.getBoundingClientRect()
   const box = surface.getBoundingClientRect()
   const { scrollTop } = surface
-  return {
-    quote,
-    range: selection.getRangeAt(0).cloneRange(),
-    at: (halfWidth) =>
-      selectionPlace(words, box, scrollTop, { roomAbove: ROOM_ABOVE, halfWidth }),
-  }
+  return (halfWidth) =>
+    selectionPlace(words, box, scrollTop, { roomAbove: ROOM_ABOVE, halfWidth })
 }
 
 export function useQuotedWords(
@@ -106,6 +107,18 @@ export function useQuotedWords(
       document.removeEventListener("selectionchange", changed)
     }
   }, [surface, dismiss])
+  const isOpen = place !== undefined
+  useEffect(() => {
+    const root = surface.current
+    if (!isOpen || !root || typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() =>
+      setPlace((was) =>
+        was && !was.range.collapsed ? { ...was, at: beside(was.range, root) } : was,
+      ),
+    )
+    watch.observe(root)
+    return () => watch.disconnect()
+  }, [isOpen, surface])
   const marked = composing ? place?.range : undefined
   useEffect(() => {
     if (!marked || typeof CSS === "undefined" || !("highlights" in CSS)) return

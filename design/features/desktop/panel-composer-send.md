@@ -56,7 +56,7 @@ Tracking issues: `#3361`, `#3387`.
   Required scenarios: follows-while-it-works, leaves-room-for-the-chat-on-screen
 - **PANELSEND-005**: Only messages with something in them count as waiting. Nessa's own note to the agent is not drawn in the queue, does not hold back a message sent after it, and keeps its place when the person moves the others.
   Required scenarios: own-notes-do-not-wait, own-notes-keep-their-place, panel-hides-own-notes
-- **PANELSEND-006**: While an answer works, the bubble with moving dots is the only sign of it. It stays while tools run, also after some of the answer is written.
+- **PANELSEND-006**: While an answer works, the bubble with moving dots is the only sign of it. It stays while tools run, also after some of the answer is written and beside a message that could not be sent. It goes while words are being written, because they show it themselves.
   Required scenarios: dots-say-it-works
 
 ## Order of events

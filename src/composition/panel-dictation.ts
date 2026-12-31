@@ -16,7 +16,7 @@ export function panelDictation(now: () => number): {
   const boxes = new SpokenBoxes()
   const notices = new SpeechNotices()
   const capture = createCaptureArbiter(() =>
-    notices.tell({
+    notices.keep({
       title: "The microphone may still be on",
       body: "Quit Nessa to be sure it is off.",
     }),
@@ -39,6 +39,9 @@ export function panelDictation(now: () => number): {
         }),
       ),
     tell: notices.tell,
+  })
+  controller.subscribe(() => {
+    if (controller.snapshot().phase === "listening") notices.spokeAgain()
   })
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {

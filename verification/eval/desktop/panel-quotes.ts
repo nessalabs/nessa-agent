@@ -75,20 +75,22 @@ export async function repliesToSelectedWords(
     assert.ok(await inside(), "the reply keeps off the edge")
 
     const size = { width: 420, height: 760 }
-    await panel.setViewportSize({ ...size, height: 420 })
-    await waitFor(
-      () =>
-        pill.evaluate((element) => {
-          const { top, bottom } = element.getBoundingClientRect()
-          const transcript = element
-            .closest("[data-slot=message-scroller-viewport]")
-            ?.getBoundingClientRect()
-          return !!transcript && top >= transcript.top && bottom <= transcript.bottom
-        }),
-      (shown) => shown,
-      abort,
-      "the reply to stay in sight when the transcript gets shorter",
-    )
+    const isBeside = async () => {
+      const box = await pill.boundingBox()
+      const words = await reply.boundingBox()
+      if (!box || !words) return false
+      const gap = words.y - box.y - box.height
+      return gap >= 0 && gap <= 12
+    }
+    for (const height of [700, 560]) {
+      await panel.setViewportSize({ ...size, height })
+      await waitFor(
+        isBeside,
+        (beside) => beside,
+        abort,
+        "the reply to stay beside its words when the panel gets shorter",
+      )
+    }
     await panel.setViewportSize(size)
 
     const written = (words: string) =>

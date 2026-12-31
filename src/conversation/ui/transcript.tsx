@@ -149,7 +149,12 @@ export const Transcript = React.memo(function Transcript({
     () => normalized.turns.map((turn, index) => agentTurnView(turn, normalized, index)),
     [normalized],
   )
-  const working = rows.at(-1)?.content.at(-1)?.running === true
+  const lastRow = rows.at(-1)
+  const lastTurn = conversation.turns.filter((turn) => turn.from === "assistant").at(-1)
+  const isWriting = lastTurn?.parts?.at(-1)?.kind === "text"
+  const isWorking = lastRow
+    ? lastRow.status === "running" && (conversation.phase === "thinking" || !isWriting)
+    : conversation.phase === "thinking" && !conversation.error
   const segments = rows.flatMap((row) => row.content)
   const missedLast = (rows.at(-1)?.content ?? []).filter(
     (part) => part.skipped !== undefined,
@@ -362,10 +367,7 @@ export const Transcript = React.memo(function Transcript({
               </React.Fragment>
             ))}
             {conversation.remote?.unreadableTruncated ? <UnreadableOverflowLine /> : null}
-            {(conversation.phase === "thinking" || working) &&
-            (rows.length === 0 || rows.at(-1)?.status === "running") &&
-            !conversation.readError &&
-            !conversation.error ? (
+            {isWorking && !conversation.readError ? (
               <Thinking motion={animateMount} />
             ) : null}
             {conversation.phase === "starting" &&
