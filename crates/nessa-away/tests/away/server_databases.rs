@@ -14,9 +14,12 @@ use std::{
     time::Duration,
 };
 
+const ANOTHER_SERVER: &str = "127.0.0.2";
+
 #[derive(Default)]
 struct Servers {
     names: Mutex<BTreeSet<String>>,
+    apart: Mutex<BTreeSet<String>>,
     fails: Mutex<BTreeMap<String, NotCopied>>,
     is_off: Mutex<bool>,
     addresses: Mutex<Vec<String>>,
@@ -59,7 +62,11 @@ impl ServerDatabases for Servers {
         if let Some(why) = self.fails.lock().unwrap().get(theirs) {
             return Err(*why);
         }
-        let is_new = self.names.lock().unwrap().insert(name.into());
+        let names = match address.0.contains(ANOTHER_SERVER) {
+            true => &self.apart,
+            false => &self.names,
+        };
+        let is_new = names.lock().unwrap().insert(name.into());
         (is_new || may_replace)
             .then_some(())
             .ok_or(NotCopied::InUse)
@@ -68,7 +75,11 @@ impl ServerDatabases for Servers {
     async fn remove(&self, address: &Secret, name: &str, _: Duration) -> Result<bool, NotCopied> {
         self.is_on()?;
         self.addresses.lock().unwrap().push(address.0.clone());
-        Ok(self.names.lock().unwrap().remove(name))
+        let names = match address.0.contains(ANOTHER_SERVER) {
+            true => &self.apart,
+            false => &self.names,
+        };
+        Ok(names.lock().unwrap().remove(name))
     }
 }
 
@@ -152,6 +163,38 @@ async fn spec_serverdata_001_one_copy_for_two_addresses() {
     assert_eq!(shop.found(), found.map(|one| (one.to_owned(), None)));
     assert_eq!(shop.listed().len(), 2);
     assert!(shop.servers.unlisted.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_serverdata_001_two_servers_on_one_port() {
+    let shop = Shop::with(
+        "A=postgres://localhost/shop\nB=postgres://127.0.0.1/shop\nC=postgres://127.0.0.2/shop\n",
+    );
+    shop.setting.starts().await;
+    let names = shop.servers.names();
+    assert_eq!(names.len(), 1);
+    let apart = || {
+        shop.servers
+            .apart
+            .lock()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(apart(), names);
+    let found = shop.found();
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().all(|(_, missing)| missing.is_none()));
+    assert!(found.iter().any(|(path, _)| path == "127.0.0.2:5432/shop"));
+    assert_eq!(shop.listed().len(), 2);
+    let failures = shop.noted().into_iter().filter_map(|note| note.3);
+    assert_eq!(failures.count(), 0);
+
+    shop.goes().await;
+    assert!(shop.servers.names().is_empty());
+    assert!(apart().is_empty());
+    assert!(shop.listed().is_empty());
 }
 
 #[tokio::test]

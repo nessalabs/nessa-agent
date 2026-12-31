@@ -5,7 +5,7 @@ use crate::domain::{AwayError, AwayEvent, OwnCopy, OwnDatabase, ServerCopy, WhyM
 use nessa_databases_talk::{NotCopied, ServerDatabases};
 use nessa_timer::clock;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -62,16 +62,26 @@ impl ServerCopies {
         let mut shared = BTreeMap::new();
         for one in named {
             match one.copy.clone() {
-                Some(name) => own.entry((one.port.clone(), name)).or_insert(one),
+                Some(name) => own
+                    .entry((one.port.clone(), name, one.host.clone()))
+                    .or_insert(one),
                 None => shared.entry(said(&one)).or_insert(one),
             };
         }
         let is_all = own.len() <= MOST_SERVER_DATABASES;
         let mut found = Vec::new();
-        for ((_, name), one) in own.into_iter().take(MOST_SERVER_DATABASES) {
+        let mut whole = BTreeSet::new();
+        for ((port, name, _), one) in own.into_iter().take(MOST_SERVER_DATABASES) {
             let database = said(&one);
             let made = self.make(copy, &one, &name, ends).await;
             let missing = made.err();
+            let at = (port, name.clone());
+            if missing == Some(WhyMissing::InUse) && whole.contains(&at) {
+                continue;
+            }
+            if missing.is_none() {
+                whole.insert(at);
+            }
             let after = match missing {
                 None => format!("server={database}; copy={name}"),
                 Some(_) => format!("server={database}; missing"),

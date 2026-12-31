@@ -20,13 +20,13 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
 
 - **SERVERDATA-001**: A new worktree gets a copy of each Postgres database on this computer that an address in the project's ignored `.env` files names, on the same server, before its setup and its agent begin. The copy is one moment of the project's data, also while others are connected and write. It gets its name only when it is whole. The project's database is only read, and nobody's connection to it is ended.
   Model rules: gateway-worktree-server-databases#NoHalfCopy, gateway-worktree-server-databases#CopiedIsThere, gateway-worktree-server-databases#TheirsStays
-  Required scenarios: nobody-is-connected, others-are-connected-and-write, in-a-container, one-copy-for-two-addresses, the-address-from-two-files, a-half-copy-has-another-name
+  Required scenarios: nobody-is-connected, others-are-connected-and-write, in-a-container, one-copy-for-two-addresses, two-servers-on-one-port, what-no-program-can-do, the-address-from-two-files, a-half-copy-has-another-name
 - **SERVERDATA-002**: Each such address in the `.env` files a worktree gets names the copy instead, also when no copy could be made. Only the name of the database changes in the file. A file where that can't be done is left out, and the agent is told.
   Model rules: gateway-worktree-server-databases#NeverTheirDatabase
   Required scenarios: a-plain-address, a-name-from-a-variable, a-name-in-the-options, a-host-from-a-variable, a-variable-that-has-its-own, a-password-with-a-sign, a-name-that-would-be-too-long, elsewhere-stays, the-rest-of-the-file-stays, a-password-that-breaks-the-address, what-is-copied-is-what-is-named
 - **SERVERDATA-003**: A copy that fails, takes too long or would be too large holds up neither the chat nor the other copies. The agent is told before it works which databases are its own, which have no copy and why, and which are somewhere else and so shared with everybody who uses them.
   Model rules: gateway-worktree-server-databases#SaidWhatIsMissing
-  Required scenarios: may-not-make-databases, each-says-why, too-slow, the-server-is-off, a-committed-file-that-names-one, when-the-files-cannot-be-looked-at, shared-is-said
+  Required scenarios: may-not-make-databases, each-says-why, a-failed-copy-ends-at-once, too-slow, the-server-is-off, a-committed-file-that-names-one, when-the-files-cannot-be-looked-at, shared-is-said
 - **SERVERDATA-004**: A copy is dropped when its worktree goes, also when Nessa stopped in between, or the server was off then. Nessa drops or replaces only a database whose name it made up and wrote down before the database was there. When one by that name is there already, it stays, and the copy is missing. A worktree that comes back gets a new copy.
   Model rules: gateway-worktree-server-databases#NothingIsLeftUnlisted, gateway-worktree-server-databases#TheirsStays
   Required scenarios: goes-with-its-worktree, while-something-is-connected, the-server-was-off, nessa-stopped-meanwhile, never-the-projects, a-name-that-is-taken, a-name-taken-meanwhile, again-when-a-worktree-comes-back
@@ -35,7 +35,7 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
 - **SERVERDATA-006** [eval]: Two chats each change a row of the project's Postgres database, and neither sees the other's change. The project's stays as it was.
   Required scenarios: two-chats-side-by-side
 - **SERVERDATA-007**: The Database page shows a chat's own copy by the project's name and says that it is the chat's own. For one without a copy it says why, and tries to open it only when the person looks again. A database on another computer is no missing copy there.
-  Required scenarios: own-on-the-page, read-as-it-was-copied, another-server-is-not-it, no-copy-on-the-page, made-by-the-chat-there, a-shared-one-is-no-problem
+  Required scenarios: own-on-the-page, read-as-it-was-copied, another-server-is-not-it, two-servers-on-one-port-there, no-copy-on-the-page, made-by-the-chat-there, a-shared-one-is-no-problem
 
 ## Decisions
 
@@ -49,12 +49,14 @@ this computer stays shared, with a warning. Issue: [#3432](https://github.com/ne
   database is gone. A name whose worktree is gone is dropped when Nessa next looks at its copies.
 - **The same limits as for files.** 1 GiB for each, 20 of them, and 15 seconds for all together.
 - **One reading of an address.** The one that changes the file also gives the address to the program that copies, so both mean the same server. It goes to the program with its question, and is never written down.
+- **The server says which addresses are one server.** Two hosts with one port can be one server or two. Each is asked, and one that already has the copy just made is the same server.
 - **A new program does it.** It is the one that reads databases, so a server that hangs doesn't hold Nessa.
 
 ## Limits
 
 - An address in separate variables, such as `DB_HOST` and `DB_NAME`, isn't found, and neither is one in code. It still names the person's database.
 - An address without the name of a database means one that is named like the user. It stays as it is.
+- When two hosts are one server and no time is left to ask through the second, that one is told as too slow.
 - Roles belong to the whole server and aren't copied. Rights on tables are.
 - Only Postgres. MySQL and others stay shared.
 
