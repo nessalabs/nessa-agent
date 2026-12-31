@@ -15,18 +15,26 @@ export type PageAsk = {
   file?: PageFile
 }
 
+export type FigureFacts = {
+  value: string
+  label: string
+  period?: string
+  source?: string
+}
+
 export type AgentView = {
   viewId: string
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page"
+  kind: "message" | "timer" | "key" | "page" | "figure"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
   key?: KeyAsk
   page?: PageAsk
+  figure?: FigureFacts
   actions?: AgentViewAction[]
   fallback: string
 }
@@ -102,6 +110,7 @@ export function sameAgentViews(
 const viewCalls: ReadonlySet<string> = new Set([
   "nessa-agents/show_view",
   "nessa-agents/set_timer",
+  "nessa-agents/show_number",
   "nessa-secrets/ask_for_secret",
 ])
 
@@ -115,3 +124,5 @@ export const isViewCall = (tool: {
 
 export const newestPage = (views: readonly AgentView[]): string | undefined =>
   views.filter(({ kind }) => kind === "page").at(-1)?.viewId
+
+export type FigureView = AgentView & { figure: FigureFacts }

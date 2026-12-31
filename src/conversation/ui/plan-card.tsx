@@ -1,20 +1,24 @@
-import {
-  MiniView,
-  MiniViewAction,
-  MiniViewNote,
-  MiniViewTile,
-} from "@nessa-ui/react/mini-view"
+import { MiniView, MiniViewAction, MiniViewNote } from "@nessa-ui/react/mini-view"
 import { PlanStepGlyph, PlanSteps, planProgress } from "@nessa-ui/react/plan-steps"
 import { Check } from "lucide-react"
 import { useCallback, useId, useRef, useState } from "react"
-import type { AgentPlan } from "../model"
+import type { AgentPlan, FigureView } from "../model"
+import { NumberCard } from "./number-card"
 import { planWords } from "./plan-words"
+import "./agent-view.css"
 import "./plan-card.css"
 
 const MARKED_STEPS = 12
 
-export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
+export function PlanCard({
+  plan,
+  answer,
+}: {
+  plan: AgentPlan | undefined
+  answer?: FigureView
+}) {
   const [open, setOpen] = useState(false)
+  const [cameWithAnswer] = useState(answer !== undefined)
   const listId = useId()
   const hadFocus = useRef(false)
   const keepFocus = useCallback((button: HTMLButtonElement | null) => {
@@ -29,7 +33,7 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
   if (!plan?.steps.length) return null
   const { place, step } = planWords(plan)
   const progress = planProgress(plan.steps, plan.running)
-  const toggle = (
+  const toggle = (words = "Show all") => (
     <MiniViewAction
       ref={keepFocus}
       size="small"
@@ -39,30 +43,51 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
       aria-controls={open ? listId : undefined}
       onClick={() => setOpen(!open)}
     >
-      {open ? "Hide" : "Show all"}
+      {open ? "Hide" : words}
     </MiniViewAction>
   )
+  if (answer)
+    return (
+      <NumberCard
+        viewId={answer.viewId}
+        figure={answer.figure}
+        arrives={!cameWithAnswer}
+        data-plan={plan.turnId}
+        data-plan-state="answered"
+        action={toggle(plan.steps.length === 1 ? "1 step" : `${plan.steps.length} steps`)}
+      >
+        {open ? (
+          <div id={listId}>
+            <PlanSteps steps={plan.steps} running={plan.running} />
+          </div>
+        ) : null}
+      </NumberCard>
+    )
+  if (progress.finished && !plan.running && !open)
+    return (
+      <div data-plan={plan.turnId} data-plan-state="over" className="plan-card-line">
+        <Check strokeWidth={2.5} aria-hidden="true" />
+        <span>{place}</span>
+        {toggle()}
+      </div>
+    )
   if (!plan.running && !open)
     return (
       <MiniViewNote
         data-plan={plan.turnId}
         data-plan-state="over"
-        className="plan-card"
+        className="plan-card agent-view-card"
         leading={
-          <MiniViewTile tone={progress.finished ? "blue" : "neutral"}>
-            {progress.finished ? (
-              <Check strokeWidth={2.5} />
-            ) : (
-              <PlanStepGlyph
-                className="size-6"
-                status={progress.failed >= 0 ? "failed" : "pending"}
-              />
-            )}
-          </MiniViewTile>
+          <span className="plan-card-glyph">
+            <PlanStepGlyph
+              className="size-4"
+              status={progress.failed >= 0 ? "failed" : "pending"}
+            />
+          </span>
         }
         title={place}
         detail={step}
-        action={toggle}
+        action={toggle()}
       />
     )
   return (
@@ -71,7 +96,7 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
       tone="blue"
       data-plan={plan.turnId}
       data-plan-state={plan.running ? "running" : "over"}
-      className="plan-card plan-card-open"
+      className="plan-card agent-view-card agent-view"
     >
       <div
         role="progressbar"
@@ -100,10 +125,10 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
       </div>
       <div className="plan-card-head">
         <span className="plan-card-now">
-          <span className="plan-card-place nessa-text-4">{place}</span>
+          <span className="plan-card-place">{place}</span>
           {open || !step ? null : <span className="plan-card-step">{step}</span>}
         </span>
-        {plan.steps.length > 1 || open ? toggle : null}
+        {plan.steps.length > 1 || open ? toggle() : null}
       </div>
       {open ? (
         <div id={listId}>

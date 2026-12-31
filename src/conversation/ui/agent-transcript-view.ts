@@ -5,6 +5,7 @@ import {
   type Turn,
 } from "@nessalabs/agent-stream/transcript"
 import type { SkippedAsk } from "../model/skipped-ask"
+import { toolInputShown, toolWords, type CalledTool } from "../model/tool-input"
 
 export type AgentToolView = {
   callId: string
@@ -33,6 +34,15 @@ function rawText(raw: JsonValue, key: string): string {
   if (raw === null || Array.isArray(raw) || typeof raw !== "object") return ""
   if (!Object.hasOwn(raw, key)) return ""
   return typeof raw[key] === "string" ? raw[key] : ""
+}
+function calledOn(raw: JsonValue): Pick<CalledTool, "mcp"> {
+  if (raw === null || Array.isArray(raw) || typeof raw !== "object") return {}
+  if (!Object.hasOwn(raw, "mcp")) return {}
+  const mcp = raw.mcp ?? null
+  const server = rawText(mcp, "server")
+  const tool = rawText(mcp, "tool")
+  const argumentsJson = rawText(mcp, "argumentsJson")
+  return server && tool ? { mcp: { server, tool, argumentsJson } } : {}
 }
 type ExecutionMetadata = {
   sourceTurnId: string
@@ -167,9 +177,17 @@ export function agentTurnView(
     if (payload.type !== "tool_call_started" || toolsByCallId.has(payload.callId))
       continue
     const result = transcript.resultByCallId.get(payload.callId)
+    const input =
+      rawText(raw, "input") ||
+      (typeof payload.input === "string"
+        ? payload.input
+        : payload.input === null
+          ? ""
+          : JSON.stringify(payload.input, null, 2))
+    const called = { title: payload.title, input, ...calledOn(raw) }
     toolsByCallId.set(payload.callId, {
       callId: payload.callId,
-      title: payload.title,
+      title: toolWords(called),
       kind: payload.kind,
       status: result
         ? result.isError
@@ -182,13 +200,7 @@ export function agentTurnView(
             : transcript.abandonedCallIds.has(payload.callId)
               ? "stopped"
               : rawText(raw, "status") || "running",
-      input:
-        rawText(raw, "input") ||
-        (typeof payload.input === "string"
-          ? payload.input
-          : payload.input === null
-            ? ""
-            : JSON.stringify(payload.input, null, 2)),
+      input: toolInputShown(called),
       details: result?.text ?? rawText(raw, "details"),
     })
   }

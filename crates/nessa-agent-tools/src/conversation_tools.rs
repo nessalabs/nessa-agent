@@ -33,7 +33,8 @@ use nessa_conversation::application::{
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
     OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, WAITS_FOR_PERSON,
+    REQUEST_ACCESS_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
+    WAITS_FOR_PERSON,
 };
 use nessa_conversation::timer::clock;
 use nessa_conversation_core::decision_helper::{
@@ -97,10 +98,11 @@ impl ConversationTools {
         let _ = self.artifacts.set(artifacts);
     }
 }
-const SHOWN_FROM_THE_START: [&str; 4] = [
+const SHOWN_FROM_THE_START: [&str; 5] = [
     ASK_OWNER_TOOL,
     SHOW_VIEW_TOOL,
     SET_TIMER_TOOL,
+    SHOW_NUMBER_TOOL,
     SHOW_CARD_TOOL,
 ];
 
@@ -156,7 +158,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing a card the person can press\n\
-- Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\n\
+- Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\
+- When what the person asked comes down to one number, show it with `show_number`: the number, what it is, when it holds and who says so. The card of a finished plan turns into it.\n\n\
 ## Writing where the person is typing\n\
 - When the person holds the keys to ask you and wants words written, fixed or changed where they are, call `read_field`, then `type_text` with its reading. Offer two or three choices with `ask_owner` when the wording is a matter of taste. Typing never sends or submits anything. When it answers that it cannot type, give them the words in chat, and on a card with `show_card` and `copy`.\n\
 - When the person holds the keys to ask you anything else, answer with `show_card`: one or two plain sentences beside the spot it is about, one card at a time. They may never open the chat.\n\
@@ -172,7 +175,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view`, `set_timer` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view`, `set_timer`, `show_number` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])

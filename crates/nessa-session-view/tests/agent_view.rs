@@ -170,3 +170,17 @@ fn spec_chatview_020_a_page_is_named_and_reads_back_as_itself() {
         Err(ViewRefusal::InvalidRequest)
     );
 }
+
+#[test]
+fn spec_chatview_031_a_number_reads_back_as_itself_and_takes_no_button() {
+    let mut asked = json!({
+        "kind": "figure",
+        "figure": {"value": " 3.7% ", "label": "US annual inflation", "period": "November 2026"},
+        "fallback": "US annual inflation: 3.7%",
+    });
+    let read = checked(asked.clone()).unwrap();
+    assert_eq!(read.figure.as_ref().unwrap().value, "3.7%");
+    assert_eq!(checked(serde_json::to_value(&read).unwrap()), Ok(read));
+    asked["actions"] = json!([action("send")]);
+    assert_eq!(checked(asked), Err(ViewRefusal::Action));
+}

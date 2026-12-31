@@ -61,3 +61,50 @@ export function askedReason(toolName: string, argumentsJson: string): string | u
     !toolName.startsWith("mcp__") && input?.server === "nessa" && input.tool === "shell"
   return wrapped || nessaShellNames.has(toolName) ? reasonIn(mcpInput(input)) : undefined
 }
+
+export interface CalledTool {
+  readonly title: string
+  readonly input: string
+  readonly mcp?: {
+    readonly server: string
+    readonly tool: string
+    readonly argumentsJson?: string
+  }
+}
+
+const wrapperKeys: ReadonlySet<string> = new Set(["server", "tool", "arguments"])
+
+function givenTo({ input, mcp }: CalledTool): Record<string, unknown> | undefined {
+  const apart = jsonObject(mcp?.argumentsJson)
+  if (apart) return apart
+  const whole = jsonObject(input)
+  const isWrapper =
+    whole !== undefined &&
+    Object.keys(whole).every((key) => wrapperKeys.has(key)) &&
+    (!mcp || (whole.server === mcp.server && whole.tool === mcp.tool))
+  return isWrapper ? mcpInput(whole) : whole
+}
+
+export function shellReason(tool: CalledTool): string | undefined {
+  const { title, mcp } = tool
+  const isShell = mcp
+    ? mcp.server === "nessa" && mcp.tool === "shell"
+    : nessaShellNames.has(title)
+  return isShell ? reasonIn(givenTo(tool)) : undefined
+}
+
+export function toolWords(tool: CalledTool): string {
+  const reason = shellReason(tool)
+  if (reason) return reason
+  const { title, mcp } = tool
+  const called = mcp?.tool ?? /^(?:mcp__.+?__|mcp\.[^.\s]+\.)([\w.-]+)$/.exec(title)?.[1]
+  const words = called?.replaceAll(/[_.-]+/g, " ").trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : title
+}
+
+export function toolInputShown(tool: CalledTool): string {
+  const given = givenTo(tool)
+  if (!given) return tool.input
+  const command = shellReason(tool) && given.command
+  return typeof command === "string" ? command : JSON.stringify(given, null, 2)
+}

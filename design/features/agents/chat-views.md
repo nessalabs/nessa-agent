@@ -100,6 +100,11 @@ Sources:
 - **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
   Required scenarios: act-on-a-card-out-of-view
   Tier: merge
+- **CHATVIEW-031** [test]: An agent shows one number that answers the person as a card: the number, what it is, and when it holds and where it comes from when the agent says so. It has no buttons and waits for nobody, and the agent can change it.
+- **CHATVIEW-032** [test]: Once every step of a turn's plan is done, the panel's plan card becomes the first number that turn showed, in the same place, with the steps on request. A finished plan without a number is one quiet line. A plan that stopped or failed stays a card that says so.
+- **CHATVIEW-033**: In the panel against a real gateway, a plan's card turns into the number its agent showed, and it stays compact in every state: no wider than 336 pixels, with nothing cut off or outside the card.
+  Required scenarios: plan-turns-into-the-number
+  Tier: merge
 
 ## Plan
 
@@ -115,6 +120,7 @@ request that builds it.
 - [x] `draft` Editing the message before it is sent.
 - [x] `own-pages` The agent's own pages in both windows, and a panel that [comes back](../desktop/panel-page-watch.md) when one hangs.
 - [x] `keep` [Keep](../../../docs/state/services/gateway/kept-pages.md), which gives a page its own dot in the panel.
+- [x] `number` One number as a card, and the plan card that turns into it.
 - [ ] `more-views` PR checks, weather and flight, with shaders.
 
 ## Adversarial review

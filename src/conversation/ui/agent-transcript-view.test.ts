@@ -1003,3 +1003,60 @@ it("projects 200+ turns identically with explicit turnIndex and default lookup",
     agentTurnView(transcript.turns[count - 1]!, transcript),
   )
 })
+
+it("names a step by its reason and lists a marker's words there (PANELWORK-001, PANELWORK-003)", () => {
+  const part = (kind: "text" | "thought" | "tool", text: string, toolId = "") => ({
+    offset: 0,
+    kind,
+    text,
+    toolId,
+    noticeId: "",
+  })
+  const call = (toolId: string, title: string, input: object) => ({
+    turnId: "run",
+    toolId,
+    title,
+    kind: "other",
+    status: "completed",
+    input: JSON.stringify(input),
+    details: "ok",
+  })
+  const command = "curl -fsSL https://vancouver.ca"
+  const transcript = agentTranscript(
+    "chat",
+    [
+      { id: "ask", from: "user", content: textContent("fines?"), receipt: "delivered" },
+      {
+        id: "answer",
+        from: "assistant",
+        text: "",
+        turnId: "run",
+        status: "completed",
+        parts: [
+          { ...part("text", '::browser-complete{title="Checked browser availability"}') },
+          { ...part("tool", "", "shell"), offset: 1 },
+          { ...part("tool", "", "read"), offset: 2 },
+          { ...part("text", "Usually a ticket."), offset: 3 },
+        ],
+      },
+    ],
+    [
+      call("shell", "mcp.nessa.shell", {
+        server: "nessa",
+        tool: "shell",
+        arguments: { command, reason: "Search official fines" },
+      }),
+      call("read", "mcp.nessa-agents.read_turn", {
+        server: "a",
+        tool: "b",
+        arguments: {},
+      }),
+    ],
+  )
+  const { content } = agentTurnView(transcript.turns[0]!, transcript)
+  expect(content.map(({ text }) => text)).toEqual([undefined, "Usually a ticket."])
+  const [note, shell, read] = content[0]?.work ?? []
+  expect(note?.thought).toBe("Checked browser availability")
+  expect(shell?.tool).toMatchObject({ title: "Search official fines", input: command })
+  expect(read?.tool).toMatchObject({ title: "Read turn" })
+})
