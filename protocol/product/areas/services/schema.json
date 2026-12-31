@@ -72,9 +72,15 @@
         "leftOver": {
           "type": "boolean",
           "description": "It is over, and something it started may still run."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When its last run was asked for. 0 when nothing says so."
         }
       },
-      "required": ["serviceId", "name", "command", "run", "state", "leftOver"]
+      "required": ["serviceId", "name", "command", "run", "state", "leftOver", "startedAtMs"]
     },
     "ServicesListParams": {
       "type": "object",

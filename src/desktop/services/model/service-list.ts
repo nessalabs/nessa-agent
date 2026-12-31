@@ -28,6 +28,7 @@ export type ServiceListEvent =
       readonly serviceId: string
       readonly why?: ServiceRefusal
     }
+  | { readonly kind: "left" }
 
 export const newServiceList: ServiceList = {
   asked: 0,
@@ -104,5 +105,7 @@ export function serviceList(list: ServiceList, event: ServiceListEvent): Service
                 },
               },
       }
+    case "left":
+      return { ...newServiceList, asked: list.asked + 1, acts: list.acts }
   }
 }

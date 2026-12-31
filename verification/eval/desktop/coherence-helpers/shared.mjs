@@ -800,10 +800,19 @@ const servicesScreens = [
     ...appChats("services-narrow", "few&beside=services", servicesLog),
     size: { width: 850, height: 760 },
   },
+  {
+    ...appChats("services-work-card", "few&beside=services", async (page) => {
+      await servicesBig(page)
+      await page.locator('[data-run-app="open"]').last().waitFor()
+    }),
+    size: { width: 800, height: 760 },
+  },
 ].map((screen) => ({
   ...screen,
   sources: [
     "src/desktop/services/",
+    "src/desktop/workspace/ui/transcript/work-card.",
+    "src/desktop/workspace/ui/transcript/run-app.",
     "src/desktop/workspace/ui/chat-views/chat-services.",
     "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
   ],

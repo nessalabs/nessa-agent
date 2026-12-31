@@ -471,6 +471,7 @@ impl Parts {
             folder: asked.folder,
             port: asked.port,
             run,
+            started_at: clock::wall_now(),
         };
         let entry = entry(&service, by, What::StartAsked);
         let slot = match before {

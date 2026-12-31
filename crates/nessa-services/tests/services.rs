@@ -337,6 +337,22 @@ async fn spec_services_001_taken_back_after_a_restart() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_services_001_when_it_was_last_started() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let first = started(&services, web()).await;
+    comes_to(&services, &first.id, State::Running).await;
+    assert_eq!(
+        services.find(&first.id).unwrap().started_at,
+        first.started_at
+    );
+    services.stop(&first.id, person()).await.unwrap();
+    let second = started(&services, web()).await;
+    assert_eq!((&second.id, second.run.number()), (&first.id, 2));
+    assert!(second.started_at > first.started_at);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_services_001_ended_while_away() {
     let world = Arc::new(World::default());
     let before = gateway(&world).await;

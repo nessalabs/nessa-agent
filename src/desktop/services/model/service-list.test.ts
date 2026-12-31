@@ -15,6 +15,7 @@ const one = (run: number): Service => ({
   run,
   state: "running",
   leftOver: false,
+  startedAtMs: 1,
 })
 
 const after = (events: readonly ServiceListEvent[], from: ServiceList = newServiceList) =>

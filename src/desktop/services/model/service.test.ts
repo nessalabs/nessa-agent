@@ -18,6 +18,7 @@ const service = (state: ServiceState, more: Partial<Service> = {}): Service => (
   run: 1,
   state,
   leftOver: false,
+  startedAtMs: 1,
   ...more,
 })
 

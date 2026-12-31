@@ -14,6 +14,7 @@ pub struct Service {
     pub folder: PathBuf,
     pub port: Option<Port>,
     pub run: Run,
+    pub started_at: SystemTime,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

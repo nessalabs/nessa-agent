@@ -412,6 +412,11 @@ export const selectConfirmedAsk = (state: Root, sessionId: string): boolean =>
 export const selectSending = (state: Root, sessionId: string): boolean =>
   selectOutbox(state, sessionId).some((message) => message.delivery?.state === "sending")
 
+export const selectIsAsking = (state: Root, sessionId: string): boolean =>
+  selectOutbox(state, sessionId).some(
+    ({ delivery }) => delivery?.state !== "failed" || delivery.reason === "unavailable",
+  )
+
 export const selectAnswer = (
   state: Root,
   sessionId: string,

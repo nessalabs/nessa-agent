@@ -3515,6 +3515,7 @@ export type SessionWorktreeSetupCause =
   (typeof SessionWorktreeSetupCause)[keyof typeof SessionWorktreeSetupCause]
 /** How far a worktree is with getting ready. */
 export interface SessionWorktreeSetup {
+  /** Where it is: waiting for the person's answer, running, ready, or stopped by a command that failed. */
   state: SessionWorktreeSetupState
   /** What runs, one after the other. */
   commands: string[]

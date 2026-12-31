@@ -6,6 +6,7 @@ type Seeds = Readonly<Record<string, { work: ChatWork; refusal?: WorkRefusal }>>
 const samples: Seeds = {
   "traffic-lights": { work: { into: "main", canAdd: true, canUndo: false } },
   tint: { work: { into: "main", canAdd: true, canUndo: true } },
+  "study-chat-1": { work: { into: "main", canAdd: true, canUndo: true } },
   "page-mode": {
     work: { into: "main", canAdd: true, canUndo: false },
     refusal: {

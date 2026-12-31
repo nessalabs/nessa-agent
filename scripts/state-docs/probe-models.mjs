@@ -102,6 +102,7 @@ import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
+import { probes as runApp } from "./probes/run-app.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -332,6 +333,7 @@ const probes = [
   ...chatWork,
   ...chatBaseChoice,
   ...chatWorkCard,
+  ...runApp,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,

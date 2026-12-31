@@ -10,6 +10,7 @@ export const sampleServicesList: readonly Service[] = [
     run: 1,
     state: "answering",
     leftOver: false,
+    startedAtMs: 1,
   },
   {
     serviceId: "shop",
@@ -19,6 +20,7 @@ export const sampleServicesList: readonly Service[] = [
     run: 2,
     state: "answering",
     leftOver: false,
+    startedAtMs: 1,
   },
   {
     serviceId: "worker",
@@ -27,8 +29,24 @@ export const sampleServicesList: readonly Service[] = [
     run: 1,
     state: "running",
     leftOver: false,
+    startedAtMs: 1,
   },
 ]
+
+const sampleServicesOf: Readonly<Record<string, readonly Service[]>> = {
+  "page-mode": [
+    {
+      serviceId: "page-shop",
+      name: "Shop",
+      command: "pnpm dev",
+      port: 3100,
+      run: 1,
+      state: "failed",
+      leftOver: false,
+      startedAtMs: 1,
+    },
+  ],
+}
 
 export const sampleServiceLog = [
   "> shop@0.4.0 dev",
@@ -47,19 +65,22 @@ export function sampleServices(
   start: readonly Service[] = sampleServicesList,
   text: string = sampleServiceLog,
 ): ServicesSource {
-  let services = start
+  const changed = new Map(Object.entries(sampleServicesOf))
+  const of = (sessionId: string) => changed.get(sessionId) ?? start
   return {
-    list: async () => ({ ok: true, value: services }),
-    log: async (_, serviceId) => ({
+    list: async (sessionId) => ({ ok: true, value: of(sessionId) }),
+    log: async (sessionId, serviceId) => ({
       ok: true,
       value: {
-        run: services.find((each) => each.serviceId === serviceId)?.run ?? 1,
+        run: of(sessionId).find((each) => each.serviceId === serviceId)?.run ?? 1,
         text,
         cut: false,
       },
     }),
-    act: async (_, serviceId, act) => {
-      services =
+    act: async (sessionId, serviceId, act) => {
+      const services = of(sessionId)
+      changed.set(
+        sessionId,
         act === "remove"
           ? services.filter((each) => each.serviceId !== serviceId)
           : services.map((each) =>
@@ -70,9 +91,15 @@ export function sampleServices(
                   : {
                       ...each,
                       run: each.run + 1,
-                      state: each.port === undefined ? "running" : "answering",
+                      state:
+                        each.state === "failed"
+                          ? "failed"
+                          : each.port === undefined
+                            ? "running"
+                            : "answering",
                     },
-            )
+            ),
+      )
       return { ok: true, value: undefined }
     },
   }
