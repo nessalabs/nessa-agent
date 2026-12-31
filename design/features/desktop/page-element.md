@@ -84,7 +84,7 @@ comment (Saurav, 2026-12-30). Only a refusal is said, in the browser's own notic
   Required scenarios: number-stays, pick-comment-send
 - **PAGEPOINT-002**: Everything the page answers is read as untrusted: field by field, on one line each, within bounds, and an answer of another shape is nothing. The marks sent to the page reach it as text, never as code.
   Required scenarios: answer-read, passage-written, marks-reach-the-page-as-text-and-never-as-code, only-an-object-within-bounds-is-an-answer
-- **PAGEPOINT-003**: In every order of start, stop, pick, comment, removal and page change, at most one box is open, only for an element still on the message, and nothing is kept once picking is off. A pick read before picking stopped, or before the page moved, never reaches the message. Escape ends picking from the browser or the view around it, not from the chat.
+- **PAGEPOINT-003**: In every order of start, stop, pick, comment, removal and page change, at most one box is open, only for an element still on the message, and nothing is kept once picking is off. A pick read before picking stopped, or before the page moved or loaded again, never reaches the message. Escape ends picking from the browser or the view around it, not from the chat.
   Required scenarios: pointing-states, late-pick, escape
 - **PAGEPOINT-004**: An element and its picture come and go together, on a new chat too, and a refused element leaves no picture behind. Its chip shows the picture and the element's name, and its card asks what should change. The two stay together when a message comes back unsent.
   Required scenarios: picture-follows-element, chip-and-card, speak-send-discard

@@ -69,30 +69,36 @@ export function usePointing(
   }, [state, target])
   const on = state.kind === "on" && active && target !== undefined
   const attempts = useRef(0)
+  const wanted = useRef(false)
   const taken = useRef<string | null>(null)
   const looking = useRef<{ again: boolean } | null>(null)
 
   const take = useCallback(
     async (key: string) => {
       const { state, target } = now.current
-      if (state.kind === "off" || !target || uncommitted.current) return
+      if (!wanted.current || state.kind === "off" || !target || uncommitted.current)
+        return
       if (pickEdited(state, target.elements)) return
       const { attempt } = state
       const generation = page.generation()
-      const seen = await previewPane(key, {
+      const ask = {
         kind: "point",
         on: true,
         keep: marksKept(state, target.elements),
         taken: taken.current,
-      })
+      } as const
+      const seen = await previewPane(key, ask)
       const picked = pickedElementOf(seen?.pointed?.element)
       if (!seen || !picked || picked.mark === taken.current) return
       const pictured = await previewPane(key, { kind: "snapshot", full: true }).catch(
         () => null,
       )
+      const held = wanted.current ? await previewPane(key, ask) : null
       taken.current = picked.mark
       const still = now.current
       if (
+        pickedElementOf(held?.pointed?.element)?.mark !== picked.mark ||
+        held?.url !== seen.url ||
         page.key() !== key ||
         page.generation() !== generation ||
         still.state.kind === "off" ||
@@ -135,6 +141,12 @@ export function usePointing(
   const edited = pickEdited(state, elements)
   const passage = elements.find(({ id }) => id === edited?.quoteId)
   const marks = JSON.stringify([edited?.mark, marksKept(state, elements)])
+  useEffect(() => {
+    wanted.current = on
+    return () => {
+      wanted.current = false
+    }
+  }, [on])
   useEffect(() => {
     if (on) void look()
   }, [look, marks, on])

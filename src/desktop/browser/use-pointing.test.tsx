@@ -143,6 +143,25 @@ it("[PAGEPOINT-003|test|late-pick] a pick is dropped when the page changed while
   expect(added).toEqual([])
 })
 
+it("[PAGEPOINT-003|test|late-pick] a pick is dropped when the same address loaded again while its picture was taken", async () => {
+  await open()
+  const before = host.pane
+  host.pane = (key, action) =>
+    (action as Asked).kind === "point" ? Promise.resolve({ url }) : before(key, action)
+  await pictured()
+  await flush()
+  expect(added).toEqual([])
+})
+
+it("[PAGEPOINT-003|test|late-pick] a page let go while its picture was taken is not asked to pick again", async () => {
+  await open()
+  await act(async () => root.render(null))
+  await pictured()
+  await flush()
+  expect(asks.filter(({ kind }) => kind === "point").at(-1)?.on).toBe(false)
+  expect(added).toEqual([])
+})
+
 it("[PAGEPOINT-003|test|late-pick] a pick dropped because its page moved is let go, not added by the next look", async () => {
   await open()
   await act(async () => shown.look())
