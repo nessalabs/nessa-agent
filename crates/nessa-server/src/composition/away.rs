@@ -22,13 +22,13 @@ use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, DiskSharing, FolderCalls,
-        FolderRunSettings, FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, Setups,
+        FolderRunSettings, FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, ServerCopies, Setups,
         ThreadStands, Threads,
     },
     domain::AwayError,
     infrastructure::{
         AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit, FileAwayRecords,
-        FileChatRecords, FileCopyRecords, FileSetupRecords, FileSharingChoice, GitWorktrees,
+        FileChatRecords, FileCopyRecords, FileServerCopyList, FileSetupRecords, FileSharingChoice, GitWorktrees,
         LocalSetupFiles, MovedChats,
     },
     presentation::{
@@ -112,7 +112,13 @@ pub(super) fn compose(
     ));
     own.bind_setups(setups.clone());
     if let Some(copying) = copying_by_this_program() {
-        own.bind_databases(Arc::new(copying));
+        let copying = Arc::new(copying);
+        own.bind_databases(copying.clone());
+        own.bind_servers(Arc::new(ServerCopies::new(
+            copying,
+            Arc::new(FileServerCopyList::new(root.join("server-databases"))),
+            audit.clone(),
+        )));
     }
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));

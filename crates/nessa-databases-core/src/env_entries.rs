@@ -236,6 +236,19 @@ impl Known {
         Some(())
     }
 
+    pub(crate) fn first_reading<'a>(
+        &'a self,
+        text: &'a str,
+        work: &mut Work,
+    ) -> Option<Option<Picked<'a>>> {
+        work.takes(cost_of(text))?;
+        let Some(names) = names_in(text) else {
+            return Some(None);
+        };
+        let picked = |(name, has_another)| (name, self.choices(name, has_another, None)[0]);
+        Some(Some(names.into_iter().map(picked).collect()))
+    }
+
     pub(crate) fn readings<'a>(
         &'a self,
         text: &'a str,

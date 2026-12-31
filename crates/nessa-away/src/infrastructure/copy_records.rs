@@ -1,9 +1,9 @@
 use super::saved_files::SavedFiles;
 use crate::{
-    application::{CopyRecords, SharingChoice},
+    application::{CopyRecords, ServerCopyList, SharingChoice},
     domain::{
         AwayError, OwnCopy, OwnDatabase, OwnDatabases, RemovedCopy, RemovedStep, SavedWork,
-        SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
+        ServerCopy, SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -183,6 +183,8 @@ struct StoredDatabase {
     missing: Option<StoredWhyMissing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     set_back: Option<StoredSetBack>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    is_on_a_server: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -204,12 +206,17 @@ enum StoredWhyMissing {
     NotLookedFor,
     Address,
     Failed,
+    ServerOff,
+    NotAllowed,
+    NoProgram,
+    Shared,
 }
 
 impl From<OwnDatabases> for StoredDatabases {
     fn from(OwnDatabases { found, is_all }: OwnDatabases) -> Self {
         let stored = |database: OwnDatabase| StoredDatabase {
             path: database.path,
+            is_on_a_server: database.is_on_a_server,
             set_back: database.set_back.map(|back| StoredSetBack {
                 times: back.times,
                 is_over: back.is_over,
@@ -224,6 +231,10 @@ impl From<OwnDatabases> for StoredDatabases {
                 WhyMissing::NotLookedFor => StoredWhyMissing::NotLookedFor,
                 WhyMissing::Address => StoredWhyMissing::Address,
                 WhyMissing::Failed => StoredWhyMissing::Failed,
+                WhyMissing::ServerOff => StoredWhyMissing::ServerOff,
+                WhyMissing::NotAllowed => StoredWhyMissing::NotAllowed,
+                WhyMissing::NoProgram => StoredWhyMissing::NoProgram,
+                WhyMissing::Shared => StoredWhyMissing::Shared,
             }),
         };
         Self {
@@ -237,6 +248,7 @@ impl From<StoredDatabases> for OwnDatabases {
     fn from(StoredDatabases { found, is_all }: StoredDatabases) -> Self {
         let kept = |stored: StoredDatabase| OwnDatabase {
             path: stored.path,
+            is_on_a_server: stored.is_on_a_server,
             set_back: stored.set_back.map(|back| SetBack {
                 times: back.times,
                 is_over: back.is_over,
@@ -251,6 +263,10 @@ impl From<StoredDatabases> for OwnDatabases {
                 StoredWhyMissing::NotLookedFor => WhyMissing::NotLookedFor,
                 StoredWhyMissing::Address => WhyMissing::Address,
                 StoredWhyMissing::Failed => WhyMissing::Failed,
+                StoredWhyMissing::ServerOff => WhyMissing::ServerOff,
+                StoredWhyMissing::NotAllowed => WhyMissing::NotAllowed,
+                StoredWhyMissing::NoProgram => WhyMissing::NoProgram,
+                StoredWhyMissing::Shared => WhyMissing::Shared,
             }),
         };
         Self {
@@ -456,5 +472,60 @@ impl SharingChoice for FileSharingChoice {
 
     fn save(&self, is_on: bool) -> Result<(), AwayError> {
         self.settings.save(DISK_SHARING, &StoredSharing { is_on })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredServerCopy {
+    project: PathBuf,
+    source: String,
+    host: String,
+    port: String,
+    name: String,
+}
+
+pub struct FileServerCopyList {
+    chats: SavedFiles,
+}
+
+impl FileServerCopyList {
+    pub fn new(root: PathBuf) -> Self {
+        Self {
+            chats: SavedFiles::new(root),
+        }
+    }
+}
+
+impl ServerCopyList for FileServerCopyList {
+    fn all(&self) -> Result<(Vec<Vec<ServerCopy>>, Vec<String>), AwayError> {
+        self.chats.all(|chat| self.read(chat).map(Some))
+    }
+
+    fn read(&self, chat: &str) -> Result<Vec<ServerCopy>, AwayError> {
+        let stored: Option<Vec<StoredServerCopy>> = self.chats.read(chat)?;
+        let copies = stored.into_iter().flatten().map(|one| ServerCopy {
+            chat: chat.to_owned(),
+            project: one.project,
+            source: one.source,
+            host: one.host,
+            port: one.port,
+            name: one.name,
+        });
+        Ok(copies.collect())
+    }
+
+    fn save(&self, chat: &str, copies: &[ServerCopy]) -> Result<(), AwayError> {
+        if copies.is_empty() {
+            return self.chats.remove(chat);
+        }
+        let stored = copies.iter().cloned().map(|one| StoredServerCopy {
+            project: one.project,
+            source: one.source,
+            host: one.host,
+            port: one.port,
+            name: one.name,
+        });
+        self.chats.save(chat, &stored.collect::<Vec<_>>())
     }
 }

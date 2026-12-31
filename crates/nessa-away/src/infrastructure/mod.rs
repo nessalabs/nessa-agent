@@ -18,7 +18,7 @@ mod worktrees;
 pub use audit::FileAwayAudit;
 pub use carrier::Carrier;
 pub use chat_records::FileChatRecords;
-pub use copy_records::{FileCopyRecords, FileSharingChoice};
+pub use copy_records::{FileCopyRecords, FileServerCopyList, FileSharingChoice};
 pub use environment::AwayThreads;
 pub use moved_chats::MovedChats;
 pub use parcel_files::DiskParcels;

@@ -97,6 +97,10 @@ fn copy(one: ChatDatabase) -> shapes::DatabaseCopy {
             MissingDatabase::NotLookedFor => Why::NotLookedFor,
             MissingDatabase::Address => Why::Address,
             MissingDatabase::Failed => Why::Failed,
+            MissingDatabase::ServerOff => Why::ServerOff,
+            MissingDatabase::NotAllowed => Why::NotAllowed,
+            MissingDatabase::NoProgram => Why::NoProgram,
+            MissingDatabase::Shared => Why::Shared,
         }),
         can_set_back: one.can_be_set_back,
     }
@@ -118,7 +122,13 @@ pub(crate) fn answered(
             MissingDatabase::NoRoom => Refusal::DatabaseNoRoom,
             MissingDatabase::NotIgnored => Refusal::DatabaseNotIgnored,
             MissingDatabase::TooSlow => return Err(Refused::Unknown(Refusal::DatabaseTooSlow)),
-            MissingDatabase::NotLookedFor | MissingDatabase::Address | MissingDatabase::Failed => {
+            MissingDatabase::NotLookedFor
+            | MissingDatabase::Address
+            | MissingDatabase::ServerOff
+            | MissingDatabase::NotAllowed
+            | MissingDatabase::NoProgram
+            | MissingDatabase::Shared
+            | MissingDatabase::Failed => {
                 return Err(Refused::Unknown(Refusal::DatabaseUnreachable))
             }
         },

@@ -1,5 +1,5 @@
 const MOST_BYTES_OF_A_LIST: usize = 2_300;
-const NONE_NOW: &str = "What Nessa said before about SQLite data in this worktree no longer holds: it has no copies here now.";
+const NONE_NOW: &str = "What Nessa said before about databases in this worktree no longer holds: it has no copies here now.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissingDatabase {
@@ -11,6 +11,10 @@ pub enum MissingDatabase {
     NotLookedFor,
     Address,
     Failed,
+    ServerOff,
+    NotAllowed,
+    NoProgram,
+    Shared,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +30,7 @@ pub struct ChatDatabase {
     pub missing: Option<MissingDatabase>,
     pub can_be_set_back: bool,
     pub set_back: Option<DatabaseSetBack>,
+    pub is_on_a_server: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +47,8 @@ impl ChatDatabases {
     pub fn told(&self) -> Option<String> {
         let mut parts = Vec::new();
         let own = self.items.iter().filter(|one| one.missing.is_none());
+        let on_servers = own.clone().filter(|one| one.is_on_a_server);
+        let own = own.filter(|one| !one.is_on_a_server);
         let (named, more) = within(own.map(|one| format!("`{}`", one.path)), ", ");
         if !named.is_empty() || more > 0 {
             let named = match (named.is_empty(), more) {
@@ -51,6 +58,13 @@ impl ChatDatabases {
             };
             parts.push(format!(
                 "This worktree has its own copy of the project's SQLite data: {named}. Change it as you need. The project's own data and other chats don't see that. Never commit the `-wal`, `-shm` or `-journal` files beside it."
+            ));
+        }
+        let (on_servers, more) = within(on_servers.map(|one| format!("`{}`", one.path)), ", ");
+        if !on_servers.is_empty() {
+            let more = if more > 0 { " and more" } else { "" };
+            parts.push(format!(
+                "This worktree has its own copy of the project's Postgres data: {on_servers}{more}. The addresses in the `.env` files here name the copies, so use those. The project's own databases and other chats don't see what you change."
             ));
         }
         let set_back = self.items.iter().filter_map(ChatDatabase::set_back_words);
@@ -66,7 +80,7 @@ impl ChatDatabases {
             ));
         }
         let missing = self.items.iter().filter_map(|one| {
-            let why = one.missing?;
+            let why = one.missing.filter(|why| *why != MissingDatabase::Shared)?;
             Some(format!("`{}` has no copy here: {}.", one.path, why.words()))
         });
         let (missing, more) = within(missing, "\n");
@@ -77,6 +91,15 @@ impl ChatDatabases {
         if more > 0 {
             parts.push(format!("{more} more have no copy here."));
         }
+        let shared = self.items.iter();
+        let shared = shared.filter(|one| one.missing == Some(MissingDatabase::Shared));
+        let (shared, more) = within(shared.map(|one| format!("`{}`", one.path)), ", ");
+        if !shared.is_empty() {
+            let more = if more > 0 { " and more" } else { "" };
+            parts.push(format!(
+                "Not on this computer, so shared with everyone who uses them: {shared}{more}. Don't change tables or rows there unless the person asks for that."
+            ));
+        }
         if !self.is_all {
             parts.push(
                 "Nessa could not look at all of the project's files, so more SQLite data may be missing here.".into(),
@@ -84,7 +107,7 @@ impl ChatDatabases {
         }
         if has_missing || !self.is_all {
             parts.push(
-                "Don't open the project's own file instead. Make an empty database the way the project does when that is enough, and tell the person when their data is needed.".into(),
+                "Don't use the project's own data instead. Make an empty database the way the project does when that is enough, and tell the person when their data is needed.".into(),
             );
         }
         (!parts.is_empty()).then(|| parts.join("\n"))
@@ -136,6 +159,10 @@ impl MissingDatabase {
                 "it names the project's own data in a way Nessa can't change for this worktree"
             }
             Self::Failed => "it could not be read",
+            Self::ServerOff => "its server couldn't be reached",
+            Self::NotAllowed => "its user may not make databases",
+            Self::NoProgram => "other programs are using it, and copying it then takes `pg_dump` of the server's version or newer",
+            Self::Shared => "it isn't on this computer",
         }
     }
 }

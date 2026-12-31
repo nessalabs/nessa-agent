@@ -13,7 +13,8 @@ use nessa_databases_talk::{
 };
 
 use infrastructure::folder::{file_inside, find, open, Source};
-use infrastructure::{file, server};
+use infrastructure::{file, server, server_copy};
+use nessa_databases_core::Address;
 use std::path::Path;
 use std::time::Duration;
 
@@ -46,6 +47,28 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
             Some((_, Source::Postgres(_))) => Err(Refusal::NotUnderstood),
             None => Err(Refusal::Gone),
         },
+        Question::CopyServer {
+            folder,
+            source,
+            name,
+            may_replace,
+        } => match here(folder, source) {
+            Ok(address) => server_copy::copy(&address, name, *may_replace, most),
+            Err(refusal) => Err(refusal),
+        },
+        Question::DropServer {
+            folder,
+            source,
+            host,
+            port,
+            name,
+        } => match here(folder, source) {
+            Ok(address) if (&address.place.host(), &address.port.to_string()) != (host, port) => {
+                Err(Refusal::AnotherNow)
+            }
+            Ok(address) => server_copy::drop(&address, name, most),
+            Err(refusal) => Err(refusal),
+        },
         Question::PutBack {
             folder,
             source,
@@ -56,6 +79,15 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
         },
     };
     answered.unwrap_or_else(|refusal| Answer::Refused { refusal })
+}
+
+fn here(folder: &str, source: &str) -> Result<Address, Refusal> {
+    match open(Path::new(folder), source) {
+        Some((now, Source::Postgres(address))) if now.is_here => Ok(address),
+        Some((_, Source::Postgres(_))) => Err(Refusal::Elsewhere),
+        Some((_, Source::Sqlite(_))) => Err(Refusal::NotUnderstood),
+        None => Err(Refusal::Gone),
+    }
 }
 
 fn opened(folder: &str, database: &Database) -> Result<Source, Refusal> {

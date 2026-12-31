@@ -67,7 +67,7 @@ pub(crate) fn rows(
     })
 }
 
-fn alone<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T, Refusal> {
+pub(super) fn alone<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T, Refusal> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -75,7 +75,7 @@ fn alone<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T, Refusal
         .block_on(work)
 }
 
-async fn connected(address: &Address, most: Duration) -> Result<Client, Refusal> {
+pub(super) async fn plainly_connected(address: &Address) -> Result<Client, Refusal> {
     let hosts = match &address.place {
         Place::Socket(path) => vec![path.clone()],
         Place::Loopback(number) => vec![number.to_string()],
@@ -91,6 +91,11 @@ async fn connected(address: &Address, most: Duration) -> Result<Client, Refusal>
     }
     let (client, connection) = answered?;
     tokio::spawn(connection);
+    Ok(client)
+}
+
+async fn connected(address: &Address, most: Duration) -> Result<Client, Refusal> {
+    let client = plainly_connected(address).await?;
     let _ = client
         .batch_execute("SET client_connection_check_interval = '1s'")
         .await;
@@ -204,7 +209,7 @@ const COLUMNS: &str = "
     WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped
     ORDER BY a.attnum";
 
-fn not_connected(error: &Error, address: &Address) -> Refusal {
+pub(super) fn not_connected(error: &Error, address: &Address) -> Refusal {
     let is_no_way_there = error.is_closed()
         || error
             .source()
@@ -225,7 +230,7 @@ fn not_connected(error: &Error, address: &Address) -> Refusal {
     }
 }
 
-fn refused(error: Error) -> Refusal {
+pub(super) fn refused(error: Error) -> Refusal {
     match error.as_db_error() {
         Some(told) if *told.code() == SqlState::QUERY_CANCELED => Refusal::TooSlow,
         Some(told) if *told.code() == SqlState::LOCK_NOT_AVAILABLE => Refusal::TooSlow,

@@ -12,7 +12,7 @@ pub enum Place {
 }
 
 impl Place {
-    fn of(host: &str) -> Option<Self> {
+    pub(crate) fn of(host: &str) -> Option<Self> {
         if host.contains([',', '\0']) {
             return None;
         }
@@ -138,7 +138,7 @@ fn split_port(server: &str) -> Option<(&str, &str)> {
     Some(server.split_once(':').unwrap_or((server, "")))
 }
 
-fn plain(text: &str) -> Option<String> {
+pub(crate) fn plain(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.bytes();
     while let Some(byte) = rest.next() {

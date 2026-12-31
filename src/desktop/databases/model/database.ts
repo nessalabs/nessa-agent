@@ -37,6 +37,10 @@ export type WhyMissing =
   | "not_looked_for"
   | "address"
   | "failed"
+  | "server_off"
+  | "not_allowed"
+  | "no_program"
+  | "shared"
 
 export interface DatabaseCopy {
   readonly path: string

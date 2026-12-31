@@ -2,7 +2,7 @@
 
 mod copies;
 
-pub use copies::{NotCopied, ProjectDatabases, SqliteFiles};
+pub use copies::{NotCopied, ProjectDatabases, ServerDatabases, SqliteFiles};
 pub use core::{MAX_CELL_CHARS, MAX_FILTERS, MAX_SQL_BYTES, ROWS_IN_A_PART};
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,19 @@ pub enum Question {
         folder: String,
         source: String,
         to: String,
+    },
+    CopyServer {
+        folder: String,
+        source: String,
+        name: String,
+        may_replace: bool,
+    },
+    DropServer {
+        folder: String,
+        source: String,
+        host: String,
+        port: String,
+        name: String,
     },
     PutBack {
         folder: String,
@@ -137,6 +150,7 @@ pub enum Answer {
         rows: Rows,
     },
     Copied,
+    Dropped,
     Refused {
         #[serde(flatten)]
         refusal: Refusal,
@@ -259,6 +273,8 @@ pub enum Refusal {
     InUse,
     TooLarge,
     NoRoom,
+    NotAllowed,
+    NoProgram,
 }
 
 impl Refusal {

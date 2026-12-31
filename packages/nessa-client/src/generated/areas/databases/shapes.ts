@@ -28,7 +28,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   DatabaseCopy:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4400},"source":{"type":["string"],"minLength":1,"maxLength":4400},"missing":{"$ref":"DatabaseCopyMissing"},"canSetBack":{"type":["boolean"]}},"required":["path","canSetBack"]}',
   DatabaseCopyMissing:
-    '{"type":["string"],"enum":["in_use","too_large","too_slow","no_room","not_ignored","not_looked_for","address","failed"]}',
+    '{"type":["string"],"enum":["in_use","too_large","too_slow","no_room","not_ignored","not_looked_for","address","failed","server_off","not_allowed","no_program","shared"]}',
   DatabaseEngine: '{"type":["string"],"enum":["postgres","sqlite"]}',
   DatabaseTable:
     '{"type":["object"],"additionalProperties":false,"properties":{"schema":{"type":["string"],"maxLength":1024},"name":{"type":["string"],"minLength":1,"maxLength":1024}},"required":["name"]}',

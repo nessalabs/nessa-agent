@@ -1,15 +1,22 @@
 use super::{place_in, words, GitWorktrees};
-use crate::domain::{AwayError, WhyMissing};
-use nessa_databases_core::{
-    database_it_is_beside, is_env, is_named_as_sqlite, with_files_elsewhere, Known, BESIDE_SQLITE,
-    SQLITE_START,
+use crate::{
+    application::FoundServer,
+    domain::{AwayError, WhyMissing},
 };
+use nessa_databases_core::{
+    database_it_is_beside, ending_of, is_env, is_named_as_sqlite, with_files_elsewhere,
+    with_own_server_databases, Known, BESIDE_SQLITE, LETTERS_OF_A_WORKTREE, SQLITE_START,
+};
+use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
     ffi::OsString,
     fs::{self, File, OpenOptions, Permissions},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{OpenOptionsExt, PermissionsExt},
+    },
     path::{Component, Path, PathBuf},
 };
 
@@ -186,6 +193,7 @@ fn naming_own_places(
     };
     let read = String::from_utf8_lossy(&text);
     let now = with_files_elsewhere(&read, known, own)?;
+    let (now, _) = with_own_server_databases(&now, known, &ending_for(lands)?)?;
     let is_as_it_was = now == read;
     let is_text = matches!(read, std::borrow::Cow::Borrowed(_));
     match (is_as_it_was, is_text) {
@@ -193,6 +201,39 @@ fn naming_own_places(
         (false, true) => Some(now.into_bytes()),
         (false, false) => None,
     }
+}
+
+fn ending_for(lands: &Path) -> Option<String> {
+    let whole = Sha256::digest(lands.as_os_str().as_bytes());
+    let letters: String = whole.iter().map(|byte| format!("{byte:02x}")).collect();
+    ending_of(&letters[..LETTERS_OF_A_WORKTREE])
+}
+
+pub(super) fn servers_named(
+    project: &Path,
+    folder: &Path,
+    lands: &Path,
+    (path, secrets): (&str, &[String]),
+) -> Vec<FoundServer> {
+    let known = known_beside(project, folder, (path, secrets));
+    let named = env_text(&project.join(path))
+        .ok()
+        .flatten()
+        .and_then(|text| {
+            let ending = ending_for(lands)?;
+            let text = String::from_utf8_lossy(&text);
+            let (_, named) = with_own_server_databases(&text, &known, &ending)?;
+            Some((named, ending))
+        });
+    let (named, ending) = named.unwrap_or_default();
+    let found = named.into_iter().map(|one| FoundServer {
+        source: format!("{path}#{}", one.variable),
+        copy: one.is_here.then(|| format!("{}{ending}", one.name)),
+        host: one.host,
+        port: one.port,
+        name: one.name,
+    });
+    found.collect()
 }
 
 pub(super) fn databases_named(

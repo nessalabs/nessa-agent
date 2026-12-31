@@ -1,6 +1,6 @@
 use super::{git_failed, ignored_files, place_in, GitWorktrees};
 use crate::{
-    application::{FillsDatabases, FoundDatabase},
+    application::{FillsDatabases, FoundDatabase, FoundServer},
     domain::{AwayError, WhyMissing},
 };
 use async_trait::async_trait;
@@ -65,6 +65,22 @@ impl FillsDatabases for GitWorktrees {
             path,
         }));
         Ok(found)
+    }
+
+    async fn servers_named(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+    ) -> Result<Vec<FoundServer>, AwayError> {
+        let secrets = self.secrets_missing(project, folder).await?;
+        let put = |path: &&String| {
+            ignored_files::is_env_file(path) && fs::symlink_metadata(folder.join(path)).is_ok()
+        };
+        let named = secrets.iter().filter(put).flat_map(|path| {
+            ignored_files::servers_named(project, folder, lands, (path, &secrets))
+        });
+        Ok(named.collect())
     }
 
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {

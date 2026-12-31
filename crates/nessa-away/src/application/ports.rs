@@ -279,8 +279,23 @@ pub struct FoundDatabase {
     pub stays_away: Option<WhyMissing>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundServer {
+    pub source: String,
+    pub host: String,
+    pub port: String,
+    pub name: String,
+    pub copy: Option<String>,
+}
+
 #[async_trait]
 pub trait FillsDatabases: Send + Sync {
+    async fn servers_named(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+    ) -> Result<Vec<FoundServer>, AwayError>;
     async fn databases_missing(
         &self,
         project: &Path,

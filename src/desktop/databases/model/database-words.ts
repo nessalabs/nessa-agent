@@ -62,6 +62,10 @@ const whyMissing: Readonly<Record<WhyMissing, string>> = {
   not_looked_for: "It is in a place where Nessa doesn’t look.",
   address: "An address in it names the project’s own data, and Nessa can’t change it.",
   failed: "It couldn’t be read.",
+  server_off: "Its server didn’t answer.",
+  not_allowed: "Its user may not make databases.",
+  no_program: "Other programs are using it, and pg_dump for its version isn’t on this computer.",
+  shared: "It isn’t on this computer. Everyone who uses it shares it.",
 }
 
 export const missingWords = ({ missing }: DatabaseCopy): string =>

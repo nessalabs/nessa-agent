@@ -202,6 +202,14 @@ pub enum DatabaseCopyMissing {
     Address,
     #[serde(rename = "failed")]
     Failed,
+    #[serde(rename = "server_off")]
+    ServerOff,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "no_program")]
+    NoProgram,
+    #[serde(rename = "shared")]
+    Shared,
 }
 impl DatabaseCopyMissing {
     pub fn as_str(self) -> &'static str {
@@ -214,6 +222,10 @@ impl DatabaseCopyMissing {
             Self::NotLookedFor => "not_looked_for",
             Self::Address => "address",
             Self::Failed => "failed",
+            Self::ServerOff => "server_off",
+            Self::NotAllowed => "not_allowed",
+            Self::NoProgram => "no_program",
+            Self::Shared => "shared",
         }
     }
 }

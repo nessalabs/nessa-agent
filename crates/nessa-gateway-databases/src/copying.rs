@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_databases_talk::{
-    Answer, Engine, NotCopied, ProjectDatabases, Question, Refusal, SqliteFiles,
+    Answer, Engine, NotCopied, ProjectDatabases, Question, Refusal, ServerDatabases, SqliteFiles,
 };
 use nessa_gateway_readers::{NoAnswer, Reader, MOST_READERS};
 use nessa_timer::clock;
@@ -100,6 +100,47 @@ impl ProjectDatabases for Copying {
     }
 }
 
+#[async_trait]
+impl ServerDatabases for Copying {
+    async fn copy(
+        &self,
+        project: &Path,
+        source: &str,
+        name: &str,
+        may_replace: bool,
+        longest: Duration,
+    ) -> Result<(), NotCopied> {
+        let question = Question::CopyServer {
+            folder: named(project)?,
+            source: source.into(),
+            name: name.into(),
+            may_replace,
+        };
+        self.copied(question, longest).await
+    }
+
+    async fn remove(
+        &self,
+        project: &Path,
+        source: &str,
+        (host, port): (&str, &str),
+        name: &str,
+        longest: Duration,
+    ) -> Result<(), NotCopied> {
+        let question = Question::DropServer {
+            folder: named(project)?,
+            source: source.into(),
+            host: host.into(),
+            port: port.into(),
+            name: name.into(),
+        };
+        match self.ask(question, longest).await? {
+            Answer::Dropped => Ok(()),
+            _ => Err(failed("another answer")),
+        }
+    }
+}
+
 fn not_copied(refusal: Refusal) -> NotCopied {
     match refusal {
         Refusal::InUse => NotCopied::InUse,
@@ -107,6 +148,9 @@ fn not_copied(refusal: Refusal) -> NotCopied {
         Refusal::TooSlow => NotCopied::TooSlow,
         Refusal::NoRoom => NotCopied::NoRoom,
         Refusal::Gone => NotCopied::NotThere,
+        Refusal::Unreachable | Refusal::SignIn => NotCopied::ServerOff,
+        Refusal::NotAllowed => NotCopied::NotAllowed,
+        Refusal::NoProgram => NotCopied::NoProgram,
         other => failed(&format!("{other:?}")),
     }
 }

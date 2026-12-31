@@ -10,6 +10,9 @@ pub enum NotCopied {
     TooSlow,
     NoRoom,
     NotThere,
+    ServerOff,
+    NotAllowed,
+    NoProgram,
     Failed,
 }
 
@@ -34,6 +37,26 @@ pub trait ProjectDatabases: Send + Sync {
         worktree: &Path,
         path: &str,
         from: &Path,
+        longest: Duration,
+    ) -> Result<(), NotCopied>;
+}
+
+#[async_trait]
+pub trait ServerDatabases: Send + Sync {
+    async fn copy(
+        &self,
+        project: &Path,
+        source: &str,
+        name: &str,
+        may_replace: bool,
+        longest: Duration,
+    ) -> Result<(), NotCopied>;
+    async fn remove(
+        &self,
+        project: &Path,
+        source: &str,
+        at: (&str, &str),
+        name: &str,
         longest: Duration,
     ) -> Result<(), NotCopied>;
 }
