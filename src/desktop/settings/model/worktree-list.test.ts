@@ -44,11 +44,11 @@ it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () 
   const first = new Map<string, WorktreeContents | "unread">([
     ["a", { freesBytes: 100 * MB }],
   ])
-  expect(usedWords(used, first)).toBe("2")
+  expect(usedWords(used, first)).toBe("2 worktrees")
   expect(usedWords(used, new Map([...first, ["b", { freesBytes: 20 * MB }]]))).toBe(
-    "2 · 120 MB",
+    "2 worktrees · 120 MB",
   )
-  expect(usedWords(used, new Map([...first, ["b", "unread"]]))).toBe("2")
+  expect(usedWords(used, new Map([...first, ["b", "unread"]]))).toBe("2 worktrees")
   expect(keptWords(undefined)).toBe("Its chat was deleted")
   expect(keptWords("unread")).toBe("Its chat was deleted")
   expect(keptWords({ freesBytes: 5 * MB })).toBe("Its chat was deleted · 5 MB")

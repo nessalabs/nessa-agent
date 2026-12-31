@@ -67,13 +67,14 @@ export function usedWords(
   used: readonly Worktree[],
   contents: ReadonlyMap<string, WorktreeContents | "unread">,
 ): string {
+  const many = used.length === 1 ? "1 worktree" : `${used.length} worktrees`
   let total = 0
   for (const { chat } of used) {
     const known = contents.get(chat)
-    if (known === undefined || known === "unread") return String(used.length)
+    if (known === undefined || known === "unread") return many
     total += known.freesBytes ?? 0
   }
-  return `${used.length} · ${bytes(total)}`
+  return `${many} · ${bytes(total)}`
 }
 
 export function removedWords(atMs: number | undefined, language?: string): string {

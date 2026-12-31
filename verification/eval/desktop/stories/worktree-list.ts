@@ -60,7 +60,7 @@ export default story(
       await inUse.waitFor()
       const kept = panel.locator(`[data-worktree-kept="${deleted.sessionId}"]`)
       await kept.getByText(/Its chat was deleted · \d/).waitFor()
-      await inUse.getByText(/^1 · \d/).waitFor()
+      await inUse.getByText(/^1 worktree · \d/).waitFor()
 
       await kept.getByRole("button", { name: /^Remove / }).click()
       const gone = panel.locator(`[data-worktree-removed="${deleted.sessionId}"]`)

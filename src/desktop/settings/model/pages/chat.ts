@@ -57,7 +57,7 @@ export const chatPage = {
         },
         {
           id: "worktree-list",
-          label: "On disk",
+          label: "Worktrees on disk",
           detail: "Removing one saves its work first, but not files Git ignores.",
           keywords: "worktree list size space clean up remove restore bring back deleted",
         },

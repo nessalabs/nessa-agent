@@ -1,3 +1,4 @@
+import { Button } from "@nessa-ui/react/button"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useCopy } from "../../ui/use-copy"
 import { setting } from "../model/settings-catalogue"
@@ -110,6 +111,7 @@ function ReadyRows({
 }) {
   const contents = useContents(here, list)
   const [areAllShown, setAllShown] = useState(false)
+  const [movedChat, setMovedChat] = useState<string>()
   const { used, kept, removed, areMoreRemoved } = useMemo(
     () => grouped(list, areAllShown),
     [list, areAllShown],
@@ -133,6 +135,8 @@ function ReadyRows({
           key={one.chat}
           here={here}
           list={list}
+          isMoved={movedChat === one.chat}
+          onMove={() => setMovedChat(one.chat)}
           worktree={one}
           name={nameOf(one)}
           place={place}
@@ -144,6 +148,8 @@ function ReadyRows({
           key={one.chat}
           here={here}
           list={list}
+          isMoved={movedChat === one.chat}
+          onMove={() => setMovedChat(one.chat)}
           worktree={one}
           name={nameOf(one)}
           place={place}
@@ -180,9 +186,22 @@ function useAct(here: ListHere<Worktrees>, list: Worktrees) {
   return { busy, said: said?.words, act }
 }
 
+function useFocusOnceMoved(isMoved: boolean) {
+  const controls = useRef<HTMLSpanElement>(null)
+  const comes = useRef(isMoved)
+  useEffect(() => {
+    const isFree = document.activeElement === document.body
+    const button = controls.current?.querySelector<HTMLElement>("button:last-of-type")
+    if (comes.current && isFree) button?.focus()
+  }, [])
+  return controls
+}
+
 function KeptRow({
   here,
   list,
+  isMoved,
+  onMove,
   worktree,
   name,
   place,
@@ -190,6 +209,8 @@ function KeptRow({
 }: {
   here: ListHere<Worktrees>
   list: Worktrees
+  isMoved: boolean
+  onMove: () => void
   worktree: Worktree
   name: string
   place: string | undefined
@@ -198,26 +219,40 @@ function KeptRow({
   const { busy, said, act } = useAct(here, list)
   const copy = useCopy(worktree.folder)
   const isHeld = contents !== undefined && contents !== "unread" && contents.heldBy
-  const remove = () =>
-    act(async () => {
+  const controls = useFocusOnceMoved(isMoved)
+  const remove = () => {
+    onMove()
+    return act(async () => {
       const outcome = await here.gateways.worktreeSettings.remove(worktree.chat)
       return removalWords(outcome)
     })
+  }
   return (
     <ItemRow
       label={name}
       detail={said ?? [place, keptWords(contents)].filter(Boolean).join(" · ")}
       data-worktree-kept={worktree.chat}
       control={
-        <span className="settings-worktree-setup-controls" data-paired-actions="">
+        <span
+          ref={controls}
+          className="settings-worktree-setup-controls"
+          data-paired-actions=""
+        >
           {copy ? (
-            <RowAction aria-label={`Copy the path of ${name}`} onClick={copy.copy}>
+            <Button
+              className="settings-reply-style-view"
+              variant="ghost"
+              size="sm"
+              type="button"
+              aria-label={`Copy the path of ${name}`}
+              onClick={copy.copy}
+            >
               {copy.said === "copied"
                 ? "Copied"
                 : copy.said === "refused"
                   ? "Not copied"
                   : "Copy path"}
-            </RowAction>
+            </Button>
           ) : null}
           {isHeld ? null : (
             <RowAction
@@ -237,22 +272,29 @@ function KeptRow({
 function RemovedRow({
   here,
   list,
+  isMoved,
+  onMove,
   worktree,
   name,
   place,
 }: {
   here: ListHere<Worktrees>
   list: Worktrees
+  isMoved: boolean
+  onMove: () => void
   worktree: Worktree
   name: string
   place: string | undefined
 }) {
   const { busy, said, act } = useAct(here, list)
-  const restore = () =>
-    act(async () => {
+  const controls = useFocusOnceMoved(isMoved)
+  const restore = () => {
+    onMove()
+    return act(async () => {
       const outcome = await here.gateways.worktreeSettings.restore(worktree.chat)
       return restoralWords(outcome)
     })
+  }
   return (
     <ItemRow
       label={name}
@@ -261,13 +303,15 @@ function RemovedRow({
       }
       data-worktree-removed={worktree.chat}
       control={
-        <RowAction
-          aria-label={`Bring back ${name}`}
-          disabled={busy}
-          onClick={() => void restore()}
-        >
-          {busy ? "Bringing back…" : "Bring back"}
-        </RowAction>
+        <span ref={controls} className="settings-worktree-setup-controls">
+          <RowAction
+            aria-label={`Bring back ${name}`}
+            disabled={busy}
+            onClick={() => void restore()}
+          >
+            {busy ? "Bringing back…" : "Bring back"}
+          </RowAction>
+        </span>
       }
     />
   )

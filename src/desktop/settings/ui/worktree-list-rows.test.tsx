@@ -130,12 +130,14 @@ const press = (name: string) =>
 
 it("[WTLIST-005|test|remove-and-bring-back] removes one that no chat has, and brings it back", async () => {
   await draw("local")
-  expect(host.textContent).toContain("In use by chats1 · 300 MB")
+  expect(host.textContent).toContain("In use by chats1 worktree · 300 MB")
   expect(row("b")?.textContent).toContain("webIts chat was deleted · 40 MB")
   await press("Remove web")
   expect(row("b")?.textContent).toContain("Removed ")
   expect(button("Remove web")).toBeNull()
+  expect(document.activeElement).toBe(button("Bring back web"))
   await press("Bring back web")
+  expect(document.activeElement).toBe(button("Remove web"))
   expect(row("b")?.textContent).toContain("Its chat was deleted · 40 MB")
 })
 
