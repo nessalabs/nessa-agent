@@ -14,7 +14,7 @@ services:
       retries: 10
 
   floci:
-    image: hectorvent/floci:2.6.0
+    image: hectorvent/floci:latest
     ports:
       - "4566:4566"
     environment:

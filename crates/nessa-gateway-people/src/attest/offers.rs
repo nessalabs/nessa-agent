@@ -44,9 +44,18 @@ impl Handle<ShareOffersRevoke> for AttestArea {
         params: ShareOffersRevokeParams,
     ) -> Result<EmptyResult, Refused<ShareOffersRevokeError>> {
         let (organization, principal) = (caller.organization(), caller.principal());
-        self.attest
+        let withdrawn: Result<(), Refused<ShareOffersRevokeError>> = self
+            .attest
             .withdraw(organization, principal, &params.offer_id)
-            .await?;
+            .await
+            .map_err(Into::into);
+        if matches!(
+            withdrawn,
+            Ok(()) | Err(Refused::Unknown(_) | Refused::UnknownShared(_))
+        ) {
+            self.reaches_may_have_changed();
+        }
+        withdrawn?;
         Ok(EmptyResult {})
     }
 }

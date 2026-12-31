@@ -4176,6 +4176,7 @@ mod tests {
                     None,
                 ),
                 clock: Arc::new(FixedClock),
+                reaches: None,
             }
             .routes(),
         );

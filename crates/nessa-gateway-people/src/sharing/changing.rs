@@ -128,7 +128,14 @@ impl SharingArea {
         if changed.is_err() && !judged.load(Ordering::Relaxed) {
             return Err(Refused::nothing_done(E::UNAVAILABLE));
         }
-        let receipt = match changed.map_err(E::asked)? {
+        let changed = changed.map_err(E::asked);
+        if matches!(
+            changed,
+            Err(Refused::Unknown(_) | Refused::UnknownShared(_))
+        ) {
+            self.reaches_may_have_changed();
+        }
+        let receipt = match changed? {
             ShareAnswer::Done(receipt) => receipt,
             ShareAnswer::SubjectNotFound => return Ok(None),
         };
@@ -144,11 +151,20 @@ impl SharingArea {
                     .await;
             }
         }
+        if receipt.applied {
+            self.reaches_may_have_changed();
+        }
         Ok(Some(ShareChangeResult {
             request_id,
             applied: receipt.applied,
             revision: receipt.revision,
         }))
+    }
+
+    fn reaches_may_have_changed(&self) {
+        if let Some(reaches) = &self.reaches {
+            reaches.may_have_changed();
+        }
     }
 
     async fn is_eligible(

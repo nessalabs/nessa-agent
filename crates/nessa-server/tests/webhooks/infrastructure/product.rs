@@ -442,7 +442,7 @@ impl Harness {
             (None, None),
             Default::default(),
         );
-        let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
+        let chats = super::areas::chat_grants(&state, Some(runtime.clone()), None);
         let (sessions, follows) = super::sessions_area::sessions(
             &state,
             None,

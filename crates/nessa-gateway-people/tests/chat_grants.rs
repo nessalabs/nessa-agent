@@ -32,7 +32,9 @@ use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Caller;
-use nessa_gateway_people::{ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};
+use nessa_gateway_people::{
+    ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants, WhoReaches,
+};
 use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use nessa_protocol::protocol::ResponseFrame;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
@@ -222,10 +224,26 @@ struct World {
     webhooks: Option<Arc<Hooks>>,
 }
 
+#[derive(Default)]
+struct ReachesTold(std::sync::atomic::AtomicUsize);
+
+impl ReachesTold {
+    fn times(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl WhoReaches for ReachesTold {
+    fn may_have_changed(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 struct Asked {
     area: ChatGrantsArea,
     store: Arc<LocalConversationStore>,
     reviews: Arc<Reviews>,
+    reaches: Arc<ReachesTold>,
     inventory: Arc<Inventory>,
     _folder: tempfile::TempDir,
 }
@@ -251,6 +269,7 @@ impl World {
 
     fn asks(self) -> Asked {
         let reviews = Arc::new(Reviews::default());
+        let reaches = Arc::new(ReachesTold::default());
         let inventory = Arc::new(Inventory::default());
         let grants = self.grants.unwrap_or_else(|| self.store.clone());
         let webhooks = self.webhooks;
@@ -271,11 +290,13 @@ impl World {
             webhooks: webhooks.map(|webhooks| webhooks as Arc<dyn WebhookGrants>),
             reviews: Some(reviews.clone()),
             clock: Arc::new(Now),
+            reaches: Some(reaches.clone()),
         };
         Asked {
             area,
             store: self.store,
             reviews,
+            reaches,
             inventory,
             _folder: self._folder,
         }
@@ -680,6 +701,7 @@ async fn a_gateway_without_chats_says_so() {
         webhooks: None,
         reviews: None,
         clock: Arc::new(Now),
+        reaches: None,
     };
     let without = || nothing::<Value>("not_supported");
     let share = reading("one", CHAT, "phone");
@@ -691,6 +713,18 @@ async fn a_gateway_without_chats_says_so() {
     let list = json!({"sessionId": CHAT, "limit": 1});
     let page = ask::<GrantsList>(&area, &ada(), list).await;
     assert_eq!(page, without());
+}
+
+#[tokio::test]
+async fn chat_grant_set_and_revoke_notify_who_reaches() {
+    let here = World::new().await.asks();
+    assert_eq!(here.reaches.times(), 0);
+    let shared = here.share(reading("one", CHAT, "phone")).await;
+    assert!(shared.is_ok(), "{shared:?}");
+    assert_eq!(here.reaches.times(), 1);
+    let revoked = here.unshare(naming("two", CHAT, "phone")).await;
+    assert!(revoked.is_ok(), "{revoked:?}");
+    assert_eq!(here.reaches.times(), 2);
 }
 
 fn granted(number: u64, at: u64, access: &ShareAccess) -> ShareGrant {

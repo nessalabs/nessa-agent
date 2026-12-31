@@ -29,7 +29,7 @@ use nessa_contract_people::methods::{
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
-use nessa_gateway_people::{AttestArea, OrgAttest, SignerSeal};
+use nessa_gateway_people::{AttestArea, OrgAttest, SignerSeal, WhoReaches};
 use nessa_protocol::relay::Credential;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -185,15 +185,32 @@ impl OrgOffers for Offers {
     }
 }
 
+#[derive(Default)]
+struct Told(std::sync::atomic::AtomicUsize);
+
+impl Told {
+    fn times(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl WhoReaches for Told {
+    fn may_have_changed(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 struct Fixture {
     org_key: Arc<NativeIdentity>,
     offers: Arc<Offers>,
+    reaches: Arc<Told>,
     area: AttestArea,
 }
 
 fn fixture(offers: Offers) -> Fixture {
     let org_key = Arc::new(identity(1));
     let offers = Arc::new(offers);
+    let reaches = Arc::new(Told::default());
     let clock = Arc::new(Now(AtomicU64::new(NOW)));
     let attest = OrgAttest::new(
         Arc::new(SignerSeal(org_key.clone())),
@@ -206,7 +223,12 @@ fn fixture(offers: Offers) -> Fixture {
     Fixture {
         org_key,
         offers,
-        area: AttestArea { attest, clock },
+        reaches: reaches.clone(),
+        area: AttestArea {
+            attest,
+            clock,
+            reaches: Some(reaches),
+        },
     }
 }
 
@@ -503,4 +525,18 @@ async fn an_ill_formed_request_reaches_nobody() {
     assert_eq!(ask::<ShareOffersCreate>(area, &by, params).await, refused);
     assert!(fixture.offers.registered.lock().unwrap().is_empty());
     assert!(fixture.offers.asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn revoking_a_share_offer_notifies_who_reaches() {
+    let fixture = fixture(Offers::default());
+    assert_eq!(fixture.reaches.times(), 0);
+    let revoked = ask::<ShareOffersRevoke>(
+        &fixture.area,
+        &caller("kai"),
+        json!({ "offerId": "offer-1" }),
+    )
+    .await;
+    assert_eq!(revoked, Ok(json!({})));
+    assert_eq!(fixture.reaches.times(), 1);
 }
