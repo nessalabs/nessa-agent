@@ -80,7 +80,7 @@ stateDiagram-v2
 | "Show more" is pressed twice | The second press does nothing |
 | Another question is refused | The old rows go: they would stand under the wrong question |
 | The same question is refused when asked again | The old rows stay, marked as out of date |
-| A steer that was picked leaves the list by a filter | It is no longer picked, and is not sent |
+| Another filter is chosen, and a picked steer isn't among the first it shows | It is no longer picked, and is not sent |
 | The same list is read again from the top, and a picked steer isn't loaded yet | It stays picked and counts. It goes once the whole list is there without it |
 | Sending is refused | The text and the picked steers stay |
 | The answer to a send is lost and the person tries again | The same request goes out again |
@@ -186,7 +186,8 @@ The rest:
 - `send` with a `requestId` you have seen gives the chat it started the first time. It marks the
   steers as sent only when the chat has started. The same
   `requestId` can come while the first is still being worked on: it gives that same chat. If
-  that send was refused, it is tried afresh.
+  that send was refused, it is tried afresh. It is the same send even when `place` differs.
+  A steer ID that is gone is left out of the chat; refuse only when none is left.
 
 To put it into the app: provide the source at composition; put `ScorecardRow` above the Decisions
 row in `workspace/ui/chrome/chat-context.tsx`; add a `scorecard` view to

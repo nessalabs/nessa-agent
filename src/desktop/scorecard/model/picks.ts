@@ -3,8 +3,6 @@ export function standingPicks(
   shown: readonly string[],
   list: { readonly isSame: boolean; readonly isWhole: boolean },
 ): readonly string[] {
-  const here = shown.filter((id) => picked.has(id))
-  if (!list.isSame || list.isWhole) return here
-  const found = new Set(here)
-  return [...here, ...[...picked].filter((id) => !found.has(id))]
+  const here = new Set(shown.filter((id) => picked.has(id)))
+  return [...(list.isSame && !list.isWhole ? new Set([...here, ...picked]) : here)]
 }

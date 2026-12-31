@@ -790,3 +790,21 @@ it("[CHATSCORE-007|test|list-read-again] forgets a pick that the whole list no l
   await movedAfter(20)
   expect(document.querySelector(".scorecard-foot")).toBeNull()
 })
+
+it("[CHATSCORE-007|test|filter-pick-send] counts a picked steer once when a later part repeats it", async () => {
+  const steers = manySteers(30)
+  const well = sampleScorecard({ steers })
+  await show(
+    {
+      ...well,
+      moreSteers: async () => ({
+        ok: true,
+        value: { items: steers.slice(19), more: null },
+      }),
+    },
+    { openOn: "steers" },
+  )
+  await press(picked()[19])
+  await press(all(".scorecard-more")[0])
+  expect(document.querySelector(".scorecard-foot")?.textContent).toContain("1 selected")
+})
