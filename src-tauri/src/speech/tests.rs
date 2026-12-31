@@ -393,11 +393,11 @@ fn hear(hearing: &Hearing, token: &str) -> Result<HeardWords, NotHeard> {
 fn only_the_attempt_that_is_open_is_heard() {
     let bench = Bench::whole();
     let hearing = Hearing::new(bench.model.clone(), Arc::new(Echo(said("go"))));
-    assert_eq!(hearing.open("one".into()), Err(NotHeard::NoModel));
+    assert_eq!(hearing.open("ask", "one".into()), Err(NotHeard::NoModel));
     bench.get();
-    hearing.open("one".into()).unwrap();
+    hearing.open("ask", "one".into()).unwrap();
     assert_eq!(hear(&hearing, "one"), said("go"));
-    hearing.open("two".into()).unwrap();
+    hearing.open("ask", "two".into()).unwrap();
     assert_eq!(hear(&hearing, "one"), Err(NotHeard::NotOpen));
     hearing.stop("one");
     assert_eq!(hear(&hearing, "two"), said("go"));
@@ -406,8 +406,10 @@ fn only_the_attempt_that_is_open_is_heard() {
         said("go")
     );
     assert_eq!(hear(&hearing, "two"), Err(NotHeard::NotOpen));
-    hearing.open("three".into()).unwrap();
-    hearing.page_reloading();
+    hearing.open("ask", "three".into()).unwrap();
+    hearing.page_reloading("main");
+    assert_eq!(hear(&hearing, "three"), said("go"));
+    hearing.page_reloading("ask");
     assert_eq!(hear(&hearing, "three"), Err(NotHeard::NotOpen));
 }
 
@@ -416,7 +418,7 @@ fn a_model_that_cannot_be_read_is_fetched_again() {
     let bench = Bench::whole();
     bench.get();
     let hearing = Hearing::new(bench.model.clone(), Arc::new(Echo(Err(NotHeard::NoModel))));
-    hearing.open("one".into()).unwrap();
+    hearing.open("ask", "one".into()).unwrap();
     assert_eq!(hear(&hearing, "one"), Err(NotHeard::NoModel));
     assert_eq!(bench.model.told().state, MISSING);
     assert!(bench.folders().is_empty());

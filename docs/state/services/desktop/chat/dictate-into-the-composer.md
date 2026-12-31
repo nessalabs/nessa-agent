@@ -11,17 +11,19 @@ sources:
   - src/dictation/application/dictation-controller.ts
   - src/dictation/application/dictation-controller.test.ts
   - src/desktop/dictation/application/dictation-pill.ts
-  - src/desktop/dictation/application/spoken-boxes.ts
-  - src/desktop/dictation/ui/spoken-field.ts
-  - src/desktop/dictation/ui/speak-button.tsx
+  - src/dictation/application/spoken-boxes.ts
+  - src/dictation/ui/spoken-field.ts
+  - src/dictation/ui/speak-button.tsx
   - src/dictation/adapters/microphone.ts
   - src/dictation/adapters/host-speech.ts
   - src/desktop/dictation/adapters/store-drafts.ts
-  - src/desktop/dictation/ui/dictation-context.tsx
+  - src/dictation/ui/dictation-context.tsx
+  - src/desktop/dictation/ui/composer-dictation.ts
+  - src/composition/panel-dictation.ts
   - src/capture/adapters/microphone.ts
   - src/desktop/ui/composer-dictation.tsx
   - src/desktop/ui/composer.tsx
-  - src/desktop/workspace/model/spoken-words.ts
+  - src/dictation/model/spoken-words.ts
   - src/desktop/workspace/application/usecases/composer-speech.ts
   - src/desktop/workspace/application/usecases/composer-speech.test.ts
   - src/desktop/workspace/application/usecases/sessions.ts
@@ -185,7 +187,7 @@ words are asked for.
 | Fact | Owner |
 | --- | --- |
 | Which draft is spoken into, where the words go, and what undo brings back | The workspace, in [composer speech](../../../../../src/desktop/workspace/application/usecases/composer-speech.ts) |
-| Which small box is spoken into, and its undo | The [spoken boxes](../../../../../src/desktop/dictation/application/spoken-boxes.ts) of the window; the text stays with the box |
+| Which small box is spoken into, and its undo | The [spoken boxes](../../../../../src/dictation/application/spoken-boxes.ts) of the window; the text stays with the box |
 | The attempt: its phase, the words heard so far, the sound still to be heard | The [dictation controller](../../../../../src/dictation/application/dictation-controller.ts), one in a window |
 | The microphone | The [capture lease](../capture-lease.md) |
 | The model file, and the recognizer of one attempt | The desktop host, in [speech](../../../../../src-tauri/src/speech/mod.rs) |
@@ -193,7 +195,7 @@ words are asked for.
 
 The window sends the host sound in parts of at most 20 seconds, one at a time, under the attempt's token. The host answers with all settled words and the open ones that may still change. It loads the model for an attempt and frees it at the end. No answer within 20 seconds is a failure. Two minutes without a new word count as Done.
 
-The microphone is there only in the desktop app, for the composer of a chat and of a new chat, and for the small boxes above. A browser window has none, and neither has the [floating panel](compose-and-send-the-first-message.md). Capability is checked without probing the microphone. There is no permission prompt or model download at first launch; both wait for the first press. No sound is uploaded or kept, and there is no spoken reply and no global shortcut.
+The microphone is there only in the desktop app, for the composer of a chat and of a new chat, and for the small boxes above. A browser window has none. The [floating panel](compose-and-send-the-first-message.md) has it in the [reply to selected words](../workspace/chat-quotes.md) only: its page holds no draft to speak into, just that box. The panel and the keys held to ask share one recognizer in the host, which knows each attempt's window, so a page that reloads ends only its own. Holding the keys replaces what the panel hears, and the panel keeps the words so far. Closing the panel ends its speaking the same way as Done. Capability is checked without probing the microphone. There is no permission prompt or model download at first launch; both wait for the first press. No sound is uploaded or kept, and there is no spoken reply and no global shortcut.
 
 The engine is [tinyasr](https://github.com/dkaraush/tinyasr), copied into `vendor/tinyasr`, with one pinned English model. The checks in a browser use a made-up microphone and made-up words. A real microphone, the macOS permission, accents and noise are checked by hand.
 

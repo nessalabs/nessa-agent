@@ -18,6 +18,7 @@ pub trait Listener: Send + Sync {
 }
 
 struct Attempt {
+    window: String,
     token: String,
     listening: Arc<dyn Listening>,
 }
@@ -41,10 +42,14 @@ impl Hearing {
         self.attempt.lock().unwrap_or_else(|held| held.into_inner())
     }
 
-    pub fn open(&self, token: String) -> Result<(), NotHeard> {
+    pub fn open(&self, window: &str, token: String) -> Result<(), NotHeard> {
         let placed = self.model.placed().ok_or(NotHeard::NoModel)?;
         let listening = self.listener.listen(placed)?;
-        *self.attempt() = Some(Attempt { token, listening });
+        *self.attempt() = Some(Attempt {
+            window: window.to_owned(),
+            token,
+            listening,
+        });
         Ok(())
     }
 
@@ -91,7 +96,10 @@ impl Hearing {
         }
     }
 
-    pub fn page_reloading(&self) {
-        *self.attempt() = None;
+    pub fn page_reloading(&self, window: &str) {
+        let mut attempt = self.attempt();
+        if attempt.as_ref().is_some_and(|held| held.window == window) {
+            *attempt = None;
+        }
     }
 }

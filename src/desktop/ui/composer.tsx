@@ -25,7 +25,7 @@ import {
   SpokenText,
   type ComposerDictation,
 } from "./composer-dictation"
-import { caretAfterWords } from "../workspace/model/spoken-words"
+import { caretAfterWords } from "../../dictation/model/spoken-words"
 import { useComposerFit } from "./composer-fit"
 import { ComposerBasePicker, type ComposerBase } from "./composer-base-picker"
 import { ComposerAccessPicker } from "./composer-access-picker"
@@ -36,7 +36,7 @@ import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-
 import { useFullAccessShade } from "./full-access-shade"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
-import { composing } from "./composing"
+import { composing } from "../../dom/composing"
 
 const noImages: readonly DraftImage[] = []
 

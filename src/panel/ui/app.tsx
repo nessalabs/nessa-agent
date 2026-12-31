@@ -1,8 +1,9 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
+import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
-import { CircleArrowUp, Download, KeyRound, Link2Off, Square } from "lucide-react"
+import { CircleArrowUp, Download, KeyRound, Link2Off, MicOff, Square } from "lucide-react"
 import { AgentNotification } from "@nessa-ui/react/agent-notification"
 import {
   ChatComposerAction,
@@ -70,6 +71,7 @@ import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
 import { useQuotes } from "./use-quotes"
+import { useSpeechNotice } from "./use-speech-notice"
 import { QuoteSheet } from "./quote-sheet"
 import { QuoteTile } from "./quote-tile"
 import { useFileAttachments } from "./use-file-attachments"
@@ -114,6 +116,7 @@ export function App({
   followConversationChoices,
   onProviderSignIn,
   canSignInToProvider,
+  speechNotices,
 }: {
   attachmentResources: AttachmentResources
   canChoosePaths: boolean
@@ -124,6 +127,7 @@ export function App({
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
+  speechNotices?: SpeechNotices
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
@@ -196,6 +200,7 @@ export function App({
   const update = useUpdate()
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
   const link = usePanelLinkNotice()
+  const speech = useSpeechNotice(speechNotices)
   const drawn = !composerHidden(update.viewing, messages)
   const permissions = usePermissionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
@@ -535,7 +540,7 @@ export function App({
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
                     onOpenQuote={quotes.openSent}
-                    onQuote={quotes.add}
+                    onReply={quotes.reply}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -635,6 +640,19 @@ export function App({
                     onRetry={update.install}
                     dismissLabel={update.notice.dismissLabel}
                     onDismiss={update.dismiss}
+                  />
+                ) : null
+              }
+              speech={
+                speech.notice ? (
+                  <AgentNotification
+                    className="mb-2"
+                    state="disconnected"
+                    icon={MicOff}
+                    title={speech.notice.title}
+                    description={speech.notice.body}
+                    dismissLabel="Dismiss"
+                    onDismiss={speech.dismiss}
                   />
                 ) : null
               }

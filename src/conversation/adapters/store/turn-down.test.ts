@@ -20,6 +20,7 @@ import {
   controlConversation,
   followConversation,
   retryFailedTurn,
+  sayBesideDraft,
   sendDraft,
   setDraft,
   type SendDraftArg,
@@ -313,4 +314,18 @@ it("[PANELASK-005|test|two-messages-keep-their-order] a second message waits for
   )
   expect(said).toEqual(["one", "two", "three"])
   expect(chat().controlPending).toBe(false)
+})
+
+it("[QUOTE-005|test|unsent-reply-stays] words said beside the draft are taken only when they can go", async () => {
+  const { store, calls, chat } = await fixture()
+  store.dispatch(setDraft({ draft: textContent("half a thought") }))
+  const say = (connected: boolean, id = "c0") =>
+    store.dispatch(sayBesideDraft({ id, content: textContent("why?"), connected }))
+  expect(say(true, "gone")).toBe(false)
+  expect(say(false)).toBe(false)
+  await vi.waitFor(() => expect(chat().error).toMatch(/Not connected/))
+  expect(calls).toEqual([])
+  expect(say(true)).toBe(true)
+  await vi.waitFor(() => expect(calls).toContain("words"))
+  expect(chat().draft).toEqual(textContent("half a thought"))
 })

@@ -1,9 +1,9 @@
 import type {
   DictationController,
   DictationSnapshot,
-} from "../../../dictation/application/dictation-controller"
-import type { SpeechEngine } from "../../../dictation/application/ports"
-import { nothingHeard, type ToldModel } from "../../../dictation/model/dictation"
+} from "../application/dictation-controller"
+import type { SpeechEngine } from "../application/ports"
+import { nothingHeard, type ToldModel } from "../model/dictation"
 import type { WindowDictation } from "../ui/dictation-context"
 
 const initialSnapshot: DictationSnapshot = {

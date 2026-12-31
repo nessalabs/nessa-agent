@@ -17,7 +17,7 @@ import type { ModelChoice, ModelSelection } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import { knownToSource } from "../model/revision"
-import type { ComposerSpeech } from "../model/spoken-words"
+import type { ComposerSpeech } from "../../../dictation/model/spoken-words"
 import {
   defaultModel,
   type Channel,

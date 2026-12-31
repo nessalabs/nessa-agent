@@ -8,7 +8,8 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   with the comment, onto the composer as a chip. The chip opens a card that
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips. The
-  menu-bar panel offers the same pill and holds the quotes on its own draft.
+  menu-bar panel opens a reply field instead and sends the quote and the reply
+  at once, beside its draft.
 sourceRevision: "da4d5e61fdb1b6b5fa04cd86465786c9059bfc36"
 sources:
   - design/features/desktop/chat-quotes.md
@@ -19,7 +20,7 @@ sources:
   - src/desktop/workspace/application/workspace-state.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - src/conversation/ui/use-quoted-words.ts
-  - src/conversation/ui/quote-pill.tsx
+  - src/conversation/ui/reply-pill.tsx
   - src/conversation/ui/quote-pill-boundary.tsx
   - src/conversation/ui/quote-selection.tsx
   - src/conversation/ui/quote-selection.test.tsx
@@ -27,6 +28,7 @@ sources:
   - src/conversation/application/usecases/draft-quotes.test.ts
   - src/panel/ui/use-quotes.ts
   - src/desktop/workspace/ui/transcript/quote-selection.tsx
+  - src/desktop/workspace/ui/transcript/quote-selection-pill.tsx
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
   - verification/eval/desktop/stories/chat-quotes.ts
@@ -50,8 +52,8 @@ images; the pill and the chips only dispatch.
 | Fact | Owner |
 | --- | --- |
 | The quotes waiting on a composer in the main window | `composerQuotes` in the workspace store, keyed by session |
-| The quotes waiting on a message in the panel | The draft itself: `quote` parts of `Conversation.draft` |
-| Where the pill sits, its comment and what it refuses | `useQuotedWords`, for both surfaces |
+| The quotes on a message that came back to the panel | The draft itself: `quote` parts of `Conversation.draft` |
+| Where the pill or the reply field sits, its words and what it refuses | `useQuotedWords`, for both surfaces |
 | How quotes are written into a message and read back | `src/conversation/model/quoted-selections.ts`, the only writer and reader |
 | Which quotes a Send took | `messageSent`, from the rendered `quoteIds`, checked against the live quotes |
 | The quote list of a sent message | The message text itself; the bubble parses it on render |
@@ -96,15 +98,37 @@ own text; only the composer's selection is written through the format.
 
 ## In the menu-bar panel
 
-The panel's draft is a list of parts, and a quote is one of them. Typing
-replaces the text parts and keeps the rest, so a quote stays until it is
-removed, sent, or taken to a new tab with Command+Return. A Send whose parts no
-longer match the draft takes nothing. A failed message puts its parts back, and
-a message read from the gateway is split into quotes and text by the same
-module, so sending it again writes the block once. A held quote is a tile beside
-attached files; its sheet edits the comment or removes it.
+Selecting words opens the reply field over them at once. It does not take the
+focus, so Command+C still copies the words; typing a letter or a click goes into
+it. Return sends the quote and the reply beside the draft, as `sayBesideDraft`
+does for every message that is not the draft, and answers whether the chat took
+it.
 
-The pill's code loads on the first selection. If it does not load or stops, a
+```mermaid title="A reply in the panel"
+stateDiagram-v2
+    [*] --> Offered: Person selects words in the chat
+    Offered --> [*]: Click elsewhere, Escape, or empty selection
+    Offered --> Writing: Type or click the field
+    Offered --> Speaking: Press the microphone
+    Writing --> Speaking: Press the microphone
+    Speaking --> Writing: Return or Done / the words land in the field
+    Speaking --> Writing: Escape / the words are left out
+    Writing --> [*]: Escape or click elsewhere
+    Writing --> Writing: Return, the chat cannot take it / keep the words, the panel says why
+    Writing --> Sent: Return / quote and reply, draft untouched
+    Sent --> [*]
+    class Offered start
+```
+
+A message that fails after it was sent stays in the chat and can be sent again,
+or put back into the message box, quotes included. There a quote is a part of
+the draft: typing replaces the text parts and keeps the rest, so it stays until
+it is removed, sent, or taken to a new tab with Command+Return. It shows as a
+tile beside attached files; its sheet edits the comment or removes it. A message
+read from the gateway is split into quotes and text by the same module, so
+sending it again writes the block once.
+
+The field's code loads on the first selection. If it does not load or stops, a
 note with Try again and Close takes its place, and the chat stays usable. The
 main window does the same through its own `SurfaceBoundary`.
 
@@ -147,10 +171,12 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
   window on the mock agent, comments, edits through the card, sends, and
   checks the exact text the agent received and the chip on the sent bubble.
 - `draft-quotes.test.ts` checks the panel's draft (QUOTE-005): quotes stay while
-  typing, go with the words, move to a new tab, and are written once. The
+  typing, go with the words, move to a new tab, and are written once, and a reply leaves
+  the draft alone. The
   stories in `panel-quotes.ts` do it in the real panel page, in Chromium and
   WebKit.
-- `quote-selection.test.tsx` fails the pill's load once: Try again opens it, and
+- `quote-selection.test.tsx` opens the reply field, types, speaks and sends in it,
+  keeps a reply that was not taken, and fails the field's load once: Try again opens it, and
   after Close the next selection loads it afresh.
 - The Lightbox flow `quote-selection.states.tsx` shoots each step.
 

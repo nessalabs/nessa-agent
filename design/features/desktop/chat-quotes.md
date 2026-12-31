@@ -13,7 +13,11 @@ its comment before the message; the sent bubble shows the same chips.
 
 Saurav, 2026-12-30, about the menu-bar panel: "when i select stuff in floating
 panel chat as well i should see that option to comment or talk about it"
-(`#3362`). The panel offers the same pill as the main window.
+(`#3362`). And 2026-12-31, with a screenshot of Claude's own app: "Instead of
+like showing comment button, just write a reply and then microphone, the same
+style. … just do this for the panel right now" (`#3380`). The panel opens a
+reply field at once; the main window keeps Comment, which will get another
+choice beside it.
 
 ## Observations and assumptions
 
@@ -29,12 +33,16 @@ panel chat as well i should see that option to comment or talk about it"
   `crates/nessa-session-view/tests/quoted-message.json`, so neither can
   change the block without the other.
 - The phone shows the block as written.
-- The pill and what it does with a selection are one piece
-  (`src/conversation/ui/use-quoted-words.ts`, `quote-pill.tsx`). The main window
-  adds its microphone button to it.
-- In the panel a quote is a part of the message being written (`QuotePart` in
+- Following a selection and placing what opens over it is one piece
+  (`src/conversation/ui/use-quoted-words.ts`). The main window draws its Comment
+  pill with it, and the panel its reply field (`reply-pill.tsx`). Both have the
+  microphone by [DICTATE-005](composer-dictation.md).
+- A reply goes as the quote without a comment and then the reply as the
+  message's words, so the chat shows it and is named by it like any message.
+- In the panel a quote is a part of a message (`QuotePart` in
   `MessageContent`), so it moves, waits, fails and comes back with the words and
-  files beside it. It shows as a tile beside attached files. Opening a tile uses
+  files beside it. A quote is on the message being written only when a message
+  that did not go was put back there. It shows as a tile beside attached files. Opening a tile uses
   the panel's sheet, as an attached file does.
 - The workspace store owns the quotes on a session's next message
   (`composerQuotes`), kept and let go with the session's typed words and
@@ -53,8 +61,8 @@ panel chat as well i should see that option to comment or talk about it"
   Required scenarios: composer-quote-states
 - **QUOTE-004**: The pill is offered only for words selected inside the chat (not in a field), sits inside the transcript and scrolls with it, flips below near the top, stays in view and points at the words when they reach past an edge, animates in only for a pointer's selection, and goes on Escape, a press elsewhere, or once its quote is on the composer.
   Required scenarios: pill-chip-card, pill-stays-in-view
-- **QUOTE-005**: Selecting words in the panel's chat offers the same Comment pill. A quote is held on the message being written until it is sent, removed, or moved to a new tab with it, whatever is typed meanwhile. The agent gets the text QUOTE-001 describes, a sent message shows its quotes and never the block, and a message sent again is not written a second time. When the pill cannot be opened, a note with Try again and Close stands in its place and the chat keeps working.
-  Required scenarios: draft-keeps-quotes, sends-with-quotes, written-once, panel-quote-comment-edit-send
+- **QUOTE-005**: Selecting words in the panel's chat opens a "Write a reply" field over them, with no button to press first. It leaves the words selected, so they can be copied, until the person clicks it or types. Return sends the quote and the reply at once, and what is being written in the message box stays there. A reply that cannot go stays in the field while the panel says why. A quote on a message that came back is held until it is sent, removed, or moved to a new tab with it, whatever is typed meanwhile. The agent gets the text QUOTE-001 describes, a sent message shows its quotes and never the block, and a message sent again is not written a second time. When the field cannot be opened, a note with Try again and Close stands in its place and the chat keeps working.
+  Required scenarios: draft-keeps-quotes, sends-with-quotes, written-once, replies-beside-draft, reply-opens-at-once, reply-sends-on-return, unsent-reply-stays, panel-reply-to-words
 
 ## Bounds
 
@@ -74,5 +82,5 @@ in the quotes held, since the bound is measured over the written text.
 | QUOTE-001 | `src/conversation/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-session-view/tests/quoted_message.rs` (the shared cases, titles and previews); `src/desktop/workspace/adapters/store/session-commands.test.ts` resend-keeps-quotes |
 | QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send (Chromium and WebKit: focus, card above its chip, the agent's echo); `src/desktop/ui/composer-quotes.test.tsx` (the card says when the store keeps the old comment, a same-length Unicode edit included) |
 | QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
-| QUOTE-005 | `src/conversation/application/usecases/draft-quotes.test.ts` draft-keeps-quotes, sends-with-quotes, written-once; `src/conversation/ui/quote-selection.test.tsx` pill-failure-retries, pill-failure-closes (the load fails once); `verification/eval/desktop/stories/panel-chat-quotes.ts` and `panel-chat-quotes-webkit.ts` panel-quote-comment-edit-send (Chromium and WebKit: pill inside the panel, edit in the sheet, the exact text the agent got, a quote taken to a new tab) |
+| QUOTE-005 | `src/conversation/application/usecases/draft-quotes.test.ts` draft-keeps-quotes, sends-with-quotes, written-once, replies-beside-draft; `src/conversation/adapters/store/turn-down.test.ts` unsent-reply-stays; `src/conversation/ui/quote-selection.test.tsx` reply-opens-at-once, reply-sends-on-return, unsent-reply-stays, pill-failure-retries, pill-failure-closes (the load fails once); `verification/eval/desktop/stories/panel-chat-quotes.ts` and `panel-chat-quotes-webkit.ts` panel-reply-to-words (Chromium and WebKit: the field inside the panel, the words still selected, a typed and a spoken reply, the exact text the agent got, the draft kept) |
 | QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window); `src/conversation/ui/selection-place.test.ts` pill-stays-in-view; `src/conversation/ui/quote-selection.test.tsx` keyboard-pill-is-still |

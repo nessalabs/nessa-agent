@@ -32,7 +32,7 @@ import {
   stopGenerating,
   sendAside,
   sendReadyAside,
-  quoteWords,
+  sayBesideDraft,
   quoteCommented,
   quoteRemoved,
 } from "../adapters/store/slice"
@@ -126,15 +126,9 @@ export function useConversation() {
       dispatch(
         sendAside({ id: active.id, content, connected: gatewayAvailable, selection }),
       ),
-    sayBesideDraft: (content: MessageContent) =>
-      void dispatch(
-        sendDraft({
-          content,
-          besideDraft: true,
-          id: active.id,
-          connected: gatewayAvailable,
-          steering,
-        }),
+    sayBesideDraft: (content: MessageContent): boolean =>
+      dispatch(
+        sayBesideDraft({ id: active.id, content, connected: gatewayAvailable, steering }),
       ),
     answer: async (askId: string, content: MessageContent): Promise<AnswerOutcome> => {
       const finished = await dispatch(
@@ -166,8 +160,6 @@ export function useConversation() {
       void dispatch(closeTab(id))
     },
     setDraft: (draft: MessageContent) => dispatch(setDraft({ draft })),
-    quoteWords: (id: string, passage: { quote: string; comment: string }) =>
-      dispatch(quoteWords({ id, ...passage })),
     commentOnQuote: (id: string, quoteId: string, comment: string) =>
       dispatch(quoteCommented({ id, quoteId, comment })),
     removeQuote: (id: string, quoteId: string) => dispatch(quoteRemoved({ id, quoteId })),

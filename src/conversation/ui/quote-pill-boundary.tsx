@@ -48,7 +48,7 @@ export class QuotePillBoundary extends Component<Props, { failed: boolean }> {
         }}
         onKeyDown={this.dismissOnEscape}
       >
-        Couldn’t open Comment
+        Couldn’t open the reply
         <Button
           variant="ghost"
           size="sm"

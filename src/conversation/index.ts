@@ -112,6 +112,7 @@ export {
   quotedMessageLine,
   quotedMessageOf,
   quotedMessageText,
+  quoteContent,
   quotedPassageOf,
   quotedSelectionRefusal,
   type QuotedPassage,
@@ -189,9 +190,11 @@ export {
 } from "./application/queries/attachment-resources"
 
 export { selectionPlace } from "./ui/selection-place"
-export { loadQuotePill } from "./ui/quote-selection"
-export type { QuotePillProps } from "./ui/quote-pill"
-export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
+export {
+  useQuotedWords,
+  type QuotedWords,
+  type QuoteRefusal,
+} from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"
 

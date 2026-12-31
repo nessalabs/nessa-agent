@@ -56,9 +56,9 @@ Sources, each quoted where a rule below rests on it:
   it hands on, that its room is kept until the editor is laid out, and that the
   editor is drawn in an update of its own. LONGMSG-002 and DASHBOARD-007 fail in
   the window without the last two.
-- [x] `unit` `src/desktop/ui/composing.test.ts`: which key presses belong to a
+- [x] `unit` `src/dom/composing.test.ts`: which key presses belong to a
   word still being composed, asked by every field through
-  `src/desktop/ui/composing.ts`. WebKit, which the Mac app runs on, ends the word
+  `src/dom/composing.ts`. WebKit, which the Mac app runs on, ends the word
   before it reports that Return, so only key code 229 tells it apart.
 - [x] `unit` `src/desktop/ui/composer.test.tsx` and
   `src/desktop/workspace/ui/overview/reply-pill.test.tsx`: such a Return sends
@@ -75,7 +75,7 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/composer-window-pills.ts`
 - `src/desktop/ui/composer-field.test.tsx`
 - `src/desktop/ui/composer-editor.test.tsx`
-- `src/desktop/ui/composing.test.ts`
+- `src/dom/composing.test.ts`
 - `src/desktop/ui/composer.test.tsx`
 - `src/desktop/workspace/ui/overview/reply-pill.test.tsx`
 - `src/desktop/workspace/ui/quick-switcher/quick-switcher.test.tsx`

@@ -15,9 +15,12 @@ import { SessionLifecycle } from "./session"
 import { makeStore } from "./store"
 import { createDependencies } from "./composition/dependencies"
 import { startAsks } from "./composition/asks"
+import { panelDictation } from "./composition/panel-dictation"
+import { DictationProvider } from "./dictation/ui/dictation-context"
 import { BrowserApplication } from "./composition/browser"
 import {
   hasNativeHost,
+  hearsSpeech,
   installMenuShortcuts,
   signInToProvider,
   providerLoginAvailable,
@@ -65,21 +68,27 @@ const agentSetup = hasNativeHost()
       loginAvailable: terminalSignIn.available,
     }
   : undefined
+const elapsed = monotonicElapsed()
+const speech =
+  hearsSpeech() && windowSurface() === "panel" ? panelDictation(elapsed) : undefined
 const panel = (
   <Provider store={store}>
     <AgentSetupProvider source={agentSetup}>
       <ClipboardProvider write={writeClipboardText}>
         <HeldFilesProvider read={dependencies.conversation.readHeldFile} save={saveFile}>
-          <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
-            <App
-              onProviderSignIn={terminalSignIn.signIn}
-              canSignInToProvider={terminalSignIn.available}
-              attachmentResources={dependencies.attachments}
-              canChoosePaths={dependencies.canChoosePaths}
-              digest={dependencies.digest}
-              followConversationChoices={dependencies.followConversationChoices}
-              onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
-            />
+          <ClockProvider now={dependencies.now} elapsed={elapsed}>
+            <DictationProvider dictation={speech?.dictation}>
+              <App
+                onProviderSignIn={terminalSignIn.signIn}
+                canSignInToProvider={terminalSignIn.available}
+                attachmentResources={dependencies.attachments}
+                canChoosePaths={dependencies.canChoosePaths}
+                digest={dependencies.digest}
+                followConversationChoices={dependencies.followConversationChoices}
+                onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
+                speechNotices={speech?.notices}
+              />
+            </DictationProvider>
           </ClockProvider>
         </HeldFilesProvider>
       </ClipboardProvider>

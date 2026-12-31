@@ -10,7 +10,7 @@ import {
   reasonAsksPerWindow,
 } from "../../model/decision-insights"
 import { useInsights, useInsightsSource } from "./decision-ports"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 
 export interface PendingReason {
   readonly sessionId: string

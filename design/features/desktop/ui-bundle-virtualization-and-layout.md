@@ -16,7 +16,7 @@ expand `.workspace` horizontal scroll width.
   Required scenarios: desktop-markdown-decoupled-from-message-markdown
 - **UIBUNDLE-002**: `ComposerModelPicker` and `CatalogueModelPicker` render a lightweight closed trigger button at startup and lazy-load `@nessa-ui/react/model-level-picker` on first interaction or controlled `open`, preserving trigger accessibility, labels, fast-mode indicator, and full popover/slider behavior once opened.
   Required scenarios: model-picker-lazy-loads-popover-on-open
-- **UIBUNDLE-003**: Desktop dictation (`lazyDictation` in `src/desktop/dictation/adapters/lazy-dictation.ts`, wired in `src/desktop/main.tsx`) stays idle at startup and dynamically imports `DictationController`, `hostSpeech`, and `dictationMicrophone` on first `press()`, forwarding subscriptions, shown sessions, and failure notices cleanly.
+- **UIBUNDLE-003**: Desktop dictation (`lazyDictation` in `src/dictation/adapters/lazy-dictation.ts`, wired in `src/desktop/main.tsx`) stays idle at startup and dynamically imports `DictationController`, `hostSpeech`, and `dictationMicrophone` on first `press()`, forwarding subscriptions, shown sessions, and failure notices cleanly.
   Required scenarios: dictation-lazy-loads-on-first-press
 - **UIVIRT-001**: `SessionList` virtualizes its rows so a large channel renders a bounded slice of DOM nodes instead of all rows at once, while preserving group headers, coordinator start row, terminal rows, search filtering, and keyboard navigation (`ArrowDown`, `ArrowUp`, `Home`, `End`).
   Required scenarios: session-list-virtualizes-large-channel
@@ -33,7 +33,7 @@ expand `.workspace` horizontal scroll width.
 
 - [x] `unit` Split `AgentMessageMarkdown` and `agentFileRenderers` out of `src/conversation/ui/agent-markdown.tsx` into separate modules.
 - [x] `unit` Lazy-load `@nessa-ui/react/model-level-picker` in `src/desktop/ui/catalogue-model-picker.tsx` behind a lightweight closed trigger.
-- [x] `unit` Add `lazyDictation` adapter in `src/desktop/dictation/adapters/lazy-dictation.ts` and wire it in `src/desktop/main.tsx`.
+- [x] `unit` Add `lazyDictation` adapter in `src/dictation/adapters/lazy-dictation.ts` and wire it in `src/desktop/main.tsx`.
 - [x] `unit` Virtualize `SessionList` (`src/desktop/workspace/ui/session-list/session-list.tsx`) and `AgentsOverview` (`src/desktop/workspace/ui/overview/overview.tsx`) using `VirtualStack` / `VirtualList`.
 - [x] `unit` Park closed `WorkspacePanel` (`src/desktop/workspace/ui/chrome/right-panel.tsx`, `right-panel.css`) and cancel pending focus rAF in `src/desktop/issues/ui/tab-strip.tsx`.
 - [x] `unit` Bump `nessa-ui-revision` once `nessa_ui` merges, wire lazy `document-editor` CSS, and verify `pnpm build && pnpm bundle:check`.

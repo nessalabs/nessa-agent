@@ -7,7 +7,7 @@ import { SpeakButton, useSpokenBox } from "../dictation"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./quote-card.css"
-import { composing } from "./composing"
+import { composing } from "../../dom/composing"
 
 export interface QuoteCardProps {
   readonly passage: QuotedPassage

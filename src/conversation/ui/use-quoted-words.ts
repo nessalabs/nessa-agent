@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
-import { quotedPassageOf, type QuotedSelectionRefusal } from "../model"
+import {
+  quotedPassageOf,
+  type QuotedPassage,
+  type QuotedSelectionRefusal,
+} from "../model"
 import { selectionPlace, type SelectionPlace } from "./selection-place"
 
 const ROOM_ABOVE = 56
-const RESTING_HALF_WIDTH = 67
 const QUOTING = "nessa-quoted-words"
 const FIELDS = "input, textarea, select, [contenteditable=''], [contenteditable='true']"
+
+export type QuoteRefusal = QuotedSelectionRefusal | "not-sent"
 
 interface Place {
   readonly quote: string
@@ -39,15 +44,15 @@ function placeOf(surface: HTMLElement): Place | undefined {
 
 export function useQuotedWords(
   surface: RefObject<HTMLElement | null>,
-  onAdd: (passage: { quote: string; comment: string }) => QuotedSelectionRefusal | null,
-  composingHalfWidth: number,
+  onAdd: (passage: QuotedPassage) => QuoteRefusal | null,
+  halfWidth: { readonly resting: number; readonly composing: number },
 ) {
   const [place, setPlace] = useState<Place>()
   const [byKeyboard, setByKeyboard] = useState(false)
   const [composing, setComposing] = useState(false)
   const composingNow = useRef(false)
   composingNow.current = composing
-  const [refused, setRefused] = useState<QuotedSelectionRefusal | null>(null)
+  const [refused, setRefused] = useState<QuoteRefusal | null>(null)
   const [comment, setComment] = useState("")
   const dismiss = useCallback(() => {
     setPlace(undefined)
@@ -111,7 +116,7 @@ export function useQuotedWords(
   }, [marked])
   if (!place) return null
   return {
-    place: place.at(composing ? composingHalfWidth : RESTING_HALF_WIDTH),
+    place: place.at(composing ? halfWidth.composing : halfWidth.resting),
     byKeyboard,
     composing,
     onComposingChange: setComposing,

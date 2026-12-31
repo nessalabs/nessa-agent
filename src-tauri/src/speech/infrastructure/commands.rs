@@ -11,16 +11,16 @@ const TOKEN_HEADER: &str = "x-nessa-speech-token";
 
 pub struct WindowTold {
     pub app: AppHandle,
-    pub window: &'static str,
+    pub windows: &'static [&'static str],
 }
 
 impl ModelTold for WindowTold {
     fn told(&self, told: ToldModel) {
-        if let Err(error) = self
-            .app
-            .emit_to(self.window, MODEL_CHANGED, ModelWire::from(told))
-        {
-            eprintln!("[nessa] the window was not told about the speech model: {error}");
+        let told = ModelWire::from(told);
+        for window in self.windows {
+            if let Err(error) = self.app.emit_to(*window, MODEL_CHANGED, told.clone()) {
+                eprintln!("[nessa] {window} was not told about the speech model: {error}");
+            }
         }
     }
 }
@@ -59,10 +59,13 @@ pub(crate) fn speech_model_cancel(
 }
 
 fn may_use(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), String> {
-    if window.label() == deps.window {
+    if deps.windows.contains(&window.label()) {
         Ok(())
     } else {
-        Err(format!("only the {} window may call this", deps.window))
+        Err(format!(
+            "only these windows may call this: {}",
+            deps.windows.join(", ")
+        ))
     }
 }
 
@@ -77,7 +80,7 @@ pub(crate) fn speech_open(
     token: String,
 ) -> Result<(), NotHeardWire> {
     may_speak(&window, &deps)?;
-    deps.hearing.open(token).map_err(not_heard)
+    deps.hearing.open(window.label(), token).map_err(not_heard)
 }
 
 #[tauri::command]

@@ -38,6 +38,7 @@ function worstCase() {
       dismissLabel: "Dismiss",
       onDismiss: dismissLink,
     }),
+    speech: null,
     update: React.createElement(AgentNotification, {
       className: "mb-2",
       state: "disconnected",
@@ -158,6 +159,7 @@ it("leaves nothing behind when there is nothing to say", async () => {
     root.render(
       React.createElement(ComposerNotices, {
         link: null,
+        speech: null,
         update: null,
         attachments: React.createElement(AttachmentNotices, {
           canChoosePaths: true,

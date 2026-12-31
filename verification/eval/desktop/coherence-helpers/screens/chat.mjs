@@ -138,7 +138,7 @@ const boxScreen = (name, open, sources) => ({
   ready: css.workspace,
   size: { width: 1440, height: 900 },
   open,
-  sources: ["src/desktop/dictation/ui/", ...sources],
+  sources: ["src/desktop/dictation/ui/", "src/dictation/ui/", ...sources],
 })
 
 async function openQuotePill(page) {
@@ -185,11 +185,12 @@ async function openAgentsReply(page) {
 const dictationSources = [
   "src/desktop/fixture/dictation-preview.tsx",
   "dictation-preview.html",
-  "src/desktop/dictation/ui/dictation-context.tsx",
+  "src/desktop/dictation/ui/composer-dictation.ts",
+  "src/dictation/ui/dictation-context.tsx",
   "src/desktop/ui/composer-dictation.tsx",
   "src/desktop/ui/composer-dictation.css",
-  "src/desktop/ui/listening-bars.tsx",
-  "src/desktop/ui/listening-bars.css",
+  "src/dictation/ui/listening-bars.tsx",
+  "src/dictation/ui/listening-bars.css",
 ]
 
 const dictationScreen = (name, query, more = {}) => ({
@@ -275,14 +276,14 @@ export const screens = [
   }),
   boxScreen("quote-pill", openQuotePill, [
     "src/desktop/workspace/ui/transcript/quote-selection",
-    "src/conversation/ui/quote-pill",
+    "src/conversation/ui/quote-pill.css",
   ]),
   boxScreen(
     "quote-pill-listening",
     async (page) => speakInto(await openQuotePill(page)),
     [
       "src/desktop/workspace/ui/transcript/quote-selection",
-      "src/conversation/ui/quote-pill",
+      "src/conversation/ui/quote-pill.css",
     ],
   ),
   boxScreen("quote-card", openQuoteCard, ["src/desktop/ui/quote-card."]),

@@ -4,6 +4,7 @@ import { gatewayHost } from "../src/desktop-host.mjs"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { STEP_MS, isEnded, seedConversation } from "../turns/turns.ts"
+import { giveMicrophone, openMicrophones, say, SPEAK } from "./pages/dictation.ts"
 import { selectWordsIn } from "./pages/transcript.ts"
 
 const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
@@ -12,7 +13,7 @@ const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 const REPLY = "The cache lives in the gateway process memory and resets on restart."
 const PASSAGE = "The cache lives in the gateway process memory"
 
-export async function commentsOnSelectedWords(
+export async function repliesToSelectedWords(
   { world, people, abort }: CheckContext,
   engine: "chromium" | "webkit",
 ) {
@@ -68,104 +69,99 @@ export async function commentsOnSelectedWords(
     await reply.waitFor({ timeout: STEP_MS })
 
     const pill = panel.locator("[data-quote-selection]")
-    const tile = panel.locator("[data-quote-tile]")
-    const field = pill.getByRole("textbox", { name: "Comment on the selection" })
-    const quote = async (comment: string) => {
-      await selectWordsIn(reply, PASSAGE)
-      await pill
-        .getByRole("button", { name: "Comment", exact: true })
-        .click({ timeout: STEP_MS })
-      await field.fill(comment)
-      await field.press("Enter")
-      await tile.waitFor({ timeout: STEP_MS })
-      assert.equal(await pill.count(), 0, "the pill goes once the quote is held")
-    }
+    const field = pill.getByRole("textbox", { name: "Write a reply" })
+    const speak = pill.getByRole("button", { name: SPEAK, exact: true })
+    const DRAFT = "half a thought"
+    await composer.click({ timeout: STEP_MS })
+    await panel.keyboard.type(DRAFT)
 
     await reply.click({ clickCount: 3, timeout: STEP_MS })
-    await pill.waitFor({ timeout: STEP_MS })
-    const [pillBox, panelBox] = await Promise.all([
-      pill.boundingBox(),
-      panel.locator(".nessa-panel").boundingBox(),
-    ])
-    assert.ok(
-      pillBox &&
-        panelBox &&
-        pillBox.x >= panelBox.x &&
-        pillBox.x + pillBox.width <= panelBox.x + panelBox.width,
-      `the pill is inside the panel: ${JSON.stringify({ pillBox, panelBox })}`,
+    await field.waitFor({ timeout: STEP_MS })
+    await speak.waitFor({ timeout: STEP_MS })
+    assert.equal(await pill.getByRole("button").count(), 1, "only the microphone")
+    const panelBox = await panel.locator(".nessa-panel").boundingBox()
+    const inside = async () => {
+      const box = await pill.boundingBox()
+      return (
+        !!box &&
+        !!panelBox &&
+        box.x >= panelBox.x + 4 &&
+        box.x + box.width <= panelBox.x + panelBox.width - 4
+      )
+    }
+    assert.ok(await inside(), "the reply is inside the panel")
+    assert.equal(
+      (await panel.evaluate(() => getSelection()?.toString()))?.trim(),
+      REPLY,
+      "the words stay selected, to copy",
     )
     await panel.keyboard.press("Escape")
     await pill.waitFor({ state: "detached", timeout: STEP_MS })
 
     await selectWordsIn(reply, "The")
-    await pill.getByRole("button", { name: "Comment", exact: true }).click()
     await field.waitFor({ timeout: STEP_MS })
-    const inside = async () => {
-      const box = await pill.boundingBox()
-      return !!box && !!panelBox && box.x >= panelBox.x + 8
-    }
-    await waitFor(inside, (kept) => kept, abort, "the open field to keep off the edge")
-    await field.press("Escape")
-    await panel.keyboard.press("Escape")
-    await pill.waitFor({ state: "detached", timeout: STEP_MS })
+    assert.ok(await inside(), "the reply keeps off the edge")
 
-    await quote("Is that safe?")
-    await tile.getByRole("button", { name: "Open quote: Is that safe?" }).click()
-    const sheet = panel.locator(".nessa-detail-sheet")
-    const comment = sheet.getByRole("textbox", { name: "Comment" })
-    assert.equal(await comment.inputValue(), "Is that safe?")
-    assert.equal((await sheet.locator("blockquote").textContent())?.trim(), PASSAGE)
-    await comment.fill("Is that safe across restarts?")
-    await sheet.getByRole("button", { name: "Done" }).click()
-    await sheet.waitFor({ state: "detached", timeout: STEP_MS })
-
-    await codex.queueTurn({
-      steps: [{ do: "text", chunks: ["Checked."] }, { do: "end" }],
-    })
-    await type("Please check.", "Enter")
-    await tile.waitFor({ state: "detached", timeout: STEP_MS })
-    const written = (said: string, words: string) =>
-      `<chat-quote>\n> ${PASSAGE}\n\n${said}\n</chat-quote>\n\n${words}`
+    const written = (words: string) =>
+      `<chat-quote>\n> ${PASSAGE}\n</chat-quote>\n\n${words}`
     const answered = (text: string) =>
       waitFor(
-        async () => {
-          for (const { sessionId } of (await client.sessions.list()).items) {
-            const view = await client.sessions.get({ sessionId })
-            const turn = view.messages.find((message) => message.userText === text)
-            if (turn) return { sessionId, turn }
-          }
-          return undefined
-        },
-        (found) => found !== undefined && isEnded(found.turn.status),
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).messages.find(
+            (message) => message.userText === text,
+          ),
+        (found) => found !== undefined && isEnded(found.status),
         abort,
         `the agent to answer: ${text}`,
       )
-    const here = await answered(written("Is that safe across restarts?", "Please check."))
-    assert.equal(here?.sessionId, conversationId)
+    const answers = (words: string) =>
+      codex.queueTurn({ steps: [{ do: "text", chunks: [words] }, { do: "end" }] })
+    const keptDraft = async () =>
+      assert.equal((await composer.textContent())?.trim(), DRAFT, "the draft stays")
+
+    await answers("Checked.")
+    await reply.click({ timeout: STEP_MS })
+    await selectWordsIn(reply, PASSAGE)
+    await field.waitFor({ timeout: STEP_MS })
+    await panel.keyboard.type("Is that safe?")
+    assert.equal(await field.inputValue(), "Is that safe?")
+    await panel.keyboard.press("Enter")
+    await pill.waitFor({ state: "detached", timeout: STEP_MS })
+    await answered(written("Is that safe?"))
+    await keptDraft()
 
     const sent = panel.locator("[data-sent-quote]")
-    await sent
-      .filter({ hasText: "Is that safe across restarts?" })
-      .waitFor({ timeout: STEP_MS })
+    await sent.first().waitFor({ timeout: STEP_MS })
     assert.equal(
       await panel.getByText("<chat-quote>").count(),
       0,
       "the message never shows the block as written",
     )
-    await sent.click()
+    const sheet = panel.locator(".nessa-detail-sheet")
+    await sent.first().click()
     assert.equal((await sheet.locator("blockquote").textContent())?.trim(), PASSAGE)
-    assert.equal(await comment.count(), 0, "a sent quote is only read")
     await sheet.getByRole("button", { name: "Done" }).click()
     await sheet.waitFor({ state: "detached", timeout: STEP_MS })
 
-    await quote("Look into this")
-    await codex.queueTurn({
-      steps: [{ do: "text", chunks: ["Looked."] }, { do: "end" }],
-    })
-    await type("in a new tab", "ControlOrMeta+Enter")
-    await tile.waitFor({ state: "detached", timeout: STEP_MS })
-    const beside = await answered(written("Look into this", "in a new tab"))
-    assert.notEqual(beside?.sessionId, conversationId, "the quote went to the new tab")
+    await giveMicrophone(panel)
+    await answers("Heard.")
+    await selectWordsIn(reply, PASSAGE)
+    await speak.click({ timeout: STEP_MS })
+    await say(panel, "What about restarts?")
+    await waitFor(
+      () => field.inputValue(),
+      (words) => words === "What about restarts?",
+      abort,
+      "the spoken words to show in the reply",
+    )
+    await panel.keyboard.press("Enter")
+    await speak.waitFor({ timeout: STEP_MS })
+    assert.equal(await openMicrophones(panel), 0, "the microphone is off")
+    assert.equal(await field.inputValue(), "What about restarts?")
+    await panel.keyboard.press("Enter")
+    await pill.waitFor({ state: "detached", timeout: STEP_MS })
+    await answered(written("What about restarts?"))
+    await keptDraft()
     assert.deepEqual(errors, [])
   } finally {
     await panel.close()

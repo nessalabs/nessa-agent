@@ -10,7 +10,7 @@ import {
 } from "react"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { Kbd } from "@nessa-ui/react/kbd"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 import { appGlyphOf } from "../../../ui/app-face/app-glyphs"
 import { DesktopIcon } from "../../../ui/icons"
 import { isDefaultChannel } from "../../application/workspace-state"

@@ -17,6 +17,7 @@ import { ConversationQuestions } from "./conversation-questions"
 import { ConversationViews } from "./conversation-views"
 import { PlanCard } from "./plan-card"
 import { QuoteSelection } from "./quote-selection"
+import type { QuoteRefusal } from "./use-quoted-words"
 import * as React from "react"
 import {
   ChatBubble,
@@ -43,7 +44,6 @@ import {
   type Note,
   type PublishedFile,
   type QuotedPassage,
-  type QuotedSelectionRefusal,
   type Receipt,
   type Turn,
   type UserTurn,
@@ -62,7 +62,7 @@ type TranscriptProps = {
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
   onOpenQuote: (passage: QuotedPassage) => void
-  onQuote?: (passage: QuotedPassage) => QuotedSelectionRefusal | null
+  onReply?: (passage: QuotedPassage) => QuoteRefusal | null
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
@@ -101,7 +101,7 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.gatewayAvailable === next.gatewayAvailable &&
     prev.onOpenPaste === next.onOpenPaste &&
     prev.onOpenQuote === next.onOpenQuote &&
-    prev.onQuote === next.onQuote &&
+    prev.onReply === next.onReply &&
     prev.onProviderSignIn === next.onProviderSignIn &&
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
@@ -122,7 +122,7 @@ export const Transcript = React.memo(function Transcript({
   gatewayAvailable,
   onOpenPaste,
   onOpenQuote,
-  onQuote,
+  onReply,
   onProviderSignIn,
   canSignInToProvider,
   onUsageLimitAutoContinue,
@@ -378,7 +378,7 @@ export const Transcript = React.memo(function Transcript({
             />
             <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
-          {onQuote ? <QuoteSelection surface={viewport} onQuote={onQuote} /> : null}
+          {onReply ? <QuoteSelection surface={viewport} onReply={onReply} /> : null}
         </MessageScrollerViewport>
         <MessageScrollerButton className="nessa-latest-button" />
       </MessageScroller>
