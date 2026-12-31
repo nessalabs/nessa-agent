@@ -1,13 +1,17 @@
 use super::saved_files::SavedFiles;
 use crate::{
-    application::{CopyRecords, ServerCopyList, SharingChoice},
+    application::{AwayAudit, CopyRecords, ServerCopies, ServerCopyList, SharingChoice},
     domain::{
         AwayError, OwnCopy, OwnDatabase, OwnDatabases, RemovedCopy, RemovedStep, SavedWork,
         ServerCopy, SetBack, StepKind, StepState, TakenIn, WhyMissing, WorkStep,
     },
 };
+use nessa_databases_talk::ServerDatabases;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -495,6 +499,15 @@ impl FileServerCopyList {
             chats: SavedFiles::new(root),
         }
     }
+}
+
+pub fn server_copies(
+    servers: Arc<dyn ServerDatabases>,
+    root: &Path,
+    audit: Arc<dyn AwayAudit>,
+) -> Arc<ServerCopies> {
+    let list = FileServerCopyList::new(root.join("server-databases"));
+    Arc::new(ServerCopies::new(servers, Arc::new(list), audit))
 }
 
 impl ServerCopyList for FileServerCopyList {

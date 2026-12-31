@@ -22,14 +22,14 @@ use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, DiskSharing, FolderCalls,
-        FolderRunSettings, FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, ServerCopies, Setups,
+        FolderRunSettings, FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, Setups,
         ThreadStands, Threads,
     },
     domain::AwayError,
     infrastructure::{
-        AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit, FileAwayRecords,
-        FileChatRecords, FileCopyRecords, FileServerCopyList, FileSetupRecords, FileSharingChoice, GitWorktrees,
-        LocalSetupFiles, MovedChats,
+        server_copies, AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit,
+        FileAwayRecords, FileChatRecords, FileCopyRecords, FileSetupRecords, FileSharingChoice,
+        GitWorktrees, LocalSetupFiles, MovedChats,
     },
     presentation::{
         ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea, WorktreeListArea,
@@ -114,11 +114,7 @@ pub(super) fn compose(
     if let Some(copying) = copying_by_this_program() {
         let copying = Arc::new(copying);
         own.bind_databases(copying.clone());
-        own.bind_servers(Arc::new(ServerCopies::new(
-            copying,
-            Arc::new(FileServerCopyList::new(root.join("server-databases"))),
-            audit.clone(),
-        )));
+        own.bind_servers(server_copies(copying, &root, audit.clone()));
     }
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));
