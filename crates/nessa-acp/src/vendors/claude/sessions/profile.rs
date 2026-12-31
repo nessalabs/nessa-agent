@@ -259,6 +259,9 @@ impl AcpProfile for ClaudeProfile {
                 .expect("claude settings are an object")
                 .remove("disableAllHooks");
         }
+        if config.provider_settings.hides_own_skills {
+            params["_meta"]["claudeCode"]["options"]["skills"] = json!([]);
+        }
         if let Some(helper) = &self.api_key_helper {
             params["_meta"]["claudeCode"]["options"]["settings"]["apiKeyHelper"] = json!(helper);
         }

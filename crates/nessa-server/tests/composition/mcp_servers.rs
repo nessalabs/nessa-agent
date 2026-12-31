@@ -45,6 +45,7 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        saved: None,
         who_does_what: None,
         effort: None,
         account: None,

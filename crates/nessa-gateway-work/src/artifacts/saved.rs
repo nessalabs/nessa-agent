@@ -47,6 +47,7 @@ impl AppSaves for ServiceAppSaves {
             side_of: None,
             effort: None,
             base: None,
+            starts_with: None,
         };
         self.0
             .save_for_app_in_chat(saved.chat, saved.opens, asked, saved.signs, saved.file)

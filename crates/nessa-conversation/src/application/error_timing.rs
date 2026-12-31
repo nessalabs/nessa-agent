@@ -69,6 +69,8 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
         | Code::TurnRunning
         | Code::SandboxUnavailable
         | Code::EnvironmentNotConfigured
+        | Code::DefinitionNotFound
+        | Code::DefinitionNotUsable
         | Code::EnvironmentUnavailable
         | Code::SessionUnreadable
         | Code::DeferredSourceUnavailable

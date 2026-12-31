@@ -71,7 +71,8 @@ CREATE TABLE conversation_reply_styles (
     -- as told: a conversation from before jobs has none and is told none.
     job TEXT CHECK (job IS NULL OR (length(job) > 0 AND length(CAST(job AS BLOB)) <= 8192)),
     steps TEXT CHECK (steps IS NULL OR (length(steps) > 0 AND length(CAST(steps AS BLOB)) <= 8192)),
-    effort TEXT CHECK (effort IS NULL OR length(effort) > 0)
+    effort TEXT CHECK (effort IS NULL OR length(effort) > 0),
+    saved TEXT CHECK (saved IS NULL OR (length(saved) > 0 AND length(CAST(saved AS BLOB)) <= 8192))
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE change_guides (
     root TEXT PRIMARY KEY NOT NULL,
@@ -107,4 +108,4 @@ CREATE TABLE channel_transfers (
     at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
 ) STRICT;
 CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
-PRAGMA user_version = 15;
+PRAGMA user_version = 16;

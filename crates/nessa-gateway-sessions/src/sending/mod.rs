@@ -15,7 +15,8 @@ use nessa_contract_sessions::methods::{
 };
 use nessa_conversation::application::{RequestedConversation, SubmissionMode, SubmittedMessage};
 use nessa_conversation::domain::ProfileId;
-use nessa_gateway_frame::Routes;
+use nessa_gateway_frame::{Caller, Routes};
+use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 use nessa_session_view::view::SubmissionReceipt;
 
@@ -100,6 +101,11 @@ pub struct LeftNote {
     pub state: NoteState,
 }
 
+#[async_trait]
+pub trait SavedStartDoor: Send + Sync {
+    async fn may_start(&self, caller: &Caller, call: &'static str) -> Result<(), SharedRefusal>;
+}
+
 pub trait ReplyTimes: Send + Sync {
     fn asked_now(&self, chat: &ConversationId, turn: &str) -> Arc<dyn AdmissionNotice>;
 }
@@ -112,6 +118,7 @@ pub struct SendingArea {
     pub chats: Arc<dyn NewChats>,
     pub turns: Arc<dyn Turns>,
     pub notes: Arc<dyn Notes>,
+    pub saved: Option<Arc<dyn SavedStartDoor>>,
 }
 
 impl SendingArea {

@@ -9,7 +9,7 @@ use super::skill::described;
 use super::{Files, Invalid, Name, Why, MAX_AGENT_DESCRIPTION_CHARACTERS, MAX_VERSIONS};
 
 pub const AGENT_FILE: &str = "AGENT.md";
-const MAX_SKILLS: usize = 32;
+pub const MAX_SKILLS: usize = 32;
 const MAX_WORD_BYTES: usize = 256;
 const KEPT_ASIDE: &str = "x-";
 const FIELDS: [&str; 6] = ["name", "description", "agent", "model", "effort", "skills"];

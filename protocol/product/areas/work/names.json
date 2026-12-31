@@ -815,6 +815,18 @@
       "permission": "agents.read",
       "right": null
     },
+    "definitions.listNumbers": {
+      "area": "work",
+      "client": "definitions.listNumbers",
+      "permission": "agents.read",
+      "right": null
+    },
+    "definitions.listTurns": {
+      "area": "work",
+      "client": "definitions.listTurns",
+      "permission": "agents.read",
+      "right": null
+    },
     "definitions.convert": {
       "area": "work",
       "client": "definitions.convert",

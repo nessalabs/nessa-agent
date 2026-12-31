@@ -236,6 +236,7 @@ fn harmless_calls() -> Vec<(&'static str, &'static str, &'static str)> {
         ("nessa-agents", "focus_pane", r#"{"threadId":"t"}"#),
         ("nessa-agents", "close_pane", r#"{"threadId":"t"}"#),
         ("nessa-bookmarks", "list_bookmarks", r#"{"after":"a"}"#),
+        ("nessa-skills", "load_skill", r#"{"name":"tidy"}"#),
         (
             "nessa-secrets",
             "ask_for_secret",
@@ -286,6 +287,7 @@ fn calls_that_ask() -> Vec<(&'static str, &'static str, &'static str)> {
         ("nessa-agents", "close_thread", "{}"),
         ("nessa-agents", "read_window", "null"),
         ("nessa-agents", "list_bookmarks", "{}"),
+        ("nessa-agents", "load_skill", "{}"),
         ("nessa-agents", "schedule_message", r#"{"text":"t"}"#),
         ("other", "schedule_message", r#"{"text":"t"}"#),
         ("other", "read_window", "{}"),

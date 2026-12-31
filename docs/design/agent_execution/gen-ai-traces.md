@@ -61,10 +61,11 @@ conversation the session was opened for. `gen_ai.request.model` is the model
 the binding selected. `gen_ai.output.type` is `text`.
 
 `gen_ai.response.finish_reasons` is one of `stop`, `length`,
-`max_turn_requests`, `refusal`, `cancelled`, or `tool_calls`. `stop` and
-`tool_calls` are successful. The others set `error.type` to `output_limit`,
-`request_limit`, `refused`, or `cancelled`. A failed tool sets `error.type`
-to `tool_failed`.
+`max_turn_requests`, `refusal`, `cancelled`, `error`, or `tool_calls`. `stop`
+and `tool_calls` are successful. The others set `error.type` to `output_limit`,
+`request_limit`, `refused`, `cancelled`, or `turn_failed`. `error` is a turn
+whose provider answered with an error or whose program is gone. A failed tool
+sets `error.type` to `tool_failed`.
 
 `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` are set only when
 the harness reports `inputTokens` or `outputTokens` (or the same names with

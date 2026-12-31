@@ -7,15 +7,15 @@ use nessa_view_timers::domain::Control;
 const MINUTE: u64 = 60_000;
 
 fn tea() -> Value {
-    json!({
-        "kind": "timer",
-        "timer": {"label": "Tea", "seconds": 1200},
-        "fallback": "A 20 minute timer is running.",
-    })
+    json!({"label": "Tea", "seconds": 1200})
 }
 
 async fn called(tools: &mut Tools, arguments: Value, is_error: bool) -> Value {
-    let answer = tools.call("show_view", arguments).await;
+    called_as("set_timer", tools, arguments, is_error).await
+}
+
+async fn called_as(name: &str, tools: &mut Tools, arguments: Value, is_error: bool) -> Value {
+    let answer = tools.call(name, arguments).await;
     assert_eq!(answer["isError"], is_error, "{answer}");
     answer["structuredContent"].clone()
 }
@@ -218,10 +218,18 @@ async fn spec_chatview_014_an_agent_ends_its_timer_and_never_changes_it() {
         arguments
     };
     let refused = called(&mut tools, naming(tea()), true).await;
+    assert_eq!(refused["error"], "invalid_request");
+    let message = naming(json!({
+        "kind": "message",
+        "message": {"to": "Mia", "text": "Tea is ready."},
+        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
+        "fallback": "A message to Mia.",
+    }));
+    let refused = called_as("show_view", &mut tools, message, true).await;
     assert_eq!(refused["error"], "view_timer_stays");
     assert_eq!(clock(&fixture).await.revision, 1);
 
-    let ended = called(&mut tools, naming(json!({"end": true})), false).await;
+    let ended = called_as("show_view", &mut tools, naming(json!({"end": true})), false).await;
     assert_eq!(ended["state"], "ended");
     let cancelled = clock(&fixture).await;
     assert_eq!(cancelled.state, ClockState::Cancelled);

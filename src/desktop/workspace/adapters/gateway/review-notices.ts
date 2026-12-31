@@ -37,7 +37,7 @@ export function rangTimer(
     conversationId,
     executionId: ring.viewId,
     permissionId: `timer-${ring.dueAtMs}`,
-    tool: "show_view",
+    tool: "set_timer",
     question: `Time’s up: ${ring.label}`,
     ...(named ? { conversationTitle: named } : {}),
   }

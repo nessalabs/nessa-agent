@@ -172,10 +172,10 @@ use std::{
 pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
     CLICK_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    LIST_THREADS_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
-    READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
+    LIST_THREADS_TOOL, LOAD_SKILL_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
+    READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
-    SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -333,6 +333,7 @@ pub struct RequestedConversation {
     pub fork: bool,
     pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
+    pub starts_with: Option<crate::application::AskedStart>,
 }
 
 pub(super) fn blank_text(text: &str) -> bool {
@@ -518,6 +519,11 @@ impl ConversationAgents {
         let configured = resolved.ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
+        }
+        if brief.saved.is_some() && !configured.provider.instructed() {
+            return Err(ConversationError::SavedStart(
+                crate::application::SavedStartProblem::NotUsable,
+            ));
         }
         Ok(configured)
     }
@@ -1370,6 +1376,7 @@ impl ConversationService {
             chat_services,
             before_open,
             reply_styles,
+            saved_starts,
             step_agents,
             startable_agents,
             thread_reports,
@@ -1488,6 +1495,7 @@ impl ConversationService {
                         creation_audit,
                         before_open,
                         reply_styles,
+                        saved_starts,
                         step_agents,
                         startable_agents,
                     ),

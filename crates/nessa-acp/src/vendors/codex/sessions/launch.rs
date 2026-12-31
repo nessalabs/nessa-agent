@@ -196,6 +196,9 @@ fn session_config(binding: &AcpBinding<super::super::Codex>, allowed: bool) -> S
         config["features"] = json!({"hooks": false});
         config["notify"] = json!([]);
     }
+    if binding.config().provider_settings.hides_own_skills {
+        config["skills"] = json!({"include_instructions": false});
+    }
     if let Some(prompt) = binding.system_prompt() {
         config["instructions"] = json!(prompt.text().as_str());
     }

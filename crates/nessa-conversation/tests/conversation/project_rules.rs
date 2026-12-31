@@ -633,6 +633,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
                 side_of: None,
                 effort: None,
                 base: None,
+                starts_with: None,
             },
         )
         .await
@@ -2730,6 +2731,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 side_of: None,
                 effort: None,
                 base: None,
+                starts_with: None,
             },
         )
         .await
@@ -3831,6 +3833,7 @@ async fn project_with_chat(
                 fork: false,
                 effort: None,
                 base: None,
+                starts_with: None,
             },
         )
         .await

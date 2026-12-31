@@ -91,6 +91,7 @@ async fn someone_elses_chat(
                 fork: false,
                 side_of: None,
                 effort: None,
+                starts_with: None,
             },
         )
         .await

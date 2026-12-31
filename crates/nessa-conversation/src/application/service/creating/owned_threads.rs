@@ -125,6 +125,7 @@ impl Preparation {
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
             base: None,
+            starts_with: None,
         })
     }
 }
