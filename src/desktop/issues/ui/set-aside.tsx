@@ -189,7 +189,7 @@ function PickTimeFor({ sessionId }: { sessionId: string }) {
 
 function DueNotices() {
   const dispatch = useWorkspaceDispatch()
-  const { reminders } = useReminders()
+  const { store, reminders } = useReminders()
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
@@ -206,7 +206,7 @@ function DueNotices() {
   useEffect(() => {
     const due = new Set(dueNow(reminders, now))
     for (const sessionId of told.current.keys()) {
-      if (due.has(sessionId)) continue
+      if (due.has(sessionId) || store.isAsking(sessionId)) continue
       told.current.delete(sessionId)
       resolve(dueKey(sessionId))
     }
@@ -233,7 +233,7 @@ function DueNotices() {
         },
       })
     }
-  }, [reminders, sessions, channels, now, raise, resolve, dispatch])
+  }, [store, reminders, sessions, channels, now, raise, resolve, dispatch])
   return null
 }
 

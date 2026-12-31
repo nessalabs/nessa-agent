@@ -44,6 +44,7 @@ export interface RemindersStore {
   view(): Reminders
   subscribe(listener: () => void): () => void
   offers(sessionId: string): boolean
+  isAsking(sessionId: string): boolean
   set(sessionId: string, until: number | null): Promise<boolean>
   clear(sessionId: string): void
 }
@@ -138,6 +139,12 @@ export function createReminders(options: RemindersOptions): RemindersStore {
       }
     },
     offers: (sessionId) => state.kept.has(places.runsOn(sessionId).gatewayId),
+    isAsking: (sessionId) =>
+      state.waiting.some(
+        (each) =>
+          each.answeredAt === null &&
+          places.knownAs(each.gatewayId, each.rawId) === sessionId,
+      ),
     async set(sessionId, until) {
       const { gatewayId, rawId } = places.runsOn(sessionId)
       if (!state.kept.has(gatewayId)) return false

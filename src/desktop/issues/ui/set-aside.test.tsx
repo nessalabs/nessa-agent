@@ -252,3 +252,33 @@ it("[CHATREMIND-007|test|put-off-elsewhere-takes-the-card] takes the card away w
   expect(opened.toasts.state().toasts).toEqual([])
   await opened.end()
 })
+
+it("[CHATREMIND-007|test|a-refusal-leaves-the-card] keeps the card while a due chat is set aside again, and tells of a refusal in front of it", async () => {
+  let answer: (kept: ReminderAnswer) => void = () => {}
+  const opened = await windowWithAChat({
+    follow: (follower) =>
+      follower.told("home", { revision: 1, items: new Map([["b", 1]]) }),
+    change: () => new Promise((done) => (answer = done)),
+  })
+  const titles = () => opened.toasts.state().toasts.map(({ title }) => title)
+  const card = opened.toasts.state().toasts[0]
+  expect(titles()).toEqual(["Reminder"])
+  await opened.choose("Change reminder")
+  await opened.choose("Tomorrow")
+  expect(titles()).toEqual(["Reminder"])
+  await act(async () => {
+    answer({ kind: "refused", code: "reminders_full" })
+    await settle()
+  })
+  expect(opened.toasts.state().toasts).toHaveLength(2)
+  expect(opened.toasts.state().toasts.find(({ key }) => key === card?.key)).toBe(card)
+  await opened.choose("Change reminder")
+  await opened.choose("Tomorrow")
+  await act(async () => {
+    answer({ kind: "changed", revision: 2 })
+    await settle()
+  })
+  expect(titles()).not.toContain("Reminder")
+  expect(titles()).toContain("Set aside until tomorrow, 9:00 AM")
+  await opened.end()
+})
