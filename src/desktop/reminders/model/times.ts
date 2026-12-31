@@ -149,8 +149,13 @@ export function whenLabel(at: number, now: number): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export function choiceTime(at: number, now: number): string {
+export function choiceDay(at: number, now: number): string {
   const days = daysAway(at, now)
-  if (days === 0 || at - now < 6 * 3_600_000) return time.format(at)
-  return `${days < 7 ? weekday.format(at) : monthDay.format(at)} ${time.format(at)}`
+  if (days === 0 || at - now < 6 * 3_600_000) return ""
+  return days < 7 ? weekday.format(at) : monthDay.format(at)
 }
+
+export const timeOfDay = (at: number) => time.format(at)
+
+export const choiceTime = (at: number, now: number) =>
+  `${choiceDay(at, now)} ${timeOfDay(at)}`.trimStart()

@@ -135,6 +135,19 @@ async fn spec_reminders_003_a_deleted_chat_has_no_reminder() {
 }
 
 #[tokio::test]
+async fn spec_reminders_003_every_chat_of_one_deletion_loses_its_reminder() {
+    let desk = desk();
+    for chat in ["a", "b", "c"] {
+        desk.ask(chat, chat, set(None)).await.unwrap();
+    }
+    for chat in ["a", "b"] {
+        let deleted = desk.reminders.forget(chat, "dana", "project gone");
+        deleted.await.unwrap();
+    }
+    assert_eq!(desk.of("dana").await, [kept("c", None, 3)]);
+}
+
+#[tokio::test]
 async fn spec_reminders_004_a_repeat_is_answered_and_not_made_again() {
     let desk = desk();
     assert_eq!(desk.ask("1", "a", set(Some(100))).await, Ok(1));

@@ -61,7 +61,7 @@ export function createReminders(options: RemindersOptions): RemindersStore {
 
   const show = (next: ReminderChanges) => {
     state = next
-    view = shownReminders(next, places.knownAs)
+    view = shownReminders(next, places.knownAs, places.runsOn)
     for (const listener of [...listeners]) listener()
   }
   const settle = (requestId: string, isTaken: boolean) => {

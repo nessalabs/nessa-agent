@@ -66,7 +66,7 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
 - **REMINDERS-002** [provable]: A set keeps the time asked for at a later revision than any before it. A clear leaves none. At most 500 are kept, and one more is refused without dropping any.
   Required scenarios: every-ask-does-what-it-says, one-more-than-the-most-is-refused
 - **REMINDERS-003** [provable]: An accepted message clears the reminder that was there when it came, and never one set after. A deleted chat has none.
-  Required scenarios: a-message-clears-only-what-was-there, an-accepted-message-is-heard-of-and-a-refused-one-is-not, only-the-persons-own-message-clears, a-deleted-chat-has-no-reminder, every-deletion-clears-the-reminders-of-its-chat, a-chat-deleted-while-it-is-set-aside-keeps-none
+  Required scenarios: a-message-clears-only-what-was-there, an-accepted-message-is-heard-of-and-a-refused-one-is-not, only-the-persons-own-message-clears, a-deleted-chat-has-no-reminder, every-chat-of-one-deletion-loses-its-reminder, every-deletion-clears-the-reminders-of-its-chat, a-chat-deleted-while-it-is-set-aside-keeps-none
 - **REMINDERS-004**: The same request again is answered as before and not made again. The same request id for something else is refused.
   Required scenarios: a-repeat-is-answered-and-not-made-again
 - **REMINDERS-005**: Every change leaves a record of who made it, for whom, for which chat, why, and what was there before. The record is written with the change or neither is.
@@ -80,6 +80,8 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
 
 - A chat moved to a cloud box keeps its reminder on the gateway it was set on.
   A message sent to it there does not clear that one. The window's Clear does.
+- A message that was taken, but whose answer could not be read back, does not
+  clear the reminder. The next one does, and so does the window's Clear.
 - A message sent again, whose first sending found nothing to clear, can clear a
   reminder that was set in between.
 

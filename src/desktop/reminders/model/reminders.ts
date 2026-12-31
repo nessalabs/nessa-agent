@@ -90,6 +90,7 @@ export function answered(
 export function shownReminders(
   { kept, waiting }: ReminderChanges,
   knownAs: (gatewayId: string, rawId: string) => string,
+  runsOn: (sessionId: string) => { readonly gatewayId: string },
 ): Reminders {
   const at = new Map([...kept].map(([id, { items }]) => [id, new Map(items)] as const))
   for (const { gatewayId, rawId, change } of waiting) {
@@ -99,10 +100,10 @@ export function shownReminders(
   }
   const shown = new Map<string, number | null>()
   for (const [gatewayId, items] of at)
-    for (const [rawId, until] of items) shown.set(knownAs(gatewayId, rawId), until)
-  for (const { gatewayId, rawId } of waiting) {
-    const until = at.get(gatewayId)?.get(rawId)
-    if (until !== undefined) shown.set(knownAs(gatewayId, rawId), until)
-  }
+    for (const [rawId, until] of items) {
+      const sessionId = knownAs(gatewayId, rawId)
+      if (!shown.has(sessionId) || runsOn(sessionId).gatewayId === gatewayId)
+        shown.set(sessionId, until)
+    }
   return shown
 }

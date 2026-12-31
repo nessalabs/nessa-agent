@@ -23,7 +23,8 @@ interface World {
 
 const G = "home"
 const sameId = (_: string, rawId: string) => rawId
-const shown = (window: ReminderChanges) => shownReminders(window, sameId).get("a")
+const shown = (window: ReminderChanges) =>
+  shownReminders(window, sameId, () => ({ gatewayId: "home" })).get("a")
 
 const start: World = {
   window: pictured(nothingKnown, G, { revision: 0, items: new Map() }),

@@ -5,13 +5,14 @@ import { useClock } from "../../../clock"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { useReminderPresets } from "../adapters/reminder-presets"
 import {
-  choiceTime,
+  choiceDay,
   daysAway,
   defaultPresets,
   hasTime,
   minutesLabel,
   morningIn,
   presetTime,
+  timeOfDay,
   whenLabel,
   whenOptions,
 } from "../model/times"
@@ -160,7 +161,8 @@ export function EditPresets({ onClose }: { onClose: () => void }) {
               <span />
             )}
             <span className="remind-example">
-              {choiceTime(presetTime(each, now), now)}
+              <span>{choiceDay(presetTime(each, now), now)}</span>
+              <span>{timeOfDay(presetTime(each, now))}</span>
             </span>
           </li>
         ))}

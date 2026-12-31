@@ -119,6 +119,13 @@ describe("reminders asked for in the window", () => {
       ["box", "set"],
       ["home", "clear"],
     ])
+    for (let tried = 2; tried < 6; tried++) {
+      sent[tried]?.answer({ kind: "unknown" })
+      await settle()
+    }
+    told("box", 1, [["a", 10]])
+    told("home", 2, [["a", 5]])
+    expect(store.view().get("a")).toBe(10)
     store.clear("a")
     expect(store.view().size).toBe(0)
     refusesToBeFollowed("box")

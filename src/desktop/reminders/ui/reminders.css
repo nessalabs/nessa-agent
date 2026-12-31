@@ -151,8 +151,13 @@
 }
 
 .remind-example {
+  display: grid;
+  grid-template-columns: 42px 1fr;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   font-variant-numeric: tabular-nums;
+}
+
+.remind-example > :last-child {
   text-align: end;
 }
