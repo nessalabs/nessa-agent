@@ -1,6 +1,6 @@
 use super::saved_files::SavedFiles;
 use crate::{
-    application::{SetupFiles, SetupRecords},
+    application::{AwayAudit, SetupFiles, SetupRecords, Setups},
     domain::{AwayError, Setup, SetupAnswer, SetupCause, SetupFailure, SetupStands},
 };
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use std::{
     io::ErrorKind,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -169,6 +170,11 @@ pub struct FileSetupRecords {
     chats: SavedFiles,
     answers: SavedFiles,
     marks: PathBuf,
+}
+
+pub fn setups_in(root: &Path, audit: Arc<dyn AwayAudit>) -> Setups {
+    let records = FileSetupRecords::new(&root.join("setups"));
+    Setups::new(Arc::new(records), Arc::new(LocalSetupFiles), audit)
 }
 
 impl FileSetupRecords {
