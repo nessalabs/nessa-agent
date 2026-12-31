@@ -77,7 +77,7 @@ fn stands(copy: &OwnCopy, path: &str) -> String {
             missing: Some(why), ..
         }) => format!("missing, {}", why.word()),
         Some(OwnDatabase {
-            set_back: Some(SetBack { times, is_over }),
+            set_back: Some(SetBack { times, is_over, .. }),
             ..
         }) => match is_over {
             true => format!("set back {times} times"),
@@ -94,7 +94,7 @@ impl OwnCopies {
         chat: &str,
         path: &str,
         may_replace: bool,
-        who: &str,
+        (who, request): (&str, &str),
     ) -> Result<(), NotSetBack> {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
@@ -105,7 +105,7 @@ impl OwnCopies {
             self.note(copy, action, (&before, &after), "asked", failure, who)
         };
         note(&copy, "database_set_back_began", "asked", None)?;
-        let done = self.tries(&mut copy, path, may_replace).await;
+        let done = self.tries(&mut copy, path, (may_replace, request)).await;
         let (after, done) = match done {
             Ok(()) => ("the project's data", Ok(())),
             Err(Undone::AsItWas(why)) => ("as it was", Err(why)),
@@ -116,14 +116,32 @@ impl OwnCopies {
         done?;
         Ok(self.says(&mut copy, path, |one| {
             one.missing = None;
-            one.set_back = one.set_back.map(|back| SetBack {
-                is_over: true,
-                ..back
-            });
+            one.set_back = one.set_back.take().map(SetBack::ended);
         })?)
     }
 
-    async fn tries(&self, copy: &mut OwnCopy, path: &str, may_replace: bool) -> Result<(), Undone> {
+    pub fn set_back_before(
+        &self,
+        chat: &str,
+        path: &str,
+        request: &str,
+    ) -> Result<Option<Result<(), NotSetBack>>, AwayError> {
+        let all = self.of(chat)?.and_then(|copy| copy.databases);
+        let mut all = all.into_iter().flat_map(|all| all.found);
+        let back = all.find(|one| one.path == path);
+        let is_done = back.and_then(|one| one.set_back?.is_done_by(request));
+        Ok(is_done.map(|is_done| match is_done {
+            true => Ok(()),
+            false => Err(WhyMissing::Failed.into()),
+        }))
+    }
+
+    async fn tries(
+        &self,
+        copy: &mut OwnCopy,
+        path: &str,
+        asked: (bool, &str),
+    ) -> Result<(), Undone> {
         let _no_setup_starts = match self.setups.get() {
             Some(setups) => {
                 let at_rest = setups.at_rest(&copy.chat).await?;
@@ -138,7 +156,7 @@ impl OwnCopies {
         }
         let folder = copy.folder.clone();
         let room = self.worktrees.makes_room(&folder).await?;
-        let done = self.sets_back_from(copy, path, may_replace, &room).await;
+        let done = self.sets_back_from(copy, path, asked, &room).await;
         if let Err(error) = self.worktrees.clears_room(&room).await {
             tracing::warn!(%error, chat = copy.chat, "where a copy was made is not cleared");
         }
@@ -149,7 +167,7 @@ impl OwnCopies {
         &self,
         copy: &mut OwnCopy,
         path: &str,
-        may_replace: bool,
+        (may_replace, request): (bool, &str),
         room: &Path,
     ) -> Result<(), Undone> {
         let databases = self.databases.get().ok_or(NotSetBack::NoCopy)?;
@@ -170,11 +188,7 @@ impl OwnCopies {
 
         let before = copy.clone();
         self.says(copy, path, |one| {
-            let times = one.set_back.map_or(0, |back| back.times);
-            one.set_back = Some(SetBack {
-                times: times + 1,
-                is_over: false,
-            });
+            one.set_back = Some(SetBack::begun(one.set_back.take(), request));
         })?;
         let landed = match there {
             Some(_) => {

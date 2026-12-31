@@ -58,8 +58,8 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   },
   "databases.setBack": {
     changes: true,
-    repeat: "once",
-    requestId: false,
+    repeat: "remembered",
+    requestId: true,
     errors: [
       "session_not_found",
       "session_works_elsewhere",

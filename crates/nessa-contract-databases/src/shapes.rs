@@ -289,6 +289,7 @@ pub struct DatabasesListRowsResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DatabasesSetBackParams {
+    pub request_id: String,
     pub session_id: String,
     pub path: String,
     pub replaces: bool,

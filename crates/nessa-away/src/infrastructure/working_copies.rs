@@ -195,20 +195,24 @@ impl WorkingCopies for ChatWorkingCopies {
     ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
         Box::pin(async move {
             let chat = ask.chat.to_string();
-            let (path, who) = (&ask.path, &ask.initiator);
-            let done = self.0.set_back_database(&chat, path, ask.may_replace, who);
-            match done.await {
-                Ok(()) => Ok(DatabaseOutcome::Done),
-                Err(NotSetBack::NoCopy) => Ok(DatabaseOutcome::NoCopy),
-                Err(NotSetBack::ThereNow) => Ok(DatabaseOutcome::ThereNow),
-                Err(NotSetBack::SetupRuns) => Ok(DatabaseOutcome::BeingSetUp),
-                Err(NotSetBack::Missing(why)) => Ok(DatabaseOutcome::Missing(why_missing(why))),
-                Err(NotSetBack::Failed(error)) => {
-                    tracing::warn!(%error, chat, "a chat's database was not set back");
-                    Err(ConversationError::Unavailable)
-                }
-            }
+            let by = (ask.initiator.as_str(), ask.request.as_str());
+            let done = self
+                .0
+                .set_back_database(&chat, &ask.path, ask.may_replace, by);
+            set_back(&chat, done.await)
         })
+    }
+
+    fn set_back_before(
+        &self,
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        let chat = ask.chat.to_string();
+        let before = self.0.set_back_before(&chat, &ask.path, &ask.request);
+        match before.map_err(NotSetBack::from) {
+            Ok(before) => before.map(|done| set_back(&chat, done)).transpose(),
+            Err(why) => set_back(&chat, Err(why)).map(Some),
+        }
     }
 
     fn setups(&self) -> Option<&dyn ChatSetups> {
@@ -218,6 +222,23 @@ impl WorkingCopies for ChatWorkingCopies {
     fn runs_with(&self, runner: Arc<dyn BackgroundRunner>) {
         if let Some(setups) = self.0.setups() {
             setups.bind_runner(Arc::new(SetupRunner(runner)));
+        }
+    }
+}
+
+fn set_back(
+    chat: &str,
+    done: Result<(), NotSetBack>,
+) -> Result<DatabaseOutcome, ConversationError> {
+    match done {
+        Ok(()) => Ok(DatabaseOutcome::Done),
+        Err(NotSetBack::NoCopy) => Ok(DatabaseOutcome::NoCopy),
+        Err(NotSetBack::ThereNow) => Ok(DatabaseOutcome::ThereNow),
+        Err(NotSetBack::SetupRuns) => Ok(DatabaseOutcome::BeingSetUp),
+        Err(NotSetBack::Missing(why)) => Ok(DatabaseOutcome::Missing(why_missing(why))),
+        Err(NotSetBack::Failed(error)) => {
+            tracing::warn!(%error, chat, "a chat's database was not set back");
+            Err(ConversationError::Unavailable)
         }
     }
 }

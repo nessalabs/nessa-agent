@@ -60,13 +60,13 @@ impl CopiesOfChats for HerChats {
         &self,
         caller: &Caller,
         chat: &ConversationId,
-        path: String,
-        may_replace: bool,
+        asked: (String, bool),
+        _: String,
     ) -> Result<DatabaseOutcome, ConversationError> {
         if (caller.principal().as_str(), chat.to_string().as_str()) != ("ada", HERS) {
             return Err(ConversationError::NotFound);
         }
-        self.set_back.lock().unwrap().push((path, may_replace));
+        self.set_back.lock().unwrap().push(asked);
         let ends = self.ends.lock().unwrap().take();
         ends.unwrap_or(Ok(DatabaseOutcome::Done))
     }
@@ -704,7 +704,8 @@ async fn spec_owndata_008_what_has_no_copy_is_listed() {
 async fn spec_owndata_006_each_refusal_has_its_name() {
     let desk = desk();
     let asks = |who, chat| {
-        let asked = json!({"sessionId": chat, "path": "dev.db", "replaces": true});
+        let asked =
+            json!({"requestId": "one", "sessionId": chat, "path": "dev.db", "replaces": true});
         desk.ask::<DatabasesSetBack>(who, asked)
     };
     assert_eq!(asks("ada", HERS).await.expect("done"), json!({}));

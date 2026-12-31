@@ -120,6 +120,7 @@ pub struct AskToSetBack {
     pub chat: ConversationId,
     pub path: String,
     pub may_replace: bool,
+    pub request: String,
     pub initiator: String,
 }
 
@@ -170,6 +171,12 @@ pub trait WorkingCopies: Send + Sync {
         _: AskToSetBack,
     ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
         Box::pin(async { Ok(DatabaseOutcome::NoCopy) })
+    }
+    fn set_back_before(
+        &self,
+        _: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        Ok(None)
     }
     fn setups(&self) -> Option<&dyn ChatSetups> {
         None

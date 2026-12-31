@@ -64,6 +64,10 @@ A person who asks for a missing copy has agreed to lose nothing. When a program 
 file by then, it stays and the ask is refused. The place is looked at again right before the copy lands.
 Nothing beside it is deleted: a journal without its database refuses the ask too.
 
+Each request is written down with the word. When it is sent again, it is answered from what is written:
+done, or not known whether it was done. It is not done again. A request that changed nothing leaves nothing
+written, so sending it again tries again. The last eight requests for each database are kept.
+
 ## Rules
 
 | Rule | Meaning |
@@ -73,11 +77,12 @@ Nothing beside it is deleted: a journal without its database refuses the ask too
 | `NeverHalf` | The file holds the data from before or the project's, never a part of both. |
 | `NothingLostUnasked` | Data the chat made is replaced only after the person agreed to lose it. |
 | `DoneIsDone` | The person is told it is done only when that is written down. |
+| `OnceForEachRequest` | A request that is sent again never replaces the data a second time. |
 | `WordOfAFile` | A database that is called copied or set back is there. |
 
 ## Scenario
 
-One chat with one database, there or missing. It is set back twice, with turns in between. A program that
+One chat with one database, there or missing. It is set back twice, with turns in between, and any request can be sent again. A program that
 the agent left running can make the missing file at any moment. Each step can fail, and Nessa can stop at any moment.
 
 ## Negative controls
@@ -91,3 +96,5 @@ the agent left running can make the missing file at any moment. Each step can fa
 | Say it is done before that is kept | `DoneIsDone` |
 | Call it set back when it didn't land | `WordOfAFile` |
 | Put a missing copy over what is there by then | `NothingLostUnasked` |
+| Forget which request it was for | `OnceForEachRequest` |
+| Answer a request sent again as done when that isn't known | `DoneIsDone` |

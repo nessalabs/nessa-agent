@@ -13,10 +13,42 @@ pub struct OwnDatabase {
     pub set_back: Option<SetBack>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+const MOST_REQUESTS_KEPT: usize = 8;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SetBack {
     pub times: u32,
     pub is_over: bool,
+    pub requests: Vec<String>,
+}
+
+impl SetBack {
+    pub fn begun(before: Option<Self>, request: &str) -> Self {
+        let Self {
+            times,
+            mut requests,
+            ..
+        } = before.unwrap_or_default();
+        requests.push(request.to_owned());
+        let old = requests.len().saturating_sub(MOST_REQUESTS_KEPT);
+        Self {
+            times: times + 1,
+            is_over: false,
+            requests: requests.split_off(old),
+        }
+    }
+
+    pub fn ended(self) -> Self {
+        Self {
+            is_over: true,
+            ..self
+        }
+    }
+
+    pub fn is_done_by(&self, request: &str) -> Option<bool> {
+        let at = self.requests.iter().position(|one| one == request)?;
+        Some(self.is_over && at + 1 == self.requests.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

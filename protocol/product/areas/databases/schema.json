@@ -478,6 +478,13 @@
       "additionalProperties": false,
       "description": "Put what the project's database has now in place of the session's own copy, or make that copy when it is missing (databases.setBack). What the session changed in it is gone. Refused while its agent works. Admitted as opening a terminal in its project is.",
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A repeat of one that may have been done is answered and not done again."
+        },
         "sessionId": {
           "type": "string",
           "minLength": 36,
@@ -496,7 +503,7 @@
           "description": "Whether the person agreed to lose what is there now. Without it only a missing copy is made."
         }
       },
-      "required": ["sessionId", "path", "replaces"]
+      "required": ["requestId", "sessionId", "path", "replaces"]
     },
     "DatabasesSetBackResult": {
       "type": "object",

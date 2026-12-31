@@ -191,7 +191,12 @@ impl Handle<DatabasesSetBack> for DatabasesArea {
         let copies = copies.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         copies::answered(
             copies
-                .set_back(caller, &chat, asked.path, asked.replaces)
+                .set_back(
+                    caller,
+                    &chat,
+                    (asked.path, asked.replaces),
+                    asked.request_id,
+                )
                 .await,
         )
     }

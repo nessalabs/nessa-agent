@@ -207,6 +207,8 @@ export interface DatabasesListRowsResult {
 }
 /** Put what the project's database has now in place of the session's own copy, or make that copy when it is missing (databases.setBack). What the session changed in it is gone. Refused while its agent works. Admitted as opening a terminal in its project is. */
 export interface DatabasesSetBackParams {
+  /** Stable action identifier retained for retries of one logical command. A repeat of one that may have been done is answered and not done again. */
+  requestId: string
   /** The session whose worktree has the copy. */
   sessionId: string
   /** DatabaseCopy.path. */

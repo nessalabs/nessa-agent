@@ -434,7 +434,7 @@ async fn spec_owndata_006_not_while_its_setup_runs() {
     let back = || {
         setting
             .own
-            .set_back_database(OTHER, "dev.db", true, "owner")
+            .set_back_database(OTHER, "dev.db", true, ("owner", "one"))
     };
     assert_eq!(back().await, Err(NotSetBack::SetupRuns));
     setting.setups.end(OTHER).await.unwrap();
@@ -471,7 +471,9 @@ async fn spec_owndata_006_no_setup_starts_meanwhile() {
         let tries = async move { setups.try_again(&theirs, "owner").await };
         *sees.lock().unwrap() = Some((tokio::spawn(tries), runner));
     }));
-    let back = setting.own.set_back_database(CHAT, "dev.db", true, "owner");
+    let back = setting
+        .own
+        .set_back_database(CHAT, "dev.db", true, ("owner", "one"));
     back.await.unwrap();
     let (tries, runner) = ran.lock().unwrap().take().unwrap();
     assert_eq!(runner.commands().len(), 1);

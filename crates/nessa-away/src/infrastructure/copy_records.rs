@@ -190,6 +190,7 @@ struct StoredDatabase {
 struct StoredSetBack {
     times: u32,
     is_over: bool,
+    requests: Vec<String>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -212,6 +213,7 @@ impl From<OwnDatabases> for StoredDatabases {
             set_back: database.set_back.map(|back| StoredSetBack {
                 times: back.times,
                 is_over: back.is_over,
+                requests: back.requests,
             }),
             missing: database.missing.map(|why| match why {
                 WhyMissing::InUse => StoredWhyMissing::InUse,
@@ -238,6 +240,7 @@ impl From<StoredDatabases> for OwnDatabases {
             set_back: stored.set_back.map(|back| SetBack {
                 times: back.times,
                 is_over: back.is_over,
+                requests: back.requests,
             }),
             missing: stored.missing.map(|why| match why {
                 StoredWhyMissing::InUse => WhyMissing::InUse,

@@ -2858,7 +2858,7 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
-    meta::<nessa_contract_databases::methods::DatabasesSetBack>(None, false, false, false),
+    meta::<nessa_contract_databases::methods::DatabasesSetBack>(None, false, false, true),
     meta::<nessa_contract_apis::methods::ApiRequestsList>(None, false, false, false),
     meta::<nessa_contract_apis::methods::ApiRequestsGet>(None, false, false, false),
 ];

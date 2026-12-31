@@ -52,7 +52,10 @@
     },
     "databases.setBack": {
       "changes": true,
-      "repeat": "once",
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-away/tests/away/databases.rs::spec_owndata_006_asked_again_is_done_once"
+      ],
       "errors": [
         "session_not_found",
         "session_works_elsewhere",

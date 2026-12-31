@@ -57,8 +57,9 @@ export interface AreaMethods {
       | "databases_busy"
   }
   "databases.setBack": {
-    params: DatabasesSetBackParams
+    params: Omit<DatabasesSetBackParams, "requestId">
     result: DatabasesSetBackResult
+    requestId: true
     errors:
       | "session_not_found"
       | "session_works_elsewhere"

@@ -33,13 +33,13 @@ impl ConversationService {
         &self,
         id: ConversationId,
         caller: ConversationCaller,
-        path: String,
-        may_replace: bool,
+        (path, may_replace): (String, bool),
+        request: String,
     ) -> Result<DatabaseOutcome, ConversationError> {
         let service = self.clone();
         supervised(async move {
             service
-                .sets_database_back(&id, &caller, path, may_replace)
+                .sets_database_back(&id, &caller, (path, may_replace), request)
                 .await
         })
         .await
@@ -49,8 +49,8 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
-        path: String,
-        may_replace: bool,
+        (path, may_replace): (String, bool),
+        request: String,
     ) -> Result<DatabaseOutcome, ConversationError> {
         let _threads = self.thread_admission(id).await;
         let _admission = self.admit().await?;
@@ -60,21 +60,24 @@ impl ConversationService {
         chats.push(id.clone());
         chats.sort_by_key(ToString::to_string);
         chats.dedup();
-        let _held = self.nothing_starts_in(&chats).await?;
-        self.owner_asks(id, caller).await?;
-        self.still_stands(&holder).await?;
         let Some(copies) = self.copies_here(id)? else {
             return Ok(DatabaseOutcome::NoCopy);
         };
+        let ask = AskToSetBack {
+            chat: holder.clone(),
+            path,
+            may_replace,
+            request,
+            initiator: caller.principal_id.as_str().to_owned(),
+        };
+        let _held = self.nothing_starts_in(&chats).await?;
+        self.owner_asks(id, caller).await?;
+        if let Some(answered) = copies.set_back_before(&ask)? {
+            return Ok(answered);
+        }
+        self.still_stands(&holder).await?;
         self.none_works(&chats).await?;
-        copies
-            .set_database_back(AskToSetBack {
-                chat: holder,
-                path,
-                may_replace,
-                initiator: caller.principal_id.as_str().to_owned(),
-            })
-            .await
+        copies.set_database_back(ask).await
     }
 
     pub(in crate::application::service) async fn tell_databases(

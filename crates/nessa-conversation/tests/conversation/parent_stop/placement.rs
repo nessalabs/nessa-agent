@@ -768,6 +768,14 @@ impl WorkingCopies for OneCopy {
         self.set_back.lock().unwrap().push(ask);
         Box::pin(async { Ok(DatabaseOutcome::Done) })
     }
+    fn set_back_before(
+        &self,
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        let done = self.set_back.lock().unwrap();
+        let is_before = done.iter().any(|one| one.request == ask.request);
+        Ok(is_before.then_some(DatabaseOutcome::Done))
+    }
     fn start_of_work(
         &self,
         chat: ConversationId,

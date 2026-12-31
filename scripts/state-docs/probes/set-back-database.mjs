@@ -36,11 +36,9 @@ export const probes = [
   control(
     "Write into the file without a transaction",
     ["NeverHalf"],
-    `  /\\ UNCHANGED <<chat, file, before, told, unsaid, consent>>
-Ends ==`,
-    `  /\\ file' \\in {file, "half"}
-  /\\ UNCHANGED <<chat, before, told, unsaid, consent>>
-Ends ==`,
+    `/\\ UNCHANGED <<chat, file, told, unsaid, lost, sent, landed, twice>>`,
+    `/\\ file' \\in {file, "half"}
+  /\\ UNCHANGED <<chat, told, unsaid, lost, sent, landed, twice>>`,
   ),
   control(
     "Say it is done before that is kept",
@@ -51,13 +49,25 @@ Ends ==`,
   control(
     "Call it set back when it didn't land",
     ["WordOfAFile"],
-    `word' \\in {before, word}`,
-    `word' = <<"set back", word[2]>>`,
+    `word' = before`,
+    `word' = <<"set back", word[2] - 1>>`,
   ),
   control(
     "Put a missing copy over what is there by then",
     ["NothingLostUnasked"],
     `/\\ (file = "none" \\/ agreed)`,
     "",
+  ),
+  control(
+    "Forget which request it was for",
+    ["OnceForEachRequest"],
+    `kept' = Append(kept, by)`,
+    "kept' = kept",
+  ),
+  control(
+    "Answer a request sent again as done when that isn't known",
+    ["DoneIsDone"],
+    `IF word[1] = "set back" /\\ request`,
+    "IF request",
   ),
 ]

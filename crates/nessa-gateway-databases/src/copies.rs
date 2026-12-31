@@ -23,8 +23,8 @@ pub trait CopiesOfChats: Send + Sync {
         &self,
         caller: &Caller,
         chat: &ConversationId,
-        path: String,
-        may_replace: bool,
+        asked: (String, bool),
+        request: String,
     ) -> Result<DatabaseOutcome, ConversationError>;
 }
 
@@ -52,10 +52,10 @@ impl CopiesOfChats for ConversationService {
         &self,
         caller: &Caller,
         chat: &ConversationId,
-        path: String,
-        may_replace: bool,
+        asked: (String, bool),
+        request: String,
     ) -> Result<DatabaseOutcome, ConversationError> {
-        self.set_database_back(chat.clone(), asks(caller), path, may_replace)
+        self.set_database_back(chat.clone(), asks(caller), asked, request)
             .await
     }
 }
