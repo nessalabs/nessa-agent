@@ -3095,10 +3095,67 @@ fn spec_panelask_016_an_answered_question_stays_in_the_chat() {
     assert_eq!(
         chosen,
         [
-            (vec!["sun".to_owned()], None),
+            (vec!["1".to_owned()], None),
             (vec![], Some("a lake".to_owned()))
         ]
     );
+}
+
+#[test]
+fn spec_panelask_016_the_largest_answer_still_fits_a_view() {
+    use nessa_agent_domain::agent_execution::questions::MAX_OPEN_ASK_COST;
+    let field = |at: usize, label: usize| {
+        let value = "\"".repeat(400);
+        Question::new(
+            format!("key {at}"),
+            format!("Which {at}?"),
+            None,
+            AnswerShape::One,
+            vec![AnswerOption::new(value, "\"".repeat(label), None).unwrap()],
+            Some(format!("own {at}")),
+            false,
+        )
+        .unwrap()
+    };
+    let ask = |label| {
+        AgentQuestion::new(
+            "Sixteen things",
+            (0..16).map(|at| field(at, label)).collect(),
+        )
+        .unwrap()
+    };
+    let label = (1..1000)
+        .take_while(|label| ask(*label).carrying_cost() <= MAX_OPEN_ASK_COST)
+        .last()
+        .unwrap();
+    let choices = (0..16)
+        .map(|at| {
+            QuestionChoice::new(
+                format!("key {at}"),
+                vec!["\"".repeat(400)],
+                Some("\u{1}".repeat(1024)),
+            )
+            .unwrap()
+        })
+        .collect();
+    let view = bound_view(shown(vec![
+        event(ExecutionUpdate::QuestionAsked {
+            id: QuestionId::new("7").unwrap(),
+            question: ask(label),
+        }),
+        answered_seven(Some(choices)),
+    ]));
+    let [notice] = notices(&view.messages[0])[..] else {
+        panic!("the answered question stays");
+    };
+    let answered = notice.answered.as_ref().unwrap();
+    assert_eq!(answered.questions.len(), 16);
+    for (at, choice) in answered.choices.iter().enumerate() {
+        assert_eq!(choice.key, at.to_string());
+        assert_eq!(choice.values, ["0"]);
+        assert!(choice.own_words.as_ref().unwrap().ends_with('…'));
+    }
+    assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
 }
 
 #[test]

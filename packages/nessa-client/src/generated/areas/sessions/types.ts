@@ -2437,7 +2437,7 @@ export interface SessionSkippedAsk {
   /** The tool as the review named it. */
   toolName: string
 }
-/** A question of the agent's that a person answered or declined, as it was asked, with what was chosen. */
+/** A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis. */
 export interface SessionAnsweredAsk {
   /** The agent's own framing of why it asked. */
   message: string
