@@ -140,6 +140,20 @@ fn no_published_field_may_be_null_or_unknown() {
 }
 
 #[test]
+fn spec_chatview_042_a_message_keeps_the_address_it_goes_to() {
+    let mut addressed = draft();
+    addressed["message"]["address"] = json!("+16045550142");
+    let Ok(ViewWrite::Show(shown)) = checked(addressed.clone()) else {
+        panic!("the message is shown");
+    };
+    assert!(shown.as_str().contains("+16045550142"));
+    for wrong in [Value::Null, json!(""), json!("1".repeat(121))] {
+        addressed["message"]["address"] = wrong;
+        assert!(checked(addressed.clone()).is_err());
+    }
+}
+
+#[test]
 fn spec_chatview_024_a_message_without_a_button_is_refused() {
     let mut none = draft();
     none.as_object_mut().unwrap().remove("actions");

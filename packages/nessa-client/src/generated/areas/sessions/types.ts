@@ -3018,6 +3018,8 @@ export interface SessionViewAction {
 export interface SessionMessageDraft {
   /** Who it is for. */
   to: string
+  /** The number or address it goes to, when the agent knows it. */
+  address?: string
   /** Its subject, for an email. */
   subject?: string
   /** The message as it will be sent. */

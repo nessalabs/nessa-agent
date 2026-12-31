@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::time::Time;
-use super::told::{Chat, Message, Part, Person};
+use super::told::{Behind, Chat, Message, Part, Person};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub enum Missing {
@@ -32,6 +32,7 @@ pub struct Which {
 pub trait Library: Send + Sync + 'static {
     fn missing(&self) -> Result<Option<Missing>, Refused>;
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused>;
+    fn behind(&self, address: &str) -> Result<Behind, Refused>;
     fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused>;
     fn messages(&self, which: &Which) -> Result<Part<Message>, Refused>;
 }

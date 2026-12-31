@@ -1451,6 +1451,12 @@
       "repeat": "safe",
       "answeredWithin": 30
     },
+    "messages.getPerson": {
+      "errors": ["messages_failed", "messages_not_ready"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
+    },
     "messages.listTalks": {
       "errors": ["messages_failed", "messages_not_ready"],
       "changes": false,

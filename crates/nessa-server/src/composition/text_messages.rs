@@ -6,7 +6,7 @@ use std::{
 use nessa_auth::application::ports::PolicyEvaluator;
 use nessa_auth_adapters::local::SignInStore;
 use nessa_gateway_messages::MessagesArea;
-use nessa_messages::{Chat, Library, Message, Missing, Part, Person, Refused, Which};
+use nessa_messages::{Behind, Chat, Library, Message, Missing, Part, Person, Refused, Which};
 use nessa_messages_apple::OnThisMac;
 use nessa_messages_helper::{helper_beside, ByHelper, LONGEST};
 
@@ -67,6 +67,10 @@ impl Library for NobodysMac {
     }
 
     fn people(&self, _: &str, _: usize) -> Result<(Vec<Person>, bool), Refused> {
+        Err(NONE)
+    }
+
+    fn behind(&self, _: &str) -> Result<Behind, Refused> {
         Err(NONE)
     }
 

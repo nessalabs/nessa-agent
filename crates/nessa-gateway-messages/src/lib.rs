@@ -5,11 +5,12 @@ use std::{path::PathBuf, sync::Arc};
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
     MessagesFindPeople, MessagesFindPeopleError, MessagesGetAccess, MessagesGetAccessError,
-    MessagesList, MessagesListError, MessagesListTalks, MessagesListTalksError,
+    MessagesGetPerson, MessagesGetPersonError, MessagesList, MessagesListError, MessagesListTalks,
+    MessagesListTalksError,
 };
 use nessa_contract_machines::shapes::{
-    MessageEntries, MessagePeople, MessageTalks, MessagesAccess, MessagesFindPeopleParams,
-    MessagesListParams, MessagesListTalksParams,
+    MessageContact, MessageEntries, MessagePeople, MessageTalks, MessagesAccess,
+    MessagesFindPeopleParams, MessagesGetPersonParams, MessagesListParams, MessagesListTalksParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_messages::{Library, Missing, Refused as Why, Time, Which};
@@ -35,6 +36,7 @@ impl MessagesArea {
         Routes::new()
             .on::<MessagesGetAccess, _>(&area)
             .on::<MessagesFindPeople, _>(&area)
+            .on::<MessagesGetPerson, _>(&area)
             .on::<MessagesListTalks, _>(&area)
             .on::<MessagesList, _>(&area)
     }
@@ -106,6 +108,19 @@ impl Handle<MessagesFindPeople> for MessagesArea {
             .read(move |library| library.people(&text, most))
             .await?;
         Ok(told::people(found))
+    }
+}
+
+#[async_trait]
+impl Handle<MessagesGetPerson> for MessagesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: MessagesGetPersonParams,
+    ) -> Result<MessageContact, Refused<MessagesGetPersonError>> {
+        let address = words(params.address)?;
+        let behind = self.read(move |library| library.behind(&address)).await?;
+        Ok(told::contact(behind))
     }
 }
 

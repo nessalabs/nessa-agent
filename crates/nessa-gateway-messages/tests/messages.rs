@@ -1,21 +1,23 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_contract_machines::methods::{
-    MessagesFindPeople, MessagesGetAccess, MessagesList, MessagesListTalks,
+    MessagesFindPeople, MessagesGetAccess, MessagesGetPerson, MessagesList, MessagesListTalks,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_messages::MessagesArea;
 use nessa_messages::{
-    Address, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Reaction,
-    ReactionKind, Refused, Which,
+    Address, Behind, Chat, File, From, Library, Message, Missing, Moment, Part, Person, Picture,
+    PictureKind, Reaction, ReactionKind, Refused, Which,
 };
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
 
 const NUMBER: &str = "+16045550142";
 
 #[derive(Default)]
 struct Pretend {
+    photo: usize,
     missing: Option<Missing>,
     fails: Option<Refused>,
     long: bool,
@@ -77,6 +79,20 @@ impl Library for Pretend {
             last: Some(at(5)),
         };
         Ok((vec![mia], true))
+    }
+
+    fn behind(&self, address: &str) -> Result<Behind, Refused> {
+        self.ready()?;
+        assert_eq!(address, NUMBER);
+        let picture = Picture {
+            kind: PictureKind::Png,
+            bytes: b"cat".repeat(self.photo.max(1)),
+        };
+        let name = self.heavy.map(|letter| letter.to_string().repeat(300));
+        Ok(Behind {
+            names: vec![name.unwrap_or("Mia Chen".to_owned()); self.many()],
+            picture: Some(picture),
+        })
     }
 
     fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
@@ -200,6 +216,8 @@ async fn spec_messages_001_every_other_call_says_what_is_missing() {
     let chats = ask::<MessagesListTalks>(&area, &me(), json!({})).await;
     assert_eq!(chats, missing);
     assert_eq!(ask::<MessagesList>(&area, &me(), json!({})).await, missing);
+    let person = ask::<MessagesGetPerson>(&area, &me(), json!({ "address": NUMBER })).await;
+    assert_eq!(person, missing);
 }
 
 #[tokio::test]
@@ -285,6 +303,52 @@ async fn spec_messages_008_the_heaviest_message_never_hides_the_ones_before_it()
         let files = one["files"].as_array().unwrap().len() as u64;
         assert!(files > 0);
         assert_eq!(one["moreFiles"], 60 - files);
+    }
+}
+
+#[tokio::test]
+async fn spec_messages_018_a_number_is_told_with_its_name_and_picture() {
+    for (long, names) in [(false, 1), (true, 5)] {
+        let (area, _) = area(Pretend {
+            long,
+            ..Pretend::default()
+        });
+        let asked = json!({ "address": format!(" {NUMBER} ") });
+        let person = ask::<MessagesGetPerson>(&area, &me(), asked).await;
+        let picture = json!({ "kind": "png", "data": "Y2F0" });
+        let names = vec!["Mia Chen"; names];
+        assert_eq!(
+            person.unwrap(),
+            json!({ "names": names, "complete": !long, "picture": picture })
+        );
+    }
+    let (blank, library) = area(Pretend::default());
+    let odd = ask::<MessagesGetPerson>(&blank, &me(), json!({ "address": "  " })).await;
+    assert_eq!(odd, refused("invalid_request", None));
+    assert!(library.asked.lock().unwrap().is_empty());
+    let (unread, _) = area(Pretend {
+        fails: Some(Refused::Failed("Contacts".into())),
+        ..Pretend::default()
+    });
+    let person = ask::<MessagesGetPerson>(&unread, &me(), json!({ "address": NUMBER })).await;
+    let failed = refused("messages_failed", Some(json!({ "reason": "Contacts" })));
+    assert_eq!(person, failed);
+}
+
+#[tokio::test]
+async fn spec_messages_018_a_picture_too_large_for_the_answer_never_takes_the_names_with_it() {
+    for (photo, told) in [(13_900, true), (14_000, false), (80_000, false)] {
+        let (area, _) = area(Pretend {
+            photo,
+            heavy: Some('\u{1}'),
+            long: true,
+            ..Pretend::default()
+        });
+        let asked = json!({ "address": NUMBER });
+        let person = ask::<MessagesGetPerson>(&area, &me(), asked).await.unwrap();
+        assert_eq!(person["names"].as_array().unwrap().len(), 5);
+        assert_eq!(person.get("picture").is_some(), told);
+        assert!(person.to_string().len() <= LISTED_ROOM_BYTES);
     }
 }
 

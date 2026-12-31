@@ -1498,7 +1498,7 @@ export const screens = [
       "src/conversation/model/agent-plan.ts",
     ],
   })),
-  ...["written", "answered", "typed"].map((state) => ({
+  ...["written", "answered", "typed", "known", "stranger", "shared"].map((state) => ({
     name: `panel-message-${state}`,
     page: `/tray-preview.html?message=${state === "typed" ? "written" : state}`,
     ready: "[data-view]",
@@ -1515,6 +1515,9 @@ export const screens = [
       "src/conversation/ui/agent-view.",
       "src/conversation/ui/message-edits.ts",
       "src/conversation/model/message-edit.ts",
+      "src/conversation/model/recipient.ts",
+      "src/conversation/ui/use-recipient.tsx",
+      "src/composition/browser.tsx",
     ],
   })),
   ...[

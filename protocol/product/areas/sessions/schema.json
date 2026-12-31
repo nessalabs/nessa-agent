@@ -8491,6 +8491,13 @@
           "x-utf8MaxBytes": 480,
           "description": "Who it is for."
         },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The number or address it goes to, when the agent knows it."
+        },
         "subject": {
           "type": "string",
           "minLength": 1,

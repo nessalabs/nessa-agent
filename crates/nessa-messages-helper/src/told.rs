@@ -1,6 +1,6 @@
 use std::io::{self, Read, Write};
 
-use nessa_messages::{Chat, Library, Message, Missing, Part, Person, Refused, Which};
+use nessa_messages::{Behind, Chat, Library, Message, Missing, Part, Person, Refused, Which};
 use serde::{Deserialize, Serialize};
 
 use super::MOST_ASKED;
@@ -9,6 +9,7 @@ use super::MOST_ASKED;
 pub enum Ask {
     Missing,
     People { words: String, most: usize },
+    Behind { address: String },
     Chats { unread: bool, most: usize },
     Messages(Which),
 }
@@ -17,6 +18,7 @@ pub enum Ask {
 pub enum Answer {
     Missing(Result<Option<Missing>, Refused>),
     People(Result<(Vec<Person>, bool), Refused>),
+    Behind(Result<Behind, Refused>),
     Chats(Result<(Vec<Chat>, bool), Refused>),
     Messages(Result<Part<Message>, Refused>),
 }
@@ -26,6 +28,7 @@ pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io
     let answer = match ask {
         Ask::Missing => Answer::Missing(library.missing()),
         Ask::People { words, most } => Answer::People(library.people(&words, most)),
+        Ask::Behind { address } => Answer::Behind(library.behind(&address)),
         Ask::Chats { unread, most } => Answer::Chats(library.chats(unread, most)),
         Ask::Messages(which) => Answer::Messages(library.messages(&which)),
     };
@@ -36,7 +39,9 @@ pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io
 
 #[cfg(test)]
 mod tests {
-    use nessa_messages::{Address, File, From, Moment, Reaction, ReactionKind, Time};
+    use nessa_messages::{
+        Address, File, From, Moment, Picture, PictureKind, Reaction, ReactionKind, Time,
+    };
 
     use super::*;
 
@@ -92,6 +97,17 @@ mod tests {
             Ok((vec![person], false))
         }
 
+        fn behind(&self, address: &str) -> Result<Behind, Refused> {
+            let picture = Picture {
+                kind: PictureKind::Jpeg,
+                bytes: vec![0, 255],
+            };
+            Ok(Behind {
+                names: vec![address.to_owned()],
+                picture: Some(picture),
+            })
+        }
+
         fn chats(&self, _: bool, _: usize) -> Result<(Vec<Chat>, bool), Refused> {
             Err(Refused::NotReady(Missing::Messages))
         }
@@ -128,6 +144,9 @@ mod tests {
         let (words, most) = ("mia".to_owned(), 3);
         let people = told(&Ask::People { words, most });
         assert_eq!(people, Answer::People(Pretend.people("mia", 3)));
+        let address = "+16045550142".to_owned();
+        let behind = told(&Ask::Behind { address });
+        assert_eq!(behind, Answer::Behind(Pretend.behind("+16045550142")));
         let chats = told(&Ask::Chats { unread: true, most });
         assert_eq!(chats, Answer::Chats(Pretend.chats(true, 3)));
         let messages = told(&Ask::Messages(asked()));

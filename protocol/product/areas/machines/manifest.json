@@ -1061,6 +1061,13 @@
       "lane": "requests",
       "result": "MessagePeople"
     },
+    "messages.getPerson": {
+      "params": "MessagesGetPersonParams",
+      "grant": "messages.manage",
+      "right": "messages.read.everywhere",
+      "lane": "requests",
+      "result": "MessageContact"
+    },
     "messages.listTalks": {
       "params": "MessagesListTalksParams",
       "grant": "messages.manage",

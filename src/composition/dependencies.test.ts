@@ -123,6 +123,18 @@ const chats = {
   third: "00000000-0000-4000-8000-000000000007",
 }
 
+it("asks Contacts once the window is connected (CHATVIEW-042)", async () => {
+  const dependencies = createDependencies()
+  const asked = dependencies.people.ask("+16045550142")
+  const mia = { names: ["Mia Chen"], complete: true }
+  const { client } = answeringClient({
+    "agents.listDetails": () => described as AgentsListDetailsResult,
+    "messages.getPerson": () => mia,
+  })
+  dependencies.session.set(client as unknown as PanelSession)
+  await expect(asked).resolves.toEqual(mia)
+})
+
 describe("the agent every conversation is created on", () => {
   beforeEach(() => {
     vi.resetModules()

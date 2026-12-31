@@ -18,7 +18,6 @@ async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>
     client: {
       messages: {
         getAccess: async () => mac.access,
-        findPeople: async () => ({ items: [], complete: true }),
         listTalks: async () => ({
           items: [{ talkId: "mia", name: "Mia", group: false, people: [], unread: 0 }],
           complete: true,
