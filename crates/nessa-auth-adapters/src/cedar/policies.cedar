@@ -93,6 +93,14 @@ when {
     !(resource has panelMembershipId && principal.membershipId == resource.panelMembershipId)
 };
 
+@id("messages.no_paired_device")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"messages.manage",
+    resource is Nessa::Resource
+)
+when { principal.issuance == "device_pairing" };
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,

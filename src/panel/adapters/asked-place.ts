@@ -4,10 +4,12 @@ import type {
   ScreenClicked,
   ScreenClickKind,
   ScreenEnded,
+  ScreenPicture,
   WindowAnswerScreenParams,
+  WindowAnswerScreenResult,
 } from "@nessa/client/internal"
 
-import type { CarriedPlace, ScreenCard } from "../application/screen-card"
+import type { CarriedPlace, PlaceScreen, ScreenCard } from "../application/screen-card"
 import type { Spot } from "../model/card"
 
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
@@ -45,6 +47,8 @@ function clickTold(end: ClickEnd, found: ClickAnswer["found"]): Answer {
 
 export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
+  open(turn: string): Promise<{ readonly app: string; readonly near: Spot } | null>
+  look(turn: string, near: Spot): Promise<Blob>
   carry(from: string, to: string): Promise<void>
   over(turn: string): Promise<void>
   read(turn: string): Promise<Answer>
@@ -57,7 +61,7 @@ export interface ScreenHost {
 }
 
 export interface ScreenClient {
-  readonly window: { answerScreen(params: Answered): Promise<unknown> }
+  readonly window: { answerScreen(params: Answered): Promise<WindowAnswerScreenResult> }
   on(event: "window.screenAsked", handler: (ask: ScreenAsk) => void): () => void
   on(event: "window.screenEnded", handler: (ended: ScreenEnded) => void): () => void
 }
@@ -67,10 +71,26 @@ export interface ScreenSession {
   subscribe(listener: () => void): () => void
 }
 
-interface Held {
+interface Asked {
   readonly app: string
   readonly near: Spot
   readonly chat: string
+}
+
+interface Held extends Asked {
+  readonly reach: PlaceScreen["reach"]
+  readonly hasPicture: Promise<boolean>
+}
+
+export type KeepPicture = (chat: string, picture: Blob) => Promise<ScreenPicture>
+
+function notPictured(error: unknown): Answer {
+  console.warn("Ask: no picture of the screen", error)
+  if (error === "over") return { outcome: "refused", code: "over" }
+  return {
+    outcome: "refused",
+    code: error === "not-allowed" ? "not_allowed" : "not_pictured",
+  }
 }
 
 export type AskedPlace = ReturnType<typeof askedPlace>
@@ -79,6 +99,7 @@ export function askedPlace(
   session: ScreenSession,
   host: ScreenHost,
   card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver">,
+  keepPicture: KeepPicture,
 ) {
   const turns = new Map<string, Held>()
   let unfollow = () => {}
@@ -115,13 +136,35 @@ export function askedPlace(
     return ended.then((end) => clickTold(end, found)).finally(() => card.clickOver(click))
   }
 
+  function told(turn: string, receipt: Promise<WindowAnswerScreenResult>): void {
+    const held = turns.get(turn)
+    if (!held) return
+    const hasPicture = receipt.then(
+      ({ settled }) => settled || held.hasPicture,
+      () => held.hasPicture,
+    )
+    turns.set(turn, { ...held, hasPicture })
+  }
+
+  async function looked(turn: string, held: Held): Promise<Answer> {
+    const { near, chat } = held
+    turns.set(turn, { ...held, hasPicture: Promise.resolve(false) })
+    const seen = await host.look(turn, near)
+    if (!turns.has(turn)) return { outcome: "refused", code: "over" }
+    return { outcome: "looked", picture: await keepPicture(chat, seen) }
+  }
+
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
     const { kind, text, reading, replace, at, copy, marks, drawing, trips, reply } =
       action
     const held = turns.get(turn)
     if (!held) return { outcome: "refused", code: "over" }
+    if (kind === "look") return looked(turn, held).catch(notPictured)
     if (kind === "show") {
       if (text === undefined) return { outcome: "unsure" }
+      if ((at || marks?.length) && !(await held.hasPicture))
+        return { outcome: "refused", code: "look_first" }
+      if (!turns.has(turn)) return { outcome: "refused", code: "over" }
       const line = {
         text,
         ...(at ? { at } : {}),
@@ -166,7 +209,11 @@ export function askedPlace(
     }
     const asked = client.on("window.screenAsked", ({ commandId, turnId, action }) => {
       void answered(turnId, action)
-        .then((answer) => client.window.answerScreen({ commandId, ...answer }))
+        .then((answer) => {
+          const receipt = client.window.answerScreen({ commandId, ...answer })
+          if (answer.outcome === "looked") told(turnId, receipt)
+          return receipt
+        })
         .catch((error: unknown) =>
           console.warn("Ask: the agent was not told about the field", error),
         )
@@ -184,8 +231,22 @@ export function askedPlace(
   follow()
   const unsubscribe = session.subscribe(follow)
   return {
-    async begin(ask: number, turn: string, held: Held): Promise<void> {
-      turns.set(turn, held)
+    async open(turn: string, chat: string): Promise<PlaceScreen | null> {
+      const held = turns.get(turn)
+      if (held) return { app: held.app, reach: held.reach }
+      const opened = await host.open(turn)
+      if (!opened) return null
+      const { app, near } = opened
+      const reach = "point"
+      turns.set(turn, { app, near, chat, reach, hasPicture: Promise.resolve(false) })
+      return { app, reach }
+    },
+    async begin(
+      ask: number,
+      turn: string,
+      { isPictured, ...asked }: Asked & { readonly isPictured: boolean },
+    ): Promise<void> {
+      turns.set(turn, { ...asked, reach: "all", hasPicture: Promise.resolve(isPictured) })
       await host.begin(ask, turn).catch((error: unknown) => {
         console.warn("Ask: the field of an ask could not be kept", error)
       })
@@ -198,7 +259,9 @@ export function askedPlace(
       await host.carry(from, to).catch((error: unknown) => {
         console.warn("Ask: a turn did not get the field", error)
       })
-      return turns.get(to) === held ? { app: held.app, chat: held.chat } : null
+      if (!turns.has(to)) return null
+      const { app, reach, chat } = held
+      return { screen: { app, reach }, chat }
     },
     over,
     stop() {

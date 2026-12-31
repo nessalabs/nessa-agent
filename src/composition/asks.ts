@@ -10,6 +10,8 @@ import {
   onAsked,
   onCardTold,
   screenBegin,
+  screenOpen,
+  screenLook,
   screenCarry,
   screenOver,
   screenClick,
@@ -32,6 +34,8 @@ const timers = {
   setTimeout: (run: () => void, ms: number) => window.setTimeout(run, ms),
   clearTimeout: (handle: unknown) => window.clearTimeout(handle as number),
 }
+
+const KEEP_PICTURE_MS = 10_000
 
 const source: AskSource = {
   next: nextAsk,
@@ -89,10 +93,11 @@ export function startAsks(
   store: AppStore,
   {
     attachments,
+    conversation,
     digest,
     session,
-  }: Pick<AppDependencies, "attachments" | "digest" | "session">,
-): void {
+  }: Pick<AppDependencies, "attachments" | "conversation" | "digest" | "session">,
+): AskedPlace {
   let takesClicks: Promise<boolean> | null = null
   const waiting = cardAsks(store)
   const replies = cardReplies(store)
@@ -114,6 +119,9 @@ export function startAsks(
     session,
     {
       begin: screenBegin,
+      open: screenOpen,
+      look: async (turn, near) =>
+        new Blob([await screenLook(turn, near)], { type: "image/jpeg" }),
       carry: screenCarry,
       over: screenOver,
       read: screenRead,
@@ -122,6 +130,13 @@ export function startAsks(
       clickEnded: screenClickEnded,
     },
     card,
+    async (chat, bytes) => {
+      const { type: mediaType, size } = bytes
+      const file = { digest: await digest(bytes), mediaType, size }
+      const giveUp = AbortSignal.timeout(KEEP_PICTURE_MS)
+      const kept = await conversation.stageAttachment(chat, file, bytes, giveUp)
+      return { digest: kept.digest, mediaType: "image/jpeg", size: kept.size }
+    },
   )
   const chat = askChat({
     store,
@@ -148,4 +163,5 @@ export function startAsks(
   void onAsked(asked)
     .then(asked)
     .catch((error: unknown) => console.warn("Ask: Nessa Panel does not hear asks", error))
+  return place
 }

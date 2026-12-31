@@ -124,7 +124,7 @@ pub use transcript::{
 pub mod validation;
 pub use artifacts::{
     is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, ArtifactValueError,
-    LeaseWrite, LeaseWriteRefusal, PublishedFile, ShownArtifacts,
+    LeaseWrite, LeaseWriteRefusal, PublishedFile, ShownArtifacts, TurnOffers,
 };
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
 pub use handoffs::{CommittedHandoff, HandoffId, HandoffIntent, HandoffKind, HandoffRecord};

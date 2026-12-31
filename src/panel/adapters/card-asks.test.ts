@@ -57,7 +57,12 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       .getState()
       .conversation.conversations.find((item) => item.serverConversationId === CHAT)
   const pick = () =>
-    asks.answer({ askId: ONE, label: "M", turn: TURN, screen: { app: "Mail" } })
+    asks.answer({
+      askId: ONE,
+      label: "M",
+      turn: TURN,
+      screen: { app: "Mail", reach: "all" },
+    })
   return {
     connect,
     told,
@@ -116,7 +121,7 @@ it("[ONSCREEN-012|test|answers-that-question] sends the choice to the chat that 
       ifAskId: ONE,
       mode: "queued",
       text: "M",
-      screen: { app: "Mail" },
+      screen: { app: "Mail", reach: "all" },
     }),
   ])
   expect(chat()).toBeDefined()

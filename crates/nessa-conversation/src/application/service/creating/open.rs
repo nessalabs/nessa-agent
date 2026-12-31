@@ -186,6 +186,7 @@ impl ConversationService {
                                 }
                             })?;
                             service.bind_shown_artifacts(&id, &manager);
+                            service.bind_screen_offers(&id, &manager);
                             let identity = configured.provider.identity();
                             let work = AgentWork::new(agent.name(), identity.model_id())
                                 .map_err(|_| OpeningFailure {

@@ -284,8 +284,8 @@
             "type": "String",
             "required": false
           },
-          "screenOffered": {
-            "type": "Boolean",
+          "screenReach": {
+            "type": "String",
             "required": false
           },
           "threadAccess": {
@@ -1338,6 +1338,15 @@
         }
       },
       "view.show": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "screen.point": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

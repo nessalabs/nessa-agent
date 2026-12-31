@@ -5,11 +5,13 @@ use nessa_conversation::application::{
     AgentToolRequest, ConversationService, ViewWrite, ViewWriteError,
 };
 use nessa_conversation_core::ConversationId;
+use nessa_github::domain::GithubRepository;
 use nessa_session_view::agent_view::{
     self, FigureFacts, PageHeight, ViewContent, ViewKind, ViewRefusal, FIGURE_TOOL,
-    MAX_FIGURE_LINE_CHARS, MAX_FIGURE_VALUE_CHARS, MAX_PAGE_BYTES, MAX_TIMER_LABEL_CHARS,
-    MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS,
-    MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
+    MAX_FIGURE_LINE_CHARS, MAX_FIGURE_VALUE_CHARS, MAX_PAGE_BYTES, MAX_PULL_NUMBER,
+    MAX_REPOSITORY_CHARS, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
+    MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
+    MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
 };
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
@@ -18,7 +20,7 @@ use tokio::sync::watch;
 
 const NO_BUTTONS: &str =
     "view_action: a message needs actions, or the person has no button to press";
-const KINDS: [ViewKind; 2] = [ViewKind::Message, ViewKind::Page];
+const KINDS: [ViewKind; 3] = [ViewKind::Message, ViewKind::Page, ViewKind::Checks];
 const PAGE_WIDTH: &str = "about 360 pixels";
 
 pub(super) fn is_view_tool(tool: &str) -> bool {
@@ -71,7 +73,7 @@ fn definition() -> Value {
     let kinds = KINDS.map(ViewKind::name);
     json!({
         "name": VIEW_TOOL,
-        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. It always needs actions, since only they draw its buttons. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. It always needs actions, since only they draw its buttons. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. checks: a pull request on GitHub whose checks the person waits for. Name it and leave actions out: the card reads its title and its checks itself, counts them while they run and says how they ended. You are not told when they end, so to do something then, watch them yourself; do not repeat the card's news in words. It settles by itself, so end it only when the person no longer wants it. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -99,6 +101,16 @@ fn definition() -> Value {
                         "height": {"type": "string", "enum": PageHeight::ALL, "description": "short is 160 pixels, medium 260, tall 400."},
                     },
                     "required": ["artifactId", "title", "height"],
+                    "additionalProperties": false,
+                },
+                "checks": {
+                    "type": "object",
+                    "description": "For kind checks.",
+                    "properties": {
+                        "repository": {"type": "string", "minLength": 3, "maxLength": MAX_REPOSITORY_CHARS, "description": "owner/name on github.com."},
+                        "number": {"type": "integer", "minimum": 1, "maximum": MAX_PULL_NUMBER, "description": "The pull request's number."},
+                    },
+                    "required": ["repository", "number"],
                     "additionalProperties": false,
                 },
                 "actions": {
@@ -133,6 +145,12 @@ struct Target {
     if_revision: Option<u32>,
     #[serde(default)]
     end: bool,
+}
+
+fn is_on_github(repository: &str) -> bool {
+    repository
+        .split_once('/')
+        .is_some_and(|(owner, name)| GithubRepository::new(owner, name).is_ok())
 }
 
 fn refused() -> String {
@@ -192,6 +210,13 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
         .is_some_and(|page| page.file.is_some())
     {
         return Err(refused());
+    }
+    if content
+        .checks
+        .as_ref()
+        .is_some_and(|pull| !is_on_github(&pull.repository))
+    {
+        return Err(ViewRefusal::Text.code().to_owned());
     }
     if !KINDS.contains(&content.kind) {
         return Err(ViewRefusal::Kind.code().to_owned());

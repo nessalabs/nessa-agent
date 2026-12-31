@@ -43,8 +43,9 @@ session's, and a chat is Nessa's own word for one, so these are talks.
   missing, and for Full Disk Access the program to let in, so a screen can help.
 - **Only the person whose Mac it is.** Their window, their terminal and the
   plugins they allowed read their messages. Another admin of the same server is
-  refused by Cedar, `messages.their_person_only`. Their paired phone is refused
-  too, until it has a screen for this. A server that signs people in through an
+  refused by Cedar, `messages.their_person_only`. A paired phone is refused
+  too, theirs included, by `messages.no_paired_device`, until it has a screen for
+  this. A server that signs people in through an
   organization belongs to nobody, so it answers that this is no Mac.
 - **A small helper has the access, not Nessa.** macOS hands Full Disk Access on
   to every program an allowed one starts, so an allowed Nessa would let every
@@ -96,9 +97,9 @@ sequenceDiagram
 - **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says. An entry says too when its words end early, or how many more numbers, people or files it has than are here.
 - **MESSAGES-013** [test]: A request that makes no sense is refused before anything is read: a limit outside 1 to 200, empty words, or a day that is none. A `next` nobody gave is refused too.
 
-- **MESSAGES-014** [test]: Of those who ask Nessa, only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server is refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.
+- **MESSAGES-014** [test]: Of those who ask Nessa, only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server and a paired phone are refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.
 
-- **MESSAGES-015** [test]: In the Mac app only the helper reads. It is beside the server also in the copy the Mac app runs from, asks macOS in its own name, answers exactly what reading in the server would, and ends after one question. When it can't be started, breaks or takes longer than a minute, the call failed and says why; it is never told as access that is missing, and the server never reads instead. `messages.getAccess` names the helper as the program to let in. A server without the helper beside it, as in development, reads by itself.
+- **MESSAGES-015** [test]: In the Mac app only the helper reads. It is beside the server also in the copy the Mac app runs from, asks macOS in its own name, answers exactly what reading in the server would, and ends after one question. When it can't be started, breaks or takes longer than 20 seconds, which is less than the call itself may take, the call failed and says why; it is never told as access that is missing, and the server never reads instead. `messages.getAccess` names the helper as the program to let in. A server without the helper beside it, as in development, reads by itself.
 
 What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
 
@@ -111,9 +112,10 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
 - MESSAGES-001, MESSAGES-012 and MESSAGES-013: `spec_messages_*` in
   `crates/nessa-gateway-messages/tests/messages.rs`. The days themselves are in
   `crates/nessa-messages/src/time.rs`.
-- MESSAGES-014: `messages.their_person_only` in Cedar's table of requests,
-  `spec_messages_014_*` in `crates/nessa-server/src/composition/text_messages.rs`,
-  and the story `plugin-reads-messages`, where another admin of a real server is
+- MESSAGES-014: `messages.their_person_only` and `messages.no_paired_device` in
+  Cedar's table of requests, `spec_messages_014_*` in
+  `crates/nessa-server/src/composition/text_messages.rs`, and the story
+  `plugin-reads-messages`, where another admin of a real server is
   refused.
 
 - MESSAGES-015: `spec_messages_015_*` in `crates/nessa-messages-helper` and in

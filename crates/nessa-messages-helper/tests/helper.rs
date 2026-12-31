@@ -6,6 +6,7 @@ use std::{
 use nessa_messages::{Library, Refused, Which};
 use nessa_messages_apple::OnThisMac;
 use nessa_messages_helper::{ByHelper, LONGEST};
+use nessa_product_values::TimeLimit;
 
 #[test]
 fn spec_messages_015_the_helper_answers_as_reading_in_the_server_does() {
@@ -22,6 +23,11 @@ fn spec_messages_015_the_helper_answers_as_reading_in_the_server_does() {
         ..Which::default()
     };
     assert_eq!(helper.messages(&which), itself.messages(&which));
+}
+
+#[test]
+fn spec_messages_015_a_helper_that_never_answers_is_told_before_the_call_is_given_up() {
+    assert!(LONGEST < TimeLimit::Ordinary.of(&serde_json::Value::Null));
 }
 
 fn failure(program: &Path, longest: Duration) -> String {

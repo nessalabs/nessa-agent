@@ -62,8 +62,10 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       digest: async () => DIGEST,
       isPanelOpen: async () => isPanelOpen(),
       place: {
-        begin: async (ask, turn, { app, near }) =>
-          void did.push(`begin ${ask} ${turn} ${app} ${near.x}`),
+        begin: async (ask, turn, { app, near, isPictured }) =>
+          void did.push(
+            `begin ${ask} ${turn} ${app} ${near.x}${isPictured ? " pictured" : ""}`,
+          ),
         over: async (turn) => void did.push(`over ${turn}`),
       },
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
@@ -373,6 +375,12 @@ it("[ONSCREEN-008|test|offered-with-the-message] keeps the field for the message
   expect(did).toEqual([`begin 1 ${turn} Mail 1`])
 })
 
+it("[ONSCREEN-033|test|a-hold-with-its-picture] tells whether the message had a picture to point in", async () => {
+  const { did, opened } = bench(() => ({}))
+  await opened()("what is this", picture(), async () => {}, { app: "Mail" })
+  expect(did[0]).toMatch(/^begin 1 .* Mail 1 pictured$/)
+})
+
 it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was not sent", async () => {
   const { did, opened } = bench(() => ({
     submit: async () => {
@@ -382,4 +390,14 @@ it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was
   await opened()("fix this", null, async () => {}, { app: "Mail" })
   expect(did).toHaveLength(2)
   expect(did[1]).toBe(did[0].replace("begin 1", "over").replace(" Mail 1", ""))
+})
+
+it("[ONSCREEN-008|test|kept-while-uncertain] keeps the field when whether the message was taken is not known", async () => {
+  const { did, opened } = bench(() => ({
+    submit: async () => {
+      throw new Error("no answer")
+    },
+  }))
+  await opened()("fix this", null, async () => {}, { app: "Mail" })
+  expect(did).toHaveLength(1)
 })

@@ -23,6 +23,7 @@ serde_json = "1"
 libc = "0.2"
 
 [dev-dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
 tempfile = "3"
 
 [lints]

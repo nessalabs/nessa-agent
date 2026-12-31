@@ -12,4 +12,4 @@ pub use told::{answer, Answer, Ask};
 
 pub const MOST_ANSWERED: u64 = 64 * 1024 * 1024;
 pub const MOST_ASKED: u64 = 1024 * 1024;
-pub const LONGEST: Duration = Duration::from_secs(60);
+pub const LONGEST: Duration = Duration::from_secs(20);

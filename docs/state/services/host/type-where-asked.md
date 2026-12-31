@@ -18,7 +18,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "33fd1eb7f8c67a830df2d4deb3cba35807887006"
+sourceRevision: "e38feab65b8ee102fec9783e13c5a557d2ec0506"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -77,6 +77,10 @@ stateDiagram-v2
     Typed --> [*]
     Unsure --> [*]
 ```
+
+A message written in Nessa's open panel has no field: its turn may look at the
+screen and [point at it](card-on-the-screen.md#a-picture-to-point-in), and a
+request to read or type in it is refused before it reaches this chart.
 
 ## One reading allows one request
 

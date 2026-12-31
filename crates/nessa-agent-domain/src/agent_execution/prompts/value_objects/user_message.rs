@@ -2,7 +2,7 @@
 
 use super::{
     AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference, ViewPress,
+    PersonWords, ProjectRuleContext, PromptText, TurnOffer, UploadedFileReference, ViewPress,
 };
 use crate::{
     agent_execution::ExecutionError,
@@ -212,6 +212,7 @@ pub struct UserMessage {
     history: Option<Box<CarriedHistory>>,
     artifact: Option<Box<ArtifactAsk>>,
     artifact_shown: Option<Box<ArtifactShown>>,
+    offer: Option<Box<TurnOffer>>,
     press: Option<Box<ViewPress>>,
     person_words: Box<[PersonWords]>,
 }
@@ -312,6 +313,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            offer: None,
             press: None,
             person_words: Box::default(),
         })
@@ -331,6 +333,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            offer: None,
             press: None,
             person_words: Box::default(),
         }
@@ -467,6 +470,15 @@ impl UserMessage {
             ..self
         }
     }
+    /// This message, carrying what the host lets the agent use in this turn,
+    /// asked when the turn is given to the agent.
+    #[must_use]
+    pub fn with_offer(self, offer: Option<TurnOffer>) -> Self {
+        Self {
+            offer: offer.map(Box::new),
+            ..self
+        }
+    }
     /// This message, passing on `words` the person wrote, in the order given,
     /// in place of any it carried. Only an agent's message may be saved with
     /// any: the session refuses another sender's.
@@ -535,6 +547,11 @@ impl UserMessage {
     /// given; `None` until then.
     pub fn artifact_shown(&self) -> Option<&ArtifactShown> {
         self.artifact_shown.as_deref()
+    }
+    /// What the host lets the agent use in this turn only; `None` until the
+    /// turn is given, and for a turn with nothing of its own.
+    pub fn offer(&self) -> Option<&TurnOffer> {
+        self.offer.as_deref()
     }
     /// The text, when the user wrote any.
     pub fn text(&self) -> Option<&PromptText> {

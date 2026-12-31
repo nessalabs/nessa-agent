@@ -305,6 +305,7 @@ pub enum ReleaseCause {
     ConversationClosed,
     ConversationDeleted,
     RevisionSettled,
+    PictureTaken,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

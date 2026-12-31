@@ -354,6 +354,14 @@ fn messages_rows(rows: &mut Vec<Row<Ask>>) {
     for target in [of(another, None), of(another, Some("membership-3"))] {
         rows.push(deny("messages-another-admin", asks(target)));
     }
+    let paired = Actor {
+        issuance: IssuanceCause::DevicePairing,
+        ..actor(Admin, &["messages.manage"])
+    };
+    rows.push(deny(
+        "messages-paired-device",
+        Ask::Actor(paired, "messages.manage", of(Some(MEMBERSHIP), None)),
+    ));
     let everything = [PluginRight::Everything];
     let app = Target {
         owner: another,
