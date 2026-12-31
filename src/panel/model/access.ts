@@ -34,6 +34,7 @@ export type AccessEvent =
       readonly statuses: AccessStatuses
       readonly isChatBusy: boolean
     }
+  | { readonly type: "chat-busy" }
   | { readonly type: "passed" }
   | { readonly type: "asked" }
 
@@ -56,6 +57,8 @@ export function accessAfter(state: AccessState, event: AccessEvent): AccessState
       const asks = missingIn(statuses).some((permission) => !passed.includes(permission))
       return { statuses, passed, isUp: asks && (state.isUp || !isChatBusy) }
     }
+    case "chat-busy":
+      return { ...state, isUp: false }
     case "passed":
       return { ...state, passed: missingIn(state.statuses), isUp: false }
     case "asked":

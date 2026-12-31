@@ -70,6 +70,8 @@ Saurav (2026-12-19):
   Checked by the `spec_permgrant_009_*` tests.
 - **PERMGRANT-010**: A permission that counts only after a relaunch, once dropped onto the list in this run, reads as `after-reopening` until macOS allows it. The host alone keeps this; the pages only read it.
   Checked by `spec_permgrant_010_what_counts_after_reopening_says_so_once_added`.
+- **PERMGRANT-011**: Clearing an entry and waiting on macOS's prompt take time. A request that a newer Allow or a close overtook in that time opens no guide, no prompt and no System Settings.
+  Checked by the `spec_permgrant_011_*` tests.
 
 ## Verification
 

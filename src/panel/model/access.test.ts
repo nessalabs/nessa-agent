@@ -103,6 +103,7 @@ describe("spec PANELACCESS-002: every order of events", () => {
   const events: readonly AccessEvent[] = [
     ...every.map((statuses) => read(statuses)),
     ...every.map((statuses) => read(statuses, true)),
+    { type: "chat-busy" },
     { type: "passed" },
     { type: "asked" },
   ]
@@ -123,6 +124,16 @@ describe("spec PANELACCESS-002: every order of events", () => {
           check: (state) =>
             state.isUp ||
             every.every((statuses) => !accessAfter(state, read(statuses, true)).isUp),
+        },
+        {
+          name: "a list put away by a busy chat stays away while it is busy",
+          check: (state) => {
+            const away = accessAfter(state, { type: "chat-busy" })
+            return (
+              !away.isUp &&
+              every.every((statuses) => !accessAfter(away, read(statuses, true)).isUp)
+            )
+          },
         },
         {
           name: "not now always lets the person chat",

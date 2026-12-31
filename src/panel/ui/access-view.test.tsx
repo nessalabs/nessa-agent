@@ -159,6 +159,10 @@ describe("spec PANELACCESS: the access list in the panel", () => {
     button("Allow Accessibility")
     await act(async () => root?.render(<Panel port={port} isBusy />))
     button("Chat")
+    await act(async () => root?.render(<Panel port={port} />))
+    button("Chat")
+    await act(async () => window.dispatchEvent(new Event("focus")))
+    button("Allow Accessibility")
   })
 
   it("[PANELACCESS-002|test|not-now-and-back] lets the person chat first and come back", async () => {

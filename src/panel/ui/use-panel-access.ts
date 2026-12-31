@@ -38,6 +38,10 @@ export function usePanelAccess(
   const busy = React.useRef(isChatBusy)
   busy.current = isChatBusy
 
+  React.useEffect(() => {
+    if (isChatBusy) dispatch({ type: "chat-busy" })
+  }, [isChatBusy])
+
   const read = React.useCallback(async () => {
     if (!port) return
     const current = ++round.current
