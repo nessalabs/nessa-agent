@@ -113,7 +113,8 @@ The pointer is one more mark here: it shows and leaves for the same reasons. The
 host remembers the spot the card was put beside, so the card does not jump when
 the pointer leaves. The page forgets it for that turn, so a question that follows
 does not bring it back, and it forgets a spot from an older picture too.
-It points from the side the panel is not on. The pointer of a click is left alone, since a click looks at
+It points from the side the panel is not on. The card's page draws it only while the
+card has a spot, since the place the host gave may be from before it left. The pointer of a click is left alone, since a click looks at
 its spot again by itself.
 
 Before it asks what is under a mark, the host asks whether the line of the mark
