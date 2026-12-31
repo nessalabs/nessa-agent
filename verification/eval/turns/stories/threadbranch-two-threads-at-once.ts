@@ -4,8 +4,8 @@ import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { systemProcesses } from "../../src/process.ts"
 import { newChat, preparedMessage } from "../../src/client-steps.ts"
-import { projectOf, repository } from "../chats-with-a-base.ts"
-import { replyText, waitForTurn } from "../turns.ts"
+import { folderSaidBy, projectOf, repository } from "../chats-with-a-base.ts"
+import { isEnded, replyText, waitForTurn } from "../turns.ts"
 
 export default story(
   {
@@ -54,10 +54,6 @@ export default story(
             { do: "end" },
           ],
         })
-        for (const _ of works)
-          await claude.queueTurn({
-            steps: [{ do: "text", chunks: ["cwd=${session.cwd}"] }, { do: "end" }],
-          })
         const text = `start ${works.join(" and ")}`
         await client.chat.send(await preparedMessage(lead, text))
         const { turn } = await waitForTurn(
@@ -70,20 +66,26 @@ export default story(
         )
         const ids = replyText(turn).match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? []
         assert.equal(ids.length, works.length, replyText(turn))
-        return Promise.all(
-          ids.map(async (sessionId) => {
-            const view = await waitFor(
-              () => client.sessions.get({ sessionId }),
-              ({ messages }) => messages[0]?.status === "completed",
-              abort,
-              "the thread to say its folder",
-            )
-            const said = view.messages[0]
-            const place = said && /cwd=(.+)/.exec(replyText(said))?.[1]
-            assert.ok(place, "the thread says its folder")
-            return { sessionId, place }
-          }),
-        )
+        const started: { sessionId: string; place: string }[] = []
+        for (const sessionId of ids) {
+          await waitFor(
+            () => client.sessions.get({ sessionId }),
+            ({ messages }) => isEnded(messages[0]?.status),
+            abort,
+            "the thread to end its first turn",
+          )
+          let asked = 0
+          const place = await waitFor(
+            () =>
+              folderSaidBy(client, claude, sessionId, abort, `where are you? ${++asked}`),
+            (said) => said !== undefined,
+            abort,
+            "the thread to play the turn, and not the lead that its report woke",
+          )
+          assert.ok(place)
+          started.push({ sessionId, place })
+        }
+        return started
       }
 
       const [login, help] = await starts(["Fix the login", "Write the help page"])
