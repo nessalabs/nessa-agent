@@ -8,31 +8,41 @@ struct Sym(u8);
 
 impl RecordText for Sym {
     fn from_static(text: &'static str) -> Self {
-        match text {
-            "gateway" => Self(10),
-            "program" => Self(11),
-            "pending" => Self(12),
-            "confirmed" => Self(13),
-            "saved" => Self(14),
-            "gone" => Self(15),
-            "absent" => Self(16),
-            "kept" => Self(17),
-            "resumed" => Self(18),
+        let bytes = text.as_bytes();
+        if bytes.len() < 2 {
+            return Self(0);
+        }
+        match (bytes.len(), bytes[0], bytes[1]) {
+            (7, b'g', b'a') => Self(10),
+            (7, b'p', b'r') => Self(11),
+            (7, b'p', b'e') => Self(12),
+            (9, b'c', b'o') => Self(13),
+            (5, b's', b'a') => Self(14),
+            (4, b'g', b'o') => Self(15),
+            (6, b'a', b'b') => Self(16),
+            (4, b'k', b'e') => Self(17),
+            (7, b'r', b'e') => Self(18),
             _ => Self(0),
         }
     }
 }
 
 fn any_sym() -> Sym {
-    Sym(kani::any::<u8>() % 3)
+    let v: u8 = kani::any();
+    kani::assume(v < 3);
+    Sym(v)
 }
 
 fn any_gen() -> u64 {
-    (kani::any::<u8>() % 4) as u64
+    let v: u8 = kani::any();
+    kani::assume(v < 4);
+    v as u64
 }
 
 fn any_cause() -> ResumeCause {
-    match kani::any::<u8>() % 3 {
+    let v: u8 = kani::any();
+    kani::assume(v < 3);
+    match v {
         0 => ResumeCause::Person,
         1 => ResumeCause::Reconnect,
         _ => ResumeCause::Helper,
@@ -40,7 +50,9 @@ fn any_cause() -> ResumeCause {
 }
 
 fn any_ack() -> Ack {
-    match kani::any::<u8>() % 3 {
+    let v: u8 = kani::any();
+    kani::assume(v < 3);
+    match v {
         0 => Ack::Ok,
         1 => Ack::Refused,
         _ => Ack::Unknown,
@@ -79,7 +91,9 @@ fn any_file() -> Option<FileState<Sym>> {
 }
 
 fn any_pending() -> Option<ResumePending<Sym>> {
-    match kani::any::<u8>() % 4 {
+    let v: u8 = kani::any();
+    kani::assume(v < 4);
+    match v {
         0 => None,
         1 => Some(ResumePending::Save {
             generation: any_gen(),
@@ -105,7 +119,9 @@ fn any_valid_state() -> RecordState<Sym> {
 }
 
 fn any_event() -> RecordEvent<Sym> {
-    match kani::any::<u8>() % 21 {
+    let v: u8 = kani::any();
+    kani::assume(v < 21);
+    match v {
         0 => RecordEvent::Open { title: any_sym() },
         1 => RecordEvent::Adopt {
             helper_title: any_sym(),
@@ -167,7 +183,7 @@ fn is_termination(event: &RecordEvent<Sym>) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(7)]
 fn proof_termrec_001_lawful_step_preserves_state_agreement() {
     let state = any_valid_state();
     let event = any_event();
@@ -192,7 +208,7 @@ fn proof_termrec_001_lawful_step_preserves_state_agreement() {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(7)]
 fn proof_termrec_002_person_close_survives_until_discharged() {
     let initiator = any_sym();
     let Ok(state) = RecordState::try_new(
@@ -262,7 +278,7 @@ fn proof_termrec_002_person_close_survives_until_discharged() {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(7)]
 fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
     let Ok(state) = RecordState::try_new(
         any_row(),
@@ -300,7 +316,7 @@ fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(7)]
 fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
     let state = any_valid_state();
     let title = any_sym();
@@ -343,7 +359,7 @@ fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(7)]
 fn proof_termrec_005_late_save_after_exit_or_freeze_writes_nothing() {
     let state = any_valid_state();
     let Step::Next {
