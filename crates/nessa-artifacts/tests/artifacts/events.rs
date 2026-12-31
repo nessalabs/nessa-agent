@@ -1,7 +1,7 @@
 use std::sync::{mpsc, Arc};
 
 use nessa_artifacts::{
-    application::{ArtifactRecords, ArtifactStore, EventCursor},
+    application::{ArtifactRecords, ArtifactStore},
     infrastructure::{MemoryBytes, SqlArtifactRecords},
 };
 use nessa_data::{params, SqlError, SqlStore};
@@ -47,21 +47,52 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
     assert_eq!(removals_b.try_recv().unwrap(), created.id);
     assert!(removals_b.try_recv().is_err());
 
-    let pod_c = ArtifactStore::new(Arc::new(SqlArtifactRecords::new(sql.clone())), bytes);
+    let pod_c = ArtifactStore::new(
+        Arc::new(SqlArtifactRecords::new(sql.clone())),
+        bytes.clone(),
+    );
     let changes_c = pod_c.changes();
     let mut removals_c = pod_c.removals();
     assert_eq!(pod_c.poll_remote_events().await.unwrap(), 0);
     assert!(!changes_c.has_changed().unwrap());
     assert!(removals_c.try_recv().is_err());
 
-    records_a
-        .prune_events(2_000 + 2 * 60 * 60 * 1000)
+    let pod_lagging = ArtifactStore::new(
+        Arc::new(SqlArtifactRecords::new(sql.clone())),
+        bytes.clone(),
+    );
+    let mut changes_lag = pod_lagging.changes();
+    let mut reconciliations_lag = pod_lagging.reconciliations();
+
+    let created_before_prune = pod_a
+        .write(b"before-prune".to_vec(), publish(2, "lagged.md"))
         .await
         .unwrap();
-    assert_eq!(
-        records_a.latest_event_cursor().await.unwrap(),
-        EventCursor::default()
-    );
+    pod_a
+        .delete(created_before_prune.id, by("delete-lagged"), 2_500)
+        .await
+        .unwrap();
+
+    records_a
+        .prune_events(2_500 + 2 * 60 * 60 * 1000)
+        .await
+        .unwrap();
+    assert!(records_a.latest_event_cursor().await.unwrap().seq > 0);
+
+    assert_eq!(pod_lagging.poll_remote_events().await.unwrap(), 0);
+    assert!(changes_lag.has_changed().unwrap());
+    assert!(reconciliations_lag.has_changed().unwrap());
+    changes_lag.borrow_and_update();
+    reconciliations_lag.borrow_and_update();
+
+    let after_prune = pod_a
+        .write(b"after-prune".to_vec(), publish(3, "fresh.md"))
+        .await
+        .unwrap();
+    assert_eq!(pod_lagging.poll_remote_events().await.unwrap(), 1);
+    assert!(changes_lag.has_changed().unwrap());
+    assert!(!reconciliations_lag.has_changed().unwrap());
+    assert_eq!(after_prune.version, 1);
 }
 
 #[tokio::test]

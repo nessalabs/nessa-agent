@@ -78,8 +78,28 @@ fn parse_xid(text: &str) -> Result<u64, RecordsError> {
         .map_err(|error| RecordsError::Corrupt(format!("artifact event xid {text:?}: {error}")))
 }
 
+fn watermark(tx: &mut dyn Tx) -> Result<EventCursor, RecordsError> {
+    let row = match tx.dialect() {
+        Dialect::Postgres => tx.query_opt(
+            "SELECT xid::text, seq FROM artifact_event_watermark WHERE id = 1",
+            params![],
+        )?,
+        Dialect::Sqlite => tx.query_opt(
+            "SELECT '0', seq FROM artifact_event_watermark WHERE id = 1",
+            params![],
+        )?,
+    };
+    match row {
+        Some(row) => Ok(EventCursor {
+            xid: parse_xid(&row.get::<String>(0)?)?,
+            seq: row.get(1)?,
+        }),
+        None => Ok(EventCursor::default()),
+    }
+}
+
 pub(super) fn max_cursor(tx: &mut dyn Tx) -> Result<EventCursor, RecordsError> {
-    match tx.dialect() {
+    let visible = match tx.dialect() {
         Dialect::Postgres => {
             let row = tx.query_opt(
                 "SELECT xid::text, seq FROM artifact_events \
@@ -88,11 +108,11 @@ pub(super) fn max_cursor(tx: &mut dyn Tx) -> Result<EventCursor, RecordsError> {
                 params![],
             )?;
             match row {
-                Some(row) => Ok(EventCursor {
+                Some(row) => EventCursor {
                     xid: parse_xid(&row.get::<String>(0)?)?,
                     seq: row.get(1)?,
-                }),
-                None => Ok(EventCursor::default()),
+                },
+                None => EventCursor::default(),
             }
         }
         Dialect::Sqlite => {
@@ -100,12 +120,13 @@ pub(super) fn max_cursor(tx: &mut dyn Tx) -> Result<EventCursor, RecordsError> {
                 "SELECT COALESCE(MAX(seq), 0) FROM artifact_events",
                 params![],
             )?;
-            Ok(EventCursor {
+            EventCursor {
                 xid: 0,
                 seq: row.get(0)?,
-            })
+            }
         }
-    }
+    };
+    Ok(visible.max(watermark(tx)?))
 }
 
 pub(super) fn after(
@@ -114,29 +135,32 @@ pub(super) fn after(
     after: EventCursor,
     limit: usize,
 ) -> Result<RemoteEvents, RecordsError> {
+    let pruned = watermark(tx)?;
+    let lagged = pruned > after;
+    let start = if lagged { pruned } else { after };
     let fetch = limit.saturating_add(1);
     let mut rows = match tx.dialect() {
         Dialect::Postgres => {
-            let xid_text = after.xid.to_string();
+            let xid_text = start.xid.to_string();
             tx.query(
                 "SELECT xid::text, seq, origin, kind, artifact_id FROM artifact_events \
                  WHERE (xid, seq) > (?1::text::xid8, ?2) \
                    AND xid < pg_snapshot_xmin(pg_current_snapshot()) \
                  ORDER BY xid ASC, seq ASC LIMIT ?3",
-                params![xid_text, after.seq, fetch],
+                params![xid_text, start.seq, fetch],
             )?
         }
         Dialect::Sqlite => tx.query(
             "SELECT '0', seq, origin, kind, artifact_id FROM artifact_events \
              WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2",
-            params![after.seq, fetch],
+            params![start.seq, fetch],
         )?,
     };
     let has_more = rows.len() > limit;
     if has_more {
         rows.truncate(limit);
     }
-    let mut last_cursor = after;
+    let mut last_cursor = start;
     let mut events = Vec::new();
     for row in rows {
         let xid = parse_xid(&row.get::<String>(0)?)?;
@@ -173,16 +197,73 @@ pub(super) fn after(
         events,
         last_cursor,
         has_more,
+        lagged,
     })
 }
 
 pub(super) fn prune(tx: &mut dyn Tx, now_ms: u64) -> Result<(), RecordsError> {
     let cutoff = now_ms.saturating_sub(EVENT_RETENTION_MS);
-    tx.execute(
-        "DELETE FROM artifact_events \
-         WHERE created_at_ms < ?1 \
-            OR seq <= COALESCE((SELECT MAX(seq) FROM artifact_events), 0) - ?2",
-        params![cutoff, MAX_RETAINED_EVENTS],
-    )?;
+    match tx.dialect() {
+        Dialect::Postgres => {
+            let pruned = tx.query_opt(
+                "SELECT xid::text, seq FROM artifact_events \
+                 WHERE (created_at_ms < ?1 \
+                    OR seq <= COALESCE((SELECT MAX(seq) FROM artifact_events), 0) - ?2) \
+                   AND xid < pg_snapshot_xmin(pg_current_snapshot()) \
+                 ORDER BY xid DESC, seq DESC LIMIT 1",
+                params![cutoff, MAX_RETAINED_EVENTS],
+            )?;
+            if let Some(row) = pruned {
+                let xid_text: String = row.get(0)?;
+                let seq: u64 = row.get(1)?;
+                tx.execute(
+                    "INSERT INTO artifact_event_watermark(id, xid, seq) \
+                     VALUES(1, ?1::text::xid8, ?2) \
+                     ON CONFLICT(id) DO UPDATE SET \
+                       xid = CASE WHEN (excluded.xid, excluded.seq) > \
+                                       (artifact_event_watermark.xid, artifact_event_watermark.seq) \
+                                  THEN excluded.xid ELSE artifact_event_watermark.xid END, \
+                       seq = CASE WHEN (excluded.xid, excluded.seq) > \
+                                       (artifact_event_watermark.xid, artifact_event_watermark.seq) \
+                                  THEN excluded.seq ELSE artifact_event_watermark.seq END",
+                    params![xid_text, seq],
+                )?;
+                tx.execute(
+                    "DELETE FROM artifact_events \
+                     WHERE (created_at_ms < ?1 \
+                        OR seq <= COALESCE((SELECT MAX(seq) FROM artifact_events), 0) - ?2) \
+                       AND (xid, seq) <= (?3::text::xid8, ?4)",
+                    params![cutoff, MAX_RETAINED_EVENTS, xid_text, seq],
+                )?;
+            }
+        }
+        Dialect::Sqlite => {
+            let pruned: u64 = tx
+                .query_one(
+                    "SELECT COALESCE(MAX(seq), 0) FROM artifact_events \
+                     WHERE created_at_ms < ?1 \
+                        OR seq <= COALESCE((SELECT MAX(seq) FROM artifact_events), 0) - ?2",
+                    params![cutoff, MAX_RETAINED_EVENTS],
+                )?
+                .get(0)?;
+            if pruned > 0 {
+                tx.execute(
+                    "INSERT INTO artifact_event_watermark(id, xid, seq) \
+                     VALUES(1, 0, ?1) \
+                     ON CONFLICT(id) DO UPDATE SET \
+                       seq = CASE WHEN excluded.seq > artifact_event_watermark.seq \
+                                  THEN excluded.seq ELSE artifact_event_watermark.seq END",
+                    params![pruned],
+                )?;
+                tx.execute(
+                    "DELETE FROM artifact_events \
+                     WHERE (created_at_ms < ?1 \
+                        OR seq <= COALESCE((SELECT MAX(seq) FROM artifact_events), 0) - ?2) \
+                       AND seq <= ?3",
+                    params![cutoff, MAX_RETAINED_EVENTS, pruned],
+                )?;
+            }
+        }
+    }
     Ok(())
 }

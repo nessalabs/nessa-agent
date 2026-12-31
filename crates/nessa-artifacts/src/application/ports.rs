@@ -243,6 +243,7 @@ pub struct RemoteEvents {
     pub events: Vec<ArtifactEvent>,
     pub last_cursor: EventCursor,
     pub has_more: bool,
+    pub lagged: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -114,6 +114,10 @@ const TO_EIGHTH: SqlStep = SqlStep {
     artifact_id TEXT,
     created_at_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);
+CREATE TABLE IF NOT EXISTS artifact_event_watermark(
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    xid INTEGER NOT NULL,
+    seq INTEGER NOT NULL);
 PRAGMA user_version = 8;",
     postgres: "CREATE TABLE IF NOT EXISTS artifact_events(
     seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -123,7 +127,11 @@ PRAGMA user_version = 8;",
     created_at_ms bigint NOT NULL,
     xid xid8 NOT NULL DEFAULT pg_current_xact_id());
 CREATE INDEX IF NOT EXISTS artifact_events_by_created_at ON artifact_events(created_at_ms);
-CREATE INDEX IF NOT EXISTS artifact_events_by_xid_seq ON artifact_events(xid, seq);",
+CREATE INDEX IF NOT EXISTS artifact_events_by_xid_seq ON artifact_events(xid, seq);
+CREATE TABLE IF NOT EXISTS artifact_event_watermark(
+    id bigint PRIMARY KEY CHECK(id = 1),
+    xid xid8 NOT NULL,
+    seq bigint NOT NULL);",
 };
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -345,7 +353,11 @@ CREATE TABLE artifact_events(
     kind TEXT NOT NULL CHECK(kind IN ('change', 'removed')),
     artifact_id TEXT,
     created_at_ms INTEGER NOT NULL);
-CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);",
+CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);
+CREATE TABLE artifact_event_watermark(
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    xid INTEGER NOT NULL,
+    seq INTEGER NOT NULL);",
     postgres: "CREATE TABLE scopes(
     scope text PRIMARY KEY,
     gone_at bigint);
@@ -564,7 +576,11 @@ CREATE TABLE artifact_events(
     created_at_ms bigint NOT NULL,
     xid xid8 NOT NULL DEFAULT pg_current_xact_id());
 CREATE INDEX artifact_events_by_created_at ON artifact_events(created_at_ms);
-CREATE INDEX artifact_events_by_xid_seq ON artifact_events(xid, seq);",
+CREATE INDEX artifact_events_by_xid_seq ON artifact_events(xid, seq);
+CREATE TABLE artifact_event_watermark(
+    id bigint PRIMARY KEY CHECK(id = 1),
+    xid xid8 NOT NULL,
+    seq bigint NOT NULL);",
     steps: &[
         TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH, TO_SEVENTH, TO_EIGHTH,
     ],

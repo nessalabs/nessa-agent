@@ -24,6 +24,7 @@ impl RemoteEventCursor {
         records: &dyn ArtifactRecords,
         changes: &watch::Sender<u64>,
         removals: &broadcast::Sender<ArtifactId>,
+        reconciliations: &watch::Sender<u64>,
     ) -> Result<usize, ArtifactStoreError> {
         let mut cursor = self.cursor.lock().await;
         let mut after = match *cursor {
@@ -39,6 +40,15 @@ impl RemoteEventCursor {
             let batch = records.remote_events_after(after, POLL_BATCH_LIMIT).await?;
             after = batch.last_cursor;
             *cursor = Some(after);
+            if batch.lagged {
+                tracing::warn!(
+                    xid = after.xid,
+                    seq = after.seq,
+                    "artifact event cursor lagged behind pruned history; requesting reconciliation"
+                );
+                reconciliations.send_modify(|told| *told = told.wrapping_add(1));
+                changes.send_modify(|told| *told = told.wrapping_add(1));
+            }
             let mut batch_emitted = 0;
             for event in batch.events {
                 batch_emitted += 1;

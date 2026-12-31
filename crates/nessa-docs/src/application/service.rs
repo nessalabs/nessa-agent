@@ -144,7 +144,7 @@ struct TickState {
 }
 
 pub struct LiveDocs {
-    ports: DocPorts,
+    pub(super) ports: DocPorts,
     runtime: RoomRuntime,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
     made: broadcast::Sender<DocId>,
@@ -231,7 +231,7 @@ impl LiveDocs {
         self.made.subscribe()
     }
 
-    fn slots(&self) -> MutexGuard<'_, HashMap<DocId, Arc<Slot>>> {
+    pub(super) fn slots(&self) -> MutexGuard<'_, HashMap<DocId, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

@@ -7,7 +7,9 @@ use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_docs::{
     application::{keep_cell_leases, keep_tended, CellWorker, DocCheckpoints, DocPorts, LiveDocs},
     domain::WorkerId,
-    infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, YrsMerge},
+    infrastructure::{
+        follow_removals_with_reconcile, ArtifactVersions, OsDraws, SqlDocLog, YrsMerge,
+    },
 };
 use nessa_gateway_cloud::live_docs::ArtifactAccess;
 use nessa_gateway_host::env::CellWorkerSettings;
@@ -77,7 +79,11 @@ pub(super) fn open(
         .spawn("live_docs", Box::pin(keep_tended(docs.clone())));
     leader.scheduler().spawn(
         "live_docs_removals",
-        Box::pin(follow_removals(docs.clone(), store.removals())),
+        Box::pin(follow_removals_with_reconcile(
+            docs.clone(),
+            store.removals(),
+            store.reconciliations(),
+        )),
     );
     Some(docs)
 }

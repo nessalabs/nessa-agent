@@ -242,6 +242,7 @@ pub struct ArtifactStore {
     sweep_grace: Option<Duration>,
     removals: broadcast::Sender<ArtifactId>,
     changes: watch::Sender<u64>,
+    reconciliations: watch::Sender<u64>,
     remote_cursor: RemoteEventCursor,
 }
 
@@ -255,6 +256,7 @@ impl ArtifactStore {
             sweep_grace: None,
             removals: broadcast::Sender::new(REMOVALS_WAITING),
             changes: watch::Sender::new(0),
+            reconciliations: watch::Sender::new(0),
             remote_cursor: RemoteEventCursor::new(initial),
         }
     }
@@ -283,9 +285,18 @@ impl ArtifactStore {
         self.removals.subscribe()
     }
 
+    pub fn reconciliations(&self) -> watch::Receiver<u64> {
+        self.reconciliations.subscribe()
+    }
+
     pub async fn poll_remote_events(&self) -> Result<usize, ArtifactStoreError> {
         self.remote_cursor
-            .poll(&*self.records, &self.changes, &self.removals)
+            .poll(
+                &*self.records,
+                &self.changes,
+                &self.removals,
+                &self.reconciliations,
+            )
             .await
     }
 
