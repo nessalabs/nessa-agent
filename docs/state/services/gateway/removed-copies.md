@@ -65,6 +65,10 @@ and can be removed from there.
 Moving the folder and telling Git where it is are two steps, and only the first one decides
 where the worktree is. Until Git knows it is home, what was saved stays.
 
+When Nessa stopped before it wrote down that the worktree was saved, what it had built to compare
+and what it had saved so far go first, and the worktree moves home after that. So a worktree that
+is home without a removed record has nothing left to clear.
+
 After a stop Nessa looks at the records and the place again: within 30 seconds after it starts,
 and before anything else is done with that worktree.
 

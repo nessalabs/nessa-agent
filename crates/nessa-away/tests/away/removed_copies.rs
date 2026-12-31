@@ -491,6 +491,29 @@ async fn spec_wtlist_004_nessa_stopped_while_the_folder_went_or_came() {
 }
 
 #[tokio::test]
+async fn spec_wtlist_004_what_was_made_to_compare_goes_before_it_is_home() {
+    let kept = Kept::with(edits).await;
+    let (project, aside) = (&kept.world.project, kept.aside());
+    let tried = kept.root.join("trying").join(CHAT);
+    let notes = kept.notes.0.lock().unwrap().len();
+    kept.moves(&kept.folder, &aside).await;
+    git(project, &["update-ref", REF, "HEAD"]);
+    std::fs::create_dir_all(tried.join("half")).unwrap();
+    let in_the_way = project.join(".git").join(format!("{REF}.lock"));
+    std::fs::write(&in_the_way, "").unwrap();
+    for _ in 0..2 {
+        kept.own.look().await;
+        assert!(aside.exists() && !kept.folder.exists() && !tried.exists());
+        assert_eq!(kept.stands().await, [CopyStands::Kept]);
+    }
+    std::fs::remove_file(&in_the_way).unwrap();
+    kept.own.look().await;
+    assert!(!aside.exists() && kept.folder.exists());
+    assert_eq!(git(project, &["for-each-ref", "refs/nessa"]), "");
+    assert_eq!(kept.notes.0.lock().unwrap().len(), notes);
+}
+
+#[tokio::test]
 async fn spec_wtlist_004_someone_elses_folder_in_its_place() {
     let kept = Kept::with(edits).await;
     kept.moves(&kept.folder, &kept.aside()).await;

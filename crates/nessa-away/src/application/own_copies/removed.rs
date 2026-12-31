@@ -343,8 +343,11 @@ impl OwnCopies {
                 tracing::warn!(chat, "a kept copy waits, since its place is taken");
                 return Ok(());
             }
-            trees.move_folder(&aside, &copy.folder).await?;
             trees.clear(&copy.project, &self.tried(chat)).await?;
+            if removed.is_none() {
+                self.drops_saved(chat, &copy.project).await?;
+            }
+            trees.move_folder(&aside, &copy.folder).await?;
         } else if !trees.is_there(&copy.folder).await? {
             let Some(removed) = removed else {
                 return Ok(());
@@ -359,14 +362,12 @@ impl OwnCopies {
             tracing::warn!(%error, chat, "git does not know yet where a kept copy is");
             return Ok(());
         }
-        let had_one = removed.is_some();
-        if let Some(removed) = removed {
-            self.note_it_went_back(removed)?;
-        }
-        match was_aside || had_one {
-            true => self.forget_removed(chat, &copy.project).await,
-            false => Ok(()),
-        }
+        let Some(removed) = removed else {
+            return Ok(());
+        };
+        self.note_it_went_back(removed)?;
+        self.drops_saved(chat, &copy.project).await?;
+        self.records.remove_removed(chat)
     }
 
     fn note_it_went_back(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
@@ -394,11 +395,11 @@ impl OwnCopies {
         self.finish_clearing(&mut removed).await
     }
 
-    async fn forget_removed(&self, chat: &str, project: &Path) -> Result<(), AwayError> {
-        if self.worktrees.is_there(project).await? {
-            self.worktrees.drop_saved(project, chat).await?;
+    async fn drops_saved(&self, chat: &str, project: &Path) -> Result<(), AwayError> {
+        match self.worktrees.is_there(project).await? {
+            true => self.worktrees.drop_saved(project, chat).await,
+            false => Ok(()),
         }
-        self.records.remove_removed(chat)
     }
 
     async fn finish_clearing(&self, removed: &mut RemovedCopy) -> Result<(), AwayError> {
