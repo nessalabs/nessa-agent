@@ -5,13 +5,13 @@ use nessa_conversation::application::{
     AgentToolRequest, ConversationService, ViewWrite, ViewWriteError,
 };
 use nessa_conversation_core::ConversationId;
+use nessa_github::domain::GithubRepository;
 use nessa_session_view::agent_view::{
     self, PageHeight, ViewContent, ViewKind, ViewRefusal, MAX_PAGE_BYTES, MAX_PULL_NUMBER,
-    MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS, MAX_VIEW_ANSWER_CHARS,
-    MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS, MAX_VIEW_TEXT_CHARS,
-    TIMER_TOOL, VIEW_TOOL,
+    MAX_REPOSITORY_CHARS, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
+    MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
+    MAX_VIEW_TEXT_CHARS, TIMER_TOOL, VIEW_TOOL,
 };
-use nessa_types::github_repository::GITHUB_REPOSITORY_PATTERN;
 use nessa_types::view_action::VIEW_ACTION_ID_PATTERN;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -85,7 +85,7 @@ fn definition() -> Value {
                     "type": "object",
                     "description": "For kind checks.",
                     "properties": {
-                        "repository": {"type": "string", "pattern": GITHUB_REPOSITORY_PATTERN, "description": "owner/name on github.com."},
+                        "repository": {"type": "string", "minLength": 3, "maxLength": MAX_REPOSITORY_CHARS, "description": "owner/name on github.com."},
                         "number": {"type": "integer", "minimum": 1, "maximum": MAX_PULL_NUMBER, "description": "The pull request's number."},
                     },
                     "required": ["repository", "number"],
@@ -125,6 +125,12 @@ struct Target {
     end: bool,
 }
 
+fn is_on_github(repository: &str) -> bool {
+    repository
+        .split_once('/')
+        .is_some_and(|(owner, name)| GithubRepository::new(owner, name).is_ok())
+}
+
 pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     let refused = || "invalid_request".to_owned();
     let Value::Object(mut fields) = arguments else {
@@ -156,6 +162,13 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
         .is_some_and(|page| page.file.is_some())
     {
         return Err(refused());
+    }
+    if content
+        .checks
+        .as_ref()
+        .is_some_and(|pull| !is_on_github(&pull.repository))
+    {
+        return Err(ViewRefusal::Text.code().to_owned());
     }
     if !KINDS.contains(&content.kind) {
         return Err(ViewRefusal::Kind.code().to_owned());

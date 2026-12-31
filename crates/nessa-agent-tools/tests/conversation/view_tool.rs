@@ -178,20 +178,21 @@ fn spec_chatview_032_an_agent_only_names_the_pull_request() {
             Some("invalid_request")
         );
     }
+    for repository in [
+        "nessalabs",
+        "nessalabs/..",
+        "nessalabs/a/b",
+        "-a/b",
+        "a/b?c",
+    ] {
+        let unknown = json!({"repository": repository, "number": 12});
+        assert_eq!(
+            checked(ask(&unknown)).err().as_deref(),
+            Some("view_text"),
+            "{repository}"
+        );
+    }
     let mut with_button = ask(&pull);
     with_button["actions"] = json!([{"id": "merge", "label": "Merge", "answer": "Merge it."}]);
     assert_eq!(checked(with_button).err().as_deref(), Some("view_action"));
-}
-
-#[test]
-fn spec_chatview_032_the_tool_and_the_wire_name_a_repository_alike() {
-    let wire: Value = serde_json::from_str(include_str!(
-        "../../../../protocol/product/areas/sessions/schema.json"
-    ))
-    .unwrap();
-    let named = |at: &Value| at["properties"]["repository"]["pattern"].clone();
-    assert_eq!(
-        named(&wire["$defs"]["SessionPullAsk"]),
-        named(&definition()["inputSchema"]["properties"]["checks"])
-    );
 }

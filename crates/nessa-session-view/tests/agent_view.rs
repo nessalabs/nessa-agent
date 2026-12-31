@@ -184,10 +184,8 @@ fn spec_chatview_032_a_pull_request_is_a_repository_and_a_number() {
     let again = checked(serde_json::to_value(&read).unwrap()).unwrap();
     assert_eq!(read, again);
     for (repository, number) in [
-        ("nessalabs", 1),
-        ("nessalabs/..", 1),
-        ("nessalabs/a/b", 1),
-        ("-a/b", 1),
+        (" ", 1),
+        (&"a".repeat(MAX_REPOSITORY_CHARS + 1), 1),
         ("a/b", 0),
         ("a/b", MAX_PULL_NUMBER + 1),
     ] {

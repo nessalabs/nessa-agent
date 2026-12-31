@@ -1,4 +1,3 @@
-use nessa_types::github_repository::is_github_repository;
 use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -17,6 +16,7 @@ pub const MAX_TIMER_LABEL_CHARS: usize = 60;
 pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
 pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
+pub const MAX_REPOSITORY_CHARS: usize = 140;
 pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
@@ -331,9 +331,11 @@ fn page_ask(page: PageAsk) -> Option<PageAsk> {
 }
 
 fn pull_ask(pull: PullAsk) -> Option<PullAsk> {
-    let (owner, name) = pull.repository.split_once('/')?;
-    (is_github_repository(owner, name) && (1..=MAX_PULL_NUMBER).contains(&pull.number))
-        .then_some(pull)
+    (1..=MAX_PULL_NUMBER).contains(&pull.number).then_some(())?;
+    Some(PullAsk {
+        repository: line(&pull.repository, MAX_REPOSITORY_CHARS)?,
+        ..pull
+    })
 }
 
 pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {

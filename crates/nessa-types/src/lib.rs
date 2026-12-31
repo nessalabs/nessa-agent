@@ -32,9 +32,6 @@ pub mod http_origin;
 /// What Nessa knows about each coding agent, as plain data.
 pub mod agents;
 
-/// Which owner and name can be a repository on GitHub.
-pub mod github_repository;
-
 /// How a button on a small view in a chat is named.
 pub mod view_action;
 
