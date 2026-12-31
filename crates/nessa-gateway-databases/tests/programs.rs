@@ -4,14 +4,19 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nessa_databases_talk::{Answer, Found, Question, Refusal, MAX_QUESTION_BYTES};
-use nessa_gateway_databases::infrastructure::ProgramReader;
-use nessa_gateway_databases::reading::{NoAnswer, Reader};
+use nessa_databases_talk::{Answer, Found, Question, MAX_QUESTION_BYTES};
+use nessa_gateway_databases::infrastructure::LIMITS;
+use nessa_gateway_readers::infrastructure::{Limits, ProgramReader};
+use nessa_gateway_readers::{NoAnswer, Reader};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 fn shell(script: &str) -> ProgramReader {
-    ProgramReader::new("/bin/sh".into(), vec!["-c".into(), script.into()])
+    shell_within(LIMITS, script)
+}
+
+fn shell_within(limits: Limits, script: &str) -> ProgramReader {
+    ProgramReader::new("/bin/sh".into(), vec!["-c".into(), script.into()], limits)
 }
 
 fn question() -> Question {
@@ -53,16 +58,16 @@ async fn spec_database_004_crash_flood_and_nonsense() {
     ] {
         assert_eq!(told(shell(script)).await, Err(NoAnswer::Broken), "{script}");
     }
-    let nowhere = ProgramReader::new("/nowhere/nessa".into(), Vec::new());
+    let nowhere = ProgramReader::new("/nowhere/nessa".into(), Vec::new(), LIMITS);
     assert_eq!(told(nowhere).await, Err(NoAnswer::Broken));
 }
 
-fn endless(folder: &Path) -> ProgramReader {
+fn endless(limits: Limits, folder: &Path) -> ProgramReader {
     let started = folder.join("started").display().to_string();
     let after = folder.join("after").display().to_string();
-    shell(&format!(
-        "trap '' TERM; (sleep 3; touch {after}) & touch {started}; wait; sleep 60"
-    ))
+    let script =
+        format!("trap '' TERM; (sleep 3; touch {after}) & touch {started}; wait; sleep 60");
+    shell_within(limits, &script)
 }
 
 async fn is_there(file: &Path) {
@@ -79,13 +84,20 @@ async fn is_there(file: &Path) {
 #[tokio::test]
 async fn spec_database_004_late_and_stopped_programs_are_gone() {
     let folder = tempfile::tempdir().expect("folder");
-    let late = endless(folder.path()).within(Duration::from_millis(500));
+    let late = endless(
+        Limits {
+            most: Duration::from_millis(500),
+            ..LIMITS
+        },
+        folder.path(),
+    );
     assert_eq!(told(late).await, Err(NoAnswer::Late));
 
     let stopped = tempfile::tempdir().expect("folder");
     let (stop, stops) = watch::channel(false);
-    let reader = endless(stopped.path());
-    let reads = tokio::spawn(async move { reader.read(&question(), stops).await });
+    let reader = endless(LIMITS, stopped.path());
+    let reads: tokio::task::JoinHandle<Result<Answer, _>> =
+        tokio::spawn(async move { reader.read(&question(), stops).await });
     is_there(&stopped.path().join("started")).await;
     stop.send_replace(true);
     let ended = timeout(Duration::from_secs(5), reads).await;
@@ -95,9 +107,10 @@ async fn spec_database_004_late_and_stopped_programs_are_gone() {
     );
 
     let left = tempfile::tempdir().expect("folder");
-    let reader = Arc::new(endless(left.path()));
+    let reader = Arc::new(endless(LIMITS, left.path()));
     let (_going, stop) = watch::channel(false);
-    let reads = tokio::spawn(async move { reader.read(&question(), stop).await });
+    let reads: tokio::task::JoinHandle<Result<Answer, _>> =
+        tokio::spawn(async move { reader.read(&question(), stop).await });
     is_there(&left.path().join("started")).await;
     reads.abort();
 
@@ -113,7 +126,6 @@ async fn a_question_too_large_to_hand_over_is_not_asked() {
     let question = Question::Find {
         folder: "x".repeat(MAX_QUESTION_BYTES),
     };
-    let told = shell("exit 1").read(&question, stop).await;
-    let refusal = Refusal::NotUnderstood;
-    assert_eq!(told, Ok(Answer::Refused { refusal }));
+    let told: Result<Answer, _> = shell("exit 1").read(&question, stop).await;
+    assert_eq!(told, Err(NoAnswer::TooLongAQuestion));
 }

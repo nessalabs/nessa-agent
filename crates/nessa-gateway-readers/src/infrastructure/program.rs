@@ -5,44 +5,42 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_databases_talk::{
-    Answer, Question, Refusal, MAX_ANSWER_BYTES, MAX_QUESTION_BYTES, MOST_FOR_THE_PROGRAM,
-    PROGRAM_WORD, QUESTION_VARIABLE,
-};
+use serde::{de::DeserializeOwned, Serialize};
 use shepherd::{
     BackgroundTask, BackgroundTaskCause, BackgroundTaskOptions, EnvPolicy, GracePeriod,
     OutputStream, ProcessSpec, ProcessSupervisor, SupervisorBuilder, SystemClock, TerminateOptions,
 };
 
-use crate::reading::{NoAnswer, Reader, Stop};
+use crate::{NoAnswer, Reader, Stop};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub question_variable: &'static str,
+    pub question_bytes: usize,
+    pub answer_bytes: usize,
+    pub most: Duration,
+}
 
 pub struct ProgramReader {
     supervisor: ProcessSupervisor,
     program: PathBuf,
     arguments: Vec<OsString>,
-    most: Duration,
+    limits: Limits,
 }
 
 impl ProgramReader {
-    pub fn new(program: PathBuf, arguments: Vec<OsString>) -> Self {
+    pub fn new(program: PathBuf, arguments: Vec<OsString>, limits: Limits) -> Self {
         Self {
             supervisor: SupervisorBuilder::new().build(),
             program,
             arguments,
-            most: MOST_FOR_THE_PROGRAM,
+            limits,
         }
     }
 
-    pub fn of_this_program() -> std::io::Result<Self> {
-        Ok(Self::new(
-            std::env::current_exe()?,
-            vec![PROGRAM_WORD.into()],
-        ))
-    }
-
-    #[must_use]
-    pub fn within(self, most: Duration) -> Self {
-        Self { most, ..self }
+    pub fn of_this_program(word: &str, limits: Limits) -> std::io::Result<Self> {
+        let program = std::env::current_exe()?;
+        Ok(Self::new(program, vec![word.into()], limits))
     }
 }
 
@@ -61,24 +59,27 @@ impl Drop for EndsWithItsQuestion {
 }
 
 #[async_trait]
-impl Reader for ProgramReader {
+impl<Question, Answer> Reader<Question, Answer> for ProgramReader
+where
+    Question: Serialize + Sync,
+    Answer: DeserializeOwned,
+{
     async fn read(&self, question: &Question, mut stop: Stop) -> Result<Answer, NoAnswer> {
         if *stop.borrow() {
             return Err(NoAnswer::Stopped);
         }
         let question = serde_json::to_string(question).map_err(|_| NoAnswer::Broken)?;
-        if question.len() > MAX_QUESTION_BYTES {
-            let refusal = Refusal::NotUnderstood;
-            return Ok(Answer::Refused { refusal });
+        if question.len() > self.limits.question_bytes {
+            return Err(NoAnswer::TooLongAQuestion);
         }
-        let environment = vec![(QUESTION_VARIABLE.into(), question.into())];
+        let environment = vec![(self.limits.question_variable.into(), question.into())];
         let spec = ProcessSpec::new(&self.program)
             .args(&self.arguments)
             .cwd("/")
             .env(EnvPolicy::Clear(environment));
         let options = BackgroundTaskOptions {
-            timeout: self.most,
-            output_bytes: NonZeroUsize::new(MAX_ANSWER_BYTES).expect("an answer has a size"),
+            timeout: self.limits.most,
+            output_bytes: NonZeroUsize::new(self.limits.answer_bytes).ok_or(NoAnswer::Broken)?,
             termination: TerminateOptions {
                 grace: GracePeriod::new(Duration::ZERO),
                 force_timeout: Some(Duration::from_secs(1)),

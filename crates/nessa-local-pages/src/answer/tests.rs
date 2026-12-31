@@ -35,7 +35,7 @@ fn the_parts_of_a_body_make_the_whole_of_it() {
     for length in lengths {
         let page = page(HeaderMap::new(), length).unwrap();
         let body = page.body.clone();
-        let parts = page.into_parts(&[]);
+        let parts = page.into_parts(&[], &[]);
         assert_eq!(parts.size(), length);
         assert_eq!(put_together(&parts), body);
     }
@@ -45,7 +45,7 @@ fn the_parts_of_a_body_make_the_whole_of_it() {
 fn a_part_starts_only_where_the_one_before_it_ends() {
     let parts = page(HeaderMap::new(), 3 * LONGEST_PART)
         .unwrap()
-        .into_parts(&[]);
+        .into_parts(&[], &[]);
     let starts: Vec<_> = parts.later().collect();
     assert_eq!(starts, [LONGEST_PART, 2 * LONGEST_PART]);
     for start in [0, 1, LONGEST_PART + 1, 3 * LONGEST_PART, usize::MAX] {
@@ -63,8 +63,9 @@ fn every_answer_fits_one_frame() {
     for headers in [HeaderMap::new(), headers] {
         let page = page(headers, LONGEST_BODY).unwrap();
         let headers = page.told_headers();
-        let parts = page.into_parts(&headers);
-        assert!(parts.first().len() > 16 * 1024);
+        let left_out: Vec<_> = (0..64).map(|_| "n".repeat(256)).collect();
+        let parts = page.into_parts(&headers, &left_out);
+        assert!(!parts.first().is_empty());
         let answer = LocalPagesRequestResult {
             status: 200,
             headers,
@@ -72,6 +73,7 @@ fn every_answer_fits_one_frame() {
             truncated: false,
             body: STANDARD.encode(parts.first()),
             answer_id: Some(uuid::Uuid::new_v4().to_string()),
+            left_out,
         };
         let answer = serde_json::to_value(answer).unwrap();
         let frame =

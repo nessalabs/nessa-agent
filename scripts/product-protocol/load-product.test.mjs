@@ -86,6 +86,7 @@ test("loads sharded repository protocol", () => {
     "desk",
     "services",
     "databases",
+    "apis",
   ])
   const loaded = loadProductProtocol()
   assert.equal(loaded.manifest.handshakeMethod, "connection.authenticate")

@@ -358,6 +358,28 @@
   outline-offset: 4px;
 }
 
+.phone-touch:focus-visible .phone-fold[data-bent="spread"] .fold-face[data-part="left"] {
+  clip-path: inset(-8px 0 -8px -8px);
+}
+
+.phone-touch:focus-visible .phone-fold[data-bent="spread"] .fold-face[data-part="right"] {
+  clip-path: inset(-8px -8px -8px 0);
+}
+
+.phone-touch[data-pointing],
+.phone-touch[data-pointing] .fold-face {
+  cursor: crosshair;
+}
+
+.phone-pointed {
+  position: absolute;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px rgb(70 74 84),
+    0 0 0 3.5px rgb(255 255 255 / 80%);
+  pointer-events: none;
+}
+
 .phone-finger {
   position: absolute;
   width: 38px;

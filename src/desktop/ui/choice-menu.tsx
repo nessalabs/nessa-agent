@@ -16,6 +16,7 @@ export type ChoiceOption<T extends string> = {
   label: string
   disabled?: boolean
   section?: string
+  face?: ReactNode
 }
 
 const chevron = (
@@ -82,7 +83,9 @@ export function ChoiceMenu<T extends string>({
           data-choice-trigger=""
           data-choice={value ?? ""}
         >
-          <span className="choice-menu-value">{current?.label ?? placeholder}</span>
+          <span className="choice-menu-value">
+            {current?.face ?? current?.label ?? placeholder}
+          </span>
           {chevron}
         </Button>
       </DropdownMenuTrigger>
@@ -109,7 +112,7 @@ export function ChoiceMenu<T extends string>({
                   data-value={option.id}
                   disabled={option.disabled === true}
                 >
-                  {option.label}
+                  {option.face ?? option.label}
                 </MenuRadioItem>
               </Fragment>
             )

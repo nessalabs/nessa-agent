@@ -8,6 +8,7 @@ import type { AreaMethods as CloudMethods } from "./areas/cloud/methods.js"
 import type { AreaMethods as DeskMethods } from "./areas/desk/methods.js"
 import type { AreaMethods as ServicesMethods } from "./areas/services/methods.js"
 import type { AreaMethods as DatabasesMethods } from "./areas/databases/methods.js"
+import type { AreaMethods as ApisMethods } from "./areas/apis/methods.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
 export interface ProductMethods
@@ -19,6 +20,7 @@ export interface ProductMethods
     CloudMethods,
     DeskMethods,
     ServicesMethods,
-    DatabasesMethods {}
+    DatabasesMethods,
+    ApisMethods {}
 
 export { sharedRefusals, type SharedRefusal } from "./areas/shared/methods.js"
