@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { panelPullPlace } from "./pull-place"
 
-it("keeps a card's place while the panel connects again (CHATVIEW-031)", async () => {
+it("keeps a card's place while the panel connects again (CHATVIEW-034)", async () => {
   type Client = NonNullable<ReturnType<Parameters<typeof panelPullPlace>[0]>>
   const on = (gatewayId: string) => ({ productSession: { gatewayId } }) as Client
   let client: Client | null = null

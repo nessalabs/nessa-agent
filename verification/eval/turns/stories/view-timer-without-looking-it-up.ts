@@ -4,9 +4,13 @@ import { gateway, realCli, story, waitFor } from "../../src/index.ts"
 import { isTurn, toolResults, withScriptedModel } from "../real-claude.ts"
 
 const PROMPT = "set a timer for 1 hour"
-const FROM_THE_START = ["ask_owner", "show_view", "set_timer", "show_card"].map(
-  (tool) => `mcp__nessa-agents__${tool}`,
-)
+const FROM_THE_START = [
+  "ask_owner",
+  "show_view",
+  "set_timer",
+  "show_number",
+  "show_card",
+].map((tool) => `mcp__nessa-agents__${tool}`)
 
 export default story(
   {

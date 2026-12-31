@@ -116,7 +116,7 @@ const show = (...views: readonly AgentView[]) =>
     ),
   )
 
-it("reads while it is on screen in a window that shows (CHATVIEW-031)", async () => {
+it("reads while it is on screen in a window that shows (CHATVIEW-034)", async () => {
   await show()
   await pass(pullFreshMs.settled)
   expect(read).not.toHaveBeenCalled()
@@ -145,7 +145,7 @@ const ended = (status: "pass" | "fail"): PullRead => ({
 })
 const passed = ended("pass")
 
-it("tells an ending only on the card that saw it (CHATVIEW-033)", async () => {
+it("tells an ending only on the card that saw it (CHATVIEW-036)", async () => {
   const heard = () =>
     [...host.querySelectorAll("[role=status]")].map(({ textContent }) => textContent)
   const news = "Fix the export menu: All 2 checks passed"
@@ -171,7 +171,7 @@ it("tells an ending only on the card that saw it (CHATVIEW-033)", async () => {
   expect(heard()).toEqual(["", ""])
 })
 
-it("tells how the checks ended, and not how it found them (CHATVIEW-033)", async () => {
+it("tells how the checks ended, and not how it found them (CHATVIEW-036)", async () => {
   const news = () => host.querySelector("[role=status]")?.textContent
   read.mockResolvedValueOnce(passed)
   await show()
@@ -189,7 +189,7 @@ it("tells how the checks ended, and not how it found them (CHATVIEW-033)", async
   }
 })
 
-it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-032)", async () => {
+it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-035)", async () => {
   await show({ ...view, state: "ended" })
   await onScreen(true)
   await pass(pullFreshMs.settled)
@@ -197,7 +197,7 @@ it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-
   expect(host.textContent).toBe("nessa-agent #3No longer followed")
 })
 
-it("says why, and nothing where the person may not read it (CHATVIEW-032)", async () => {
+it("says why, and nothing where the person may not read it (CHATVIEW-035)", async () => {
   read.mockResolvedValue({ kind: "trouble", why: "signedOut" })
   await show()
   await onScreen(true)

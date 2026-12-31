@@ -95,12 +95,12 @@ it.each<[string, Partial<PullFacts>, object, number | undefined]>([
     { look: "quiet", words: "Not every check could be read" },
     settled,
   ],
-])("says how the checks stand when %s (CHATVIEW-032)", (_, given, said, again) => {
+])("says how the checks stand when %s (CHATVIEW-035)", (_, given, said, again) => {
   expect(checksSaid(pull(given))).toEqual(said)
   expect(readAgainMs({ kind: "read", pull: pull(given) })).toBe(again)
 })
 
-it("asks again after a trouble, and not where the person may not read (CHATVIEW-032)", () => {
+it("asks again after a trouble, and not where the person may not read (CHATVIEW-035)", () => {
   const troubles: PullTrouble[] = [
     "signedOut",
     "locked",

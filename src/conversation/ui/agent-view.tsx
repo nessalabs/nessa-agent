@@ -16,6 +16,7 @@ import type { TimerPress } from "../model/view-timer"
 import { useMessageEdit } from "./message-edits"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
+import { NumberCard } from "./number-card"
 import { PageCard } from "./page-card"
 import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
@@ -182,6 +183,7 @@ export function AgentViewCard({
   if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
   if (view.checks)
     return <PullChecksCard view={view} pull={view.checks} sessionId={sessionId} />
+  if (view.figure) return <NumberCard viewId={view.viewId} figure={view.figure} />
   if (view.page?.file)
     return (
       <PageCard

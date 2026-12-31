@@ -3164,6 +3164,8 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<SessionPullAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<SessionFigureFacts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
 }
@@ -3172,6 +3174,16 @@ pub struct SessionAgentView {
 pub struct SessionPullAsk {
     pub repository: String,
     pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFigureFacts {
+    pub value: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

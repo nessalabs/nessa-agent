@@ -1,5 +1,5 @@
 import { planProgress } from "@nessa-ui/react/plan-steps"
-import type { AgentPlan } from "../model"
+import type { AgentPlan, AgentView, FigureView } from "../model"
 
 export interface PlanWords {
   readonly place: string
@@ -22,3 +22,11 @@ export function planWords({ steps, running }: AgentPlan): PlanWords {
         : `Stopped at step ${focus + 1} of ${total}`
   return shown ? { place, step: shown.text } : { place }
 }
+
+export const planAnswer = (
+  plan: AgentPlan | undefined,
+  views: readonly AgentView[] | undefined,
+): FigureView | undefined =>
+  plan?.steps.length && planProgress(plan.steps, plan.running).finished
+    ? views?.find((view): view is FigureView => view.figure !== undefined)
+    : undefined

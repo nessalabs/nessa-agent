@@ -56,7 +56,7 @@ function reader(gateway = "here") {
   return { answers, place, checks, pass, answer, said: () => checks.said(place, pull) }
 }
 
-it("starts reads only while a card is seen, one at a time (CHATVIEW-031)", async () => {
+it("starts reads only while a card is seen, one at a time (CHATVIEW-034)", async () => {
   const { answers, place, checks, pass, answer, said } = reader()
   await pass(settled)
   expect(answers).toHaveLength(0)
@@ -84,7 +84,7 @@ it("starts reads only while a card is seen, one at a time (CHATVIEW-031)", async
   expect(answers).toHaveLength(4)
 })
 
-it("joins the read that is out when the card comes back (CHATVIEW-031)", async () => {
+it("joins the read that is out when the card comes back (CHATVIEW-034)", async () => {
   const { answers, place, checks, pass, answer, said } = reader()
   const leave = checks.see(place, pull)
   await pass(0)
@@ -96,7 +96,7 @@ it("joins the read that is out when the card comes back (CHATVIEW-031)", async (
   expect(said()).toEqual(passed)
 })
 
-it("coming back does not shorten the wait (CHATVIEW-031)", async () => {
+it("coming back does not shorten the wait (CHATVIEW-034)", async () => {
   const { answers, place, checks, pass, answer } = reader()
   const leave = checks.see(place, pull)
   await pass(0)
@@ -111,7 +111,7 @@ it("coming back does not shorten the wait (CHATVIEW-031)", async () => {
   expect(answers).toHaveLength(2)
 })
 
-it("reads a merged pull request again only when it is seen again (CHATVIEW-031)", async () => {
+it("reads a merged pull request again only when it is seen again (CHATVIEW-034)", async () => {
   const { answers, place, checks, pass, answer, said } = reader()
   const leave = checks.see(place, pull)
   await pass(0)
@@ -125,7 +125,7 @@ it("reads a merged pull request again only when it is seen again (CHATVIEW-031)"
   expect(said()).toEqual(merged)
 })
 
-it("keeps what was read when a later read is lost, and tries again soon (CHATVIEW-031)", async () => {
+it("keeps what was read when a later read is lost, and tries again soon (CHATVIEW-034)", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const { answers, place, checks, pass, answer, said } = reader()
   const slow = 30_000
@@ -160,7 +160,7 @@ it("keeps what was read when a later read is lost, and tries again soon (CHATVIE
   expect(said()).toEqual(passed)
 })
 
-it("shows nothing that another sign-in read (CHATVIEW-031)", async () => {
+it("shows nothing that another sign-in read (CHATVIEW-034)", async () => {
   const { answers, place, checks, pass, answer, said } = reader()
   checks.signedInAs("here", 1)
   checks.see(place, pull)
@@ -181,7 +181,7 @@ it("shows nothing that another sign-in read (CHATVIEW-031)", async () => {
   expect(answers).toHaveLength(3)
 })
 
-it("does not ask again where the person may not read (CHATVIEW-032)", async () => {
+it("does not ask again where the person may not read (CHATVIEW-035)", async () => {
   const { answers, place, checks, pass, answer } = reader()
   checks.see(place, pull)
   await pass(0)

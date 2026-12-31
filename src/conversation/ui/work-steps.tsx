@@ -10,9 +10,9 @@ export default function WorkSteps({ work }: { work: WorkStep[] }) {
         <div key={step.key}>
           {step.text !== undefined && <AgentMarkdown>{step.text}</AgentMarkdown>}
           {step.thought !== undefined && (
-            <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-              {step.thought}
-            </p>
+            <div className="nessa-work-thought">
+              <AgentMarkdown>{step.thought}</AgentMarkdown>
+            </div>
           )}
           {step.tool && <ToolRow tool={step.tool} />}
         </div>
@@ -32,7 +32,9 @@ function ToolRow({ tool }: { tool: AgentToolView }) {
             : "complete"
       }
     >
-      <ToolCallTrigger meta={tool.status}>{tool.title}</ToolCallTrigger>
+      <ToolCallTrigger meta={tool.status === "completed" ? undefined : tool.status}>
+        {tool.title}
+      </ToolCallTrigger>
       <ToolCallContent>
         {tool.input && (
           <>

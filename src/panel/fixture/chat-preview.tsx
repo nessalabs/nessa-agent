@@ -10,10 +10,19 @@ type Chat = {
   answered: string
   running: boolean
   shows: Record<string, unknown>
+  tools?: readonly Record<string, unknown>[]
+  worked?: readonly { kind: string; text?: string; toolId?: string }[]
   onReply?: ComponentProps<typeof Transcript>["onReply"]
 }
 
-const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
+const chat = ({
+  asked,
+  answered,
+  running,
+  shows,
+  tools = [],
+  worked = [],
+}: Chat): Conversation =>
   ({
     id: "preview",
     serverConversationId: "preview",
@@ -32,7 +41,7 @@ const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
       reviewsWaiting: [],
       questions: [],
       questionsWaiting: [],
-      tools: [],
+      tools,
     },
     turns: [
       {
@@ -49,7 +58,13 @@ const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
         status: running ? "running" : "completed",
         turnId: "run",
         ...shows,
-        parts: [{ offset: 0, kind: "text", toolId: "", noticeId: "", text: answered }],
+        parts: [...worked, { kind: "text", text: answered }].map((part, offset) => ({
+          offset,
+          toolId: "",
+          noticeId: "",
+          text: "",
+          ...part,
+        })),
       },
     ],
   }) as unknown as Conversation
