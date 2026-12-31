@@ -140,7 +140,11 @@ function useNews(about: string, read: PullRead | undefined): string {
   const [news, setNews] = useState("")
   const counted = useRef<string>(undefined)
   useEffect(() => {
-    if (read?.kind !== "read") return
+    if (read?.kind !== "read") {
+      counted.current = undefined
+      setNews("")
+      return
+    }
     const said = checksSaid(read.pull)
     if (said.look === "counting" || said.look === "running") {
       counted.current = about

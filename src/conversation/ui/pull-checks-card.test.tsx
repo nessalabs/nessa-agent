@@ -189,6 +189,28 @@ it("tells how the checks ended, and not how it found them (CHATVIEW-036)", async
   }
 })
 
+it("forgets what it told when another account signs in (CHATVIEW-035)", async () => {
+  const news = () => host.querySelector("[role=status]")?.textContent
+  reads.checks.signedInAs("here", 1)
+  await show()
+  await onScreen(true)
+  for (const next of [passed, running]) {
+    read.mockResolvedValue(next)
+    await pass(pullFreshMs.moving)
+    expect(news()).toBe(next === passed ? "Fix the export menu: All 2 checks passed" : "")
+    read.mockReturnValue(new Promise(() => {}))
+    await act(async () => reads.checks.signedInAs("here", next === passed ? 2 : 3))
+    expect(host.textContent).toBe("nessa-agent #3Reading its checks")
+    read.mockResolvedValue(passed)
+    await act(async () => reads.checks.signedInAs("here", 1))
+    await pass(0)
+    expect(host.textContent).toContain("All 2 checks passed")
+    expect(news()).toBe("")
+    read.mockResolvedValue(running)
+    await pass(pullFreshMs.settled)
+  }
+})
+
 it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-035)", async () => {
   await show({ ...view, state: "ended" })
   await onScreen(true)
