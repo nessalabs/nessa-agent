@@ -4,20 +4,35 @@ title: A worktree's own databases
 kind: statechart
 status: implemented
 parent: gateway
-summary: A chat's new worktree gets its own copy of each SQLite database that Git
-  ignores in the project, whole or not at all, before its setup and its agent
-  begin.
+summary: A chat's new worktree gets its own copy of each SQLite database that
+  Git ignores in the project, whole or not at all, before its setup and its
+  agent begin.
 sources:
   - design/features/gateway/worktree-databases.md
   - crates/nessa-away/src/application/own_copies.rs
   - crates/nessa-away/src/application/own_copies/databases.rs
   - crates/nessa-away/src/infrastructure/worktrees/databases.rs
   - crates/nessa-away/src/infrastructure/worktrees/ignored_files.rs
-sourceRevision: "f648bfa5fe316f8f86d4d7404635fc608ac417ad"
+sourceRevision: "37f3f6ad0a7ffe73c73bfd8cff6590c0b9aeb20f"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/WorktreeDatabases.tla
   config: tla/services/gateway/WorktreeDatabases.cfg
+modelCheck:
+  sourceRevision: "37f3f6ad0a7ffe73c73bfd8cff6590c0b9aeb20f"
+  checker: tlc-1.7.4
+  date: 2026-12-31T14:23:03.111Z
+  config: tla/services/gateway/WorktreeDatabases.cfg
+  modelDigest: e804b45fb95a1bace5f13d91a4b894facd337644e56ea1954d553119fe183fe0
+  states: 97
+  held:
+    - TypeOK
+    - NeverTheirDatabase
+    - NoHalfCopy
+    - SaidWhatIsMissing
+    - NoFileWithoutAWord
+  broke: []
+  unchecked: []
 ---
 # A worktree's own databases
 
