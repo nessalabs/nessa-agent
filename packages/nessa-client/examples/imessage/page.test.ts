@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import type { MessagesAccess, NessaPage } from "@nessa/client"
 
 import { openDesk } from "./app/desk"
@@ -112,4 +112,28 @@ it("[MESSAGES-016|test|found-by-name-or-number] finds a conversation by its name
   expect(main.querySelector("[data-talk=mia]")?.textContent).toContain(
     "Mia Chen 1 unread",
   )
+})
+
+it("[MESSAGES-016|test|photos-a-few-at-a-time] stops watching the faces it takes away", async () => {
+  const watched = new Set<Element>()
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe = (face: Element) => void watched.add(face)
+      unobserve = (face: Element) => void watched.delete(face)
+    },
+  )
+  try {
+    const { main, press } = await aPage(async (mac) => {
+      mac.access = {}
+      return { to: "messages" }
+    })
+    await press("Allow")
+    const search = main.querySelector("input[type=search]")
+    for (let again = 0; again < 3; again += 1) search?.dispatchEvent(new Event("input"))
+    expect(watched.size).toBe(1)
+    expect(Array.from(watched).every((face) => main.contains(face))).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

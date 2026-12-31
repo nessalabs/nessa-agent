@@ -120,6 +120,12 @@ export function showPage({
           }
         })
 
+  function refill(place: HTMLElement, ...children: readonly (Node | string)[]) {
+    for (const face of Array.from(place.querySelectorAll("[data-face]")))
+      inSight?.unobserve(face)
+    place.replaceChildren(...children)
+  }
+
   function faceOf(name: string, address: string | undefined): HTMLElement {
     const letters = initials(name)
     const face = make(
@@ -298,7 +304,8 @@ export function showPage({
     const found = talks.filter((one) => isAbout(one, search.value))
     const focused = (document.activeElement as HTMLElement | null)?.dataset.talk
     const top = list.scrollTop
-    list.replaceChildren(
+    refill(
+      list,
       ...(found.length > 0
         ? found.map(talkRow)
         : [
@@ -338,8 +345,8 @@ export function showPage({
     const { shown, open } = state
     if (shown.kind !== "talks") {
       faces.forget()
-      talk.replaceChildren()
-      list.replaceChildren()
+      refill(talk)
+      refill(list)
       main.replaceChildren(notice(shown))
       drawn = state
       return
@@ -363,12 +370,14 @@ export function showPage({
       const grewAbove = firstOf(open?.reading) !== firstOf(drawn?.open?.reading)
       const one = shown.talks.find(({ talkId }) => talkId === open?.talkId)
       if (open)
-        talk.replaceChildren(
+        refill(
+          talk,
           headOf(one),
           ...readingNow(one, open.reading).filter((child) => child !== undefined),
         )
       else
-        talk.replaceChildren(
+        refill(
+          talk,
           make(
             "div",
             "notice",
