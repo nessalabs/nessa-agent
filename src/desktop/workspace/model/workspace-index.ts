@@ -30,6 +30,7 @@ export interface Channel {
   readonly topic: string
   readonly coordinatorConversationId?: string
   readonly coordinatorOn?: boolean
+  readonly ownBranches?: boolean
   readonly folder?: string
   readonly defaults?: { readonly model: ModelRef; readonly access: AccessMode }
   readonly access?: AccessMode

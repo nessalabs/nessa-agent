@@ -638,12 +638,17 @@ struct Places {
     withdrawn: AtomicUsize,
     from: Mutex<Vec<Option<PathBuf>>>,
     returned: Mutex<Option<ConversationId>>,
+    meanwhile: Mutex<Option<EnvironmentFuture<'static, ()>>>,
 }
 impl OtherMachines for Places {
     fn admit(&self, ask: AskForPlace) -> EnvironmentFuture<'_, Result<PlacedThread, PlaceRefused>> {
         self.taken.lock().unwrap().push(ask.thread);
         self.from.lock().unwrap().push(ask.folder);
+        let meanwhile = self.meanwhile.lock().unwrap().take();
         Box::pin(async {
+            if let Some(meanwhile) = meanwhile {
+                meanwhile.await;
+            }
             Ok(PlacedThread {
                 machine: "new".into(),
                 branch: "nessa/one".into(),
@@ -682,6 +687,7 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
     let places = Arc::new(Places::default());
     let (service, storage, metadata, _coordinator) = bound_fixture_bounded(
         &root,
@@ -690,7 +696,7 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
             .with_other_machines(places.clone()),
         true,
         32,
-        Some(1),
+        Some(2),
     )
     .await;
     let parent = id();
@@ -710,14 +716,16 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     };
     starts("first").await.unwrap();
     assert_eq!(places.withdrawn.load(Ordering::SeqCst), 0);
-    let refused = starts("second").await;
-    assert!(
-        matches!(
-            refused,
-            Err(CreationFailure::Target(ConversationError::ThreadLimit))
-        ),
-        "{refused:?}"
-    );
+    let stops = {
+        let (service, parent) = (service.clone(), parent.clone());
+        async move {
+            let storage = service.commands().unwrap();
+            let stopped = service.stop_command(storage, parent, caller("stop"), "parent".into());
+            stopped.await.unwrap();
+        }
+    };
+    *places.meanwhile.lock().unwrap() = Some(Box::pin(stops));
+    assert!(starts("second").await.is_err());
     assert_eq!(places.withdrawn.load(Ordering::SeqCst), 1);
     assert_eq!(places.taken.lock().unwrap().len(), 1);
     drop(work);
@@ -1108,3 +1116,49 @@ async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
 }
 
 mod setups;
+mod thread_places;
+
+#[tokio::test]
+async fn spec_away_016_one_too_many_gets_no_place() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let places = Arc::new(Places::default());
+    let (service, storage, metadata, _coordinator) = bound_fixture_bounded(
+        &root,
+        provider.clone(),
+        Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
+            .with_other_machines(places.clone()),
+        true,
+        32,
+        Some(1),
+    )
+    .await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let work = hold_turn(&service, &provider, &parent, "parent").await;
+    let starts = |request: &'static str| {
+        let (service, parent) = (service.clone(), parent.clone());
+        async move {
+            let requested = RequestedConversation {
+                environment: Some("new".into()),
+                ..RequestedConversation::default()
+            };
+            let from = source(&parent, "parent", request);
+            service.create_owned_thread(from, id(), requested).await
+        }
+    };
+    starts("first").await.unwrap();
+    let refused = starts("second").await;
+    assert!(
+        matches!(
+            refused,
+            Err(CreationFailure::Target(ConversationError::ThreadLimit))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(places.from.lock().unwrap().len(), 1);
+    assert_eq!(places.withdrawn.load(Ordering::SeqCst), 0);
+    drop(work);
+    retire(service, storage, metadata).await;
+}

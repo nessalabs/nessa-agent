@@ -18,6 +18,16 @@ export interface BaseChoice {
   readonly state: "open" | "asked" | "unsure"
 }
 
+export const longestAbout = 500
+
+export function aboutOf(text: string): { readonly about?: string } {
+  const about = text
+    .trim()
+    .slice(0, longestAbout)
+    .replace(/[\uD800-\uDBFF]$/, "")
+  return about === "" ? {} : { about }
+}
+
 const noWorktreesHere = "environment_not_configured"
 
 const baseRefusals = [

@@ -26,6 +26,8 @@ CREATE TABLE channels (
     twin_of TEXT,
     -- The installed app's principal this channel is the own project of.
     made_for TEXT,
+    -- Whether a thread an agent starts gets a branch of its own.
+    own_branches INTEGER NOT NULL DEFAULT 1 CHECK (own_branches IN (0, 1)),
     UNIQUE (organization_id, owner_kind, owner_id, request_id)
 ) STRICT;
 CREATE TABLE channel_conversations (
@@ -108,4 +110,4 @@ CREATE TABLE channel_transfers (
     at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
 ) STRICT;
 CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
-PRAGMA user_version = 16;
+PRAGMA user_version = 17;

@@ -3297,7 +3297,7 @@ describe("writes", () => {
       start: { channelId: "gateway-conversations", title: "Hello", base },
     })
     expect(gateway.calls.find((call) => call.method === "create")?.args).toMatchObject([
-      { base },
+      { base: { ...base, about: "Hello" } },
     ])
   })
 

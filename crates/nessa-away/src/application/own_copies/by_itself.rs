@@ -1,29 +1,32 @@
-use super::{in_time, NotStarted, OwnCopies};
-use crate::{application::Project, domain::AwayError};
+use super::{in_time, AskForStart, NotStarted, OwnCopies};
+use crate::{
+    application::Project,
+    domain::{AwayError, OwnCopy},
+};
 use nessa_timer::clock;
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 pub const MOST_FILES_BY_ITSELF: usize = 50_000;
 pub const MOST_BYTES_BY_ITSELF: u64 = 1 << 30;
 pub const LONGEST_BY_ITSELF: Duration = Duration::from_secs(30);
 
 impl OwnCopies {
-    pub(super) async fn starts_by_itself(
-        &self,
-        chat: String,
-        folder: Option<PathBuf>,
-        who: String,
-    ) -> Result<(), NotStarted> {
+    pub(super) async fn starts_by_itself(&self, ask: AskForStart) -> Result<(), NotStarted> {
+        let (chat, who) = (ask.chat.clone(), ask.who.clone());
         let ends = || Some(clock::now() + self.longest_by_itself);
         let until = ends();
-        let looked = match folder.as_deref() {
+        let looked = match ask.folder.as_deref() {
             Some(folder) => in_time(until, self.worktrees.project(folder)).await,
             None => Err(AwayError::NoProject),
         };
         if let Some(mut kept) = self.records.read(&chat)? {
             if let (true, Ok(project)) = (kept.is_made, &looked) {
                 let place = kept.folder.join(&project.within);
-                if kept.project == project.root && self.worktrees.is_there(&place).await? {
+                let is_the_same = match &kept.begun_in {
+                    Some(folder) => *folder == project.root,
+                    None => kept.project == project.root,
+                };
+                if is_the_same && self.worktrees.is_there(&place).await? {
                     kept.within.clone_from(&project.within);
                     return Ok(self.records.save(&kept)?);
                 }
@@ -32,10 +35,10 @@ impl OwnCopies {
             in_time(ends(), makes_way).await?;
         }
         let fits = match looked {
-            Ok(project) => in_time(until, self.leaves_nothing_out(project)).await,
+            Ok(project) => in_time(until, self.fits(&ask, project)).await,
             Err(error) => Err(error),
         };
-        let (project, branch, tip) = match fits {
+        let (copy, tip) = match fits {
             Ok(Some(fits)) => fits,
             Ok(None) => return Ok(()),
             Err(AwayError::NoProject | AwayError::NotGit | AwayError::NoCommit) => return Ok(()),
@@ -44,20 +47,24 @@ impl OwnCopies {
                 return Ok(());
             }
         };
-        match self
-            .make(
-                self.copy_for(chat.clone(), project, branch, who),
-                &tip,
-                Some(self.longest_by_itself),
-            )
-            .await
-        {
+        match self.make(copy, &tip, Some(self.longest_by_itself)).await {
             Err(NotStarted::Failed(error)) => {
                 tracing::warn!(%error, chat, "a chat works in the project's folder: its own copy can't be made");
                 Ok(())
             }
             made => made,
         }
+    }
+
+    async fn fits(
+        &self,
+        ask: &AskForStart,
+        project: Project,
+    ) -> Result<Option<(OwnCopy, String)>, AwayError> {
+        let Some((project, branch, tip)) = self.leaves_nothing_out(project).await? else {
+            return Ok(None);
+        };
+        Ok(Some((self.copy_for(ask, project, branch).await?, tip)))
     }
 
     async fn leaves_nothing_out(

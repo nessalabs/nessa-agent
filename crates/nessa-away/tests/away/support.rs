@@ -117,7 +117,7 @@ impl Far {
                     "name": params["name"], "folder": params["folder"], "folderMade": false,
                     "agent": params["agent"], "model": params["model"],
                     "approvalMode": params["approvalMode"], "notes": "", "createdAtMs": 1,
-                    "coordinatorSessionId": null, "coordinatorOn": false,
+                    "coordinatorSessionId": null, "coordinatorOn": false, "ownBranches": true,
                     "place": {"revision": 1, "homeBox": null, "twins": []}, "twinOf": null,
                 }})
             }
@@ -431,6 +431,7 @@ fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
 fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
     match method {
         "projects.create" => is::<shapes::ProjectsCreateParams>(params),
+        "projects.setOwnBranches" => is::<shapes::ProjectsSetOwnBranchesParams>(params),
         "sessions.create" => is::<shapes::SessionsCreateParams>(params),
         "sessions.setApprovalMode" => is::<shapes::SessionsSetApprovalModeParams>(params),
         "sessions.setModel" => is::<shapes::SessionsSetModelParams>(params),

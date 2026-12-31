@@ -106,6 +106,7 @@ const project = {
   coordinatorOn: false,
   place,
   twinOf: null,
+  ownBranches: true,
 }
 const plain = { mode: "plain" }
 const styles = { nessa: {}, effective: { coordinator: plain, session: plain } }
@@ -959,6 +960,7 @@ const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods
     "projects.setCoordinator",
     "projects.setDefaults",
     "projects.setHome",
+    "projects.setOwnBranches",
   ],
   "replyStyles.get": ["replyStyles.set"],
   "stepAgents.get": ["stepAgents.set"],

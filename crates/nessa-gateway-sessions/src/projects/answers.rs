@@ -52,6 +52,7 @@ pub(super) fn made(project: &Channel, at: &ChannelPlace) -> WireChannel {
         notes: project.notes().as_str().to_owned(),
         coordinator_session_id: Some(project.coordinator_id().to_string()),
         coordinator_on: project.coordinator_on(),
+        own_branches: project.own_branches(),
         created_at_ms: project.created_at_ms(),
         place: place(at),
         owner: owner(project.owner()),
@@ -109,5 +110,5 @@ pub(super) fn issues(view: &SourceView) -> Option<IssueSourceView> {
 }
 
 #[cfg(test)]
-#[path = "answers_tests.rs"]
+#[path = "../../tests/unit/project_answers.rs"]
 mod tests;

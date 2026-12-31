@@ -168,6 +168,7 @@ impl Setting {
                 branch: "main".into(),
                 own_copy,
             }),
+            about: None,
             who: "owner".into(),
         };
         self.own.start(ask).await.unwrap();
@@ -289,6 +290,38 @@ async fn spec_wtsetup_002_nothing_runs_before_a_yes() {
     let is_done =
         matches!(&stands, Some(SetupView::Stands(setup)) if setup.stands == SetupStands::Done);
     assert!(is_done, "{stands:?}");
+}
+
+#[tokio::test]
+async fn spec_threadbranch_002_the_project_of_a_thread_of_a_thread() {
+    let setting = Setting::with(&["pnpm-lock.yaml"]);
+    let first = setting.chat(CHAT).await;
+    setting.answers(&first, &[PNPM], true).await;
+    let ask = AskForStart {
+        chat: OTHER.into(),
+        folder: Some(first.folder.clone()),
+        base: Some(StartsFrom::ByItself),
+        about: None,
+        who: "owner".into(),
+    };
+    setting.own.start(ask).await.unwrap();
+    let below = setting.own.of(OTHER).unwrap().unwrap();
+    assert_eq!(below.project, first.project);
+    assert_eq!(below.from, first.branch);
+    assert_eq!(setting.ended(OTHER).await, Some(SetupStands::Done));
+    assert_eq!(setting.runner.commands(), [PNPM]);
+
+    std::fs::write(below.folder.join("more.txt"), "more\n").unwrap();
+    setting.own.add_work(OTHER, "owner").await.unwrap();
+    assert!(first.folder.join("more.txt").exists());
+
+    let gone = first.folder.to_str().unwrap();
+    git(&first.project, &["worktree", "remove", "--force", gone]);
+    std::fs::write(below.folder.join("last.txt"), "last\n").unwrap();
+    assert!(setting.own.start_of_work(OTHER).await.unwrap().is_some());
+    setting.own.add_work(OTHER, "owner").await.unwrap();
+    let added = format!("{}:last.txt", first.branch);
+    assert_eq!(git(&first.project, &["show", &added]), "last");
 }
 
 #[tokio::test]

@@ -2,8 +2,8 @@ use crate::application::{
     ChannelFolders, ChannelStore, ConversationFuture, FolderRefusal, OwnerTransfer, PlaceWrite,
 };
 use crate::domain::{
-    Channel, ChannelDefaults, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelTwin,
-    PlaceBox,
+    Channel, ChannelDefaults, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelSwitch,
+    ChannelTwin, PlaceBox,
 };
 use nessa_auth_ports::{application::owner_moves::OwnerMoving, domain::Owner};
 use nessa_session_view::domain::{ConversationId, ConversationModelId};
@@ -46,6 +46,7 @@ fn with_defaults(project: &Channel, defaults: ChannelDefaults) -> Channel {
     )
     .unwrap()
     .with_coordinator_on(project.coordinator_on())
+    .with_own_branches(project.own_branches())
 }
 
 #[derive(Default)]
@@ -137,12 +138,22 @@ impl ChannelStore for ProjectsInMemory {
     fn remove(&self, _: &ChannelId) -> ConversationFuture<'_, bool> {
         unreachable!("no project is deleted here")
     }
-    fn set_coordinator_on(
+    fn set_switch(
         &self,
-        _: &ChannelId,
-        _: bool,
+        id: &ChannelId,
+        switch: ChannelSwitch,
+        on: bool,
     ) -> ConversationFuture<'_, Option<Channel>> {
-        unreachable!("no main agent is turned on or off here")
+        let mut projects = self.projects.lock().unwrap();
+        let found = projects.iter_mut().find(|each| each.id() == id);
+        let changed = found.map(|each| {
+            *each = match switch {
+                ChannelSwitch::Coordinator => each.with_coordinator_on(on),
+                ChannelSwitch::OwnBranches => each.with_own_branches(on),
+            };
+            each.clone()
+        });
+        Box::pin(async { Ok(changed) })
     }
     fn set_channel_place(
         &self,

@@ -14,7 +14,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::{
     Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
-    ChannelTwin, COPY_CHUNK_BYTES,
+    ChannelSwitch, ChannelTwin, COPY_CHUNK_BYTES,
 };
 use nessa_issues::application::{
     GithubSource, RunnerState, SourceKind, SourceRefused, SourceState, SourceView,
@@ -237,16 +237,21 @@ impl KeptProjects for StandInProjects {
         Ok(kept.icons.get(project).cloned().and_then(fit))
     }
 
-    async fn set_coordinator(
+    async fn set_switch(
         &self,
         by: &ConversationCaller,
         project: &ChannelId,
+        switch: ChannelSwitch,
         on: bool,
     ) -> Result<PlacedChannel, NotDone> {
         let mut kept = self.kept();
         kept.fails()?;
         let at = kept.mine(by, project)?;
-        kept.projects[at] = kept.projects[at].with_coordinator_on(on);
+        let was = &kept.projects[at];
+        kept.projects[at] = match switch {
+            ChannelSwitch::Coordinator => was.with_coordinator_on(on),
+            ChannelSwitch::OwnBranches => was.with_own_branches(on),
+        };
         let placed = kept.placed(at);
         kept.told(by, placed)
     }
@@ -284,6 +289,7 @@ impl KeptProjects for StandInProjects {
         kept.projects[at] = changed
             .map_err(|_| ChannelError::InvalidInput)?
             .with_coordinator_on(project.coordinator_on())
+            .with_own_branches(project.own_branches())
             .with_twin_of(project.twin_of().cloned());
         let placed = kept.placed(at);
         kept.told(by, placed)

@@ -7,7 +7,8 @@ use nessa_auth_ports::application::ports::{
 use nessa_auth_ports::domain::{CredentialId, MembershipRole, Owner};
 use nessa_contract_sessions::methods::{
     ProjectsCreate, ProjectsGetIcon, ProjectsList, ProjectsPackFolder, ProjectsReadFolderPack,
-    ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsWriteFolderPack,
+    ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsSetOwnBranches,
+    ProjectsWriteFolderPack,
 };
 use nessa_conversation::application::{ChannelError, ConversationCaller, CopyRefusal};
 use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest};
@@ -86,11 +87,12 @@ async fn a_project(setup: &Setup) -> String {
     made["project"]["projectId"].as_str().unwrap().to_owned()
 }
 
-const METHODS: [&str; 9] = [
+const METHODS: [&str; 10] = [
     "projects.create",
     "projects.list",
     "projects.getIcon",
     "projects.setCoordinator",
+    "projects.setOwnBranches",
     "projects.setDefaults",
     "projects.setHome",
     "projects.packFolder",
@@ -115,6 +117,9 @@ async fn call(area: &ProjectsArea, method: &str, project: &str) -> Told {
         }
         "projects.setCoordinator" => {
             by::<ProjectsSetCoordinator>(area, &caller, on(json!({ "on": false }))).await
+        }
+        "projects.setOwnBranches" => {
+            by::<ProjectsSetOwnBranches>(area, &caller, on(json!({ "on": false }))).await
         }
         "projects.setDefaults" => {
             let more = json!({ "agent": "claude", "model": "other" });
@@ -514,6 +519,18 @@ async fn spec_sessarea_062_an_agent_that_is_not_offered_is_refused_before_github
 }
 
 #[tokio::test]
+async fn spec_threadbranch_003_over_the_gateway() {
+    let setup = setup();
+    let project = a_project(&setup).await;
+    let off = call(&setup.area, "projects.setOwnBranches", &project).await;
+    let off = off.unwrap();
+    assert_eq!(off["project"]["ownBranches"], false);
+    assert_eq!(off["project"]["coordinatorOn"], true);
+    let none = call(&setup.area, "projects.setOwnBranches", "default").await;
+    assert_eq!(none, Err(("not_allowed", Applied::No)));
+}
+
+#[tokio::test]
 async fn spec_sessarea_063_settings_and_home_are_changed_and_told() {
     let setup = setup();
     let project = a_project(&setup).await;
@@ -614,7 +631,7 @@ async fn spec_sessarea_065_each_reason_not_to_copy_has_its_code() {
 }
 
 #[test]
-fn the_area_answers_its_nine_methods() {
+fn the_area_answers_all_its_methods() {
     let routes = setup().area.routes();
     for method in METHODS {
         assert!(routes.answers(method), "{method}");

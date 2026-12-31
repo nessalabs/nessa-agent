@@ -3546,6 +3546,13 @@
         "ownCopy": {
           "type": "boolean",
           "description": "Whether the session gets its own copy of the repository."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "What the session is for, such as the start of its first message. The new branch is named after its first plain words. It names nothing else, so a retry is not told apart by it."
         }
       },
       "required": ["ownCopy"]
@@ -10315,6 +10322,10 @@
           "type": "boolean",
           "description": "Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
         },
+        "ownBranches": {
+          "type": "boolean",
+          "description": "Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does."
+        },
         "place": {
           "$ref": "#/$defs/ProjectPlace",
           "description": "Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it."
@@ -10343,6 +10354,7 @@
         "createdAtMs",
         "coordinatorSessionId",
         "coordinatorOn",
+        "ownBranches",
         "place",
         "twinOf",
         "owner"
@@ -10561,6 +10573,43 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The project as projects.setCoordinator left it.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": ["project"]
+    },
+    "ProjectsSetOwnBranchesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose whether a session an agent starts in this project works on a branch of its own (projects.setOwnBranches). It holds for sessions made from now; the others stay where they are. A project the caller may not change is refused not_allowed.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made project to change."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "Whether new threads get a branch of their own from now."
+        }
+      },
+      "required": ["requestId", "projectId", "on"]
+    },
+    "ProjectsSetOwnBranchesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project as projects.setOwnBranches left it.",
       "properties": {
         "project": {
           "$ref": "#/$defs/Project"

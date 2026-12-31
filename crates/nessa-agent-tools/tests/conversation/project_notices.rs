@@ -290,7 +290,12 @@ async fn spec_notice_003_what_the_lead_may_no_longer_read_is_let_go() {
     watched.project.chat(Some(&channel), "too late").await;
     assert_eq!(watched.waiting().await, 1);
     service
-        .set_channel_coordinator(&caller("person", "switch"), channel.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            channel.id(),
+            nessa_conversation::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     watched.let_go().await;

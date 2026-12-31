@@ -439,7 +439,12 @@ async fn spec_pview_003_a_lead_reads_no_chat_outside_its_project() {
     project
         .fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            project.channel.id(),
+            nessa_conversation::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     let refused = project.call(&project.lead, "list_threads", json!({})).await;
@@ -538,7 +543,12 @@ async fn spec_pview_003_a_lead_switched_off_during_its_call_reads_nothing_more()
     let moment = std::time::Duration::from_millis(300);
     assert!(tokio::time::timeout(moment, &mut under_way).await.is_err());
     service
-        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            project.channel.id(),
+            nessa_conversation::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     drop(gathering);

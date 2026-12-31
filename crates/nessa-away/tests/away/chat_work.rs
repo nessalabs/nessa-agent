@@ -88,6 +88,7 @@ impl Project {
                 branch: from.into(),
                 own_copy: true,
             }),
+            about: None,
             who: "owner".into(),
         };
         self.own.start(ask).await.unwrap();

@@ -207,11 +207,13 @@ impl ConversationService {
         let Some(copies) = self.inner.environment.working_copies() else {
             return Ok(None);
         };
-        let family = self.thread_family(id);
-        if copies.folder(&family)?.as_deref() != Some(folder) {
+        let holder = self
+            .copy_holder(id)
+            .map_err(|_| ChangesFailure::Unavailable)?;
+        if copies.folder(&holder)?.as_deref() != Some(folder) {
             return Ok(None);
         }
-        let start = copies.start_of_work(family).await?;
+        let start = copies.start_of_work(holder).await?;
         Ok(start.and_then(|start| {
             Some(ComparedWith {
                 branch: start.branch,

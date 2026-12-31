@@ -24,6 +24,7 @@ pub use placements::FilePlaces;
 pub mod background_tasks;
 mod catalogue_changes;
 mod channels;
+pub(crate) mod channels_schema;
 mod directory_files;
 mod directory_grants;
 mod directory_policy;

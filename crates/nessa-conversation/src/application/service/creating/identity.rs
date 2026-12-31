@@ -22,6 +22,33 @@ impl ConversationService {
             .unwrap_or_else(|| id.clone())
     }
 
+    pub(in crate::application::service) fn copy_holder(
+        &self,
+        id: &ConversationId,
+    ) -> Result<ConversationId, ConversationError> {
+        let copies = self.inner.environment.working_copies();
+        let owned = self.inner.ownership.as_ref();
+        let (Some(copies), Some(owned)) = (copies, owned) else {
+            return Ok(id.clone());
+        };
+        let line = owned.coordinator.session_line(&conversation_session(id));
+        for session in line {
+            let chat = ConversationId::new(session.as_str())
+                .map_err(|_| ConversationError::Unavailable)?;
+            if copies.folder(&chat)?.is_some() {
+                return Ok(chat);
+            }
+        }
+        Ok(self.thread_family(id))
+    }
+
+    pub(in crate::application::service) fn has_a_branch_from_its_starter(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        Ok(self.thread_family(id) != *id && self.copy_holder(id)? == *id)
+    }
+
     pub async fn whoami(
         &self,
         id: &ConversationId,

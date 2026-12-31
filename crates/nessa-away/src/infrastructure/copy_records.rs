@@ -13,6 +13,8 @@ use std::path::PathBuf;
 struct Stored {
     chat: String,
     project: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    begun_in: Option<PathBuf>,
     within: PathBuf,
     from: String,
     branch: String,
@@ -101,6 +103,7 @@ impl From<OwnCopy> for Stored {
         let OwnCopy {
             chat,
             project,
+            begun_in,
             within,
             from,
             branch,
@@ -112,6 +115,7 @@ impl From<OwnCopy> for Stored {
         Self {
             chat,
             project,
+            begun_in,
             within,
             from,
             branch,
@@ -128,6 +132,7 @@ impl From<Stored> for OwnCopy {
         Self {
             chat: stored.chat,
             project: stored.project,
+            begun_in: stored.begun_in,
             within: stored.within,
             from: stored.from,
             branch: stored.branch,

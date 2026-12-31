@@ -3,18 +3,20 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use nessa_auth_ports::domain::Owner;
 use nessa_contract_sessions::methods::{
     ProjectsCreate, ProjectsGetIcon, ProjectsList, ProjectsPackFolder, ProjectsReadFolderPack,
-    ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsWriteFolderPack,
+    ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsSetOwnBranches,
+    ProjectsWriteFolderPack,
 };
 use nessa_contract_sessions::shapes::{
-    ProjectFolderPack as WirePack, ProjectsCreateParams, ProjectsCreateResult,
-    ProjectsGetIconParams, ProjectsGetIconResult, ProjectsListParams, ProjectsListResult,
-    ProjectsPackFolderParams, ProjectsPackFolderResult, ProjectsReadFolderPackParams,
-    ProjectsReadFolderPackResult, ProjectsSetCoordinatorParams, ProjectsSetCoordinatorResult,
-    ProjectsSetDefaultsParams, ProjectsSetDefaultsResult, ProjectsSetHomeParams,
-    ProjectsSetHomeResult, ProjectsWriteFolderPackParams, ProjectsWriteFolderPackResult,
+    Project as WireProject, ProjectFolderPack as WirePack, ProjectsCreateParams,
+    ProjectsCreateResult, ProjectsGetIconParams, ProjectsGetIconResult, ProjectsListParams,
+    ProjectsListResult, ProjectsPackFolderParams, ProjectsPackFolderResult,
+    ProjectsReadFolderPackParams, ProjectsReadFolderPackResult, ProjectsSetCoordinatorParams,
+    ProjectsSetCoordinatorResult, ProjectsSetDefaultsParams, ProjectsSetDefaultsResult,
+    ProjectsSetHomeParams, ProjectsSetHomeResult, ProjectsSetOwnBranchesParams,
+    ProjectsSetOwnBranchesResult, ProjectsWriteFolderPackParams, ProjectsWriteFolderPackResult,
 };
 use nessa_conversation::application::{ConversationCaller, SeedChunk, SeedState};
-use nessa_conversation::domain::ChannelId;
+use nessa_conversation::domain::{ChannelId, ChannelSwitch};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationModelId;
@@ -44,6 +46,17 @@ impl ProjectsArea {
         self.kept
             .whose(by)
             .map_err(|not_done| refused(not_done.before_the_work()))
+    }
+
+    async fn switched<E: ReadBack>(
+        &self,
+        by: &ConversationCaller,
+        id: &str,
+        switch: ChannelSwitch,
+        on: bool,
+    ) -> Result<WireProject, Refused<E>> {
+        let set = self.kept.set_switch(by, &project(id)?, switch, on).await;
+        set.map(|set| answers::placed(&set)).map_err(refused)
     }
 }
 
@@ -122,11 +135,27 @@ impl Handle<ProjectsSetCoordinator> for ProjectsArea {
         caller: &Caller,
         params: ProjectsSetCoordinatorParams,
     ) -> Answer<ProjectsSetCoordinator> {
-        let project = project(&params.project_id)?;
         let by = themselves(caller, params.request_id);
-        let set = self.kept.set_coordinator(&by, &project, params.on).await;
+        let which = ChannelSwitch::Coordinator;
+        let project = self.switched(&by, &params.project_id, which, params.on);
         Ok(ProjectsSetCoordinatorResult {
-            project: answers::placed(&set.map_err(refused)?),
+            project: project.await?,
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<ProjectsSetOwnBranches> for ProjectsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ProjectsSetOwnBranchesParams,
+    ) -> Answer<ProjectsSetOwnBranches> {
+        let by = themselves(caller, params.request_id);
+        let which = ChannelSwitch::OwnBranches;
+        let project = self.switched(&by, &params.project_id, which, params.on);
+        Ok(ProjectsSetOwnBranchesResult {
+            project: project.await?,
         })
     }
 }

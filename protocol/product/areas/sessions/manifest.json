@@ -359,6 +359,12 @@
       "lane": "requests",
       "result": "ProjectsSetCoordinatorResult"
     },
+    "projects.setOwnBranches": {
+      "params": "ProjectsSetOwnBranchesParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsSetOwnBranchesResult"
+    },
     "projects.setDefaults": {
       "params": "ProjectsSetDefaultsParams",
       "grant": "projects.change",

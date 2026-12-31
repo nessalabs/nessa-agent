@@ -37,7 +37,14 @@ const channel = (
 ): Channel => ({ id, name: id, sectionId, topic, private: isPrivate })
 
 const channels: Channel[] = [
-  channel("desktop-app", "starred", "The Tauri desktop window: shell, home, composer"),
+  {
+    ...channel(
+      "desktop-app",
+      "starred",
+      "The Tauri desktop window: shell, home, composer",
+    ),
+    ownBranches: true,
+  },
   channel("release", "starred", "Cutting, signing and shipping builds", true),
   channel("gateway", "labs", "nessa-gateway and the ACP harness"),
   channel("sdk", "labs", "nessa-sdk: models, lifecycle, public API"),
