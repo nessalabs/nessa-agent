@@ -4,17 +4,33 @@ title: Run a chat's app from its work
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: One press on the card with a chat's work opens the chat's app, starts it,
-  or asks the chat's agent to.
+summary: One press on the card with a chat's work opens the chat's app, starts
+  it, or asks the chat's agent to.
 sources:
   - src/desktop/services/model/run-app.ts
   - src/desktop/workspace/ui/transcript/run-app.tsx
   - design/features/desktop/run-app.md
-sourceRevision: "fb3e6d17da1455bbe594f3642ad03169116ce5cf"
+sourceRevision: "834a379fb9eb701bfcda0ac540d189eb8bcb0602"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/RunApp.tla
   config: tla/services/desktop/workspace/RunApp.cfg
+modelCheck:
+  sourceRevision: "834a379fb9eb701bfcda0ac540d189eb8bcb0602"
+  checker: tlc-1.7.4
+  date: 2026-12-31T06:53:32.053Z
+  config: tla/services/desktop/workspace/RunApp.cfg
+  modelDigest: db50286247210d01fe92a8157c3d57476d35b5ed1a451fe39c5fbe0f109d9ffb
+  states: 749
+  held:
+    - TypeOK
+    - OnePressOneThing
+    - AsksOnce
+    - WaitsForItsPress
+    - KeepsOtherPages
+    - AlwaysAWayOn
+  broke: []
+  unchecked: []
 ---
 # Run a chat's app from its work
 
