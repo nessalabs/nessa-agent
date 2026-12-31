@@ -28,9 +28,7 @@ export type AreaShapeName =
   | "GuessWay"
   | "LineLetters"
   | "LocalPageHeader"
-  | "LocalPageMethod"
   | "LocalPagesReadResult"
-  | "LocalPagesRequestParams"
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
   | "Reminder"
@@ -141,12 +139,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   LineLetters: '{"type":["string"],"enum":["white","black"]}',
   LocalPageHeader:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
-  LocalPageMethod:
-    '{"type":["string"],"enum":["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"]}',
   LocalPagesReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"body":{"type":["string"],"minLength":4,"maxLength":61440}},"required":["body"]}',
-  LocalPagesRequestParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"port":{"type":["integer"],"minimum":1,"maximum":65535},"method":{"$ref":"LocalPageMethod"},"path":{"type":["string"],"minLength":1,"maxLength":8192,"pattern":"^/"},"headers":{"type":["array"],"maxItems":64,"items":{"$ref":"LocalPageHeader"}},"body":{"type":["string"],"maxLength":43692}},"required":["requestId","projectId","port","method","path","headers"]}',
   LocalPagesRequestResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"leftOut":{"type":["array"],"maxItems":64,"items":{"type":["string"],"maxLength":256}}},"required":["status","headers","size","truncated","body","leftOut"]}',
   PreviewOpenResult:
@@ -266,15 +260,6 @@ export const areaEventPayloads: Readonly<Record<string, readonly string[] | null
   "terminals.outputAdded": ["TerminalOutput"],
   "terminals.listChanged": ["TerminalListed"],
 }
-export const areaEventNames = {
-  FollowsChanged: "follows.changed",
-  FollowsEnded: "follows.ended",
-  WindowAsked: "window.asked",
-  WindowScreenAsked: "window.screenAsked",
-  WindowScreenEnded: "window.screenEnded",
-  TerminalsOutputAdded: "terminals.outputAdded",
-  TerminalsListChanged: "terminals.listChanged",
-} as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "connection.authenticate": ["ConnectionReady"],
   "connection.get": ["ConnectionReady"],
@@ -327,3 +312,105 @@ export const areaMethodChanges = {
   "reminders.follow": "RemindersFollowed",
   "window.followAgentTabs": "AgentTabsFollowed",
 } as const
+export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
+  "gateway.getHealth": [],
+  "gateway.getReach": [],
+  "gateway.getActivity": [],
+  "gateway.drain": [],
+  "gateway.reopen": [],
+  "window.show": ["not_found"],
+  "follows.stop": [],
+  "gateway.setAutoContinue": [],
+  "window.publish": [],
+  "window.answer": [],
+  "window.answerScreen": [],
+  "window.get": [],
+  "window.arrange": [
+    "session_not_found",
+    "window_unavailable",
+    "window_busy",
+    "window_not_answering",
+    "audit_unavailable",
+    "session_not_listed",
+    "not_on_screen",
+    "tab_not_found",
+    "no_session_list",
+    "no_session_focused",
+    "no_room",
+    "covered",
+  ],
+  "window.closePane": [
+    "session_not_found",
+    "window_unavailable",
+    "window_busy",
+    "window_not_answering",
+    "audit_unavailable",
+    "session_not_listed",
+    "not_on_screen",
+    "tab_not_found",
+    "no_session_list",
+    "no_session_focused",
+    "no_room",
+    "covered",
+  ],
+  "previews.open": [
+    "preview_unavailable",
+    "preview_service_unavailable",
+    "preview_limit",
+  ],
+  "terminals.open": [
+    "project_not_found",
+    "session_not_found",
+    "terminal_folder_missing",
+    "terminal_limit_reached",
+    "terminal_start_failed",
+    "terminal_not_found",
+  ],
+  "terminals.list": [],
+  "terminals.attach": ["terminal_not_found", "terminal_limit_reached"],
+  "terminals.focus": ["terminal_not_found"],
+  "terminals.fit": ["terminal_not_found"],
+  "terminals.detach": ["terminal_not_found"],
+  "terminals.write": ["terminal_not_found"],
+  "terminals.getHistory": ["terminal_not_found"],
+  "terminals.getText": ["terminal_not_found", "terminal_limit_reached"],
+  "terminals.close": ["terminal_not_found", "terminal_resume_unavailable"],
+  "terminals.rename": [
+    "terminal_not_found",
+    "terminal_closing",
+    "terminal_resume_unavailable",
+  ],
+  "terminals.getResumeSettings": [],
+  "terminals.setResumeSettings": [
+    "terminal_resume_unavailable",
+    "terminal_resume_rule_limit_reached",
+    "terminal_resume_rule_invalid",
+  ],
+  "terminals.deleteSaved": ["terminal_not_found", "terminal_resume_unavailable"],
+  "localPages.request": [
+    "project_not_found",
+    "local_page_unreachable",
+    "local_page_timeout",
+    "local_page_port_refused",
+  ],
+  "localPages.read": ["local_page_answer_gone"],
+  "window.publishBrowserPages": [],
+  "browserPages.list": ["project_not_found"],
+  "bookmarks.list": [],
+  "bookmarks.follow": ["follow_limit_reached"],
+  "bookmarks.change": [
+    "bookmark_not_found",
+    "bookmark_folder_not_found",
+    "bookmark_place_gone",
+    "bookmark_inside_itself",
+    "bookmark_too_deep",
+    "bookmark_id_taken",
+    "bookmarks_full",
+    "bookmark_folders_full",
+  ],
+  "reminders.list": [],
+  "reminders.follow": ["follow_limit_reached"],
+  "reminders.set": ["reminder_session_not_found", "reminders_full"],
+  "reminders.delete": [],
+  "window.followAgentTabs": ["follow_limit_reached"],
+}

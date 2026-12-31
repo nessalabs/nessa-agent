@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { expect, it } from "vitest"
 import { checkedRequests } from "./checked-requests.js"
 

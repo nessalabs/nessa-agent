@@ -55,7 +55,7 @@ function fixture(options: { reconnect?: boolean; next?: Partial<ConnectionReady>
     clock,
     ids,
     rules: { "groups.rename": { changes: true, repeat: "remembered", requestId: true } },
-    sharedRefusals: [],
+    listsCode: () => true,
     timeoutMs: 30_000,
     longestWait: () => undefined,
     readAnswer: (_method, payload) => payload,

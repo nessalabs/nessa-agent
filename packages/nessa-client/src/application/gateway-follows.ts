@@ -1,12 +1,10 @@
-import { productMethodRules } from "../generated/product-method-rules.js"
-import { sharedRefusals } from "../generated/product-methods.js"
 import {
   ProductEvent,
   ProductMethod,
   type FollowsChanged,
   type FollowsEnded,
 } from "../generated/product.js"
-import { checkedEvent } from "../protocol/product-shape.js"
+import { checkedEvent, productListsCode } from "../protocol/product-shape.js"
 import { ConnectionFollows, type FollowsParts } from "./connection-follows.js"
 
 export const gatewayFollows = (
@@ -14,8 +12,7 @@ export const gatewayFollows = (
 ): ConnectionFollows =>
   new ConnectionFollows({
     ...parts,
-    rules: productMethodRules,
-    sharedRefusals,
+    listsCode: productListsCode,
     words: {
       changed: ProductEvent.FollowsChanged,
       ended: ProductEvent.FollowsEnded,

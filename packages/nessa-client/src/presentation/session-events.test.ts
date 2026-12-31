@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { describe, expect, it } from "vitest"
 import fixtures from "../../../../protocol/product/fixtures.json"
 import { clientFollows } from "./client-follows.js"

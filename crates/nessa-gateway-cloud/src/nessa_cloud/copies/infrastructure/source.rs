@@ -54,7 +54,7 @@ impl StoredArtifacts {
         };
         if already_bound {
             if let Some(copies) = copies.upgrade() {
-                copies.artifacts_changed();
+                copies.look_now();
             }
         }
     }
@@ -83,7 +83,7 @@ impl StoredArtifacts {
             };
             for copies in waiting {
                 if let Some(copies) = copies.upgrade() {
-                    copies.artifacts_changed();
+                    copies.look_now();
                 }
             }
         }

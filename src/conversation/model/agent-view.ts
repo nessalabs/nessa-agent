@@ -104,9 +104,18 @@ export function pressOnItsWay(
 export const pressedLabel = (view: AgentView): string | undefined =>
   view.actions?.find((action) => action.id === view.pressed)?.label
 
+export const isTextMessage = (view: AgentView): boolean =>
+  view.actions?.some(({ sends }) => sends === true) === true
+
+const chosenIn = (view: AgentView) =>
+  view.actions?.find((action) => action.id === view.pressed)
+
+export const wentOut = (view: AgentView): boolean =>
+  view.state !== "open" && chosenIn(view)?.sends === true
+
 export function endedDetail(view: AgentView, text: string): string {
-  const chosen = view.actions?.find((action) => action.id === view.pressed)
-  if (chosen?.sends) return `Sent: “${view.words ?? text}”`
+  const chosen = chosenIn(view)
+  if (chosen?.sends) return view.words ?? text
   if (!chosen) return view.words ?? text
   return view.words === undefined
     ? `You chose ${chosen.label}`

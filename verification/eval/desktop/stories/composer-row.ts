@@ -188,6 +188,12 @@ export default story(
       "the chat to keep its end in sight while a paragraph is written",
     )
     await field.fill("")
+    await waitFor(
+      boxes,
+      (row) => row.shape === "line",
+      abort,
+      "the emptied composer to go back to one line",
+    )
     const narrowed = new Set<string | undefined>()
     for (const width of [1000, 760, 640, 560, 480, 420, 380]) {
       await page.setViewportSize({ width, height: 700 })

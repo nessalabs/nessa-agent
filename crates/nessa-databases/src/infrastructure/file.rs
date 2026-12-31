@@ -10,13 +10,11 @@ use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Error, ErrorCode, OpenFlags, OptionalExtension};
 use std::ffi::OsStr;
-use std::fs::{metadata, symlink_metadata, OpenOptions, Permissions};
+use std::fs::{metadata, symlink_metadata, File, Metadata, OpenOptions, Permissions};
 use std::io::ErrorKind;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-const OWNER_WRITES: u32 = 0o600;
 const ALL_AT_ONCE: i32 = -1;
 const STEPS_BETWEEN_LOOKS: i32 = 1_000;
 const MOST_MEMORY: i64 = 256 * 1024 * 1024;
@@ -142,7 +140,7 @@ fn copied_into(source: &Connection, mut target: Connection) -> Result<Answer, Re
 
 fn is_its_own(file: &Path) -> bool {
     let is_own = |path: &OsStr| match symlink_metadata(path) {
-        Ok(there) => there.is_file() && there.nlink() == 1,
+        Ok(there) => there.is_file() && has_no_other_name(&there),
         Err(error) => error.kind() == ErrorKind::NotFound,
     };
     let beside = |ending: &&str| {
@@ -153,10 +151,34 @@ fn is_its_own(file: &Path) -> bool {
     file.is_file() && is_own(file.as_os_str()) && BESIDE_SQLITE.iter().all(beside)
 }
 
+#[cfg(unix)]
+fn has_no_other_name(there: &Metadata) -> bool {
+    std::os::unix::fs::MetadataExt::nlink(there) == 1
+}
+
+#[cfg(not(unix))]
+fn has_no_other_name(_there: &Metadata) -> bool {
+    false
+}
+
 fn as_private_as(file: &Path, to: &Path) -> std::io::Result<()> {
-    let rights = metadata(file)?.permissions().mode() | OWNER_WRITES;
+    let rights = metadata(file)?.permissions();
     let made = OpenOptions::new().write(true).create_new(true).open(to)?;
-    made.set_permissions(Permissions::from_mode(rights))
+    takes(&made, rights)
+}
+
+#[cfg(unix)]
+fn takes(made: &File, mut rights: Permissions) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    const OWNER_WRITES: u32 = 0o600;
+    rights.set_mode(rights.mode() | OWNER_WRITES);
+    made.set_permissions(rights)
+}
+
+#[cfg(not(unix))]
+fn takes(_made: &File, _rights: Permissions) -> std::io::Result<()> {
+    Ok(())
 }
 
 fn not_copied(error: Error) -> Refusal {

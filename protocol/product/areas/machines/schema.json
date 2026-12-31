@@ -8634,6 +8634,10 @@
           "$ref": "#/$defs/MessageMoment",
           "description": "When its last message was."
         },
+        "newest": {
+          "$ref": "#/$defs/MessageEntry",
+          "description": "Its last message or reaction. Of its words the first 200 letters, of its files the first."
+        },
         "morePeople": {
           "type": "integer",
           "minimum": 1,

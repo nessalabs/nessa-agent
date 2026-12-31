@@ -6,8 +6,6 @@ export interface ProductMethodRule {
   readonly repeat: "safe" | "remembered" | "once"
   /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
-  /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
-  readonly errors?: readonly string[]
   /** How long the gateway may work on it. Missing when that is the ordinary time. */
   readonly answeredWithin?: ProductTimeLimit
 }

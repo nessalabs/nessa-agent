@@ -155,7 +155,3 @@ export const areaEventPayloads: Readonly<Record<string, readonly string[] | null
   "connection.challenged": ["ConnectionChallenge"],
   "connection.ended": ["ConnectionEnded"],
 }
-export const areaEventNames = {
-  ConnectionChallenged: "connection.challenged",
-  ConnectionEnded: "connection.ended",
-} as const

@@ -109,6 +109,11 @@ impl Mac {
         chat
     }
 
+    pub fn lose_date(&self, id: &str) {
+        let lose = "update message set date = null where guid = ?1";
+        assert_eq!(self.messages.execute(lose, [id]).unwrap(), 1);
+    }
+
     pub fn say(&self, said: Said<'_>) {
         let seconds: i64 = self
             .messages

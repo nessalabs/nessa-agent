@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { cardOf } from "../../desktop/chat-cards.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
@@ -68,10 +69,13 @@ export default story(
       assert.equal((await link.innerText()).trim(), "the child work")
       assert.equal(await link.locator("strong").innerText(), "child")
       const shown = await page.locator(chat.row(childId)).first().innerText()
-      const title = await link.getAttribute("title")
+      await link.hover()
+      const card = cardOf(page)
+      await card.waitFor({ state: "visible", timeout: STEP_MS })
+      const named = (await card.getAttribute("aria-label"))?.replace(/^About /, "")
       assert.ok(
-        title && shown.includes(title),
-        `${title} is not the chat's title: ${shown}`,
+        named && shown.includes(named),
+        `${named} is not the chat's title: ${shown}`,
       )
 
       await link.click({ timeout: STEP_MS })

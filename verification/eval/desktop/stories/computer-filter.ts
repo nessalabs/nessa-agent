@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { projectAnswer } from "../fixtures/project.ts"
 
 const GATEWAY_ID = "gw-dev-desktop-eval"
 const LOCAL_PORT = 48124
@@ -13,24 +14,7 @@ const HOST_TASK = "Train the ranking model"
 const MAC_PROJECT = "Website"
 const HOST_PROJECT = "Ranking"
 
-function project(name: string, projectId: string) {
-  return {
-    owner: { kind: "person", id: "owner" },
-    projectId,
-    name,
-    folder: `/tmp/${projectId}`,
-    folderMade: true,
-    agent: "claude",
-    model: "claude-sonnet-5",
-    approvalMode: "ask",
-    notes: "",
-    createdAtMs: 1,
-    coordinatorSessionId: null,
-    coordinatorOn: false,
-    place: { revision: 0, homeBox: null, twins: [] },
-    twinOf: null,
-  }
-}
+const project = (name: string, projectId: string) => projectAnswer({ name, projectId })
 
 function card(title: string, number: number) {
   return {

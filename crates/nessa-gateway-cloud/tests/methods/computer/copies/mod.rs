@@ -802,7 +802,7 @@ async fn binding_artifacts_after_keeper_starts_wakes_copies_without_backoff() {
     fresh_copied.wake_on_bind(Arc::downgrade(&restarted.copies));
     first.writes("after-restart.md", "two").await;
     let running = tokio::spawn(restarted.clone().run());
-    for _ in 0..10 {
+    while !restarted.copies.is_waiting() {
         tokio::task::yield_now().await;
     }
     assert_eq!(second.listed(&first.device()).await.len(), 1);

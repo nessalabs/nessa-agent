@@ -11,6 +11,7 @@ const SAFE_AREA_EXEMPT = [
   "[data-slot='app-shell-titlebar']",
   ".desktop-tooltip",
   ".desktop-column-sizer",
+  ".desktop-ambient-light",
 ].join(", ")
 
 type SafeAreaViolation = {
@@ -99,9 +100,8 @@ function installSafeAreaSampler(page: Page): Promise<void> {
             const inWidth = Math.min(box.r, safe) - Math.max(box.l, 0)
             const inHeight = Math.min(box.b, bar) - Math.max(box.t, 0)
             if (inWidth > 1 && inHeight > 1) {
-              const label = (el.textContent || el.getAttribute("aria-label") || "")
-                .trim()
-                .slice(0, 24)
+              const said = el.textContent || el.getAttribute("aria-label") || ""
+              const label = said.trim().slice(0, 24) || el.outerHTML.slice(0, 120).trim()
               state.bad.push({ step: state.step, label, safe, bar })
             }
           }

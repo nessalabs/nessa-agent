@@ -16,8 +16,9 @@ import {
   messageTextFits,
   uploadedFilesProblem,
 } from "../protocol/attachment-validate.js"
+import { earlyShapes } from "../generated/early-shapes.js"
 import { validOwnerAskId } from "../protocol/conversation-validate.js"
-import { fitsProductShape } from "../protocol/product-shape.js"
+import { fitsShape } from "../protocol/product-shape.js"
 import { boundedText, validConversationId } from "./command-arguments.js"
 
 export type ConversationSubmission = Readonly<SessionReceipt> & {
@@ -146,10 +147,10 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const ifSelection = input.ifSelection
   const expected =
     ifSelection === undefined ? undefined : Object.freeze({ ...ifSelection })
-  if (expected && !fitsProductShape(expected, "SessionExpectedSelection"))
+  if (expected && !fitsShape(expected, earlyShapes.SessionExpectedSelection))
     throw new TypeError("Invalid expected conversation selection")
   const press = input.press && Object.freeze({ ...input.press })
-  if (press && !fitsProductShape(press, "SessionViewPress"))
+  if (press && !fitsShape(press, earlyShapes.SessionViewPress))
     throw new TypeError("Invalid view press")
   if (press && (mode === "steering" || images.length + files.length + uploads.length > 0))
     throw new TypeError("A view press is a queued message with only its answer")

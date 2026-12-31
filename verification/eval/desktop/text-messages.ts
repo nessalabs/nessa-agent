@@ -43,6 +43,8 @@ export type MadeUpMessage = {
   readonly at: Date
   readonly fromMe?: boolean
   readonly unread?: boolean
+  readonly number?: string
+  readonly reacts?: { readonly type: number; readonly to: string }
 }
 
 export function madeUpMac(
@@ -78,22 +80,39 @@ export function madeUpMac(
 
   const messages = made("Library/Messages/chat.db", MESSAGES)
   const talkId = `any;-;${who.number}`
-  messages.prepare("insert into handle values(1, ?, 'iMessage')").run(who.number)
-  messages
-    .prepare("insert into chat(ROWID, guid, style, chat_identifier) values(1, ?, 45, ?)")
-    .run(talkId, who.number)
-  messages.exec("insert into chat_handle_join values(1, 1)")
-  const say = messages.prepare(
-    "insert into message(ROWID, guid, text, handle_id, date, is_from_me, is_read) values(?, ?, ?, ?, ?, ?, ?)",
-  )
-  const joins = messages.prepare("insert into chat_message_join values(1, ?, ?)")
-  said.forEach(({ id, text, at, fromMe = false, unread = false }, index) => {
+  const talkWith = (number: string) => {
+    const known = messages.prepare("select ROWID as row from handle where id = ?")
+    const found = known.get(number)
+    if (found) return Number(found.row)
+    const { lastInsertRowid: row } = messages
+      .prepare("insert into handle(id, service) values(?, 'iMessage')")
+      .run(number)
+    messages
+      .prepare(
+        "insert into chat(ROWID, guid, style, chat_identifier) values(?, ?, 45, ?)",
+      )
+      .run(row, `any;-;${number}`, number)
+    messages.prepare("insert into chat_handle_join values(?, ?)").run(row, row)
+    return Number(row)
+  }
+  const say = ({ id, text, at, number = who.number, ...rest }: MadeUpMessage) => {
+    const { fromMe = false, unread = false, reacts } = rest
+    const talk = talkWith(number)
     const date =
       BigInt(Math.floor(at.getTime() / 1000) - APPLES_FIRST_SECOND) * 1_000_000_000n
-    say.run(index + 1, id, text, fromMe ? 0 : 1, date, fromMe ? 1 : 0, unread ? 0 : 1)
-    joins.run(index + 1, date)
-  })
-  messages.close()
+    const { lastInsertRowid: row } = messages
+      .prepare(
+        `insert into message(guid, text, handle_id, date, is_from_me, is_read,
+           associated_message_type, associated_message_guid) values(?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        ...[id, text, fromMe ? 0 : talk, date, fromMe ? 1 : 0, unread ? 0 : 1],
+        ...[reacts?.type ?? 0, reacts ? `p:0/${reacts.to}` : null],
+      )
+    messages.prepare("insert into chat_message_join values(?, ?, ?)").run(talk, row, date)
+  }
+  talkWith(who.number)
+  said.forEach(say)
   const [allowed, sent] = [join(home, "allowed"), join(home, "sent")]
   writeFileSync(
     join(home, "osascript"),
@@ -106,10 +125,14 @@ echo 0
   )
   return {
     talkId,
+    say,
     allowSending: () => writeFileSync(allowed, ""),
     sent: () =>
       existsSync(sent) ? readFileSync(sent, "utf8").split("\0").slice(0, -1) : [],
     env: { NESSA_MESSAGES_HOME: home },
-    remove: () => rmSync(home, { recursive: true, force: true }),
+    remove: () => {
+      messages.close()
+      rmSync(home, { recursive: true, force: true })
+    },
   }
 }

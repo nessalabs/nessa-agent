@@ -472,3 +472,12 @@ export const areaMethodGrants = {
   "reminders.delete": "window.change",
   "window.followAgentTabs": "window.read",
 } as const
+export const areaEventNames = {
+  FollowsChanged: "follows.changed",
+  FollowsEnded: "follows.ended",
+  WindowAsked: "window.asked",
+  WindowScreenAsked: "window.screenAsked",
+  WindowScreenEnded: "window.screenEnded",
+  TerminalsOutputAdded: "terminals.outputAdded",
+  TerminalsListChanged: "terminals.listChanged",
+} as const

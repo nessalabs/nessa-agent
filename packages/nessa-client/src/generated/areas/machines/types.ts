@@ -3487,6 +3487,8 @@ export interface MessageTalk {
   unread: number
   /** When its last message was. */
   last?: MessageMoment
+  /** Its last message or reaction. Of its words the first 200 letters, of its files the first. */
+  newest?: MessageEntry
   /** How many more are in it than fit. Absent when all are here. */
   morePeople?: number
 }

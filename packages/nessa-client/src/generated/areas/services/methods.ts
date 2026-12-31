@@ -72,3 +72,4 @@ export const areaMethodGrants = {
   "services.remove": "terminals.manage",
   "services.getLog": "terminals.manage",
 } as const
+export const areaEventNames = {} as const

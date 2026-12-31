@@ -13,3 +13,7 @@ export const sharedRefusals = [
   "request_reused",
 ] as const
 export type SharedRefusal = (typeof sharedRefusals)[number]
+export const areaEventNames = {
+  ConnectionChallenged: "connection.challenged",
+  ConnectionEnded: "connection.ended",
+} as const

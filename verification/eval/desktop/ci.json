@@ -37,7 +37,7 @@
         "world.window.host",
         "artifacts.listVersions"
       ],
-      "shards": 4
+      "shards": 5
     },
     "full": {
       "profile": "default",

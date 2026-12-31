@@ -1,3 +1,4 @@
+import "./product-shapes-at-once.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { channelRules } from "../generated/product.js"
