@@ -69,6 +69,8 @@ import { browserFailureMessage } from "./browser-failure"
 import { browserPlace, browserViewport } from "./browser-viewport"
 import { PageCoverImage } from "./page-cover-image"
 import { usePageCover, type CoveredView } from "./use-page-cover"
+import type { ElementTarget } from "./element-target"
+import { usePointing } from "./use-pointing"
 import { PopupWindowFrame } from "./popup-window"
 import { sameOrigin } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
@@ -135,6 +137,7 @@ export function BrowserSurface({
   onOpenBookmarks,
   onAsk,
   pageAsk,
+  elementTarget,
   ...region
 }: HTMLAttributes<HTMLElement> & {
   active: boolean
@@ -167,6 +170,7 @@ export function BrowserSurface({
   onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
+  elementTarget?: ElementTarget
 }) {
   const browserRuntime = useBrowserRuntime()
   const [draft, setDraft] = useState(initialUrl)
@@ -302,6 +306,12 @@ export function BrowserSurface({
     place: (key, bounds) => previewPane(key, { kind: "place", bounds }),
   }))
   const pageCover = usePageCover(slot, covered)
+  const section = useRef<HTMLElement>(null)
+  const pointing = usePointing(section, covered, active && ready, elementTarget)
+  const pointer = useRef(pointing)
+  useLayoutEffect(() => {
+    pointer.current = pointing
+  })
   const {
     step: coverStep,
     prepare: prepareCover,
@@ -524,7 +534,11 @@ export function BrowserSurface({
     keep(
       listenPageInput(({ key, press }) => {
         if (!live || key !== owner.current || !visible.current) return
-        if (!press) return pressListener.current?.()
+        if (!press) {
+          pointer.current.look()
+          return pressListener.current?.()
+        }
+        if (press.code === "Escape" && pointer.current.escape()) return
         if (keyListener.current?.(press))
           void previewPane(key, { kind: "yield" }).catch(() => undefined)
       }),
@@ -689,6 +703,7 @@ export function BrowserSurface({
       if (moved) {
         navigation.current++
         setBehind(null)
+        pointer.current.moved()
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
         const key = owner.current
@@ -886,6 +901,7 @@ export function BrowserSurface({
   const lasting = cloud && isLoopback(here) ? "" : here
   return (
     <section
+      ref={section}
       className={["workspace-browser", className].filter(Boolean).join(" ")}
       {...region}
       hidden={!active}
@@ -945,6 +961,16 @@ export function BrowserSurface({
           onPrepare={prepareCover}
         >
           <span className="workspace-browser-actions">
+            {elementTarget ? (
+              <IconButton
+                icon="pickElement"
+                label={pointing.on ? "Stop selecting" : "Select element"}
+                aria-pressed={pointing.on}
+                className="workspace-browser-point workspace-browser-kept"
+                disabled={!ready}
+                onClick={pointing.toggle}
+              />
+            ) : null}
             {peek ? null : (
               <>
                 <BookmarkButton
@@ -1061,6 +1087,7 @@ export function BrowserSurface({
             }}
           />
         ) : null}
+        {pointing.notice}
         {pageAsk}
         <NoticeShown
           notice={notice.shown}
@@ -1097,6 +1124,7 @@ export function BrowserSurface({
         ) : null}
         <PageCoverImage {...pageCover} />
         {swipe.layer}
+        {pointing.card}
         {openPopup ? (
           <PopupWindowFrame
             key={openPopup.id}

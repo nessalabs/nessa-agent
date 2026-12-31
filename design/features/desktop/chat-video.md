@@ -56,12 +56,16 @@ Issue `#3268`.
   Required scenarios: policy-allows-held-media
 - **CHATVIDEO-008**: The video the person started last, by its controls or by Play, goes on with its sound and place however far they scroll in that chat, and while the agent adds to the same answer. Only the message that holds it is kept, so starting a video in another message lets the first go. A message sent into a running answer moves that answer's files below it, and a video moved this way starts over.
   Required scenarios: a-started-video-goes-on-out-of-sight, a-started-video-goes-on-out-of-sight-in-webkit, a-longer-answer-keeps-its-player, starting-another-video-lets-the-first-go
+- **CHATVIDEO-009**: A video the person sent plays in their message as one an agent published does. Their other files stay tiles.
+  Required scenarios: sent-video-plays
 
 ## Plan
 
 - [x] `unit` CHATVIDEO-001 in `crates/nessa-conversation/src/application/publish_file.rs`.
 - [x] `unit` CHATVIDEO-002, CHATVIDEO-003 and CHATVIDEO-004 in
   `src/conversation/ui/published-video.test.tsx`.
+- [x] `unit` CHATVIDEO-009 in `src/conversation/ui/message-images.test.tsx`, and in a
+  browser in `verification/eval/desktop/stories/simulator-that-folds.ts`.
 - [x] `unit` CHATVIDEO-006 in `crates/nessa-agent-tools/src/conversation_tools.rs`.
 - [x] `unit` CHATVIDEO-007 in `src/desktop/desktop-csp.test.ts`.
 - [x] `eval` CHATVIDEO-002 and CHATVIDEO-005 in
