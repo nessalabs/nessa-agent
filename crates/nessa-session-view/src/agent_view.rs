@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 pub const VIEW_TOOL: &str = "show_view";
+pub const TIMER_TOOL: &str = "set_timer";
 pub const MAX_VIEW_LINE_CHARS: usize = 120;
 pub const MAX_VIEW_TEXT_CHARS: usize = 4_000;
 pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
@@ -100,7 +101,6 @@ pub enum ViewKind {
 
 impl ViewKind {
     pub const ALL: [Self; 3] = [Self::Message, Self::Timer, Self::Key];
-    pub const SHOWN_BY_AGENTS: [Self; 2] = [Self::Message, Self::Timer];
 
     pub fn name(self) -> &'static str {
         match self {

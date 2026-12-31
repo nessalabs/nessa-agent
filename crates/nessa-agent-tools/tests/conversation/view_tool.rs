@@ -64,7 +64,7 @@ fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
     assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "timer"])
+        json!(["message"])
     );
 }
 
@@ -76,33 +76,38 @@ fn a_body_past_the_records_bound_is_too_long() {
 }
 
 #[test]
-fn spec_chatview_011_the_tool_offers_every_kind_that_is_drawn() {
-    assert_eq!(definition()["name"], VIEW_TOOL);
+fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
+    let [view, timer] = definitions();
+    assert_eq!(
+        (&view["name"], &timer["name"]),
+        (&json!("show_view"), &json!("set_timer"))
+    );
+    let timer = json!({
+        "kind": "timer",
+        "timer": {"label": "Tea", "seconds": 60},
+        "fallback": "Set.",
+    });
+    assert_eq!(checked(timer).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "timer"])
+        json!(["message"])
     );
 }
 
 #[test]
 fn spec_chatview_014_a_timer_takes_a_name_and_a_length_and_no_buttons() {
-    let timer = |facts: Value| json!({"kind": "timer", "timer": facts, "fallback": "Set."});
     let tea = json!({"label": "Tea", "seconds": 1200});
-    assert!(matches!(
-        checked(timer(tea.clone())),
-        Ok(ViewWrite::Show(_))
-    ));
-    let mut with_button = timer(tea);
-    with_button["actions"] = json!([{"id": "a", "label": "A", "answer": "A."}]);
-    assert!(checked(with_button).is_err());
+    assert!(matches!(timer_checked(tea), Ok(ViewWrite::Show(_))));
     for facts in [
         json!({"label": "Tea", "seconds": 0}),
         json!({"label": "Tea", "seconds": 86_401}),
         json!({"label": "", "seconds": 60}),
         json!({"label": "x".repeat(61), "seconds": 60}),
         json!({"seconds": 60}),
+        json!({"label": "Tea", "seconds": 60, "actions": []}),
+        json!(["Tea", 60]),
     ] {
-        assert!(checked(timer(facts.clone())).is_err(), "{facts}");
+        assert!(timer_checked(facts.clone()).is_err(), "{facts}");
     }
 }
 
