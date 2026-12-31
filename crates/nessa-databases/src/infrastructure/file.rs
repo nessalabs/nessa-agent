@@ -9,13 +9,11 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Error, ErrorCode, OpenFlags, OptionalExtension};
-use std::fs::{metadata, OpenOptions, Permissions};
+use std::fs::{metadata, File, OpenOptions, Permissions};
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
-const OWNER_WRITES: u32 = 0o600;
 const ALL_AT_ONCE: i32 = -1;
 const STEPS_BETWEEN_LOOKS: i32 = 1_000;
 const MOST_MEMORY: i64 = 256 * 1024 * 1024;
@@ -108,9 +106,23 @@ pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Ref
 }
 
 fn as_private_as(file: &Path, to: &Path) -> std::io::Result<()> {
-    let rights = metadata(file)?.permissions().mode() | OWNER_WRITES;
+    let rights = metadata(file)?.permissions();
     let made = OpenOptions::new().write(true).create_new(true).open(to)?;
-    made.set_permissions(Permissions::from_mode(rights))
+    takes(&made, rights)
+}
+
+#[cfg(unix)]
+fn takes(made: &File, mut rights: Permissions) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    const OWNER_WRITES: u32 = 0o600;
+    rights.set_mode(rights.mode() | OWNER_WRITES);
+    made.set_permissions(rights)
+}
+
+#[cfg(not(unix))]
+fn takes(_made: &File, _rights: Permissions) -> std::io::Result<()> {
+    Ok(())
 }
 
 fn not_copied(error: Error) -> Refusal {

@@ -677,6 +677,7 @@ async fn spec_owndata_002_a_shared_file_too_large_to_read() {
     assert!(setting.databases().found.contains(&left_out));
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn spec_owndata_001_a_name_that_is_no_text_is_kept_as_work() {
     let setting = Setting::with(&["dev.db"]);
