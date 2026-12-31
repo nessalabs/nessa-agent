@@ -35,16 +35,24 @@ export default story(
           : { text: "Your timer is running." },
       async (model) => {
         const client = await people.owner.app()
-        const { sessionId } = await newChat(client, { agent: "claude" })
+        const { sessionId } = await newChat(client, {
+          agent: "claude",
+          approvalMode: "full",
+        })
         await client.chat.send(await preparedMessage(sessionId, PROMPT))
         const turn = await waitFor(
           async () => {
             const view = await client.sessions.get({ sessionId })
-            return view.messages.find((each) => each.userText === PROMPT)
+            const found = view.messages.find((each) => each.userText === PROMPT)
+            if (found?.status === "failed" || found?.status === "cancelled")
+              throw new Error(
+                `the turn ${found.status}: ${found.error ?? "unknown error"}`,
+              )
+            return found
           },
-          (found) => found !== undefined && found.status !== "running",
+          (found) => found?.status === "completed",
           abort,
-          "the turn that sets the timer to end",
+          "the turn that sets the timer to complete",
         )
         const first = model
           .seen()
@@ -55,9 +63,16 @@ export default story(
           [],
           `the first request describes the tools, it has: ${offered.join(", ")}`,
         )
+        assert.ok(offered.includes("ToolSearch"), "the agent looks other tools up")
+        assert.ok(
+          !offered.includes("mcp__nessa-agents__create_thread"),
+          "a tool that is not marked waits to be looked up",
+        )
         const [shown] = turn?.views ?? []
         assert.ok(shown?.timer, `the turn shows a timer, it ended ${turn?.status}`)
         assert.equal(shown.timer.label, "1 hour timer")
       },
+      undefined,
+      { ENABLE_TOOL_SEARCH: "true" },
     ),
 )

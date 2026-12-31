@@ -67,12 +67,16 @@ export function checkAgents(agents: Readonly<Record<string, AgentSpec>>) {
 
 export const NO_MODEL = "http://127.0.0.1:9"
 
-export function pointClaudeAt(directory: string, modelUrl: string): void {
+export function pointClaudeAt(
+  directory: string,
+  modelUrl: string,
+  env: Readonly<Record<string, string>> = {},
+): void {
   const account = join(directory, "home", ".claude")
   mkdirSync(account, { recursive: true })
   writeFileSync(
     join(account, "settings.json"),
-    JSON.stringify({ env: { ANTHROPIC_BASE_URL: modelUrl } }),
+    JSON.stringify({ env: { ...env, ANTHROPIC_BASE_URL: modelUrl } }),
   )
 }
 
