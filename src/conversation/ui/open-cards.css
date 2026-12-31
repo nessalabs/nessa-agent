@@ -1,0 +1,212 @@
+.open-cards-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 10px;
+}
+
+.open-card-pill {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 12px 0 5px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--foreground) 8%, var(--card));
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard),
+    opacity var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard),
+    transform var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard);
+}
+
+@starting-style {
+  .open-card-pill {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.open-card-pill:active {
+  transform: scale(0.97);
+}
+
+.open-card-pill[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--foreground) 18%, var(--card));
+}
+
+.open-card-count {
+  flex: none;
+  justify-content: center;
+  min-width: 38px;
+  padding: 0 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.open-card-tile {
+  background-color: color-mix(in oklab, var(--nessa-view-ink) 16%, var(--card));
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.open-card-tile > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.open-cards b {
+  flex: none;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.open-card-pill > b + span,
+.open-cards-list b + span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in oklab, var(--foreground) 66%, var(--card));
+}
+
+.open-cards b[data-rang] {
+  color: var(--nessa-view-orange);
+}
+
+.open-cards-pad .timer-card > [role="status"] {
+  display: none;
+}
+
+.open-cards-room {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--nessa-motion-duration-normal)
+      var(--nessa-motion-easing-standard),
+    opacity var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard);
+}
+
+.open-cards-room[data-still] {
+  transition: none;
+}
+
+.open-cards-room[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.nessa-composer:has(.open-cards-room[data-open]) .nessa-composer-notices {
+  max-height: calc(var(--nessa-window-height, 100vh) / 6);
+}
+
+.open-cards-room > div {
+  min-height: 0;
+  max-height: min(
+    var(--nessa-window-height, 100vh) / 2,
+    var(--nessa-window-height, 100vh) * 5 / 6 - 160px
+  );
+  margin-inline: -16px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.open-cards-pad {
+  padding: 14px 16px 8px;
+}
+
+.open-cards-pad > * {
+  max-width: none;
+}
+
+.open-cards-list {
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  border-radius: 22px;
+  list-style: none;
+}
+
+.open-cards-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px 0 8px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background var(--nessa-motion-duration-fast)
+    var(--nessa-motion-easing-standard);
+}
+
+.open-cards-list button > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+
+.open-cards-list .open-card-tile {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+.open-card-pill:focus-visible,
+.open-cards-list button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.open-cards-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .open-card-pill:hover {
+    background: color-mix(in oklab, var(--foreground) 14%, var(--card));
+  }
+
+  .open-card-pill[aria-expanded="true"]:hover {
+    background: color-mix(in oklab, var(--foreground) 21%, var(--card));
+  }
+
+  .open-cards-list button:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, var(--card));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .open-card-pill,
+  .open-cards-room {
+    transition: none;
+  }
+
+  .open-card-pill:active {
+    transform: none;
+  }
+}

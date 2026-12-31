@@ -9,9 +9,6 @@ import type { Conversation } from "../model"
 vi.mock("../adapters/store/hooks", () => ({ useConversationDispatch: () => vi.fn() }))
 vi.mock("../adapters/store/slice", () => ({ controlConversation: vi.fn() }))
 vi.mock("@nessa-ui/react/composer-queue", () => ({
-  ComposerQueueBadge: ({ onClick }: { onClick: () => void }) => (
-    <button onClick={onClick} />
-  ),
   ComposerQueue: ({ children }: { children: React.ReactNode }) => <ol>{children}</ol>,
   ComposerQueueItem: (item: { itemLabel: string; children: React.ReactNode }) => (
     <li aria-label={item.itemLabel}>{item.children}</li>
@@ -37,9 +34,15 @@ it("[APPCHATS-005|ui|sender-is-the-plugin] says a plugin wrote a waiting message
   const host = document.body.appendChild(document.createElement("div"))
   const root = createRoot(host)
   await act(async () =>
-    root.render(<ConversationQueue conversation={conversation} gatewayAvailable />),
+    root.render(
+      <ConversationQueue
+        conversation={conversation}
+        gatewayAvailable
+        onClose={() => {}}
+        onReturnFocus={() => {}}
+      />,
+    ),
   )
-  await act(async () => host.querySelector("button")?.click())
   const shown = document.body.textContent
   expect(shown).toContain("Plugin: Sum it up")
   expect(document.querySelector('[aria-label="Plugin: Sum it up"]')).not.toBeNull()
@@ -56,7 +59,14 @@ it("[PANELSEND-005|ui|own-notes-do-not-wait] shows no queue for Nessa's own note
   const host = document.body.appendChild(document.createElement("div"))
   const root = createRoot(host)
   await act(async () =>
-    root.render(<ConversationQueue conversation={conversation} gatewayAvailable />),
+    root.render(
+      <ConversationQueue
+        conversation={conversation}
+        gatewayAvailable
+        onClose={() => {}}
+        onReturnFocus={() => {}}
+      />,
+    ),
   )
   expect(host.innerHTML).toBe("")
   await act(async () => root.unmount())

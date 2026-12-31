@@ -269,7 +269,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
 })
 
 function chips() {
-  return host.querySelectorAll('[data-slot="composer-queue-badge"]')
+  return host.querySelectorAll('[data-pill="queue"]')
 }
 
 beforeEach(() => {
@@ -324,18 +324,18 @@ it("keeps one queue chip in its conversation across repeated renders and tab swi
     await act(async () => root.render(panel()))
   }
   expect(chips()).toHaveLength(1)
-  expect(chips()[0]?.textContent).toBe("Queued 2")
+  expect(chips()[0]?.textContent).toBe("Queued2 messages")
 
   await act(async () => queue("c0", 3, "r2"))
   expect(chips()).toHaveLength(1)
-  expect(chips()[0]?.textContent).toBe("Queued 3")
+  expect(chips()[0]?.textContent).toBe("Queued3 messages")
 
   await act(async () => queue("c0", 0, "r3"))
   expect(chips()).toHaveLength(0)
 
   await act(async () => queue("c0", 2, "r4"))
   expect(chips()).toHaveLength(1)
-  expect(chips()[0]?.textContent).toBe("Queued 2")
+  expect(chips()[0]?.textContent).toBe("Queued2 messages")
 
   await act(async () => {
     store.dispatch(openConversation())
@@ -346,7 +346,7 @@ it("keeps one queue chip in its conversation across repeated renders and tab swi
     store.dispatch(setActive("c0"))
   })
   expect(chips()).toHaveLength(1)
-  expect(chips()[0]?.textContent).toBe("Queued 2")
+  expect(chips()[0]?.textContent).toBe("Queued2 messages")
 }, 20_000)
 
 it("[PANELSEND-001|test|no-switch-in-the-panel] offers no choice of delivery while an answer runs", async () => {
