@@ -12,15 +12,15 @@ sources:
   - crates/nessa-away/src/application/own_copies/databases.rs
   - crates/nessa-conversation/src/application/service/creating/chat_databases.rs
   - crates/nessa-databases/src/infrastructure/file.rs
-sourceRevision: "6c893da8019feec6861aa11bc8e149e3c7e8949f"
+sourceRevision: "531c8a95da9fc72ed052fa4b2cf42b18259a25b1"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SetBackDatabase.tla
   config: tla/services/gateway/SetBackDatabase.cfg
 modelCheck:
-  sourceRevision: "6c893da8019feec6861aa11bc8e149e3c7e8949f"
+  sourceRevision: "531c8a95da9fc72ed052fa4b2cf42b18259a25b1"
   checker: tlc-1.7.4
-  date: 2026-12-31T19:18:03.794Z
+  date: 2026-12-31T19:32:23.559Z
   config: tla/services/gateway/SetBackDatabase.cfg
   modelDigest: 9e0329da63fab328ae259888fbf76d36406897137e630423d4af68a4cb5ba2b2
   states: 575
