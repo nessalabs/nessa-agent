@@ -927,13 +927,19 @@ async fn spec_owndata_006_what_a_stopped_try_left_is_cleared() {
     let setting = Setting::with(&["dev.db"]);
     let folder = setting.starts().await;
     let left = folder.join(".nessa-copying-left");
-    std::fs::create_dir(&left).unwrap();
-    std::fs::write(left.join("0"), "half").unwrap();
+    let theirs = folder.join(".nessa-copying-user-data");
+    let of_nessa = "# Nessa makes copies of databases here, and clears this folder by itself.\n*\n";
+    for (room, said) in [(&left, of_nessa), (&theirs, "*\n")] {
+        std::fs::create_dir(room).unwrap();
+        std::fs::write(room.join(".gitignore"), said).unwrap();
+        std::fs::write(room.join("0"), "half").unwrap();
+    }
     let back = setting
         .own
         .set_back_database(CHAT, "dev.db", true, ("owner", "one"));
     back.await.unwrap();
     assert!(!left.exists());
+    assert_eq!(std::fs::read(theirs.join("0")).unwrap(), b"half");
     assert!(is_clean(&folder));
 }
 

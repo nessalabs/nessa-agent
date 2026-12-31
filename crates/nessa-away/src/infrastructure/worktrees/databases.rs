@@ -11,6 +11,8 @@ use std::{
 };
 
 const BESIDE: &str = ".nessa-copying-";
+const OF_NESSA: &str =
+    "# Nessa makes copies of databases here, and clears this folder by itself.\n*\n";
 
 #[async_trait]
 impl FillsDatabases for GitWorktrees {
@@ -70,7 +72,7 @@ impl FillsDatabases for GitWorktrees {
         let mut room = tempfile::Builder::new();
         let room = room.prefix(BESIDE).tempdir_in(folder);
         let nobodys_work = |room: tempfile::TempDir| {
-            fs::write(room.path().join(".gitignore"), "*\n")?;
+            fs::write(room.path().join(".gitignore"), OF_NESSA)?;
             Ok(room.keep())
         };
         room.and_then(nobodys_work).map_err(|error| {
@@ -109,6 +111,7 @@ fn clears_old_rooms(folder: &Path) {
     let is_room = |one: &fs::DirEntry| {
         one.file_name().to_string_lossy().starts_with(BESIDE)
             && one.file_type().is_ok_and(|kind| kind.is_dir())
+            && fs::read(one.path().join(".gitignore")).is_ok_and(|said| said == OF_NESSA.as_bytes())
     };
     for room in all.filter(is_room) {
         if let Err(error) = fs::remove_dir_all(room.path()) {
