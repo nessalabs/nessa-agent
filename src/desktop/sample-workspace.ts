@@ -59,6 +59,8 @@ import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-fact
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import { sampleDatabases } from "./databases/adapters/sample-databases"
 import type { DatabasesSource } from "./databases/application/ports"
+import { sampleRequests } from "./requests/adapters/sample-requests"
+import type { RequestsSource } from "./requests/application/ports"
 import { sampleServices } from "./services/adapters/in-memory/sample-services"
 import type { ServicesSource } from "./services/application/ports"
 import type { SimulatorsSource } from "./simulators/application/ports"
@@ -113,6 +115,7 @@ export interface SampleParts {
   readonly simulators: SimulatorsSource
   readonly services: ServicesSource
   readonly databases: DatabasesSource
+  readonly requests: RequestsSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
@@ -138,6 +141,7 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   return (timers) => ({
     ...sampleParts(timers, scene, docs, moves, appProject, mac),
     ...(asked.get("beside") === "database" ? { databases: sampleDatabases() } : {}),
+    ...(asked.get("beside") === "api" ? { requests: sampleRequests() } : {}),
     ...(handed ? { handovers: handed(timers) } : {}),
     ...(says === null ? {} : { hearing: sampleHearing({ says, isDeaf }) }),
   })
@@ -227,6 +231,7 @@ function sampleParts(
     simulators: sampleSimulators({ after, mac }),
     services: sampleServices(),
     databases: sampleDatabases([]),
+    requests: sampleRequests([]),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],

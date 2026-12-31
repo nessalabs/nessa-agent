@@ -18,12 +18,13 @@ use nessa_gateway_frame::testing::{
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptSending, StandInDoor, StandInTimes};
 use nessa_gateway_sessions::{
-    Beside, NoConversations, NotRun, ReplyTimes, SendingArea, Shut, Standings,
+    Beside, NoConversations, NotRun, ReplyTimes, SavedStartDoor, SendingArea, Shut, Standings,
 };
 use nessa_product_values::shapes::SessionErrorCode as Code;
-use nessa_product_values::Applied;
+use nessa_product_values::{Applied, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationAgentExit;
+use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
@@ -70,6 +71,7 @@ fn setup(door: StandInDoor, standings: Standings) -> Setup {
             chats: kept.clone(),
             turns: kept.clone(),
             notes: kept.clone(),
+            saved: None,
         },
         door,
         times,
@@ -654,6 +656,7 @@ async fn spec_sessarea_012_no_sending() {
         chats: none.clone(),
         turns: none.clone(),
         notes: none,
+        saved: None,
     };
     for method in METHODS {
         assert_eq!(
@@ -662,4 +665,57 @@ async fn spec_sessarea_012_no_sending() {
             "{method}"
         );
     }
+}
+
+struct OnlyThePerson;
+
+#[async_trait::async_trait]
+impl SavedStartDoor for OnlyThePerson {
+    async fn may_start(&self, caller: &Caller, _: &'static str) -> Result<(), SharedRefusal> {
+        match caller.admitted_as() {
+            AdmittedAs::Owner => Ok(()),
+            _ => Err(SharedRefusal::NotAllowed),
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_defs_013_only_the_person_starts_with_their_own() {
+    let mut setup = an_owner();
+    let asked = |skills: Value| with(CHAT, json!({ "startsWith": { "skills": skills } }));
+    let review = || asked(json!([{ "name": "review", "version": 2 }]));
+    let create = async |area: &SendingArea, caller: &Caller, asked| {
+        ask::<SessionsCreate>(area, caller, asked).await
+    };
+    let without = create(&setup.area, &me(), review()).await;
+    assert_eq!(without, Err(nothing("not_supported")));
+
+    setup.area.saved = Some(Arc::new(OnlyThePerson));
+    let app = admitted(
+        person("person", "org"),
+        AdmittedAs::App {
+            app: ExtensionAppId::new("notes").unwrap(),
+            person: PrincipalId::new("person").unwrap(),
+            project: None,
+        },
+    );
+    let refused = create(&setup.area, &app, review()).await;
+    assert_eq!(refused, Err(nothing("not_allowed")));
+    let receipt = json!({
+        "operation": "create",
+        "startsWith": { "skills": [{ "name": "review" }] },
+    });
+    let refused = ask::<SessionsGetReceipt>(&setup.area, &app, about(CHAT, receipt)).await;
+    assert_eq!(refused, Err(nothing("not_allowed")));
+
+    let twice = json!([{ "name": "review" }, { "name": "review", "version": 1 }]);
+    for wrong in [
+        json!([]),
+        twice,
+        json!([{ "name": "review", "version": 0 }]),
+    ] {
+        let refused = create(&setup.area, &me(), asked(wrong.clone())).await;
+        assert_eq!(refused, Err(nothing("invalid_request")), "{wrong}");
+    }
+    assert!(create(&setup.area, &me(), review()).await.is_ok());
 }

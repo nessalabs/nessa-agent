@@ -198,6 +198,8 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   agent_exited: "agent-exited",
   agent_sign_in_required: "agent-sign-in-required",
   sandbox_unavailable: "sandbox-unavailable",
+  definition_not_found: "invalid-request",
+  definition_not_usable: "invalid-request",
   not_a_repository: "invalid-request",
   branch_not_found: "invalid-request",
   folder_on_other_branch: "invalid-request",
@@ -250,6 +252,8 @@ const readFailures: Record<SessionErrorCode, ReadFailure> = {
   agent_startup_deadline: "unavailable",
   agent_exited: "unavailable",
   sandbox_unavailable: "unavailable",
+  definition_not_found: "unavailable",
+  definition_not_usable: "unavailable",
   not_a_repository: "unavailable",
   branch_not_found: "unavailable",
   folder_on_other_branch: "unavailable",
@@ -680,7 +684,7 @@ export function gatewayEffects(
               })),
         )
       } catch (error) {
-        throw controlFailure(error)
+        throw controlFailure(error, answerOutcome)
       }
     },
     async cancel(target) {

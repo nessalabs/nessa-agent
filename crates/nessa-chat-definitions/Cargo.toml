@@ -1,0 +1,35 @@
+[package]
+name = "nessa-chat-definitions"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Lets a chat start with exact versions of a person's saved agents and skills, gives it the tool that loads them, and counts how its turns went"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-definitions = { path = "../nessa-definitions" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-types = { path = "../nessa-types" }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-definitions-store = { path = "../nessa-definitions-store" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

@@ -273,7 +273,7 @@ function OpenPageCard({
     >
       <header className="agent-view-to">
         {tile}
-        <span className="agent-view-name nessa-text-5">
+        <span className="agent-view-name nessa-text-4">
           <span>{page.title}</span>
           <span className="agent-view-subject">{MADE_BY}</span>
         </span>

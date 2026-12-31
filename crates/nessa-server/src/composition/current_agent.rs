@@ -93,6 +93,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) launches: Arc<dyn crate::agents::application::AccountLaunches>,
     pub(super) host_environment: Arc<dyn crate::agents::application::HostEnvironment>,
     pub(super) startup_capture: crate::agents::application::Capture,
+    pub(super) turn_numbers: Option<nessa_chat_definitions::TurnNumbers>,
 }
 
 struct Observation {
@@ -127,6 +128,7 @@ impl CurrentAgentResolver {
                 started_sources: input.started_sources,
                 catalog: input.catalog,
                 capture: input.startup_capture,
+                turn_numbers: input.turn_numbers,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -789,6 +791,22 @@ impl AgentProbe for CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
+    fn briefed(&self, brief: &AgentBrief) -> Self {
+        let mut briefed = match &brief.place {
+            None => self.clone(),
+            Some(place) => self.placed(place),
+        };
+        briefed.config.role_job.clone_from(&brief.job);
+        briefed.config.saved.clone_from(&brief.saved);
+        briefed.config.reply_style.clone_from(&brief.style);
+        briefed.config.who_does_what.clone_from(&brief.steps);
+        briefed.config.effort.clone_from(&brief.effort);
+        if brief.is_decision_helper {
+            briefed.provider.permission_rules = Arc::new(HelperPermissionRules::new());
+        }
+        briefed
+    }
+
     fn placed(&self, place: &AgentPlace) -> Self {
         let mut placed = self.clone();
         placed.config.workspace = place.folder.clone();
@@ -1247,18 +1265,8 @@ impl ConversationAgentSource for CurrentAgentResolver {
                     return Box::pin(async { Err(ConversationError::Unavailable) });
                 }
             };
-            let mut accounted = match &brief.place {
-                None => self.clone(),
-                Some(place) => self.placed(place),
-            };
-            accounted.config.role_job.clone_from(&brief.job);
-            accounted.config.reply_style.clone_from(&brief.style);
-            accounted.config.who_does_what.clone_from(&brief.steps);
-            accounted.config.effort.clone_from(&brief.effort);
+            let mut accounted = self.briefed(brief);
             accounted.config.account = Some(launch);
-            if brief.is_decision_helper {
-                accounted.provider.permission_rules = Arc::new(HelperPermissionRules::new());
-            }
             return Box::pin(accounted.resolve_placed(
                 agent,
                 model.to_owned(),
@@ -1277,18 +1285,8 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 )),
             };
         }
-        let mut briefed = match &brief.place {
-            None => self.clone(),
-            Some(place) => self.placed(place),
-        };
-        briefed.config.role_job.clone_from(&brief.job);
-        briefed.config.reply_style.clone_from(&brief.style);
-        briefed.config.who_does_what.clone_from(&brief.steps);
-        briefed.config.effort.clone_from(&brief.effort);
+        let mut briefed = self.briefed(brief);
         briefed.config.team = brief.team;
-        if brief.is_decision_helper {
-            briefed.provider.permission_rules = Arc::new(HelperPermissionRules::new());
-        }
         Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, Requester::of(brief)))
     }
 }

@@ -46,6 +46,16 @@ owns the chart and the model.
   Required scenarios: panel-asks-one-at-a-time-and-takes-words, panel-asks-one-at-a-time-and-takes-words-webkit
 - **PANELASK-010**: A question nobody answered in time leaves one quiet line in the chat that says what it was; for a command, the command itself. While that is the newest turn and the person has said nothing since, nothing else waits for the person, the agent's own question to its owner included, and the gateway answers, the last such line of the turn offers Ask again, which tells the agent, as the person, every question missed since the person last spoke and to ask again. The gateway names the question; the panel never reads it out of a sentence.
   Required scenarios: the-gateway-names-what-was-skipped, says-what-was-missed, asks-again-as-the-person, when-ask-again-is-offered, asks-again-against-a-gateway
+- **PANELASK-011**: The agent's own question asks in the same place, one card at a time, with the others tucked behind it and a way to move between them. It waits behind a permission question and a request for more access. A press, Enter or words count only once the card in front was drawn for half a second and while the gateway can be reached. A newer question waits its turn, and each keeps what was picked on it, in its own chat.
+  Required scenarios: question-keeps-its-place, question-press-too-soon, double-press, question-offline, one-card-at-a-time, another-chat, question-loading
+- **PANELASK-012**: One question with one pick is answered by the press. Anything else is sent once, whole, by Send or Enter. Enter goes on with what is picked: to the next open card, and to Send when every card is done. On an option that is not picked, Enter picks it first. Skipping a required question declines them all, and its button says so.
+  Required scenarios: every-way-through-the-cards, one-press-answers, answered-once, enter-goes-on, enter-with-nothing, enter-picks-the-focused, press-then-enter, enter-on-an-option, focus-follows, skipped, skip-a-required-set, inherited-names
+- **PANELASK-013**: Words typed in the message box answer the card in front when it takes them. A message with a file or a quote, or to a card that takes no words, is an ordinary message. Words are never lost unless other words replace them: they stay on the card when the answer is refused, can be taken back to the box, and go back there by themselves when a pick or a skip takes their place or the question ended without them.
+  Required scenarios: words-are-an-answer, words-for-a-required-question, typed-answer, refused-answer-keeps, question-gone-words-back, sent-words-stay-sent, question-answered-elsewhere, declined-words-back, answered-in-two-chats
+- **PANELASK-014**: While a permission or the agent's own question waits for the person, the chat says "Waiting for your answer" and nothing in the chat or on its tab looks like work.
+  Required scenarios: nothing-runs-while-it-waits
+- **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with presses and Enter, and the agent gets all three at once.
+  Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
@@ -56,6 +66,8 @@ owns the chart and the model.
 - [x] `words` Turn questions down before a typed message is sent.
 - [x] `access` Ask for more access in the same place.
 - [x] `missed` The line for a question nobody answered, and Ask again.
+- [x] `question-card` The agent's own question on the message box (`#3388`).
+- [ ] `question-record` What was answered stays in the chat (`#3388`).
 - [x] `eval` The panel against a local gateway in Chromium and WebKit.
 
 What follows in its own change: lasting choices that name a command, a
@@ -92,8 +104,20 @@ folder or a site.
 - The panel wrote "in this project" on a choice the agent keeps for a session. Only
   Nessa's own project rules are reworded.
 
+- Enter first meant "press what has focus". After a pointer press that undid the pick,
+  and on a Mac a pressed button has no focus at all. A pointer press now gives focus
+  back to the message box, and Enter there goes on.
+- Picks and typed answers were held by the card at first, so another tab lost them.
+  They belong to the question, and leave with it.
+- An answer whose reply was lost could have given its words back and also reached the
+  agent. Words of an answer on its way wait for its outcome first.
+
 ## Verification
 
+- `src/conversation/model/question-deck.test.ts`: every order of presses on the real reducer, for five shapes of question.
+- `src/conversation/ui/ask-card.test.tsx` and `src/conversation/ui/transcript-activity.test.tsx`
+- `src/conversation/adapters/store/question-targets.test.ts`
+- `verification/eval/desktop/stories/panel-agent-question.ts` and `verification/eval/desktop/stories/panel-agent-question-webkit.ts`
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.
 - `src/conversation/model/permission-words.test.ts` and `src/conversation/model/skipped-ask.test.ts`
 - `src/conversation/ui/permission-question.test.tsx` and `src/conversation/ui/skipped-question.test.tsx`

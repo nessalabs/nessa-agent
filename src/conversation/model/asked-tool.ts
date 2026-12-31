@@ -16,6 +16,7 @@ const builtInServers: ReadonlySet<string> = new Set([
   "nessa-background",
   "nessa-beside",
   "nessa-bookmarks",
+  "nessa-skills",
   "nessa-databases",
   "nessa-github",
   "nessa-issues",

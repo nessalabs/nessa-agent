@@ -9,14 +9,8 @@ import {
 import { Finger, tapMs } from "./finger"
 import { typedByKeys, type Key } from "./us-keyboard"
 import type { Poses } from "./picture"
-import {
-  edgeOf,
-  turnIsKnown,
-  uprightSpot,
-  type Orientation,
-  type Screen,
-  type Shown,
-} from "./turned"
+import { appTurnOf, seenAt, type Box, type Reading, type Shown } from "./seen"
+import { edgeOf, uprightSpot, type Orientation, type Screen } from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
@@ -33,16 +27,11 @@ const lookMs = 50
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
-interface Acted {
-  readonly target: { readonly center: Spot }
-}
-
 export interface Parts {
   readonly get: (path: string) => Promise<Reply>
-  readonly post: (path: string, sent: object) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
   readonly input: Input
-  readonly poses: Pick<Poses, "now" | "folding">
+  readonly poses: Pick<Poses, "now" | "folding" | "sideways">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
   readonly run: string
@@ -59,21 +48,20 @@ interface Node {
   readonly label?: string
   readonly value?: string
   readonly enabled?: boolean
-  readonly frame: {
-    readonly x: number
-    readonly y: number
-    readonly w: number
-    readonly h: number
-  }
+  readonly frame: Box
 }
 
-const goneCodes: ReadonlySet<string> = new Set([
-  "invalid_ref",
-  "no_snapshot",
-  "unknown_ref",
-  "stale_ref",
-  "offscreen",
-])
+interface Front {
+  readonly bundleId?: string
+}
+
+interface Look {
+  readonly screen: Screen
+  readonly reading: Reading
+  readonly elements: readonly Element[]
+}
+
+const systemApp = "com.apple.springboard"
 
 const reasonOf = ({ status, body }: Reply): { code: string; words: string } => {
   const { error, message, detail } = (
@@ -98,16 +86,8 @@ function wanted<Body>(reply: Reply): Body {
   throw new NotDone(isFault ? "notDone" : "refused", words)
 }
 
-const middleSeen = (middle: number, length: number, whole: number) =>
-  (part(middle - length / 2, whole) + part(middle + length / 2, whole)) / 2
-
-const part = (length: number, whole: number) =>
-  Math.round(Math.min(1, Math.max(0, length / whole)) * 10_000) / 10_000
-
-function elementOf(node: Node, screen: Shown, run: string): Element {
-  const { ref, role, label, value, enabled, frame } = node
-  const x = part(frame.x, screen.width)
-  const y = part(frame.y, screen.height)
+function elementOf(node: Node, { x, y, w, h }: Box, run: string): Element {
+  const { ref, role, label, value, enabled } = node
   return {
     element: `${run}-${ref.replace(/^@/, "")}`,
     role,
@@ -116,8 +96,8 @@ function elementOf(node: Node, screen: Shown, run: string): Element {
     enabled: enabled !== false,
     x,
     y,
-    width: part(part(frame.x + frame.w, screen.width) - x, 1),
-    height: part(part(frame.y + frame.h, screen.height) - y, 1),
+    width: w,
+    height: h,
   }
 }
 
@@ -159,12 +139,25 @@ export class Simulator {
   }
 
   async #describe(): Promise<Told> {
-    const { screen, nodes } = await this.#shown()
-    return { elements: nodes.map((node) => elementOf(node, screen, this.parts.run)) }
+    const { elements } = await this.#look()
+    return { elements }
   }
 
-  async #shown(): Promise<Snapshot> {
-    return wanted<Snapshot>(await this.parts.get("/ax/snapshot"))
+  async #look(): Promise<Look> {
+    const { get, poses, run } = this.parts
+    const screen = await this.#screen()
+    const front = await get("/foreground")
+    const { screen: shown, nodes } = wanted<Snapshot>(await get("/ax/snapshot?all=1"))
+    const reading = {
+      shown,
+      isSystem: isOk(front) && (front.body as Front).bundleId === systemApp,
+      sideways: poses.sideways,
+    }
+    const elements = nodes.flatMap((node) => {
+      const seen = seenAt(screen, reading, node.frame)
+      return seen.w > 0 && seen.h > 0 ? [elementOf(node, seen, run)] : []
+    })
+    return { screen, reading, elements }
   }
 
   async #screen(): Promise<Screen> {
@@ -174,25 +167,17 @@ export class Simulator {
   async #tapElement(element: string): Promise<Told> {
     const run = `${this.parts.run}-`
     if (!element.startsWith(run)) throw new NotDone("gone", `${element} is gone`)
-    const turned = await this.#screen()
-    const { screen, nodes } = await this.#shown()
-    if (!turnIsKnown(turned, screen))
+    const { screen, reading, elements } = await this.#look()
+    if (appTurnOf(screen, reading) === undefined)
       throw new NotDone(
         "refused",
         "The phone was turned outside Nessa, so an item on it can't be found. Turn it upright and try again.",
       )
-    const ref = element.slice(run.length)
-    const reply = await begun(() => this.parts.post("/ax/act", { ref }))
-    if (isOk(reply)) {
-      const { x, y } = (reply.body as Acted).target.center
-      const { w = 0, h = 0 } = nodes.find((node) => node.ref === `@${ref}`)?.frame ?? {}
-      return {
-        at: { x: middleSeen(x, w, screen.width), y: middleSeen(y, h, screen.height) },
-      }
-    }
-    const { code, words } = reasonOf(reply)
-    if (goneCodes.has(code)) throw new NotDone("gone", words)
-    throw new NotDone(isBroken(reply) ? "perhapsDone" : "refused", words)
+    const seen = elements.find((each) => each.element === element)
+    if (!seen) throw new NotDone("gone", `${element} is gone`)
+    const at = { x: seen.x + seen.width / 2, y: seen.y + seen.height / 2 }
+    await this.#touch(at, [at], tapMs)
+    return { at }
   }
 
   async #touch(

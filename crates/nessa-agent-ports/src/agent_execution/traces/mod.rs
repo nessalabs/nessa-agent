@@ -22,12 +22,14 @@
 //! [`ContentCapture::on`] is selected. The default is off.
 #![deny(missing_docs)]
 
+mod finish_reason;
 mod recorder;
 mod span;
 mod store;
 
+pub use finish_reason::FinishReason;
 pub use recorder::{
-    FinishReason, ModelChannel, PermissionFact, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
+    ModelChannel, PermissionFact, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
 };
 pub use span::{AttributeValue, GenAiSpan, ReportedUsage, SpanStatus};
 pub use store::{ContentCapture, LocalTraceStore, SpanExporter};

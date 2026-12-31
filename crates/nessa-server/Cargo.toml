@@ -49,8 +49,12 @@ nessa-services-host = { path = "../nessa-services-host" }
 nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-apis = { path = "../nessa-apis" }
+nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-databases = { path = "../nessa-databases" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-gateway-apis = { path = "../nessa-gateway-apis" }
+nessa-gateway-readers = { path = "../nessa-gateway-readers" }
 nessa-gateway-databases = { path = "../nessa-gateway-databases" }
 nessa-gateway-services = { path = "../nessa-gateway-services" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
@@ -58,6 +62,7 @@ nessa-gateway-chat-work = { path = "../nessa-gateway-chat-work" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-definitions = { path = "../nessa-definitions" }
+nessa-chat-definitions = { path = "../nessa-chat-definitions" }
 nessa-definitions-store = { path = "../nessa-definitions-store" }
 nessa-gateway-definitions = { path = "../nessa-gateway-definitions" }
 nessa-gateway-timers = { path = "../nessa-gateway-timers" }

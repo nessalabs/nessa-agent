@@ -26,6 +26,7 @@ import {
   servicesScreens,
   keysScreens,
   databaseScreens,
+  requestsScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -462,6 +463,7 @@ export const screens = [
   ...servicesScreens,
   ...keysScreens,
   ...databaseScreens,
+  ...requestsScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",
@@ -1151,6 +1153,26 @@ export const screens = [
       "src/conversation/ui/question-dock.css",
       "src/conversation/ui/permission-question.tsx",
       "src/conversation/ui/access-question.tsx",
+    ],
+  })),
+  ...["one", "three", "many", "long", "loading", "failed"].map((kind) => ({
+    name: `panel-ask-${kind}`,
+    page: `/tray-preview.html?question=${kind}`,
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (kind !== "loading" && kind !== "failed")
+        await page.locator(".ask-card-option[aria-disabled=false]").first().waitFor()
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/question-preview.tsx",
+      "src/panel/fixture/question-samples.ts",
+      "src/conversation/ui/question-dock.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/conversation/ui/ask-card.tsx",
+      "src/conversation/ui/ask-card.css",
     ],
   })),
   ...["short", "long", "two"].map((kind) => ({

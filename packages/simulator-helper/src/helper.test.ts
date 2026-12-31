@@ -21,7 +21,8 @@ import { NotDone } from "./asked"
 import { Finger, quietMs } from "./finger"
 import { Simulator, spotsAfter } from "./simulator"
 import { Packets, Poses, Stills } from "./picture"
-import { edgeOf, poseOf, turnIsKnown, uprightSpot } from "./turned"
+import { appTurnOf, seenAt } from "./seen"
+import { edgeOf, poseOf, uprightSpot } from "./turned"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
 const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
@@ -30,7 +31,7 @@ const ended: (() => void)[] = []
 
 const notAsked = () => Promise.reject(new Error("not asked"))
 const unused = {
-  poses: { now: undefined, folding: notAsked },
+  poses: { now: undefined, sideways: undefined, folding: notAsked },
   input: { fold: notAsked, tell: notAsked },
 }
 
@@ -149,6 +150,94 @@ it("[SIM-005|test|elements] tells what is on the screen in fractions of it", asy
   })
 })
 
+it("[SIM-005|test|turned] says where things are the way the phone is seen, as measured on real phones", () => {
+  const phone = { width: 1_206, height: 2_622 }
+  const inner = { width: 2_007, height: 2_853, hingeDegrees: 180 }
+  const upright = { width: 402, height: 874 }
+  const wide = { width: 874, height: 402 }
+  const large = { width: 669, height: 951 }
+  const app = { isSystem: false, sideways: undefined }
+  const system = { isSystem: true, sideways: undefined }
+  const top = { x: 0, y: 0, w: 1, h: 0.25 }
+  const first = ({ width, height }: { width: number; height: number }) => ({
+    x: 0,
+    y: 0,
+    w: width,
+    h: height / 4,
+  })
+  const held = { orientation: "landscape_left" }
+  expect(seenAt(phone, { ...app, shown: upright }, first(upright))).toEqual(top)
+  expect(seenAt({ ...phone, ...held }, { ...app, shown: wide }, first(wide))).toEqual(top)
+  const strip = { x: 0.75, y: 0, w: 0.25, h: 1 }
+  for (const reading of [
+    { ...app, shown: upright },
+    { ...system, shown: upright },
+  ])
+    expect(seenAt({ ...phone, ...held }, reading, first(upright))).toEqual(strip)
+  expect(
+    seenAt({ ...phone, ...held }, { ...system, shown: wide }, first(upright)),
+  ).toEqual(strip)
+  const open = [
+    ["portrait", "landscape_left"],
+    ["landscape_left", "portrait_upside_down"],
+    ["landscape_right", "portrait"],
+    ["portrait_upside_down", "landscape_right"],
+  ] as const
+  for (const [duoViewOrientation, orientation] of open) {
+    const screen = { ...inner, duoViewOrientation, orientation }
+    const drawn = orientation.startsWith("landscape")
+      ? { width: 951, height: 669 }
+      : large
+    const reading = { ...app, shown: large }
+    expect(seenAt(screen, reading, first(drawn)), orientation).toEqual(top)
+  }
+  const flat = { ...inner, orientation: "landscape_left" }
+  const cover = { width: 466, height: 678 }
+  expect(seenAt(flat, { ...system, shown: cover }, first(large))).toEqual(strip)
+  const small = { width: 469, height: 669 }
+  expect(seenAt(flat, { ...app, shown: small }, { x: 0, y: 0, w: 469, h: 669 })).toEqual({
+    x: 0.2534,
+    y: 0,
+    w: 0.4932,
+    h: 1,
+  })
+  const beside = { x: 900, y: -50, w: 40, h: 40 }
+  expect(seenAt(phone, { ...app, shown: upright }, beside)).toMatchObject({ w: 0, h: 0 })
+})
+
+it("[SIM-006|test|turned] touches an item by name where it is seen on a phone that is open", async () => {
+  const { ask, done } = await helper({ folds: true })
+  await ask({ ask: "fold", degrees: 180 })
+  const items = async () =>
+    ((await ask({ ask: "describe" })) as { ok: { elements: { element: string }[] } }).ok
+      .elements
+  await vi.waitFor(async () => {
+    const item = (await items())[1]
+    expect(item).toMatchObject({ x: 0.05, y: 0.25, width: 0.9 })
+    expect(await ask({ ask: "tapElement", element: item?.element })).toEqual({
+      ok: { at: { x: 0.5, y: 0.275 } },
+    })
+    expect(done().at(-1)).toEqual({ input: 3, type: "end", x: 0.275, y: 0.5 })
+  })
+})
+
+it("[SIM-006|test|turned] remembers which way an app was drawn when the phone goes on to upside down", async () => {
+  const { ask, done, showing } = await helper()
+  showing({ screen: { width: 800, height: 400 } })
+  await ask({ ask: "turn", to: "landscape_right" })
+  await ask({ ask: "turn", to: "portrait_upside_down" })
+  const { ok } = (await ask({ ask: "describe" })) as {
+    ok: { elements: { element: string }[] }
+  }
+  await ask({ ask: "tapElement", element: ok.elements[1]?.element })
+  expect(done().at(-1)).toEqual({
+    input: 3,
+    type: "end",
+    x: expect.closeTo(0.45, 5),
+    y: 0.25,
+  })
+})
+
 it("[SIM-006|test|gone-refused] taps an element that is there and refuses one that is gone", async () => {
   const { ask, done, showing } = await helper()
   const { ok } = (await ask({ ask: "describe" })) as {
@@ -163,7 +252,10 @@ it("[SIM-006|test|gone-refused] taps an element that is there and refuses one th
   expect(await ask(tap)).toEqual({ ok: { at: { x: 0.5, y: 0.275 } } })
   showing({ nodes: [] })
   expect(await ask(tap)).toMatchObject({ why: "gone" })
-  expect(done()).toEqual([{ tapped: "@e2" }])
+  expect(done()).toEqual([
+    { input: 3, type: "begin", x: 0.5, y: 0.275 },
+    { input: 3, type: "end", x: 0.5, y: 0.275 },
+  ])
 })
 
 it("[SIM-006|test|says-where] says the middle of what is seen of an item that is partly off the screen", async () => {
@@ -358,8 +450,12 @@ it("[SIM-007|test|turned-elsewhere] taps no item by name when how the phone is t
   expect(await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })).toMatchObject({ ok: {} })
   const upright = { width: 1206, height: 2622 }
   const wide = { width: 800, height: 400 }
-  expect(turnIsKnown({ ...upright, hingeDegrees: 90 }, wide)).toBe(true)
-  expect(turnIsKnown({ width: 2622, height: 1206 }, wide)).toBe(true)
+  const reading = { shown: wide, isSystem: false, sideways: undefined }
+  const down = { ...upright, orientation: "portrait_upside_down" }
+  expect(appTurnOf(upright, reading)).toBeUndefined()
+  expect(appTurnOf(down, reading)).toBeUndefined()
+  expect(appTurnOf(down, { ...reading, sideways: 270 })).toBe(270)
+  expect(appTurnOf(upright, { ...reading, isSystem: true })).toBe(0)
 })
 
 it("[SIM-007|test|does-not-read-first] touches a place without asking what is on the screen, so a slow answer never holds it up", async () => {
@@ -393,7 +489,6 @@ it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one
             ? { width: 1206, height: 2622 }
             : { screen: { width: 400, height: 800 }, nodes: [] },
       }),
-    post: () => Promise.reject(new Error("not asked")),
     pasteboard: () => Promise.reject(new Error("not asked")),
     ...unused,
     input: {
@@ -454,9 +549,10 @@ it("[SIM-007|test|finger-lifted] says touch went off halfway through a swipe, no
     const sent: string[] = []
     const simulator = new Simulator({
       get: () => Promise.resolve({ status: 200, body: { width: 1206, height: 2622 } }),
-      post: () => Promise.reject(new Error("unused")),
       pasteboard: () => Promise.reject(new Error("unused")),
+      ...unused,
       input: {
+        ...unused.input,
         send: (_, message) => {
           const { type } = message as { type: string }
           sent.push(type)
@@ -809,7 +905,6 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
         : Promise.resolve({ status: 200, body: {} })
     const simulator = new Simulator({
       get: next,
-      post: next,
       pasteboard: next,
       ...unused,
       input: { ...unused.input, send: async () => void (await next()) },

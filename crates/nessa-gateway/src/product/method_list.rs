@@ -477,6 +477,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "definitions.list",
     "definitions.get",
     "definitions.listVersions",
+    "definitions.listNumbers",
+    "definitions.listTurns",
     "definitions.convert",
     "definitions.save",
     "definitions.setInUse",
@@ -580,6 +582,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "databases.list",
     "databases.listTables",
     "databases.listRows",
+    "apiRequests.list",
+    "apiRequests.get",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -2520,6 +2524,8 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_work::methods::DefinitionsList>(None, false, false, false),
     meta::<nessa_contract_work::methods::DefinitionsGet>(None, false, false, false),
     meta::<nessa_contract_work::methods::DefinitionsListVersions>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsListNumbers>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsListTurns>(None, false, false, false),
     meta::<nessa_contract_work::methods::DefinitionsConvert>(None, false, false, false),
     meta::<nessa_contract_work::methods::DefinitionsSave>(None, false, false, true),
     meta::<nessa_contract_work::methods::DefinitionsSetInUse>(None, false, false, true),
@@ -2750,6 +2756,8 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsList>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsGet>(None, false, false, false),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3229,6 +3237,8 @@ pub enum ProductMethod {
     DefinitionsList,
     DefinitionsGet,
     DefinitionsListVersions,
+    DefinitionsListNumbers,
+    DefinitionsListTurns,
     DefinitionsConvert,
     DefinitionsSave,
     DefinitionsSetInUse,
@@ -3333,6 +3343,8 @@ pub enum ProductMethod {
     DatabasesList,
     DatabasesListTables,
     DatabasesListRows,
+    ApiRequestsList,
+    ApiRequestsGet,
 }
 
 const _: () = assert!(META.len() == ProductMethod::ALL.len());
@@ -3814,6 +3826,8 @@ impl ProductMethod {
         ProductMethod::DefinitionsList,
         ProductMethod::DefinitionsGet,
         ProductMethod::DefinitionsListVersions,
+        ProductMethod::DefinitionsListNumbers,
+        ProductMethod::DefinitionsListTurns,
         ProductMethod::DefinitionsConvert,
         ProductMethod::DefinitionsSave,
         ProductMethod::DefinitionsSetInUse,
@@ -3918,6 +3932,8 @@ impl ProductMethod {
         ProductMethod::DatabasesList,
         ProductMethod::DatabasesListTables,
         ProductMethod::DatabasesListRows,
+        ProductMethod::ApiRequestsList,
+        ProductMethod::ApiRequestsGet,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -4399,6 +4415,8 @@ impl ProductMethod {
             "definitions.list" => Some(ProductMethod::DefinitionsList),
             "definitions.get" => Some(ProductMethod::DefinitionsGet),
             "definitions.listVersions" => Some(ProductMethod::DefinitionsListVersions),
+            "definitions.listNumbers" => Some(ProductMethod::DefinitionsListNumbers),
+            "definitions.listTurns" => Some(ProductMethod::DefinitionsListTurns),
             "definitions.convert" => Some(ProductMethod::DefinitionsConvert),
             "definitions.save" => Some(ProductMethod::DefinitionsSave),
             "definitions.setInUse" => Some(ProductMethod::DefinitionsSetInUse),
@@ -4503,6 +4521,8 @@ impl ProductMethod {
             "databases.list" => Some(ProductMethod::DatabasesList),
             "databases.listTables" => Some(ProductMethod::DatabasesListTables),
             "databases.listRows" => Some(ProductMethod::DatabasesListRows),
+            "apiRequests.list" => Some(ProductMethod::ApiRequestsList),
+            "apiRequests.get" => Some(ProductMethod::ApiRequestsGet),
             _ => None,
         }
     }

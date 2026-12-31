@@ -762,6 +762,20 @@
       "destructive": false
     },
     {
+      "name": "definitions.listNumbers",
+      "params": "DefinitionsListNumbersParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.listTurns",
+      "params": "DefinitionsListTurnsParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "definitions.convert",
       "params": "DefinitionsConvertParams",
       "grant": "agents.read",

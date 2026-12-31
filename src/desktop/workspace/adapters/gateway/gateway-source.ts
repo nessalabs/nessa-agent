@@ -2567,6 +2567,8 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.ContextNotRestored:
     case SessionErrorCode.NotSupported:
     case SessionErrorCode.ProjectNotFound:
+    case SessionErrorCode.DefinitionNotFound:
+    case SessionErrorCode.DefinitionNotUsable:
     case SessionErrorCode.NotARepository:
     case SessionErrorCode.BranchNotFound:
     case SessionErrorCode.FolderOnOtherBranch:

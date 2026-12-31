@@ -9,11 +9,13 @@ use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
 };
 use nessa_gateway_chat_work::{ChatWorkArea, OpensChats, ServiceChatWork};
+use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::SharedRefusal;
 use nessa_sdk::executions::AdmissionNotice;
 use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
 use nessa_webhook_delivery::webhooks::{
@@ -28,6 +30,7 @@ pub(super) fn sessions(
     product: &ProductRouteState,
     calls: Option<Arc<VoiceCalls>>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    definitions: Option<Arc<DefinitionsArea>>,
 ) -> (Routes, SessionFollows) {
     let conversation = &product.conversation;
     let door = Arc::new(Door(ChatAccess::over(product.clone()), webhooks));
@@ -45,6 +48,7 @@ pub(super) fn sessions(
             .map(|r| r as Arc<dyn PermissionRuleCatalog>),
         issues: product.issues.as_ref().and_then(|i| i.sources().cloned()),
         teams: product.accounts.group_admission.clone(),
+        saved: definitions.map(|area| Arc::new(StartsSaved(area)) as Arc<dyn SavedStartDoor>),
         attachments: product.files.attachments.clone(),
         access: product.access.clone(),
         clock: product.clock.clone(),
@@ -78,6 +82,15 @@ pub(super) fn sessions(
         .join(timers.routes())
         .join(chat_work.routes());
     (routes, follows)
+}
+
+struct StartsSaved(Arc<DefinitionsArea>);
+
+#[async_trait]
+impl SavedStartDoor for StartsSaved {
+    async fn may_start(&self, caller: &Caller, call: &'static str) -> Result<(), SharedRefusal> {
+        self.0.may_use(caller, call).await
+    }
 }
 
 struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);

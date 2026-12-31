@@ -540,6 +540,10 @@ pub enum SessionErrorCode {
     SandboxUnavailable,
     #[serde(rename = "environment_not_configured")]
     EnvironmentNotConfigured,
+    #[serde(rename = "definition_not_found")]
+    DefinitionNotFound,
+    #[serde(rename = "definition_not_usable")]
+    DefinitionNotUsable,
     #[serde(rename = "environment_unavailable")]
     EnvironmentUnavailable,
     #[serde(rename = "model_unavailable")]
@@ -738,6 +742,8 @@ impl SessionErrorCode {
             Self::AgentUnsupported => "agent_unsupported",
             Self::SandboxUnavailable => "sandbox_unavailable",
             Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionNotUsable => "definition_not_usable",
             Self::EnvironmentUnavailable => "environment_unavailable",
             Self::ModelUnavailable => "model_unavailable",
             Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",

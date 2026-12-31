@@ -171,7 +171,8 @@
       "cloud": ["cloud"],
       "desk": ["window", "connection"],
       "services": ["services"],
-      "databases": ["databases"]
+      "databases": ["databases"],
+      "apis": ["apiRequests"]
     },
     "verbs": {
       "accept": "Agree to what changed.",
@@ -616,7 +617,8 @@
       "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
       "AccountKeyStartOverParams.version": "The key the person saw and gives up.",
       "DefinitionsGetParams.version": "The version to read.",
-      "DefinitionsSetInUseParams.version": "The version to use."
+      "DefinitionsSetInUseParams.version": "The version to use.",
+      "DefinitionsListTurnsParams.version": "The version whose turns to list."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

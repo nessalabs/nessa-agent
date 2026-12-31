@@ -2,17 +2,17 @@ use crate::part::{on_the_wire, ROOM_FOR_THE_REST};
 use crate::{Database, Engine, Found, MAX_ANSWER_BYTES, MOST_DATABASES};
 use nessa_databases_core::{addresses, Address};
 use nessa_databases_talk::{is_a_name, MAX_SOURCE_CHARS};
+use nessa_folder_reader::{files, text};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-const MOST_NAMES: usize = 20_000;
+const DEEP: usize = 1;
 const AROUND_A_DATABASE: usize = 90;
 const MOST_ENV_BYTES: u64 = 64 * 1024;
 const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
 const EXAMPLES: [&str; 4] = ["example", "sample", "template", "dist"];
-const PASSED_OVER: [&str; 5] = ["node_modules", "target", "vendor", "dist", "build"];
 
 pub(crate) enum Source {
     Postgres(Address),
@@ -20,24 +20,9 @@ pub(crate) enum Source {
 }
 
 pub(crate) fn find(folder: &Path) -> Found {
-    let mut left = Some(MOST_NAMES);
-    let top = names(folder, &mut left);
-    let mut places: Vec<(String, bool)> = Vec::new();
-    let mut below: Vec<(String, bool)> = Vec::new();
-    for (name, is_folder) in top {
-        if !is_folder {
-            places.push((name, false));
-        } else if !name.starts_with('.') && !PASSED_OVER.contains(&name.as_str()) {
-            for (inner, _) in names(&folder.join(&name), &mut left)
-                .into_iter()
-                .filter(|(_, is_folder)| !is_folder)
-            {
-                below.push((format!("{name}/{inner}"), false));
-            }
-        }
-    }
+    let (paths, was_all) = files(folder, DEEP, |name| is_env(name) || has_ending(name));
     let mut found: Vec<Database> = Vec::new();
-    for (path, _) in places.into_iter().chain(below) {
+    for path in paths {
         let name = path.rsplit('/').next().unwrap_or(&path);
         if is_env(name) {
             for (variable, address) in env_file(folder, &path) {
@@ -75,7 +60,7 @@ pub(crate) fn find(folder: &Path) -> Found {
         })
         .count();
     found.truncate(kept);
-    let has_more = kept < all || left.is_none();
+    let has_more = kept < all || !was_all;
     Found {
         databases: found,
         has_more,
@@ -87,6 +72,9 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
         Some((path, variable)) => (path, Some(variable)),
         None => (source, None),
     };
+    if path.matches('/').count() > DEEP {
+        return None;
+    }
     if is_env(path.rsplit('/').next()?) {
         let (_, address) = env_file(folder, path)
             .into_iter()
@@ -125,28 +113,6 @@ fn of_file(path: &str) -> Database {
     }
 }
 
-fn names(folder: &Path, left: &mut Option<usize>) -> Vec<(String, bool)> {
-    let Some(most) = *left else {
-        return Vec::new();
-    };
-    let mut seen = 0;
-    let mut names: Vec<(String, bool)> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .take(most + 1)
-        .inspect(|_| seen += 1)
-        .flatten()
-        .filter_map(|entry| {
-            let kind = entry.file_type().ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            (kind.is_file() || kind.is_dir()).then_some((name, kind.is_dir()))
-        })
-        .collect();
-    *left = most.checked_sub(seen);
-    names.sort();
-    names
-}
-
 fn is_env(name: &str) -> bool {
     name == ".env"
         || name
@@ -155,22 +121,23 @@ fn is_env(name: &str) -> bool {
 }
 
 fn env_file(folder: &Path, path: &str) -> Vec<(String, Address)> {
-    let text = inside(folder, path)
-        .filter(|file| fs::metadata(file).is_ok_and(|facts| facts.len() <= MOST_ENV_BYTES))
-        .and_then(|file| fs::read_to_string(file).ok());
-    text.map(|text| addresses(&text)).unwrap_or_default()
+    text(folder, path, MOST_ENV_BYTES)
+        .map(|text| addresses(&text))
+        .unwrap_or_default()
+}
+
+fn has_ending(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, ending)| SQLITE_ENDINGS.contains(&ending))
 }
 
 fn is_sqlite(folder: &Path, path: &str) -> bool {
-    let has_ending = path
-        .rsplit_once('.')
-        .is_some_and(|(_, ending)| SQLITE_ENDINGS.contains(&ending));
     let starts_right = |file: PathBuf| {
         let mut start = [0; 16];
         File::open(file)
             .is_ok_and(|mut file| file.read_exact(&mut start).is_ok() && start == *SQLITE_START)
     };
-    has_ending && inside(folder, path).is_some_and(starts_right)
+    has_ending(path) && inside(folder, path).is_some_and(starts_right)
 }
 
 fn inside(folder: &Path, path: &str) -> Option<PathBuf> {

@@ -21,29 +21,13 @@ use nessa_contract_databases::shapes::{
 use nessa_conversation_core::ConversationId;
 use nessa_databases_talk::Refusal;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
 pub use conversation_service::DatabaseTools;
 
 use reading::{Asking, NotRead, Reading, Until, View, Who};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoFolder {
-    NoSuchChat,
-    ChatIsElsewhere,
-    Unavailable,
-}
-
-#[async_trait]
-pub trait FoldersOfChats: Send + Sync {
-    async fn folder_for_terminals(
-        &self,
-        caller: &Caller,
-        request_id: &str,
-        chat: &ConversationId,
-    ) -> Result<PathBuf, NoFolder>;
-}
 
 pub struct DatabasesArea {
     reading: Option<Arc<Reading>>,

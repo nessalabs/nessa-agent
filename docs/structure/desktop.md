@@ -60,6 +60,9 @@ writing the full defaults on first launch is buying.
   (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
+  The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
+  and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
+  does to it.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -257,7 +260,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
-  Nessa's own views there are the services, the keys, the databases and the simulator. The keys (CHATSECRET)
+  Nessa's own views there are the services, the keys, the databases, the requests and the simulator. The keys (CHATSECRET)
   are in `src/desktop/secrets/`: `model/chat-keys.ts` puts a chat's asks beside the saved keys,
   `application/give-key.ts` keeps a key before the ask is answered, and
   `workspace/ui/chat-views/chat-keys.tsx` puts the page beside the chat. The services (SERVICES)
@@ -266,8 +269,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
   The databases (DATABASE) are `src/desktop/databases/`: `model/page.ts` owns which question
   the page is on and which answer still counts, `application/found-databases.ts` knows which
-  chats have one, `adapters/databases-gateway.ts` asks the gateway, and
+  chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-database.tsx` puts the page beside the chat.
+  The requests of a project (APITEST) are `src/desktop/requests/`: `model/page.ts` owns each
+  request's text, draft and answer, `model/to-send.ts` decides what is sent,
+  `application/found-requests.ts` knows which chats have some, also from the ports that
+  `src/desktop/services` says answer, `adapters/requests-gateway.ts` asks the gateway, and
+  `workspace/ui/chat-views/chat-requests.tsx` puts the page beside the chat.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,
