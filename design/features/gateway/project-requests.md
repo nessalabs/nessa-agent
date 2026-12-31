@@ -170,7 +170,7 @@ What is typed and what is answered are two facts: typing goes on while a request
 | The request is gone from the file | It goes from the list, unless it is open, was typed in, or is being sent: then it stays, marked |
 | One is added above, or two change places | Drafts and answers stay with theirs |
 | Looking is asked while one looks | The one after it counts, and the older answer is dropped by the page |
-| The list has no room for a request that was opened | It stays with its answer, and the page says that the list has no room for it. "Use the file’s" still reads it |
+| The list has no room for a request that was opened | It stays with its answer, and the page says that only some requests are listed. "Use the file’s" still reads it |
 | The files can't be read, but a service answers | A new request to its port is open, and the page says that it can't look for the project's |
 | The open request could not be read, and a look finds it changed | It is read again |
 | Looking fails | The list stays as it was, and the page says so |

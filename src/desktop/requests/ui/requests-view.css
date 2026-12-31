@@ -308,6 +308,10 @@
   line-height: 18px;
 }
 
+.requests-told > span {
+  text-wrap: pretty;
+}
+
 .requests-told > button {
   flex: none;
   align-self: flex-start;

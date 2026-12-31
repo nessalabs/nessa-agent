@@ -201,7 +201,7 @@ function OpenRequest({ page, did, sheet, id }: OfOpen) {
         </Told>
       ) : says === "not_listed" ? (
         <Told act={readAgain("Use the file’s")}>
-          There is no room for this request in the list, so changes to it don’t show.
+          Nessa lists only some of the requests, so changes to this one don’t show.
         </Told>
       ) : says === "other" ? (
         <Told act={readAgain("Use the file’s")}>The file has changed.</Told>
