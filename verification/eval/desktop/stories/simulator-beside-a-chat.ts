@@ -94,6 +94,44 @@ export default story(
         ]),
       )
 
+      const before = phone.did().length
+      const point = big.getByRole("button", {
+        name: "Point at something for the message",
+      })
+      await point.click()
+      await big.locator(".phone-stage").click({ position: { x: 3, y: 3 } })
+      await page.keyboard.press("Escape")
+      assert.equal(await point.getAttribute("aria-pressed"), "false")
+      assert.ok(await screen.isVisible(), "escape leaves the phone open")
+      await point.click()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.275)
+      const named = big.locator(".phone-trouble")
+      await waitFor(
+        () => named.textContent(),
+        (words) => words === "“General” button",
+        abort,
+        "the button under the pointer to be named",
+      )
+      await page.mouse.down()
+      await page.mouse.up()
+      const quote = big.locator(".desktop-composer-quote .desktop-quote-chip")
+      await quote.first().waitFor()
+      assert.equal(await quote.count(), 1)
+      assert.match(
+        (await quote.textContent()) ?? "",
+        /“General” button on the iPhone 17 simulator/,
+      )
+      await waitFor(
+        () =>
+          page.evaluate(
+            () => document.activeElement?.closest("[data-composer-field]") !== null,
+          ),
+        (isThere) => isThere,
+        abort,
+        "the message box to take what is typed next",
+      )
+      assert.equal(phone.did().length, before, "the phone was not touched")
+
       const opens = page.locator('[data-companion="/simulator"]').first()
       await opens.waitFor()
       assert.equal(await opens.getAttribute("aria-label"), "Open iPhone 17")

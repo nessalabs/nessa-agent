@@ -18,6 +18,7 @@ const usual = {
   width: 1206,
   height: 2622,
   orientation: "portrait",
+  front: "com.apple.Preferences",
   screen: { width: 400, height: 800 },
   nodes: [
     node("@e1", "heading", "Settings", 0, 80, 400, 40),
@@ -27,6 +28,13 @@ const usual = {
 const world = () => {
   const file = join(folder, "screen.json")
   return { ...usual, ...(existsSync(file) ? JSON.parse(readFileSync(file)) : {}) }
+}
+
+const drawnInside = {
+  portrait: "landscape_left",
+  landscape_left: "portrait_upside_down",
+  portrait_upside_down: "landscape_right",
+  landscape_right: "portrait",
 }
 
 const packet = (kind, bytes) => {
@@ -88,7 +96,6 @@ export function simMiddleware({ basePath, device, authToken }) {
   writeSync(1, "[capture] Frame callbacks registered\n")
   const helper = `${basePath}/helper/${device}`
   const knows = ({ headers }) => headers.authorization === `Bearer ${authToken}`
-  const seen = new Set()
   const now = {}
   const lines = new Set()
   const watching = new Set()
@@ -103,10 +110,32 @@ export function simMiddleware({ basePath, device, authToken }) {
     return {
       width: inner ? 2007 : 1398,
       height: inner ? 2853 : 2034,
-      orientation,
+      orientation: inner ? drawnInside[orientation] : orientation,
       hingeDegrees: hinge,
       duoViewOrientation: orientation,
     }
+  }
+  const unfolded = () => {
+    const { nodes, front } = world()
+    const { width, height, orientation } = config()
+    const [short, long] = [width / 3, height / 3]
+    const isWide = orientation.startsWith("landscape")
+    const [across, down] = isWide ? [long, short] : [short, long]
+    const drawn = nodes.map((each) => {
+      const { x, y, w, h } = each.frame
+      const frame = {
+        x: (x / 400) * across,
+        y: (y / 800) * down,
+        w: (w / 400) * across,
+        h: (h / 800) * down,
+      }
+      return { ...each, frame }
+    })
+    const isSystem = front === "com.apple.springboard"
+    const screen = isSystem
+      ? { width: 466, height: 678 }
+      : { width: short, height: long }
+    return { screen, nodes: drawn }
   }
   const told = (kind, message) =>
     Buffer.concat([Buffer.from([kind]), Buffer.from(JSON.stringify(message))])
@@ -119,9 +148,9 @@ export function simMiddleware({ basePath, device, authToken }) {
       answer.end(JSON.stringify(body))
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
-    const { screen, nodes, dies, hangs, noPicture, blind } = world()
+    const { screen, nodes, folds, front, dies, hangs, noPicture, blind } = world()
     if (asked.url === `${helper}/config`) return say(200, config())
-    if (asked.url === `${helper}/ax/snapshot`) {
+    if (asked.url === `${helper}/ax/snapshot?all=1`) {
       if (hangs) return
       if (dies) process.exit(1)
       if (blind)
@@ -129,10 +158,9 @@ export function simMiddleware({ basePath, device, authToken }) {
           error: "ax_unavailable",
           message: "Accessibility unavailable on this simulator.",
         })
-      seen.clear()
-      for (const { ref } of nodes) seen.add(ref)
-      return say(200, { screen, nodes })
+      return say(200, folds ? unfolded() : { screen, nodes })
     }
+    if (asked.url === `${helper}/foreground`) return say(200, { bundleId: front })
     if (asked.url === `${helper}/stream.avcc`) {
       if (noPicture) return say(503, { error: "no_picture" })
       answer.writeHead(200, {
@@ -152,18 +180,6 @@ export function simMiddleware({ basePath, device, authToken }) {
       answer.on("close", () => watching.delete(show))
       show()
       return void show()
-    }
-    if (asked.url === `${helper}/ax/act`) {
-      const ref = `@${JSON.parse(await text(asked)).ref}`
-      if (dies) process.exit(1)
-      if (!seen.has(ref)) return say(404, { error: "unknown_ref", message: "unknown" })
-      const target = nodes.find((each) => each.ref === ref)
-      if (!target)
-        return say(409, { error: "stale_ref", message: `${ref} is gone` })
-      note({ tapped: ref })
-      const { x, y, w, h } = target.frame
-      const center = { x: x + w / 2, y: y + h / 2 }
-      return say(200, { ok: true, target: { role: target.role, center } })
     }
     if (asked.url === `${basePath}/pasteboard?device=${device}`) {
       note({ pasteboard: JSON.parse(await text(asked)).text })

@@ -105,7 +105,7 @@ export default story(
           `${nessa} tool nessa/tap-item "{\\"elementId\\":\\"$id\\"}"`,
         ].join("\n"),
       )
-      assert.deepEqual(phone.did().at(-1), { tapped: "@e2" })
+      assert.deepEqual(phone.did().at(-1), { input: 3, type: "end", x: 0.5, y: 0.275 })
       await waitFor(
         async () => (await arrow.count()) && (await arrow.getAttribute("style")),
         (style) => String(style).includes("translate(50%, 27.5%)"),
@@ -145,7 +145,7 @@ export default story(
         looks.said,
         /\nnot_lent: [^\n]*, it has nessa\/look, nessa\/items\nrefused\n/,
       )
-      assert.equal(phone.did().filter(({ input }) => input === 3).length, 2)
+      assert.equal(phone.did().filter(({ input }) => input === 3).length, 4)
     } finally {
       if (picture) rmSync(picture, { force: true })
       phone.remove()
