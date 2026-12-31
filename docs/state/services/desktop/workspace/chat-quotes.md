@@ -10,7 +10,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   into the message text, and the sent bubble reads them back as chips. The
   menu-bar panel opens a reply field instead and sends the quote and the reply
   at once, beside its draft.
-sourceRevision: "da4d5e61fdb1b6b5fa04cd86465786c9059bfc36"
+sourceRevision: "c57747abe577d5140f3b58c8491ebcaf0da461b5"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/conversation/model/quoted-selections.ts
